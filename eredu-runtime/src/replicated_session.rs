@@ -2268,12 +2268,7 @@ where
     use crate::BindReplicatedParameterStorage;
     mechanisms
         .take_parameter_storage()?
-        .bind(
-            prepared,
-            weights,
-            architecture.static_modules_mut(),
-            selected,
-        )
+        .bind(prepared, weights, architecture, selected)
         .map_err(M::parameter_storage_error)
 }
 

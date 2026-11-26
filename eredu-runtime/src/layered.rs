@@ -1086,6 +1086,18 @@ where
     /// Mutably borrows pinned modules for parameter binding.
     fn static_modules_mut(&mut self) -> &mut Self::StaticModules;
 
+    /// Binds separately invoked parameter units and returns the remaining
+    /// ordinary parameter inputs. Both policies must honor the load-wide budget.
+    fn bind_auxiliary_units<M: crate::ParameterUnitMechanisms<B>>(
+        &mut self,
+        _mechanisms: &M,
+        weights: crate::OrdinaryParameterInputs,
+        _invocations: &crate::ExecutionUnitAddressMap,
+        _units: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
+    ) -> Result<crate::OrdinaryParameterInputs, eredu_core::BackendFailure> {
+        Ok(weights)
+    }
+
     /// Builds one unloaded execution unit using backend-native operators.
     fn build_unit(
         &self,
@@ -1438,6 +1450,14 @@ where
     B: NeuralBackend,
     S: RuntimeState<B>,
 {
+    /// Selects the output publication dtype independently of intermediate activations.
+    fn partition_publication_dtype(
+        &self,
+        activation: eredu_core::communication::PipelineActivationDtype,
+    ) -> eredu_core::communication::PipelineActivationDtype {
+        activation
+    }
+
     /// Internal hooks emitted by partition begin/finish and ordinary or parallel
     /// unit calls. This describes the global call path, independent of local ownership.
     fn partition_observation_hooks(

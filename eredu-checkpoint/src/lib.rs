@@ -23,6 +23,8 @@ pub mod gguf_fingerprint;
 pub mod gguf_store;
 /// Physical and logical geometry for weight lowering.
 pub mod lowering;
+/// Neutral MXFP8 storage geometry and bounded selected-row decoding.
+pub mod mxfp8;
 /// Neutral NVFP4 storage geometry and bounded selected-row decoding.
 pub mod nvfp4;
 /// Bounded persisted encoded prepared-checkpoint storage.

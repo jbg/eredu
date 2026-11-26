@@ -10,6 +10,7 @@ use crate::{
 use half::f16;
 
 const Q8_BYTES: usize = 34;
+const IQ4_NL_BYTES: usize = 18;
 const Q5_BYTES: usize = 22;
 const Q4K_BYTES: usize = 144;
 const Q5K_BYTES: usize = 176;
@@ -23,6 +24,7 @@ pub struct PackedDotActivations {
     blocks_per_row: usize,
     bytes_per_row: usize,
     encoding: GgmlType,
+    q8_block_pairs: bool,
 }
 
 enum ActivationRows {
@@ -44,7 +46,10 @@ impl PackedDotActivations {
                 "activation rows require whole blocks",
             ));
         }
-        let rows = if matches!(encoding, GgmlType::Q5_0 | GgmlType::Q8_0 | GgmlType::NvFp4) {
+        let rows = if matches!(
+            encoding,
+            GgmlType::Q5_0 | GgmlType::Q8_0 | GgmlType::IQ4NL | GgmlType::NvFp4
+        ) {
             ActivationRows::Q8(
                 values
                     .as_chunks::<32>()
@@ -73,7 +78,14 @@ impl PackedDotActivations {
             blocks_per_row,
             bytes_per_row,
             encoding,
+            q8_block_pairs: false,
         })
+    }
+
+    /// Selects independent four-lane accumulators for even and odd Q8_0 blocks.
+    pub fn with_q8_block_pairs(mut self, enabled: bool) -> Self {
+        self.q8_block_pairs = enabled;
+        self
     }
 
     /// Contracts a quantized activation row with one equally wide packed weight
@@ -99,8 +111,10 @@ impl PackedDotActivations {
             ActivationRows::Q8(rows) => {
                 let rows = &rows[offset..extent];
                 Ok(match self.encoding {
+                    GgmlType::Q8_0 if self.q8_block_pairs => paired_dot(rows, weights, q8_lanes),
                     GgmlType::Q8_0 => q8_dot(rows, weights),
-                    GgmlType::Q5_0 => q5_dot(rows, weights),
+                    GgmlType::IQ4NL => iq4_nl_dot(rows, weights),
+                    GgmlType::Q5_0 => paired_dot(rows, weights, q5_lanes),
                     GgmlType::NvFp4 => return nvfp4_dot(rows, weights),
                     _ => unreachable!("checked 32-value activation encoding"),
                 })
@@ -124,11 +138,31 @@ pub const fn supports_packed_dot(encoding: GgmlType) -> bool {
         encoding,
         GgmlType::Q5_0
             | GgmlType::Q8_0
+            | GgmlType::IQ4NL
             | GgmlType::Q4K
             | GgmlType::Q5K
             | GgmlType::Q6K
             | GgmlType::NvFp4
     )
+}
+
+fn iq4_nl_dot(input: &[ActivationBlock], weight: &[u8]) -> f32 {
+    use crate::iquant_tables::KVALUES_IQ4NL;
+    let (blocks, _) = weight.as_chunks::<IQ4_NL_BYTES>();
+    input
+        .iter()
+        .zip(blocks)
+        .fold(0.0f32, |accumulator, (input, block)| {
+            let mut dot = 0i32;
+            for (position, &codes) in block[2..].iter().enumerate() {
+                dot += i32::from(input.values[position])
+                    * i32::from(KVALUES_IQ4NL[usize::from(codes & 0xf)]);
+                dot += i32::from(input.values[position + 16])
+                    * i32::from(KVALUES_IQ4NL[usize::from(codes >> 4)]);
+            }
+            // Accumulate the complete integer block before applying the two scales.
+            (dot as f32).mul_add(half_at(block, 0) * input.scale, accumulator)
+        })
 }
 
 fn nvfp4_dot(input: &[ActivationBlock], weight: &[u8]) -> Result<f32> {
@@ -173,8 +207,12 @@ fn q8_dot(input: &[ActivationBlock], weight: &[u8]) -> f32 {
     })
 }
 
-fn q5_dot(input: &[ActivationBlock], weight: &[u8]) -> f32 {
-    let (weight, _) = weight.as_chunks::<Q5_BYTES>();
+fn paired_dot<const BYTES: usize>(
+    input: &[ActivationBlock],
+    weight: &[u8],
+    integer_lanes: impl Fn(&ActivationBlock, &[u8; BYTES]) -> [i32; 4],
+) -> f32 {
+    let (weight, _) = weight.as_chunks::<BYTES>();
     let (pairs, tail) = weight.as_chunks::<2>();
     let (input_pairs, input_tail) = input.as_chunks::<2>();
     // ARM reduces four lanes for the even and odd blocks independently.
@@ -182,7 +220,7 @@ fn q5_dot(input: &[ActivationBlock], weight: &[u8]) -> f32 {
     for (weights, inputs) in pairs.iter().zip(input_pairs) {
         for ((lanes, weight), input) in lanes.iter_mut().zip(weights).zip(inputs) {
             let scale = half_at(weight, 0) * input.scale;
-            for (lane, dot) in lanes.iter_mut().zip(q5_lanes(input, weight)) {
+            for (lane, dot) in lanes.iter_mut().zip(integer_lanes(input, weight)) {
                 *lane = (dot as f32).mul_add(scale, *lane);
             }
         }
@@ -190,11 +228,19 @@ fn q5_dot(input: &[ActivationBlock], weight: &[u8]) -> f32 {
     let [[a, b, c, d], [e, f, g, h]] = lanes;
     let sum = ((a + b) + (c + d)) + ((e + f) + (g + h));
     if let ([weight], [input]) = (tail, input_tail) {
-        let dot = q5_lanes(input, weight).into_iter().sum::<i32>();
+        let dot = integer_lanes(input, weight).into_iter().sum::<i32>();
         (dot as f32).mul_add(half_at(weight, 0) * input.scale, sum)
     } else {
         sum
     }
+}
+
+fn q8_lanes(input: &ActivationBlock, weight: &[u8; Q8_BYTES]) -> [i32; 4] {
+    let mut dots = [0; 4];
+    for (position, (&input, &weight)) in input.values.iter().zip(&weight[2..]).enumerate() {
+        dots[position % 16 / 4] += i32::from(input) * i32::from(weight as i8);
+    }
+    dots
 }
 
 fn q5_lanes(input: &ActivationBlock, weight: &[u8; Q5_BYTES]) -> [i32; 4] {

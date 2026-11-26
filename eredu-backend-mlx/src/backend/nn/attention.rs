@@ -685,13 +685,7 @@ fn attention_with_prepared_key_values(
                 return Ok(output);
             }
         }
-        super::ordered_f32::attention_product(
-            &query,
-            &ordered.keys,
-            false,
-            prepared.query_rows,
-            stream,
-        )?
+        super::ordered_f32::attention_product(&query, &ordered.keys, false, 16, stream)?
     } else {
         input_score_product(
             &query,
@@ -718,7 +712,7 @@ fn attention_with_prepared_key_values(
             &probabilities,
             &ordered.transposed_values,
             true,
-            prepared.query_rows,
+            eredu_nn::arithmetic::ordered_f32::attention_value_lanes(prepared.query_rows) as i32,
             stream,
         );
     }

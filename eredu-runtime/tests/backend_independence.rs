@@ -3527,13 +3527,17 @@ impl eredu_runtime::BindReplicatedParameterStorage<FakeBackend> for InMemoryUnit
     type Storage = InMemoryUnitStorage;
     type WeightStorage = InMemoryUnitBinding;
 
-    fn bind<SM: eredu_nn::Parameterized<FakeTensor>>(
+    fn bind<A, S>(
         self,
         prepared: Option<eredu_runtime::PreparedReplicatedParameterBindings>,
         _: eredu_runtime::ReplicatedWeightOptions<InMemoryUnitBinding>,
-        _: &mut SM,
+        _: &mut A,
         selected: &eredu_runtime::SelectedReplicatedTextRealization,
-    ) -> Result<Self::Storage, eredu_core::BackendFailure> {
+    ) -> Result<Self::Storage, eredu_core::BackendFailure>
+    where
+        S: eredu_runtime::RuntimeState<FakeBackend>,
+        A: eredu_runtime::LayeredArchitecture<FakeBackend, S>,
+    {
         assert!(prepared.is_none());
         Ok(InMemoryUnitStorage {
             counters: self.0,

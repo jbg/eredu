@@ -10,6 +10,7 @@ use std::cell::RefCell;
 
 thread_local! {
     static PRODUCT: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
     static ROWS: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
     static SOFTMAX: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
     static FUSED_ATTENTION: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
@@ -125,7 +126,8 @@ pub(super) fn fused_attention(
         })?;
         if staged_prefill {
             let probabilities = softmax(&scores, stream)?;
-            return attention_product(&probabilities, transposed_values, true, query_rows, stream)
+            let lanes = ordered_f32::attention_value_lanes(query_rows) as i32;
+            return attention_product(&probabilities, transposed_values, true, lanes, stream)
                 .map(Some);
         }
         // Long rows share one ordered softmax across all value-column groups.
@@ -225,7 +227,7 @@ pub(super) fn attention_product(
     left: &Array,
     right: &Array,
     values: bool,
-    query_rows: u64,
+    lanes: i32,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     let [batch, heads, rows, width] = left.shape() else {
@@ -251,11 +253,6 @@ pub(super) fn attention_product(
     if row_count == 0 || columns == 0 || width == 0 {
         return safemlx::ops::zeros_dtype(&shape, Dtype::Float32, stream);
     }
-    let lanes = if values {
-        ordered_f32::attention_value_lanes(query_rows) as i32
-    } else {
-        16
-    };
     if metal(stream)? {
         let dimensions = Array::from_slice(
             &[
@@ -327,19 +324,33 @@ pub(super) fn attention_product(
 }
 
 pub(super) fn softmax(input: &Array, stream: &Stream) -> Result<Array, Exception> {
-    map_rows(input, false, stream)
+    map_rows(input, RowOperation::Softmax, stream)
+}
+
+pub(super) fn softmax_with_zero_sink(input: &Array, stream: &Stream) -> Result<Array, Exception> {
+    map_rows(input, RowOperation::SoftmaxWithZeroSink, stream)
 }
 
 pub(super) fn silu(input: &Array, stream: &Stream) -> Result<Array, Exception> {
-    map_rows(input, true, stream)
+    map_rows(input, RowOperation::Silu, stream)
 }
 
-fn map_rows(input: &Array, silu: bool, stream: &Stream) -> Result<Array, Exception> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowOperation {
+    Softmax,
+    SoftmaxWithZeroSink,
+    Silu,
+}
+
+fn map_rows(input: &Array, operation: RowOperation, stream: &Stream) -> Result<Array, Exception> {
     if input.size() == 0 || input.ndim() == 0 {
         return Ok(input.clone());
     }
     let width = input.dim(-1);
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
     if metal(stream)? {
+        let silu = operation == RowOperation::Silu;
+        let zero_sink = operation == RowOperation::SoftmaxWithZeroSink;
         let work_items = if silu {
             input.size()
         } else {
@@ -347,12 +358,13 @@ fn map_rows(input: &Array, silu: bool, stream: &Stream) -> Result<Array, Excepti
         };
         let work_items = i32::try_from(work_items)
             .map_err(|_| Exception::custom("ordered work item count overflows"))?;
-        if !silu && (SOFTMAX_MIN_WIDTH..=SOFTMAX_MAX_WIDTH).contains(&width) {
+        if !silu && !zero_sink && (SOFTMAX_MIN_WIDTH..=SOFTMAX_MAX_WIDTH).contains(&width) {
             return staged_softmax(input, width, work_items, SOFTMAX_SIMD_WIDTH, stream);
         }
         let dimensions = Array::from_slice(&[width], &[1]);
         let config = CustomKernelConfig::new()
             .with_template_arg_bool("SILU", silu)
+            .with_template_arg_bool("ZERO_SINK", zero_sink)
             .with_grid([work_items, 1, 1])
             .with_thread_group([64, 1, 1])
             .with_output_arg(input.shape(), Dtype::Float32);
@@ -370,10 +382,10 @@ fn map_rows(input: &Array, silu: bool, stream: &Stream) -> Result<Array, Excepti
         .evaluated()?
         .try_to_vec::<f32>()
         .map_err(|e| Exception::custom(e.to_string()))?;
-    let apply = if silu {
-        ordered_f32::silu
-    } else {
-        ordered_f32::softmax
+    let apply = match operation {
+        RowOperation::Silu => ordered_f32::silu,
+        RowOperation::Softmax => ordered_f32::softmax,
+        RowOperation::SoftmaxWithZeroSink => ordered_f32::softmax_with_zero_sink,
     };
     for row in data.chunks_exact_mut(width as usize) {
         apply(row);
@@ -446,6 +458,7 @@ fn product_kernel() -> Result<MetalKernel, Exception> {
     )
 }
 
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
 fn row_kernel() -> Result<MetalKernel, Exception> {
     MetalKernel::new(
         "ordered_f32_attention_rows",
@@ -461,17 +474,20 @@ fn row_kernel() -> Result<MetalKernel, Exception> {
             out[index] = metal::precise::divide(x, 1.0f+e);
         } else {
             size_t base = size_t(index) * width;
-            float peak = -INFINITY;
+            float peak = ZERO_SINK ? 0.0f : -INFINITY;
             for (uint i = 0; i < width; ++i) peak = max(peak, input[base+i]);
             float high = 0.0f;
             float low = 0.0f;
-            for (uint i = 0; i < width; i += 4) {
+            uint groups = (width + 3) / 4;
+            for (uint group = 0; group < groups + uint(ZERO_SINK); ++group) {
+                uint i = group * 4;
                 float4 values = 0.0f;
                 for (uint j = 0; j < 4 && i+j < width; ++j) {
                     values[j] = vector_exp_f32(input[base+i+j] - peak);
                     out[base+i+j] = values[j];
                 }
-                add_softmax_mass(softmax_mass(values), high, low);
+                float mass = group == groups ? stable_exp_f32(-peak) : softmax_mass(values);
+                add_softmax_mass(mass, high, low);
             }
             float inverse = softmax_inverse(high, low);
             for (uint i = 0; i < width; ++i) out[base+i] *= inverse;

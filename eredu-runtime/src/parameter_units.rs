@@ -53,6 +53,95 @@ pub struct ParameterUnitStorageResources<R: DenseStreamMechanisms> {
 
 type UnitResidency<B, M> = ResidencyDriver<<M as ParameterStorageBinding<B>>::ResidencyMechanisms>;
 
+/// Source and pinned parameters still owned by the ordinary execution policy.
+pub struct OrdinaryParameterInputs {
+    /// Exact retained source.
+    pub source: SharedCheckpointSource,
+    /// Binding destinations pinned across ordinary execution.
+    pub pinned: Vec<WeightBinding>,
+    /// Selected immutable parameter policy.
+    pub residency: LayerWeightResidency,
+}
+
+/// Divides the physical budget between independently retained unit policies.
+/// The input counts are exact device windows (including any pinned weights)
+/// and host capacities for the selected storage mechanism.
+pub fn split_parameter_budgets(
+    residency: LayerWeightResidency,
+    ordinary: (u64, u64),
+    auxiliary: (u64, u64),
+) -> Result<(LayerWeightResidency, LayerWeightResidency), BackendFailure> {
+    if residency.is_fully_resident() {
+        return Ok((residency, residency));
+    }
+    let limits = residency.offload().map_err(BackendFailure::from_error)?;
+    for (resource, first, second, limit) in [
+        (
+            "device",
+            ordinary.0,
+            auxiliary.0,
+            limits.device_budget_bytes(),
+        ),
+        ("host", ordinary.1, auxiliary.1, limits.host_budget_bytes()),
+    ] {
+        let required = first.checked_add(second).ok_or_else(|| {
+            BackendFailure::from_error(std::io::Error::other(
+                "combined component parameter bytes overflow",
+            ))
+        })?;
+        if let Some(limit) = limit.filter(|&limit| required > limit) {
+            return Err(BackendFailure::from_error(std::io::Error::other(format!(
+                "combined components require {required} {resource} parameter bytes, exceeding budget {limit}",
+            ))));
+        }
+    }
+    let policy = |(device, host)| {
+        residency
+            .with_component_budgets(device, Some(host))
+            .map_err(BackendFailure::from_error)
+    };
+    Ok((policy(ordinary)?, policy(auxiliary)?))
+}
+
+/// Sizes one independently bound component using exact native host capacities.
+pub fn component_parameter_budget<B, M>(
+    mechanisms: &M,
+    invocations: &ExecutionUnitAddressMap,
+    pinned: &[WeightBinding],
+    units: &[Vec<WeightBinding>],
+    residency: LayerWeightResidency,
+) -> Result<(u64, u64), BackendFailure>
+where
+    B: NeuralBackend,
+    M: ParameterStorageBinding<B>,
+{
+    use eredu_core::residency::parameter_binding::physical_binding_bytes;
+    let bytes = units
+        .iter()
+        .map(|unit| physical_binding_bytes(unit))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(BackendFailure::from_error)?;
+    let host = units
+        .iter()
+        .map(|unit| mechanisms.unit_host_capacity(unit))
+        .collect::<Result<Vec<_>, _>>()?;
+    let limits = crate::execution_unit_resource_requirements(
+        invocations,
+        &bytes,
+        &host,
+        residency,
+        Default::default(),
+    )
+    .map_err(BackendFailure::from_error)?;
+    let pinned = physical_binding_bytes(pinned).map_err(BackendFailure::from_error)?;
+    let device = pinned
+        .checked_add(limits.required_device_bytes)
+        .ok_or_else(|| {
+            BackendFailure::from_error(std::io::Error::other("component parameter bytes overflow"))
+        })?;
+    Ok((device, limits.required_host_bytes))
+}
+
 /// Portable storage constructed from the backend's native unit mechanisms.
 pub type ParameterUnitStorage<B, M> = BoundUnitStorage<
     <M as ParameterStorageBinding<B>>::ResidencyMechanisms,
@@ -213,13 +302,23 @@ where
             "prepared invocation map differs from architecture storage ownership",
         )));
     }
+    let ordinary = architecture.bind_auxiliary_units(
+        mechanisms,
+        OrdinaryParameterInputs {
+            source,
+            pinned,
+            residency,
+        },
+        invocations,
+        &units,
+    )?;
     prepare_parameter_unit_storage(
         mechanisms,
-        source,
+        ordinary.source,
         architecture.static_modules_mut(),
         invocations,
-        residency,
-        pinned,
+        ordinary.residency,
+        ordinary.pinned,
         units,
         |_| false,
         conversion_retention,
@@ -380,31 +479,38 @@ pub trait BindReplicatedParameterStorage<B: NeuralBackend> {
     /// Parameter storage supplied to the installed policy.
     type Storage;
 
-    /// Binds and pins the admitted parameter storage.
-    fn bind<SM: Parameterized<B::Tensor>>(
+    /// Binds the admitted ordinary and auxiliary parameter storage.
+    fn bind<A, S>(
         self,
         prepared: Option<crate::PreparedReplicatedParameterBindings>,
         weights: ReplicatedWeightOptions<Self::WeightStorage>,
-        static_modules: &mut SM,
+        architecture: &mut A,
         selected: &crate::SelectedReplicatedTextRealization,
-    ) -> Result<Self::Storage, BackendFailure>;
+    ) -> Result<Self::Storage, BackendFailure>
+    where
+        S: crate::RuntimeState<B>,
+        A: crate::LayeredArchitecture<B, S>;
 }
 
 impl<B, M> BindReplicatedParameterStorage<B> for &M
 where
     B: NeuralBackend,
-    M: ParameterStorageBinding<B>,
+    M: ParameterUnitMechanisms<B>,
 {
     type Storage = ParameterUnitStorage<B, M>;
     type WeightStorage = M::ResidencyMechanisms;
 
-    fn bind<SM: Parameterized<B::Tensor>>(
+    fn bind<A, S>(
         self,
         prepared: Option<crate::PreparedReplicatedParameterBindings>,
         weights: ReplicatedWeightOptions<Self::WeightStorage>,
-        static_modules: &mut SM,
+        architecture: &mut A,
         selected: &crate::SelectedReplicatedTextRealization,
-    ) -> Result<Self::Storage, BackendFailure> {
+    ) -> Result<Self::Storage, BackendFailure>
+    where
+        S: crate::RuntimeState<B>,
+        A: crate::LayeredArchitecture<B, S>,
+    {
         let prepared = prepared.ok_or_else(|| {
             BackendFailure::from_error(std::io::Error::other(
                 "parameter binding requires a retained checkpoint source",
@@ -434,11 +540,21 @@ where
         crate::checkpoint_quantization::realize_prepared_quantization(&prepared.source, || {
             self.unit_quantizer()
         })?;
-        let resources = crate::prepare_parameter_resources(
-            prepared.source.as_ref(),
+        let ordinary = architecture.bind_auxiliary_units(
+            self,
+            OrdinaryParameterInputs {
+                source: prepared.source,
+                pinned: prepared.static_bindings,
+                residency: selected.residency(),
+            },
             &prepared.invocations,
-            selected.residency(),
-            prepared.static_bindings,
+            &prepared.unit_bindings,
+        )?;
+        let resources = crate::prepare_parameter_resources(
+            ordinary.source.as_ref(),
+            &prepared.invocations,
+            ordinary.residency,
+            ordinary.pinned,
             prepared.unit_bindings,
             supplementary.take_units(),
             |key| ignored_sources.contains(key),
@@ -456,8 +572,8 @@ where
         };
         let (storage, _) = materialize_parameter_units(
             self,
-            prepared.source,
-            static_modules,
+            ordinary.source,
+            architecture.static_modules_mut(),
             resources,
             Some(population),
             Some((selected.parameter_conversion_retention(), eligibility)),

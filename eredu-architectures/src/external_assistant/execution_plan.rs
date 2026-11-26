@@ -14,13 +14,10 @@ use eredu_runtime::{
 };
 
 use super::{
-    ExternalAssistantPreparation, ExternalAssistantPreparationVisitor,
-    ExternalSpeculativeContractRequest, MaterializedExternalAssistant,
+    ExternalAssistantPreparation, ExternalSpeculativeContractRequest,
     PreparedCompatibleExternalAssistant,
 };
-use crate::{
-    composite_execution::ExternalPredictionCaptureRequest, processor_plan::ArtifactArchitecturePlan,
-};
+use crate::processor_plan::ArtifactArchitecturePlan;
 
 /// Exact source and speculative realization selected for one compatible assistant.
 ///
@@ -57,28 +54,6 @@ impl PreparedExternalAssistantExecution {
     pub const fn selected(&self) -> &SelectedSpeculativeRealization {
         &self.selected
     }
-
-    /// Materializes the exact prepared source while retaining its selection authority.
-    pub fn materialize<V: ExternalAssistantPreparationVisitor>(
-        self,
-        visitor: V,
-    ) -> Result<MaterializedExternalAssistantExecution<V>, V::Error> {
-        let capture = self.source.capture().clone();
-        let residency = self.source.residency();
-        let assistant = self.source.visit(visitor)?;
-        Ok(MaterializedExternalAssistantExecution {
-            target: self.target,
-            bound: eredu_runtime::speculative::BoundAssistant::new(
-                assistant,
-                self.selected,
-                self.tokenizer,
-                capture,
-                residency,
-            ),
-            parameter_requirement: self.parameter_requirement,
-            source_placement: self.source_placement,
-        })
-    }
 }
 
 impl<B> eredu_runtime::speculative::PreparedAssistantExecution<B>
@@ -100,69 +75,6 @@ where
             capture,
             residency,
         ))
-    }
-}
-
-/// A typed materialized assistant paired with its admitted execution contract.
-pub struct MaterializedExternalAssistantExecution<V: ExternalAssistantPreparationVisitor> {
-    target: super::construction::AdmittedAssistantTarget,
-    bound: eredu_runtime::speculative::BoundAssistant<MaterializedExternalAssistant<V>>,
-    parameter_requirement: eredu_core::BoundedResidencyRequirement,
-    source_placement: super::ExternalAssistantSourcePlacement,
-}
-
-impl<V: ExternalAssistantPreparationVisitor> MaterializedExternalAssistantExecution<V> {
-    /// Target selection retained unchanged through assistant materialization.
-    pub const fn target_selection(&self) -> &crate::SelectedPreparation {
-        &self.target.selected
-    }
-    /// Source placement retained unchanged through native materialization.
-    pub const fn source_placement(&self) -> super::ExternalAssistantSourcePlacement {
-        self.source_placement
-    }
-    /// Cold parameter requirement retained without observing native allocations.
-    pub const fn parameter_residency_requirement(&self) -> eredu_core::BoundedResidencyRequirement {
-        self.parameter_requirement
-    }
-    /// The same assistant policy retained through native construction.
-    pub const fn residency(&self) -> eredu_runtime::LayerWeightResidency {
-        self.bound.residency()
-    }
-    /// Returns the exact realization retained before source and native construction.
-    pub const fn selected(&self) -> &SelectedSpeculativeRealization {
-        self.bound.selected()
-    }
-
-    /// Returns the tokenizer proof retained by this construction.
-    pub const fn tokenizer_compatibility(&self) -> TokenizerCompatibilityProof {
-        self.bound.tokenizer_compatibility()
-    }
-
-    /// Returns the target capture selected by architecture compatibility.
-    pub const fn capture(&self) -> &ExternalPredictionCaptureRequest {
-        self.bound.capture()
-    }
-}
-
-impl<B: ExternalAssistantBinder>
-    MaterializedExternalAssistantExecution<super::BindPreparedAssistant<B>>
-{
-    /// Observes the selected assistant through a neutral shared borrow.
-    pub fn visit_ref<W: super::BoundAssistantRefVisitor<B>>(&self, visitor: W) -> W::Output {
-        self.bound.dispatch().visit_ref(visitor)
-    }
-
-    /// Supplies an exclusive borrow of the selected assistant's native resources.
-    pub fn visit<W: super::BoundAssistantVisitor<B>>(&mut self, visitor: W) -> W::Output {
-        self.bound.dispatch_mut().visit(visitor)
-    }
-
-    /// Supplies the selected executor and its retained materialized assistant.
-    pub fn visit_executor<W: super::SelectedAssistantExecutionVisitor<B>>(
-        &mut self,
-        visitor: W,
-    ) -> W::Output {
-        self.bound.dispatch_mut().visit_executor(visitor)
     }
 }
 
@@ -204,6 +116,10 @@ pub fn prepare_execution_plan_assistant(
             ));
         }
     };
+    artifact
+        .preparation
+        .validate_target_artifact(target)
+        .map_err(|error| invalid(&error))?;
     let quantization = execution_plan_quantization(plan.weight_transformation())
         .map_err(|error| invalid(&error))?;
     let max_cached_sources = plan.max_cached_shards();

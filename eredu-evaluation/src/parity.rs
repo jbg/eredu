@@ -297,7 +297,7 @@ pub fn compare_observations(
     })
 }
 
-fn compare_value(
+pub(crate) fn compare_value(
     path: &str,
     actual: &ObservationValue,
     reference: &ObservationValue,

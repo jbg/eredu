@@ -594,6 +594,7 @@ enum NormalizedProcessorPlan {
     NemotronLabsDiffusion(crate::nemotron_labs_diffusion::processing::ImageProcessor),
     Gemma4(Gemma4ProcessorPlan),
     Inkling(InklingProcessorPlan),
+    Inkling2(crate::inkling2_loop::Inkling2ProcessorPlan),
     Muse(MuseProcessorPlan),
     Qwen(QwenProcessorPlan),
 }
@@ -1004,11 +1005,13 @@ impl ArtifactArchitecturePlan {
         mut self,
         tensors: &eredu_core::checkpoint::TensorCatalog,
         source: &serde_json::Value,
+        quantization_manifest: Option<&[u8]>,
     ) -> Result<Self, eredu_core::artifact::ArtifactError> {
         self.validation = Default::default();
         match &mut self.family {
             ArtifactFamilyPlan::Safetensors(plan) => {
                 plan.resolve_muse_catalog(tensors, source)?;
+                plan.resolve_packed_expert_catalog(quantization_manifest)?;
                 plan.admit_catalog(tensors)?;
             }
             ArtifactFamilyPlan::Gguf(_) => {
@@ -1073,6 +1076,20 @@ impl ArtifactArchitecturePlan {
             ModelKind::DiffusionGemma | ModelKind::Gemma4 => {
                 Gemma4ProcessorPlan::from_hf_json(model, image, video)?
                     .map(NormalizedProcessorPlan::Gemma4)
+            }
+            ModelKind::Inkling2Loop => {
+                let crate::configuration::SafetensorsModelConfig::Inkling2Loop(config) =
+                    architecture.model()
+                else {
+                    return Err(invalid("missing Inkling 2 media geometry"));
+                };
+                combined
+                    .map(|bytes| {
+                        crate::inkling2_loop::Inkling2ProcessorPlan::safetensors(config, bytes)
+                            .map(NormalizedProcessorPlan::Inkling2)
+                            .map_err(invalid)
+                    })
+                    .transpose()?
             }
             ModelKind::Inkling => {
                 InklingProcessorPlan::from_hf_json(model)?.map(NormalizedProcessorPlan::Inkling)
@@ -1144,6 +1161,13 @@ impl ArtifactArchitecturePlan {
                 })
                 .transpose()?
                 .map(NormalizedProcessorPlan::Gemma4),
+            GgufArchitecture::Inkling2Loop => projector
+                .map(|metadata| {
+                    crate::inkling2_loop::Inkling2ProcessorPlan::gguf(metadata)
+                        .map(NormalizedProcessorPlan::Inkling2)
+                        .map_err(invalid)
+                })
+                .transpose()?,
             GgufArchitecture::Inkling if projector.is_some() => Some(
                 NormalizedProcessorPlan::Inkling(InklingProcessorPlan::from_gguf_metadata()?),
             ),
@@ -1194,6 +1218,10 @@ impl ArtifactArchitecturePlan {
                 SafetensorsModelConfig::Muse(config) => Some(
                     crate::external_assistant::ExternalAssistantTargetProfile::Muse(config.clone()),
                 ),
+                SafetensorsModelConfig::Inkling2Loop(config) => {
+                    crate::inkling2_loop::DsparkTargetProfile::publisher(config)
+                        .map(crate::external_assistant::ExternalAssistantTargetProfile::Inkling2)
+                }
                 _ => None,
             },
             ArtifactFamilyPlan::Gguf(plan) => match plan.model() {
@@ -1204,6 +1232,11 @@ impl ArtifactArchitecturePlan {
                 ),
                 GgufModelConfig::Muse(config) => Some(
                     crate::external_assistant::ExternalAssistantTargetProfile::Muse(config.clone()),
+                ),
+                GgufModelConfig::Inkling2Loop(config) => Some(
+                    crate::external_assistant::ExternalAssistantTargetProfile::Inkling2(
+                        crate::inkling2_loop::DsparkTargetProfile::converted(config.text()),
+                    ),
                 ),
                 _ => None,
             },
@@ -1344,6 +1377,13 @@ impl ArtifactArchitecturePlan {
     pub const fn gemma4(&self) -> Option<&Gemma4ProcessorPlan> {
         match &self.processor {
             Some(NormalizedProcessorPlan::Gemma4(plan)) => Some(plan),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn inkling2(&self) -> Option<&crate::inkling2_loop::Inkling2ProcessorPlan> {
+        match &self.processor {
+            Some(NormalizedProcessorPlan::Inkling2(plan)) => Some(plan),
             _ => None,
         }
     }

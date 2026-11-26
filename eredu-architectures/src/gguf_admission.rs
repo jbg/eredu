@@ -45,6 +45,9 @@ fn canonical_tensor_mapping(
         GgufModelConfig::NemotronLabsDiffusion(plan) => return Ok(plan.mapping().to_vec()),
         GgufModelConfig::Qwen4Exp(plan) => return Ok(plan.text_plan().mapping().to_vec()),
         GgufModelConfig::VoiceChat(_) => checkpoint.translated_outputs(str::to_owned),
+        GgufModelConfig::Inkling2Loop(config) => config
+            .prepared_checkpoint()
+            .translated_outputs(str::to_owned),
         GgufModelConfig::DeepSeekV3(_) => {
             checkpoint.translated_outputs(crate::deepseek::translate_v3_gguf_weight_name)
         }
@@ -277,6 +280,13 @@ fn resolve_family(
             let validation = crate::gpt_oss::validate_gguf(checkpoint, &declaration);
             gpt_oss = Some(declaration);
             Ok((GgufModelConfig::GptOss(args), plan, Some(validation)))
+        }
+        GgufArchitecture::Inkling2Loop => {
+            let metadata = checkpoint.metadata();
+            let config = crate::inkling2_loop::GgufDecoderConfig::from_checkpoint(checkpoint)
+                .map_err(|e| e.to_string())?;
+            let plan = config.checkpoint(metadata).map_err(|e| e.to_string())?;
+            Ok((GgufModelConfig::Inkling2Loop(config), plan, None))
         }
         GgufArchitecture::Inkling => {
             let args = crate::inkling::ModelArgs::from_gguf_metadata(&metadata)

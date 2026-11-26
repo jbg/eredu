@@ -2,9 +2,6 @@
 use super::conditional_header::JointCatalog;
 use super::partition_selection::SelectedPartitionPrediction;
 use super::*;
-use crate::composite_partitioned::{
-    CompositePartitionBoundaries, CompositePartitionBoundary, CompositeSequenceExtent,
-};
 use crate::partitioned_execution::{
     composite_partitioned_admission_from_requirements, select_composite_partitioned_admission,
     CompositePartitionedAdmission, PartitionedSelectionRequest,
@@ -21,6 +18,7 @@ use eredu_runtime::{
     BoundaryTensorSpec, BoundaryWireSchema, MediaPrimitiveCapabilities, ProcessorSelectionRequest,
     RowLookupDescriptor, StateRealizationRequirements,
 };
+use eredu_runtime::{PipelineBoundaries, PipelineBoundary, PipelineSequenceExtent};
 
 fn invalid(error: impl std::fmt::Display) -> PreparationError {
     PreparationError::Contract(error.to_string())
@@ -93,23 +91,17 @@ impl ConditionalHeaderExecutionPlan {
             [],
         )
         .map_err(invalid)?;
-        let boundaries = CompositePartitionBoundaries::default()
+        let boundaries = PipelineBoundaries::default()
             .with_boundary(
                 1,
                 1,
-                CompositePartitionBoundary::fixed(
-                    continuation,
-                    CompositeSequenceExtent::Fixed(patches),
-                ),
+                PipelineBoundary::fixed(continuation, PipelineSequenceExtent::Fixed(patches)),
             )
             .map_err(invalid)?
             .with_boundary(
                 1,
                 0,
-                CompositePartitionBoundary::fixed(
-                    output,
-                    CompositeSequenceExtent::Fixed(projected),
-                ),
+                PipelineBoundary::fixed(output, PipelineSequenceExtent::Fixed(projected)),
             )
             .map_err(invalid)?;
         let state = target.tensor_partition().local_spec().state_layout()?;

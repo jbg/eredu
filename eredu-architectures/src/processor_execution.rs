@@ -241,6 +241,7 @@ enum ProcessorKind {
     NemotronLabsDiffusion(crate::nemotron_labs_diffusion::processing::ImageProcessor),
     Gemma4(Gemma4ProcessorPlan),
     Inkling(InklingProcessorPlan),
+    Inkling2(crate::inkling2_loop::Inkling2ProcessorPlan),
     Muse(MuseProcessorPlan),
     Qwen(QwenProcessorPlan),
 }
@@ -272,9 +273,9 @@ impl PreparedProcessor {
         selected: eredu_runtime::SelectedProcessorExecution,
     ) -> Self {
         self.authority = Some(Box::new(ProcessorAuthority {
+            budget: selected.request_budget(),
             selected,
             admission: None,
-            budget: None,
         }));
         self
     }
@@ -347,6 +348,12 @@ impl PreparedProcessor {
             return Some(Self {
                 authority: None,
                 kind: ProcessorKind::Gemma4(plan),
+            });
+        }
+        if let Some(plan) = plan.inkling2() {
+            return Some(Self {
+                authority: None,
+                kind: ProcessorKind::Inkling2(*plan),
             });
         }
         plan.inkling().cloned().map(|plan| Self {
@@ -428,7 +435,9 @@ impl PreparedProcessor {
         if budget.is_some()
             && !matches!(
                 self.kind,
-                ProcessorKind::Qwen(_) | ProcessorKind::NemotronLabsDiffusion(_)
+                ProcessorKind::Qwen(_)
+                    | ProcessorKind::NemotronLabsDiffusion(_)
+                    | ProcessorKind::Inkling2(_)
             )
         {
             return Err(ProcessorExecutionError::Resources(
@@ -447,6 +456,15 @@ impl PreparedProcessor {
 
             ProcessorKind::Gemma4(plan) => {
                 prepare_gemma4(plan, request, &mut host_mechanisms, encode_text)
+            }
+            ProcessorKind::Inkling2(plan) => {
+                if let Some(budget) = budget {
+                    let report = inkling2_request_resources::<E>(plan, request)
+                        .map_err(host_execution_error)?;
+                    budget.admit(&report)?;
+                    resources = Some(report);
+                }
+                prepare_inkling2(plan, request, &mut host_mechanisms)
             }
             ProcessorKind::Inkling(plan) => prepare_inkling(plan, request, &mut host_mechanisms),
             ProcessorKind::Muse(plan) => {
@@ -870,6 +888,96 @@ where
         [1, rows, columns],
         vec![1, max_patches, width],
     ))
+}
+
+fn inkling2_request_resources<E: std::fmt::Display>(
+    plan: &crate::inkling2_loop::Inkling2ProcessorPlan,
+    request: &TokenizedMultimodalRequest,
+) -> Result<ProcessorRequestResources, ProcessorExecutionError<E, eredu_media::MediaError>> {
+    let add = |a: u64, b: u64| a.checked_add(b).ok_or(ProcessorResourceError::Overflow);
+    let scalar_bytes = |n: usize| {
+        (n as u64)
+            .checked_mul(4)
+            .ok_or(ProcessorResourceError::Overflow)
+    };
+    let mut report = ProcessorRequestResources {
+        planning_items: request.segments().len() as u64,
+        ..Default::default()
+    };
+    let mut tile_scratch = 0;
+    for segment in request.segments() {
+        let (decoded, output, positions) = match segment {
+            TokenizedMultimodalSegment::TokenIds(ids) => {
+                let bytes = scalar_bytes(ids.len())?;
+                (bytes, bytes, ids.len() as u64)
+            }
+            TokenizedMultimodalSegment::Media(Media::Image(image)) => {
+                let ([count, ..], _, scalars) = plan
+                    .tile_geometry(image)
+                    .map_err(|error| ProcessorExecutionError::Plan(error.to_string()))?;
+                let bytes = scalar_bytes(scalars)?;
+                // Tile generation holds one temporary vector alongside the retained host payloads.
+                tile_scratch = tile_scratch.max(bytes);
+                (image.pixels().len() as u64, bytes, count as u64)
+            }
+            _ => {
+                return Err(ProcessorExecutionError::Plan(
+                    "Inkling 2 accepts only text and images".into(),
+                ));
+            }
+        };
+        report.decoded_input_bytes = add(report.decoded_input_bytes, decoded)?;
+        report.output_tensor_bytes = add(report.output_tensor_bytes, output)?;
+        report.decoder_positions = add(report.decoder_positions, positions)?;
+        report.planning_items = add(report.planning_items, positions)?;
+    }
+    report.host_buffer_bytes = add(report.output_tensor_bytes, tile_scratch)?;
+    Ok(report)
+}
+
+fn prepare_inkling2<M, E>(
+    plan: &crate::inkling2_loop::Inkling2ProcessorPlan,
+    request: &TokenizedMultimodalRequest,
+    mechanisms: &mut M,
+) -> Result<PreparedModelInput<M::Tensor>, ProcessorExecutionError<E, M::Error>>
+where
+    M: ProcessorOperations,
+    E: std::fmt::Display,
+{
+    let mut parts = Vec::new();
+    for segment in request.segments() {
+        match segment {
+            TokenizedMultimodalSegment::TokenIds(ids) => push_tokens(&mut parts, ids, mechanisms)?,
+            TokenizedMultimodalSegment::Media(Media::Image(image)) => {
+                let (tiles, shape, [height, width]) = plan
+                    .tile_image(image)
+                    .map_err(|error| ProcessorExecutionError::Plan(error.to_string()))?;
+                let tensor = mechanisms
+                    .tensor_f32(&tiles, &shape)
+                    .map_err(mechanism_error)?;
+                parts.push(
+                    PreparedInputPart::new_with_extents(
+                        InputModality::Image,
+                        PreparedInputPayload::Tensor(tensor),
+                        [],
+                        [InputExtent::PatchGrid {
+                            time: 1,
+                            height,
+                            width,
+                        }],
+                    )
+                    .map_err(ProcessorExecutionError::Prepared)?,
+                );
+            }
+            _ => {
+                return Err(ProcessorExecutionError::Plan(
+                    "Inkling 2 accepts only text and images".into(),
+                ))
+            }
+        }
+    }
+    PreparedModelInput::new(parts, |tensor| mechanisms.identity(tensor))
+        .map_err(ProcessorExecutionError::Prepared)
 }
 
 fn prepare_inkling<M, E>(

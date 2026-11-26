@@ -182,6 +182,86 @@ impl<M: PreparationMechanismProvider> eredu_core::AutomaticModelPlanning<Artifac
         crate::preparation_selection::ArchitectureLoadAdmission::new(request, self.mechanisms)
             .bounded_residency_requirement(artifact)
     }
+
+    fn memory_peaks(
+        self,
+        artifact: &Self::Artifact,
+        plan: &eredu_core::ExecutionPlan,
+        hardware: &eredu_core::HardwareProfile,
+        workload: eredu_core::AutomaticMemoryWorkload,
+    ) -> Option<eredu_core::CandidateMemoryPeaks> {
+        use eredu_runtime::memory_estimation::{
+            estimate_generation_memory, AttentionWorkspace, CacheUpdateWorkspace, MemoryBytes,
+            MemoryDomain, WorkspaceOverlap,
+        };
+        let request = self.preparation.normalize(plan).ok()?;
+        let report =
+            inspect_selected_model(artifact.clone(), &request, &self.mechanisms, self.media);
+        let selected = report.selected()?;
+        let devices = hardware
+            .backends
+            .iter()
+            .find(|b| &b.backend == plan.device().backend())?;
+        let device = devices
+            .devices
+            .iter()
+            .find(|device| device.id == plan.device().device())?;
+        let host = device.kind == eredu_core::HardwareDeviceKind::Cpu;
+        let mut options = crate::cold_memory::GenerationMemoryOptions::for_hardware_device(
+            workload.input,
+            hardware,
+            plan.device(),
+            host,
+        )
+        .ok()?;
+        options.batch_size = workload.batch_size;
+        options.max_output_tokens = Some(workload.output_tokens);
+        options.attention = AttentionWorkspace::ScoreMatrixUpperBound;
+        options.cache_update = CacheUpdateWorkspace::CopyState;
+        let visits = selected
+            .preparation()
+            .execution()
+            .text_realization()
+            .requirements()
+            .execution_units()
+            .len() as u64;
+        options.workspace_overlap = WorkspaceOverlap {
+            upper_live_copies: Some(visits.max(1)),
+            detail: "automatic planning allows all decoder visit workspaces to overlap".into(),
+        };
+        // The planner reserves backend/allocator headroom in physical capacity.
+        options.backend_overhead = MemoryBytes::exact(0);
+        let bytes = if plan.expert_cache().is_none()
+            && matches!(plan.residency(), eredu_core::ResidencyPlan::FullyResident)
+        {
+            report
+                .report()
+                .resources
+                .expert_parameter_bytes
+                .value()
+                .copied()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let mut peaks = eredu_core::CandidateMemoryPeaks {
+            execution_bytes: None,
+            separate_host_bytes: None,
+            resident_expert_bytes: bytes,
+        };
+        let forecast = crate::cold_memory::inspected_generation_memory_request(&report, &options)
+            .and_then(|request| estimate_generation_memory(&request));
+        if let Ok(forecast) = forecast {
+            for domain in forecast.domains {
+                if matches!(domain.domain, MemoryDomain::Host) && !host {
+                    peaks.separate_host_bytes = domain.overall_peak.upper_bytes;
+                } else {
+                    peaks.execution_bytes = domain.overall_peak.upper_bytes;
+                }
+            }
+        }
+        Some(peaks)
+    }
 }
 
 /// Total inspection result for valid, unsupported, missing, and invalid artifacts.
@@ -460,6 +540,27 @@ fn inspect_projected_model<P: PreparationMechanismProvider>(
                 embedded_capacity,
                 "normalized architecture prediction contract",
             );
+            if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
+                match crate::artifact_preparation::source_declarations(&inspection)
+                    .map_err(|error| error.to_string())
+                    .and_then(|sources| {
+                        sources
+                            .projected_expert_bytes()
+                            .map_err(|error| error.to_string())
+                    }) {
+                    Ok(Some(bytes)) => {
+                        report.resources.expert_parameter_bytes = eredu_core::Observed::exact(
+                            bytes,
+                            "decoded expert projection metadata from the admitted checkpoint",
+                        )
+                    }
+                    Err(reason) => {
+                        report.resources.expert_parameter_bytes =
+                            eredu_core::Observed::unavailable(reason)
+                    }
+                    Ok(None) => {}
+                }
+            }
             reject_selection(&mut report, error);
             record_media(&mut report, &inspection, media);
             record_discovery(&mut report, descriptor, None, mechanisms);

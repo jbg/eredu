@@ -231,6 +231,33 @@ pub struct MemoryLease {
     selected_bytes: Option<Arc<[u8]>>,
 }
 
+impl MemoryLease {
+    pub(crate) fn from_derived_selection(
+        metadata: TensorMetadata,
+        selection: TensorSelection,
+        output_shape: Vec<usize>,
+        bytes: Vec<u8>,
+        proof: BoundedReadProof,
+    ) -> Result<Self, StoreError> {
+        let dtype = safetensors_dtype_from_stored(&metadata.stored_dtype).ok_or_else(|| {
+            StoreError::InvalidPreparation("unsupported derived tensor dtype".into())
+        })?;
+        let length = bytes.len();
+        Ok(Self {
+            tensor: Arc::new(MemoryTensor {
+                metadata,
+                dtype,
+                bytes,
+            }),
+            selection,
+            output_shape,
+            proof,
+            span: 0..length,
+            selected_bytes: None,
+        })
+    }
+}
+
 impl EncodedTensorLease for MemoryLease {
     fn metadata(&self) -> &TensorMetadata {
         &self.tensor.metadata

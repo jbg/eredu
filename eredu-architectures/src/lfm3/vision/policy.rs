@@ -10,11 +10,12 @@ use eredu_core::residency::parameter_binding::WeightBinding;
 use eredu_nn::{Error, NeuralBackend, Tensor};
 use eredu_runtime::{
     prepare_resource_bindings, ExecutionGraph, ExecutionGroupSpec, ExecutionUnitAddressMap,
-    ExecutionUnitLayout, LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward,
-    ParameterResourceRecipes,
+    ExecutionUnitLayout, LayerwisePolicy, ParameterResourceRecipes,
 };
 
-use super::{Declaration, VisionAdvance, VisionExecution, VisionInput, VisionModule};
+use eredu_runtime::vision_traversal::{VisionAdvance, VisionContinuation, VisionTraversal};
+
+use super::{Declaration, VisionExecution, VisionInput, VisionModule};
 
 /// Exact weight bindings and execution addresses for the vision tower.
 pub struct PreparedVisionExecution {
@@ -257,34 +258,6 @@ impl<B: NeuralBackend, P> PolicyVision<B, P> {
     }
 }
 
-/// Observable progress through one admitted vision invocation.
-pub enum PolicyVisionProgress<T> {
-    /// One unit completed and a subsequent unit is ready.
-    Pending,
-    /// Encoder activation and projected language rows are ready.
-    Complete {
-        /// Final encoder activation.
-        hidden: T,
-        /// Projected language-width rows.
-        projected: T,
-    },
-}
-
-/// Controlled vision traversal borrowing one exclusive weight policy transaction.
-/// Dropping an unfinished session cancels the transaction through the policy guard.
-pub struct PolicyVisionSession<'a, B, P>
-where
-    B: NeuralBackend,
-    P: LayerwisePolicy<B, VisionModule<B>>,
-{
-    declaration: &'a Declaration,
-    addresses: &'a ExecutionUnitAddressMap,
-    policy: Option<LayerwisePolicyForward<'a, B, VisionModule<B>, P>>,
-    context: &'a <B::Tensor as Tensor>::Context,
-    current: Option<VisionExecution<B::Tensor>>,
-    ordinal: usize,
-}
-
 impl<B, P> PolicyVision<B, P>
 where
     B: NeuralBackend,
@@ -296,17 +269,29 @@ where
         &'a mut self,
         input: VisionInput<'_, B::Tensor>,
         context: &'a <B::Tensor as Tensor>::Context,
-    ) -> Result<PolicyVisionSession<'a, B, P>, Error> {
-        let policy = LayerwisePolicyForward::begin(&mut self.policy, input.pixels, context)
-            .map_err(Error::backend_source)?;
-        Ok(PolicyVisionSession {
-            current: Some(VisionExecution::new(&self.declaration, input)),
-            ordinal: 0,
-            declaration: &self.declaration,
-            addresses: &self.addresses,
-            policy: Some(policy),
+    ) -> Result<
+        VisionTraversal<
+            'a,
+            B,
+            VisionModule<B>,
+            P,
+            VisionExecution<B::Tensor>,
+            impl Fn(
+                    super::VisionUnit,
+                    &<B::Tensor as Tensor>::Context,
+                ) -> Result<VisionModule<B>, Error>
+                + 'a,
+        >,
+        Error,
+    > {
+        let declaration = &self.declaration;
+        VisionTraversal::begin(
+            &self.addresses,
+            &mut self.policy,
+            VisionExecution::new(declaration, input),
+            |unit, context| VisionModule::new(declaration, unit, context),
             context,
-        })
+        )
     }
 
     /// Projects admitted media and returns the complete expanded language prompt.
@@ -328,76 +313,30 @@ where
         input: VisionInput<'_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<(B::Tensor, B::Tensor), Error> {
-        let mut session = self.begin(input, context)?;
-        loop {
-            if let PolicyVisionProgress::Complete { hidden, projected } = session.advance()? {
-                return Ok((hidden, projected));
-            }
-        }
+        self.begin(input, context)?.finish()
     }
 }
 
-impl<B, P> PolicyVisionSession<'_, B, P>
-where
-    B: NeuralBackend,
-    P: LayerwisePolicy<B, VisionModule<B>>,
-    P::Error: std::error::Error + Send + Sync + 'static,
-{
-    /// Returns the next unit's semantic address while the pass is live.
-    pub fn next_unit(&self) -> Option<super::VisionUnit> {
-        self.current.as_ref().map(VisionExecution::next_unit)
+impl<B: NeuralBackend> VisionContinuation<B, VisionModule<B>> for VisionExecution<B::Tensor> {
+    type Unit = super::VisionUnit;
+
+    fn next_unit(&self) -> Self::Unit {
+        VisionExecution::next_unit(self)
     }
 
-    /// Completes one unit before advancing. An execution error terminates this pass.
-    pub fn advance(&mut self) -> Result<PolicyVisionProgress<B::Tensor>, Error> {
-        let current = self
-            .current
-            .take()
-            .ok_or_else(|| Error::backend("LFM3 vision pass is terminal"))?;
-        let mut policy = self
-            .policy
-            .take()
-            .expect("a live vision pass owns a policy transaction");
-        let address = self
-            .addresses
-            .logical_addresses()
-            .nth(self.ordinal)
-            .ok_or_else(|| Error::backend("vision invocation map ended before projection"))?;
-        let unit = current.next_unit();
-        let module = policy
-            .acquire(self.ordinal, address, |context| {
-                VisionModule::new(self.declaration, unit, context)
-            })
-            .map_err(|error| match error {
-                LayerwiseAcquireError::Architecture(error) => error,
-                LayerwiseAcquireError::Policy(error) => Error::backend_source(error),
-            })?;
-        let previous = current.input_or_activation();
-        match current.advance(module, self.context)? {
-            VisionAdvance::Continue(next) => {
-                let hidden = next.input_or_activation();
-                policy
-                    .complete(
-                        hidden,
-                        next.retained_positions().into_iter().flatten(),
-                        std::iter::once(previous),
-                    )
-                    .map_err(Error::backend_source)?;
-                self.policy = Some(policy);
-                self.current = Some(next);
-                self.ordinal += 1;
-                Ok(PolicyVisionProgress::Pending)
-            }
-            VisionAdvance::Projected(projected) => {
-                policy
-                    .complete(&projected, std::iter::empty(), std::iter::once(previous))
-                    .map_err(Error::backend_source)?;
-                policy.finish(&projected).map_err(Error::backend_source)?;
-                Ok(PolicyVisionProgress::Complete {
-                    hidden: previous.clone(),
-                    projected,
-                })
-            }
-        }
+    fn activation(&self) -> &B::Tensor {
+        self.input_or_activation()
+    }
+
+    fn retained(&self) -> impl Iterator<Item = &B::Tensor> {
+        self.retained_positions().into_iter().flatten()
+    }
+
+    fn submit(
+        &self,
+        module: &mut VisionModule<B>,
+        context: &<B::Tensor as Tensor>::Context,
+    ) -> Result<VisionAdvance<Self, B::Tensor>, Error> {
+        self.advance(module, context)
     }
 }

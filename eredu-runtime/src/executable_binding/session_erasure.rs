@@ -746,22 +746,30 @@ where
         let mut lane = cache.take_state()?;
         let context = self.native.context();
         let placements = &mut self.ingress.external_target;
+        let admission = &self.ingress.admission;
+        let prepared = prepared.map_err(eredu_nn::Error::backend_source);
         let result = self.session.with_prediction_target_state::<_, M::Error>(
             &mut lane,
             context,
             |session| {
-                let parts;
-                let input = match prepared {
-                    Ok(value) => {
-                        parts = value;
-                        PreparedCompositeInput::new(&parts.0, &parts.1)
-                            .map_err(eredu_nn::Error::backend)
+                let captured = match pass {
+                    crate::ExpertPass::Prefill => session.capture_external_prefill(
+                        admission, prepared, request, placements, context,
+                    ),
+                    _ => {
+                        let parts;
+                        let input = match prepared {
+                            Ok(value) => {
+                                parts = value;
+                                PreparedCompositeInput::new(&parts.0, &parts.1)
+                                    .map_err(eredu_nn::Error::backend)
+                            }
+                            Err(error) => Err(error),
+                        };
+                        session.capture_external_target(input, pass, request, placements, context)
                     }
-                    Err(error) => Err(eredu_nn::Error::backend_source(error)),
                 };
-                session
-                    .capture_external_target(input, pass, request, placements, context)
-                    .map_err(|error| BackendFailure::from_error(error).into())
+                captured.map_err(|error| BackendFailure::from_error(error).into())
             },
             |error| BackendFailure::from_error(error).into(),
         );

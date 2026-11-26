@@ -1586,7 +1586,8 @@ fn read_artifact_sidecars(
     Ok(sidecars)
 }
 
-fn safetensors_tensor_catalog(
+/// Projects a validated SafeTensors header catalog into portable tensor descriptors.
+pub fn safetensors_tensor_catalog(
     metadata: &BTreeMap<String, TensorMetadata>,
     offset: impl Fn(&str) -> Option<u64>,
 ) -> Result<TensorCatalog, ArtifactError> {

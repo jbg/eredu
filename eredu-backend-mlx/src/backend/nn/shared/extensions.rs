@@ -121,6 +121,7 @@ impl GroupedNeuralBackend for MlxNeuralBackend {
             ))?
             .with_order(selection.order())
             .with_arithmetic(spec.arithmetic())
+            .with_ordered_f32_routing(spec.uses_ordered_f32_routing())
             .with_logit_scale(spec.logit_scale()),
             spec.format().encoding().weight_quantization(),
             context,

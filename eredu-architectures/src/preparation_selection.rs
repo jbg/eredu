@@ -21,7 +21,7 @@ use crate::{
     },
     configuration::PredictionExtensionPlan,
     partitioned_execution::{
-        dense_decoder_partitioned_production_route, dispatch_partitioned_admission,
+        dense_decoder_partitioned_production_route, dispatch_partitioned_admission_with_ingress,
         routed_partitioned_production_supported, select_composite_partitioned_admission,
         select_direct_partitioned_admission, select_routed_partitioned_admission,
         CompositePartitionedAdmission, DenseDecoderPartitionedProductionRoute,
@@ -253,7 +253,8 @@ where
         if matches!(
             self.request.media_execution(),
             eredu_runtime::MediaLoadRequest::Disabled
-        ) {
+        ) && self.inspection.architecture_plan().model_kind() != crate::ModelKind::Inkling2Loop
+        {
             return Err(PreparationSelectionError::MediaDisabledForComposite);
         }
         let request = self.text_request();
@@ -305,9 +306,16 @@ where
     }
 
     fn routed(self, requirements: RoutedPartitionedAdmission) -> Result<Self::Output, Self::Error> {
+        let ingress = self.base.processor.clone().filter(|processor| {
+            self.inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop
+                && processor
+                    .modalities()
+                    .contains(&eredu_core::InputModality::Image)
+        });
         let selected = self.base.routed(requirements.execution().clone())?;
         let selected =
-            select_routed_partitioned_admission(requirements, selected, &self.communication)?;
+            select_routed_partitioned_admission(requirements, selected, &self.communication)?
+                .with_ingress(ingress);
         if !routed_partitioned_production_supported(self.inspection, &selected) {
             return Err(PreparationSelectionError::UnsupportedProductionRoute {
                 class: "routed partitioned",
@@ -532,8 +540,10 @@ where
     if matches!(
         request.media_execution(),
         eredu_runtime::MediaLoadRequest::Required(_)
-    ) && !matches!(kind, crate::ModelKind::Qwen4Exp | crate::ModelKind::Lfm3Vl)
-    {
+    ) && !matches!(
+        kind,
+        crate::ModelKind::Qwen4Exp | crate::ModelKind::Lfm3Vl | crate::ModelKind::Inkling2Loop
+    ) {
         return Err(PreparationSelectionError::MediaPreparationRequired);
     }
     if let Some(kind) = inspection
@@ -605,15 +615,84 @@ where
     });
     let execution_inspection = projected_inspection.as_ref().unwrap_or(inspection);
 
-    let processor = select_processor(
-        execution_inspection,
-        &policy,
-        request.media_execution(),
-        mechanisms,
-    )?;
     let parallel = request
         .parallel_topology()
         .filter(|topology| !topology.is_replicated());
+    let mini =
+        execution_inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop;
+    let media = request.media_execution();
+    let mini_media = mini
+        && !matches!(media, eredu_runtime::MediaLoadRequest::Disabled)
+        && (execution_inspection.architecture_plan().has_processor()
+            || (execution_inspection.format() == eredu_core::ArtifactFormat::SafeTensors
+                && matches!(media, eredu_runtime::MediaLoadRequest::Required(_))));
+    let mini_assistant =
+        mini && parallel.is_none() && request.drafting() == DraftingLoadRequest::ExternalTarget;
+    let (processor, routed_ingress) = if mini_media || mini_assistant {
+        let composite = crate::replicated_text::composite_text_requirements(execution_inspection)
+            .map_err(PreparationSelectionError::ProcessorRequirements)?;
+        let processor = match media {
+            eredu_runtime::MediaLoadRequest::Required(media) => media
+                .processor()
+                .clone()
+                .with_additional_modalities([eredu_core::InputModality::Text]),
+            _ if mini_media => eredu_runtime::ProcessorSelectionRequest::new([
+                eredu_core::InputModality::Text,
+                eredu_core::InputModality::Image,
+            ])
+            .with_prepared_tensors(true)
+            .with_available_raw_media(execution_inspection.architecture_plan().has_processor()),
+            _ => eredu_runtime::ProcessorSelectionRequest::new([eredu_core::InputModality::Text])
+                .with_prepared_tensors(true),
+        };
+        let selected = eredu_runtime::select_processor_execution(
+            composite.processor_execution(),
+            &processor,
+            &mechanisms.processor_capabilities(),
+        )?;
+        let selected = match media {
+            eredu_runtime::MediaLoadRequest::Required(media) => match media.processor_budget() {
+                Some(budget) if selected.raw_media() => selected.with_request_budget(budget),
+                Some(_) => {
+                    return Err(PreparationSelectionError::ExecutionClass(
+                        "Inkling 2 processor budgets require selected raw media preparation".into(),
+                    ));
+                }
+                None => selected,
+            },
+            _ => selected,
+        };
+        let routed_ingress = if parallel.is_some()
+            && selected
+                .modalities()
+                .contains(&eredu_core::InputModality::Image)
+        {
+            composite.routed_execution().cloned()
+        } else {
+            None
+        };
+        (Some(selected), routed_ingress)
+    } else {
+        if mini
+            && matches!(
+                request.media_execution(),
+                eredu_runtime::MediaLoadRequest::Required(_)
+            )
+        {
+            return Err(PreparationSelectionError::ExecutionClass(
+                "Inkling 2 image execution requires an admitted vision tower".into(),
+            ));
+        }
+        (
+            select_processor(
+                execution_inspection,
+                &policy,
+                request.media_execution(),
+                mechanisms,
+            )?,
+            None,
+        )
+    };
     if let (Some(extension), Some(topology)) = (prediction_extension.as_ref(), parallel) {
         validate_partitioned_prediction_extension(extension, topology)
             .map_err(|error| PreparationSelectionError::Prediction(error.into()))?;
@@ -647,9 +726,10 @@ where
             )
             .map_err(PreparationSelectionError::PartitionedAdmission)?
             .with_completion_policy(completion);
-            match dispatch_partitioned_admission(
+            match dispatch_partitioned_admission_with_ingress(
                 execution_inspection,
                 partitioned,
+                routed_ingress,
                 PartitionedSelection {
                     inspection: execution_inspection,
                     base,
@@ -672,6 +752,7 @@ where
             let selected = dispatch_replicated_text_execution_class(
                 execution_inspection,
                 policy.topology(),
+                mini_media || mini_assistant,
                 base,
             )
             .map_err(map_execution_class_error)?;

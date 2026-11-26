@@ -8,6 +8,15 @@ materialization, placement, and completion. Feature-gated factories in
 Candle is an unoptimised second implementation used primarily to validate
 that contract across native execution engines.
 
+Floating matrix products can declare separate compute and result types through
+`eredu-nn::Tensor`. MLX uses a CPU stream for explicitly requested FP64
+products on Metal and casts to the requested result type there before
+subsequent operations consume the result on the selected execution stream.
+Dense projections can declare the matrix orientation so that MLX can use a
+fixed BF16 dot reduction for rows or columns. The packed projection mechanism
+also shares activation quantization and integer dots between dense and grouped
+Metal projections for supported encodings.
+
 `eredu-recommendation` is application policy above the portable facade. It owns
 publisher-scoped discovery, revision-pinned catalogues and configurable ranking
 from separate benchmark and adoption observations. The architecture registry exports
@@ -925,6 +934,191 @@ encoding projection. Source-only matrices retain checkpoint format extensions;
 ModelOpt NVFP4 bytes use their explicit source layout rather than the canonical
 word layout. Floating recipe values retain logical dimensions. Incompatible byte
 rows, packed words or floating output geometry reject before backend allocation.
+
+The artifact registry admits Inkling 2 looped SafeTensors and GGUF checkpoints.
+SafeTensors admission resolves the publisher's `hf_quant_config.json` against
+the exact target catalog. The manifest selects NVFP4 or MXFP8 for each expert
+tensor. NVFP4 companion tensors provide block scales, per-expert maxima and an
+outer denominator. The decoder divides the stored F32 maxima by the denominator
+in F32. MXFP8 uses E4M3FN values and byte-encoded E8M0 scales. The checkpoint
+crate provides bounded selected-row decoding for both formats.
+
+The source graph retains a checkpoint projection for the decoder's expert banks.
+The declaration exposes decoded geometry and byte counts to cold planning and
+binds the same outputs over the admitted decoder source. It retains the raw
+weight and every quantization companion's metadata and provenance. Binding
+restricts reads to those inputs and checks them against the retained catalog.
+The GGUF projection uses portable F32 decoding for the requested Q8_0 and IQ4_NL
+rows. Those dot products round the activation to the GGML Q8_0 block
+representation before multiplying the decoded matrix. SafeTensors projections
+publish BF16 outputs. The BF16 text path applies the RMS gain in F32 before
+rounding the result and uses ordered F32 softmax for residual mixing. The source
+graph also declares separate raw decoder and vision views. GGUF tokenizer
+reconstruction follows the published byte-level BPE
+pre-tokenization rule and merge policy. The vision binding covers SafeTensors
+tower weights and the separate GGUF projector. Both consume normalized image
+tiles and produce image features in decoder width. The SafeTensors input
+embedding path substitutes the features at configured image token positions.
+
+`LoadedModel` constructs Mini's text session through the shared routed loader.
+The executable source view combines the selected projected experts with the
+ordinary decoder parameters and restricts the result to the retained text
+requirements. The local and partitioned constructors share the decoder equations
+and component driver. Tensor ranks within a stage own whole query and key/value
+heads, the associated relative and convolution projections, and local KV and
+key/value convolution state. Attention features are gathered in head order
+before the replicated output projection, preserving its activation rounding.
+The output and MLP convolutions retain full-width state on each tensor rank.
+
+Physical decoder blocks supply shared weights while each logical visit uses
+independent KV and causal convolution state. The component definition declares
+24 physical block owners and 48 state slots for Mini. Loop message banks in
+SafeTensors name their repeated visits as consumers. The decoder chunk retains live
+residual blocks, the loop entry value and the previous pass's message input.
+Both admitted text sources produce cold `PreparedComponent` bindings. The local
+resident text adapter consumes these bindings through `PreparedLocalComponent`. Its
+units hold the dense decoder block, including its expert banks, and the selected
+residency policy accounts for the expanded representation. Token embeddings
+and readout are pinned. Each invocation borrows its own KV and convolution
+state while leasing the physical unit selected by the loop schedule.
+For the released Mini IQ4_NL target, these bindings request 104,281,540,608
+parameter bytes. The largest independently leased block requests 4,195,936,256
+bytes.
+
+The provider-backed local adapter binds ordinary weights and the
+independent expert cache separately. Each cache member holds the gate/up
+and down projections of one physical expert. The checkpoint source decodes
+only that expert and its exact companions, and publishes component-major
+gate/up rows as BF16 for SafeTensors and F32 for GGUF. A loop visit uses its
+physical owner's cache identity and its own mutable-state slot. The local
+driver hands the route batch to the shared provider, which owns acquisition,
+eviction, compact-bank limits and completion. The decoder combines the
+provider's unweighted outputs in ascending expert order in F32.
+The local routed constructor installs the component and provider together and
+accepts the ordinary and expert residency policies separately. The prepared
+conditioned target uses the same bound decoder and provider for capture passes.
+At a pipeline cut, the wire schema derives the auxiliary tensors from the
+logical visit. It carries completed residuals, the loop entry frame while it is
+live, and F32 previous-pass messages. KV and
+convolution history belong to the rank-local visit state.
+The partitioned stage constructor selects a contiguous visit range and uses
+the shared placement compiler to bind the ordinary and expert weights of its
+physical owners. BF16 expert arithmetic and packed IQ4_NL and Q8_0 expert
+projections retain the full-width dot order. Each tensor rank holds the
+complete bank or caches complete experts, with those bytes charged to its
+residency estimate. When the expert intermediate axis is partitioned, gate
+and up rows share a range with the matching down columns, and the tensor
+cohort sums the per-expert partials in F32 before combining the routes.
+A physical block used on multiple
+stages is retained on each consumer stage. The first stage owns token embedding.
+When image ingress is selected, the first stage owns the vision tower and
+projector. Each tensor rank in that stage binds its own replica through the
+shared runtime vision traversal. The stem, each vision block, and the projector
+have separate parameter units. Each invocation retains its position data and
+activations through native completion before advancing the weight lease.
+Resident and bounded image ingress use the same equations and unit order.
+The first-stage loader divides its weight budget between the decoder and
+vision unit policies using the selected transfer windows and host capacity.
+Later stages receive decoder
+activations through the existing decoder boundary, including the state needed
+at the logical visit cut. Ordered FP32 ingress uses the same separate text and
+image spans in local and partitioned execution.
+Controlled generation accounts for image positions using the architecture's
+semantic image token and the admitted number of projected rows.
+The final stage owns readout. The
+shared pipeline adapter resolves wire schemas at their respective visit cuts.
+Decoder and media continuations and cross-group edges use the same retained
+pipeline boundary plan. Partition admission looks up each schema by the
+producer's actual invocation frontier and uses it to set wire roles, tensor
+ranks and element limits. Inkling 2 derives the activation transport dtype
+from the embedding-normalization gain. Previous-pass messages use F32.
+The shared partition driver accepts a separate output publication dtype.
+Inkling 2 publishes its F32 scores and allocates matching receiver placeholders
+on ranks that do not own the readout.
+The released IQ4_NL path has a 119,072,768-byte maximum ordinary block
+and 31,850,496 bytes per independently acquired expert. A SafeTensors
+expert occupies 15,925,248 bytes in the cache.
+Both residency paths use the grouped operator. Expert-parallel placement
+uses the shared routed loader to assign global expert IDs to rank-local banks.
+Repeated visits resolve to the same canonical bank owner. The shared route
+exchange returns one output per selection to the source rank, where the
+decoder accumulates weighted expert outputs in F32 in expert ID order and
+rounds once to the activation dtype. Combined tensor, pipeline, and expert
+parallelism uses the shared wave scheduler. Each decoder visit declares the
+selected attention feature gather with its local width and dtype. Idle
+stages participate through the same readiness and gather contract as the
+stage executing the visit. The neutral gated-product policy expresses the tanh-capped linear factors
+and the sigmoid of the raw gate.
+Inkling 2 publishes requested DSpark features through the shared
+conditioned-assistant capture transaction. A visit tap reads the active
+residual after any loop restart, and the terminal tap reads the final normalized
+hidden state. The local draft
+uses distinct feature mixtures for each layer's context KV and for the recurrent
+readout. It folds the recurrent vocabulary correction through the target head
+in bounded F64 chunks and retains BF16 projection weights. Each tentative
+anchor-and-mask block keeps its private recurrence and yields one conditional
+score row per predecessor token. The committed draft context advances only when
+the caller supplies more committed target features.
+The target also serves its normalized anchor embedding to the conditioned-assistant
+executor. An external drafting plan selects `mtp.safetensors` from the publisher
+checkpoint directory. The shared parameter binder consumes independently admitted
+SafeTensors members for the sidecar and publisher vocabulary matrix. Its
+acquisition units cover the stem, each decoder layer, the recurrent readout,
+and the publisher vocabulary matrix. Host-layerwise and disk-streamed plans
+acquire those units through the shared bounded loader. The recurrent readout
+has its own acquisition group so conditioning and recurrence can use it
+without loading the vocabulary matrix. Device admission also reserves space
+for the derived BF16 vocabulary correction retained after the first proposal.
+A SafeTensors target uses the publisher directory. A converted GGUF target
+proves compatible decoder geometry and tokenizer IDs while the draft retains
+the publisher's BF16 head.
+The draft casts the target taps and anchor embedding to BF16 at its input.
+Native tensor and pipeline ranks use the shared routed partition and capture
+publication for text generation. Each logical visit's owner produces its tap.
+The output stage publishes the terminal normalization and the input stage
+publishes the anchor. Each participating rank executes the complete BF16
+assistant with its selected parameter residency and advances its private
+context from the same verified target rows.
+Verification, accepted-prefix replay, and controlled snapshots use the shared
+executor.
+The shared forecast composes the assistant's per-layer K/V retention, final
+context row, and recurrent scores with the target's decoder state. For settled
+continuations, the family supplies projected context and pending capture
+tensors. The runtime asks native mechanisms for deduplicated backing and
+combines it with the assistant's parameter residency.
+When the target selects ordered image spans, the shared prefill transaction
+captures decoder features at each span's committed cache frontier. It assembles
+the taps by decoder visit and in prompt order before the assistant seeds its
+context. A determinate span failure restores the target lane to the start of
+the request.
+The public artifact inspector exposes the loop topology and parameter sharing.
+
+The runtime vision traversal owns acquisition, submission completion,
+cancellation, and controlled advancement for both LFM3 and Inkling 2 Mini.
+Families declare the parameter units and supply their encoder continuations.
+
+Component comparisons use the Mini SafeTensors release at
+`ed40e7da625f594fc9c4990f5f66be24873c22d7`, the GGUF release at
+`e8a2cecf0e78914f07cc27b9be711a9b2c7561d9`, and Transformers at
+`046bdb8cc2cee29d233964bb77fe6fd37cfe4aa3`. The SafeTensors reference
+preserves the F32 NVFP4 scale companions during dequantization. The
+[fixed-prefix comparison](family-acceptance.md#inkling-2-mini-reference-inputs)
+records score agreement and variation between reference runs. For a two-tile normalized image, the largest projected
+feature row relative L2 error is 0.01576 for SafeTensors BF16 and 0.00000236
+for the Q8_0 GGUF projector decoded to F32. The projector comparison reads the
+same Q8_0 artifact in both implementations. The text checks use the prepared
+decoder component directly. The reproducible IQ4_NL text comparison is
+described in [family acceptance](family-acceptance.md#inkling-2-mini-reference-inputs).
+
+Relative-profile attention accepts a dot-product scale, a score arithmetic
+policy, and optional zero-value sink logits per query row. The portable paged
+cache runs the accumulator's declared scan plan. Candle and MLX include the
+sink in the softmax denominator once, including when the selected arithmetic
+requires a separate value scan.
+Residual reads can score one shared bank of F32 queries against the key rows at
+each token position. MLX CPU on Apple lowers this product through aligned
+column-major SGEMM. The architecture composes score scaling, normalization, and
+the weighted value product through neutral operations.
 
 Checkpoint resolution retains each admitted layout variant by its group identity.
 Prepared consumers use that retained choice, including through restricted source
@@ -5534,11 +5728,13 @@ complete tensor-local cache geometry projects its head dimensions to logical con
 Cache indexing and state slicing retain the logical invocation range. Partition module
 construction checks the exact physical owner set before allocating static or unit modules.
 
-Nanbeige reuses the portable GQA/SwiGLU decoder blocks. `decoder::repeated`
-lowers physical checkpoint blocks to logical invocations with exact source
-aliases and an expanded attention schedule. The generic decoder's optional
-post-block normalization expresses inter-pass RMSNorm. Each invocation owns
-independent cache and residency state, so the ordinary dense drivers provide
+The portable repeated decoder schedule expands a contiguous physical block range
+between a prefix and suffix. Each visit identifies its physical checkpoint block,
+first logical visit as parameter owner, independent state slot and pass index
+within the repeated range. Attention policies and discovery use the same order.
+Nanbeige repeats its full stack of portable GQA/SwiGLU blocks. Its source aliases
+and inter-pass RMSNorm policy are family declarations. Each visit owns independent
+cache state, so the ordinary dense drivers provide
 per-block offloading, tensor sharding, pipeline cuts, combined TP/PP and captures.
 Exact full-source aliases retain the physical tensor's encoding and geometry,
 including native GGUF blocks, instead of treating encoded bytes as dense recipe
@@ -6416,6 +6612,26 @@ component definition retained by cold text admission. The union of routed plan
 addresses and catalog paths must exactly match that projection, so a coordinated
 omission from both plan and catalog is invalid. Parameter roles and checkpoint
 names do not establish execution paths, observation hooks, or backend support.
+Cold routed selection resolves each logical visit through the component's
+invocation map to its canonical parameter owner, then joins that owner to the
+cache addresses declared by the bank. The addressable member catalog contains
+each physical expert once. Each pipeline stage selects the union of cache
+addresses used by its visits, including owners whose original visit is on a
+different stage. Workspace sizing uses the same stage selection. Collective
+waves stay in logical execution order and read grouped geometry from the
+resolved cache address.
+
+Automatic loading evaluates admitted candidates with the cold generation
+forecast used by application inspection. The forecast uses a finite input,
+output and batch envelope and includes the selected loading and generation
+peaks. The planner applies headroom to observed capacity. On a unified-memory
+device it limits the execution pool by the smaller available host or device
+observation when both exist. When fully resident routed execution exceeds its
+budget, the planner can keep ordinary weights resident and assign the remaining
+capacity to the independent expert cache. It admits and forecasts that exact
+candidate before selecting it. Explicit execution plans retain their requested
+residency. Inkling 2 checkpoint inspection derives decoded expert sizes from
+the same validated projections used by the prepared bank.
 
 Qwen hybrid recipes resolve admitted checkpoint aliases and assemble weights and
 FP8 or affine companions through the same construction for whole banks and
@@ -8675,8 +8891,8 @@ Core owns the speculative transaction:
 6. commit or roll back backend cache state; and
 7. publish only committed tokens and semantic events.
 
-`SpeculativeExecutor` is the portable protocol implemented by architecture-owned
-embedded and external strategies. `SpeculativeSampling` exposes only generic
+`SpeculativeExecutor` is the portable protocol used by embedded and external
+strategies. `SpeculativeSampling` exposes only generic
 logits, probability-arithmetic, sampling, and random-state mechanisms. A
 backend supplies native tensors and operators, state storage, cache checkpoint
 mechanics, queue and transfer operations, and concrete completion values; it
@@ -8691,15 +8907,15 @@ the MLX adapter performs one final continuation over that already paired
 executor. Backend composition cannot re-pair an erased target with a different
 prediction cache or substitute a family-specific speculative driver.
 
-For external assistants, `eredu-architectures` likewise owns the semantic cache
-envelope, capture schema validation, observer ordering, checkpoint restoration,
-proposal/verification sequencing, and replay. The family-neutral MLX mechanism
-adapter retains only opaque native cache storage, tensor operations, transfers,
-streams, and completion values. Its activation observers are installed through
-the architecture executor, so interventions and failures participate in the
-same transaction rather than a test-only side channel. MLX sessions retain the
-installed embedded observer set across erased executor lends; the backend does
-not recreate a no-op observer set at each scheduler turn.
+For conditioned external assistants, `eredu-runtime` owns the semantic cache
+envelope and the shared executor used by Muse and Gemma 4. It validates captured
+shapes against the retained schema, orders verification and observations, replays
+accepted prefixes after rollback, and manages controlled checkpoints and snapshot
+budgets. Each family binds its capture, derives committed context, supplies
+proposal equations, and describes the placement and copy cost of its state.
+Backends supply cache storage, tensor operations, transfers, queues, and
+completion values through the neutral mechanism contract. Activation observers
+participate in the same transaction as ordinary target and proposal execution.
 
 `SpeculativeLifecycleObserver` is an explicit, production-carried coarse
 instrumentation seam. Neutral selection observes admission and compatibility
@@ -8754,20 +8970,18 @@ unresolved native completion still fences its owner and retains its resources.
 The same move-only drafter scope runs conditioned or independent execution once
 both owners are ready; no separate generation driver or communicator is created.
 
-Gemma 4 and Muse own their external-assistant execution strategies.
+Gemma 4, Muse, and Inkling 2 own their external-assistant equations and state.
 Gemma shared-attention capture truncation, target-to-draft state assembly,
-proposal progression, and partial-verification replay live in
+and proposal progression live in
 `eredu-architectures::gemma4::speculative`; ordered DFlash capture assembly,
-sliding committed context, typed anchor-position proposal construction, and replay
-live in `eredu-architectures::muse::speculative`. The MLX adapter binds
-both strategies through one family-neutral mechanism implementation for arrays,
+sliding committed context, and typed anchor-position proposal construction
+live in `eredu-architectures::muse::speculative`. Inkling 2 supplies logical
+visit features, committed draft K/V, and predecessor-conditioned DSpark scores.
+The MLX adapter binds the conditioned executor through one family-neutral implementation for arrays,
 streams, exact completions, target-cache checkpointing, and already materialized
-neutral assistants. `ExternalAssistantArchitecture` selects and constructs the
-typed executor before lending it to the shared runtime visitor; MLX neither
-matches assistant families nor provides a second family-specific
-`SpeculativeExecutor` lifecycle. Compatibility-proven preparation is the only
-public path to assistant materialization, so an incompatible pairing cannot
-open assistant weight payloads.
+neutral assistants. The selected architecture supplies its equations to the
+shared runtime executor. Compatibility-proven preparation opens the assistant
+weight payloads and binds them through one neutral parameter binder.
 
 The external preparation retains separate source and selected neural construction
 configurations. Architecture normalization binds target-dependent geometry before
@@ -14790,8 +15004,8 @@ Core checks the canonical lifecycle before calling it. The neutral autoregressiv
 executor composes two `AutoregressiveMechanisms::memory_observation` results and
 its retained assistant seed. MLX reads native state metadata/capacity and residency;
 it never creates checkpoints, settles completions or submits tensors for this call.
-Embedded executors supply installed prediction-layer observations. Conditioned
-Muse executors compose the target cache observation with the separate assistant
+Embedded executors supply installed prediction-layer observations. The Muse
+binding composes the target cache observation with the separate assistant
 parameter owner, projected-context backing and pending-capture seed. Core permits
 these observations only at canonical boundaries without retained proposals;
 missing mechanisms retain the unsupported default. Future native backing remains
@@ -17733,7 +17947,7 @@ weight row, allowing prefill to reuse weights in native caches. Each output dot
 retains its original lane reduction and final cast; only independent workgroup
 coordinates change.
 
-External Gemma and Muse assistant selection retains source and executable logical
+External conditioned-assistant selection retains source and executable logical
 parameter declarations alongside their target-proven construction geometry.
 Identical source and executable formats share the declaration allocation.
 Materialization tasks project identities, logical geometry, semantic roles and
@@ -18174,6 +18388,17 @@ graph to a typed MLX binding visitor. The shared assembler installs selected
 state and processor policy in the ordinary model session. The portable graph
 owns media admission, projection and decoder ingress. MLX completion retains
 the validation observation scope across polls until its native work settles.
+
+Mini uses the shared routed composite session for local image inputs. The
+SafeTensors processor sidecar or GGUF projector metadata supplies the RGB
+normalization and tile geometry. The architecture binds the vision tower as a
+static parameter group alongside the routed decoder. The family projects
+raster-ordered image tiles to decoder-width rows and interleaves them with
+normalized token embeddings. Callers can also supply image embeddings with
+the same decoder width through the prepared input contract. The shared decoder
+state owns the resulting positions and serves subsequent cached decode. The published GGUF image route
+admits up to 4096 tiles per image. Media-required selection currently rejects
+non-replicated rank layouts.
 
 `lfm3::audio` owns the released speech input processor policy, the convolutional
 downsampler, the causal encoder and its language-width projector. The encoder

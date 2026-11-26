@@ -11,7 +11,9 @@ use eredu_runtime::{
     LayeredForwardState, RuntimeStateComponents, TextComponentKernel,
 };
 
-use super::{Declaration, VisionAdvance, VisionExecution, VisionInput, VisionModule, VisionPrompt};
+use eredu_runtime::vision_traversal::VisionAdvance;
+
+use super::{Declaration, VisionExecution, VisionInput, VisionModule, VisionPrompt};
 use crate::{
     decoder::{LayeredInput, StaticModules},
     lfm3::{Block, CompleteLfm3Kernel, ForwardContext, Lfm3Input},

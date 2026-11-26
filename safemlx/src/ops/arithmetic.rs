@@ -925,6 +925,17 @@ pub fn erf(a: impl AsRef<Array>, #[optional] stream: impl AsRef<Stream>) -> Resu
     })
 }
 
+/// Evaluates the platform's scalar binary32 error function.
+#[cfg(unix)]
+pub fn scalar_erf_f32(value: f32) -> f32 {
+    #[link(name = "m")]
+    unsafe extern "C" {
+        fn erff(value: f32) -> f32;
+    }
+    // SAFETY: erff takes and returns one C float, with no pointer arguments.
+    unsafe { erff(value) }
+}
+
 /// Element-wise inverse error function.
 #[generate_macro]
 pub fn erfinv(a: impl AsRef<Array>, #[optional] stream: impl AsRef<Stream>) -> Result<Array> {

@@ -313,7 +313,6 @@ pub(crate) fn routed_partitioned_admission_from_requirements(
     })?;
     let (communication, routes, session, tensor, expert) = communication_manifest(
         execution.text(),
-        None,
         rank,
         request.activation_dtype(),
         &boundary,
@@ -360,7 +359,6 @@ pub(crate) fn composite_partitioned_admission_from_requirements(
     })?;
     let (communication, routes, session, tensor, expert) = communication_manifest(
         execution.execution(),
-        Some(&execution),
         rank,
         request.activation_dtype(),
         &boundary,
@@ -396,6 +394,18 @@ pub fn dispatch_partitioned_admission<D>(
 where
     D: PartitionedAdmissionDispatcher,
 {
+    dispatch_partitioned_admission_with_ingress(inspection, request, None, dispatcher)
+}
+
+pub(crate) fn dispatch_partitioned_admission_with_ingress<D>(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    request: PartitionedSelectionRequest,
+    routed_ingress: Option<RoutedTextRequirements>,
+    dispatcher: D,
+) -> Result<D::Output, PartitionedAdmissionError<D::Error>>
+where
+    D: PartitionedAdmissionDispatcher,
+{
     let completion_policy = request.completion_policy().ok_or_else(|| {
         PartitionedAdmissionError::Unsupported(
             "partitioned execution requires an explicit bounded communication completion policy"
@@ -407,8 +417,11 @@ where
         .map_err(|error| PartitionedAdmissionError::Unsupported(error.to_string()))?;
     let capabilities =
         architecture_capabilities(inspection).map_err(PartitionedAdmissionError::Unsupported)?;
-    let class = crate::replicated_text::replicated_text_execution_class(inspection)
-        .map_err(|error| PartitionedAdmissionError::Unsupported(error.to_string()))?;
+    let class = match routed_ingress {
+        Some(requirements) => ReplicatedTextExecutionClass::Routed(requirements),
+        None => crate::replicated_text::replicated_text_execution_class(inspection)
+            .map_err(|error| PartitionedAdmissionError::Unsupported(error.to_string()))?,
+    };
     let routed = matches!(&class, ReplicatedTextExecutionClass::Routed(_))
         || matches!(
             &class,
@@ -445,7 +458,6 @@ where
             let (communication, boundary_routes, session_group, tensor_group, expert_group) =
                 communication_manifest(
                     &execution,
-                    None,
                     rank,
                     request.activation_dtype(),
                     &boundary,
@@ -475,13 +487,46 @@ where
                 .map_err(PartitionedAdmissionError::Dispatch)
         }
         ReplicatedTextExecutionClass::Routed(execution) => {
+            let execution = execution
+                .with_inkling2_pipeline_boundaries(
+                    inspection.architecture_plan(),
+                    request.activation_dtype(),
+                    topology.pipeline(),
+                )
+                .map_err(|error| PartitionedAdmissionError::Unsupported(error.to_string()))?;
             let state_layout = direct_partitioned_state_layout(inspection, rank)
                 .map_err(PartitionedAdmissionError::Unsupported)?
                 .unwrap_or_else(|| execution.text().state_layout().clone());
+            let inkling_reduction = if inspection
+                .architecture_plan()
+                .inkling2_decoder_geometry()
+                .is_some_and(|(text, _)| text.expert_tensor_partitions(topology.tensor()) > 1)
+            {
+                let limit = tensor_elements(boundary.primary().shape())
+                    .ok()
+                    .and_then(|elements| elements.checked_mul(execution.routes_per_token()))
+                    .ok_or_else(|| {
+                        PartitionedAdmissionError::Unsupported(
+                            "Inkling 2 per-expert reduction geometry overflowed".into(),
+                        )
+                    })?;
+                let limits = CommunicationTensorLimits::new(1, 3, limit, None)
+                    .map_err(|error| PartitionedAdmissionError::Unsupported(error.to_string()))?;
+                Some(
+                    CommunicationOperationRequirement::tensors(
+                        CommunicationOperation::AllReduceSum,
+                        [TensorDtype::F32],
+                        limits,
+                        true,
+                    )
+                    .map_err(|error| PartitionedAdmissionError::Unsupported(error.to_string()))?,
+                )
+            } else {
+                None
+            };
             let (communication, boundary_routes, session_group, tensor_group, expert_group) =
                 communication_manifest(
                     execution.text(),
-                    None,
                     rank,
                     request.activation_dtype(),
                     &boundary,
@@ -489,7 +534,7 @@ where
                     Some(execution.routes_per_token()),
                     prediction_capture_limits,
                     completion_policy,
-                    None,
+                    inkling_reduction.as_ref(),
                 )
                 .map_err(PartitionedAdmissionError::Unsupported)?;
             let requirements = partitioned_admission(
@@ -542,7 +587,6 @@ where
             let (communication, boundary_routes, session_group, tensor_group, expert_group) =
                 communication_manifest(
                     execution.execution(),
-                    Some(&execution),
                     rank,
                     request.activation_dtype(),
                     &boundary,
@@ -755,6 +799,12 @@ fn direct_partitioned_state_layout(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     rank: ParallelRankTopology,
 ) -> Result<Option<eredu_runtime::StateLayout>, String> {
+    if let Some((text, _)) = inspection.architecture_plan().inkling2_decoder_geometry() {
+        return text
+            .partitioned_state_layout(rank.tensor_parallel_size())
+            .map(Some)
+            .map_err(|error| error.to_string());
+    }
     if let Some(config) = crate::routed_text::diffusion_args(inspection) {
         let parameters = crate::diffusion_gemma::parallel::parameter_description(config)
             .map_err(|error| error.to_string())?;
@@ -1081,7 +1131,6 @@ fn validate_topology(
 
 fn communication_manifest(
     execution: &eredu_runtime::ReplicatedTextRequirements,
-    composite: Option<&crate::replicated_text::CompositeTextRequirements>,
     rank: ParallelRankTopology,
     activation_dtype: PipelineActivationDtype,
     boundary: &ResolvedBoundaryWireSchema,
@@ -1176,32 +1225,30 @@ fn communication_manifest(
     // Media TP reductions retain native encoder positions and width, which
     // may exceed both the projected decoder sequence and the decoder width.
     let mut reduction_elements = primary_elements;
-    if let Some(composite) = composite {
-        for (group, transport) in execution.group_transports().iter().enumerate() {
-            if transport.parallel_subgroup
-                != Some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded)
+    let [batch, sequence, ..] = boundary.primary().shape() else {
+        return Err("primary invocation has no batch and sequence axes".into());
+    };
+    for (group, transport) in execution.group_transports().iter().enumerate() {
+        if transport.parallel_subgroup
+            != Some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded)
+        {
+            continue;
+        }
+        let units = execution
+            .execution_units()
+            .group_range(group)
+            .ok_or("tensor-sharded group has no unit geometry")?
+            .len();
+        for frontier in 1..=units {
+            if let Some((schema, sequence)) = execution
+                .pipeline_boundaries()
+                .resolve(group, group, frontier, *sequence)?
             {
-                continue;
-            }
-            let units = execution
-                .execution_units()
-                .group_range(group)
-                .ok_or("tensor-sharded group has no unit geometry")?
-                .len();
-            for unit in 0..units {
-                if let Some((schema, sequence)) = composite.partition_boundaries().resolve(
-                    group,
-                    group,
-                    unit,
-                    units,
-                    boundary.primary().shape()[1],
-                )? {
-                    let resolved = schema
-                        .resolve(boundary.primary().shape()[0], sequence)
-                        .map_err(|error| error.to_string())?;
-                    reduction_elements =
-                        reduction_elements.max(tensor_elements(resolved.primary().shape())?);
-                }
+                let resolved = schema
+                    .resolve(*batch, sequence)
+                    .map_err(|error| error.to_string())?;
+                reduction_elements =
+                    reduction_elements.max(tensor_elements(resolved.primary().shape())?);
             }
         }
     }
@@ -1402,7 +1449,6 @@ fn communication_manifest(
         .map_err(|error| error.to_string())?;
     let (routes, selected_boundary_routes) = pipeline_routes(
         execution,
-        composite,
         topology,
         activation_dtype,
         boundary,
@@ -1521,7 +1567,6 @@ fn validate_pipeline_decoder_coverage(
 
 fn pipeline_routes(
     execution: &eredu_runtime::ReplicatedTextRequirements,
-    composite: Option<&crate::replicated_text::CompositeTextRequirements>,
     topology: ParallelTopology,
     activation_dtype: eredu_core::checkpoint::TensorDtype,
     boundary: &ResolvedBoundaryWireSchema,
@@ -1667,48 +1712,38 @@ fn pipeline_routes(
         let decoder_continuation = semantic.source_group == semantic.destination_group
             && execution.group_transports()[semantic.source_group].kind
                 == ArchitectureGroupKind::Decoder;
-        let group_continuation =
-            semantic.source_group == semantic.destination_group && !decoder_continuation;
-        let (route_symbolic, route_boundary) = if decoder_continuation {
-            (symbolic_boundary.clone(), boundary.clone())
-        } else {
-            // Optional-root edges use their architecture-owned learned-context
-            // schema when present. They never borrow decoder cache/position roles.
-            let shape = boundary.primary().shape();
-            let declared = composite
-                .map(|requirements| {
-                    requirements.partition_boundaries().resolve(
-                        semantic.source_group,
-                        semantic.destination_group,
-                        semantic.source_pipeline,
-                        pp_size,
-                        shape[1],
-                    )
-                })
-                .transpose()?
-                .flatten();
-            let (symbolic, maximum_sequence) = match declared {
-                Some(declared) => declared,
-                None if group_continuation => {
-                    return Err(
-                        "composite pipeline continuation has no architecture-authored boundary"
-                            .into(),
-                    );
-                }
-                None => (
-                    BoundaryWireSchema::new(
-                        "composite-group-activation-v1",
-                        symbolic_boundary.primary().clone(),
-                        [],
-                    )
+        let [batch, sequence, ..] = boundary.primary().shape() else {
+            return Err("primary invocation has no batch and sequence axes".into());
+        };
+        let declared = execution.pipeline_boundaries().resolve(
+            semantic.source_group,
+            semantic.destination_group,
+            semantic.source_unit_end,
+            *sequence,
+        )?;
+        let (route_symbolic, route_boundary) = match declared {
+            Some((symbolic, maximum_sequence)) => (
+                symbolic.clone(),
+                symbolic
+                    .resolve(*batch, maximum_sequence)
                     .map_err(|error| error.to_string())?,
-                    shape[1],
-                ),
-            };
-            let resolved = symbolic
-                .resolve(shape[0], maximum_sequence)
+            ),
+            None if decoder_continuation => (symbolic_boundary.clone(), boundary.clone()),
+            None if semantic.source_group == semantic.destination_group => {
+                return Err("pipeline continuation has no architecture-authored boundary".into());
+            }
+            None => {
+                let symbolic = BoundaryWireSchema::new(
+                    "composite-group-activation-v1",
+                    symbolic_boundary.primary().clone(),
+                    [],
+                )
                 .map_err(|error| error.to_string())?;
-            (symbolic, resolved)
+                let resolved = symbolic
+                    .resolve(*batch, *sequence)
+                    .map_err(|error| error.to_string())?;
+                (symbolic, resolved)
+            }
         };
         let (requirement, boundary_contract) = route_contract(&route_symbolic, &route_boundary)?;
         for source in 0..topology.world_size() {
@@ -1819,6 +1854,7 @@ pub struct SelectedPartitionedAdmission<R, Q> {
     requirements: PartitionedAdmission<Q>,
     base: R,
     materialization_tasks: Vec<eredu_runtime::ReplicatedTextMaterializationTask>,
+    ingress: Option<eredu_runtime::SelectedProcessorExecution>,
 }
 
 impl<R, Q> SelectedPartitionedAdmission<R, Q> {
@@ -1838,6 +1874,18 @@ impl<R, Q> SelectedPartitionedAdmission<R, Q> {
     /// immutable selection onto the already admitted rank ownership.
     pub fn materialization_tasks(&self) -> &[eredu_runtime::ReplicatedTextMaterializationTask] {
         &self.materialization_tasks
+    }
+
+    pub(crate) fn with_ingress(
+        mut self,
+        ingress: Option<eredu_runtime::SelectedProcessorExecution>,
+    ) -> Self {
+        self.ingress = ingress;
+        self
+    }
+
+    pub(crate) fn ingress(&self) -> Option<&eredu_runtime::SelectedProcessorExecution> {
+        self.ingress.as_ref()
     }
 
     /// Consumes the immutable proof without dropping or re-selecting physical work.
@@ -1968,6 +2016,7 @@ where
         requirements,
         base: selected,
         materialization_tasks,
+        ingress: None,
     })
 }
 
@@ -4316,6 +4365,8 @@ pub fn is_supported_routed_decoder_partition(plan: &ArtifactArchitecturePlan) ->
         plan.safetensors_architecture().map(|plan| plan.model()),
         plan.gguf_plan().map(|plan| plan.model()),
     ) {
+        (Some(crate::configuration::SafetensorsModelConfig::Inkling2Loop(_)), None)
+        | (None, Some(crate::configuration::GgufModelConfig::Inkling2Loop(_))) => true,
         (Some(crate::configuration::SafetensorsModelConfig::K2Horizon(args)), None)
         | (None, Some(crate::configuration::GgufModelConfig::K2Horizon(args))) => args.is_moe(),
         (Some(crate::configuration::SafetensorsModelConfig::Qwen(args)), None)
@@ -4371,10 +4422,10 @@ pub fn routed_decoder_partitioned_production_supported(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     selected: &SelectedPartitionedAdmission<SelectedRoutedTextRealization, RoutedTextRequirements>,
 ) -> bool {
+    let topology = selected.requirements().topology().topology();
     if !is_supported_routed_decoder_partition(inspection.architecture_plan()) {
         return false;
     }
-    let topology = selected.requirements().topology().topology();
     let residency_supported = routed_partitioned_residency_supported(
         selected.base().text().residency(),
         selected.base().bank_residency(),
@@ -4485,8 +4536,28 @@ where
         + eredu_runtime::RuntimeStateComponents<B>,
     V: RoutedPartitionedProductionVisitor<B, S, crate::SelectedRoutedBank>,
 {
-    let expected = crate::routed_text::routed_text_requirements(inspection)
-        .map_err(|error| DenseDecoderPartitionedDispatchError::Architecture(error.to_string()))?;
+    let image = selected.ingress().is_some_and(|ingress| {
+        ingress
+            .modalities()
+            .contains(&eredu_core::InputModality::Image)
+    });
+    let mut expected = if image {
+        crate::inkling2_loop::routed_requirements(inspection, true)
+    } else {
+        crate::routed_text::routed_text_requirements(inspection)
+    }
+    .map_err(|error| DenseDecoderPartitionedDispatchError::Architecture(error.to_string()))?;
+    if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
+        expected = expected
+            .with_inkling2_pipeline_boundaries(
+                inspection.architecture_plan(),
+                selected.requirements().activation_dtype(),
+                selected.requirements().topology().pipeline_parallel_size(),
+            )
+            .map_err(|error| {
+                DenseDecoderPartitionedDispatchError::Architecture(error.to_string())
+            })?;
+    }
     if &expected != selected.requirements().execution() {
         return Err(DenseDecoderPartitionedDispatchError::Architecture(
             "routed partition admission belongs to a different architecture or artifact".into(),
@@ -4498,6 +4569,70 @@ where
         eredu_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| DenseDecoderPartitionedDispatchError::Architecture(handoff.to_string()))?;
+    if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
+        let fail = |reason: String| DenseDecoderPartitionedDispatchError::Architecture(reason);
+        let rank = selected.requirements().topology();
+        let (text, _) = inspection
+            .architecture_plan()
+            .inkling2_decoder_geometry()
+            .ok_or_else(|| fail("missing admitted Inkling 2 decoder geometry".into()))?;
+        let expert_partitions = text.expert_tensor_partitions(rank.tensor_parallel_size());
+        let bank = selected
+            .base()
+            .bank(eredu_runtime::RoutedBankId::new(0))
+            .and_then(|bank| bank.plan().gated())
+            .ok_or_else(|| fail("Inkling 2 has no selected gated expert bank".into()))?;
+        let plan = crate::ExpertRealizationPlan::balanced(
+            bank.global_expert_count(),
+            rank,
+            bank.unit_specs().clone(),
+        )
+        .map_err(|error| fail(error.to_string()))?;
+        let local_experts = plan.local_global_group_indices().len();
+        let plan = plan
+            .try_map_unit_specs(|spec| {
+                crate::inkling2_loop::Text::local_expert_spec(
+                    spec,
+                    local_experts,
+                    expert_partitions,
+                )
+                .map_err(|error| error.to_string())
+            })
+            .map_err(fail)?;
+        let (component, partition, parameters) =
+            crate::inkling2_loop::prepare_selected_partition::<B>(
+                inspection,
+                &selected,
+                local_experts,
+                store.clone(),
+                context,
+            )
+            .map_err(fail)?;
+        let layout = derive_partitioned_local_layout(&parameters, rank).map_err(fail)?;
+        let capability = crate::capability::inkling2_loop_with_modalities(
+            text,
+            eredu_core::InputModalities {
+                image,
+                ..eredu_core::InputModalities::TEXT
+            },
+        )
+        .map_err(|error| fail(error.to_string()))?;
+        let ingress = selected.ingress().cloned();
+        return prepare_family_routed_partition::<B, S, _, _, _, _>(
+            component,
+            None,
+            selected,
+            partition,
+            parameters,
+            layout,
+            None,
+            plan,
+            store,
+            CompositeFamilyRoutedPartitionVisitor { visitor, ingress },
+            capability,
+            inspection.configuration().effective_model_type().into(),
+        );
+    }
     if let Some(config) = crate::routed_text::diffusion_args(inspection) {
         return diffusion::prepare_routed::<B, S, _>(
             config,
@@ -5196,10 +5331,10 @@ where
         &partition,
     )
     .map_err(|error| DenseDecoderPartitionedDispatchError::Architecture(error.to_string()))?;
-    let local_units = owned.units().collect::<BTreeSet<_>>();
     let mut banks = BTreeMap::new();
     for (id, plan) in plans {
         let selected_bank = &selected.base().banks()[&id];
+        let local_banks = selected_bank.invocations().select(owned.units());
         let mut members = crate::routed_text::project_addressable_members_with_tasks(
             selected_bank.catalog(),
             selected.base().text(),
@@ -5208,7 +5343,7 @@ where
         .map_err(|e| DenseDecoderPartitionedDispatchError::Architecture(e.to_string()))?;
         let local_experts = plan.local_global_group_indices();
         members.retain(|member| {
-            local_units.contains(&member.key().unit())
+            local_banks.contains(&member.key().unit())
                 && local_experts.contains(&member.key().member())
         });
         let members = members
@@ -6133,7 +6268,7 @@ where
         + 'static,
     A::StaticModules: Clone,
     G: 'static,
-    E: RoutedCollectiveSpec + crate::routed_text::RoutedGroupedSpec,
+    E: crate::routed_text::RoutedGroupedSpec,
     V: FamilyRoutedPartitionVisitor<B, S, A>,
 {
     selected
@@ -6146,27 +6281,29 @@ where
         &partition,
     )
     .map_err(|error| DenseDecoderPartitionedDispatchError::Architecture(error.to_string()))?;
+    let bank = selected
+        .base()
+        .bank(eredu_runtime::RoutedBankId::new(0))
+        .expect("validated family bank");
     let mut addressable_members = crate::routed_text::project_addressable_members_with_tasks(
-        selected
-            .base()
-            .bank(eredu_runtime::RoutedBankId::new(0))
-            .expect("validated family bank")
-            .catalog(),
+        bank.catalog(),
         selected.base().text(),
         &tasks,
     )
     .map_err(|error| DenseDecoderPartitionedDispatchError::Architecture(error.to_string()))?;
-    let local_units = partition
-        .units()
-        .map(|address| address.index())
-        .collect::<BTreeSet<_>>();
+    let local_banks = bank
+        .invocations()
+        .select(partition.units().filter_map(|address| {
+            (partition.unit_layout().group_id(address.group()) == Some(bank.owner_group()))
+                .then_some(address.index())
+        }));
     let local_experts = plan
         .local_global_group_indices()
         .iter()
         .copied()
         .collect::<BTreeSet<_>>();
     addressable_members.retain(|member| {
-        local_units.contains(&member.key().unit()) && local_experts.contains(&member.key().member())
+        local_banks.contains(&member.key().unit()) && local_experts.contains(&member.key().member())
     });
     let global_rank = selected.requirements().topology().global_rank();
     addressable_members = addressable_members
@@ -6907,7 +7044,7 @@ where
                 for unit in 0..unit_count {
                     let actual = banks
                         .iter()
-                        .filter(|(_, bank)| bank.plan().has_unit(bank.owner_group().as_str(), unit))
+                        .filter(|(_, bank)| !bank.invocations().cache_units(unit).is_empty())
                         .map(|(id, _)| *id)
                         .collect::<BTreeSet<_>>();
                     if actual.is_empty() {
@@ -6935,13 +7072,18 @@ where
                             .into_iter()
                             .map(|id| {
                                 let bank = &banks[&id];
+                                let [cache_unit] = bank.invocations().cache_units(unit) else {
+                                    return Err(format!(
+                                        "unit {unit} requires one collective invocation for bank {id:?}"
+                                    ));
+                                };
                                 let sums = prepared
                                     .architecture()
                                     .partition_routed_bank_tensor_reductions(unit, id)
                                     .map_err(|e| e.to_string())?;
                                 RoutedExpertUnitWave::routed(
                                     id,
-                                    unit,
+                                    *cache_unit,
                                     bank.owner_group(),
                                     bank.plan(),
                                     topology.tensor_parallel_size(),
@@ -7123,6 +7265,39 @@ where
         G: 'static,
     {
         self.0.visit(prepared.into_binding(), store)
+    }
+}
+
+struct CompositeFamilyRoutedPartitionVisitor<V> {
+    visitor: V,
+    ingress: Option<eredu_runtime::SelectedProcessorExecution>,
+}
+
+impl<B, S, A, V> FamilyRoutedPartitionVisitor<B, S, A> for CompositeFamilyRoutedPartitionVisitor<V>
+where
+    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    S: eredu_runtime::RuntimeState<B>,
+    A: PipelinePartitionArchitecture<B, S>
+        + eredu_runtime::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        + eredu_runtime::ParallelRoutedLayeredArchitecture<B, S>
+        + eredu_runtime::composite_execution::CompositeArchitecture<B, S>
+        + 'static,
+    A::StaticModules: Clone,
+    V: RoutedPartitionedProductionVisitor<B, S, crate::SelectedRoutedBank>,
+{
+    type Output = V::Output;
+    type Error = V::Error;
+
+    fn visit<G>(
+        self,
+        prepared: AdmittedRoutedPartition<B, A, G, A::Boundary>,
+        store: eredu_checkpoint::store::SharedCheckpointSource,
+    ) -> Result<Self::Output, Self::Error>
+    where
+        G: 'static,
+    {
+        self.visitor
+            .visit_composite(prepared.into_binding(), store, self.ingress)
     }
 }
 

@@ -19,6 +19,14 @@ pub struct ComponentPartitionContext<'a, B: NeuralBackend> {
 pub trait PartitionComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
     ParallelComponentKernel<B, S>
 {
+    /// Selects the output publication dtype independently of intermediate activations.
+    fn partition_publication_dtype(
+        &self,
+        activation: eredu_core::communication::PipelineActivationDtype,
+    ) -> eredu_core::communication::PipelineActivationDtype {
+        activation
+    }
+
     /// Explicit internal observation coverage for the selected partition call path.
     fn partition_observation_hooks(
         &self,
@@ -202,6 +210,13 @@ where
     S: RuntimeState<B>,
     K: PartitionComponentKernel<B, S> + 'static,
 {
+    fn partition_publication_dtype(
+        &self,
+        activation: eredu_core::communication::PipelineActivationDtype,
+    ) -> eredu_core::communication::PipelineActivationDtype {
+        self.kernel().partition_publication_dtype(activation)
+    }
+
     fn partition_observation_hooks(
         &self,
         tensor_parallel: bool,

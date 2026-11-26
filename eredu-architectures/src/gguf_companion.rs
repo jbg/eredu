@@ -42,6 +42,8 @@ pub enum GgufMediaProjectorConfig {
     Gemma4(crate::gemma4::FamilyConfig),
     /// Inkling text plus its admitted vision/audio projector.
     Inkling(crate::inkling::ModelArgs),
+    /// Exact Inkling 2 vision header in its physical tensor namespace.
+    Inkling2Loop(std::sync::Arc<Checkpoint>),
     /// Shared Muse decoder plus its admitted vision and/or audio projector.
     Muse(crate::muse::DecoderConfig),
     /// Qwen3-VL text plus its admitted DeepStack vision projector.
@@ -320,6 +322,19 @@ pub(crate) fn resolve_media_projector(
             gemma_projector_names = Some(names);
             (GgufMediaProjectorConfig::Gemma4(family), checkpoint)
         }
+        GgufModelConfig::Inkling2Loop(config) => {
+            let checkpoint = crate::inkling2_loop::gguf_projector_plan(
+                projector.metadata(),
+                config.text().hidden_size,
+            )
+            .map_err(|e| e.to_string())?;
+            let prepared = crate::inkling2_loop::prepare_gguf_projector(projector.clone())
+                .map_err(|e| e.to_string())?;
+            (
+                GgufMediaProjectorConfig::Inkling2Loop(std::sync::Arc::new(prepared)),
+                checkpoint,
+            )
+        }
         GgufModelConfig::Inkling(args) => {
             let formats = weight_formats(projector, crate::inkling::translate_mmproj_weight_name)?;
             let args = args
@@ -448,6 +463,9 @@ fn canonical_projector_mapping(
         }
         GgufMediaProjectorConfig::Gemma4(_) => {
             projector.translated_outputs(crate::gemma4::translate_mmproj_weight_name)
+        }
+        GgufMediaProjectorConfig::Inkling2Loop(prepared) => {
+            prepared.translated_outputs(str::to_owned)
         }
         GgufMediaProjectorConfig::Inkling(_) => {
             projector.translated_outputs(crate::inkling::translate_mmproj_weight_name)

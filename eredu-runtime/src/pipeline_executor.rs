@@ -797,6 +797,7 @@ where
     fn participate_inactive_pipeline_wave<G, R, I, F>(
         &mut self,
         _wave: usize,
+        _parallel: Option<&B::ParallelContext>,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
         _allocator: &mut F,
@@ -1262,6 +1263,10 @@ where
 {
     type Pass<'a> = ResidentPipelinePartitionPass<'a, A, B, S>;
 
+    fn publication_dtype(&self, activation: PipelineActivationDtype) -> PipelineActivationDtype {
+        self.architecture.partition_publication_dtype(activation)
+    }
+
     fn observation_hooks(&self) -> crate::inspection::ObservationHookSupport {
         let hooks = self
             .architecture
@@ -1354,6 +1359,7 @@ where
         }
         self.unit_strategy.participate_inactive_pipeline_wave(
             wave,
+            self.parallel.as_ref(),
             communication,
             communication_executor,
             &mut self.allocator,
@@ -1867,7 +1873,8 @@ where
                 self.allocator.tensor_placeholder(
                     &pass.output_shape,
                     eredu_core::communication::BoundaryTensorDtype::Activation,
-                    self.activation_dtype,
+                    self.architecture
+                        .partition_publication_dtype(self.activation_dtype),
                     context,
                 )?
             }

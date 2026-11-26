@@ -25,6 +25,32 @@ impl AssistantParameterDeclarations {
     pub fn new() -> Self {
         Self::default()
     }
+
+    pub(crate) fn insert_dense(
+        &mut self,
+        key: &str,
+        shape: Vec<usize>,
+        role: LogicalParameterRole,
+        owner: ReplicatedTextParameterOwner,
+    ) -> Result<(), Error> {
+        if self.parameters.contains_key(key) {
+            return Err(Error::backend(format!(
+                "duplicate assistant parameter {key:?}"
+            )));
+        }
+        let spec = ParameterSpec::trainable(key).map_err(Error::backend_source)?;
+        self.parameters.insert(
+            key.to_owned(),
+            Parameter {
+                spec,
+                shape,
+                role,
+                format: None,
+                owner,
+            },
+        );
+        Ok(())
+    }
     /// Retains one independently acquired scope without deriving ownership from identities.
     pub fn append(
         &mut self,

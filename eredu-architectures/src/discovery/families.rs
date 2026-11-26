@@ -30,6 +30,11 @@ pub(super) fn gguf_composite(
         }
         C::Gemma4(c) => gemma(g, c),
         C::Inkling(c) => inkling(g, c),
+        C::Inkling2Loop(_) => {
+            remaining_gguf(g, primary);
+            media(g, "vision");
+        }
+
         C::Muse(c) => muse(g, c),
         C::Qwen35(c) | C::Qwen35Pending(c) => qwen_hybrid(g, c),
         C::Qwen3Vl(c) => {
@@ -371,7 +376,7 @@ pub(super) fn nanbeige(
     let parameters = declaration
         .logical_parameters()
         .expect("admitted repeated parameter slots");
-    g.repeated_decoder(c.physical_layer_count(), c.num_loops());
+    g.repeated_decoder(c.schedule());
     g.declared_parameter_sharing(&parameters)
         .expect("admitted repeated parameter sharing");
 }
@@ -776,6 +781,10 @@ pub(super) fn remaining_safetensors(
         SafetensorsModelConfig::Gemma4(c) => gemma(g, c),
         SafetensorsModelConfig::Muse(c) => muse(g, c),
         SafetensorsModelConfig::Inkling(c) => inkling(g, c),
+        SafetensorsModelConfig::Inkling2Loop(c) => {
+            inkling2_loop(g, c.text(), false);
+            media(g, "vision");
+        }
         SafetensorsModelConfig::Lfm3Vl(declaration) => {
             lfm3(g, &declaration.language);
             media(g, "vision");
@@ -823,6 +832,7 @@ pub(super) fn remaining_gguf(g: &mut Builder, c: &GgufModelConfig) {
         GgufModelConfig::Gemma4(c) => gemma(g, c),
         GgufModelConfig::Muse(c) => muse(g, c),
         GgufModelConfig::Inkling(c) => inkling(g, c),
+        GgufModelConfig::Inkling2Loop(config) => inkling2_loop(g, config.text(), true),
         GgufModelConfig::K2Horizon(_)
         | GgufModelConfig::KimiLinear(_)
         | GgufModelConfig::Lfm2(_)
@@ -1881,6 +1891,103 @@ fn muse(g: &mut Builder, c: &crate::muse::DecoderConfig) {
         super::components::muse::unit(g, c, i);
     }
     super::components::muse::readout(g, c, statics);
+}
+
+fn inkling2_loop(g: &mut Builder, text: &crate::inkling2_loop::Text, gguf: bool) {
+    let schedule = text.schedule().expect("admitted repetition");
+    let width = text.hidden_size;
+    let mut previous = "model.embedding".to_owned();
+    let (embed, block_root, norm, output) = if gguf {
+        ("token_embd", "blk", "output_norm", "output")
+    } else {
+        (
+            "model.llm.embed",
+            "model.llm.layers",
+            "model.llm.norm",
+            "model.llm.unembed",
+        )
+    };
+    g.node(
+        &previous,
+        ArchitectureNodeKind::Embedding,
+        None,
+        Some(embed),
+        Some(width),
+    );
+    for visit in schedule.visits() {
+        let physical = visit.physical_block;
+        let logical = visit.logical_block;
+        let block = format!("decoder.{logical}");
+        let root = format!("{block_root}.{physical}");
+        g.node(
+            &block,
+            ArchitectureNodeKind::DecoderBlock,
+            None,
+            Some(&root),
+            Some(width),
+        );
+        g.edge(&previous, &block, ArchitectureEdgeKind::Data);
+        g.decoder_execution(&block, physical);
+        g.observation(
+            &block,
+            crate::inkling2_loop::decoder_input_capture(logical),
+            "Active decoder input after loop restart",
+            ObservationDtype::Floating,
+            Some(axes(width)),
+            false,
+        );
+        let sliding = text.local_layer_ids.contains(&physical);
+        let (heads, kv_heads, head_dim, window) = if sliding {
+            (
+                text.swa_num_attention_heads,
+                text.swa_num_key_value_heads,
+                text.swa_head_dim,
+                Some(text.sliding_window_size),
+            )
+        } else {
+            (
+                text.num_attention_heads,
+                text.num_key_value_heads,
+                text.head_dim,
+                None,
+            )
+        };
+        let policy = window.map_or(AttentionPolicy::Full, |window| AttentionPolicy::Sliding {
+            window: std::num::NonZeroU32::new(window as u32).expect("admitted local window"),
+        });
+        let mut attrs = attention(heads as i32, kv_heads as i32, head_dim as i32, policy);
+        let sink = if gguf {
+            "attn_sink_proj.weight"
+        } else {
+            "attn.attn_sink_proj.weight"
+        };
+        attrs.sink_logits = Some(format!("{root}.{sink}"));
+        attrs.positional_encoding = Some(PositionalEncoding::Relative);
+        contained_attention(g, logical, attrs);
+        contained_ff(
+            g,
+            logical,
+            Some(moe(
+                text.n_routed_experts as i32,
+                text.num_experts_per_tok as i32,
+                0,
+                true,
+                RoutingScoreTransform::Sigmoid,
+            )),
+        );
+        previous = block;
+    }
+    g.repeated_decoder(&schedule);
+    g.output(&previous, norm, output, width, text.unpadded_vocab_size);
+    g.observation(
+        "output.norm",
+        crate::inkling2_loop::FINAL_NORMALIZED_CAPTURE.into(),
+        "Final normalized decoder state",
+        ObservationDtype::Floating,
+        Some(axes(width)),
+        false,
+    );
+    g.partial("Inkling 2 discovery describes logical blocks, weight owners, and media ingress");
 }
 
 fn inkling(g: &mut Builder, c: &crate::inkling::ModelArgs) {

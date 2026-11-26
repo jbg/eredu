@@ -1,13 +1,122 @@
 //! Scalar arithmetic and tensor composition for exact neural operator profiles.
 
 pub mod ordered_f32;
+mod paired_f32_tanh;
 
 use crate::{Error, Index, PadMode, Tensor, TensorElementType};
+
+/// Projects F32 rows with the same matrix product for each individual row.
+pub fn independent_f32_projection<T: Tensor>(
+    input: &T,
+    weights: &T,
+    context: &T::Context,
+) -> Result<T, Error> {
+    let shape = f32_projection_shape(input, weights)?;
+    if shape.contains(&0) {
+        return T::matmul(input, &weights.transpose(context)?, context);
+    }
+    let input = input.reshape(&[-1, weights.dim(1)], context)?;
+    let weights = weights.transpose(context)?;
+    if input.dim(0) == 1 {
+        return T::matmul(&input, &weights, context)?.reshape(&shape, context);
+    }
+    let projected = (0..input.dim(0))
+        .map(|row| {
+            let input = input.index(&[Index::Range(row, row + 1), Index::Full], context)?;
+            T::matmul(&input, &weights, context)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    T::concatenate(&projected, 0, context)?.reshape(&shape, context)
+}
+
+/// Validates an F32 projection and returns its output shape.
+pub fn f32_projection_shape<T: Tensor>(input: &T, weights: &T) -> Result<Vec<i32>, Error> {
+    let [outputs, features] = *weights.shape() else {
+        return Err(Error::backend("FP32 projection expects matrix weights"));
+    };
+    let mut shape = input.shape().to_vec();
+    if shape.last() != Some(&features)
+        || features <= 0
+        || outputs <= 0
+        || input.element_type() != Some(TensorElementType::F32)
+        || weights.element_type() != Some(TensorElementType::F32)
+    {
+        return Err(Error::backend("invalid FP32 projection operands"));
+    }
+    *shape.last_mut().expect("validated feature axis") = outputs;
+    Ok(shape)
+}
 
 /// Portable scalar exponential source for C-like device compilers. Uses
 /// FP32 fused multiply-add, nearest-even integer rounding, and power-of-two
 /// scaling. The backend supplies the surrounding kernel and math intrinsics.
 pub const STABLE_EXP_SOURCE: &str = include_str!("arithmetic/stable_exp.h");
+
+/// Evaluates tanh with two-component F32 intermediates and an F32 result.
+pub fn paired_tanh_f32<T: Tensor>(input: &T, context: &T::Context) -> Result<T, Error> {
+    if input.element_type() != Some(TensorElementType::F32) {
+        return Err(Error::backend("paired tanh requires F32 input"));
+    }
+    let values = input
+        .to_f32_vec(context)?
+        .into_iter()
+        .map(paired_f32_tanh::tanh)
+        .collect::<Vec<_>>();
+    T::from_f32_slice(&values, input.shape(), context)
+}
+
+/// Reconstructs the Q8_0 activation values of a GGML dot product when the
+/// selected weight representation uses decoded floating-point matrices.
+pub fn gguf_q8_dot_input<T: Tensor>(input: &T, context: &T::Context) -> Result<T, Error> {
+    let width = input.shape().last().copied().unwrap_or(0);
+    if input.element_type() != Some(TensorElementType::F32) || width <= 0 || width % 32 != 0 {
+        return Err(Error::backend(
+            "GGUF Q8 dot activations require F32 rows with whole 32-value blocks",
+        ));
+    }
+    let mut values = input.to_f32_vec(context)?;
+    for block in values.as_chunks_mut::<32>().0 {
+        let packed = eredu_gguf::activation::quantize_q8_activation(block);
+        *block = packed.values.map(|code| f32::from(code) * packed.scale);
+    }
+    T::from_f32_slice(&values, input.shape(), context)
+}
+
+/// Softmax over F32 rows with the shared stable exponential and a rounded
+/// reciprocal. Rows with fewer than four values reduce in element order.
+/// Longer rows accumulate by lane, including the partial final group, then
+/// merge the even and odd lanes.
+pub fn four_lane_f32_softmax<T: Tensor>(input: &T, context: &T::Context) -> Result<T, Error> {
+    let width = input.shape().last().copied().unwrap_or(0);
+    if input.element_type() != Some(TensorElementType::F32) || width <= 0 {
+        return Err(Error::backend(
+            "four-lane softmax requires nonempty F32 rows",
+        ));
+    }
+    let mut values = input.to_f32_vec(context)?;
+    for row in values.chunks_exact_mut(width as usize) {
+        let maximum = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        for value in row.iter_mut() {
+            *value = stable_exp_f32(*value - maximum);
+        }
+        let sum = if row.len() < 4 {
+            row.iter().copied().sum::<f32>()
+        } else {
+            let mut lanes = [0.0; 4];
+            for group in row.chunks(4) {
+                for (lane, &value) in lanes.iter_mut().zip(group) {
+                    *lane += value;
+                }
+            }
+            (lanes[0] + lanes[2]) + (lanes[1] + lanes[3])
+        };
+        let inverse = sum.recip();
+        for value in row {
+            *value *= inverse;
+        }
+    }
+    T::from_f32_slice(&values, input.shape(), context)
+}
 
 /// FP32 exponential used before rounding input-precision attention probabilities.
 ///
@@ -310,8 +419,9 @@ fn rowwise_moments(values: &[f32], reduced: bool) -> (f32, f32) {
                 for lane in 0..4 {
                     let value = values[(chunk * 16 + index) * vector + half * 4 + lane];
                     let delta = value - local.mean[lane];
-                    local.mean[lane] += delta * coefficient;
-                    local.square[lane] += delta * (value - local.mean[lane]);
+                    local.mean[lane] = delta.mul_add(coefficient, local.mean[lane]);
+                    local.square[lane] =
+                        delta.mul_add(value - local.mean[lane], local.square[lane]);
                 }
             }
             stack[0].add(local);
@@ -543,16 +653,24 @@ pub fn recurrent_rotary_tables(
     let step = base.powf(-2. / width as f32);
     (0..sequence)
         .flat_map(|position| {
-            let mut angle = (i64::from(offset) + position as i64) as f32;
-            (0..width / 2).map(move |_| {
-                // Keep paired binary32 rounding independent of whether LLVM
-                // combines platform sine and cosine calls in this build.
-                let pair = libm::sincosf(angle * scale);
-                angle *= step;
-                pair
-            })
+            rotary_angles((i64::from(offset) + position as i64) as f32, width, step).map(
+                move |angle| {
+                    // Keep paired binary32 rounding independent of whether LLVM
+                    // combines platform sine and cosine calls in this build.
+                    libm::sincosf(angle * scale)
+                },
+            )
         })
         .collect()
+}
+
+fn rotary_angles(position: f32, width: usize, step: f32) -> impl Iterator<Item = f32> {
+    let mut angle = position;
+    (0..width / 2).map(move |_| {
+        let current = angle;
+        angle *= step;
+        current
+    })
 }
 
 /// Composes the per-operation rounding boundaries of capped, masked attention.
@@ -582,4 +700,32 @@ pub fn softcap_attention_scores<T: crate::Tensor>(
         .multiply_scalar(softcap.recip(), context)?
         .tanh(context)?
         .multiply_scalar(softcap, context)
+}
+
+/// Produces one separately rounded product tensor per tap, in causal order.
+/// Input is `[batch, padded_tokens, channels]` and weights are
+/// `[channels, taps, 1]`. The caller supplies the accumulation order.
+pub fn depthwise_tap_products<'a, T: crate::Tensor>(
+    input: &'a T,
+    weight: &'a T,
+    tokens: i32,
+    dilation: i32,
+    context: &'a T::Context,
+) -> impl Iterator<Item = Result<T, crate::Error>> + 'a {
+    use crate::Index;
+    (0..weight.dim(1)).map(move |tap| {
+        let start = tap * dilation;
+        let values = input.index(
+            &[
+                Index::Full,
+                Index::Range(start, start + tokens),
+                Index::Full,
+            ],
+            context,
+        )?;
+        let gain = weight
+            .index(&[Index::Full, Index::At(tap), Index::At(0)], context)?
+            .reshape(&[1, 1, input.dim(2)], context)?;
+        values.multiply(&gain, context)
+    })
 }

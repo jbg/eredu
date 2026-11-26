@@ -577,33 +577,60 @@ impl Builder {
     }
 
     /// Retains invocation identities while projecting a shared stack's lowering.
-    fn repeated_decoder(&mut self, physical_layers: usize, passes: usize) {
-        let group = &mut self.descriptor.layer_groups[0];
-        let executions = std::mem::take(&mut group.passes[0].executions);
-        assert_eq!(executions.len(), physical_layers * passes);
-        group.physical_layer_count = physical_layers;
-        group.weight_sharing = if passes > 1 {
-            LayerWeightSharing::SharedAcrossPasses
-        } else {
-            LayerWeightSharing::None
-        };
-        group.passes = executions
-            .chunks(physical_layers)
-            .enumerate()
-            .map(|(index, executions)| ArchitectureExecutionPass {
-                index,
-                executions: executions
-                    .iter()
-                    .enumerate()
-                    .map(
-                        |(physical_layer_index, execution)| ArchitectureLayerExecution {
-                            node_id: execution.node_id.clone(),
-                            physical_layer_index,
-                        },
-                    )
-                    .collect(),
-            })
-            .collect();
+    fn repeated_decoder(&mut self, schedule: &crate::decoder::repeated::RepeatedDecoderSchedule) {
+        let mut decoder = self.descriptor.layer_groups.remove(0);
+        let executions = std::mem::take(&mut decoder.passes[0].executions);
+        assert_eq!(executions.len(), schedule.logical_count());
+        let repeated = schedule.repeated_range();
+        let mut executions = schedule.visits().zip(executions);
+        let repeat_depth = repeated.len();
+        let segments = [
+            ("decoder.prefix", "Decoder prefix", 0, repeated.start, 1),
+            (
+                "decoder",
+                "Decoder",
+                repeated.start,
+                repeat_depth,
+                schedule.pass_count(),
+            ),
+            (
+                "decoder.suffix",
+                "Decoder suffix",
+                repeated.end,
+                schedule.physical_count() - repeated.end,
+                1,
+            ),
+        ];
+        let groups = segments
+            .into_iter()
+            .filter(|&(_, _, _, depth, _)| depth > 0)
+            .map(
+                |(id, label, start, depth, pass_count)| ArchitectureLayerGroup {
+                    id: id.into(),
+                    label: label.into(),
+                    physical_layer_count: depth,
+                    weight_sharing: if pass_count > 1 {
+                        LayerWeightSharing::SharedAcrossPasses
+                    } else {
+                        LayerWeightSharing::None
+                    },
+                    passes: (0..pass_count)
+                        .map(|index| ArchitectureExecutionPass {
+                            index,
+                            executions: executions
+                                .by_ref()
+                                .take(depth)
+                                .map(|(visit, mut execution)| {
+                                    debug_assert_eq!(visit.pass.unwrap_or(0), index);
+                                    execution.physical_layer_index = visit.physical_block - start;
+                                    execution
+                                })
+                                .collect(),
+                        })
+                        .collect(),
+                },
+            );
+        self.descriptor.layer_groups.splice(0..0, groups);
     }
 
     /// Projects module sharing from declared owners and relative identities.

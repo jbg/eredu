@@ -1018,36 +1018,6 @@ pub(super) fn q8_0_batch_kernel() -> Result<MetalKernel, Exception> {
     )
 }
 
-pub(super) fn q8_0_grouped_kernel() -> Result<MetalKernel, Exception> {
-    MetalKernel::new(
-        "native_q8_0_grouped",
-        ["input", "weight", "group_ids"],
-        ["out"],
-        concat!(
-            "uint lane = thread_position_in_grid.x;",
-            "uint row = thread_position_in_grid.y / OUT_GRID;",
-            "uint out_col = thread_position_in_grid.y % OUT_GRID;",
-            "float acc = 0.0f;",
-            "if (out_col < OUT_DIM) {",
-            " uint group = uint(group_ids[row]);",
-            " uint physical_row = group * PHYSICAL_ROWS + ROW_START + out_col;",
-            " uint matrix_base = physical_row * BLOCKS * 34;",
-            " for (uint block = 0; block < BLOCKS; ++block) {",
-            "  uint base = matrix_base + block * 34;",
-            "  float d = q8_0_scale(weight, base);",
-            "  int q = q8_0_quant(weight, base + 2 + lane);",
-            "  acc += float(input[row * IN_DIM + block * 32 + lane]) * d * float(q);",
-            " }",
-            "}",
-            "float total = simd_sum(acc);",
-            "if (lane == 0 && out_col < OUT_DIM) out[row * OUT_DIM + out_col] = T(total);"
-        ),
-        Q8_0_METAL_HEADER,
-        true,
-        false,
-    )
-}
-
 pub(super) fn q8_0_embedding_kernel() -> Result<MetalKernel, Exception> {
     MetalKernel::new(
         "native_q8_0_embedding",

@@ -1,7 +1,9 @@
 //! The selected text route retains its checkpoint and native storage operators.
 
 use eredu_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend;
-use eredu_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding;
+use eredu_core::checkpoint_mechanisms::unit_binding::{
+    NativeParameterUnitBinding, ParameterStorageBinding,
+};
 
 use std::marker::PhantomData;
 
@@ -150,5 +152,26 @@ where
 
     fn unit_operations(&self) -> Self::UnitOperations {
         self.storage.unit_operations()
+    }
+}
+
+impl<B, S, W, F> NativeParameterUnitBinding<B> for TextRouteWeights<B, S, W, F>
+where
+    B: NeuralBackend,
+    W: NativeParameterUnitBinding<B>,
+{
+    type Scope = W::Scope;
+    type UnitError = W::UnitError;
+
+    fn begin_unit_binding(&self) -> Result<Self::Scope, BackendFailure> {
+        self.storage.begin_unit_binding()
+    }
+
+    fn unit_executor(&self) -> &Context<B> {
+        self.storage.unit_executor()
+    }
+
+    fn resident_parameter_certificate(&self) -> Result<Self::ImmutableParameters, BackendFailure> {
+        self.storage.resident_parameter_certificate()
     }
 }

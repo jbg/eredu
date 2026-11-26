@@ -122,6 +122,7 @@ pub(crate) struct PackedMatrix {
     columns: usize,
     row_bytes: usize,
     ggml_type: GgmlType,
+    q8_block_pairs: bool,
 }
 
 fn native_block(ggml_type: GgmlType) -> Option<(GgmlDType, usize)> {
@@ -334,6 +335,7 @@ pub(crate) fn matrix_slot(
                     columns,
                     row_bytes,
                     ggml_type,
+                    q8_block_pairs: format.arithmetic() == eredu_nn::LinearArithmetic::Q8BlockPairs,
                 }),
             ))
         }
@@ -437,6 +439,9 @@ impl PackedMatrix {
     }
 
     fn cuda_weights<'a>(&self, weight: &'a CandleTensor) -> Option<&'a QTensor> {
+        if self.q8_block_pairs {
+            return None;
+        }
         weight
             .packed
             .as_ref()
@@ -450,6 +455,9 @@ impl PackedMatrix {
         weight: &NativeTensor,
         matrix_tiles: bool,
     ) -> candle_core::Result<NativeTensor> {
+        if self.q8_block_pairs {
+            return self.reference_packed_matmul(input, weight);
+        }
         #[cfg(all(feature = "metal", target_os = "macos"))]
         if input.device().is_metal() && optimized_metal(self.ggml_type) {
             return crate::metal_quantized::project(
@@ -486,30 +494,7 @@ impl PackedMatrix {
         }
 
         if self.ggml_type == GgmlType::NvFp4 {
-            if input.device().is_cpu() {
-                return self.packed_matmul(input, weight, false);
-            }
-            let host = input.force_contiguous()?.to_device(&Device::Cpu)?;
-            let values = host.flatten_all()?.to_vec1::<f32>()?;
-            let activations = PackedDotActivations::new(self.ggml_type, self.columns, &values)
-                .map_err(candle_core::Error::wrap)?;
-            return project_row_tiles(input, self.rows, self.columns, |flat, range| {
-                let bytes = read_tile::<u8>(&weight.narrow(0, range.start, range.len())?)?;
-                let width = range.len();
-                let row_count = flat.dim(0)?;
-                let mut values = vec![0f32; row_count * width];
-                values
-                    .par_iter_mut()
-                    .enumerate()
-                    .try_for_each(|(i, value)| {
-                        let packed = &bytes[i % width * self.row_bytes..][..self.row_bytes];
-                        *value = activations
-                            .dot(i / width, packed, false)
-                            .map_err(candle_core::Error::wrap)?;
-                        Ok::<_, candle_core::Error>(())
-                    })?;
-                NativeTensor::from_vec(values, (row_count, width), input.device())
-            });
+            return self.reference_packed_matmul(input, weight);
         }
 
         if native_block(self.ggml_type).is_none() || !input.device().is_cpu() {
@@ -541,6 +526,38 @@ impl PackedMatrix {
         }
     }
 
+    fn reference_packed_matmul(
+        &self,
+        input: &NativeTensor,
+        weight: &NativeTensor,
+    ) -> candle_core::Result<NativeTensor> {
+        if input.device().is_cpu() {
+            return self.packed_matmul(input, weight, false);
+        }
+        let host = input.force_contiguous()?.to_device(&Device::Cpu)?;
+        let values = host.flatten_all()?.to_vec1::<f32>()?;
+        let activations = PackedDotActivations::new(self.ggml_type, self.columns, &values)
+            .map_err(candle_core::Error::wrap)?
+            .with_q8_block_pairs(self.q8_block_pairs);
+        project_row_tiles(input, self.rows, self.columns, |flat, range| {
+            let bytes = read_tile::<u8>(&weight.narrow(0, range.start, range.len())?)?;
+            let width = range.len();
+            let row_count = flat.dim(0)?;
+            let mut values = vec![0f32; row_count * width];
+            values
+                .par_iter_mut()
+                .enumerate()
+                .try_for_each(|(i, value)| {
+                    let packed = &bytes[i % width * self.row_bytes..][..self.row_bytes];
+                    *value = activations
+                        .dot(i / width, packed, false)
+                        .map_err(candle_core::Error::wrap)?;
+                    Ok::<_, candle_core::Error>(())
+                })?;
+            NativeTensor::from_vec(values, (row_count, width), input.device())
+        })
+    }
+
     fn packed_matmul(
         &self,
         input: &NativeTensor,
@@ -555,7 +572,8 @@ impl PackedMatrix {
         };
         let activations =
             PackedDotActivations::new(self.ggml_type, self.columns, &values[start..end])
-                .map_err(candle_core::Error::wrap)?;
+                .map_err(candle_core::Error::wrap)?
+                .with_q8_block_pairs(self.q8_block_pairs);
         let rows = input.elem_count() / self.columns;
         let batched_rows = if matrix_tiles { rows / 4 * 4 } else { 0 };
         let count = rows.checked_mul(self.rows).ok_or_else(|| {

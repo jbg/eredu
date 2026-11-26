@@ -29,12 +29,36 @@ impl TargetStaticDescription {
     pub(crate) fn from_plan(
         plan: &crate::processor_plan::ArtifactArchitecturePlan,
     ) -> Result<Option<Self>, String> {
+        if let Some((text, _)) = plan.inkling2_decoder_geometry() {
+            return Self::inkling2(text, plan.gguf_plan().is_some())
+                .map(Some)
+                .map_err(|error| error.to_string());
+        }
         match crate::replicated_text::composite_config(plan).map_err(|e| e.to_string())? {
             Some(crate::replicated_text::CompositeConfig::Muse(args)) => {
                 Ok(Some(Self::muse(&args)))
             }
             _ => Ok(None),
         }
+    }
+
+    pub(super) fn inkling2(text: &crate::inkling2_loop::Text, gguf: bool) -> Result<Self, Error> {
+        let (embedding, projection, norm) = if gguf {
+            ("token_embd.weight", "output.weight", "output_norm.weight")
+        } else {
+            (
+                "model.llm.embed.weight",
+                "model.llm.unembed.weight",
+                "model.llm.norm.weight",
+            )
+        };
+        Ok(Self {
+            embedding: embedding.into(),
+            projection: projection.into(),
+            norm: norm.into(),
+            hidden: i32::try_from(text.hidden_size).map_err(Error::backend_source)?,
+            vocabulary: i32::try_from(text.vocab_size).map_err(Error::backend_source)?,
+        })
     }
     pub(super) fn muse(args: &crate::muse::DecoderConfig) -> Self {
         Self {

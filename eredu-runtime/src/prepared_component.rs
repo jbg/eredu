@@ -770,8 +770,40 @@ impl<D: ComponentPreparationDeclaration> PreparedComponent<D> {
     /// Dense local ordinals never replace the selected global addresses. Retained
     /// tensor placement remains authoritative and is not transformed again.
     pub fn select_units(
+        self,
+        addresses: impl IntoIterator<Item = ExecutionUnitAddress>,
+    ) -> Result<Self, ComponentPreparationError> {
+        self.select_resources(addresses, None)
+    }
+
+    /// Retains the partition's physical units and pinned owners together.
+    pub fn select_partition<G, A>(
+        self,
+        partition: &crate::ArchitecturePartition<G, A>,
+    ) -> Result<Self, ComponentPreparationError> {
+        let parameters = self.declaration.parameters();
+        if parameters.graph() != partition.graph()
+            || parameters.unit_layout() != partition.unit_layout()
+            || !parameters.matches_partition_bindings(partition)
+        {
+            return Err(ComponentPreparationError::SelectionMismatch(self.id));
+        }
+        let pinned = partition
+            .parameter_bindings()
+            .iter()
+            .filter_map(|binding| binding.owner().static_storage_role())
+            .map(|role| ParameterStorageId::StaticRole(role.into()))
+            .collect::<std::collections::BTreeSet<_>>();
+        if pinned.iter().any(|owner| !self.pinned.contains_key(owner)) {
+            return Err(ComponentPreparationError::SelectionMismatch(self.id));
+        }
+        self.select_resources(partition.units(), Some(&pinned))
+    }
+
+    fn select_resources(
         mut self,
         addresses: impl IntoIterator<Item = ExecutionUnitAddress>,
+        pinned: Option<&std::collections::BTreeSet<ParameterStorageId>>,
     ) -> Result<Self, ComponentPreparationError> {
         let addresses = addresses.into_iter().collect::<Vec<_>>();
         let selected = self.unit_layout().select(addresses.iter().copied())?;
@@ -796,6 +828,24 @@ impl<D: ComponentPreparationDeclaration> PreparedComponent<D> {
         });
         self.selected_units = Some(selected);
         self.invocations = invocations;
+        if let Some(pinned) = pinned {
+            self.pinned.retain(|owner, _| pinned.contains(owner));
+            if let Some(layout) = &mut self.local_layout {
+                let mut selected = LocalModelLayout::default();
+                for binding in self
+                    .units
+                    .iter()
+                    .flatten()
+                    .chain(self.pinned.values().flatten())
+                {
+                    let target = binding.logical_target().unwrap_or(binding.name());
+                    if let Some(tensor) = layout.tensor(target) {
+                        selected.insert(target.to_owned(), tensor.clone());
+                    }
+                }
+                *layout = selected;
+            }
+        }
         self.source = restrict_bindings(
             self.source,
             &self.id,

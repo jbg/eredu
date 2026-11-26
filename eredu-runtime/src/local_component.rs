@@ -127,6 +127,40 @@ where
         observer: &mut dyn ActivationObserver<B::Tensor, A::Error>,
     ) -> Result<B::Tensor, A::Error>;
 
+    /// Advances a local input through an independently bound expert provider.
+    fn execute_routed<P>(
+        &mut self,
+        input: A::Input<'_>,
+        state: &mut S,
+        pass: crate::ExpertPass,
+        provider: &mut P,
+        observer: &mut dyn ActivationObserver<B::Tensor, A::Error>,
+    ) -> Result<B::Tensor, A::Error>
+    where
+        B: eredu_nn::GroupedNeuralBackend,
+        A: crate::RoutedLayeredArchitecture<B, S>,
+        P: crate::ParameterProvider<B>,
+        P::Error: std::fmt::Display,
+    {
+        self.execute_routed_with_capture(input, state, pass, provider, observer)
+            .map(|(scores, _)| scores)
+    }
+
+    /// Advances a routed input and returns its architecture-owned prediction capture.
+    fn execute_routed_with_capture<P>(
+        &mut self,
+        input: A::Input<'_>,
+        state: &mut S,
+        pass: crate::ExpertPass,
+        provider: &mut P,
+        observer: &mut dyn ActivationObserver<B::Tensor, A::Error>,
+    ) -> Result<(B::Tensor, Option<B::Tensor>), A::Error>
+    where
+        B: eredu_nn::GroupedNeuralBackend,
+        A: crate::RoutedLayeredArchitecture<B, S>,
+        P: crate::ParameterProvider<B>,
+        P::Error: std::fmt::Display;
+
     /// Advances one rank-local input using its matching tensor collective.
     fn execute_parallel(
         &mut self,

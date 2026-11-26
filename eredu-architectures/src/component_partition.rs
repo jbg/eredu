@@ -914,6 +914,30 @@ impl ComponentPartitionLayout {
             eredu_core::speculative::SpeculativeCaptureScope::Target,
             &owns_parameter_invocation,
         )?;
+        // Architectures with a single root output norm may declare its complete
+        // hidden observation without a decomposed component readout descriptor.
+        if descriptor.component_readout.is_none() {
+            if let Some(norm) = descriptor.node("output.norm") {
+                for path in &norm.observation_paths {
+                    let point = descriptor.observations.get(path);
+                    if point.is_some_and(|point| {
+                        point.axes.as_ref().is_some_and(|axes| {
+                            axes.last().is_some_and(|axis| axis.name == "hidden")
+                        })
+                    }) && !observations.contains_key(path)
+                    {
+                        replicated_observation(
+                            &mut observations,
+                            descriptor,
+                            path,
+                            "hidden",
+                            ownership.owns_output(),
+                            ObservationHookSite::Readout,
+                        )?;
+                    }
+                }
+            }
+        }
         // Final publication belongs to the executor independently of whether
         // this family has declared component decomposition or readout equations.
         if descriptor

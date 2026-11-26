@@ -115,6 +115,7 @@ where
         _wave: usize,
         _include_ingress: bool,
         _ingress_collectives: Option<&[crate::composite_execution::CompositeTensorCollective]>,
+        _parallel: Option<&B::ParallelContext>,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
         _allocator: &mut F,
@@ -353,6 +354,7 @@ where
             Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
         > + eredu_core::communication::CommunicationBackend
         + eredu_nn::TensorParallelGroupedNeuralBackend
+        + eredu_nn::DistributedNeuralBackend
         + eredu_core::communication::EvenGatherBackend
         + eredu_core::communication::VariableAllToAllBackend
         + eredu_core::communication::FailureAgreementBackend,
@@ -508,6 +510,7 @@ where
         wave: usize,
         include_ingress: bool,
         ingress_collectives: Option<&[crate::composite_execution::CompositeTensorCollective]>,
+        parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
         allocator: &mut F,
@@ -556,6 +559,7 @@ where
                     sequence,
                     include_ingress,
                     ingress_collectives,
+                    parallel,
                     context,
                 )
             }
@@ -929,6 +933,10 @@ where
     I: eredu_core::communication::CommunicationTensorMetadata<B>,
     B::ParallelContext: Sized,
 {
+    fn publication_dtype(&self, activation: PipelineActivationDtype) -> PipelineActivationDtype {
+        self.architecture.partition_publication_dtype(activation)
+    }
+
     fn observation_hooks(&self) -> crate::inspection::ObservationHookSupport {
         let architecture = &self.architecture;
         let tensor_parallel = self.parallel.is_some();
@@ -1318,6 +1326,7 @@ where
                     .primary_ingress_collectives_pending(&forward.context)
             }),
             pass.primary_ingress_collectives.as_deref(),
+            self.parallel.as_ref(),
             communication,
             communication_executor,
             &mut self.allocator,
@@ -1987,7 +1996,8 @@ where
             None => self.allocator.tensor_placeholder(
                 &expected,
                 eredu_core::communication::BoundaryTensorDtype::Activation,
-                self.activation_dtype,
+                self.architecture
+                    .partition_publication_dtype(self.activation_dtype),
                 context,
             )?,
         };
@@ -3597,6 +3607,12 @@ where
 {
     type Pass<'a> = RoutedPartitionPass<'a, A, B, S>;
 
+    fn publication_dtype(&self, activation: PipelineActivationDtype) -> PipelineActivationDtype {
+        self.runtime
+            .architecture()
+            .partition_publication_dtype(activation)
+    }
+
     fn observation_hooks(&self) -> crate::inspection::ObservationHookSupport {
         let architecture = self.runtime.architecture();
         if self
@@ -4023,7 +4039,7 @@ impl RoutedExpertUnitWave {
         self.output_width
     }
 
-    /// Global architecture unit executed by this wave.
+    /// Physical cache unit for a routed wave, or the logical unit for an ordinary wave.
     pub const fn unit(&self) -> usize {
         self.unit
     }
@@ -4146,8 +4162,7 @@ impl RoutedExpertCollectiveWaveSchedule {
     }
 }
 
-/// Architecture-owned grouped information required to schedule routed collectives.
-pub trait RoutedCollectiveSpec {
+trait RoutedCollectiveSpec {
     /// Returns whether the TP partial exposes a post-reduction bias value.
     fn post_reduce_bias(&self, unit: usize) -> Result<bool, String>;
 }
@@ -4186,284 +4201,82 @@ impl RoutedCollectiveSpec for eredu_nn::GroupedRelu2Spec {
     }
 }
 
-/// Derives the exact routed collective order from architecture-owned unit specs.
-///
-/// A post-reduction bias operation is selected from the grouped-product
-/// specification itself. Consequently GPT-OSS's additional reverse bias wave
-/// is explicit while unbiased Qwen uses the shorter sequence; no backend or
-/// family-name inspection participates in this decision.
-pub fn routed_expert_collective_wave_schedule<E>(
-    realization: &crate::expert_residency::ExpertRealizationPlan<E>,
-    owner_group: &crate::ExecutionGroupId,
-    unit_count: usize,
-    tensor_partitions: usize,
-    tensor_rank: usize,
-    pipeline_stages: usize,
-    hidden_width: usize,
-    vocabulary_width: usize,
-) -> Result<RoutedExpertCollectiveWaveSchedule, String>
-where
-    E: RoutedCollectiveSpec,
-{
-    let provider_unit_owners = realization
-        .unit_specs()
-        .keys()
-        .map(|(_, unit)| (*unit, *unit))
-        .collect();
-    routed_expert_collective_wave_schedule_with_unit_owners(
-        realization,
-        owner_group,
-        &provider_unit_owners,
-        unit_count,
-        tensor_partitions,
-        tensor_rank,
-        pipeline_stages,
-        hidden_width,
-        vocabulary_width,
-    )
-}
-
-/// Derives routed collective waves when one execution unit invokes multiple provider banks.
+/// Derives waves in logical visit order using grouped geometry from physical cache units.
 #[allow(clippy::too_many_arguments)]
-pub fn routed_expert_collective_wave_schedule_with_unit_owners<E>(
-    realization: &crate::expert_residency::ExpertRealizationPlan<E>,
+pub fn routed_expert_collective_wave_schedule_for_invocations(
+    realization: &crate::expert_residency::RoutedGroupedPlan,
     owner_group: &crate::ExecutionGroupId,
-    provider_unit_owners: &std::collections::BTreeMap<usize, usize>,
+    invocations: &crate::expert_residency::ExpertBankInvocations,
+    tensor_reductions: &BTreeMap<usize, RoutedTensorReductions>,
     unit_count: usize,
     tensor_partitions: usize,
     tensor_rank: usize,
     pipeline_stages: usize,
     hidden_width: usize,
     vocabulary_width: usize,
-) -> Result<RoutedExpertCollectiveWaveSchedule, String>
-where
-    E: RoutedCollectiveSpec,
-{
-    routed_expert_collective_wave_schedule_with_order(
-        realization,
-        owner_group,
-        provider_unit_owners,
-        None,
-        unit_count,
-        tensor_partitions,
-        tensor_rank,
-        pipeline_stages,
-        hidden_width,
-        vocabulary_width,
-    )
-}
-
-/// Derives routed waves with an architecture-declared TP reduction order.
-#[allow(clippy::too_many_arguments)]
-pub fn routed_expert_collective_wave_schedule_with_tensor_order<E>(
-    realization: &crate::expert_residency::ExpertRealizationPlan<E>,
-    owner_group: &crate::ExecutionGroupId,
-    tensor_reductions: &std::collections::BTreeMap<usize, RoutedTensorReductions>,
-    unit_count: usize,
-    tensor_partitions: usize,
-    tensor_rank: usize,
-    pipeline_stages: usize,
-    hidden_width: usize,
-    vocabulary_width: usize,
-) -> Result<RoutedExpertCollectiveWaveSchedule, String>
-where
-    E: RoutedCollectiveSpec,
-{
-    let provider_unit_owners = realization
-        .unit_specs()
-        .keys()
-        .map(|(_, unit)| (*unit, *unit))
-        .collect();
-    routed_expert_collective_wave_schedule_with_order(
-        realization,
-        owner_group,
-        &provider_unit_owners,
-        Some(tensor_reductions),
-        unit_count,
-        tensor_partitions,
-        tensor_rank,
-        pipeline_stages,
-        hidden_width,
-        vocabulary_width,
-    )
-}
-
-/// Builds an exact cross-stage schedule with independently selected provider
-/// ownership and architecture TP reduction order.
-#[allow(clippy::too_many_arguments)]
-pub fn routed_expert_collective_wave_schedule_with_unit_owners_and_tensor_order<E>(
-    realization: &crate::expert_residency::ExpertRealizationPlan<E>,
-    owner_group: &crate::ExecutionGroupId,
-    provider_unit_owners: &std::collections::BTreeMap<usize, usize>,
-    tensor_reductions: &std::collections::BTreeMap<usize, RoutedTensorReductions>,
-    unit_count: usize,
-    tensor_partitions: usize,
-    tensor_rank: usize,
-    pipeline_stages: usize,
-    hidden_width: usize,
-    vocabulary_width: usize,
-) -> Result<RoutedExpertCollectiveWaveSchedule, String>
-where
-    E: RoutedCollectiveSpec,
-{
-    routed_expert_collective_wave_schedule_with_order(
-        realization,
-        owner_group,
-        provider_unit_owners,
-        Some(tensor_reductions),
-        unit_count,
-        tensor_partitions,
-        tensor_rank,
-        pipeline_stages,
-        hidden_width,
-        vocabulary_width,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn routed_expert_collective_wave_schedule_with_order<E>(
-    realization: &crate::expert_residency::ExpertRealizationPlan<E>,
-    owner_group: &crate::ExecutionGroupId,
-    provider_unit_owners: &std::collections::BTreeMap<usize, usize>,
-    tensor_reductions: Option<&std::collections::BTreeMap<usize, RoutedTensorReductions>>,
-    unit_count: usize,
-    tensor_partitions: usize,
-    tensor_rank: usize,
-    pipeline_stages: usize,
-    hidden_width: usize,
-    vocabulary_width: usize,
-) -> Result<RoutedExpertCollectiveWaveSchedule, String>
-where
-    E: RoutedCollectiveSpec,
-{
-    if unit_count == 0 || tensor_partitions == 0 || pipeline_stages == 0 || hidden_width == 0 {
-        return Err("routed collective wave geometry must be positive".into());
-    }
-    if tensor_rank >= tensor_partitions || vocabulary_width == 0 {
-        return Err("routed tensor collective wave geometry is invalid".into());
-    }
-    let owners = crate::balanced_pipeline_ranges(unit_count, 0..pipeline_stages)
-        .map_err(|error| error.to_string())?;
-    if owners.len() != pipeline_stages {
-        return Err("every routed pipeline stage must own at least one execution unit".into());
-    }
-    let mut stages = Vec::with_capacity(pipeline_stages);
-    for (expected_stage, (stage, units)) in owners.into_iter().enumerate() {
-        if stage != expected_stage {
-            return Err("routed pipeline stage ordering is not contiguous".into());
-        }
-        let mut waves = Vec::new();
-        for owner_unit in units {
-            let tensor_reductions = tensor_reductions
-                .map_or_else(
-                    || Some(RoutedTensorReductions::hidden(1, 1)),
-                    |order| order.get(&owner_unit).cloned(),
-                )
-                .ok_or_else(|| {
-                    format!("routed collective order omits architecture unit {owner_unit}")
-                })?;
-            let provider_units = provider_unit_owners
-                .iter()
-                .filter_map(|(provider, owner)| (*owner == owner_unit).then_some(*provider))
-                .collect::<Vec<_>>();
-            if provider_units.is_empty() {
-                waves.push(RoutedExpertUnitWave {
-                    bank: None,
-                    output_width: hidden_width,
-                    unit: owner_unit,
-                    hidden_width,
-                    operations: Vec::new(),
-                    tensor_reductions_before: tensor_reductions.before,
-                    tensor_reductions_after: tensor_reductions.after,
-                });
-                continue;
-            }
-            let provider_count = provider_units.len();
-            for (provider_ordinal, unit) in provider_units.into_iter().enumerate() {
-                let spec = realization
-                    .unit_spec(owner_group.as_str(), unit)
-                    .ok_or_else(|| format!("routed provider unit {unit} has no grouped spec"))?;
-                let post_reduce_bias = spec.post_reduce_bias(unit)?;
-                let mut operations = vec![
-                    RoutedExpertWaveOperation::CountConsensus,
-                    RoutedExpertWaveOperation::ForwardGlobalExpertIds,
-                    RoutedExpertWaveOperation::ForwardOwnerLocalExpertIds,
-                    RoutedExpertWaveOperation::ForwardRouteTags,
-                    RoutedExpertWaveOperation::ForwardInput,
-                    RoutedExpertWaveOperation::ForwardScores,
-                    RoutedExpertWaveOperation::ForwardCoefficients,
-                    RoutedExpertWaveOperation::ProviderSuccessAgreement,
-                    RoutedExpertWaveOperation::ReverseOutput,
-                ];
-                // The complete (non-TP) expert equation applies its down bias before
-                // returning one complete result. Only a tensor-partitioned equation
-                // returns the bias separately so it can be added after the TP sum.
-                if tensor_partitions > 1 && post_reduce_bias {
-                    operations.push(RoutedExpertWaveOperation::ReversePostReduceBias);
-                }
-                operations.push(RoutedExpertWaveOperation::ReverseRouteTags);
-                if realization.unit_is_replicated(unit) {
-                    operations = vec![RoutedExpertWaveOperation::ProviderSuccessAgreement];
-                }
-                waves.push(RoutedExpertUnitWave {
-                    bank: Some(crate::RoutedBankId::new(0)),
-                    output_width: hidden_width,
-                    unit,
-                    hidden_width,
-                    operations,
-                    tensor_reductions_before: if provider_ordinal == 0 {
-                        tensor_reductions.before.clone()
-                    } else {
-                        Vec::new()
-                    },
-                    tensor_reductions_after: if provider_ordinal + 1 == provider_count {
-                        tensor_reductions.after.clone()
-                    } else {
-                        Vec::new()
-                    },
-                });
-            }
-        }
-        stages.push(waves);
-    }
-    let scheduled = stages
-        .iter()
-        .flatten()
-        .filter(|wave| !wave.operations().is_empty())
-        .count();
-    if scheduled != realization.unit_specs().len()
-        || provider_unit_owners.len() != realization.unit_specs().len()
-        || realization.unit_specs().keys().any(|(group, unit)| {
-            group != owner_group
-                || provider_unit_owners
-                    .get(unit)
-                    .is_none_or(|owner| *owner >= unit_count)
-        })
+) -> Result<RoutedExpertCollectiveWaveSchedule, String> {
+    use crate::expert_residency::RoutedGroupedPlan;
+    let physical_count = match realization {
+        RoutedGroupedPlan::Gated(plan) => plan.unit_specs().len(),
+        RoutedGroupedPlan::Linear(plan) => plan.unit_specs().len(),
+        RoutedGroupedPlan::Relu2(plan) => plan.unit_specs().len(),
+    };
+    let scheduled = invocations.select(invocations.visits());
+    if invocations.visits().any(|visit| visit >= unit_count)
+        || scheduled.len() != physical_count
+        || scheduled
+            .iter()
+            .any(|&unit| !realization.has_unit(owner_group.as_str(), unit))
     {
         return Err("routed collective schedule differs from the exact unit realization".into());
     }
-    let tensor = (tensor_partitions > 1)
-        .then(|| {
-            (0..tensor_partitions)
-                .map(|rank| {
-                    eredu_core::balanced_contiguous_range(
-                        vocabulary_width,
+    let blocks = (0..unit_count)
+        .map(|visit| {
+            let reductions = tensor_reductions.get(&visit).ok_or_else(|| {
+                format!("routed collective order omits architecture unit {visit}")
+            })?;
+            let units = invocations.cache_units(visit);
+            if units.is_empty() {
+                return Ok(vec![RoutedExpertUnitWave::ordinary(
+                    visit,
+                    hidden_width,
+                    reductions.clone(),
+                )]);
+            }
+            units
+                .iter()
+                .enumerate()
+                .map(|(ordinal, &unit)| {
+                    RoutedExpertUnitWave::routed(
+                        crate::RoutedBankId::new(0),
+                        unit,
+                        owner_group,
+                        realization,
                         tensor_partitions,
-                        rank,
-                        false,
+                        RoutedTensorReductions {
+                            before: if ordinal == 0 {
+                                reductions.before.clone()
+                            } else {
+                                Vec::new()
+                            },
+                            after: if ordinal + 1 == units.len() {
+                                reductions.after.clone()
+                            } else {
+                                Vec::new()
+                            },
+                        },
                     )
-                    .map(|range| range.len())
                 })
-                .collect::<Result<Vec<_>, _>>()
+                .collect::<Result<Vec<_>, String>>()
         })
-        .transpose()
-        .map_err(|error| error.to_string())?
-        .map(|vocabulary_widths| RoutedTensorCollectiveWaveSchedule {
-            rank: tensor_rank,
-            vocabulary_widths,
-            vocabulary_sharded: true,
-        });
-    Ok(RoutedExpertCollectiveWaveSchedule { stages, tensor })
+        .collect::<Result<Vec<_>, String>>()?;
+    RoutedExpertCollectiveWaveSchedule::from_block_waves(
+        blocks,
+        tensor_partitions,
+        tensor_rank,
+        pipeline_stages,
+        vocabulary_width,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4482,6 +4295,7 @@ fn participate_inactive_routed_wave<B, G, R, I, F>(
     sequence: i32,
     include_ingress: bool,
     ingress_collectives: Option<&[crate::composite_execution::CompositeTensorCollective]>,
+    parallel: Option<&B::ParallelContext>,
     context: &<B::Tensor as eredu_nn::Tensor>::Context,
 ) -> Result<(), eredu_nn::Error>
 where
@@ -4489,6 +4303,7 @@ where
             Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
         > + eredu_core::communication::CommunicationBackend
         + eredu_nn::TensorParallelGroupedNeuralBackend
+        + eredu_nn::DistributedNeuralBackend
         + eredu_core::communication::EvenGatherBackend
         + eredu_core::communication::VariableAllToAllBackend
         + eredu_core::communication::FailureAgreementBackend
@@ -4543,24 +4358,30 @@ where
                         eredu_core::communication::BoundaryTensorDtype::Activation,
                         activation_dtype,
                         context,
-                    )?,
+                    ),
                     Some(eredu_nn::TensorElementType::I32) => {
-                        B::Tensor::full_i32(0, &shape, context)?
+                        B::Tensor::full_i32(0, &shape, context)
                     }
                     Some(
                         dtype @ (eredu_nn::TensorElementType::F32
                         | eredu_nn::TensorElementType::F16
                         | eredu_nn::TensorElementType::Bf16),
-                    ) => B::Tensor::full_f32(0., &shape, context)?.cast_float(dtype, context)?,
-                    Some(_) => {
-                        return Err(eredu_nn::Error::backend(
-                            "unsupported routed tensor collective dtype",
-                        ));
-                    }
+                    ) => B::Tensor::full_f32(0., &shape, context)
+                        .and_then(|value| value.cast_float(dtype, context)),
+                    Some(_) => Err(eredu_nn::Error::backend(
+                        "unsupported routed tensor collective dtype",
+                    )),
                 };
-                communication
-                    .all_reduce_sum(value, group, communication_executor)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                if let RoutedTensorReduction::FeatureGather { width, .. } = $reduction {
+                    let parallel = parallel.ok_or_else(|| {
+                        eredu_nn::Error::backend("inactive feature gather has no tensor context")
+                    })?;
+                    B::gather_parallel_features(value, *width as usize, parallel, context)?;
+                } else {
+                    communication
+                        .all_reduce_sum(value?, group, communication_executor)
+                        .map_err(eredu_nn::Error::backend_source)?;
+                }
             }
         }};
     }
@@ -5011,6 +4832,7 @@ where
             Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
         > + eredu_core::communication::CommunicationBackend
         + eredu_nn::TensorParallelGroupedNeuralBackend
+        + eredu_nn::DistributedNeuralBackend
         + eredu_core::communication::EvenGatherBackend
         + eredu_core::communication::VariableAllToAllBackend
         + eredu_core::communication::FailureAgreementBackend,
@@ -5119,6 +4941,7 @@ where
     fn participate_inactive_pipeline_wave<G, R, I, F>(
         &mut self,
         wave: usize,
+        parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
         allocator: &mut F,
@@ -5161,6 +4984,7 @@ where
             sequence,
             wave == 0,
             None,
+            parallel,
             context,
         )
     }

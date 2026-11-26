@@ -29,3 +29,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The two-component FP32 tanh in src/arithmetic/paired_f32_tanh.rs adapts SLEEF
+xtanhf, expk2f and df.h, revision 5a1d179df9cf652951b59010a2d2075372d67f68.
+Copyright Naoki Shibata and contributors 2010–2024.
+
+The Boost Software License 1.0 text is reproduced in
+src/arithmetic/stable_exp.h.

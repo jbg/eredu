@@ -945,6 +945,17 @@ pub trait ComponentKernel<B: NeuralBackend> {
     /// Operation-specific group activity.
     fn executes_group(&self, group: usize, forward: &Self::ForwardContext) -> bool;
 
+    /// Binds separately scheduled, stateless parameter units.
+    fn bind_auxiliary_units<M: crate::ParameterUnitMechanisms<B>>(
+        &mut self,
+        _mechanisms: &M,
+        weights: crate::OrdinaryParameterInputs,
+        _invocations: &crate::ExecutionUnitAddressMap,
+        _units: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
+    ) -> Result<crate::OrdinaryParameterInputs, eredu_core::BackendFailure> {
+        Ok(weights)
+    }
+
     /// Retains operation inputs and candidates until native completion is established.
     fn retained_values<'a>(
         &'a self,
@@ -1838,6 +1849,18 @@ where
     fn static_modules_mut(&mut self) -> &mut R::Modules {
         self.resources.modules_mut(&mut self.kernel)
     }
+
+    fn bind_auxiliary_units<M: crate::ParameterUnitMechanisms<B>>(
+        &mut self,
+        mechanisms: &M,
+        weights: crate::OrdinaryParameterInputs,
+        invocations: &crate::ExecutionUnitAddressMap,
+        units: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
+    ) -> Result<crate::OrdinaryParameterInputs, eredu_core::BackendFailure> {
+        self.kernel
+            .bind_auxiliary_units(mechanisms, weights, invocations, units)
+    }
+
     fn build_unit(
         &self,
         group: usize,

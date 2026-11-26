@@ -6,6 +6,7 @@ pub(super) fn packed_linear_cpu(
     input: &Array,
     view: &NativeQuantizedTensor,
     encoding: GgmlType,
+    q8_block_pairs: bool,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     use rayon::prelude::*;
@@ -23,7 +24,8 @@ pub(super) fn packed_linear_cpu(
             .try_as_slice::<f32>()
             .map_err(|error| Exception::custom(error.to_string()))?,
     )
-    .map_err(block_decode_error)?;
+    .map_err(block_decode_error)?
+    .with_q8_block_pairs(q8_block_pairs);
     let storage = storage.evaluated()?;
     let raw = storage
         .try_as_slice::<u8>()
@@ -107,8 +109,13 @@ pub(super) fn native_grouped_linear_cpu(
     group_ids: &Array,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    let input = input.as_dtype(Dtype::Float32, stream)?;
-    let group_ids = group_ids.as_dtype(Dtype::Int32, stream)?;
+    use rayon::prelude::*;
+    let input = input
+        .as_dtype(Dtype::Float32, stream)?
+        .contiguous(false, stream)?;
+    let group_ids = group_ids
+        .as_dtype(Dtype::Int32, stream)?
+        .contiguous(false, stream)?;
     eval([&input, &group_ids, weight.storage.bytes()])?;
     let evaluated_input = input.evaluated()?;
     let input_values = evaluated_input.as_slice::<f32>();
@@ -116,6 +123,34 @@ pub(super) fn native_grouped_linear_cpu(
     let ids = evaluated_ids.as_slice::<i32>();
     let evaluated_storage = weight.storage.bytes.evaluated()?;
     let raw = evaluated_storage.as_slice::<u8>();
+    if matches!(
+        weight.format(),
+        NativeQuantizationFormat::GgufIQ4NL | NativeQuantizationFormat::GgufQ8_0
+    ) && weight.storage.endian == GgufEndian::Little
+    {
+        let width = weight.columns as usize;
+        let encoding = weight.format().ggml_type().expect("native GGUF encoding");
+        let activations =
+            eredu_gguf::packed_dot::PackedDotActivations::new(encoding, width, input_values)
+                .map_err(block_decode_error)?;
+        let (block, bytes) = weight.format().block_geometry();
+        let row_bytes = width / block as usize * bytes as usize;
+        let mut output = vec![0.0f32; ids.len() * weight.rows as usize];
+        output
+            .par_chunks_mut(weight.rows as usize)
+            .enumerate()
+            .try_for_each(|(route, out)| {
+                let first = weight.physical_row(ids[route], 0)? * row_bytes;
+                for (row, value) in out.iter_mut().enumerate() {
+                    let start = first + row * row_bytes;
+                    *value = activations
+                        .dot(route, &raw[start..start + row_bytes], false)
+                        .map_err(block_decode_error)?;
+                }
+                Ok::<_, Exception>(())
+            })?;
+        return Array::from_slice(&output, &[input.dim(0), weight.rows]).copy(stream);
+    }
     let packed = weight.packed_rows(raw)?;
     let mut weights = vec![0.0; weight.columns as usize];
     let routes = input.dim(0);

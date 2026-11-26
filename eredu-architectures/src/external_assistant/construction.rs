@@ -253,43 +253,79 @@ impl CompatibleExternalAssistantPreparation {
                 "assistant target invocation rank differs from source placement",
             ));
         }
-        let DispatchedNormalizedExternalAssistant::Muse(construction) = &self.preparation else {
-            // Gemma's shared-attention compatibility is established separately;
-            // its source selector currently admits only a singleton target.
-            return self
-                .target
-                .maximum_capture_sequence_length()
-                .map(AdmittedTargetInvocations::Local);
-        };
-        let invocations = construction
-            .module_config
-            .execution_definition()
-            .target_static_invocations(proposals)
-            .map_err(invalid_assistant)?;
         let execution = target.execution();
+        let muse_invocations =
+            if let DispatchedNormalizedExternalAssistant::Muse(construction) = &self.preparation {
+                Some(
+                    construction
+                        .module_config
+                        .execution_definition()
+                        .target_static_invocations(proposals)
+                        .map_err(invalid_assistant)?,
+                )
+            } else {
+                None
+            };
         if execution.parallel_topology().is_none() {
             return self
                 .target
                 .maximum_capture_sequence_length()
                 .map(AdmittedTargetInvocations::Local);
         }
-        let ExternalAssistantTargetProfile::Muse(args) = &self.target else {
-            return Err(invalid_assistant(
-                "Muse static invocation has no Muse target",
-            ));
-        };
-        let args =
-            muse::with_checkpoint_formats(args, execution.text_realization().quantized_formats())
+        let architecture = target
+            .retained_architecture()
+            .ok_or_else(|| invalid_assistant("target omitted its retained architecture"))?;
+        use super::static_placement::TargetStaticDescription;
+        use crate::composite_execution::ExternalPredictionTargetOperationKind as Kind;
+        let (invocations, parameters, description) = match (&self.preparation, &self.target) {
+            (
+                DispatchedNormalizedExternalAssistant::Muse(_),
+                ExternalAssistantTargetProfile::Muse(args),
+            ) => {
+                let invocations = muse_invocations.expect("Muse invocations resolved above");
+                let args = muse::with_checkpoint_formats(
+                    args,
+                    execution.text_realization().quantized_formats(),
+                )
                 .map_err(invalid_assistant)?;
-        let parameters = muse::component_definition(&args, None)
-            .map_err(invalid_assistant)?
-            .parameters()
-            .clone();
+                let parameters = muse::component_definition(&args, None)
+                    .map_err(invalid_assistant)?
+                    .parameters()
+                    .clone();
+                (
+                    invocations,
+                    parameters,
+                    TargetStaticDescription::muse(&args),
+                )
+            }
+            (
+                DispatchedNormalizedExternalAssistant::Inkling2(_),
+                ExternalAssistantTargetProfile::Inkling2(profile),
+            ) => {
+                let definition =
+                    crate::replicated_text::executable_component(execution.text_realization())
+                        .map_err(invalid_assistant)?;
+                let description = TargetStaticDescription::inkling2(
+                    &profile.text,
+                    architecture.gguf_plan().is_some(),
+                )
+                .map_err(invalid_assistant)?;
+                (
+                    vec![(Kind::TokenEmbeddings, vec![1, 1])],
+                    definition.parameters().clone(),
+                    description,
+                )
+            }
+            _ => {
+                return Err(invalid_assistant(
+                    "no coordinated invocation contract for this assistant",
+                ))
+            }
+        };
         let index = eredu_runtime::ParameterMemberIndex::new(
             execution.text_realization().materialization_tasks(),
             std::sync::Arc::new(parameters.clone()),
         );
-        let description = super::static_placement::TargetStaticDescription::muse(&args);
         for (kind, shape) in invocations {
             let admitted = super::static_placement::PreparedTargetStaticPlacement::prepare_cold(
                 execution,
@@ -336,10 +372,7 @@ impl CompatibleExternalAssistantPreparation {
                 "external assistant verification requires {verification_rows} rows; selected target admits {maximum_sequence}"
             )));
         }
-        let descriptor = target
-            .retained_architecture()
-            .ok_or_else(|| invalid_assistant("target omitted its retained architecture"))?
-            .architecture_descriptor();
+        let descriptor = architecture.architecture_descriptor();
         let paths = match &self.capture {
             crate::composite_execution::ExternalPredictionCaptureRequest::OrderedLayerOutputs {
                 target_paths,
@@ -347,7 +380,7 @@ impl CompatibleExternalAssistantPreparation {
             } => target_paths,
             _ => {
                 return Err(invalid_assistant(
-                    "Muse invocation has a different capture contract",
+                    "coordinated invocation has a different capture contract",
                 ));
             }
         };
@@ -403,10 +436,11 @@ impl CompatibleExternalAssistantPreparation {
             }
             DispatchedNormalizedExternalAssistant::Gemma4(_) if rank.world_size() != 1 => {
                 return Err(invalid_assistant(
-                    "distributed Gemma assistant source placement is not implemented",
+                    "selected assistant requires a local target",
                 ));
             }
-            DispatchedNormalizedExternalAssistant::Gemma4(_) => {}
+            DispatchedNormalizedExternalAssistant::Gemma4(_)
+            | DispatchedNormalizedExternalAssistant::Inkling2(_) => {}
         }
         self.placement = Some(placement);
         self.target_selection = Some(AssistantTargetSelection::Placed(target.clone()));

@@ -325,9 +325,9 @@ impl NeuralBackend for CandleNeuralBackend {
         gate: CandleTensor,
         up: CandleTensor,
         policy: GatedProductPolicy,
-        _: &CandleContext,
+        context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
-        operators::gated_product(&gate, &up, policy)
+        operators::gated_product(&gate, &up, policy, context)
     }
 
     fn attention(

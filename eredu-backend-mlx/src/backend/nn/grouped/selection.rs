@@ -66,6 +66,7 @@ pub struct TopKGroupSelectorConfig {
     learned_coefficient_scale: bool,
     order: GroupSelectionOrder,
     arithmetic: RoutingArithmetic,
+    ordered_f32_routing: bool,
     logit_scale: f32,
 }
 
@@ -82,6 +83,11 @@ impl TopKGroupSelectorConfig {
 
     pub(crate) fn with_arithmetic(mut self, arithmetic: RoutingArithmetic) -> Self {
         self.arithmetic = arithmetic;
+        self
+    }
+
+    pub(crate) fn with_ordered_f32_routing(mut self, enabled: bool) -> Self {
+        self.ordered_f32_routing = enabled;
         self
     }
 
@@ -125,6 +131,7 @@ impl TopKGroupSelectorConfig {
         Ok(Self {
             order: GroupSelectionOrder::Ranked,
             logit_scale: 1.0,
+            ordered_f32_routing: false,
             arithmetic: RoutingArithmetic::uniform(if score_function.requires_fp32() {
                 RoutingPrecision::Float32
             } else {
@@ -168,6 +175,7 @@ pub struct TopKGroupSelector {
     pub(crate) coefficient_scale: f32,
     order: GroupSelectionOrder,
     arithmetic: RoutingArithmetic,
+    ordered_f32_routing: bool,
     logit_scale: f32,
     /// Number of selection groups.
     pub(crate) n_group: i32,
@@ -260,6 +268,7 @@ impl TopKGroupSelector {
             normalization_epsilon: config.normalization_epsilon,
             coefficient_scale: config.coefficient_scale,
             arithmetic: config.arithmetic,
+            ordered_f32_routing: config.ordered_f32_routing,
             logit_scale: config.logit_scale,
             n_group: config.n_group,
             topk_group: config.topk_group,
@@ -426,6 +435,9 @@ impl TopKGroupSelector {
         input_dtype: Dtype,
         stream: &Stream,
     ) -> Result<Array, Exception> {
+        if self.ordered_f32_routing {
+            return ordered_routing_op(logits, stream, eredu_nn::arithmetic::ordered_f32::sigmoid);
+        }
         self.score_function.apply(
             logits.as_dtype(
                 routing_dtype(self.arithmetic.scores, input_dtype, logits.dtype()),
@@ -467,6 +479,8 @@ impl TopKGroupSelector {
                 self.mode,
                 stream,
             )?
+        } else if self.ordered_f32_routing {
+            ordered_router_projection(&flat, self.weight.as_ref(), stream)?
         } else if self.arithmetic.projection == RoutingPrecision::Float32 {
             float32_router_projection(&flat, self.weight.as_ref(), stream)?
         } else {
@@ -514,7 +528,15 @@ impl TopKGroupSelector {
         }
         let selected_scores = top_k_weights.clone();
         if self.norm_topk_prob {
-            let mut denominator = routing_sum_last(&top_k_weights, stream)?;
+            let mut denominator = if self.ordered_f32_routing {
+                ordered_routing_op(
+                    top_k_weights.clone(),
+                    stream,
+                    eredu_nn::arithmetic::ordered_f32::sum_last,
+                )?
+            } else {
+                routing_sum_last(&top_k_weights, stream)?
+            };
             if self.normalization_epsilon != 0.0 {
                 denominator =
                     denominator.add(Array::from_f32(self.normalization_epsilon), stream)?;
@@ -752,20 +774,50 @@ fn float32_router_projection(
     weight: &Array,
     stream: &Stream,
 ) -> Result<Array, Exception> {
+    #[cfg(target_vendor = "apple")]
+    let host = if input.dtype() == Dtype::Bfloat16 && weight.dtype() == Dtype::Bfloat16 {
+        Some(super::super::matrix::host_compute_stream(stream)?)
+    } else {
+        None
+    };
+    #[cfg(target_vendor = "apple")]
+    let stream = host.as_ref().unwrap_or(stream);
     let input = input.as_dtype(Dtype::Float32, stream)?;
     let weight = weight.as_dtype(Dtype::Float32, stream)?;
     #[cfg(target_vendor = "apple")]
     if input.dim(0) == 1 && stream.get_device()?.get_type()? == safemlx::DeviceType::Cpu {
-        let rows = weight.dim(0);
-        let input = input.contiguous(false, stream)?.into_evaluated()?;
-        let weight = weight.contiguous(false, stream)?.into_evaluated()?;
-        let values = safemlx::ops::aligned_f32_row_projection(
-            input.as_slice::<f32>(),
-            weight.as_slice::<f32>(),
-        )?;
-        return Ok(Array::from_slice(&values, &[1, rows]));
+        return super::super::matrix::host_f32_projection(&input, &weight, true, stream);
     }
     matmul(&input, weight.transpose(stream)?, stream)
+}
+
+fn ordered_router_projection(
+    input: &Array,
+    weight: &Array,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    use crate::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
+    use eredu_nn::NeuralBackend;
+
+    let input = input.as_dtype(Dtype::Float32, stream)?;
+    let weight = weight.as_dtype(Dtype::Float32, stream)?;
+    MlxNeuralBackend::ordered_f32_projection(
+        &MlxTensor::from_array(input),
+        &MlxTensor::from_array(weight),
+        stream,
+    )
+    .map(MlxTensor::into_array)
+    .map_err(|error| Exception::custom(error.to_string()))
+}
+
+fn ordered_routing_op(
+    input: Array,
+    stream: &Stream,
+    operation: impl FnOnce(&crate::MlxTensor, &Stream) -> Result<crate::MlxTensor, eredu_nn::Error>,
+) -> Result<Array, Exception> {
+    operation(&crate::MlxTensor::from_array(input), stream)
+        .map(crate::MlxTensor::into_array)
+        .map_err(|error| Exception::custom(error.to_string()))
 }
 
 fn routing_sum_last(input: &Array, stream: &Stream) -> Result<Array, Exception> {

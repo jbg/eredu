@@ -17,6 +17,15 @@ inline int4 q5_dots(device const int8_t* codes, device const uchar* w) {
     return dots;
 }
 
+inline int4 pair_dots(device const int8_t* codes, device const uchar* w, bool q8) {
+    if (!q8) return q5_dots(codes, w);
+    int4 dots = 0;
+    for (uint i = 0; i < 32; ++i) {
+        dots[(i % 16) / 4] += int(codes[i]) * int(as_type<char>(w[2 + i]));
+    }
+    return dots;
+}
+
 inline float min_k_block(device const int8_t* codes, float input_scale,
                          device const int* sums, device const uchar* w,
                          bool fifth_bit, float sum) {

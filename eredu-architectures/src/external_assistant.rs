@@ -2,15 +2,14 @@
 
 use eredu_core::speculative::assistant::ExternalAssistantBinder;
 mod parameters;
-use eredu_runtime::speculative::{ExternalAssistantPrompt, ExternalAssistantTarget};
+use eredu_runtime::speculative::{ConditionedAssistantExecutor, ExternalAssistantTarget};
 pub use parameters::AssistantParameterDeclarations;
 mod capture_placement;
 mod construction;
 use construction::NormalizedExternalAssistant;
 use eredu_runtime::speculative::{AssistantDispatch, TypedAssistant};
 use eredu_runtime::speculative::{
-    BoundAssistantRefVisitor, BoundAssistantVisitor, ExternalAssistantConstruction,
-    PreparedAssistantBinding, SelectedAssistantExecutionVisitor, SelectedAssistantExecutor,
+    ExternalAssistantConstruction, PreparedAssistantBinding, SelectedAssistantExecutor,
 };
 mod static_placement;
 pub use capture_placement::PreparedTargetCapturePlacement;
@@ -21,10 +20,7 @@ pub use eredu_runtime::speculative::{
 pub use static_placement::PreparedTargetStaticPlacement;
 pub(crate) use static_placement::TargetStaticDescription;
 mod execution_plan;
-pub use execution_plan::{
-    prepare_execution_plan_assistant, MaterializedExternalAssistantExecution,
-    PreparedExternalAssistantExecution,
-};
+pub use execution_plan::{prepare_execution_plan_assistant, PreparedExternalAssistantExecution};
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -50,7 +46,8 @@ use eredu_core::{
 use eredu_gguf::{Checkpoint, MetadataValue};
 use serde_json::Value;
 
-use crate::{gemma4, muse};
+use crate::{gemma4, inkling2_loop, muse};
+use inkling2_loop::{DsparkAssistantGeometry, Inkling2DsparkAssistant};
 use muse::assistant::integration::{
     MuseAssistantConfig, MuseAssistantConstruction, MuseAssistantModule,
     MuseAssistantParameterDefinition,
@@ -67,16 +64,10 @@ use eredu_runtime::{
     WeightLoweringDescriptor, WeightLoweringKind,
 };
 
-/// Observation path for one assistant proposal distribution before sampling.
-pub const EXTERNAL_ASSISTANT_PROPOSAL_LOGITS_OBSERVATION_PATH: &str =
-    "external_assistant.proposal_logits";
-
-/// Observation path for the target's complete verification logits before resolution.
-pub const EXTERNAL_ASSISTANT_VERIFICATION_LOGITS_OBSERVATION_PATH: &str =
-    "external_assistant.verification_logits";
-
 pub use eredu_runtime::speculative::{
     ExternalAssistantCache, ExternalAssistantCacheCheckpoint, ExternalAssistantObservers,
+    EXTERNAL_ASSISTANT_PROPOSAL_LOGITS_OBSERVATION_PATH,
+    EXTERNAL_ASSISTANT_VERIFICATION_LOGITS_OBSERVATION_PATH,
 };
 
 /// Architecture-owned ordinary-target facts needed to admit an external assistant.
@@ -86,6 +77,8 @@ pub enum ExternalAssistantTargetProfile {
     Gemma4(gemma4::FamilyConfig),
     /// Normalized Muse target configuration, retaining its distinct released identity.
     Muse(muse::DecoderConfig),
+    /// Inkling 2 target with its published DSpark declaration.
+    Inkling2(inkling2_loop::DsparkTargetProfile),
 }
 
 impl ExternalAssistantTargetProfile {
@@ -106,6 +99,10 @@ impl ExternalAssistantTargetProfile {
                 config.identity.text_model_type(),
                 config.architecture_fingerprint()
             ),
+            Self::Inkling2(config) => format!(
+                "inkling2-dspark-target/geometry={}",
+                inkling2_loop::prompt_cache_fingerprint(&config.text),
+            ),
         };
         external_contract_identity(identity)
     }
@@ -115,6 +112,14 @@ impl ExternalAssistantTargetProfile {
         let maximum = match self {
             Self::Gemma4(config) => config.text.max_position_embeddings,
             Self::Muse(config) => config.max_position_embeddings,
+            Self::Inkling2(config) => {
+                return config
+                    .maximum_sequence()
+                    .and_then(NonZeroUsize::new)
+                    .ok_or_else(|| {
+                        invalid_assistant("Inkling 2 target has no capture sequence bound")
+                    });
+            }
         };
         usize::try_from(maximum)
             .ok()
@@ -130,14 +135,10 @@ pub enum ExternalAssistantCheckpoint {
     SafeTensors {
         /// Submitted artifact directory containing the admitted payload members.
         source: PathBuf,
-        /// Exact canonical shard set admitted during header inspection.
-        shards: eredu_checkpoint::safetensors::SafetensorsShards,
-        /// Exact header catalog admitted during neutral preparation.
-        catalog: TensorCatalog,
-        /// Strict architecture schema used to revalidate the reopened source.
-        plan: SafetensorsCheckpointPlan,
-        /// Exact physical layout selected during neutral admission.
-        resolution: ResolvedCheckpointPlan,
+        /// Independently admitted SafeTensors member sets.
+        members: Vec<AssistantSafetensorsMember>,
+        /// Target root required by a companion that borrows target weights.
+        target_root: Option<PathBuf>,
     },
     /// Header-inspected and architecture-admitted GGUF checkpoint.
     Gguf {
@@ -150,25 +151,77 @@ pub enum ExternalAssistantCheckpoint {
     },
 }
 
+/// One schema-scoped SafeTensors member set in an assistant checkpoint.
+#[derive(Debug, Clone)]
+pub struct AssistantSafetensorsMember {
+    role: &'static str,
+    shards: eredu_checkpoint::safetensors::SafetensorsShards,
+    catalog: TensorCatalog,
+    plan: SafetensorsCheckpointPlan,
+    resolution: ResolvedCheckpointPlan,
+}
+
+impl AssistantSafetensorsMember {
+    fn admit(
+        role: &'static str,
+        shards: eredu_checkpoint::safetensors::SafetensorsShards,
+        catalog: TensorCatalog,
+        plan: SafetensorsCheckpointPlan,
+    ) -> Result<Self, ArtifactError> {
+        let resolution = resolve_safetensors_plan(
+            &crate::configuration::PortableSafetensorsCatalog(&catalog),
+            &plan,
+        )
+        .map_err(|failure| {
+            invalid_assistant(format!(
+                "external assistant {role} checkpoint contract did not resolve: {failure:?}"
+            ))
+        })?;
+        Ok(Self {
+            role,
+            shards,
+            catalog,
+            plan,
+            resolution,
+        })
+    }
+
+    fn open(
+        self,
+        readers: usize,
+    ) -> Result<eredu_checkpoint::store::SharedCheckpointSource, ArtifactError> {
+        eredu_core::artifact::open_prepared_safetensors_artifact(
+            &self.catalog,
+            self.shards,
+            self.resolution,
+            readers,
+        )
+    }
+}
+
 impl ExternalAssistantCheckpoint {
     fn speculative_identities(
         &self,
         assistant_profile: &SpeculativeIdentity,
     ) -> Result<(SpeculativeIdentity, SpeculativeIdentity), ArtifactError> {
         match self {
-            Self::SafeTensors {
-                source: _,
-                shards: _,
-                catalog: _,
-                plan,
-                resolution,
-            } => {
+            Self::SafeTensors { members, .. } => {
+                let contracts = members
+                    .iter()
+                    .map(|member| {
+                        format!(
+                            "{}:plan={:?};resolution={:?}",
+                            member.role, member.plan, member.resolution
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(";");
                 let artifact = external_contract_identity(format!(
-                    "admission/safetensors/profile={};plan={plan:?};resolution={resolution:?}",
+                    "admission/safetensors/profile={};{contracts}",
                     assistant_profile.as_str(),
                 ))?;
                 let format = external_contract_identity(format!(
-                    "safetensors/profile={};plan={plan:?};resolution={resolution:?}",
+                    "safetensors/profile={};{contracts}",
                     assistant_profile.as_str(),
                 ))?;
                 Ok((artifact, format))
@@ -206,7 +259,7 @@ impl ExternalAssistantCheckpoint {
     }
 }
 
-mod sealed {
+pub(crate) mod sealed {
     pub trait Sealed {}
 }
 
@@ -245,20 +298,6 @@ pub trait ExternalAssistantArchitecture:
     fn execution_unit_layout(
         config: &Self::ModuleConfig,
     ) -> Result<Option<eredu_runtime::ExecutionUnitLayout>, eredu_nn::Error>;
-
-    /// Architecture-owned speculative executor specialized to backend mechanisms.
-    type Executor<'a, M>: eredu_core::SpeculativeExecutor<
-        Input = ExternalAssistantPrompt<M>,
-        Cache = ExternalAssistantCache<M::NativeCache>,
-        Logits = M::Logits,
-        Context<'a> = M::Context<'a>,
-        Completion = M::Completion,
-        Telemetry = (),
-        Error = M::Error,
-    >
-    where
-        Self: 'a,
-        M: ExternalAssistantExecutionMechanisms + 'static;
 
     /// Architecture identity whose tokenizer contract the assistant shares.
     fn tokenizer_model_type(config: &Self::Config) -> &'static str;
@@ -312,26 +351,6 @@ pub trait ExternalAssistantArchitecture:
     ) -> Result<BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String> {
         Ok(BTreeMap::new())
     }
-
-    /// Binds a typed assistant to the architecture-owned speculative lifecycle.
-    fn executor<'a, M>(
-        target: &'a mut ExternalAssistantTarget<M>,
-        assistant: &'a mut eredu_runtime::speculative::InstalledAssistantFor<M, Self>,
-        capture: crate::composite_execution::ExternalPredictionCaptureRequest,
-    ) -> Self::Executor<'a, M>
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static;
-
-    /// Constructs the selected executor and lends it to one family-blind runtime visitor.
-    fn visit_executor<'a, M, V>(
-        target: &'a mut ExternalAssistantTarget<M>,
-        assistant: &'a mut eredu_runtime::speculative::InstalledAssistantFor<M, Self>,
-        capture: crate::composite_execution::ExternalPredictionCaptureRequest,
-        visitor: V,
-    ) -> V::Output
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static,
-        V: ExternalAssistantExecutorVisitor<Self, M>;
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -377,6 +396,7 @@ impl ExternalAssistantConstruction for Gemma4AssistantArchitecture {
     fn into_execution<B, P>(
         module: Self::Module<B>,
         _policy: impl FnOnce(Vec<Self::Unit<B>>) -> P,
+        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
     ) -> Result<Self::Execution<B, P>, eredu_nn::Error>
     where
         B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
@@ -409,13 +429,6 @@ impl ExternalAssistantArchitecture for Gemma4AssistantArchitecture {
     ) -> Result<Option<eredu_runtime::ExecutionUnitLayout>, eredu_nn::Error> {
         Ok(None)
     }
-    type Executor<'a, M>
-        = gemma4::speculative::ExternalExecutor<
-        'a,
-        gemma4::speculative::ArchitectureExternalMechanisms<M>,
-    >
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static;
 
     fn tokenizer_source(_: &Self::Config) -> crate::external_draft::ExternalDraftTokenizerSource {
         crate::external_draft::ExternalDraftTokenizerSource::Target
@@ -478,33 +491,6 @@ impl ExternalAssistantArchitecture for Gemma4AssistantArchitecture {
     ) -> Result<BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String> {
         definition.source_recipes(catalog)
     }
-
-    fn executor<'a, M>(
-        target: &'a mut ExternalAssistantTarget<M>,
-        assistant: &'a mut eredu_runtime::speculative::InstalledAssistantFor<M, Self>,
-        capture: crate::composite_execution::ExternalPredictionCaptureRequest,
-    ) -> Self::Executor<'a, M>
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static,
-    {
-        gemma4::speculative::ExternalExecutor::new(target, assistant, capture)
-    }
-
-    fn visit_executor<'a, M, V>(
-        target: &'a mut ExternalAssistantTarget<M>,
-        assistant: &'a mut eredu_runtime::speculative::InstalledAssistantFor<M, Self>,
-        capture: crate::composite_execution::ExternalPredictionCaptureRequest,
-        visitor: V,
-    ) -> V::Output
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static,
-        V: ExternalAssistantExecutorVisitor<Self, M>,
-    {
-        let mut executor = gemma4::speculative::ExternalExecutor::<
-            gemma4::speculative::ArchitectureExternalMechanisms<M>,
-        >::new(target, assistant, capture);
-        visitor.execute(&mut executor)
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -553,6 +539,7 @@ impl ExternalAssistantConstruction for MuseAssistantArchitecture {
     fn into_execution<B, P>(
         module: Self::Module<B>,
         policy: impl FnOnce(Vec<Self::Unit<B>>) -> P,
+        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
     ) -> Result<Self::Execution<B, P>, eredu_nn::Error>
     where
         B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
@@ -605,13 +592,6 @@ impl ExternalAssistantArchitecture for MuseAssistantArchitecture {
     ) -> Result<Option<eredu_runtime::ExecutionUnitLayout>, eredu_nn::Error> {
         Ok(Some(config.execution_definition().unit_layout().clone()))
     }
-    type Executor<'a, M>
-        = muse::speculative::ExternalExecutor<
-        'a,
-        muse::speculative::ArchitectureExternalMechanisms<M>,
-    >
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static;
 
     fn tokenizer_model_type(config: &Self::Config) -> &'static str {
         config.tokenizer_model_type()
@@ -675,33 +655,6 @@ impl ExternalAssistantArchitecture for MuseAssistantArchitecture {
         definition: &Self::ParameterDefinition,
     ) -> &AssistantParameterDeclarations {
         definition.parameter_declarations()
-    }
-
-    fn executor<'a, M>(
-        target: &'a mut ExternalAssistantTarget<M>,
-        assistant: &'a mut eredu_runtime::speculative::InstalledAssistantFor<M, Self>,
-        capture: crate::composite_execution::ExternalPredictionCaptureRequest,
-    ) -> Self::Executor<'a, M>
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static,
-    {
-        muse::speculative::ExternalExecutor::new(target, assistant, capture)
-    }
-
-    fn visit_executor<'a, M, V>(
-        target: &'a mut ExternalAssistantTarget<M>,
-        assistant: &'a mut eredu_runtime::speculative::InstalledAssistantFor<M, Self>,
-        capture: crate::composite_execution::ExternalPredictionCaptureRequest,
-        visitor: V,
-    ) -> V::Output
-    where
-        M: ExternalAssistantExecutionMechanisms + 'static,
-        V: ExternalAssistantExecutorVisitor<Self, M>,
-    {
-        let mut executor = muse::speculative::ExternalExecutor::<
-            muse::speculative::ArchitectureExternalMechanisms<M>,
-        >::new(target, assistant, capture);
-        visitor.execute(&mut executor)
     }
 }
 
@@ -809,6 +762,13 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
                 (total, 0, 0)
             }
         };
+        let static_bytes = A::derived_parameter_bytes(&self.module_config)
+            .and_then(|derived| static_bytes.checked_add(derived))
+            .ok_or(
+                eredu_runtime::BoundedResidencySizingError::ArithmeticOverflow(
+                    "assistant static parameter bytes",
+                ),
+            )?;
         Ok(eredu_core::BoundedResidencyRequirement {
             static_bytes,
             window_bytes,
@@ -985,10 +945,21 @@ impl<A: ExternalAssistantArchitecture> SelectedExternalAssistant<A> {
             A::execution_unit_layout(&module_config).map_err(invalid_assistant)?;
         let retained_checkpoint = checkpoint.clone();
         let artifact_identity = match &checkpoint {
-            ExternalAssistantCheckpoint::SafeTensors { shards, .. } => {
-                DeferredArtifactIdentity::safetensors(
-                    "eredu.external-assistant.safetensors.v1",
-                    shards,
+            ExternalAssistantCheckpoint::SafeTensors { members, .. } => {
+                DeferredArtifactIdentity::filesystem(
+                    "eredu.external-assistant.safetensors.v2",
+                    members.iter().flat_map(|member| {
+                        member
+                            .shards
+                            .logical_payload_paths()
+                            .iter()
+                            .map(|(name, path)| {
+                                eredu_core::artifact::ArtifactFile::new(
+                                    format!("{}/{name}", member.role),
+                                    path,
+                                )
+                            })
+                    }),
                 )?
             }
             ExternalAssistantCheckpoint::Gguf { checkpoint, .. } => {
@@ -996,18 +967,19 @@ impl<A: ExternalAssistantArchitecture> SelectedExternalAssistant<A> {
             }
         };
         let source = match checkpoint {
-            ExternalAssistantCheckpoint::SafeTensors {
-                source: _,
-                shards,
-                catalog,
-                plan: _,
-                resolution,
-            } => eredu_core::artifact::open_prepared_safetensors_artifact(
-                &catalog,
-                shards,
-                resolution,
-                max_cached_sources,
-            )?,
+            ExternalAssistantCheckpoint::SafeTensors { members, .. } => {
+                let mut sources = members
+                    .into_iter()
+                    .map(|member| member.open(max_cached_sources))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if sources.len() == 1 {
+                    sources.pop().expect("one assistant source")
+                } else {
+                    Arc::new(eredu_checkpoint::store::CompositeCheckpointSource::new(
+                        sources,
+                    )?)
+                }
+            }
             ExternalAssistantCheckpoint::Gguf {
                 checkpoint: _,
                 resolution: _,
@@ -1073,143 +1045,94 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistant<A> {
     }
 }
 
-/// Family-blind visitor for one architecture-typed assistant plan.
+/// Family-blind inspection of one architecture-typed prepared source.
 pub trait ExternalAssistantPreparationVisitor {
-    /// Materialized assistant for architecture `A`.
-    type Output<A: ExternalAssistantArchitecture>;
-    /// Materialization failure.
+    /// Inspection result shared across assistant architectures.
+    type Output;
+    /// Inspection failure.
     type Error;
 
     /// Visits any sealed assistant architecture through one static-dispatch path.
     fn visit<A: ExternalAssistantArchitecture>(
         self,
         prepared: PreparedExternalAssistantSource<A>,
-    ) -> Result<Self::Output<A>, Self::Error>;
+    ) -> Result<Self::Output, Self::Error>;
 }
 
-/// Projects a family-owned prepared source before invoking a neutral binder.
-pub struct BindPreparedAssistant<B>(pub B);
-
-impl<B: ExternalAssistantBinder> ExternalAssistantPreparationVisitor for BindPreparedAssistant<B> {
-    type Output<A: ExternalAssistantArchitecture> =
-        eredu_runtime::speculative::InstalledExternalAssistant<B, A>;
-    type Error = B::Error;
-
-    fn visit<A: ExternalAssistantArchitecture>(
-        self,
-        prepared: PreparedExternalAssistantSource<A>,
-    ) -> Result<Self::Output<A>, Self::Error> {
-        eredu_runtime::speculative::bind_external_assistant(
-            prepared
-                .into_binding()
-                .map_err(eredu_core::BackendFailure::from_error)?,
-            self.0,
-        )
-    }
-}
-
-enum DispatchedMaterializedExternalAssistant<V: ExternalAssistantPreparationVisitor> {
-    Gemma4(V::Output<Gemma4AssistantArchitecture>),
-    Muse(V::Output<MuseAssistantArchitecture>),
-}
-
-/// Architecture-owned existential wrapper around one materialized assistant.
-///
-/// The wrapper preserves the concrete assistant type for static dispatch while
-/// preventing concrete backends from carrying a parallel family enum.
-pub struct MaterializedExternalAssistant<V: ExternalAssistantPreparationVisitor> {
-    dispatched: DispatchedMaterializedExternalAssistant<V>,
-}
-
-impl<B: ExternalAssistantBinder> MaterializedExternalAssistant<BindPreparedAssistant<B>> {
-    /// Observes the selected assistant through a neutral shared borrow.
-    pub fn visit_ref<W: BoundAssistantRefVisitor<B>>(&self, visitor: W) -> W::Output {
-        match &self.dispatched {
-            DispatchedMaterializedExternalAssistant::Gemma4(assistant) => {
-                visitor.visit::<Gemma4AssistantArchitecture>(assistant)
-            }
-            DispatchedMaterializedExternalAssistant::Muse(assistant) => {
-                visitor.visit::<MuseAssistantArchitecture>(assistant)
-            }
-        }
-    }
-
-    /// Visits the selected assistant under exclusive operation ownership.
-    pub fn visit<W: BoundAssistantVisitor<B>>(&mut self, visitor: W) -> W::Output {
-        match &mut self.dispatched {
-            DispatchedMaterializedExternalAssistant::Gemma4(assistant) => {
-                visitor.visit::<Gemma4AssistantArchitecture>(assistant)
-            }
-            DispatchedMaterializedExternalAssistant::Muse(assistant) => {
-                visitor.visit::<MuseAssistantArchitecture>(assistant)
-            }
-        }
-    }
-
-    /// Supplies the selected assistant and its executor authority.
-    pub fn visit_executor<W: SelectedAssistantExecutionVisitor<B>>(
-        &mut self,
-        visitor: W,
-    ) -> W::Output {
-        match &mut self.dispatched {
-            DispatchedMaterializedExternalAssistant::Gemma4(assistant) => visitor.visit(
-                assistant,
-                ArchitectureAssistantExecutor::<Gemma4AssistantArchitecture>(PhantomData),
-            ),
-            DispatchedMaterializedExternalAssistant::Muse(assistant) => visitor.visit(
-                assistant,
-                ArchitectureAssistantExecutor::<MuseAssistantArchitecture>(PhantomData),
-            ),
-        }
-    }
+fn bind_prepared_assistant<B: ExternalAssistantBinder, A: ExternalAssistantArchitecture>(
+    prepared: PreparedExternalAssistantSource<A>,
+    binder: B,
+) -> Result<BoundArchitectureAssistant<B, A>, B::Error>
+where
+    ArchitectureAssistantExecutor<A>: SelectedAssistantExecutor<A>,
+{
+    let assistant = eredu_runtime::speculative::bind_external_assistant(
+        prepared
+            .into_binding()
+            .map_err(eredu_core::BackendFailure::from_error)?,
+        binder,
+    )?;
+    Ok(TypedAssistant::new(
+        assistant,
+        ArchitectureAssistantExecutor(PhantomData),
+    ))
 }
 
 /// Executor authority for a family chosen by portable assistant preparation.
 #[derive(Clone, Copy)]
 pub struct ArchitectureAssistantExecutor<A>(PhantomData<A>);
 
+type BoundArchitectureAssistant<B, A> = TypedAssistant<B, A, ArchitectureAssistantExecutor<A>>;
+
 /// Typed dispatcher produced by portable assistant preparation.
 pub type BoundExternalAssistantDispatch<B> = AssistantDispatch<
-    TypedAssistant<
-        B,
-        Gemma4AssistantArchitecture,
-        ArchitectureAssistantExecutor<Gemma4AssistantArchitecture>,
-    >,
-    TypedAssistant<
-        B,
-        MuseAssistantArchitecture,
-        ArchitectureAssistantExecutor<MuseAssistantArchitecture>,
+    BoundArchitectureAssistant<B, Gemma4AssistantArchitecture>,
+    AssistantDispatch<
+        BoundArchitectureAssistant<B, MuseAssistantArchitecture>,
+        BoundArchitectureAssistant<B, Inkling2DsparkAssistant>,
     >,
 >;
 
-impl<A: ExternalAssistantArchitecture> SelectedAssistantExecutor<A>
-    for ArchitectureAssistantExecutor<A>
-{
-    fn execute<M, V>(
-        self,
-        target: &mut ExternalAssistantTarget<M>,
-        assistant: &mut eredu_runtime::speculative::InstalledAssistantFor<M, A>,
-        capture: crate::composite_execution::ExternalPredictionCaptureRequest,
-        visitor: V,
-    ) -> V::Output
-    where
-        M: ExternalAssistantExecutionMechanisms,
-        V: ExternalAssistantExecutorVisitor<A, M>,
-    {
-        A::visit_executor::<M, V>(target, assistant, capture, visitor)
-    }
+macro_rules! conditioned_assistant_executor {
+    ($($architecture:ty),+ $(,)?) => {$(
+        impl SelectedAssistantExecutor<$architecture>
+            for ArchitectureAssistantExecutor<$architecture>
+        {
+            fn execute<M, V>(
+                self,
+                target: &mut ExternalAssistantTarget<M>,
+                assistant: &mut eredu_runtime::speculative::InstalledAssistantFor<M, $architecture>,
+                capture: crate::composite_execution::ExternalPredictionCaptureRequest,
+                visitor: V,
+            ) -> V::Output
+            where
+                M: ExternalAssistantExecutionMechanisms,
+                V: ExternalAssistantExecutorVisitor<$architecture, M>,
+            {
+                visitor.execute(&mut ConditionedAssistantExecutor::new(target, assistant, capture))
+            }
+        }
+    )+};
 }
+
+conditioned_assistant_executor!(
+    Gemma4AssistantArchitecture,
+    MuseAssistantArchitecture,
+    Inkling2DsparkAssistant,
+);
 
 #[derive(Debug, Clone)]
 enum DispatchedExternalAssistantPreparation {
     Gemma4(PreparedExternalAssistant<Gemma4AssistantArchitecture>),
     Muse(PreparedExternalAssistant<MuseAssistantArchitecture>),
+    Inkling2(PreparedExternalAssistant<Inkling2DsparkAssistant>),
 }
 
 #[derive(Clone)]
 enum DispatchedSelectedExternalAssistant {
     Gemma4(SelectedExternalAssistant<Gemma4AssistantArchitecture>),
     Muse(SelectedExternalAssistant<MuseAssistantArchitecture>),
+    Inkling2(SelectedExternalAssistant<Inkling2DsparkAssistant>),
 }
 
 /// Opaque architecture-dispatched external assistant preparation.
@@ -1329,11 +1252,13 @@ pub struct CompatibleExternalAssistantPreparation {
 enum DispatchedNormalizedExternalAssistant {
     Gemma4(NormalizedExternalAssistant<Gemma4AssistantArchitecture>),
     Muse(NormalizedExternalAssistant<MuseAssistantArchitecture>),
+    Inkling2(NormalizedExternalAssistant<Inkling2DsparkAssistant>),
 }
 
 enum DispatchedPreparedExternalAssistant {
     Gemma4(PreparedExternalAssistantSource<Gemma4AssistantArchitecture>),
     Muse(PreparedExternalAssistantSource<MuseAssistantArchitecture>),
+    Inkling2(PreparedExternalAssistantSource<Inkling2DsparkAssistant>),
 }
 
 /// Compatibility-proven assistant whose exact neutral source is already open.
@@ -1388,6 +1313,11 @@ impl CompatibleExternalAssistantPreparation {
                     selected.prepare_source(max_cached_sources)?,
                 )
             }
+            DispatchedNormalizedExternalAssistant::Inkling2(selected) => {
+                DispatchedPreparedExternalAssistant::Inkling2(
+                    selected.prepare_source(max_cached_sources)?,
+                )
+            }
         };
         Ok(PreparedCompatibleExternalAssistant {
             preparation,
@@ -1418,7 +1348,8 @@ impl PreparedCompatibleExternalAssistant {
             DispatchedPreparedExternalAssistant::Muse(source) => {
                 DispatchedPreparedExternalAssistant::Muse(source.partition_tensor_parallel(rank)?)
             }
-            DispatchedPreparedExternalAssistant::Gemma4(_) => {
+            DispatchedPreparedExternalAssistant::Gemma4(_)
+            | DispatchedPreparedExternalAssistant::Inkling2(_) => {
                 return Err(invalid_assistant(
                     "tensor-parallel assistant source construction is implemented for Muse DSpark",
                 ));
@@ -1440,6 +1371,9 @@ impl PreparedCompatibleExternalAssistant {
             DispatchedPreparedExternalAssistant::Muse(source) => {
                 source.parameter_residency_requirement()
             }
+            DispatchedPreparedExternalAssistant::Inkling2(source) => {
+                source.parameter_residency_requirement()
+            }
         }
     }
 
@@ -1459,6 +1393,11 @@ impl PreparedCompatibleExternalAssistant {
                     source.with_parameter_conversion_retention(policy),
                 )
             }
+            DispatchedPreparedExternalAssistant::Inkling2(source) => {
+                DispatchedPreparedExternalAssistant::Inkling2(
+                    source.with_parameter_conversion_retention(policy),
+                )
+            }
         };
         self
     }
@@ -1468,6 +1407,7 @@ impl PreparedCompatibleExternalAssistant {
         match &self.preparation {
             DispatchedPreparedExternalAssistant::Gemma4(source) => source.residency(),
             DispatchedPreparedExternalAssistant::Muse(source) => source.residency(),
+            DispatchedPreparedExternalAssistant::Inkling2(source) => source.residency(),
         }
     }
     /// Retains one explicit assistant policy on the exact already-prepared source.
@@ -1482,6 +1422,9 @@ impl PreparedCompatibleExternalAssistant {
             DispatchedPreparedExternalAssistant::Muse(source) => {
                 DispatchedPreparedExternalAssistant::Muse(source.with_residency(residency)?)
             }
+            DispatchedPreparedExternalAssistant::Inkling2(source) => {
+                DispatchedPreparedExternalAssistant::Inkling2(source.with_residency(residency)?)
+            }
         };
         Ok(self)
     }
@@ -1494,45 +1437,31 @@ impl PreparedCompatibleExternalAssistant {
         self,
         binder: B,
     ) -> Result<BoundExternalAssistantDispatch<B>, B::Error> {
-        let visitor = BindPreparedAssistant(binder);
         match self.preparation {
             DispatchedPreparedExternalAssistant::Gemma4(prepared) => {
-                let assistant = visitor.visit(prepared)?;
-                Ok(AssistantDispatch::First(TypedAssistant::new(
-                    assistant,
-                    ArchitectureAssistantExecutor(PhantomData),
-                )))
+                bind_prepared_assistant(prepared, binder).map(AssistantDispatch::First)
             }
             DispatchedPreparedExternalAssistant::Muse(prepared) => {
-                let assistant = visitor.visit(prepared)?;
-                Ok(AssistantDispatch::Second(TypedAssistant::new(
-                    assistant,
-                    ArchitectureAssistantExecutor(PhantomData),
-                )))
+                bind_prepared_assistant(prepared, binder)
+                    .map(|assistant| AssistantDispatch::Second(AssistantDispatch::First(assistant)))
+            }
+            DispatchedPreparedExternalAssistant::Inkling2(prepared) => {
+                bind_prepared_assistant(prepared, binder).map(|assistant| {
+                    AssistantDispatch::Second(AssistantDispatch::Second(assistant))
+                })
             }
         }
     }
 
-    /// Dispatches an already prepared neutral source to native materialization.
+    /// Inspects the exact prepared source through its typed declaration.
     pub fn visit<V: ExternalAssistantPreparationVisitor>(
         self,
         visitor: V,
-    ) -> Result<MaterializedExternalAssistant<V>, V::Error> {
+    ) -> Result<V::Output, V::Error> {
         match self.preparation {
-            DispatchedPreparedExternalAssistant::Gemma4(prepared) => {
-                visitor
-                    .visit(prepared)
-                    .map(|assistant| MaterializedExternalAssistant {
-                        dispatched: DispatchedMaterializedExternalAssistant::Gemma4(assistant),
-                    })
-            }
-            DispatchedPreparedExternalAssistant::Muse(prepared) => {
-                visitor
-                    .visit(prepared)
-                    .map(|assistant| MaterializedExternalAssistant {
-                        dispatched: DispatchedMaterializedExternalAssistant::Muse(assistant),
-                    })
-            }
+            DispatchedPreparedExternalAssistant::Gemma4(prepared) => visitor.visit(prepared),
+            DispatchedPreparedExternalAssistant::Muse(prepared) => visitor.visit(prepared),
+            DispatchedPreparedExternalAssistant::Inkling2(prepared) => visitor.visit(prepared),
         }
     }
 }
@@ -1547,6 +1476,9 @@ impl ExternalAssistantPreparation {
             DispatchedExternalAssistantPreparation::Muse(p) => {
                 MuseAssistantArchitecture::tokenizer_source(&p.config)
             }
+            DispatchedExternalAssistantPreparation::Inkling2(p) => {
+                Inkling2DsparkAssistant::tokenizer_source(&p.config)
+            }
         }
     }
 
@@ -1555,7 +1487,31 @@ impl ExternalAssistantPreparation {
         match &self.dispatched {
             DispatchedExternalAssistantPreparation::Gemma4(p) => &p.checkpoint,
             DispatchedExternalAssistantPreparation::Muse(p) => &p.checkpoint,
+            DispatchedExternalAssistantPreparation::Inkling2(p) => &p.checkpoint,
         }
+    }
+
+    pub(crate) fn validate_target_artifact(
+        &self,
+        target: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    ) -> Result<(), ArtifactError> {
+        if let ExternalAssistantCheckpoint::SafeTensors {
+            target_root: Some(root),
+            ..
+        } = self.checkpoint()
+        {
+            if target.format() == ArtifactFormat::Gguf
+                && target.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop
+            {
+                return Ok(());
+            }
+            if target.path().canonicalize()? != *root {
+                return Err(invalid_assistant(
+                    "assistant sidecar belongs to a different target artifact",
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Proves exact target compatibility without opening assistant weight payloads.
@@ -1585,6 +1541,14 @@ impl ExternalAssistantPreparation {
                     &lowering,
                 )?)
             }
+            DispatchedExternalAssistantPreparation::Inkling2(prepared) => {
+                DispatchedSelectedExternalAssistant::Inkling2(select_external_materialization(
+                    prepared,
+                    quantization,
+                    max_cached_sources,
+                    &lowering,
+                )?)
+            }
         };
         Ok(SelectedExternalAssistantPreparation { dispatched })
     }
@@ -1607,6 +1571,13 @@ impl SelectedExternalAssistantPreparation {
                 DispatchedSelectedExternalAssistant::Muse(prepared),
                 ExternalAssistantTargetProfile::Muse(target),
             ) => prepared.config().capture_request(target),
+            (
+                DispatchedSelectedExternalAssistant::Inkling2(prepared),
+                ExternalAssistantTargetProfile::Inkling2(target),
+            ) => prepared
+                .config()
+                .capture_request(target)
+                .map_err(|error| error.to_string()),
             _ => Err("external assistant family does not match the selected target".into()),
         }?;
         let preparation = match self.dispatched {
@@ -1618,6 +1589,12 @@ impl SelectedExternalAssistantPreparation {
             }
             DispatchedSelectedExternalAssistant::Muse(selected) => {
                 DispatchedNormalizedExternalAssistant::Muse(NormalizedExternalAssistant::new(
+                    selected,
+                    Some(target),
+                )?)
+            }
+            DispatchedSelectedExternalAssistant::Inkling2(selected) => {
+                DispatchedNormalizedExternalAssistant::Inkling2(NormalizedExternalAssistant::new(
                     selected,
                     Some(target),
                 )?)
@@ -1634,7 +1611,7 @@ impl SelectedExternalAssistantPreparation {
 }
 
 enum SelectedCheckpointCatalog<'a> {
-    SafeTensors(&'a TensorCatalog),
+    SafeTensors(&'a [AssistantSafetensorsMember]),
     Source(Arc<dyn CheckpointSource>),
 }
 
@@ -1651,8 +1628,23 @@ impl<T: CheckpointSource + ?Sized> SelectedCatalogMetadata for T {
 impl SelectedCatalogMetadata for SelectedCheckpointCatalog<'_> {
     fn source_metadata(&self, key: &str) -> Result<TensorMetadata, StoreError> {
         match self {
-            Self::SafeTensors(catalog) => {
-                crate::configuration::PortableSafetensorsCatalog(catalog).tensor_metadata(key)
+            Self::SafeTensors(members) => {
+                let matching = members
+                    .iter()
+                    .filter(|member| member.resolution.source_keys().contains(key));
+                let mut members = matching;
+                let Some(member) = members.next() else {
+                    return Err(StoreError::UnknownTensor {
+                        key: key.to_owned(),
+                    });
+                };
+                if members.next().is_some() {
+                    return Err(StoreError::UnknownTensor {
+                        key: key.to_owned(),
+                    });
+                }
+                crate::configuration::PortableSafetensorsCatalog(&member.catalog)
+                    .tensor_metadata(key)
             }
             Self::Source(source) => source.source_metadata(key),
         }
@@ -1662,9 +1654,8 @@ impl SelectedCatalogMetadata for SelectedCheckpointCatalog<'_> {
 impl SelectedCheckpointCatalog<'_> {
     fn source_provenance(&self, key: &str) -> Result<TensorSourceProvenance, StoreError> {
         match self {
-            Self::SafeTensors(catalog) => {
-                let metadata = crate::configuration::PortableSafetensorsCatalog(catalog)
-                    .tensor_metadata(key)?;
+            Self::SafeTensors(_) => {
+                let metadata = self.source_metadata(key)?;
                 Ok(TensorSourceProvenance {
                     catalog_key: key.to_owned(),
                     physical_tensor: key.to_owned(),
@@ -1685,25 +1676,8 @@ fn selected_checkpoint_catalog(
     max_cached_sources: usize,
 ) -> Result<SelectedCheckpointCatalog<'_>, String> {
     match checkpoint {
-        ExternalAssistantCheckpoint::SafeTensors {
-            catalog,
-            plan,
-            resolution,
-            ..
-        } => {
-            let actual = resolve_safetensors_plan(
-                &crate::configuration::PortableSafetensorsCatalog(catalog),
-                plan,
-            )
-            .map_err(|failure| {
-                format!("external assistant checkpoint no longer matches admission: {failure:?}")
-            })?;
-            if &actual != resolution {
-                return Err(
-                    "external assistant checkpoint resolution changed after admission".into(),
-                );
-            }
-            Ok(SelectedCheckpointCatalog::SafeTensors(catalog))
+        ExternalAssistantCheckpoint::SafeTensors { members, .. } => {
+            Ok(SelectedCheckpointCatalog::SafeTensors(members))
         }
         ExternalAssistantCheckpoint::Gguf {
             checkpoint,
@@ -1793,29 +1767,32 @@ fn gguf_checkpoint_formats(
 fn selected_source_constraints(
     checkpoint: &ExternalAssistantCheckpoint,
 ) -> Result<BTreeMap<String, &eredu_checkpoint::schema::SafetensorsTensorConstraint>, String> {
-    let ExternalAssistantCheckpoint::SafeTensors {
-        plan, resolution, ..
-    } = checkpoint
-    else {
+    let ExternalAssistantCheckpoint::SafeTensors { members, .. } = checkpoint else {
         return Ok(BTreeMap::new());
     };
-    let mut selected = plan.common_tensors.iter().collect::<Vec<_>>();
-    for group in &plan.layout_groups {
-        match resolution.layout_variant(&group.id) {
-            Some(id) => {
-                let variant = group
-                    .variants
-                    .iter()
-                    .find(|variant| variant.id == id)
-                    .ok_or_else(|| format!("admitted assistant layout {id:?} is unresolved"))?;
-                selected.extend(variant.tensors.iter());
-            }
-            None if !group.required => {}
-            None => {
-                return Err(format!(
-                    "admitted assistant layout {:?} is missing",
-                    group.id
-                ));
+    let mut selected = Vec::new();
+    for AssistantSafetensorsMember {
+        plan, resolution, ..
+    } in members
+    {
+        selected.extend(&plan.common_tensors);
+        for group in &plan.layout_groups {
+            match resolution.layout_variant(&group.id) {
+                Some(id) => {
+                    let variant = group
+                        .variants
+                        .iter()
+                        .find(|variant| variant.id == id)
+                        .ok_or_else(|| format!("admitted assistant layout {id:?} is unresolved"))?;
+                    selected.extend(&variant.tensors);
+                }
+                None if !group.required => {}
+                None => {
+                    return Err(format!(
+                        "admitted assistant layout {:?} is missing",
+                        group.id
+                    ))
+                }
             }
         }
     }
@@ -2509,6 +2486,61 @@ fn external_speculative_contract(
                 target.num_experts > 0,
             )
         }
+        (
+            DispatchedNormalizedExternalAssistant::Inkling2(prepared),
+            ExternalAssistantTargetProfile::Inkling2(_),
+            crate::composite_execution::ExternalPredictionCaptureRequest::OrderedLayerOutputs {
+                target_paths,
+                ..
+            },
+        ) => {
+            let assistant = prepared.selected.config();
+            let capacity = NonZeroUsize::new(assistant.capacity())
+                .ok_or_else(|| invalid_assistant("Inkling 2 DSpark proposal capacity is zero"))?;
+            let entries = target_paths
+                .iter()
+                .map(|path| {
+                    let path = external_contract_identity(path.clone())?;
+                    SpeculativeCaptureEntry::new(
+                        path.clone(),
+                        vec![batch, sequence, assistant.hidden_size()],
+                        owner.clone(),
+                        path,
+                    )
+                    .and_then(|entry| entry.with_bounded_dimension(1))
+                    .map_err(invalid_assistant)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let capture = SpeculativeCaptureSchema::new(
+                external_contract_identity("inkling2-dspark/ordered-target-taps")?,
+                entries,
+            )
+            .map_err(invalid_assistant)?;
+            let assistant_identity = external_contract_identity(format!(
+                "inkling2-dspark/width={};capacity={capacity};capture={target_paths:?}",
+                assistant.hidden_size(),
+            ))?;
+            let (artifact_identity, format_identity) = prepared
+                .selected
+                .checkpoint()
+                .speculative_identities(&assistant_identity)?;
+            (
+                "inkling2-dspark",
+                capacity,
+                assistant_identity,
+                artifact_identity,
+                format_identity,
+                format!("capacity={capacity};taps={target_paths:?}"),
+                capture,
+                vec![
+                    "target.verification_checkpoint".to_owned(),
+                    "assistant.committed_context".to_owned(),
+                    "assistant.proposal_recurrence".to_owned(),
+                    "assistant.proposal_logits".to_owned(),
+                ],
+                true,
+            )
+        }
         _ => {
             return Err(invalid_assistant(
                 "compatible external assistant contract family or capture mismatch",
@@ -2581,6 +2613,25 @@ fn external_speculative_contract(
 pub fn prepare_external_assistant(
     source: impl AsRef<std::path::Path>,
 ) -> Result<ExternalAssistantPreparation, ArtifactError> {
+    let source = source.as_ref();
+    if source
+        .file_name()
+        .is_some_and(|name| name == "mtp.safetensors")
+    {
+        let root = source
+            .parent()
+            .ok_or_else(|| invalid_assistant("assistant sidecar has no target root"))?;
+        let config = eredu_checkpoint::safetensors::checkpoint_member_path(
+            root,
+            std::path::Path::new("config.json"),
+        )
+        .map_err(invalid_assistant)?;
+        let config_json: Value =
+            serde_json::from_slice(&std::fs::read(config)?).map_err(invalid_assistant)?;
+        if config_json.get("model_type").and_then(Value::as_str) == Some("inkling2_loop") {
+            return prepare_inkling2_sidecar(root, &config_json);
+        }
+    }
     let inspection = eredu_core::inspect_artifact(source, &AssistantConfigurations)?;
     let family = inspection.configuration().family();
     let config_json = inspection.configuration().json();
@@ -2706,24 +2757,19 @@ fn prepared_checkpoint(
     match inspection.format() {
         ArtifactFormat::SafeTensors => {
             let plan = safetensors_plan().map_err(ArtifactError::InvalidArtifact)?;
-            let resolution = resolve_safetensors_plan(
-                &crate::configuration::PortableSafetensorsCatalog(inspection.tensors()),
-                &plan,
-            )
-            .map_err(|validation| {
-                invalid_assistant(format!(
-                    "external assistant checkpoint contract did not resolve: {validation:?}"
-                ))
-            })?;
+            let member = AssistantSafetensorsMember::admit(
+                "assistant",
+                inspection
+                    .safetensors_shards()
+                    .expect("admitted shards")
+                    .clone(),
+                inspection.tensors().clone(),
+                plan,
+            )?;
             Ok(ExternalAssistantCheckpoint::SafeTensors {
                 source: inspection.path().to_owned(),
-                shards: inspection
-                    .safetensors_shards()
-                    .expect("SafeTensors inspection retains admitted shards")
-                    .clone(),
-                catalog: inspection.tensors().clone(),
-                plan,
-                resolution,
+                members: vec![member],
+                target_root: None,
             })
         }
         ArtifactFormat::Gguf => {
@@ -2749,6 +2795,69 @@ fn prepared_checkpoint(
             "unsupported external-assistant artifact format".into(),
         )),
     }
+}
+
+fn prepare_inkling2_sidecar(
+    root: &std::path::Path,
+    json: &Value,
+) -> Result<ExternalAssistantPreparation, ArtifactError> {
+    use eredu_checkpoint::{
+        safetensors::{checkpoint_member_path, SafetensorsMetadataCatalog},
+        schema::{CatalogPolicy, SafetensorsTensorConstraint, StoredDtypeConstraint},
+        StoredDtype,
+    };
+    let config = inkling2_loop::Config::from_value(json).map_err(invalid_assistant)?;
+    let geometry = DsparkAssistantGeometry::from_config(&config).map_err(invalid_assistant)?;
+    let draft_plan = inkling2_loop::draft_plan(&config)
+        .map_err(invalid_assistant)?
+        .ok_or_else(|| invalid_assistant("target did not declare the DSpark sidecar"))?;
+    let head_plan = SafetensorsCheckpointPlan::new(
+        "inkling2_loop.dspark.shared_target_readout",
+        vec![SafetensorsTensorConstraint::required(
+            inkling2_loop::TARGET_HEAD,
+            geometry.head_shape(),
+            StoredDtypeConstraint::Exact(StoredDtype::BF16),
+        )],
+        Vec::new(),
+        CatalogPolicy::non_strict(),
+    )
+    .map_err(invalid_assistant)?;
+    let sidecar = checkpoint_member_path(root, std::path::Path::new("mtp.safetensors"))
+        .map_err(invalid_assistant)?;
+    let members = [
+        ("assistant", sidecar, draft_plan),
+        ("target_readout", root.to_owned(), head_plan),
+    ]
+    .into_iter()
+    .map(|(role, path, plan)| {
+        let headers = if role == "target_readout" {
+            SafetensorsMetadataCatalog::discover_members_matching(&path, |name| {
+                name == inkling2_loop::TARGET_HEAD
+            })
+        } else {
+            SafetensorsMetadataCatalog::discover(&path)
+        }
+        .map_err(invalid_assistant)?;
+        let catalog = eredu_core::artifact::safetensors_tensor_catalog(headers.tensors(), |key| {
+            headers.tensor_offset(key)
+        })?;
+        AssistantSafetensorsMember::admit(role, headers.into_admitted_shards(), catalog, plan)
+    })
+    .collect::<Result<Vec<_>, _>>()?;
+    let definition =
+        Inkling2DsparkAssistant::parameter_definition(&geometry).map_err(invalid_assistant)?;
+    Ok(ExternalAssistantPreparation {
+        dispatched: DispatchedExternalAssistantPreparation::Inkling2(PreparedExternalAssistant {
+            checkpoint: ExternalAssistantCheckpoint::SafeTensors {
+                source: root.to_owned(),
+                members,
+                target_root: Some(root.canonicalize()?),
+            },
+            config: geometry,
+            definition: Arc::new(definition),
+            _architecture: PhantomData,
+        }),
+    })
 }
 
 fn invalid_assistant(error: impl std::fmt::Display) -> ArtifactError {

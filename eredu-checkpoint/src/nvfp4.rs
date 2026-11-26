@@ -91,9 +91,62 @@ impl NvFp4MatrixFormat {
         rows: Range<usize>,
         output_byte_limit: usize,
     ) -> Result<Vec<f32>, NvFp4Error> {
+        self.decode_scaled_rows(
+            packed,
+            block_scales,
+            GlobalScale::Direct(global_scales),
+            rows,
+            output_byte_limit,
+        )
+    }
+
+    /// Decodes one expert whose outer factor is stored as an amax and denominator.
+    /// Applies the E4M3 block scale before the derived F32 outer factor.
+    pub fn decode_amax_rows(
+        self,
+        packed: &[u8],
+        block_scales: &[u8],
+        amax: f32,
+        denominator: f32,
+        rows: Range<usize>,
+        output_byte_limit: usize,
+    ) -> Result<Vec<f32>, NvFp4Error> {
+        if self.scale_partitions != 1 {
+            return Err(NvFp4Error::Geometry);
+        }
+        if !amax.is_finite() || amax < 0.0 || !denominator.is_finite() || denominator <= 0.0 {
+            return Err(NvFp4Error::Scale {
+                row: rows.start,
+                block: 0,
+            });
+        }
+        let factor = amax / denominator;
+        if !factor.is_finite() {
+            return Err(NvFp4Error::Scale {
+                row: rows.start,
+                block: 0,
+            });
+        }
+        self.decode_scaled_rows(
+            packed,
+            block_scales,
+            GlobalScale::AmaxFactor(factor),
+            rows,
+            output_byte_limit,
+        )
+    }
+
+    fn decode_scaled_rows(
+        self,
+        packed: &[u8],
+        block_scales: &[u8],
+        global_scale: GlobalScale<'_>,
+        rows: Range<usize>,
+        output_byte_limit: usize,
+    ) -> Result<Vec<f32>, NvFp4Error> {
         if packed.len() != self.rows * (self.columns / 2)
             || block_scales.len() != self.rows * (self.columns / 16)
-            || global_scales.len() != self.scale_partitions
+            || matches!(global_scale, GlobalScale::Direct(scales) if scales.len() != self.scale_partitions)
             || rows.start > rows.end
             || rows.end > self.rows
         {
@@ -113,21 +166,29 @@ impl NvFp4MatrixFormat {
         let partition_rows = self.rows / self.scale_partitions;
         let mut result = Vec::with_capacity(elements);
         for row in rows {
-            let global = global_scales[row / partition_rows];
-            if !global.is_finite() || global <= 0.0 {
+            let global = match global_scale {
+                GlobalScale::Direct(scales) => scales[row / partition_rows],
+                GlobalScale::AmaxFactor(factor) => factor,
+            };
+            if !global.is_finite()
+                || (matches!(global_scale, GlobalScale::Direct(_)) && global <= 0.0)
+            {
                 return Err(NvFp4Error::Scale { row, block: 0 });
             }
             for block in 0..blocks {
                 let scale_byte = block_scales[row * blocks + block];
                 let scale = decode_scale(scale_byte).ok_or(NvFp4Error::Scale { row, block })?;
-                let multiplier = scale * global;
-                if !multiplier.is_finite() {
+                let (block_multiplier, outer_multiplier) = match global_scale {
+                    GlobalScale::Direct(_) => (scale * global, 1.0),
+                    GlobalScale::AmaxFactor(_) => (scale, global),
+                };
+                if !block_multiplier.is_finite() {
                     return Err(NvFp4Error::Scale { row, block });
                 }
                 let first_byte = row * (self.columns / 2) + block * 8;
                 for byte in &packed[first_byte..first_byte + 8] {
                     for bits in [byte & 15, byte >> 4] {
-                        let value = decode_value(bits) * multiplier;
+                        let value = (decode_value(bits) * block_multiplier) * outer_multiplier;
                         if !value.is_finite() {
                             return Err(NvFp4Error::Scale { row, block });
                         }
@@ -140,6 +201,12 @@ impl NvFp4MatrixFormat {
     }
 }
 
+#[derive(Clone, Copy)]
+enum GlobalScale<'a> {
+    Direct(&'a [f32]),
+    AmaxFactor(f32),
+}
+
 fn decode_value(bits: u8) -> f32 {
     let magnitude = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0][usize::from(bits & 7)];
     if bits & 8 == 0 {
@@ -150,14 +217,8 @@ fn decode_value(bits: u8) -> f32 {
 }
 
 fn decode_scale(bits: u8) -> Option<f32> {
-    if bits & 128 != 0 || bits == 127 {
+    if bits & 128 != 0 {
         return None;
     }
-    let exponent = (bits >> 3) & 15;
-    let fraction = f32::from(bits & 7);
-    Some(if exponent == 0 {
-        fraction * (1.0 / 512.0)
-    } else {
-        (1.0 + fraction / 8.0) * 2.0f32.powi(i32::from(exponent) - 7)
-    })
+    crate::mxfp8::decode_e4m3fn(bits)
 }

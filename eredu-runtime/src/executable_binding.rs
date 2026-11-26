@@ -154,7 +154,7 @@ impl FloatingStateDtypeSource {
         &self.checkpoint_tensor
     }
 
-    /// Inspected scalar dtype of the selected physical tensor.
+    /// Floating-state dtype established by the admitted tensor and its preparation policy.
     pub fn dtype(&self) -> &TensorDtype {
         &self.dtype
     }

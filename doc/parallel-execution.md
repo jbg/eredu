@@ -45,6 +45,7 @@ quantization, and residency request must still pass `inspect_model`.
 | Qwen3-Next / Qwen3.5 dense | TP, PP | TP, PP, TP+PP | SafeTensors and canonical GGUF; supported vision blocks receive PP owners |
 | Qwen3-Next / Qwen3.5 MoE | TP, PP, EP | all pure, pairwise, and triple-axis combinations | resident or independently cached experts |
 | Inkling | TP, PP, EP | all pure, pairwise, and triple-axis combinations | SafeTensors and text-plus-projector GGUF |
+| Inkling 2 Mini | TP, PP, EP | shared routed placement | [Released SafeTensors and IQ4_NL GGUF text parity at EP=2 and TP=2/PP=2/EP=2](family-acceptance.md#expert-parallel-text-execution) |
 | Qwen3-VL dense | TP, PP | TP, PP, TP+PP | SafeTensors and GGUF with projector |
 | Qwen3-VL-MoE | TP, PP, EP | all pure, pairwise, and triple-axis combinations | vision blocks and MoE text decoder are both placed |
 | Muse-Glimmer | TP, PP | TP, PP, TP+PP | SafeTensors and canonical GGUF; EP does not apply |

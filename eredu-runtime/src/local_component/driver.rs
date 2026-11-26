@@ -85,6 +85,33 @@ where
             .map_err(eredu_nn::Error::backend_source)
     }
 
+    fn execute_routed_with_capture<F>(
+        &mut self,
+        input: A::Input<'_>,
+        state: &mut S,
+        pass: crate::ExpertPass,
+        provider: &mut F,
+        observer: &mut dyn ActivationObserver<B::Tensor, eredu_nn::Error>,
+    ) -> Result<(B::Tensor, Option<B::Tensor>), eredu_nn::Error>
+    where
+        B: eredu_nn::GroupedNeuralBackend,
+        A: crate::RoutedLayeredArchitecture<B, S>,
+        F: crate::ParameterProvider<B>,
+        F::Error: std::fmt::Display,
+    {
+        self.runtime
+            .forward_with_provider_and_observer_and_context(
+                input,
+                state,
+                pass,
+                provider,
+                self.executor.borrow(),
+                observer,
+            )
+            .map(|(scores, forward)| (scores, A::prediction_target_capture(&forward).cloned()))
+            .map_err(eredu_nn::Error::backend_source)
+    }
+
     fn execute_parallel(
         &mut self,
         input: A::Input<'_>,

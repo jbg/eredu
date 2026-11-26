@@ -46,6 +46,7 @@ fn fixture_conditioned_profile(scratch: MemoryBytes) -> ConditionedAssistantMemo
                 key_value_width: 4,
                 intermediate: 16,
                 context_window: 3,
+                context_storage: Default::default(),
                 block_positions: 8,
                 convolution: None,
             },

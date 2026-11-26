@@ -60,8 +60,11 @@ pub fn native_grouped_linear(
             NativeQuantizationFormat::GgufQ5_1 if weight.storage.endian == GgufEndian::Little => {
                 q5_1_grouped_metal(input, weight, group_ids, stream)
             }
-            NativeQuantizationFormat::GgufQ8_0 if weight.storage.endian == GgufEndian::Little => {
-                q8_0_grouped_metal(input, weight, group_ids, stream)
+            format @ (NativeQuantizationFormat::GgufIQ4NL | NativeQuantizationFormat::GgufQ8_0)
+                if weight.storage.endian == GgufEndian::Little =>
+            {
+                let encoding = format.ggml_type().expect("packed group encoding");
+                super::packed_metal::grouped(input, weight, encoding, group_ids, stream)
             }
             _ => iq_grouped_metal(input, weight, group_ids, stream),
         };
@@ -903,30 +906,6 @@ pub(super) fn q8_0_linear_metal(
     let mut shape = input.shape()[..input.ndim() - 1].to_vec();
     shape.push(view.rows);
     output.reshape(&shape, stream)
-}
-
-pub(super) fn q8_0_grouped_metal(
-    input: &Array,
-    view: &NativeQuantizedTensor,
-    group_ids: &Array,
-    stream: &Stream,
-) -> Result<Array, Exception> {
-    let dtype = validate_activation_dtype(input)?;
-    let routes = input.dim(0);
-    let out_tile = q8_0_out_tile(view.rows);
-    let out_grid = ((view.rows + out_tile - 1) / out_tile) * out_tile;
-    let config = q8_0_config(view, routes, view.rows, dtype, NATIVE_BATCH_TILE)
-        .with_template_arg_int("MATRIX_COUNT", view.matrix_count)
-        .with_grid([REDUCTION_TILE, routes * out_grid, 1]);
-    Q8_0_GROUPED_KERNEL.with(|cell| -> Result<_, Exception> {
-        if cell.borrow().is_none() {
-            *cell.borrow_mut() = Some(q8_0_grouped_kernel()?);
-        }
-        cell.borrow()
-            .as_ref()
-            .expect("Q8_0 grouped kernel initialized")
-            .apply_one_device([input, view.storage.bytes(), group_ids], &config, stream)
-    })
 }
 
 pub(super) fn q4k_embedding_metal(

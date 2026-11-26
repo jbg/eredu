@@ -239,6 +239,16 @@ impl NativeQuantizedTensor {
         transpose: bool,
         stream: &Stream,
     ) -> Result<Array, Exception> {
+        self.linear_with_block_reduction(input, transpose, false, stream)
+    }
+
+    pub(crate) fn linear_with_block_reduction(
+        &self,
+        input: &Array,
+        transpose: bool,
+        q8_block_pairs: bool,
+        stream: &Stream,
+    ) -> Result<Array, Exception> {
         if self.matrix_count != 1 {
             return Err(Exception::custom(
                 "native linear expects a single logical matrix",
@@ -247,7 +257,7 @@ impl NativeQuantizedTensor {
         let backend = native_execution_backend(stream)?;
         // Prefer dedicated Metal contractions. Their row-aware dispatch
         // preserves the format's validated floating arithmetic.
-        if backend == NativeExecutionBackend::Metal && transpose {
+        if backend == NativeExecutionBackend::Metal && transpose && !q8_block_pairs {
             let little_endian = self.storage.endian == GgufEndian::Little;
             match self.format() {
                 NativeQuantizationFormat::GgufNvFp4 => {
@@ -271,10 +281,30 @@ impl NativeQuantizedTensor {
                 _ => {}
             }
         }
+        if q8_block_pairs
+            && backend == NativeExecutionBackend::GenericFallback
+            && stream.get_device()?.get_type()? != DeviceType::Cpu
+            && transpose
+            && input.dtype() == Dtype::Float32
+            && self.format() == NativeQuantizationFormat::GgufQ8_0
+            && self.storage.endian == GgufEndian::Little
+        {
+            let cpu = Stream::new_with_device(&safemlx::Device::new(DeviceType::Cpu, 0));
+            let mut view = self.clone();
+            view.storage = Arc::new(NativeStorage {
+                format: self.storage.format,
+                endian: self.storage.endian,
+                bytes: self.storage.bytes.copy(&cpu)?,
+            });
+            return view
+                .linear_with_block_reduction(&input.copy(&cpu)?, transpose, q8_block_pairs, &cpu)?
+                .copy(stream);
+        }
         if let Some(encoding) = self.format().ggml_type().filter(|ty| {
             transpose
                 && input.dtype() == Dtype::Float32
-                && ((backend == NativeExecutionBackend::Metal && *ty != GgmlType::NvFp4)
+                && ((backend == NativeExecutionBackend::Metal
+                    && !matches!(ty, GgmlType::NvFp4 | GgmlType::IQ4NL))
                     || stream
                         .get_device()
                         .and_then(|device| device.get_type())
@@ -288,12 +318,17 @@ impl NativeQuantizedTensor {
             }
             return match backend {
                 NativeExecutionBackend::Metal => {
-                    super::packed_metal::linear(input, self, encoding, stream)
+                    super::packed_metal::linear(input, self, encoding, q8_block_pairs, stream)
                 }
                 NativeExecutionBackend::GenericFallback => {
-                    packed_linear_cpu(input, self, encoding, stream)
+                    packed_linear_cpu(input, self, encoding, q8_block_pairs, stream)
                 }
             };
+        }
+        if q8_block_pairs {
+            return Err(Exception::custom(
+                "paired Q8_0 dots require an FP32 integer-dot projection",
+            ));
         }
         if backend == NativeExecutionBackend::Metal && transpose {
             return iq_linear_metal(input, self, stream);

@@ -1,5 +1,7 @@
 //! Exact physical artifact declarations, independent of logical source roles.
 use eredu_checkpoint::{
+    expert::ExpertSourceProjection,
+    recipe::ArtifactCatalog,
     store::{CompositeCheckpointSource, RestrictedCheckpointSource, SharedCheckpointSource},
     validation::ResolvedCheckpointPlan,
 };
@@ -157,7 +159,16 @@ pub enum ArtifactSourceRole {
 pub struct ArtifactSourceDeclarations {
     pub(crate) artifacts: BTreeMap<PhysicalArtifactId, PhysicalArtifactPreparation>,
     pub(crate) roles: BTreeMap<ArtifactSourceRole, BTreeMap<PhysicalArtifactId, BTreeSet<String>>>,
+    projections: BTreeMap<ArtifactSourceRole, CheckpointProjection>,
 }
+
+/// Exact source-role projection retained between inspection and opening.
+#[derive(Debug, Clone)]
+struct CheckpointProjection {
+    input: ArtifactSourceRole,
+    output: Arc<ExpertSourceProjection>,
+}
+
 impl ArtifactSourceDeclarations {
     /// Exact physical artifacts; logical role sharing does not duplicate this set.
     pub fn artifacts(&self) -> &BTreeMap<PhysicalArtifactId, PhysicalArtifactPreparation> {
@@ -169,6 +180,37 @@ impl ArtifactSourceDeclarations {
         role: ArtifactSourceRole,
     ) -> Option<&BTreeMap<PhysicalArtifactId, BTreeSet<String>>> {
         self.roles.get(&role)
+    }
+
+    /// Header-only catalog supplied to cold planning for a projected role.
+    pub fn projected_catalog(&self, role: ArtifactSourceRole) -> Option<&dyn ArtifactCatalog> {
+        self.projections
+            .get(&role)
+            .map(|projection| projection.output.as_ref() as &dyn ArtifactCatalog)
+    }
+
+    pub(crate) fn projected_expert_bytes(
+        &self,
+    ) -> Result<Option<u64>, eredu_checkpoint::store::StoreError> {
+        if self.projections.is_empty() {
+            return Ok(None);
+        }
+        self.projections
+            .values()
+            .try_fold(0u64, |total, projection| {
+                projection
+                    .output
+                    .source_keys()
+                    .into_iter()
+                    .try_fold(total, |total, key| {
+                        total
+                            .checked_add(projection.output.source_metadata(&key)?.encoded_byte_len)
+                            .ok_or_else(|| eredu_checkpoint::store::StoreError::Overflow {
+                                context: "projected expert parameter bytes".into(),
+                            })
+                    })
+            })
+            .map(Some)
     }
     pub(crate) fn bind(
         &self,
@@ -207,6 +249,19 @@ impl ArtifactSourceDeclarations {
             };
             roles.insert(*role, view);
         }
+        for (role, projection) in &self.projections {
+            let input = roles.get(&projection.input).ok_or_else(|| {
+                ArtifactError::InvalidArchitecturePlan(
+                    "checkpoint projection input role was not bound".into(),
+                )
+            })?;
+            let output = projection.output.bind(input.clone())?;
+            if roles.insert(*role, output).is_some() {
+                return Err(ArtifactError::InvalidArchitecturePlan(
+                    "checkpoint projection shadows an admitted source role".into(),
+                ));
+            }
+        }
         Ok(BoundArtifactSources { physical, roles })
     }
 }
@@ -241,6 +296,11 @@ pub(crate) fn source_declarations(
                         declarations.roles.insert(role, BTreeMap::from([(PhysicalArtifactId::Primary, keys)]));
                     }
                 }
+                if matches!(target.model(), crate::configuration::SafetensorsModelConfig::Inkling2Loop(_)) {
+                    let (decoder, vision) = crate::inkling2_loop::safetensors_source_keys(target_resolution.source_keys());
+                    declarations.roles.insert(ArtifactSourceRole::Component(crate::inkling2_loop::DECODER_SOURCE_ROLE), BTreeMap::from([(PhysicalArtifactId::Primary, decoder)]));
+                    declarations.roles.insert(ArtifactSourceRole::Vision, BTreeMap::from([(PhysicalArtifactId::Primary, vision)]));
+                }
                 if let Some(extension) = plan.prediction_extension() {
                     declarations.roles.insert(ArtifactSourceRole::Prediction, BTreeMap::from([(PhysicalArtifactId::Primary, extension.source_keys(target).map_err(|e| invalid(e.to_string()))?)]));
                 }
@@ -271,6 +331,9 @@ pub(crate) fn source_declarations(
                 if vl.is_some() {
                     declarations.roles.insert(ArtifactSourceRole::Component(crate::lfm3::vision::DECODER_ROLE), BTreeMap::from([(PhysicalArtifactId::Primary, keys.clone())]));
                 }
+                if matches!(primary.model(), crate::configuration::GgufModelConfig::Inkling2Loop(_)) {
+                    declarations.roles.insert(ArtifactSourceRole::Component(crate::inkling2_loop::DECODER_SOURCE_ROLE), BTreeMap::from([(PhysicalArtifactId::Primary, keys.clone())]));
+                }
                 declarations.roles.insert(ArtifactSourceRole::Target, BTreeMap::from([(PhysicalArtifactId::Primary, keys)]));
                 let checkpoint = match primary.model() {
                     crate::configuration::GgufModelConfig::Gemma4(config) => {
@@ -283,6 +346,10 @@ pub(crate) fn source_declarations(
                 match (plan.gguf_media_projector(), validated.companion(&ArtifactCompanionRole::MediaProjector)) {
                     (Some(projector), Some(companion)) => {
                         let checkpoint = vl.map_or_else(|| companion.checkpoint(), |(_, projector)| projector);
+                        let checkpoint = match projector.model() {
+                            crate::gguf_companion::GgufMediaProjectorConfig::Inkling2Loop(prepared) => prepared.as_ref(),
+                            _ => checkpoint,
+                        };
                         let resolution = eredu_checkpoint::validation::resolve_gguf_plan(checkpoint, projector.checkpoint()).map_err(|e| invalid(format!("{e:?}")))?;
                         let catalog = eredu_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(checkpoint, &resolution, projector.tensor_mapping()).map_err(|e| invalid(e.to_string()))?;
                         let keys = catalog.keys().into_iter().collect::<BTreeSet<_>>();
@@ -340,6 +407,21 @@ pub(crate) fn source_declarations(
         }
         for artifacts in declarations.roles.values_mut() {
             artifacts.retain(|_, keys| !keys.is_empty());
+        }
+        let decoder = ArtifactSourceRole::Component(crate::inkling2_loop::DECODER_SOURCE_ROLE);
+        if let Some(keys) = declarations.role(decoder).and_then(|sources| sources.get(&PhysicalArtifactId::Primary)) {
+            let catalog = crate::replicated_text::artifact::physical_catalog(
+                inspection,
+                &declarations.artifacts[&PhysicalArtifactId::Primary],
+                keys.clone(),
+            )?;
+            let output = plan.inkling2_expert_projection(catalog.as_ref())
+                .map_err(|e| invalid(e.to_string()))?
+                .ok_or_else(|| invalid("Inkling 2 decoder has no projection geometry".into()))?;
+            declarations.projections.insert(
+                ArtifactSourceRole::Component(crate::inkling2_loop::EXPERT_SOURCE_ROLE),
+                CheckpointProjection { input: decoder, output },
+            );
         }
         Ok(Arc::new(declarations))
     }).clone()

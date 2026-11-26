@@ -61,7 +61,7 @@ pub(crate) fn f32_pointwise(
                     if (i >= SIZE) return;
                     float x = input[i];
                     if (OP == 1) {
-                        output[i] = metal::fast::divide(1.0f, 1.0f + metal::fast::exp(-x));
+                        output[i] = metal::precise::divide(1.0f, 1.0f + stable_exp_f32(-x));
                     } else {
                         output[i] = x / (1.0f + stable_exp_f32(-x));
                     }
@@ -128,7 +128,7 @@ pub(crate) fn bf16_pointwise(
                         output[i] = bfloat16_t(float(gate) * float(up[i]));
                     } else {
                         output[i] = bfloat16_t(
-                            metal::fast::divide(1.0f, 1.0f + metal::fast::exp(-x)));
+                            metal::precise::divide(1.0f, 1.0f + stable_exp_f32(-x)));
                     }
                     "#,
                     metal_arithmetic_header(),

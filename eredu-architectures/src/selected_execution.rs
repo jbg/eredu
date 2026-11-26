@@ -567,6 +567,7 @@ impl SelectedExecution {
     pub fn processor(&self) -> Option<&eredu_runtime::SelectedProcessorExecution> {
         match self.kind.as_ref() {
             SelectedExecutionKind::Composite(selected) => Some(selected.processor()),
+            SelectedExecutionKind::PartitionedRouted(selected) => selected.ingress(),
             SelectedExecutionKind::PartitionedComposite(selected) => {
                 Some(selected.base().processor())
             }
@@ -947,14 +948,20 @@ impl SelectedExecution {
         if let Some(routed) = self.routed_realization() {
             if let ParameterBankResidency::IndependentCache(options) = routed.bank_residency() {
                 for bank in routed.banks().values() {
+                    let local_banks = self.partition_groups().map(|groups| {
+                        bank.invocations().select(
+                            groups
+                                .iter()
+                                .filter(|group| group.group() == bank.owner_group())
+                                .flat_map(|group| group.units()),
+                        )
+                    });
                     let mut units = std::collections::BTreeMap::<usize, u64>::new();
                     for member in bank.addressable_members() {
-                        if self.partition_groups().is_some_and(|groups| {
-                            !groups.iter().any(|group| {
-                                group.group() == bank.owner_group()
-                                    && group.units().contains(&member.key().unit())
-                            })
-                        }) {
+                        if local_banks
+                            .as_ref()
+                            .is_some_and(|local| !local.contains(&member.key().unit()))
+                        {
                             continue;
                         }
                         let mut retained = 0u64;
@@ -1247,7 +1254,11 @@ impl SelectedExecution {
         matches!(
             self.kind.as_ref(),
             SelectedExecutionKind::Composite(_) | SelectedExecutionKind::PartitionedComposite(_)
-        )
+        ) || self.processor().is_some_and(|processor| {
+            processor
+                .modalities()
+                .contains(&eredu_core::InputModality::Image)
+        })
     }
 }
 

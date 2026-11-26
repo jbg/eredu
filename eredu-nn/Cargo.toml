@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 eredu-checkpoint.workspace = true
+eredu-gguf.workspace = true
 eredu-nn-macros.workspace = true
 thiserror.workspace = true
 half.workspace = true

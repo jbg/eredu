@@ -1,4 +1,12 @@
 //! Released family acceptance against external pinned references.
+#[cfg(feature = "tensor-capture")]
+#[path = "released_reference_acceptance/inkling2_dspark.rs"]
+mod inkling2_dspark;
+#[path = "released_reference_acceptance/inkling2_vision.rs"]
+mod inkling2_vision;
+#[path = "support/inkling2_vision.rs"]
+mod inkling2_vision_case;
+
 use eredu_backend_mlx::{
     backend::{error::Error, MlxBackend},
     MlxTensor,

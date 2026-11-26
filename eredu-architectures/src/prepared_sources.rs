@@ -1258,6 +1258,53 @@ impl PreparedModelSourceGraph {
         &self.component_sources
     }
 
+    pub(crate) fn execution_target(
+        &self,
+        requirements: &eredu_runtime::ReplicatedTextRequirements,
+    ) -> Result<SharedCheckpointSource, eredu_runtime::SourceHandoffError> {
+        let target_keys: BTreeSet<_> = self.target.source_keys().into_iter().collect();
+        let mut remaining = requirements
+            .parameters()
+            .iter()
+            .flat_map(|parameter| parameter.physical_sources())
+            .map(|source| source.catalog_key())
+            .filter(|key| !target_keys.contains(*key))
+            .collect::<BTreeSet<_>>();
+        if remaining.is_empty() {
+            return Ok(self.target.clone());
+        }
+        let mut views = vec![self.target.clone()];
+        for (role, source) in &self.component_sources {
+            let keys = source
+                .source_keys()
+                .into_iter()
+                .filter(|key| remaining.contains(key.as_str()))
+                .collect::<BTreeSet<_>>();
+            if keys.is_empty() {
+                continue;
+            }
+            for key in &keys {
+                remaining.remove(key.as_str());
+            }
+            views.push(Arc::new(RestrictedCheckpointSource::including(
+                source.clone(),
+                format!("{role:?} selected projections"),
+                keys,
+            )?));
+        }
+        if let Some(key) = remaining.first() {
+            return Err(StoreError::UnknownTensor {
+                key: (*key).to_owned(),
+            }
+            .into());
+        }
+        eredu_runtime::restrict_checkpoint_handoff(
+            requirements,
+            Arc::new(CompositeCheckpointSource::new(views)?),
+            eredu_runtime::SourceHandoffScope::Primary,
+        )
+    }
+
     /// Independently projected vision or audio parameters. A missing view does
     /// not prevent text execution and cannot authorize opening another artifact.
     pub fn media_source(

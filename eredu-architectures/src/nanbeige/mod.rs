@@ -13,7 +13,7 @@ use eredu_nn::{Error, RotarySpec};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::decoder::{AttentionProjection, Config};
+use crate::decoder::{repeated::RepeatedDecoderSchedule, AttentionProjection, Config};
 
 /// Invalid or unsupported Nanbeige inference configuration.
 #[derive(Debug, thiserror::Error)]
@@ -32,7 +32,7 @@ pub struct ModelArgs {
     // Reuse the conventional dense block geometry and checkpoint encodings.
     // Its identity is internal; public model and cache identities are Nanbeige.
     dense: crate::llama::ModelArgs,
-    num_loops: usize,
+    schedule: RepeatedDecoderSchedule,
     skip_loop_final_norm: bool,
     attention_schedule: LayerSchedule<AttentionPolicy>,
 }
@@ -44,11 +44,11 @@ impl ModelArgs {
     }
     /// Number of physical checkpoint blocks.
     pub fn physical_layer_count(&self) -> usize {
-        self.dense.num_hidden_layers as usize
+        self.schedule.physical_count()
     }
     /// Number of complete passes through the shared block stack.
     pub fn num_loops(&self) -> usize {
-        self.num_loops
+        self.schedule.pass_count()
     }
     /// Whether normalization is deferred until after the last pass.
     pub fn skip_loop_final_norm(&self) -> bool {
@@ -56,17 +56,25 @@ impl ModelArgs {
     }
     /// Number of independent logical attention states.
     pub fn state_layer_count(&self) -> usize {
-        self.dense.num_hidden_layers as usize * self.num_loops
+        self.schedule.logical_count()
+    }
+    pub(crate) fn schedule(&self) -> &RepeatedDecoderSchedule {
+        &self.schedule
+    }
+    fn parameter_source(&self, name: &str) -> Option<String> {
+        let (layer, suffix) = name.strip_prefix("model.layers.")?.split_once('.')?;
+        let visit = self.schedule.visit(layer.parse().ok()?)?;
+        if suffix == "output_norm.weight" {
+            return Some("model.norm.weight".into());
+        }
+        (visit.physical_block != visit.logical_block)
+            .then(|| format!("model.layers.{}.{suffix}", visit.physical_block))
     }
     /// Physical encoding of one checkpoint parameter.
     pub fn weight_quantization_for(&self, name: &str) -> Option<WeightQuantization> {
         self.dense.weight_quantization_for(name).or_else(|| {
-            self.dense
-                .weight_quantization_for(&crate::decoder::repeated::source_name(
-                    "model",
-                    self.physical_layer_count(),
-                    name,
-                ))
+            self.parameter_source(name)
+                .and_then(|source| self.dense.weight_quantization_for(&source))
         })
     }
 }
@@ -188,14 +196,8 @@ pub fn model_args_from_config_value(value: &Value) -> Result<ModelArgs, ConfigEr
         .or_insert(Value::Bool(false));
     let dense = crate::llama::model_args_from_config_value(&dense_value)
         .map_err(|e| invalid(e.to_string()))?;
-    let state_count = (dense.num_hidden_layers as usize)
-        .checked_mul(loops.num_loops)
-        .filter(|&n| n <= i32::MAX as usize)
-        .ok_or_else(|| invalid("num_hidden_layers * num_loops exceeds i32".into()))?;
-    if state_count == 0 || dense.head_dim % 2 != 0 {
-        return Err(invalid(
-            "head_dim must be even and state count positive".into(),
-        ));
+    if dense.head_dim % 2 != 0 {
+        return Err(invalid("head_dim must be even".into()));
     }
     if !dense.rms_norm_eps.is_finite()
         || dense.rms_norm_eps <= 0.0
@@ -212,15 +214,7 @@ pub fn model_args_from_config_value(value: &Value) -> Result<ModelArgs, ConfigEr
     {
         return Err(invalid("kv_channels must agree with head_dim".into()));
     }
-    let attention_schedule =
-        crate::decoder::repeated::attention_schedule(&dense.attention_schedule, loops.num_loops)
-            .map_err(invalid)?;
-    Ok(ModelArgs {
-        attention_schedule,
-        dense,
-        num_loops: loops.num_loops,
-        skip_loop_final_norm: loops.skip_loop_final_norm,
-    })
+    repeated_args(dense, loops.num_loops, loops.skip_loop_final_norm)
 }
 
 /// Reads the publisher's GGUF format: physical block_count plus num_loops.
@@ -268,12 +262,23 @@ pub fn model_args_from_gguf_catalog(
     let dense = crate::llama::model_args_from_gguf_catalog(arrays, &dense_metadata)
         .map_err(|e| ConfigError::Invalid(e.to_string()))?;
     // The publisher permutes Q/K rows in GGUF, matching adjacent-pair RoPE.
-    let attention_schedule =
-        crate::decoder::repeated::attention_schedule(&dense.attention_schedule, num_loops)
-            .map_err(ConfigError::Invalid)?;
+    repeated_args(dense, num_loops, skip_loop_final_norm)
+}
+
+fn repeated_args(
+    dense: crate::llama::ModelArgs,
+    num_loops: usize,
+    skip_loop_final_norm: bool,
+) -> Result<ModelArgs, ConfigError> {
+    let physical_count = dense.num_hidden_layers as usize;
+    let schedule = RepeatedDecoderSchedule::new(physical_count, 0..physical_count, num_loops)
+        .map_err(ConfigError::Invalid)?;
+    let attention_schedule = schedule
+        .attention_schedule(&dense.attention_schedule)
+        .map_err(ConfigError::Invalid)?;
     Ok(ModelArgs {
         dense,
-        num_loops,
+        schedule,
         skip_loop_final_norm,
         attention_schedule,
     })
@@ -316,7 +321,7 @@ pub fn prompt_cache_architecture_fingerprint(args: &ModelArgs) -> String {
                 "dense",
                 crate::llama::prompt_cache_architecture_fingerprint(&args.dense),
             ),
-            ("num_loops", args.num_loops.to_string()),
+            ("num_loops", args.num_loops().to_string()),
             (
                 "skip_loop_final_norm",
                 args.skip_loop_final_norm.to_string(),
@@ -327,9 +332,7 @@ pub fn prompt_cache_architecture_fingerprint(args: &ModelArgs) -> String {
 
 impl Config for ModelArgs {
     fn parameter_alias(&self, name: &str) -> Option<String> {
-        let source =
-            crate::decoder::repeated::source_name("model", self.physical_layer_count(), name);
-        (source != name).then_some(source)
+        self.parameter_source(name)
     }
     fn model_family(&self) -> &'static str {
         "nanbeige"
@@ -356,11 +359,15 @@ impl Config for ModelArgs {
         self.state_layer_count() as i32
     }
     fn block_parameter_owner(&self, layer: usize) -> usize {
-        layer % self.physical_layer_count()
+        self.schedule
+            .visit(layer)
+            .expect("declared Nanbeige layer")
+            .parameter_owner
     }
     fn block_output_normalization(&self, layer: usize) -> Option<String> {
+        let visit = self.schedule.visit(layer)?;
         (!self.skip_loop_final_norm
-            && (layer + 1).is_multiple_of(self.physical_layer_count())
+            && visit.physical_block + 1 == self.physical_layer_count()
             && layer + 1 < self.state_layer_count())
         .then(|| format!("model.layers.{layer}.output_norm.weight"))
     }

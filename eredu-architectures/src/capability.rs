@@ -881,6 +881,66 @@ fn qwen_hybrid_spec(args: &QwenHybridConfig, multimodal: bool) -> Result<Spec, C
 
 pub use eredu_runtime::CapabilityEstimate;
 
+pub(crate) fn inkling2_loop(
+    text: &crate::inkling2_loop::Text,
+) -> Result<CapabilityEstimate, CapabilityError> {
+    inkling2_loop_with_modalities(text, InputModalities::TEXT)
+}
+
+pub(crate) fn inkling2_loop_with_modalities(
+    text: &crate::inkling2_loop::Text,
+    modalities: InputModalities,
+) -> Result<CapabilityEstimate, CapabilityError> {
+    let layout = text
+        .state_layout()
+        .map_err(|error| CapabilityError::InvalidConfiguration {
+            field: "state_layout",
+            detail: error.to_string(),
+        })?;
+    let full = layout
+        .layers()
+        .iter()
+        .filter(|layer| layer.attention() == Some(AttentionPolicy::Full))
+        .count() as u64;
+    let sliding = layout
+        .layers()
+        .iter()
+        .filter_map(|layer| layer.attention()?.window())
+        .fold(BTreeMap::<u64, u64>::new(), |mut groups, window| {
+            *groups.entry(u64::from(window.get())).or_default() += 1;
+            groups
+        })
+        .into_iter()
+        .map(|(window, layers)| SlidingWindowLayerCount { layers, window })
+        .collect();
+    let context = text
+        .model_max_length
+        .filter(|length| *length > 0)
+        .map_or_else(
+            || Observed::unavailable("the checkpoint does not declare a decoder context limit"),
+            |length| Observed::exact(length, "checkpoint decoder context length"),
+        );
+    let width =
+        i32::try_from(text.hidden_size).map_err(|error| CapabilityError::InvalidConfiguration {
+            field: "hidden_size",
+            detail: error.to_string(),
+        })?;
+    Ok(finish(
+        "inkling2_loop".into(),
+        (
+            context.clone(),
+            context,
+            CacheStateStrategy::HybridRecurrent {
+                full_attention_layers: full,
+                sliding_attention: sliding,
+                recurrent_layers: 0,
+            },
+            modalities,
+            state_memory_layout_from_layout(layout, width, 1, EstimationCompleteness::Complete)?,
+        ),
+    ))
+}
+
 fn finish(effective_model_type: String, spec: Spec) -> CapabilityEstimate {
     let (native_max_context, effective_max_context, state_strategy, modalities, state_layout) =
         spec;

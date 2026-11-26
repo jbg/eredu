@@ -94,6 +94,7 @@ fn conditioned() -> ConditionedAssistantMemoryPlan {
                 key_value_width: 2,
                 intermediate: 8,
                 context_window: 3,
+                context_storage: Default::default(),
                 block_positions: 4,
                 convolution: None,
             },

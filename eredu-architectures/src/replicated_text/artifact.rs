@@ -511,7 +511,7 @@ impl ArtifactCatalog for CompositeInspectionCatalog {
         Ok(first)
     }
 }
-pub(super) trait ColdCatalog: ArtifactCatalog + std::fmt::Debug + Send + Sync {}
+pub(crate) trait ColdCatalog: ArtifactCatalog + std::fmt::Debug + Send + Sync {}
 impl<T: ArtifactCatalog + std::fmt::Debug + Send + Sync> ColdCatalog for T {}
 impl ArtifactCatalog for ArtifactRecipeCatalog {
     fn source_keys(&self) -> Vec<String> {
@@ -539,7 +539,6 @@ impl ArtifactCatalog for ArtifactRecipeCatalog {
 fn derive_recipe_source(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
 ) -> Result<Arc<dyn ColdCatalog>, ReplicatedTextRequirementsError> {
-    use crate::artifact_preparation::PhysicalArtifactPreparation;
     let declarations = crate::artifact_preparation::source_declarations(inspection)?;
     let mut catalogs: Vec<Arc<dyn ColdCatalog>> = Vec::new();
     let mut keys = BTreeSet::new();
@@ -554,42 +553,7 @@ fn derive_recipe_source(
         if active.is_empty() {
             continue;
         }
-        let catalog: Arc<dyn ColdCatalog> = match artifact {
-            PhysicalArtifactPreparation::Safetensors {
-                catalog,
-                resolution,
-                ..
-            } => Arc::new(InspectionCheckpointSource {
-                recipes: Default::default(),
-                metadata: catalog
-                    .iter()
-                    .filter(|(key, _)| resolution.source_keys().contains(*key))
-                    .map(|(key, value)| (key.clone(), value.clone()))
-                    .collect(),
-                backend: eredu_checkpoint::store::WeightStoreBackend::Safetensors,
-            }),
-            PhysicalArtifactPreparation::Gguf {
-                checkpoint,
-                mapping,
-                resolution,
-                ..
-            } => Arc::new(GgufInspectionCatalog(
-                eredu_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(
-                    checkpoint, resolution, mapping,
-                )
-                .map_err(|e| ReplicatedTextRequirementsError::InvalidArtifact(e.to_string()))?,
-            )),
-            PhysicalArtifactPreparation::MetadataOnly { resolution } => {
-                // The physical declaration retains the complete admitted source,
-                // including prediction tensors omitted from the ordinary target.
-                safetensors_inspection_catalog(inspection, resolution)?
-            }
-        };
-        let catalog: Arc<dyn ColdCatalog> = Arc::new(ArtifactRecipeCatalog {
-            source: catalog,
-            allowed_keys: Some(active),
-            recipes: Default::default(),
-        });
+        let catalog = physical_catalog(inspection, artifact, active)?;
         for key in catalog.source_keys() {
             if !keys.insert(key.clone()) {
                 return Err(ReplicatedTextRequirementsError::InvalidArtifact(format!(
@@ -604,6 +568,50 @@ fn derive_recipe_source(
     } else {
         Ok(Arc::new(CompositeInspectionCatalog(catalogs)))
     }
+}
+
+pub(crate) fn physical_catalog(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    artifact: &crate::artifact_preparation::PhysicalArtifactPreparation,
+    active: BTreeSet<String>,
+) -> Result<Arc<dyn ColdCatalog>, ReplicatedTextRequirementsError> {
+    use crate::artifact_preparation::PhysicalArtifactPreparation;
+    let catalog: Arc<dyn ColdCatalog> = match artifact {
+        PhysicalArtifactPreparation::Safetensors {
+            catalog,
+            resolution,
+            ..
+        } => Arc::new(InspectionCheckpointSource {
+            recipes: Default::default(),
+            metadata: catalog
+                .iter()
+                .filter(|(key, _)| resolution.source_keys().contains(*key))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+            backend: eredu_checkpoint::store::WeightStoreBackend::Safetensors,
+        }),
+        PhysicalArtifactPreparation::Gguf {
+            checkpoint,
+            mapping,
+            resolution,
+            ..
+        } => Arc::new(GgufInspectionCatalog(
+            eredu_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(
+                checkpoint, resolution, mapping,
+            )
+            .map_err(|e| ReplicatedTextRequirementsError::InvalidArtifact(e.to_string()))?,
+        )),
+        PhysicalArtifactPreparation::MetadataOnly { resolution } => {
+            // The physical declaration retains the complete admitted source,
+            // including prediction tensors omitted from the ordinary target.
+            safetensors_inspection_catalog(inspection, resolution)?
+        }
+    };
+    Ok(Arc::new(ArtifactRecipeCatalog {
+        source: catalog,
+        allowed_keys: Some(active),
+        recipes: Default::default(),
+    }))
 }
 
 pub(super) fn safetensors_inspection_recipe_source(

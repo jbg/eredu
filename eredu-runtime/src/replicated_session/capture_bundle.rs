@@ -253,6 +253,156 @@ where
     M::PolicyError: std::fmt::Display,
     M::Error: std::fmt::Display,
 {
+    /// Runs external-assistant prefill with the target's ordinary span cadence.
+    /// The assistant sees one logical prefill containing all committed positions.
+    pub fn capture_external_prefill(
+        &mut self,
+        config: &A::AdmissionConfig,
+        prompt: Result<CompositePrompt<B::Tensor, A::InputPartPlan>, Error>,
+        request: &ExternalPredictionCaptureRequest,
+        placements: &mut ExternalTargetPlacements,
+        context: &B::Executor,
+    ) -> Result<
+        (B::Tensor, ExternalPredictionTargetCapture<B::Tensor>),
+        ReplicatedTextSessionError<Error, M::PolicyError, M::Error>,
+    > {
+        let planned = prompt
+            .and_then(|prompt| {
+                let boundaries = self.resident_composite_prefill_boundaries(config, &prompt)?;
+                if !boundaries.is_empty()
+                    && !matches!(
+                        request,
+                        ExternalPredictionCaptureRequest::OrderedLayerOutputs { .. }
+                    )
+                {
+                    return Err(Error::backend(
+                        "spanned external prefill requires ordered decoder features",
+                    ));
+                }
+                let mut hash = Sha256::new();
+                for axis in prompt.1.decoder_shape() {
+                    hash.update(axis.to_le_bytes());
+                }
+                for boundary in &boundaries {
+                    hash.update((*boundary as u64).to_le_bytes());
+                }
+                Ok((prompt, boundaries, hash.finalize()))
+            })
+            .map_err(ReplicatedTextSessionError::Architecture);
+        let mut words = [0; 5];
+        if let Ok((_, boundaries, hash)) = &planned {
+            words[0] = boundaries.len() as u64;
+            for (word, bytes) in words[1..].iter_mut().zip(hash.chunks_exact(8)) {
+                *word = u64::from_le_bytes(bytes.try_into().expect("SHA-256 word"));
+            }
+        }
+        let ((prepared, admitted, _), boundaries, _) = self.agree_prefill_preflight(
+            crate::DistributedExecutionPhase::PrefillPreparation,
+            6,
+            words,
+            planned,
+            context,
+        )?;
+        if boundaries.is_empty() {
+            return self.capture_external_target(
+                PreparedCompositeInput::new(&prepared, &admitted).map_err(Error::backend),
+                ExpertPass::Prefill,
+                request,
+                placements,
+                context,
+            );
+        }
+        self.with_composite_prefill_spans(
+            prepared,
+            admitted,
+            boundaries,
+            context,
+            |session, spans| {
+                let captures = spans
+                    .iter()
+                    .map(|(prepared, admitted)| {
+                        session.capture_external_target(
+                            PreparedCompositeInput::new(prepared, admitted).map_err(Error::backend),
+                            ExpertPass::Prefill,
+                            request,
+                            placements,
+                            context,
+                        )
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let assembled = session.assemble_external_prefill_spans(request, captures, context);
+                session.agree_prefill_preflight(
+                    crate::DistributedExecutionPhase::PrefillPreparation,
+                    7,
+                    [0; 5],
+                    assembled,
+                    context,
+                )
+            },
+        )
+    }
+
+    fn assemble_external_prefill_spans(
+        &mut self,
+        request: &ExternalPredictionCaptureRequest,
+        captures: Vec<(B::Tensor, ExternalPredictionTargetCapture<B::Tensor>)>,
+        context: &B::Executor,
+    ) -> Result<
+        (B::Tensor, ExternalPredictionTargetCapture<B::Tensor>),
+        ReplicatedTextSessionError<Error, M::PolicyError, M::Error>,
+    > {
+        let ExternalPredictionCaptureRequest::OrderedLayerOutputs { target_paths, .. } = request
+        else {
+            return Err(ReplicatedTextSessionError::Contract(
+                "spanned external prefill requires ordered decoder features".into(),
+            ));
+        };
+        let mut logits = Vec::with_capacity(captures.len());
+        let mut taps = vec![Vec::with_capacity(captures.len()); target_paths.len()];
+        for (scores, capture) in captures {
+            let ExternalPredictionTargetCapture::OrderedLayerOutputs { target_states } = capture
+            else {
+                return Err(ReplicatedTextSessionError::Contract(
+                    "prefill span returned a different capture kind".into(),
+                ));
+            };
+            let rows = eredu_nn::sequence::length(&scores)
+                .map_err(ReplicatedTextSessionError::Architecture)?;
+            if target_states.len() != taps.len()
+                || target_states
+                    .iter()
+                    .any(|tap| tap.shape().get(1) != Some(&(rows as i32)))
+            {
+                return Err(ReplicatedTextSessionError::Contract(
+                    "prefill span scores and ordered features cover different positions".into(),
+                ));
+            }
+            logits.push(scores);
+            for (parts, tap) in taps.iter_mut().zip(target_states) {
+                parts.push(tap);
+            }
+        }
+        let concatenate = |parts: &[B::Tensor]| {
+            B::Tensor::concatenate(parts, 1, context)
+                .map_err(ReplicatedTextSessionError::Architecture)
+        };
+        let logits = concatenate(&logits)?;
+        let target_states = taps
+            .iter()
+            .map(|parts| concatenate(parts))
+            .collect::<Result<Vec<_>, _>>()?;
+        let roots = M::state_roots(&self.state);
+        for value in std::iter::once(&logits).chain(&target_states) {
+            self.mechanisms
+                .complete(value, &roots, context)
+                .map_err(ReplicatedTextSessionError::Mechanism)?;
+        }
+        Ok((
+            logits,
+            ExternalPredictionTargetCapture::OrderedLayerOutputs { target_states },
+        ))
+    }
+
     /// Advances a target prefill or verification pass and commits its assistant capture
     /// with the same state transaction. Admission failures participate in rank agreement.
     pub fn capture_external_target<'a>(

@@ -20,10 +20,29 @@ pub struct ConditionedPredictionBody {
     pub intermediate: u64,
     /// Compacted committed context positions.
     pub context_window: u64,
+    /// Retention and element widths of the committed context.
+    #[serde(default)]
+    pub context_storage: ConditionedContextStorage,
     /// Full trained invocation, even when fewer proposals are requested.
     pub block_positions: u64,
     /// Dynamic convolution confined to the proposal block, when selected.
     pub convolution: Option<ConditionedBlockConvolution>,
+}
+
+/// Logical tensors retained by a conditioned assistant after a commit.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ConditionedContextStorage {
+    /// A compact encoded context sequence and a K/V bank per layer.
+    #[default]
+    WindowedSequence,
+    /// Mixed sliding/full-context K/V and a single last-context feature row.
+    LayerKvAndAnchor {
+        /// Number of layers retaining all committed positions.
+        full_layers: u64,
+        /// Bytes per retained scalar.
+        scalar_bytes: NonZeroU8,
+    },
 }
 
 /// Two dynamically filtered wrappers per decoder layer, without persistent carry.
@@ -46,6 +65,13 @@ pub enum ConditionedPredictionScoring {
         /// Complete draft and target vocabulary, proven equal at preparation.
         vocabulary: u64,
         /// Predecessor/successor transition width.
+        rank: u64,
+    },
+    /// Recurrent proposals over base vocabulary scores and a folded correction.
+    RecurrentVocabulary {
+        /// Usable vocabulary.
+        vocabulary: u64,
+        /// Recurrent hidden width.
         rank: u64,
     },
     /// Target top-k candidates, predecessor/successor gathers and dense scatter.
@@ -124,9 +150,16 @@ impl ConditionedPredictionTopology {
                 return Err(invalid("invalid conditioned block convolution"));
             }
         }
+        if matches!(b.context_storage, ConditionedContextStorage::LayerKvAndAnchor { full_layers, .. } if full_layers > b.layers)
+        {
+            return Err(invalid(
+                "full-context layers exceed the conditioned decoder depth",
+            ));
+        }
         match self.scoring {
             ConditionedPredictionScoring::TargetProjection => {}
             ConditionedPredictionScoring::MappedVocabulary { vocabulary, rank }
+            | ConditionedPredictionScoring::RecurrentVocabulary { vocabulary, rank }
                 if vocabulary > 0 && rank > 0 => {}
             ConditionedPredictionScoring::CandidateSelector {
                 vocabulary,
@@ -136,6 +169,45 @@ impl ConditionedPredictionTopology {
             _ => return Err(invalid("invalid conditioned scoring geometry")),
         }
         Ok(())
+    }
+}
+
+impl ConditionedPredictionBody {
+    fn retained_layer_positions(&self, positions: u64) -> Result<u64, CapabilityError> {
+        let full = match self.context_storage {
+            ConditionedContextStorage::WindowedSequence => 0,
+            ConditionedContextStorage::LayerKvAndAnchor { full_layers, .. } => full_layers,
+        };
+        add(
+            mul(full, positions)?,
+            mul(
+                self.layers
+                    .checked_sub(full)
+                    .ok_or_else(|| invalid("full-context layers exceed decoder depth"))?,
+                positions.min(self.context_window),
+            )?,
+        )
+    }
+
+    /// Logical payload at the committed frontier, excluding native backing and metadata.
+    pub fn committed_bytes(&self, positions: u64) -> Result<u64, CapabilityError> {
+        let kv = mul(
+            mul(2, self.key_value_width)?,
+            self.retained_layer_positions(positions)?,
+        )?;
+        let (rows, bytes) = match self.context_storage {
+            ConditionedContextStorage::WindowedSequence => (positions.min(self.context_window), 4),
+            ConditionedContextStorage::LayerKvAndAnchor { scalar_bytes, .. } => {
+                (u64::from(positions != 0), u64::from(scalar_bytes.get()))
+            }
+        };
+        mul(add(kv, mul(rows, self.hidden)?)?, bytes)
+    }
+
+    pub(super) fn growth_per_position(&self, positions: u64) -> Result<u64, CapabilityError> {
+        self.committed_bytes(add(positions, 1)?)?
+            .checked_sub(self.committed_bytes(positions)?)
+            .ok_or_else(|| invalid("conditioned context shrank during append"))
     }
 }
 
@@ -205,7 +277,7 @@ impl ConditionedAssistantMemoryProfile {
                 domain.clone()
             };
             let baseline = resident.lower_bytes;
-            if !self.residency.is_fully_resident() {
+            if self.parameter_bounds.is_some() || !self.residency.is_fully_resident() {
                 resident.upper_bytes = match &self.parameter_bounds {
                     Some(bounds) => {
                         let host = bounds.host_capacity_bytes();
@@ -338,18 +410,29 @@ impl ConditionedAssistantMemoryPlan {
         Ok(())
     }
 
-    /// Logical FP32 tensor envelope. Views may alias; all lower bounds remain zero.
-    /// This is separate from native scratch and allocator/driver calibration.
     pub(super) fn costs(
         &self,
         positions: u64,
         context_update_rows: u64,
         target_vocabulary: Option<u64>,
     ) -> Result<(MemoryBytes, MemoryBytes, MemoryBytes), CapabilityError> {
+        let (state, workspace, captures) =
+            self.logical_costs(positions, context_update_rows, target_vocabulary)?;
+        Ok((state, workspace.add(&self.native_workspace)?, captures))
+    }
+
+    /// Logical committed context, temporary workspace, and retained capture
+    /// allowances, respectively. Native scratch and allocator overhead are separate.
+    pub fn logical_costs(
+        &self,
+        positions: u64,
+        context_update_rows: u64,
+        target_vocabulary: Option<u64>,
+    ) -> Result<(MemoryBytes, MemoryBytes, MemoryBytes), CapabilityError> {
+        self.topology.validate()?;
         let b = &self.topology.body;
-        let retained = positions.min(b.context_window);
         let kv = mul(mul(2, b.layers)?, b.key_value_width)?;
-        let state = mul(mul(retained, add(b.hidden, kv)?)?, 4)?;
+        let state = b.committed_bytes(positions)?;
         let block = b.block_positions;
         let query_width = mul(b.query_heads, b.head_width)?;
         let context = mul(context_update_rows, add(mul(4, b.hidden)?, kv)?)?;
@@ -361,8 +444,14 @@ impl ConditionedAssistantMemoryPlan {
             )?,
         )?;
         let attention = mul(
-            mul(mul(b.layers, b.query_heads)?, block)?,
-            mul(3, add(retained, block)?)?,
+            mul(b.query_heads, block)?,
+            mul(
+                3,
+                add(
+                    b.retained_layer_positions(positions)?,
+                    mul(b.layers, block)?,
+                )?,
+            )?,
         )?;
         let conv = match &b.convolution {
             None => 0,
@@ -396,6 +485,30 @@ impl ConditionedAssistantMemoryPlan {
                     "dense mapped scores, transition, confidence and signed vocabulary map",
                 )
             }
+            ConditionedPredictionScoring::RecurrentVocabulary { vocabulary, rank } => {
+                let base_scores = mul(block, vocabulary)?;
+                let recurrent_rows = mul(mul(3, rank)?, block)?;
+                let recurrent_weights = mul(mul(3, rank)?, mul(2, add(b.hidden, rank)?)?)?;
+                let score_rows = mul(8, vocabulary)?;
+                let correction = mul(vocabulary, add(rank, 1)?)?;
+                let recurrent_vectors = mul(20, rank)?;
+                let workspace = mul(
+                    add(
+                        add(base_scores, recurrent_rows)?,
+                        add(
+                            recurrent_weights,
+                            add(score_rows, add(correction, recurrent_vectors)?)?,
+                        )?,
+                    )?,
+                    4,
+                )?;
+                // Folding may retain the lazy F64 inputs and products of multiple tiles.
+                // The published BF16 result belongs to the parameter pool.
+                let basis = mul(b.hidden, add(rank, 1)?)?;
+                let fold = mul(add(add(mul(vocabulary, b.hidden)?, basis)?, correction)?, 8)?;
+                MemoryBytes::estimated(0, add(workspace, fold)?,
+                    "recurrent score block, predecessor state, F32 correction weights and first-use F64 folding intermediates")
+            }
             ConditionedPredictionScoring::CandidateSelector {
                 vocabulary,
                 rank,
@@ -413,9 +526,9 @@ impl ConditionedAssistantMemoryPlan {
             MemoryBytes::estimated(
                 0,
                 state,
-                "compacted encoded context and per-layer K/V; no proposal-block convolution carry",
+                "committed context features and per-layer K/V; no proposal-block convolution carry",
             ),
-            scoring.add(&self.native_workspace)?,
+            scoring,
             self.captured_features(positions)?,
         ))
     }

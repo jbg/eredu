@@ -70,5 +70,13 @@ fn run(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
         args.output.display(),
         report.passed
     );
+    if let Some(divergences) = &report.first_activation_divergences {
+        for point in divergences {
+            println!(
+                "first_activation_divergence invocation={} logical_visit={}",
+                point.invocation, point.logical_visit,
+            );
+        }
+    }
     Ok(report.passed)
 }

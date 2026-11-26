@@ -19,6 +19,122 @@ use eredu_core::{
 use eredu_nn::tensor_movement::ExpertRouteTensorMovement;
 use eredu_nn::Tensor;
 
+/// Maps logical visits in one execution group to the physical cache units they consume.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct ExpertBankInvocations {
+    owners: BTreeMap<usize, usize>,
+    cache_by_owner: BTreeMap<usize, Vec<usize>>,
+}
+
+/// Invalid canonical bank ownership in the architecture's execution schedule.
+#[derive(Debug, Clone, Eq, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ExpertBankInvocationError {
+    /// A physical cache address names more than one canonical owner.
+    #[error("expert cache unit {cache} has multiple canonical owners")]
+    AmbiguousCacheUnit {
+        /// The physical cache address.
+        cache: usize,
+    },
+    /// No visit in the containing execution group consumes the declared owner.
+    #[error("expert bank owner {group:?}/{owner} has no logical consumer")]
+    UnreferencedOwner {
+        /// Containing execution group.
+        group: ExecutionGroupId,
+        /// Canonical execution-unit index.
+        owner: usize,
+    },
+}
+
+impl ExpertBankInvocations {
+    /// Joins a bank's canonical execution owners to the architecture's logical visits.
+    /// The bank may use distinct cache addresses for multiple operations at one owner.
+    /// Auxiliary groups outside the target's invocation map use their declared owners.
+    pub fn new(
+        group: &ExecutionGroupId,
+        execution: Option<&crate::ExecutionUnitAddressMap>,
+        owners: impl IntoIterator<Item = (usize, usize)>,
+    ) -> Result<Self, ExpertBankInvocationError> {
+        let mut owner_by_cache = BTreeMap::new();
+        for (owner, cache) in owners {
+            if owner_by_cache
+                .insert(cache, owner)
+                .is_some_and(|previous| previous != owner)
+            {
+                return Err(ExpertBankInvocationError::AmbiguousCacheUnit { cache });
+            }
+        }
+        let mut cache_by_owner = BTreeMap::<_, Vec<_>>::new();
+        for (cache, owner) in owner_by_cache {
+            cache_by_owner.entry(owner).or_default().push(cache);
+        }
+        let Some((execution, slot)) = execution.and_then(|execution| {
+            let layout = execution.storage_layout();
+            (0..layout.group_count())
+                .find(|&slot| layout.group_id(slot) == Some(group))
+                .map(|slot| (execution, slot))
+        }) else {
+            return Ok(Self {
+                owners: cache_by_owner.keys().map(|&owner| (owner, owner)).collect(),
+                cache_by_owner,
+            });
+        };
+        let mut owners = BTreeMap::new();
+        let mut consumed_owners = BTreeSet::new();
+        for (ordinal, visit) in execution.logical_addresses().enumerate() {
+            if visit.group() != slot {
+                continue;
+            }
+            let owner = execution
+                .local_location(ordinal)
+                .expect("declared logical visit")
+                .address()
+                .index();
+            if cache_by_owner.contains_key(&owner) {
+                owners.insert(visit.index(), owner);
+                consumed_owners.insert(owner);
+            }
+        }
+        if let Some(owner) = cache_by_owner
+            .keys()
+            .find(|owner| !consumed_owners.contains(owner))
+        {
+            return Err(ExpertBankInvocationError::UnreferencedOwner {
+                group: group.clone(),
+                owner: *owner,
+            });
+        }
+        Ok(Self {
+            owners,
+            cache_by_owner,
+        })
+    }
+
+    /// Returns the canonical execution owner of the visit's bank parameters.
+    pub fn owner(&self, visit: usize) -> Option<usize> {
+        self.owners.get(&visit).copied()
+    }
+
+    /// Looks up the physical cache addresses used by one logical visit.
+    pub fn cache_units(&self, visit: usize) -> &[usize] {
+        self.owner(visit)
+            .map_or(&[], |owner| self.cache_by_owner[&owner].as_slice())
+    }
+
+    /// Visits that invoke the bank, in logical order.
+    pub fn visits(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+        self.owners.keys().copied()
+    }
+
+    /// Selects each physical cache unit once for all visits assigned to a stage.
+    pub fn select(&self, visits: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+        visits
+            .into_iter()
+            .flat_map(|visit| self.cache_units(visit).iter().copied())
+            .collect()
+    }
+}
+
 /// Retained owner assignment used by both native construction and cold projection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExpertOwnershipPolicy {

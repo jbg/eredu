@@ -17,6 +17,12 @@ mod host_sampling;
 pub use host_sampling::HostSpeculativeSampling;
 mod sampling;
 pub use sampling::{InstalledSpeculativeSampling, SamplingContext};
+mod conditioned;
+pub use conditioned::{
+    ConditionedAssistant, ConditionedAssistantExecutor, ConditionedContextObservation,
+    ConditionedTargetOutput, EXTERNAL_ASSISTANT_PROPOSAL_LOGITS_OBSERVATION_PATH,
+    EXTERNAL_ASSISTANT_VERIFICATION_LOGITS_OBSERVATION_PATH,
+};
 mod control;
 mod external_capture;
 mod external_state;

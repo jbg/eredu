@@ -192,7 +192,7 @@ cmake -S "$llama_dir" -B "$GGUF_ROOT/build" -DCMAKE_BUILD_TYPE=Release \
 cmake --build "$GGUF_ROOT/build" --target llama
 clang++ -std=c++17 -O2 -I"$llama_dir/include" -I"$llama_dir/ggml/include" \
   validation/gguf_reference.cpp -L"$GGUF_ROOT/build/bin" \
-  -Wl,-rpath,"$GGUF_ROOT/build/bin" -lllama -lggml -o "$GGUF_ROOT/gguf_reference"
+  -Wl,-rpath,"$GGUF_ROOT/build/bin" -lllama -lggml-base -o "$GGUF_ROOT/gguf_reference"
 "$GGUF_ROOT/gguf_reference" "$artifact" "$GGUF_ROOT/reference.safetensors" \
   "$PROMPT" 504,3575,282 cpu
 OCEAN_PROMPT=1,9690,198,2683,359,253,5356,5646,11173,3365,3511,308,34519,28,7018,411,407,19712,8182,2,198,1,4093,198,19161,582,1890,6330,563,260,5065,30,2,198,1,520,9531,198

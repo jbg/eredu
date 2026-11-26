@@ -1787,6 +1787,16 @@ does not control this operation, and speculative control has no between-chunk pa
 Activation scopes identify actual physical target/prediction rows while scheduler
 provenance identifies the complete speculative operation.
 
+### Conditioned assistant prefill
+
+For an external assistant that consumes ordered decoder features, the shared
+driver executes the target's selected prefill spans at successive cache
+positions and assembles the complete feature sequence before proposing.
+Controlled generation exposes one prefill advancement for the prompt. A
+recoverable failure restores the target lane to the prompt's initial cache
+positions. A snapshot at the next canonical boundary retains the assembled
+assistant context and the committed target state.
+
 ### Distributed execution and tools
 
 TP, PP, EP and combined execution use architecture-owned placement and shared

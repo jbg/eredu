@@ -31,14 +31,12 @@ pub use artifact::{
 };
 pub use config::{AxialRope, ProjectorConfig, VisionConfig, VisionLayerKind};
 pub use declarations::{Declaration, VisionUnit};
-pub use execution::{VisionAdvance, VisionExecution, VisionModule};
+pub use execution::{VisionExecution, VisionModule};
 pub use gguf::resolve_gguf_projector;
 pub use kernel::{VlInput, VlKernel, VlLayeredModel, VlUnit};
 pub use model::{VisionBlock, VisionInput, VisionPatchifier, VisionProjector, VisionState};
 
-pub use policy::{
-    PolicyVision, PolicyVisionProgress, PolicyVisionSession, PreparedVisionExecution,
-};
+pub use policy::{PolicyVision, PreparedVisionExecution};
 pub use prefill::{
     admit_partitioned_vl_prefill, reset_partitioned_vl_state, run_partitioned_vl_decoder,
     VlPrefill, VlPrefillProgress,
