@@ -159,6 +159,7 @@ impl DsparkBodyDefinition {
                 .max()
                 .unwrap(),
             context_window: g.window as u64,
+            context_storage: Default::default(),
             block_positions: g.block as u64,
             convolution: None,
         }

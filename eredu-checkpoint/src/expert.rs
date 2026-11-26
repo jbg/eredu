@@ -1,5 +1,10 @@
 //! Family-neutral alternative-layout recipes for routed expert banks.
 
+mod projection;
+pub use projection::{
+    ExpertProjection, ExpertProjectionDtype, ExpertProjectionEncoding, ExpertSourceProjection,
+};
+
 use crate::recipe::{
     ordered_axis_selection, AtomicRecipeSet, DerivedWeightRecipe, RecipeCatalog, RecipeDtype,
     RecipeError, RecipeMetadata,

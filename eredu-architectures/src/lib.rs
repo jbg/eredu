@@ -18,6 +18,8 @@ mod cache_identity;
 pub mod capability;
 /// Exact architecture-owned plans for dense checkpoint conversion.
 pub mod checkpoint_conversion;
+/// Cold generation memory inputs for forecasts and automatic loading.
+pub mod cold_memory;
 /// Shared typed prepared-input ingress for replicated composite graphs.
 pub mod composite_execution;
 /// Architecture-owned typed preparation for dense partitioned composite models.
@@ -40,8 +42,7 @@ pub use external_assistant::{
     ExternalAssistantExecutorVisitor, ExternalAssistantPreparation,
     ExternalAssistantPreparationVisitor, ExternalAssistantTargetProfile,
     ExternalAssistantTensorPlacement, ExternalAssistantTransfer, ExternalSpeculativeContract,
-    ExternalSpeculativeContractRequest, MaterializedExternalAssistant,
-    MaterializedExternalAssistantExecution, PreparedCompatibleExternalAssistant,
+    ExternalSpeculativeContractRequest, PreparedCompatibleExternalAssistant,
     PreparedExternalAssistantExecution, PreparedExternalAssistantSource,
     SelectedExternalAssistantPreparation,
 };
@@ -144,6 +145,8 @@ pub mod shared_routed;
 
 /// Inkling multimodal routed decoder family.
 pub mod inkling;
+/// Inkling 2 looped model checkpoint declarations.
+pub mod inkling2_loop;
 /// Shared Muse decoder, vision, checkpoint, preparation, and placement mechanisms.
 pub mod muse;
 

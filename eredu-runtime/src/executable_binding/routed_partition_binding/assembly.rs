@@ -5,7 +5,9 @@ use eredu_core::communication::{
     BroadcastBackend, EvenGatherBackend, FailureAgreementBackend, PartitionTensorAllocator,
     PointToPointBackend, SumReductionBackend, UnevenGatherBackend, VariableAllToAllBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor, TensorParallelGroupedNeuralBackend};
+use eredu_nn::{
+    DistributedNeuralBackend, NeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
+};
 
 use super::{PartitionBankPlan, PreparedRoutedPartitionedArchitecture};
 use crate::executable_binding::{
@@ -60,6 +62,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
@@ -138,6 +141,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,

@@ -16,7 +16,13 @@ use anyhow::{bail, ensure, Context, Result};
 use clap::{Parser, ValueEnum};
 use eredu_backend_mlx::backend::MlxBackend;
 use eredu_backend_mlx::native::ExecutionContext;
-use eredu_core::{load_model, BackendSession as _, ObservationValue, TensorObservationData};
+use eredu_core::{
+    artifact::{inspect_artifact_source, ArtifactSource, CompanionSelection},
+    backend::TextSessionNative,
+    prepare_inspected_model, BackendSession as _, Completion as _, InputModality, ObservationValue,
+    PreparedInputPart, PreparedInputPayload, TensorObservationData,
+};
+use eredu_runtime::text_session_driver::TextDecodeInput;
 use eredu_text::tokenizer::Tokenizer;
 use safemlx::{
     memory,
@@ -24,7 +30,7 @@ use safemlx::{
     Array, Device, DeviceType, Stream,
 };
 use safetensors::tensor::{serialize_to_file, Dtype as SafeDtype, TensorView};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
     MlxBackend<'static>,
@@ -44,9 +50,21 @@ struct Args {
     #[arg(long)]
     model: PathBuf,
 
+    /// Explicit GGUF vision projector companion.
+    #[arg(long)]
+    projector: Option<PathBuf>,
+
+    /// Reference JSON with ordered text spans and projected image embeddings.
+    #[arg(long, conflicts_with_all = ["prompt", "input_ids", "teacher_forced_ids"])]
+    image_reference: Option<PathBuf>,
+
     /// Optional JSON ResidencyPlan for host-windowed or disk-streamed validation.
     #[arg(long)]
     residency_plan: Option<PathBuf>,
+
+    /// Optional JSON ExpertCachePlan for independently cached routed parameters.
+    #[arg(long)]
+    expert_cache_plan: Option<PathBuf>,
 
     /// Optional affine load-time quantization (bits per weight).
     #[arg(long)]
@@ -95,6 +113,10 @@ struct Args {
     /// Untimed full runs before the measured run.
     #[arg(long, default_value_t = 1)]
     warmup_runs: usize,
+
+    /// Collect decoder visit outputs whose path is this prefix plus a numeric visit and ".output".
+    #[arg(long, value_name = "UNIT_PREFIX")]
+    activation_prefix: Option<String>,
 
     /// Output prefix; `.json` and `.safetensors` are appended/replaced.
     #[arg(long)]
@@ -164,6 +186,8 @@ struct InputReport {
     add_special_tokens: bool,
     token_ids: Vec<u32>,
     token_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    image_reference: Option<PathBuf>,
 }
 
 #[derive(Debug, Serialize)]
@@ -221,6 +245,131 @@ struct RunOutput {
     greedy_token_ids: Vec<u32>,
     prefill_wall: Duration,
     decode_wall: Vec<Duration>,
+    activations: BTreeMap<String, (Vec<usize>, Vec<u8>)>,
+}
+
+struct VisitObserver<'a> {
+    prefix: &'a str,
+    stream: &'a Stream,
+    invocation: usize,
+    split_prefill: bool,
+    remaining_bytes: usize,
+    activations: BTreeMap<String, (Vec<usize>, Vec<u8>)>,
+}
+
+impl
+    eredu_runtime::ActivationObserver<
+        eredu_backend_mlx::MlxTensor,
+        eredu_backend_mlx::backend::error::Error,
+    > for VisitObserver<'_>
+{
+    fn observe(
+        &mut self,
+        path: &str,
+        value: &eredu_backend_mlx::MlxTensor,
+    ) -> Result<(), eredu_backend_mlx::backend::error::Error> {
+        use eredu_backend_mlx::backend::error::Error;
+        let Some(visit) = path
+            .strip_prefix(self.prefix)
+            .and_then(|path| path.strip_suffix(".output"))
+            .and_then(|visit| visit.parse::<usize>().ok())
+        else {
+            return Ok(());
+        };
+        let name = eredu_evaluation::checkpoint_activation_key(self.invocation, visit);
+        let array = value.as_array();
+        self.remaining_bytes = array
+            .size()
+            .checked_mul(size_of::<f32>())
+            .and_then(|bytes| self.remaining_bytes.checked_sub(bytes))
+            .ok_or_else(|| Error::ArchitectureModel("activation trace exceeds 64 MiB".into()))?;
+        let shape: Vec<usize> = array
+            .shape()
+            .iter()
+            .map(|&extent| extent as usize)
+            .collect();
+        let data = array
+            .as_dtype(safemlx::Dtype::Float32, self.stream)?
+            .contiguous(false, self.stream)?
+            .into_evaluated()?;
+        let bytes = f32_bytes(data.as_slice());
+        if let Some((existing, values)) = self.activations.get_mut(&name) {
+            let (total, positions) = match (existing.as_mut_slice(), shape.as_slice()) {
+                ([1, total, existing_width], [1, positions, width])
+                    if self.split_prefill && self.invocation == 0 && *existing_width == *width =>
+                {
+                    (total, positions)
+                }
+                _ => {
+                    return Err(Error::ArchitectureModel(format!(
+                        "duplicate or incompatible activation {name}"
+                    )));
+                }
+            };
+            *total += positions;
+            values.extend(bytes);
+        } else {
+            self.activations.insert(name, (shape, bytes));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct ImageReference {
+    input: ImageReferenceInput,
+    output: ImageReferenceOutput,
+}
+
+#[derive(Deserialize)]
+struct ImageReferenceInput {
+    text_segments: Vec<Vec<u32>>,
+}
+
+#[derive(Deserialize)]
+struct ImageReferenceOutput {
+    tensor_file: PathBuf,
+    fed_token_ids: Vec<u32>,
+}
+
+fn replay_image_prompt(
+    path: &Path,
+    stream: &Stream,
+    weights_stream: &Stream,
+) -> Result<(Vec<u32>, Vec<u32>, Vec<PreparedInputPart<Array>>)> {
+    let reference: ImageReference = serde_json::from_slice(&fs::read(path)?)?;
+    let mut segments = reference.input.text_segments.into_iter();
+    let initial = segments.next().context("reference is missing text spans")?;
+    ensure!(segments.len() > 0, "reference is missing image spans");
+    let tensor_file = path.with_file_name(reference.output.tensor_file);
+    let tensors = Array::load_safetensors(tensor_file, weights_stream)?;
+    let mut token_ids = Vec::new();
+    let mut parts = Vec::new();
+    let mut add_text = |ids: Vec<u32>, parts: &mut Vec<_>| -> Result<()> {
+        if !ids.is_empty() {
+            parts.push(
+                eredu_backend_mlx::backend::runtime::media::input::token_ids_part(
+                    &Array::from(ids.as_slice()).try_index_device(NewAxis, stream)?,
+                )?,
+            );
+            token_ids.extend(ids);
+        }
+        Ok(())
+    };
+    add_text(initial, &mut parts)?;
+    for (index, ids) in segments.enumerate() {
+        let key = format!("input.image_embeddings.{index}");
+        let embedding = tensors
+            .get(&key)
+            .with_context(|| format!("missing {key}"))?;
+        parts.push(PreparedInputPart::new(
+            InputModality::Image,
+            PreparedInputPayload::Embeddings(embedding.try_index_device(NewAxis, stream)?),
+            [],
+        )?);
+        add_text(ids, &mut parts)?;
+    }
+    Ok((token_ids, reference.output.fed_token_ids, parts))
 }
 
 fn main() -> Result<()> {
@@ -274,6 +423,10 @@ fn main() -> Result<()> {
         )?)
         .with_residency(residency)
         .with_weight_transformation(transformation);
+    if let Some(path) = &args.expert_cache_plan {
+        execution_plan =
+            execution_plan.with_expert_cache(Some(serde_json::from_slice(&fs::read(path)?)?));
+    }
     if let Some((directory, max_bytes)) = args
         .prepared_cache_dir
         .clone()
@@ -291,14 +444,28 @@ fn main() -> Result<()> {
         eredu_runtime::ResidencyDiagnostics::default(),
         None,
     )?;
-    let model = load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
-        _,
-        eredu_runtime::ModelLoadFacts<_>,
-    >(
-        &backend,
-        &args.model,
+    let normalized = if args.image_reference.is_some() {
+        let processor = eredu_runtime::ProcessorSelectionRequest::new([InputModality::Image])
+            .with_projected_embeddings(true);
+        normalized.with_media_execution(eredu_runtime::MediaLoadRequest::Required(
+            eredu_runtime::MediaExecutionPolicy::new(processor)?,
+        ))
+    } else {
+        normalized
+    };
+    let source = ArtifactSource::new(&args.model);
+    let source = if let Some(projector) = args.projector.clone() {
+        source.with_projector(CompanionSelection::Explicit(projector))
+    } else {
+        source
+    };
+    let inspection = inspect_artifact_source(
+        &source,
         &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+    )?;
+    let model = prepare_inspected_model::<_, _, eredu_runtime::ModelLoadFacts<_>>(
+        &backend,
+        inspection,
         eredu_core::ModelLoadOptions::new(normalized),
     )
     .with_context(|| format!("failed to load checkpoint {}", args.model.display()))?;
@@ -314,9 +481,15 @@ fn main() -> Result<()> {
     let after_load = memory_snapshot()?;
 
     let prompt = args.prompt.as_deref().unwrap_or(DEFAULT_PROMPT);
-    let (prompt_text, input_ids) = match args.input_ids {
-        Some(ids) => (None, ids),
-        None => {
+    let replay = args
+        .image_reference
+        .as_deref()
+        .map(|path| replay_image_prompt(path, stream, weights_stream))
+        .transpose()?;
+    let (prompt_text, input_ids) = match (&replay, args.input_ids) {
+        (Some((ids, _, _)), _) => (None, ids.clone()),
+        (_, Some(ids)) => (None, ids),
+        (_, None) => {
             let tokenizer = Tokenizer::from_file(args.model.join("tokenizer.json"))
                 .map_err(|error| anyhow::anyhow!(error.to_string()))?;
             let ids = tokenizer
@@ -327,19 +500,31 @@ fn main() -> Result<()> {
             (Some(prompt.to_owned()), ids)
         }
     };
-    ensure!(!input_ids.is_empty(), "the prompt encoded to zero tokens");
-
-    let forced_ids = args.teacher_forced_ids.as_deref();
+    ensure!(
+        !input_ids.is_empty() || replay.is_some(),
+        "the prompt encoded to zero tokens"
+    );
+    let text_part;
+    let (parts, forced_ids) = if let Some((_, forced, parts)) = &replay {
+        (parts.as_slice(), Some(forced.as_slice()))
+    } else {
+        let tokens = Array::from(input_ids.as_slice()).try_index_device(NewAxis, stream)?;
+        text_part = [eredu_backend_mlx::backend::runtime::media::input::token_ids_part(&tokens)?];
+        (text_part.as_slice(), args.teacher_forced_ids.as_deref())
+    };
+    let prompt = PreparedTextPrompt::from(TextPromptView::new(parts));
     let decode_steps = forced_ids.map_or(args.decode_steps, <[u32]>::len);
     let warmup_started = Instant::now();
     for _ in 0..args.warmup_runs {
         run_probe(
             &backend,
             &mut session,
-            &input_ids,
+            prompt.clone(),
             forced_ids,
             decode_steps,
             stream,
+            None,
+            false,
         )?;
     }
     let warmup_wall = warmup_started.elapsed();
@@ -349,10 +534,12 @@ fn main() -> Result<()> {
     let run = run_probe(
         &backend,
         &mut session,
-        &input_ids,
+        prompt,
         forced_ids,
         decode_steps,
         stream,
+        args.activation_prefix.as_deref(),
+        replay.is_some(),
     )?;
     let after_measured_run = memory_snapshot()?;
     let measured_run_peak_active_bytes = memory::peak_memory()?;
@@ -399,6 +586,7 @@ fn main() -> Result<()> {
             add_special_tokens: args.add_special_tokens,
             token_count: input_ids.len(),
             token_ids: input_ids,
+            image_reference: args.image_reference,
         },
         output: OutputReport {
             tensor_file: tensor_path.display().to_string(),
@@ -440,23 +628,36 @@ fn main() -> Result<()> {
 fn run_probe(
     backend: &MlxBackend<'static>,
     session: &mut LoadedSession,
-    input_ids: &[u32],
+    prompt: PreparedTextPrompt<Array>,
     teacher_forced_ids: Option<&[u32]>,
     decode_steps: usize,
     stream: &Stream,
+    activation_prefix: Option<&str>,
+    split_prefill: bool,
 ) -> Result<RunOutput> {
     session.reset(backend)?;
-    let prompt_tokens = Array::from(input_ids).try_index_device(NewAxis, stream)?;
-    let prompt_parts =
-        [eredu_backend_mlx::backend::runtime::media::input::token_ids_part(&prompt_tokens)?];
-
     let prefill_started = Instant::now();
-    let prefill = session
-        .prefill(
-            backend,
-            PreparedTextPrompt::from(TextPromptView::new(&prompt_parts)),
-        )?
-        .wait()?;
+    let mut observer = activation_prefix.map(|prefix| VisitObserver {
+        prefix,
+        stream,
+        invocation: 0,
+        split_prefill,
+        remaining_bytes: 64 * 1024 * 1024,
+        activations: BTreeMap::new(),
+    });
+    type Native = eredu_backend_mlx::native::MlxSessionMechanisms;
+    let publish = <Native as TextSessionNative<MlxBackend<'static>>>::publish_scores;
+    let prefill = if let Some(observer) = &mut observer {
+        let submission = session.advance_observed_prefill(backend, Ok(prompt), None, observer)?;
+        submission.completion.wait()?;
+        ensure!(
+            !observer.activations.is_empty(),
+            "no decoder visits match the activation prefix"
+        );
+        publish(submission.output, true)
+    } else {
+        session.prefill(backend, prompt)?.wait()?
+    };
     let prefill_wall = prefill_started.elapsed();
     let (prefill_logits, vocab_size) = copy_logits(session, backend, &prefill)?;
     let mut greedy_token_ids = vec![argmax(&prefill_logits)?];
@@ -472,7 +673,23 @@ fn run_probe(
         let token = Array::from(&[token_id][..]).try_index_device(NewAxis, stream)?;
 
         let wall_started = Instant::now();
-        let logits = session.decode(backend, token)?.wait()?;
+        let logits = if let Some(observer) = &mut observer {
+            observer.invocation = step + 1;
+            let before = observer.activations.len();
+            let submission = session.advance_observed_decode(
+                backend,
+                TextDecodeInput::TokenId(token_id),
+                observer,
+            )?;
+            submission.completion.wait()?;
+            ensure!(
+                observer.activations.len() > before,
+                "cached decode produced no visit activations"
+            );
+            publish(submission.output, true)
+        } else {
+            session.decode(backend, token)?.wait()?
+        };
         let wall_elapsed = wall_started.elapsed();
         let (values, step_vocab_size) = copy_logits(session, backend, &logits)?;
         ensure!(
@@ -492,6 +709,9 @@ fn run_probe(
         greedy_token_ids,
         prefill_wall,
         decode_wall,
+        activations: observer
+            .map(|observer| observer.activations)
+            .unwrap_or_default(),
     })
 }
 
@@ -549,7 +769,7 @@ fn write_tensors(path: &Path, input_ids: &[u32], run: &RunOutput) -> Result<()> 
     let greedy_bytes = u32_bytes(&run.greedy_token_ids);
     let prefill_bytes = f32_bytes(&run.prefill_logits);
     let decode_bytes = f32_bytes(&run.decode_logits);
-    let views = [
+    let mut views = Vec::from([
         (
             "input.token_ids",
             TensorView::new(SafeDtype::U32, vec![input_ids.len()], &input_bytes)?,
@@ -578,7 +798,13 @@ fn write_tensors(path: &Path, input_ids: &[u32], run: &RunOutput) -> Result<()> 
                 &decode_bytes,
             )?,
         ),
-    ];
+    ]);
+    for (name, (shape, data)) in &run.activations {
+        views.push((
+            name.as_str(),
+            TensorView::new(SafeDtype::F32, shape.clone(), data)?,
+        ));
+    }
     let metadata = HashMap::from([
         ("schema_version".to_owned(), SCHEMA_VERSION.to_string()),
         (

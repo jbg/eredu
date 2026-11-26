@@ -259,7 +259,14 @@ pub(crate) fn resident_relative_attention(
         transient_context_start: None,
     };
     let mut attention = CandlePagedAttention::relative(input, geometry, queue)?;
-    attention.accumulate_page(start..end, start..end, [input.keys, input.values], queue)?;
+    for pass in 0..attention.scan().passes() {
+        if pass > 0 {
+            attention
+                .begin_pass(pass, queue)
+                .map_err(Error::backend_source)?;
+        }
+        attention.accumulate_page(start..end, start..end, [input.keys, input.values], queue)?;
+    }
     attention.finish(queue).map_err(Error::backend_source)
 }
 
@@ -305,15 +312,19 @@ impl CandlePagedAttention {
         let (queries, relative) = crate::attention::RelativeScores::prepare(input, queue)?;
         Ok(Self {
             queries,
-            scale: 1.,
+            scale: if input.arithmetic == eredu_nn::AttentionArithmetic::Fused {
+                1.
+            } else {
+                input.scale
+            },
             mask: None,
-            sinks: None,
+            sinks: input.sinks.cloned(),
             softcap: None,
             relative: Some(relative),
             output_dtype: input.queries.value.dtype(),
-            arithmetic: eredu_nn::AttentionArithmetic::Fused,
+            arithmetic: input.arithmetic,
             geometry,
-            rounded: false,
+            rounded: requires_value_pass(input.arithmetic),
             bf16_scores: false,
             ordered: None,
             partial: None,
@@ -440,6 +451,9 @@ impl CandlePagedAttention {
             }
             if let Some(relative) = &self.relative {
                 scores = scores.add(&relative.bias(selected.clone())?.to_dtype(product_dtype)?)?;
+                if self.rounded {
+                    scores = scores.to_dtype(dtype)?.to_dtype(product_dtype)?;
+                }
             }
             let visible = if self.geometry.transient_context_start.is_some() {
                 vec![1; queries * width]

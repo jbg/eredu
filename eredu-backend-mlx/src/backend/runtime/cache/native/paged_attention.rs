@@ -141,11 +141,11 @@ impl PagedKeyValueStorage for MlxCacheBackend {
                 .map_err(BackendFailure::from_error)?;
         let operands = PagedAttentionOperands {
             queries: &relative.queries,
-            scale: 1.0 / relative.queries.dim(3) as f32,
+            scale: input.scale,
             mask: None,
-            sinks: None,
+            sinks: input.sinks.map(MlxTensor::as_array),
             softcap: None,
-            arithmetic: eredu_nn::AttentionArithmetic::Fused,
+            arithmetic: input.arithmetic,
         };
         let mut kernel = MlxCacheAttention::new(operands, geometry, stream)
             .map_err(BackendFailure::from_error)?;

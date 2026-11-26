@@ -197,6 +197,7 @@ pub struct SelectedProcessorExecution {
     raw_media: bool,
     prepared_tensors: bool,
     projected_modalities: BTreeSet<InputModality>,
+    request_budget: Option<crate::processor_resources::ProcessorRequestBudget>,
 }
 
 /// Authoritative combination of text/session and composite-input selection.
@@ -275,6 +276,42 @@ pub fn select_composite_realization(
 }
 
 impl SelectedProcessorExecution {
+    /// Native token-ID ingress already admitted by an ordinary text route.
+    pub(crate) fn native_text() -> Self {
+        let modality = ModalityProcessorRequirements {
+            modality: InputModality::Text,
+            raw_primitives: BTreeSet::new(),
+            prepared_tensor: true,
+            projected_embeddings: false,
+            maximum_dimension: i32::MAX as u64,
+        };
+        Self {
+            requirements: ProcessorExecutionRequirements::new([modality])
+                .expect("native text declares one modality"),
+            modalities: [InputModality::Text].into_iter().collect(),
+            raw_media: false,
+            prepared_tensors: true,
+            projected_modalities: BTreeSet::new(),
+            request_budget: None,
+        }
+    }
+
+    /// Retains the ceilings enforced before preparing raw media.
+    pub const fn with_request_budget(
+        mut self,
+        budget: crate::processor_resources::ProcessorRequestBudget,
+    ) -> Self {
+        self.request_budget = Some(budget);
+        self
+    }
+
+    /// Caller ceilings on raw-media preparation.
+    pub const fn request_budget(
+        &self,
+    ) -> Option<crate::processor_resources::ProcessorRequestBudget> {
+        self.request_budget
+    }
+
     /// Exact architecture requirements retained by selection.
     pub const fn requirements(&self) -> &ProcessorExecutionRequirements {
         &self.requirements
@@ -392,6 +429,7 @@ pub fn select_processor_execution(
             raw_media: request.raw_media || available_raw_media,
             prepared_tensors: request.prepared_tensors,
             projected_modalities: request.projected_modalities.clone(),
+            request_budget: None,
         })
     } else {
         Err(ProcessorSelectionError::new(issues))

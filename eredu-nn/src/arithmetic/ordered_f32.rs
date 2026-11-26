@@ -35,10 +35,183 @@ pub fn silu(row: &mut [f32]) {
     }
 }
 
+/// Evaluates the direct FP32 sigmoid with separate exponential, sum and quotient.
+pub fn scalar_sigmoid(value: f32) -> f32 {
+    1.0 / (1.0 + (-value).exp())
+}
+
+/// Applies the direct FP32 sigmoid while retaining the input shape.
+pub fn sigmoid<T: crate::Tensor>(input: &T, context: &T::Context) -> Result<T, crate::Error> {
+    map_scalar(input, context, scalar_sigmoid)
+}
+
+/// Applies scalar FP32 tanh while retaining the input shape.
+pub fn tanh<T: crate::Tensor>(input: &T, context: &T::Context) -> Result<T, crate::Error> {
+    map_scalar(input, context, f32::tanh)
+}
+
+/// Applies the FP32 divide, scalar tanh and multiply of a tanh softcap.
+pub(crate) fn divided_tanh_cap<T: crate::Tensor>(
+    input: &T,
+    bound: f32,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    map_scalar(input, context, |value| (value / bound).tanh() * bound)
+}
+
+/// Applies erf GELU with FP32 argument, error-function result, and affine steps.
+pub fn gelu<T: crate::Tensor>(input: &T, context: &T::Context) -> Result<T, crate::Error> {
+    gelu_with_erf(input, context, |x| libm::erf(f64::from(x)) as f32)
+}
+
+/// Applies the shared FP32 GELU arithmetic using a scalar error function.
+pub fn gelu_with_erf<T: crate::Tensor>(
+    input: &T,
+    context: &T::Context,
+    erf: impl Fn(f32) -> f32,
+) -> Result<T, crate::Error> {
+    map_scalar(input, context, |value| {
+        let argument = value * std::f32::consts::FRAC_1_SQRT_2;
+        (0.5 * value) * (1.0 + erf(argument))
+    })
+}
+
+/// Samples a flattened FP32 spatial table in the requested output order.
+/// Half-pixel coordinates divide by the rounded destination-to-source scale.
+/// The four-corner blend retains its explicit FP32 rounding and fusion order.
+pub fn bilinear_table<T: crate::Tensor>(
+    table: &T,
+    [source_height, source_width]: [usize; 2],
+    [height, width]: [usize; 2],
+    positions: &[(usize, usize)],
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    let invalid = || crate::Error::backend("invalid ordered FP32 bilinear table geometry");
+    let [source_rows, features] = *table.shape() else {
+        return Err(invalid());
+    };
+    if [source_height, source_width, height, width].contains(&0)
+        || source_rows <= 0
+        || features <= 0
+        || source_height.checked_mul(source_width) != Some(source_rows as usize)
+        || table.element_type() != Some(crate::TensorElementType::F32)
+        || positions.iter().any(|&(y, x)| y >= height || x >= width)
+    {
+        return Err(invalid());
+    }
+    let output_rows = i32::try_from(positions.len()).map_err(crate::Error::backend_source)?;
+    let channels = features as usize;
+    let count = positions.len().checked_mul(channels).ok_or_else(invalid)?;
+    let mut output = Vec::with_capacity(count);
+    let values = table.to_f32_vec(context)?;
+    let row = |y, x| &values[(y * source_width + x) * channels..][..channels];
+    let y_scale = height as f32 / source_height as f32;
+    let x_scale = width as f32 / source_width as f32;
+    let axis = |index: usize, scale: f32, extent: usize| {
+        let coordinate = (index as f32 + 0.5) / scale - 0.5;
+        let lower = coordinate.floor();
+        let max = (extent - 1) as f32;
+        let lo = lower.clamp(0.0, max) as usize;
+        let hi = (lower + 1.0).clamp(0.0, max) as usize;
+        (lo, hi, (coordinate - lo as f32).clamp(0.0, 1.0))
+    };
+    for &(y, x) in positions {
+        if height == source_height && width == source_width {
+            output.extend_from_slice(row(y, x));
+            continue;
+        }
+        let (y0, y1, dy) = axis(y, y_scale, source_height);
+        let (x0, x1, dx) = axis(x, x_scale, source_width);
+        let x0_weight = 1.0 - dx;
+        let y0_weight = 1.0 - dy;
+        let corners = row(y0, x0)
+            .iter()
+            .zip(row(y0, x1))
+            .zip(row(y1, x0))
+            .zip(row(y1, x1));
+        for (((&a, &b), &c), &d) in corners {
+            let top = (a * x0_weight).mul_add(y0_weight, (b * dx) * y0_weight);
+            let with_left = (c * x0_weight).mul_add(dy, top);
+            output.push((d * dx).mul_add(dy, with_left));
+        }
+    }
+    T::from_f32_slice(&output, &[output_rows, features], context)
+}
+
+/// Rotates FP32 `[tokens, heads, features]` rows in adjacent pairs. Angle tables
+/// are token-major and each pair fuses the product of its first input.
+pub fn rotate_interleaved<T: crate::Tensor>(
+    input: &T,
+    cosines: &[f32],
+    sines: &[f32],
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    let invalid = || crate::Error::backend("invalid FP32 interleaved rotary geometry");
+    let &[tokens, heads, width] = input.shape() else {
+        return Err(invalid());
+    };
+    if tokens <= 0
+        || heads <= 0
+        || width <= 0
+        || width % 2 != 0
+        || input.element_type() != Some(crate::TensorElementType::F32)
+    {
+        return Err(invalid());
+    }
+    let (tokens, heads, width) = (tokens as usize, heads as usize, width as usize);
+    let pairs = width / 2;
+    if cosines.len() != tokens * pairs || sines.len() != cosines.len() {
+        return Err(invalid());
+    }
+    let mut values = input.to_f32_vec(context)?;
+    for (token, row) in values.chunks_exact_mut(heads * width).enumerate() {
+        let cosines = &cosines[token * pairs..][..pairs];
+        let sines = &sines[token * pairs..][..pairs];
+        for head in row.chunks_exact_mut(width) {
+            for (([real, imaginary], &cosine), &sine) in head
+                .as_chunks_mut::<2>()
+                .0
+                .iter_mut()
+                .zip(cosines)
+                .zip(sines)
+            {
+                let (x, y) = (*real, *imaginary);
+                *real = x.mul_add(cosine, -(y * sine));
+                *imaginary = x.mul_add(sine, y * cosine);
+            }
+        }
+    }
+    T::from_f32_slice(&values, input.shape(), context)
+}
+
+fn map_scalar<T: crate::Tensor>(
+    input: &T,
+    context: &T::Context,
+    operation: impl Fn(f32) -> f32,
+) -> Result<T, crate::Error> {
+    let mut values = input.to_f32_vec(context)?;
+    for value in &mut values {
+        *value = operation(*value);
+    }
+    T::from_f32_slice(&values, input.shape(), context)
+}
+
 /// Normalizes a nonempty row with the blocked FP32 exponential and FP64 mass.
 /// The caller supplies visible scores or negative infinity as the mask.
 pub fn softmax(row: &mut [f32]) {
-    let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    softmax_with_tail(row, false, None);
+}
+
+/// Normalizes a row with a zero-logit sink added to the mass after reduction.
+pub fn softmax_with_zero_sink(row: &mut [f32]) {
+    softmax_with_tail(row, false, Some(0.0));
+}
+
+fn softmax_with_tail(row: &mut [f32], scalar_tail: bool, sink: Option<f32>) {
+    let max = row
+        .iter()
+        .copied()
+        .fold(sink.unwrap_or(f32::NEG_INFINITY), f32::max);
     let (groups, tail) = row.as_chunks_mut::<4>();
     let mut sum = 0.0f64;
     for group in groups {
@@ -47,13 +220,23 @@ pub fn softmax(row: &mut [f32]) {
         }
         sum += f64::from(sum4(*group));
     }
-    // A partial vector contributes zero in its unused probability lanes.
-    let mut last = [0.; 4];
-    for (x, lane) in tail.iter_mut().zip(&mut last) {
-        *x = exp(*x - max);
-        *lane = *x;
+    if scalar_tail {
+        for x in tail {
+            *x = (*x - max).exp();
+            sum += f64::from(*x);
+        }
+    } else {
+        // A partial vector contributes zero in its unused probability lanes.
+        let mut last = [0.; 4];
+        for (x, lane) in tail.iter_mut().zip(&mut last) {
+            *x = exp(*x - max);
+            *lane = *x;
+        }
+        sum += f64::from(sum4(last));
     }
-    sum += f64::from(sum4(last));
+    if let Some(sink) = sink {
+        sum += f64::from((sink - max).exp());
+    }
     let inverse = sum.recip() as f32;
     for x in row {
         *x *= inverse;
@@ -107,4 +290,240 @@ pub fn reduce_dot_lanes(lanes: &mut [f32]) -> f32 {
 /// A sixteen-lane dot with scalar accumulation after the last complete group.
 pub fn unpacked_dot(a: &[f32], b: &[f32]) -> f32 {
     dot::<16>(a, b, false)
+}
+
+/// Projects rows with the sixteen-lane fused FP32 dot.
+pub fn project_rows<T: crate::Tensor>(
+    input: &T,
+    weights: &T,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    project_rows_with(input, weights, context, unpacked_dot)
+}
+
+/// Projects binary16-rounded samples against FP32 weights. Each 64-value
+/// block dot rounds to FP32 before its contribution is accumulated in FP64.
+pub fn project_half_rounded_rows<T: crate::Tensor>(
+    input: &T,
+    weights: &T,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    project_rows_with(input, weights, context, |samples, weight| {
+        samples
+            .chunks(64)
+            .zip(weight.chunks(64))
+            .map(|(sample, weight)| f64::from(unpacked_dot(sample, weight)))
+            .sum::<f64>() as f32
+    })
+}
+
+fn project_rows_with<T: crate::Tensor>(
+    input: &T,
+    weights: &T,
+    context: &T::Context,
+    dot: impl Fn(&[f32], &[f32]) -> f32,
+) -> Result<T, crate::Error> {
+    let shape = super::f32_projection_shape(input, weights)?;
+    let width = weights.dim(1) as usize;
+    let input = input.to_f32_vec(context)?;
+    let weights = weights.to_f32_vec(context)?;
+    let dot = &dot;
+    let values = input
+        .chunks_exact(width)
+        .flat_map(|row| {
+            weights
+                .chunks_exact(width)
+                .map(move |weight| dot(row, weight))
+        })
+        .collect::<Vec<_>>();
+    T::from_f32_slice(&values, &shape, context)
+}
+
+/// Reduces FP32 rows with alternating sixteen-lane accumulators and a
+/// pairwise merge. The remaining values enter the merged four lanes.
+/// The reduced axis is retained for broadcasting.
+pub fn sum_last<T: crate::Tensor>(input: &T, context: &T::Context) -> Result<T, crate::Error> {
+    let mut shape = input.shape().to_vec();
+    let width = shape
+        .last_mut()
+        .filter(|width| **width > 0)
+        .ok_or_else(|| crate::Error::backend("ordered row sum needs a positive final axis"))?;
+    let row_width = *width as usize;
+    *width = 1;
+    let values = input.to_f32_vec(context)?;
+    let sums = values
+        .chunks_exact(row_width)
+        .map(sum_row)
+        .collect::<Vec<_>>();
+    T::from_f32_slice(&sums, &shape, context)
+}
+
+/// Sums a row with the shared blocked FP32 reduction.
+pub fn sum_row(row: &[f32]) -> f32 {
+    let add = |output: &mut [f32], input: &[f32]| {
+        for (sum, value) in output.iter_mut().zip(input) {
+            *sum += value;
+        }
+    };
+    let blocks = row.len() / 16;
+    let paired_blocks = if blocks == 1 { 1 } else { blocks & !1 };
+    let (blocked, tail) = row.split_at(paired_blocks * 16);
+    let mut lanes = [0.0; 4];
+    if let Some((first, rest)) = blocked.as_chunks::<16>().0.split_first() {
+        let mut main = *first;
+        if let Some((second, rest)) = rest.split_first() {
+            add(&mut main, second);
+            let pairs = rest.as_chunks::<2>().0;
+            if let Some(([even, odd], earlier)) = pairs.split_last() {
+                let mut secondary = [0.0; 16];
+                for [even, odd] in earlier {
+                    add(&mut main, even);
+                    add(&mut secondary, odd);
+                }
+                add(&mut main, &secondary);
+                add(&mut main, even);
+                add(&mut main, odd);
+            }
+        }
+        for (i, lane) in lanes.iter_mut().enumerate() {
+            *lane = (main[i] + main[i + 8]) + (main[i + 4] + main[i + 12]);
+        }
+    }
+    let (groups, tail) = tail.as_chunks::<4>();
+    for group in groups {
+        add(&mut lanes, group);
+    }
+    let (pairs, tail) = tail.as_chunks::<2>();
+    if let Some(pair) = pairs.first() {
+        add(&mut lanes, pair);
+    }
+    if let Some(&last) = tail.first() {
+        lanes[0] += last;
+    }
+    sum4(lanes)
+}
+
+fn row_matrix_dot(a: &[f32], b: &[f32], output_rows: usize, query_count: usize) -> f32 {
+    if query_count >= 4 && output_rows.is_multiple_of(4) && a.len().is_multiple_of(4) {
+        return dot::<4>(a, b, false);
+    }
+    // The vector dot rounds leftover groups of four products before summation.
+    // The final scalar products use fused multiply-add.
+    let lanes_end = a.len() / 16 * 16;
+    let rounded_end = a.len() / 4 * 4;
+    let mut sum = unpacked_dot(&a[..lanes_end], &b[..lanes_end]);
+    for (&a, &b) in a[lanes_end..rounded_end]
+        .iter()
+        .zip(&b[lanes_end..rounded_end])
+    {
+        sum += a * b;
+    }
+    for (&a, &b) in a[rounded_end..].iter().zip(&b[rounded_end..]) {
+        sum = a.mul_add(b, sum);
+    }
+    sum
+}
+
+/// Computes unmasked FP32 self-attention for equal `[batch, heads, tokens,
+/// features]` inputs. Keys and values reduce in their supplied token order.
+/// The score product uses sixteen fused lanes. The softmax uses a scalar tail
+/// and FP64 mass. Only a single probability row is retained at a time.
+pub fn unmasked_self_attention<T: crate::Tensor>(
+    query: &T,
+    key: &T,
+    value: &T,
+    scale: f32,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    let invalid = || crate::Error::backend("invalid ordered FP32 self-attention geometry");
+    let shape = query.shape();
+    let &[batch, heads, tokens, width] = shape else {
+        return Err(invalid());
+    };
+    if [batch, heads, tokens, width].iter().any(|&axis| axis <= 0)
+        || !scale.is_finite()
+        || scale <= 0.0
+        || [query, key, value].iter().any(|tensor| {
+            tensor.shape() != shape || tensor.element_type() != Some(crate::TensorElementType::F32)
+        })
+    {
+        return Err(invalid());
+    }
+    let (tokens, width) = (tokens as usize, width as usize);
+    let head_len = tokens * width;
+    let queries = query.to_f32_vec(context)?;
+    let keys = key.to_f32_vec(context)?;
+    let values = value.to_f32_vec(context)?;
+    let mut output = Vec::with_capacity(queries.len());
+    let mut probabilities = vec![0.0; tokens];
+    let mut value_columns = vec![0.0; head_len];
+    for ((queries, keys), values) in queries
+        .chunks_exact(head_len)
+        .zip(keys.chunks_exact(head_len))
+        .zip(values.chunks_exact(head_len))
+    {
+        for (position, row) in values.chunks_exact(width).enumerate() {
+            for (column, &value) in value_columns.chunks_exact_mut(tokens).zip(row) {
+                column[position] = value;
+            }
+        }
+        for query in queries.chunks_exact(width) {
+            for (probability, key) in probabilities.iter_mut().zip(keys.chunks_exact(width)) {
+                *probability = dot::<16>(query, key, false) * scale;
+            }
+            softmax_with_tail(&mut probabilities, true, None);
+            output.extend(
+                value_columns
+                    .chunks_exact(tokens)
+                    .map(|column| row_matrix_dot(column, &probabilities, width, tokens)),
+            );
+        }
+    }
+    T::from_f32_slice(&output, shape, context)
+}
+
+/// Queries an FP32 bank of rows independently at each batch and token position.
+/// `values` has shape `[batch, tokens, rows, features]` and `queries`
+/// has shape `[query_count, features]`, with a vector allowed for one query.
+pub fn mix_rows<T: crate::Tensor>(
+    values: &T,
+    queries: &T,
+    query_count: i32,
+    scale: f32,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    let [batch, tokens, rows, features] = *values.shape() else {
+        return Err(crate::Error::backend("expected a row bank for mixing"));
+    };
+    if rows <= 0
+        || features <= 0
+        || query_count <= 0
+        || !(queries.shape() == [query_count, features]
+            || (query_count == 1 && queries.shape() == [features]))
+    {
+        return Err(crate::Error::backend("invalid row mixture geometry"));
+    }
+    let values = values.to_f32_vec(context)?;
+    let queries = queries.to_f32_vec(context)?;
+    let width = features as usize;
+    let row_count = rows as usize;
+    let query_count_usize = query_count as usize;
+    let mut scores = vec![0.0; row_count];
+    let mut column = vec![0.0; row_count];
+    let mut output = Vec::new();
+    for token in values.chunks_exact(row_count * width) {
+        for query in queries.chunks_exact(width) {
+            for (score, row) in scores.iter_mut().zip(token.chunks_exact(width)) {
+                *score = row_matrix_dot(row, query, row_count, query_count_usize) * scale;
+            }
+            softmax_with_tail(&mut scores, true, None);
+            for feature in 0..width {
+                for (value, row) in column.iter_mut().zip(token.chunks_exact(width)) {
+                    *value = row[feature];
+                }
+                output.push(row_matrix_dot(&column, &scores, width, query_count_usize));
+            }
+        }
+    }
+    T::from_f32_slice(&output, &[batch, tokens, query_count, features], context)
 }

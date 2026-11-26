@@ -3,8 +3,8 @@ use super::*;
 use eredu_core::{CapabilityError, InputTokenCount};
 use eredu_runtime::memory_forecast::LoadedMemoryProfile;
 pub use eredu_runtime::memory_forecast::{
-    ConditionedAssistantMemoryPlan, ConditionedBlockConvolution, ConditionedPredictionBody,
-    ConditionedPredictionScoring, ConditionedPredictionTopology,
+    ConditionedAssistantMemoryPlan, ConditionedBlockConvolution, ConditionedContextStorage,
+    ConditionedPredictionBody, ConditionedPredictionScoring, ConditionedPredictionTopology,
     ConversionRetentionGroupMemoryPlan, ConversionRetentionMemoryPlan,
     DecodingContinuationMemoryPlan, EmbeddedPredictionMemoryPlan, ForecastCalibration,
     ForecastExecutionContract, GenerationForecastError, GenerationForecastSession,

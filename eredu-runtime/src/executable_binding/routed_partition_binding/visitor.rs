@@ -9,7 +9,9 @@ use eredu_core::communication::{
     BroadcastBackend, EvenGatherBackend, FailureAgreementBackend, PointToPointBackend,
     SumReductionBackend, UnevenGatherBackend, VariableAllToAllBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor, TensorParallelGroupedNeuralBackend};
+use eredu_nn::{
+    DistributedNeuralBackend, NeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
+};
 
 use super::assembly::{LocalExecution, PipelineExecution};
 use super::{
@@ -29,8 +31,8 @@ use crate::executable_binding::{
         PreparedPartitionBanks,
     },
     routed_session::RoutedStorage,
-    BoundTextSession, InstalledTextExecutable, NoSelectedPrediction, PredictionBinding,
-    PreparedExecutionError, SelectedPrediction, TextExecutableRoute,
+    BoundTextSession, CompositeSessionIngress, InstalledTextExecutable, NoSelectedPrediction,
+    PredictionBinding, PreparedExecutionError, SelectedPrediction, TextExecutableRoute,
 };
 use crate::speculative::{
     MaterializedPredictionExecutor, PredictionExtensionMaterializer, PredictionTarget,
@@ -74,6 +76,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
@@ -94,6 +97,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
@@ -151,18 +155,19 @@ type RoutedPipeline<A, B, S, R> = PipelineExecution<
     Providers<B, R>,
     Movement<B, S, R>,
 >;
-type Published<A, B, S, R, D, P> = BoundTextSession<
+type Published<A, B, S, R, D, P, I> = BoundTextSession<
     crate::ReplicatedTextSession<A, B, Mechanisms<A, B, S, R>, D>,
-    (),
+    I,
     <R as crate::executable_binding::LocalTextResources>::LocalResources,
     P,
 >;
 
 /// Fully bound executable installed by the portable driver.
-pub type RoutedPartitionExecutable<A, B, S, R, P = NoSelectedPrediction> = BoundPartitionExecutable<
-    Published<A, B, S, R, RoutedLocal<A, B, S, R>, P>,
-    Published<A, B, S, R, RoutedPipeline<A, B, S, R>, P>,
->;
+pub type RoutedPartitionExecutable<A, B, S, R, P = NoSelectedPrediction, I = ()> =
+    BoundPartitionExecutable<
+        Published<A, B, S, R, RoutedLocal<A, B, S, R>, P, I>,
+        Published<A, B, S, R, RoutedPipeline<A, B, S, R>, P, I>,
+    >;
 
 /// Constructed session and retained native bank handles for publication.
 struct RoutedPartitionSession<A, B, S, R>
@@ -174,6 +179,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
@@ -214,6 +220,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend
         + 'static,
     B::ParallelContext: Sized,
@@ -284,6 +291,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
@@ -338,6 +346,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend
         + 'static,
     B::ParallelContext: Sized,
@@ -372,6 +381,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
@@ -419,10 +429,11 @@ where
     })
 }
 
-fn finalize<A, B, S, R>(
+fn finalize<A, B, S, R, I>(
     resources: &R,
     session: RoutedPartitionSession<A, B, S, R>,
-) -> RoutedPartitionExecutable<A, B, S, R>
+    ingress: I,
+) -> RoutedPartitionExecutable<A, B, S, R, NoSelectedPrediction, I>
 where
     B: PointToPointBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
         + BroadcastBackend
@@ -431,6 +442,7 @@ where
         + UnevenGatherBackend
         + EvenGatherBackend
         + VariableAllToAllBackend
+        + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
@@ -455,7 +467,7 @@ where
                 .facts
                 .bind(
                     $bound.session,
-                    (),
+                    ingress,
                     native,
                     NoSelectedPrediction,
                     $bound.publication.local_public_output(),
@@ -506,7 +518,7 @@ where
         extension,
         selected,
     };
-    match finalize(resources, session) {
+    match finalize(resources, session, ()) {
         BoundPartitionExecutable::Local(bound) => bound
             .install_prediction::<R::Materializer, _>(prediction, capability)
             .map(BoundPartitionExecutable::Local),
@@ -533,6 +545,53 @@ impl<R, C, const RETAINED_PREDICTION: bool> RoutedPartitionVisitor<R, C, RETAINE
             extension_sources,
         }
     }
+}
+
+fn assemble_ordinary<B, S, A, G, Bank, R>(
+    resources: &R,
+    communication: R::Communication,
+    extension_sources: BTreeSet<String>,
+    prepared: PreparedRoutedPartitionedArchitecture<B, A, G, A::Boundary, Bank>,
+    store: SharedCheckpointSource,
+) -> Result<RoutedPartitionSession<A, B, S, R>, R::Error>
+where
+    B: PointToPointBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
+        + BroadcastBackend
+        + FailureAgreementBackend
+        + SumReductionBackend
+        + UnevenGatherBackend
+        + EvenGatherBackend
+        + VariableAllToAllBackend
+        + DistributedNeuralBackend
+        + TensorParallelGroupedNeuralBackend,
+    B::ParallelContext: Sized,
+    S: LayerRuntimeState<B>,
+    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+        + ParallelRoutedLayeredArchitecture<B, S>
+        + 'static,
+    Bank: PartitionBankPlan,
+    R: RoutedPartitionResources<B, S>,
+{
+    let (provider, banks) = bind_banks::<B, S, _, _, _, _>(resources, &prepared, store.clone())?;
+    let mechanisms = resources.mechanisms(store.clone());
+    let ignored_sources = {
+        let mut unowned = prepared.unowned_expert_checkpoint_sources();
+        unowned.extend(extension_sources);
+        unowned
+    };
+    assemble(
+        resources,
+        communication,
+        prepared,
+        store,
+        mechanisms,
+        crate::ReplicatedWeightOptions {
+            ignored_sources,
+            ..Default::default()
+        },
+        provider,
+        banks,
+    )
 }
 
 impl<B, S, Bank, R, C> RoutedPartitionedProductionVisitor<B, S, Bank>
@@ -572,29 +631,43 @@ where
         A::StaticModules: Clone,
         G: 'static,
     {
-        let (provider, banks) =
-            bind_banks::<B, S, _, _, _, _>(&self.resources, &prepared, store.clone())?;
-        let mechanisms = self.resources.mechanisms(store.clone());
-        let ignored_sources = {
-            let mut unowned = prepared.unowned_expert_checkpoint_sources();
-            unowned.extend(self.extension_sources);
-            unowned
-        };
-        let session = assemble(
+        let session = assemble_ordinary(
             &self.resources,
             self.communication,
+            self.extension_sources,
             prepared,
             store,
-            mechanisms,
-            crate::ReplicatedWeightOptions {
-                ignored_sources,
-                ..Default::default()
-            },
-            provider,
-            banks,
         )?;
-        let executable = finalize(&self.resources, session);
-        Ok(executable.install())
+        Ok(finalize(&self.resources, session, ()).install())
+    }
+
+    fn visit_composite<A, G>(
+        self,
+        prepared: PreparedRoutedPartitionedArchitecture<B, A, G, A::Boundary, Bank>,
+        store: SharedCheckpointSource,
+        processor: Option<crate::SelectedProcessorExecution>,
+    ) -> Result<Self::Output, Self::Error>
+    where
+        A: PipelinePartitionArchitecture<B, S>
+            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ParallelRoutedLayeredArchitecture<B, S>
+            + crate::composite_execution::CompositeArchitecture<B, S>
+            + 'static,
+        A::StaticModules: Clone,
+        G: 'static,
+    {
+        let ingress = CompositeSessionIngress::new(
+            prepared.architecture.admission_config(),
+            processor.unwrap_or_else(crate::SelectedProcessorExecution::native_text),
+        );
+        let session = assemble_ordinary(
+            &self.resources,
+            self.communication,
+            self.extension_sources,
+            prepared,
+            store,
+        )?;
+        Ok(finalize(&self.resources, session, ingress).install())
     }
 }
 
@@ -644,6 +717,29 @@ where
             RoutedPartitionVisitor::new(self.resources, self.communication, self.extension_sources),
             prepared,
             store,
+        )
+    }
+
+    fn visit_composite<A, G>(
+        self,
+        prepared: PreparedRoutedPartitionedArchitecture<B, A, G, A::Boundary, Bank>,
+        store: SharedCheckpointSource,
+        processor: Option<crate::SelectedProcessorExecution>,
+    ) -> Result<Self::Output, Self::Error>
+    where
+        A: PipelinePartitionArchitecture<B, S>
+            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ParallelRoutedLayeredArchitecture<B, S>
+            + crate::composite_execution::CompositeArchitecture<B, S>
+            + 'static,
+        A::StaticModules: Clone,
+        G: 'static,
+    {
+        <RoutedPartitionVisitor<R, C> as RoutedPartitionedProductionVisitor<B, S, Bank>>::visit_composite(
+            RoutedPartitionVisitor::new(self.resources, self.communication, self.extension_sources),
+            prepared,
+            store,
+            processor,
         )
     }
 

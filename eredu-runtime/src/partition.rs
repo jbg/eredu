@@ -1802,6 +1802,12 @@ impl PartitionState {
             .any(|range| range.contains(&layer))
     }
 
+    /// Returns the storage ordinal for an owned architecture-global state slot.
+    pub fn local_layer(&self, global_layer: usize) -> Option<usize> {
+        self.owns_global_layer(global_layer)
+            .then(|| global_layer - self.global_layer_offset())
+    }
+
     /// Projects the full architecture layout using the retained exact ownership.
     /// Families use this when checking cache identity and local construction.
     pub fn selected_layout(

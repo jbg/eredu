@@ -1,5 +1,9 @@
 #![cfg(unix)]
 
+#[path = "native_ring/inkling2_mini.rs"]
+mod inkling2_mini;
+#[path = "support/inkling2_vision.rs"]
+mod inkling2_vision_case;
 #[path = "native_ring/partition.rs"]
 mod partition;
 #[path = "native_ring/realtime.rs"]

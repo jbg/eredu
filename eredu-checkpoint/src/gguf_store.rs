@@ -489,6 +489,11 @@ pub struct GgufLease {
 }
 
 impl GgufLease {
+    pub(crate) fn with_catalog_key(mut self, key: String) -> Self {
+        self.entry.metadata.name = key;
+        self
+    }
+
     /// Stable physical group identity used for backend-side coalescing.
     pub fn identity(&self) -> &GgufLeaseIdentity {
         &self.identity

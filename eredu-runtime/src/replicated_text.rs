@@ -1125,6 +1125,7 @@ pub struct ReplicatedTextRequirements {
     execution_units: ExecutionUnitLayout,
     /// Architecture-owned transport semantics in graph-group order.
     group_transports: Vec<ArchitectureGroupTransport>,
+    pipeline_boundaries: crate::PipelineBoundaries,
     /// Complete architecture-owned mutable-state geometry.
     state_layout: StateLayout,
     append_streams: Vec<eredu_core::cache::append_stream::AppendStreamBinding>,
@@ -1395,6 +1396,7 @@ impl ReplicatedTextRequirements {
             execution_graph,
             execution_units,
             group_transports,
+            pipeline_boundaries: crate::PipelineBoundaries::default(),
             state_layout,
             append_streams: Vec::new(),
             state_access,
@@ -1670,6 +1672,22 @@ impl ReplicatedTextRequirements {
     /// Returns architecture-owned group transports.
     pub fn group_transports(&self) -> &[ArchitectureGroupTransport] {
         &self.group_transports
+    }
+    /// Retains the exact wire contracts authored for this execution graph.
+    pub fn with_pipeline_boundaries(
+        mut self,
+        boundaries: crate::PipelineBoundaries,
+    ) -> Result<Self, ReplicatedTextContractError> {
+        boundaries
+            .validate(&self.execution_graph, &self.execution_units)
+            .map_err(ReplicatedTextContractError::invalid)?;
+        self.pipeline_boundaries = boundaries;
+        Ok(self)
+    }
+
+    /// Wire contracts for decoder and encoder continuations and cross-group edges.
+    pub const fn pipeline_boundaries(&self) -> &crate::PipelineBoundaries {
+        &self.pipeline_boundaries
     }
     /// Returns complete mutable-state geometry.
     pub const fn state_layout(&self) -> &StateLayout {

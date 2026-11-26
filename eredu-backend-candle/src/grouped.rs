@@ -82,7 +82,23 @@ impl CandleSelector {
         if precision == RoutingPrecision::Float32 {
             transformed = CandleTensor::wrap(transformed.value.to_dtype(DType::F32))?;
         }
-        let projected = self.projection.forward(&transformed, context)?;
+        let projected = if self.spec.uses_ordered_f32_routing() {
+            let value = eredu_nn::arithmetic::ordered_f32::project_rows(
+                &transformed.cast_float(eredu_nn::TensorElementType::F32, context)?,
+                &self
+                    .projection
+                    .weight
+                    .as_ref()
+                    .cast_float(eredu_nn::TensorElementType::F32, context)?,
+                context,
+            )?;
+            match &self.projection.bias {
+                Some(bias) => value.add(bias.as_ref(), context)?,
+                None => value,
+            }
+        } else {
+            self.projection.forward(&transformed, context)?
+        };
         let dtype = routing_dtype(precision, dtype, projected.value.dtype());
         CandleTensor::wrap(projected.value.to_dtype(dtype).and_then(|value| {
             if self.spec.logit_scale() == 1. {
@@ -105,6 +121,9 @@ impl CandleSelector {
             projected.value.dtype(),
         );
         let projected = CandleTensor::wrap(projected.value.to_dtype(dtype))?;
+        if self.spec.uses_ordered_f32_routing() {
+            return eredu_nn::arithmetic::ordered_f32::sigmoid(&projected, context);
+        }
         match self.spec.selection().scoring() {
             GroupScoring::Softmax => Self::softmax(&projected),
             GroupScoring::SelectedSoftmax => Ok(projected),
@@ -253,7 +272,9 @@ impl CandleSelector {
         let mut coefficients = Vec::with_capacity(selected_ids.len());
         for row in selected_scores.chunks_exact(slots) {
             let denominator = if spec.normalize_selected() {
-                let sum = if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
+                let sum = if self.spec.uses_ordered_f32_routing() {
+                    eredu_nn::arithmetic::ordered_f32::sum_row(row)
+                } else if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
                     crate::float_cpu::sum_row(row)
                 } else {
                     row.iter().map(|&score| f64::from(score)).sum::<f64>() as f32
@@ -732,7 +753,7 @@ impl CandleGatedProductGroups {
                         )
                     }
                 };
-                operators::gated_product(&gate, &up, self.spec.policy())
+                operators::gated_product(&gate, &up, self.spec.policy(), context)
             },
             |group, activated| match &self.packed {
                 Some(bank) => bank.down.project(Some(group), &activated, context),

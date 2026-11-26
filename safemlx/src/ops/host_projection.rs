@@ -1,38 +1,62 @@
 //! Bounded host compatibility operations.
 use crate::error::{Exception, Result};
 
-/// FP32 row projection with 64-byte-aligned BLAS operands.
+#[cfg(target_vendor = "apple")]
+#[repr(align(64))]
+#[derive(Clone, Copy)]
+struct Line([f32; 16]);
+#[cfg(target_vendor = "apple")]
+fn aligned(values: &[f32]) -> Vec<Line> {
+    values
+        .chunks(16)
+        .map(|chunk| {
+            let mut line = Line([0.0; 16]);
+            line.0[..chunk.len()].copy_from_slice(chunk);
+            line
+        })
+        .collect()
+}
+
+/// FP32 matrix projection with 64-byte-aligned BLAS operands.
 ///
 /// Accelerate's one-row dot reduction depends on the input address alignment.
 /// Keeping both operands aligned gives a stable reduction independently of the
 /// tensor allocator. This operation owns only the selected projection's buffers.
 #[cfg(target_vendor = "apple")]
-pub fn aligned_f32_row_projection(input: &[f32], weight: &[f32]) -> Result<Vec<f32>> {
-    #[repr(align(64))]
-    #[derive(Clone, Copy)]
-    struct Line([f32; 16]);
-    fn aligned(values: &[f32]) -> Vec<Line> {
-        values
-            .chunks(16)
-            .map(|chunk| {
-                let mut line = Line([0.0; 16]);
-                line.0[..chunk.len()].copy_from_slice(chunk);
-                line
-            })
-            .collect()
+pub fn aligned_f32_projection(
+    input: &[f32],
+    weight: &[f32],
+    width: usize,
+    independent_rows: bool,
+) -> Result<Vec<f32>> {
+    let invalid = || Exception::custom("invalid aligned FP32 projection geometry");
+    if width == 0
+        || input.is_empty()
+        || weight.is_empty()
+        || !input.len().is_multiple_of(width)
+        || !weight.len().is_multiple_of(width)
+    {
+        return Err(invalid());
     }
-    if input.is_empty() || weight.is_empty() || weight.len() % input.len() != 0 {
-        return Err(Exception::custom(
-            "invalid aligned FP32 row projection geometry",
-        ));
-    }
-    let width = i32::try_from(input.len())
-        .map_err(|_| Exception::custom("aligned FP32 projection width exceeds BLAS limits"))?;
-    let rows = i32::try_from(weight.len() / input.len())
-        .map_err(|_| Exception::custom("aligned FP32 projection rows exceed BLAS limits"))?;
-    let left = aligned(input);
+    let rows = i32::try_from(input.len() / width).map_err(|_| invalid())?;
+    let outputs = i32::try_from(weight.len() / width).map_err(|_| invalid())?;
+    let width = i32::try_from(width).map_err(|_| invalid())?;
+    let count = (rows as usize)
+        .checked_mul(outputs as usize)
+        .ok_or_else(invalid)?;
+    let width_usize = width as usize;
+    let input_stride = if independent_rows {
+        width_usize.next_multiple_of(16)
+    } else {
+        width_usize
+    };
+    let left = if input_stride == width_usize {
+        aligned(input)
+    } else {
+        input.chunks_exact(width_usize).flat_map(aligned).collect()
+    };
     let right = aligned(weight);
-    let mut output = vec![0.0; rows as usize];
+    let mut output = vec![0.0; count];
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
         fn cblas_sgemm(
@@ -52,26 +76,107 @@ pub fn aligned_f32_row_projection(input: &[f32], weight: &[f32]) -> Result<Vec<f
             ldc: i32,
         );
     }
-    // SAFETY: 64-byte padding retains contiguous FP32 elements. The checked
-    // positive geometry bounds every BLAS read and write within these owned,
-    // disjoint buffers; the synchronous call cannot retain their pointers.
-    unsafe {
-        cblas_sgemm(
-            101,
-            111,
-            112,
-            1,
-            rows,
-            width,
-            1.0,
-            left.as_ptr().cast(),
-            width,
-            right.as_ptr().cast(),
-            width,
-            0.0,
-            output.as_mut_ptr(),
-            rows,
-        );
+    let rows_per_product = if independent_rows { 1 } else { rows };
+    for row in (0..rows as usize).step_by(rows_per_product as usize) {
+        // SAFETY: Each checked row range lies within the aligned, owned input
+        // and disjoint output buffers. SGEMM is synchronous.
+        unsafe {
+            cblas_sgemm(
+                101,
+                111,
+                112,
+                rows_per_product,
+                outputs,
+                width,
+                1.0,
+                left.as_ptr().cast::<f32>().add(row * input_stride),
+                width,
+                right.as_ptr().cast(),
+                width,
+                0.0,
+                output.as_mut_ptr().add(row * outputs as usize),
+                outputs,
+            );
+        }
     }
     Ok(output)
+}
+
+/// Forms FP32 scores between a shared set of queries and batches of key rows.
+/// Uses Accelerate's column-major SGEMM ABI with aligned backing buffers.
+#[cfg(target_vendor = "apple")]
+pub fn aligned_f32_query_scores(
+    queries: &[f32],
+    keys: &[f32],
+    width: usize,
+    key_rows: usize,
+) -> Result<Vec<f32>> {
+    let invalid = || Exception::custom("invalid aligned FP32 query score geometry");
+    let key_span = width
+        .checked_mul(key_rows)
+        .filter(|&span| span != 0)
+        .ok_or_else(invalid)?;
+    if queries.is_empty()
+        || !queries.len().is_multiple_of(width)
+        || keys.is_empty()
+        || !keys.len().is_multiple_of(key_span)
+    {
+        return Err(invalid());
+    }
+    let query_rows = queries.len() / width;
+    let count = (keys.len() / width)
+        .checked_mul(query_rows)
+        .ok_or_else(invalid)?;
+    let m = i32::try_from(key_rows).map_err(|_| invalid())?;
+    let n = i32::try_from(query_rows).map_err(|_| invalid())?;
+    let k = i32::try_from(width).map_err(|_| invalid())?;
+    let queries = aligned(queries);
+    let keys = aligned(keys);
+    let mut out = vec![Line([0.0; 16]); count.div_ceil(16)];
+    #[link(name = "Accelerate", kind = "framework")]
+    unsafe extern "C" {
+        fn sgemm_(
+            transpose_a: *const u8,
+            transpose_b: *const u8,
+            m: *const i32,
+            n: *const i32,
+            k: *const i32,
+            alpha: *const f32,
+            a: *const f32,
+            lda: *const i32,
+            b: *const f32,
+            ldb: *const i32,
+            beta: *const f32,
+            c: *mut f32,
+            ldc: *const i32,
+        );
+    }
+    for batch in 0..count / (query_rows * key_rows) {
+        let key_offset = batch * key_span;
+        let output_offset = batch * query_rows * key_rows;
+        // SAFETY: The checked geometry bounds all three column-major views
+        // within aligned, disjoint owned buffers. SGEMM is synchronous.
+        unsafe {
+            sgemm_(
+                &b'T',
+                &b'N',
+                &m,
+                &n,
+                &k,
+                &1.0,
+                keys.as_ptr().cast::<f32>().add(key_offset),
+                &k,
+                queries.as_ptr().cast(),
+                &k,
+                &0.0,
+                out.as_mut_ptr().cast::<f32>().add(output_offset),
+                &m,
+            );
+        }
+    }
+    Ok(out
+        .into_iter()
+        .flat_map(|line| line.0)
+        .take(count)
+        .collect())
 }

@@ -13,11 +13,11 @@ pub enum ExternalPredictionCaptureRequest {
         /// Exact attention classes in the capture schema's order.
         policies: Box<[AttentionPolicy]>,
     },
-    /// Ordered decoder-unit outputs consumed by an assistant.
+    /// Ordered decoder features consumed by an assistant.
     OrderedLayerOutputs {
         /// Exact zero-based decoder layers, in assistant encoder order.
         target_layers: Box<[usize]>,
-        /// Exact unit-output observation paths in the same order.
+        /// Exact feature observation paths in the same order.
         target_paths: Box<[String]>,
     },
 }

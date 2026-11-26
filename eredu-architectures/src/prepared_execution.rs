@@ -292,12 +292,18 @@ where
                         let budget = conditional.header_plan().processor_budget();
                         conditional.processor().prepared_processor(budget)
                     }
-                    _ => PreparedProcessor::from_artifact(graph.architecture()).ok_or_else(|| {
-                        PreparedExecutionError::Architecture(
-                            "selected raw-media execution has no retained architecture processor"
-                                .into(),
-                        )
-                    })?,
+                    _ => {
+                        let program = PreparedProcessor::from_artifact(graph.architecture())
+                            .ok_or_else(|| PreparedExecutionError::Architecture(
+                                "selected raw-media execution has no retained architecture processor"
+                                    .into(),
+                            ))?;
+                        if processor.request_budget().is_some() {
+                            program.with_selected_modalities(processor.clone())
+                        } else {
+                            program
+                        }
+                    }
                 }),
                 _ => None,
             },
@@ -312,7 +318,9 @@ where
             retained_composite_rank: vl_rank,
             retained_prediction,
             inspection,
-            target: Arc::clone(graph.target()),
+            target: graph
+                .execution_target(selected.text_realization().requirements())
+                .map_err(|error| PreparedExecutionError::Architecture(error.to_string()))?,
             extension_sources: graph
                 .extension()
                 .map(|source| source.source_keys().into_iter().collect())

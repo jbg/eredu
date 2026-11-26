@@ -15,6 +15,11 @@ unsupported templates remain fail-closed.
 
 Fixture changes must include rendering tests for the claimed behavior.
 
+`inkling-2-mini-ed40e7da.jinja` is the unmodified [Inkling 2 Mini chat
+template](https://huggingface.co/thinkingmachines/Inkling-2-Mini/resolve/ed40e7da625f594fc9c4990f5f66be24873c22d7/chat_template.jinja)
+from Thinking Machines Lab, distributed under Apache-2.0. Its SHA-256 is
+`53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc`.
+
 `qwen3.8-flash-next-de4b8e4d.jinja` and
 the corresponding `-tokenizer-config.json` and `-generation-config.json` files are the unmodified
 [`chat_template.jinja`](https://huggingface.co/Qwen/Qwen3.8-Flash-Next/resolve/de4b8e4d43b917e7706784d8bb445c9af86a3540/chat_template.jinja)

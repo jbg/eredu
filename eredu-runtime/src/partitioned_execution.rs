@@ -13,9 +13,9 @@ pub use direct::{direct_execution_plan, DirectPartitionExecutor, DirectResidentP
 use std::{borrow::Borrow, marker::PhantomData};
 
 use eredu_core::{
-    checkpoint::TensorDtype, BoundedSubmissionOutcome, CollectiveGroupId,
-    CompletionCancellationMode, DistributedCommitEpoch, DistributedCommitOutcome,
-    DistributedCommitPhase,
+    checkpoint::TensorDtype, communication::PipelineActivationDtype, BoundedSubmissionOutcome,
+    CollectiveGroupId, CompletionCancellationMode, DistributedCommitEpoch,
+    DistributedCommitOutcome, DistributedCommitPhase,
 };
 use eredu_nn::{NeuralBackend, Tensor};
 
@@ -1500,6 +1500,11 @@ where
     R: Borrow<B::CommunicationRoute>,
     I: CommunicationTensorMetadata<B>,
 {
+    /// Exact scalar representation shared by the output owner and receivers.
+    fn publication_dtype(&self, activation: PipelineActivationDtype) -> PipelineActivationDtype {
+        activation
+    }
+
     /// Internal hook coverage of this exact architecture/executor pairing.
     /// The shared partition session adds its final-publication seam separately.
     fn observation_hooks(&self) -> crate::inspection::ObservationHookSupport {
@@ -3074,9 +3079,12 @@ where
             .finish(pass, state, context)
             .map_err(ReplicatedTextSessionError::Architecture)?;
         let output = if runtime.plan.publication.is_some() {
-            let element = runtime.plan.wire.activation_dtype().element_type();
-            // Owners and placeholders enter publication with the same retained
-            // wire contract. Compute precision remains with local layer state.
+            let element = runtime
+                .executor
+                .publication_dtype(runtime.plan.wire.activation_dtype())
+                .element_type();
+            // Owners and placeholders enter publication with the same selected
+            // output representation.
             output.cast_float(element, context).map_err(|error| {
                 ReplicatedTextSessionError::Partition(
                     PartitionExecutionError::OutputPreparationFailed(

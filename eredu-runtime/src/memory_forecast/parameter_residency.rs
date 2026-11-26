@@ -61,6 +61,17 @@ impl ParameterResidencyMemoryBounds {
         })
     }
 
+    /// Includes a derived payload reserved outside the managed unit budget.
+    pub(crate) fn with_reserved_device_payload(
+        mut self,
+        residency: crate::LayerWeightResidency,
+        bytes: u64,
+    ) -> Result<Self, CapabilityError> {
+        self.residency = residency;
+        self.device_payload_bytes = add(self.device_payload_bytes, bytes)?;
+        Ok(self)
+    }
+
     /// Exact selected policy whose enforced limits justify these bounds.
     pub const fn residency(&self) -> crate::LayerWeightResidency {
         self.residency

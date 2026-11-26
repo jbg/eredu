@@ -440,6 +440,13 @@ with explicit unknowns for uncovered mechanisms. Its parameters are already in
 target residency and are counted once. Conditioned assistants use the same pool
 placement and allocator calibration as independent drafts when the architecture
 supplies a memory topology. Gemma 4's conditioned assistant has no such topology.
+Inkling 2 Mini DSpark retains a single BF16 feature row and its BF16
+context K/V banks. Its sliding layers stop growing at the configured window,
+while its full-context layers keep growing. Tentative work accounts for the
+trained block, recurrent and vocabulary scoring, and the first-use F64
+fold workspace. The folded BF16 result is included in the assistant parameter
+pool. Controlled outlooks survey the installed committed tensors and keep
+their native backing separate from the logical payload and future workspace.
 Unobserved device capacity, allocator counters, and native scratch remain
 explicit uncertainties. Cold embedded planning can use
 `inspected_speculative_generation_memory_plan` with explicit sampling calibration;

@@ -1,8 +1,46 @@
-//! Reduced-precision row projections with a complete FP32 reduction.
+//! Matrix projections and their FP32 reduction policies.
 use eredu_nn::arithmetic::{bf16_row_block_ends, Bf16DotGeometry};
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
 use safemlx::Dtype;
 use safemlx::{error::Exception, Array, Stream};
+
+#[cfg(target_vendor = "apple")]
+pub(crate) fn host_compute_stream(context: &Stream) -> Result<Stream, Exception> {
+    if context.get_device()?.get_type()? == safemlx::DeviceType::Cpu {
+        return Ok(context.clone());
+    }
+    thread_local! {
+        static HOST: Result<Stream, Exception> =
+            Stream::try_new_with_device(&safemlx::Device::new(safemlx::DeviceType::Cpu, 0));
+    }
+    HOST.with(|stream| {
+        stream
+            .as_ref()
+            .cloned()
+            .map_err(|error| Exception::custom(error.to_string()))
+    })
+}
+
+#[cfg(target_vendor = "apple")]
+pub(crate) fn host_f32_projection(
+    input: &Array,
+    weight: &Array,
+    independent_rows: bool,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let width = input.dim(-1) as usize;
+    let mut shape = input.shape().to_vec();
+    *shape.last_mut().expect("projection feature axis") = weight.dim(0);
+    let input = input.contiguous(false, stream)?.into_evaluated()?;
+    let weight = weight.contiguous(false, stream)?.into_evaluated()?;
+    let values = safemlx::ops::aligned_f32_projection(
+        input.as_slice::<f32>(),
+        weight.as_slice::<f32>(),
+        width,
+        independent_rows,
+    )?;
+    Ok(Array::from_slice(&values, &shape))
+}
 
 /// Geometry-selected dot order retained across query tiles. Small products use
 /// sequential accumulation; larger score products use the fixed row reduction.

@@ -834,9 +834,13 @@ pub(crate) fn gated_product(
     gate: &CandleTensor,
     up: &CandleTensor,
     policy: eredu_nn::GatedProductPolicy,
+    context: &CandleContext,
 ) -> Result<CandleTensor, Error> {
     use eredu_nn::GatedProductActivation;
     policy.validate()?;
+    if policy.softcaps().is_some() {
+        return policy.apply_softcapped::<crate::CandleNeuralBackend>(gate, up, context);
+    }
     CandleTensor::wrap((|| {
         let gate = match policy.gate_upper_bound() {
             Some(bound) => gate.value.minimum(bound)?,

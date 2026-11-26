@@ -229,19 +229,29 @@ impl BlockwiseAttentionAccumulator {
         self.sinks
             .as_ref()
             .map(|sink| {
-                if sink.ndim() != 1 || sink.dim(0) != self.query_heads {
-                    return Err(Exception::custom(
-                        "paged attention sinks must have one value per query head",
-                    ));
+                let shape = [self.batch, self.query_heads, self.query_len, 1];
+                match sink.shape() {
+                    [heads] if *heads == self.query_heads => broadcast_to(
+                        &sink
+                            .as_dtype(dtype, stream)?
+                            .as_dtype(Dtype::Float32, stream)?
+                            .reshape(&[1, self.query_heads, 1, 1], stream)?,
+                        &shape,
+                        stream,
+                    ),
+                    dimensions if dimensions == shape => {
+                        let score_dtype = if requires_value_pass(self.arithmetic) {
+                            dtype
+                        } else {
+                            Dtype::Float32
+                        };
+                        sink.as_dtype(score_dtype, stream)?
+                            .as_dtype(Dtype::Float32, stream)
+                    }
+                    _ => Err(Exception::custom(
+                        "paged attention sinks must match heads or query rows",
+                    )),
                 }
-                broadcast_to(
-                    &sink
-                        .as_dtype(dtype, stream)?
-                        .as_dtype(Dtype::Float32, stream)?
-                        .reshape(&[1, self.query_heads, 1, 1], stream)?,
-                    &[self.batch, self.query_heads, self.query_len, 1],
-                    stream,
-                )
             })
             .transpose()
     }
@@ -520,7 +530,12 @@ impl BlockwiseAttentionAccumulator {
                 self.running_max = Some(merged.maximum.into_array());
             }
             _ => {
-                if let Some(sink) = self.sink_scores(Dtype::Float32, stream)? {
+                let sink_dtype = if self.sinks.as_ref().is_some_and(|sink| sink.ndim() == 4) {
+                    self.output_dtype
+                } else {
+                    Dtype::Float32
+                };
+                if let Some(sink) = self.sink_scores(sink_dtype, stream)? {
                     let new_max = maximum(&sink, &block_max, stream)?;
                     let sink_sum = sink.subtract(&new_max, stream)?.exp(stream)?;
                     let block_scale = block_max.subtract(&new_max, stream)?.exp(stream)?;

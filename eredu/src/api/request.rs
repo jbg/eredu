@@ -1007,6 +1007,7 @@ fn recognize_inkling_protocol(
     tokenizer: &mut ChatTokenizer,
     selected_template: &ModelChatTemplate,
     model_id: &str,
+    requested_generation_prompt: bool,
 ) -> Option<crate::runtime::chat::PreparedFormatProfile> {
     use crate::runtime::chat::{
         dialect::GenerationPromptBehavior,
@@ -1056,32 +1057,51 @@ fn recognize_inkling_protocol(
         return None;
     }
 
+    let generation_probe = "__eredu_inkling_prompt_probe__";
     let generation_messages =
-        vec![serde_json::json!({"role": "user", "content": "__eredu_inkling_prompt_probe__"})];
+        vec![serde_json::json!({"role": "user", "content": generation_probe})];
+    let user_frame = format!("<|message_user|>{CONTENT_TEXT}{generation_probe}{END_MESSAGE}");
+    let mut template_supplies_header = None;
     for (effort, expected) in [("none", "0"), ("high", "0.9")] {
         let kwargs = serde_json::Map::from_iter([(
             "reasoning_effort".into(),
             serde_json::Value::String(effort.into()),
         )]);
-        let with_prompt = tokenizer
-            .apply_chat_template_json(
-                selected_template.clone(),
-                [generation_messages.clone()],
-                Some(&[]),
-                model_id,
-                true,
-                Some(&kwargs),
-            )
-            .ok()?
-            .into_iter()
-            .next()?;
+        let mut render = |add_generation_prompt| {
+            tokenizer
+                .apply_chat_template_json(
+                    selected_template.clone(),
+                    [generation_messages.clone()],
+                    Some(&[]),
+                    model_id,
+                    add_generation_prompt,
+                    Some(&kwargs),
+                )
+                .ok()?
+                .into_iter()
+                .next()
+        };
+        let history = render(false)?;
+        let with_prompt = render(true)?;
         let effort_frame = format!(
             "<|message_system|>{CONTENT_TEXT}Thinking effort level: {expected}{END_MESSAGE}"
         );
-        if !with_prompt.contains(&effort_frame) || !with_prompt.ends_with(MESSAGE_MODEL) {
+        if !history.contains(&effort_frame) || !history.ends_with(&user_frame) {
+            return None;
+        }
+        let supplies_header = match with_prompt.strip_prefix(&history)? {
+            "" => false,
+            MESSAGE_MODEL => true,
+            _ => return None,
+        };
+        if template_supplies_header
+            .replace(supplies_header)
+            .is_some_and(|previous| previous != supplies_header)
+        {
             return None;
         }
     }
+    let parameters = inkling::parameters(template_supplies_header? && requested_generation_prompt);
 
     let tool_structural_tokens = [
         MESSAGE_MODEL,
@@ -1131,9 +1151,9 @@ fn recognize_inkling_protocol(
     Some(crate::runtime::chat::PreparedFormatProfile {
         identity: Some("inkling.messages.v1".into()),
         dialect: Some(&inkling::INKLING_MESSAGE_DIALECT),
-        dialect_parameters: Some(inkling::parameters()),
+        dialect_parameters: Some(parameters),
         tool_dialect: tool_output_protocol.then_some(&inkling::INKLING_TOOL_DIALECT),
-        tool_dialect_parameters: tool_output_protocol.then_some(inkling::parameters()),
+        tool_dialect_parameters: tool_output_protocol.then_some(parameters),
         generation_prompt_behavior: GenerationPromptBehavior::HonorRequest,
         reasoning_template_control: ReasoningTemplateControl::NamedEffort {
             kwarg: "reasoning_effort",
@@ -1822,7 +1842,14 @@ pub(super) fn prepare_chat_from_parts_with_history(
             request.add_generation_prompt,
         )
         .or_else(|| recognize_gemma_protocol(tokenizer, &selected_template, model_id))
-        .or_else(|| recognize_inkling_protocol(tokenizer, &selected_template, model_id))
+        .or_else(|| {
+            recognize_inkling_protocol(
+                tokenizer,
+                &selected_template,
+                model_id,
+                request.add_generation_prompt,
+            )
+        })
         .or_else(|| harmony::recognize(tokenizer, &selected_template, model_id))
         .or_else(|| recognize_remaining_protocols(tokenizer, &selected_template, model_id))
         {

@@ -158,7 +158,7 @@ pub fn selected_text_bounded_requirement(
 ) -> Result<BoundedResidencyRequirement, BoundedResidencySizingError> {
     let mut tasks = replicated_text_materialization_tasks(selected)?;
     tasks.extend_from_slice(selected.auxiliary_materialization_tasks());
-    let (ordinary, _, _, auxiliary) = separate_auxiliary_parameters(
+    let (ordinary, _, _, auxiliary, sequences) = separate_auxiliary_parameters(
         task_parameter_bytes(&tasks)?,
         &auxiliary_owners(&tasks),
         &BTreeSet::new(),
@@ -175,6 +175,12 @@ pub fn selected_text_bounded_requirement(
     } else {
         requirement.window_bytes.max(auxiliary)
     };
+    requirement.window_bytes = requirement
+        .window_bytes
+        .checked_add(sequences.window(|count| selected.residency().device_depth(count))?)
+        .ok_or(BoundedResidencySizingError::ArithmeticOverflow(
+            "independent component windows",
+        ))?;
     requirement.required_bytes = requirement
         .static_bytes
         .checked_add(requirement.window_bytes)
@@ -416,9 +422,36 @@ fn auxiliary_owners(
         .collect()
 }
 
+#[derive(Default)]
+struct IndependentSequenceBytes<'a>(BTreeMap<&'a str, BTreeMap<usize, u64>>);
+
+impl IndependentSequenceBytes<'_> {
+    fn window(&self, depth: impl Fn(usize) -> usize) -> Result<u64, BoundedResidencySizingError> {
+        use BoundedResidencySizingError::{ArithmeticOverflow, InvalidLocalGeometry};
+        let add = |a: u64, b: u64| {
+            a.checked_add(b)
+                .ok_or(ArithmeticOverflow("independent component window"))
+        };
+        self.0.values().try_fold(0u64, |total, units| {
+            if !units.keys().copied().eq(0..units.len()) {
+                return Err(InvalidLocalGeometry(
+                    "independent component units are not contiguous".into(),
+                ));
+            }
+            let units = units.values().copied().collect::<Vec<_>>();
+            let width = depth(units.len()).clamp(1, units.len());
+            let mut largest = 0;
+            for window in units.windows(width) {
+                largest = largest.max(window.iter().copied().try_fold(0, add)?);
+            }
+            add(total, largest)
+        })
+    }
+}
+
 fn separate_auxiliary_parameters<'a>(
     parameters: Vec<ParameterBytes<'a>>,
-    owners: &BTreeMap<&str, &crate::AuxiliaryModuleResidency>,
+    owners: &BTreeMap<&str, &'a crate::AuxiliaryModuleResidency>,
     routed: &BTreeSet<String>,
     independently_acquired: &BTreeSet<String>,
 ) -> Result<
@@ -427,12 +460,14 @@ fn separate_auxiliary_parameters<'a>(
         u64,
         u64,
         crate::AuxiliaryWeightRequirements,
+        IndependentSequenceBytes<'a>,
     ),
     BoundedResidencySizingError,
 > {
     use BoundedResidencySizingError::{ArithmeticOverflow, InvalidLocalGeometry};
     let mut ordinary = Vec::new();
     let mut modules = BTreeMap::new();
+    let mut sequences = IndependentSequenceBytes::default();
     let mut total = 0u64;
     let mut experts = 0u64;
     for (name, owner, bytes) in parameters {
@@ -449,6 +484,18 @@ fn separate_auxiliary_parameters<'a>(
                 .ok_or(ArithmeticOverflow("auxiliary experts"))?;
         }
         if independently_acquired.contains(name) {
+            continue;
+        }
+        if let Some((sequence, ordinal)) = auxiliary.sequence_unit() {
+            let size = sequences
+                .0
+                .entry(sequence)
+                .or_default()
+                .entry(ordinal)
+                .or_default();
+            *size = size
+                .checked_add(bytes)
+                .ok_or(ArithmeticOverflow("independent component unit"))?;
             continue;
         }
         let (shared, size) = modules
@@ -469,7 +516,7 @@ fn separate_auxiliary_parameters<'a>(
             .checked_add_module(bytes, 0, shared)
             .ok_or(ArithmeticOverflow("auxiliary phase"))?;
     }
-    Ok((ordinary, total, experts, requirements))
+    Ok((ordinary, total, experts, requirements, sequences))
 }
 
 fn parameter_resources_with_auxiliary(
@@ -479,7 +526,7 @@ fn parameter_resources_with_auxiliary(
     independently_acquired: &BTreeSet<String>,
 ) -> Result<SelectedParameterResources, BoundedResidencySizingError> {
     use BoundedResidencySizingError::ArithmeticOverflow;
-    let (ordinary, total, experts, auxiliary) = separate_auxiliary_parameters(
+    let (ordinary, total, experts, auxiliary, sequences) = separate_auxiliary_parameters(
         parameters,
         &auxiliary_owners(tasks),
         routed,
@@ -501,6 +548,14 @@ fn parameter_resources_with_auxiliary(
     // Auxiliary invocations have one sequential owner; the shared owner remains
     // live across it. They do not use the ordinary adjacent-unit lookahead.
     result.largest_adjacent_units_bytes = result.largest_adjacent_units_bytes.max(peak);
+    result.largest_unit_bytes = result
+        .largest_unit_bytes
+        .checked_add(sequences.window(|_| 1)?)
+        .ok_or(ArithmeticOverflow("separate component peak"))?;
+    result.largest_adjacent_units_bytes = result
+        .largest_adjacent_units_bytes
+        .checked_add(sequences.window(|_| 2)?)
+        .ok_or(ArithmeticOverflow("separate component adjacent units"))?;
     Ok(result)
 }
 

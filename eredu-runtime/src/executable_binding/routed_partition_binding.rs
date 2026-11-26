@@ -239,6 +239,23 @@ where
     /// Backend binding failure.
     type Error;
 
+    /// Binds composite ingress to the shared routed execution schedule.
+    /// Without a processor selection only native text ingress is admitted.
+    fn visit_composite<A, G>(
+        self,
+        prepared: PreparedRoutedPartitionedArchitecture<B, A, G, A::Boundary, Bank>,
+        store: eredu_checkpoint::store::SharedCheckpointSource,
+        processor: Option<crate::SelectedProcessorExecution>,
+    ) -> Result<Self::Output, Self::Error>
+    where
+        A: PipelinePartitionArchitecture<B, S>
+            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ParallelRoutedLayeredArchitecture<B, S>
+            + crate::composite_execution::CompositeArchitecture<B, S>
+            + 'static,
+        A::StaticModules: Clone,
+        G: 'static;
+
     /// Binds independently prepared prediction owners with the selected target
     /// partition and their retained source authorities.
     fn visit_prediction<A, G, P>(

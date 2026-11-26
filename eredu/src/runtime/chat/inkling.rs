@@ -49,12 +49,27 @@ pub(crate) struct InklingToolDialect;
 pub(crate) static INKLING_TOOL_DIALECT: InklingToolDialect = InklingToolDialect;
 
 #[derive(Debug)]
-pub(crate) struct InklingMessageParameters;
+pub(crate) enum InklingMessageParameters {
+    PromptSuppliesHeader,
+    ModelSuppliesHeader,
+}
 
-pub(crate) static INKLING_MESSAGE_PARAMETERS: InklingMessageParameters = InklingMessageParameters;
+pub(crate) fn parameters(prompt_supplies_header: bool) -> DialectParameters {
+    if prompt_supplies_header {
+        DialectParameters::Custom(&InklingMessageParameters::PromptSuppliesHeader)
+    } else {
+        DialectParameters::Custom(&InklingMessageParameters::ModelSuppliesHeader)
+    }
+}
 
-pub(crate) fn parameters() -> DialectParameters {
-    DialectParameters::Custom(&INKLING_MESSAGE_PARAMETERS)
+impl InklingMessageParameters {
+    fn parser(&self, allow_tools: bool) -> InklingMessageParser {
+        let state = match self {
+            Self::PromptSuppliesHeader => ParserState::Channel,
+            Self::ModelSuppliesHeader => ParserState::AwaitModel,
+        };
+        InklingMessageParser { state, allow_tools }
+    }
 }
 
 impl InklingMessageDialect {
@@ -73,6 +88,7 @@ impl InklingToolDialect {
     }
 
     fn grammar(
+        framing: &InklingMessageParameters,
         tools: &[Value],
         tool_choice: ToolChoice,
         parallel_tool_calls: ParallelToolCallPolicy,
@@ -97,8 +113,14 @@ impl InklingToolDialect {
         let mut grammar = String::new();
         match tool_choice {
             ToolChoice::Required => {
+                let initial_header = match framing {
+                    InklingMessageParameters::PromptSuppliesHeader => String::new(),
+                    InklingMessageParameters::ModelSuppliesHeader => {
+                        format!("{} ", structural(MESSAGE_MODEL)?)
+                    }
+                };
                 grammar.push_str(&format!(
-                    "start: reasoning? visible_text? {}\n",
+                    "start: {initial_header}reasoning? visible_text? {}\n",
                     repeated_rule("tool_call", &structural(MESSAGE_MODEL)?, 1, maximum)
                 ));
                 grammar.push_str(&format!(
@@ -245,8 +267,7 @@ impl FormatDialect for InklingMessageDialect {
         &self,
         parameters: DialectParameters,
     ) -> Result<Box<dyn ProtocolParser<Error = String>>, String> {
-        Self::parameters(parameters)?;
-        Ok(Box::new(InklingMessageParser::default()))
+        Ok(Box::new(Self::parameters(parameters)?.parser(false)))
     }
 }
 
@@ -279,9 +300,9 @@ impl FormatDialect for InklingToolDialect {
         parallel_tool_calls: ParallelToolCallPolicy,
         resolved_structural_token_ids: &[u32],
     ) -> Result<ConstraintConfiguration, String> {
-        Self::parameters(parameters)?;
         Ok(ConstraintConfiguration {
             grammar: TopLevelGrammar::from_lark(Self::grammar(
+                Self::parameters(parameters)?,
                 tools,
                 tool_choice,
                 parallel_tool_calls,
@@ -318,8 +339,7 @@ impl FormatDialect for InklingToolDialect {
         &self,
         parameters: DialectParameters,
     ) -> Result<Box<dyn ProtocolParser<Error = String>>, String> {
-        Self::parameters(parameters)?;
-        Ok(Box::new(InklingMessageParser::with_tools()))
+        Ok(Box::new(Self::parameters(parameters)?.parser(true)))
     }
 }
 
@@ -375,7 +395,7 @@ enum ParserState {
     #[default]
     Channel,
     Reasoning,
-    ModelAfterReasoning,
+    AwaitModel,
     Text,
     AfterText,
     Recipient(String),
@@ -393,20 +413,6 @@ struct InklingMessageParser {
 }
 
 impl InklingMessageParser {
-    fn with_tools() -> Self {
-        Self {
-            state: ParserState::default(),
-            allow_tools: true,
-        }
-    }
-
-    fn unexpected(&self, spelling: &str) -> String {
-        format!(
-            "unexpected Inkling structural token {spelling:?} while parsing {:?}",
-            self.state
-        )
-    }
-
     fn complete_tool_call(
         recipient: String,
         mut json: JsonFragmentBuffer,
@@ -464,7 +470,7 @@ impl SnapshotStorage for ParserState {
         match self {
             Self::Channel
             | Self::Reasoning
-            | Self::ModelAfterReasoning
+            | Self::AwaitModel
             | Self::Text
             | Self::AfterText
             | Self::AfterTool => Some(0),
@@ -529,8 +535,8 @@ impl ProtocolParser for InklingMessageParser {
         self.state = match (state, spelling) {
             (ParserState::Channel, CONTENT_THINKING) => ParserState::Reasoning,
             (ParserState::Channel, CONTENT_TEXT) => ParserState::Text,
-            (ParserState::Reasoning, END_MESSAGE) => ParserState::ModelAfterReasoning,
-            (ParserState::ModelAfterReasoning, MESSAGE_MODEL) => ParserState::Channel,
+            (ParserState::Reasoning, END_MESSAGE) => ParserState::AwaitModel,
+            (ParserState::AwaitModel, MESSAGE_MODEL) => ParserState::Channel,
             (ParserState::Text, END_MESSAGE) => ParserState::AfterText,
             (ParserState::AfterText, MESSAGE_MODEL) => ParserState::Channel,
             (ParserState::Recipient(recipient), CONTENT_INVOKE_TOOL_JSON) => {
@@ -544,7 +550,11 @@ impl ProtocolParser for InklingMessageParser {
                 ParserState::AfterTool
             }
             (ParserState::AfterTool, MESSAGE_MODEL) => ParserState::Channel,
-            _ => return Err(self.unexpected(spelling)),
+            (state, _) => {
+                return Err(format!(
+                    "unexpected Inkling structural token {spelling:?} while parsing {state:?}"
+                ));
+            }
         };
         Ok(())
     }
@@ -594,7 +604,7 @@ mod tests {
 
     fn new_tool_parser() -> ToolRuntimeParser {
         ToolRuntimeParser::new_with_structural_stops(
-            Box::new(InklingMessageParser::with_tools()),
+            Box::new(InklingMessageParameters::PromptSuppliesHeader.parser(true)),
             STOPS.iter().copied(),
             std::iter::empty(),
             STOPS.iter().copied(),

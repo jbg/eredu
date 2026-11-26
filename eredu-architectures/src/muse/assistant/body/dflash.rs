@@ -86,6 +86,7 @@ impl DFlashBodyDefinition {
             key_value_width: attention.projection.key.output as u64,
             intermediate: self.parameters.blocks[0].mlp.gate.output as u64,
             context_window: g.window as u64,
+            context_storage: Default::default(),
             block_positions: g.block as u64,
             convolution: self.parameters.blocks[0].convolutions[0]
                 .as_ref()

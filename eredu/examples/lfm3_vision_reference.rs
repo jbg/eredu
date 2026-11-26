@@ -6,8 +6,8 @@ use eredu_architectures::{
     decoder::LayeredInput,
     lfm3::{
         vision::{
-            Declaration, PolicyVisionProgress, PreparedVisionExecution, PreparedVisionLanguage,
-            ProjectorConfig, VisionInput, VisionPrompt, VisionUnit, VlDecoder, VlWeightPolicies,
+            Declaration, PreparedVisionExecution, PreparedVisionLanguage, ProjectorConfig,
+            VisionInput, VisionPrompt, VisionUnit, VlDecoder, VlWeightPolicies,
         },
         LayeredModel, Lfm3Input, PartitionedLayeredModel,
     },
@@ -25,6 +25,7 @@ use eredu_checkpoint::{
 use eredu_core::residency::parameter_binding::WeightBinding;
 use eredu_nn::{Index, Tensor};
 use eredu_runtime::state::HybridState;
+use eredu_runtime::vision_traversal::VisionProgress;
 use eredu_runtime::{
     DenseDiskStreamLoadOptions, LayerWeightResidency, LayerwiseLoadOptions, ResidencyReport,
 };
@@ -234,7 +235,7 @@ fn controlled_vision(
         )?;
         for unit in [VisionUnit::Patchifier, VisionUnit::Block(0)] {
             if cancelled.next_unit() != Some(unit)
-                || !matches!(cancelled.advance()?, PolicyVisionProgress::Pending)
+                || !matches!(cancelled.advance()?, VisionProgress::Pending)
             {
                 return Err("vision cancellation probe reached an unexpected unit".into());
             }
@@ -245,8 +246,8 @@ fn controlled_vision(
     let mut session = vision.begin(input, stream)?;
     while let Some(unit) = session.next_unit() {
         match session.advance()? {
-            PolicyVisionProgress::Pending if unit != VisionUnit::Projector => {}
-            PolicyVisionProgress::Complete { hidden, projected }
+            VisionProgress::Pending if unit != VisionUnit::Projector => {}
+            VisionProgress::Complete { hidden, projected }
                 if unit == VisionUnit::Projector && session.next_unit().is_none() =>
             {
                 return Ok((hidden, projected));

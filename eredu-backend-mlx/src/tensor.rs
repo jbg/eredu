@@ -413,7 +413,23 @@ impl Tensor for MlxTensor {
         tensor(safemlx::ops::sqrt(self.as_array(), context))
     }
     fn tanh(&self, context: &Self::Context) -> Result<Self, Error> {
-        tensor(safemlx::ops::tanh(self.as_array(), context))
+        let input = self.as_array();
+        if input.dtype() == safemlx::Dtype::Float32
+            && context
+                .get_device()
+                .map_err(Error::backend)?
+                .get_type()
+                .map_err(Error::backend)?
+                == safemlx::DeviceType::Cpu
+        {
+            // MLX's approximate SIMD tanh can move an F32 product across a
+            // BF16 rounding boundary. Evaluate the host operation with libm.
+            let contiguous = input.contiguous(false, context).map_err(Error::backend)?;
+            let values = contiguous.into_evaluated().map_err(Error::backend)?;
+            let output: Vec<_> = values.as_slice::<f32>().iter().map(|&x| x.tanh()).collect();
+            return Ok(Self::from_array(Array::from_slice(&output, input.shape())));
+        }
+        tensor(safemlx::ops::tanh(input, context))
     }
 
     fn maximum_scalar(&self, rhs: f32, context: &Self::Context) -> Result<Self, Error> {
@@ -790,6 +806,126 @@ impl Tensor for MlxTensor {
 
     fn matmul(lhs: &Self, rhs: &Self, context: &Self::Context) -> Result<Self, Error> {
         tensor(matmul(lhs.as_array(), rhs.as_array(), context))
+    }
+
+    fn linear_projection(
+        input: &Self,
+        weight: &Self,
+        transpose_weights: bool,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        if transpose_weights {
+            return tensor(crate::backend::nn::linear::dense_projection(
+                input.as_array(),
+                weight.as_array(),
+                context,
+            ));
+        }
+        if input.as_array().dtype() == Dtype::Bfloat16
+            && weight.as_array().dtype() == Dtype::Bfloat16
+        {
+            if let Some(output) = backend(crate::backend::nn::matrix::bf16_column_projection(
+                input.as_array(),
+                &backend(weight.as_array().transpose(context))?,
+                context,
+            ))? {
+                return Ok(Self::from_array(output));
+            }
+        }
+        Self::matmul(input, weight, context)
+    }
+
+    fn matmul_cast(
+        lhs: &Self,
+        rhs: &Self,
+        compute: eredu_nn::TensorElementType,
+        output: eredu_nn::TensorElementType,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        // Metal has no FP64 tensor arithmetic. Keep the operands and result at
+        // their declared precision across the host computation boundary.
+        #[cfg(target_vendor = "apple")]
+        let host = if compute == eredu_nn::TensorElementType::F64
+            && backend(backend(context.get_device())?.get_type())? == safemlx::DeviceType::Gpu
+        {
+            Some(backend(crate::backend::nn::matrix::host_compute_stream(
+                context,
+            ))?)
+        } else {
+            None
+        };
+        #[cfg(target_vendor = "apple")]
+        let context = host.as_ref().unwrap_or(context);
+        let lhs = lhs.cast_float(compute, context)?;
+        let rhs = rhs.cast_float(compute, context)?;
+        Self::matmul(&lhs, &rhs, context)?.cast_float(output, context)
+    }
+
+    fn shared_f32_query_scores(
+        queries: &Self,
+        keys: &Self,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        #[cfg(target_vendor = "apple")]
+        {
+            let host = backend(crate::backend::nn::matrix::host_compute_stream(context))?;
+            let [1, 1, query_count, width] = *queries.shape() else {
+                return Err(Error::backend("invalid F32 shared query shape"));
+            };
+            let [batch, positions, key_count, key_width] = *keys.shape() else {
+                return Err(Error::backend("invalid F32 key shape"));
+            };
+            if width != key_width
+                || width <= 0
+                || key_count <= 0
+                || query_count <= 0
+                || queries.element_type() != Some(eredu_nn::TensorElementType::F32)
+                || keys.element_type() != Some(eredu_nn::TensorElementType::F32)
+            {
+                return Err(Error::backend(
+                    "F32 query and key dimensions or dtypes differ",
+                ));
+            }
+            if query_count == 1 {
+                return Self::matmul(queries, &keys.swap_axes(-1, -2, &host)?, &host);
+            }
+            let scores = backend(safemlx::ops::aligned_f32_query_scores(
+                &queries.to_f32_vec(&host)?,
+                &keys.to_f32_vec(&host)?,
+                width as usize,
+                key_count as usize,
+            ))?;
+            return Self::from_f32_slice(
+                &scores,
+                &[batch, positions, query_count, key_count],
+                context,
+            );
+        }
+        #[cfg(not(target_vendor = "apple"))]
+        Self::matmul(queries, &keys.swap_axes(-1, -2, context)?, context)
+    }
+
+    fn f32_attention_values(
+        probabilities: &Self,
+        values: &Self,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        #[cfg(target_vendor = "apple")]
+        let host = backend(crate::backend::nn::matrix::host_compute_stream(context))?;
+        #[cfg(target_vendor = "apple")]
+        let context = &host;
+        Self::matmul(probabilities, values, context)
+    }
+
+    fn cascaded_f32_sum_last(value: &Self, context: &Self::Context) -> Result<Self, Error> {
+        let sum = backend(crate::backend::nn::normalization::f32_sum_last(
+            value.as_array(),
+            context,
+        ))?;
+        match sum {
+            Some(sum) => Ok(Self::from_array(sum)),
+            None => Self::sum_axis(value, -1, true, context),
+        }
     }
 
     fn sum_axis(

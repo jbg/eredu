@@ -27,11 +27,22 @@ fn read_log(file: &mut File) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-pub(super) fn run(test: &str, timeout: Duration, mut configure: impl FnMut(&mut Command, usize)) {
+pub(super) fn run(test: &str, timeout: Duration, configure: impl FnMut(&mut Command, usize)) {
+    run_ranks(2, test, timeout, configure);
+}
+
+pub(super) fn run_ranks(
+    ranks: usize,
+    test: &str,
+    timeout: Duration,
+    mut configure: impl FnMut(&mut Command, usize),
+) {
     assert!(safemlx::distributed::is_available(
         safemlx::distributed::Backend::Ring
     ));
-    let listeners = [(); 2].map(|()| TcpListener::bind(("127.0.0.1", 0)).unwrap());
+    let listeners = (0..ranks)
+        .map(|_| TcpListener::bind(("127.0.0.1", 0)).unwrap())
+        .collect::<Vec<_>>();
     let hosts = listeners
         .iter()
         .map(|listener| [listener.local_addr().unwrap().to_string()])

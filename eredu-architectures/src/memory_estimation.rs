@@ -196,6 +196,20 @@ pub fn generation_memory_geometry(
         )?,
         (Some(SafetensorsModelConfig::Inkling(args)), None)
         | (None, Some(GgufModelConfig::Inkling(args))) => crate::capability::inkling(args)?,
+        (Some(SafetensorsModelConfig::Inkling2Loop(_)), None)
+        | (None, Some(GgufModelConfig::Inkling2Loop(_))) => {
+            let (text, _) = plan.inkling2_decoder_geometry().ok_or_else(|| {
+                CapabilityError::Observation("missing Inkling 2 decoder geometry".into())
+            })?;
+            crate::capability::inkling2_loop_with_modalities(
+                text,
+                eredu_core::InputModalities {
+                    image: plan.has_processor(),
+                    ..eredu_core::InputModalities::TEXT
+                },
+            )?
+        }
+
         (Some(SafetensorsModelConfig::K2Horizon(args)), None)
         | (None, Some(GgufModelConfig::K2Horizon(args))) => crate::capability::k2_horizon(
             plan.k2_declaration(args)

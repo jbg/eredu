@@ -1785,6 +1785,16 @@ where
         + eredu_nn::CompressedAttentionCache<B::Tensor>,
     V: RoutedTextArchitectureVisitor<B, S, SelectedRoutedBank>,
 {
+    if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
+        return crate::inkling2_loop::prepare_routed_text::<B, S>(
+            inspection,
+            selected,
+            store.clone(),
+            context,
+        )
+        .map_err(RoutedTextDispatchError::Architecture)
+        .and_then(|prepared| bind_selected_routed_text(prepared, store, visitor));
+    }
     if diffusion_args(inspection).is_some() {
         let prepared = prepare_diffusion_text_architecture::<B, S>(
             inspection,
@@ -2092,6 +2102,25 @@ impl RoutedTextRequirements {
         Ok(self)
     }
 
+    pub(crate) fn with_pipeline_boundaries(
+        mut self,
+        boundaries: eredu_runtime::PipelineBoundaries,
+    ) -> Result<Self, eredu_runtime::ReplicatedTextContractError> {
+        self.text = self.text.with_pipeline_boundaries(boundaries)?;
+        Ok(self)
+    }
+
+    pub(crate) fn with_inkling2_pipeline_boundaries(
+        mut self,
+        architecture: &crate::processor_plan::ArtifactArchitecturePlan,
+        activation: eredu_core::communication::PipelineActivationDtype,
+        stages: usize,
+    ) -> Result<Self, eredu_nn::Error> {
+        self.text =
+            architecture.retain_inkling2_pipeline_boundaries(self.text, activation, stages)?;
+        Ok(self)
+    }
+
     /// Shared text and state requirements.
     pub const fn text(&self) -> &eredu_runtime::ReplicatedTextRequirements {
         &self.text
@@ -2312,6 +2341,7 @@ pub struct SelectedRoutedBank {
     owner_group: eredu_runtime::ExecutionGroupId,
     plan: RoutedGroupedPlan,
     catalog: ExpertResidencyCatalog,
+    invocations: eredu_runtime::expert_residency::ExpertBankInvocations,
     addressable_members: Vec<eredu_runtime::AddressableBankMember>,
     routes_per_token: usize,
     routes_by_unit: BTreeMap<usize, usize>,
@@ -2356,6 +2386,10 @@ impl SelectedRoutedBank {
     pub const fn catalog(&self) -> &ExpertResidencyCatalog {
         &self.catalog
     }
+    /// Physical cache units selected for each logical visit of its owner group.
+    pub const fn invocations(&self) -> &eredu_runtime::expert_residency::ExpertBankInvocations {
+        &self.invocations
+    }
     /// Exact selected materialization tasks for this bank's storage.
     pub fn addressable_members(&self) -> &[eredu_runtime::AddressableBankMember] {
         &self.addressable_members
@@ -2364,7 +2398,7 @@ impl SelectedRoutedBank {
     pub const fn routes_per_token(&self) -> usize {
         self.routes_per_token
     }
-    /// Exact route counts per logical unit.
+    /// Exact route counts per physical cache unit.
     pub const fn routes_by_unit(&self) -> &BTreeMap<usize, usize> {
         &self.routes_by_unit
     }
@@ -2576,6 +2610,20 @@ pub fn select_routed_text_realization(
             .banks
             .iter()
             .map(|(id, bank)| {
+                let invocations = eredu_runtime::expert_residency::ExpertBankInvocations::new(
+                    &bank.owner_group,
+                    requirements
+                        .text()
+                        .component_definition()
+                        .map(|definition| definition.parameters().invocations()),
+                    bank.catalog
+                        .units()
+                        .iter()
+                        .map(|unit| (unit.owner_unit(), unit.identity().unit())),
+                )
+                .map_err(|issue| RoutedTextSelectionError {
+                    issues: vec![format!("bank {id:?}: {issue}")],
+                })?;
                 let plan = select_grouped_formats(bank.plan.clone(), &text).map_err(|issue| {
                     RoutedTextSelectionError {
                         issues: vec![format!("bank {id:?}: {issue}")],
@@ -2591,6 +2639,7 @@ pub fn select_routed_text_realization(
                         owner_group: bank.owner_group.clone(),
                         plan,
                         catalog: bank.catalog.clone(),
+                        invocations,
                         addressable_members,
                         routes_per_token: bank.routes_per_token,
                         routes_by_unit: bank.routes_by_unit.clone(),
@@ -2776,6 +2825,9 @@ fn derive_routed_text_requirements(
         };
     }
     let architecture = inspection.architecture_plan();
+    if architecture.model_kind() == crate::ModelKind::Inkling2Loop {
+        return crate::inkling2_loop::routed_requirements(inspection, false);
+    }
     if architecture.has_processor() || architecture.gguf_media_projector().is_some() {
         return Err(RoutedTextRequirementsError::Ineligible);
     }

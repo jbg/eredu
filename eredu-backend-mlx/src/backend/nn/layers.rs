@@ -77,6 +77,16 @@ pub(crate) fn gated_product(
     policy
         .validate()
         .map_err(|error| Exception::custom(error.to_string()))?;
+    if policy.softcaps().is_some() {
+        return policy
+            .apply_softcapped::<super::shared::MlxNeuralBackend>(
+                &crate::MlxTensor::from_array(gate),
+                &crate::MlxTensor::from_array(up),
+                stream,
+            )
+            .map(crate::MlxTensor::into_array)
+            .map_err(|error| Exception::custom(error.to_string()));
+    }
     if policy == eredu_nn::GatedProductPolicy::ordinary_silu() {
         if let Some(output) = super::arithmetic::bf16_pointwise(&gate, Some(&up), stream)? {
             return Ok(output);

@@ -481,6 +481,7 @@ mod linear_arithmetic {
             }
             LinearArithmetic::RowMajorAffine => "row_major_affine",
             LinearArithmetic::ChannelMajorAffine => "channel_major_affine",
+            LinearArithmetic::Q8BlockPairs => "q8_block_pairs",
         })
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(

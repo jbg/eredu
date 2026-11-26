@@ -73,6 +73,68 @@ where
     where
         O: ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
+        self.with_composite_prefill_spans(
+            prepared,
+            admitted,
+            boundaries,
+            context,
+            |session, spans| {
+                let selects_position = session.output_selection.sequence_index().is_some();
+                let publish_last = final_position_only || selects_position;
+                let count = spans.len();
+                let mut outputs = Vec::with_capacity(if publish_last { 0 } else { count });
+                for (index, (prepared, admitted)) in spans.iter().enumerate() {
+                    let input = PreparedCompositeInput::new(prepared, admitted)
+                        .map(A::prepared_input)
+                        .map_err(eredu_nn::Error::backend);
+                    let last = index + 1 == count;
+                    let identity = if last { identity.clone() } else { None };
+                    // Preserve the packed reduction that sees every row in the span.
+                    let output = session
+                        .prefill_input_result_with_observer(input, identity, context, observer)?;
+                    if publish_last && last {
+                        if final_position_only && !selects_position {
+                            let rows = eredu_nn::sequence::length(&output)
+                                .map_err(ReplicatedTextSessionError::Architecture)?;
+                            return eredu_nn::sequence::row(
+                                &output,
+                                rows.saturating_sub(1),
+                                true,
+                                context,
+                            )
+                            .map_err(ReplicatedTextSessionError::Architecture);
+                        }
+                        return Ok(output);
+                    }
+                    if !publish_last {
+                        outputs.push(output);
+                    }
+                }
+                B::Tensor::concatenate(&outputs, -2, context)
+                    .map_err(ReplicatedTextSessionError::Architecture)
+            },
+        )
+    }
+
+    /// Executes ordered spans under one recoverable request checkpoint. The
+    /// caller supplies the operation and the representation published at the end.
+    pub(super) fn with_composite_prefill_spans<V>(
+        &mut self,
+        prepared: PreparedModelInput<B::Tensor>,
+        admitted: AdmittedCompositeInput<A::InputPartPlan>,
+        boundaries: Vec<usize>,
+        context: &B::Executor,
+        execute: impl FnOnce(
+            &mut Self,
+            &[(
+                PreparedModelInput<B::Tensor>,
+                AdmittedCompositeInput<A::InputPartPlan>,
+            )],
+        ) -> Result<
+            V,
+            ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>,
+        >,
+    ) -> Result<V, ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>> {
         if !self.selected.exact_completion_available() {
             return Err(ReplicatedTextSessionError::BeforeStateMutation(Box::new(
                 ReplicatedTextSessionError::Contract(
@@ -97,44 +159,17 @@ where
                     "invalid resident composite prefill spans".into(),
                 )
             })?;
-        let checkpoint = self.checkpoint_complete(context)?;
-        let selects_position = self.output_selection.sequence_index().is_some();
-        let publish_last = final_position_only || selects_position;
+        let checkpoint = self.checkpoint_complete(context);
+        let checkpoint = self.agree_prefill_preflight(
+            crate::DistributedExecutionPhase::PrefillPreparation,
+            5,
+            [0; 5],
+            checkpoint,
+            context,
+        )?;
         let was_completing = self.complete_text_prefill;
         self.complete_text_prefill = true;
-        let result = (|| {
-            let count = spans.len();
-            let mut outputs = Vec::with_capacity(if publish_last { 0 } else { count });
-            for (index, (prepared, admitted)) in spans.iter().enumerate() {
-                let input = PreparedCompositeInput::new(prepared, admitted)
-                    .map(A::prepared_input)
-                    .map_err(eredu_nn::Error::backend);
-                let last = index + 1 == count;
-                let identity = if last { identity.clone() } else { None };
-                // Preserve the packed reduction that sees every row in the span.
-                let output =
-                    self.prefill_input_result_with_observer(input, identity, context, observer)?;
-                if publish_last && last {
-                    if final_position_only && !selects_position {
-                        let rows = eredu_nn::sequence::length(&output)
-                            .map_err(ReplicatedTextSessionError::Architecture)?;
-                        return eredu_nn::sequence::row(
-                            &output,
-                            rows.saturating_sub(1),
-                            true,
-                            context,
-                        )
-                        .map_err(ReplicatedTextSessionError::Architecture);
-                    }
-                    return Ok(output);
-                }
-                if !publish_last {
-                    outputs.push(output);
-                }
-            }
-            B::Tensor::concatenate(&outputs, -2, context)
-                .map_err(ReplicatedTextSessionError::Architecture)
-        })();
+        let result = execute(self, &spans);
         self.complete_text_prefill = was_completing;
         match result {
             Ok(output) => Ok(output),

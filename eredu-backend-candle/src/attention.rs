@@ -41,13 +41,17 @@ impl RelativeScores {
         })()
         .map_err(Error::backend_source)?;
         let query = &input.queries.value;
-        let scaled = query
-            .to_dtype(DType::F32)
-            .and_then(|query| match &scaling {
-                Some(scaling) => query.broadcast_mul(scaling),
-                None => Ok(query),
-            })
-            .and_then(|query| query.affine(1. / query.dims()[3] as f64, 0.));
+        let scaled = query.to_dtype(DType::F32).and_then(|query| match &scaling {
+            Some(scaling) => query.broadcast_mul(scaling),
+            None => Ok(query),
+        });
+        let scaled = scaled.and_then(|query| match input.arithmetic {
+            eredu_nn::AttentionArithmetic::Fused => query.affine(input.scale.into(), 0.),
+            eredu_nn::AttentionArithmetic::InputScores => {
+                query.to_dtype(input.queries.value.dtype())
+            }
+            _ => Ok(query),
+        });
         Ok((
             CandleTensor::wrap(scaled)?,
             Self {

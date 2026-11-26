@@ -165,7 +165,7 @@ fn unavailable_conversion_observation_keeps_scratch_and_invalid_subset_is_reject
         kind: ObservationKind::Observational,
         source: "unrelated".into(),
     };
-    host.host_execution = true;
+    host.placement.host_execution = true;
     host.parameters.physical_semantics = PhysicalMemorySemantics::SeparateTiers;
     let host = forecast(host).unwrap();
     assert_eq!(host.request.domains[0].domain, MemoryDomain::Host);

@@ -1,6 +1,7 @@
 //! Ordered execution of independently materialized vision units.
 
 use eredu_nn::{Error, NeuralBackend, Parameterized, Tensor};
+use eredu_runtime::vision_traversal::VisionAdvance;
 
 use super::{
     Declaration, VisionBlock, VisionInput, VisionPatchifier, VisionProjector, VisionState,
@@ -63,15 +64,6 @@ enum VisionStep<T> {
     },
 }
 
-/// Submitted result of one unit. The caller establishes native completion
-/// before adopting this result or releasing the unit's weight lease.
-pub enum VisionAdvance<T> {
-    /// Another declared unit remains.
-    Continue(VisionExecution<T>),
-    /// The projector has produced language-width rows.
-    Projected(T),
-}
-
 impl<T: Tensor> VisionExecution<T> {
     /// Retains the admitted invocation at its patchifier boundary.
     pub fn new(declaration: &Declaration, input: VisionInput<'_, T>) -> Self {
@@ -115,7 +107,7 @@ impl<T: Tensor> VisionExecution<T> {
         &self,
         module: &mut VisionModule<B>,
         context: &T::Context,
-    ) -> Result<VisionAdvance<T>, Error> {
+    ) -> Result<VisionAdvance<Self, T>, Error> {
         self.advance_with_activation(module, self.input_or_activation(), context)
     }
 
@@ -124,7 +116,7 @@ impl<T: Tensor> VisionExecution<T> {
         module: &mut VisionModule<B>,
         activation: &T,
         context: &T::Context,
-    ) -> Result<VisionAdvance<T>, Error> {
+    ) -> Result<VisionAdvance<Self, T>, Error> {
         if module.unit() != self.next_unit() {
             return Err(Error::backend(
                 "LFM3 vision unit does not match the continuation",

@@ -1702,11 +1702,12 @@ pub(crate) fn sink_scores(
     shape: (usize, usize, usize, usize),
     dtype: DType,
 ) -> candle_core::Result<NativeTensor> {
-    sinks
-        .value
-        .to_dtype(dtype)?
-        .reshape((1, shape.1, 1, 1))?
-        .broadcast_as(shape)
+    let sinks = sinks.value.to_dtype(dtype)?;
+    match sinks.dims() {
+        [heads] if *heads == shape.1 => sinks.reshape((1, shape.1, 1, 1))?.broadcast_as(shape),
+        dimensions if dimensions == [shape.0, shape.1, shape.2, shape.3] => Ok(sinks),
+        _ => candle_core::bail!("attention sinks must match heads or query rows"),
+    }
 }
 
 pub(crate) fn softcap_scores(

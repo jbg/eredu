@@ -70,7 +70,6 @@ thread_local! {
     static Q5_1_EMBEDDING_KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
     static Q8_0_LINEAR_KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
     static Q8_0_BATCH_KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
-    static Q8_0_GROUPED_KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
     static Q8_0_EMBEDDING_KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
     static NVFP4_DOT_KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
     static NVFP4_ACTIVATION_KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };

@@ -8,9 +8,6 @@
 
 mod boundaries;
 pub(crate) use boundaries::from_config as composite_partition_boundaries;
-pub use boundaries::{
-    CompositePartitionBoundaries, CompositePartitionBoundary, CompositeSequenceExtent,
-};
 
 mod qwen4_exp;
 
@@ -424,7 +421,7 @@ pub fn routed_conditional_qwen_partition_foundation(
 struct PreparedCompositeRoutedExecution {
     owner_group: eredu_runtime::ExecutionGroupId,
     plan: crate::routed_text::RoutedGroupedPlan,
-    owner_units: std::collections::BTreeMap<usize, usize>,
+    bank_invocations: eredu_runtime::expert_residency::ExpertBankInvocations,
     owner_unit_count: usize,
     tensor_reductions: std::collections::BTreeMap<usize, eredu_runtime::RoutedTensorReductions>,
     tensor_vocabulary_sharded: bool,
@@ -471,10 +468,10 @@ where
                     usize::try_from(publication.output_width())
                         .map_err(|_| "composite output width exceeds usize")?,
                 );
-                let waves = crate::partitioned_execution::routed_expert_collective_wave_schedule_with_unit_owners_and_tensor_order(
-                        &plan,
+                let waves = crate::partitioned_execution::routed_expert_collective_wave_schedule_for_invocations(
+                        &routed.plan,
                         &routed.owner_group,
-                        &routed.owner_units,
+                        &routed.bank_invocations,
                         &routed.tensor_reductions,
                         routed.owner_unit_count,
                         topology.tensor_parallel_size(),
@@ -681,13 +678,15 @@ fn prepare_composite_partition_banks<G, W: eredu_runtime::ArchitectureBoundary>(
             tasks,
         )
         .map_err(|error| error.to_string())?;
-        let local_units = partition
-            .units()
-            .map(|unit| (partition.graph().groups()[unit.group()].id(), unit.index()))
-            .collect::<std::collections::BTreeSet<_>>();
+        let local_banks = bank
+            .invocations()
+            .select(partition.units().filter_map(|unit| {
+                (partition.unit_layout().group_id(unit.group()) == Some(bank.owner_group()))
+                    .then_some(unit.index())
+            }));
         members.retain(|member| {
             bank.catalog().unit(member.key()).is_some_and(|unit| {
-                local_units.contains(&(unit.owner_group().as_str(), unit.owner_unit()))
+                local_banks.contains(&member.key().unit())
                     && (unit.distribution() == crate::ExpertResidencyDistribution::Replicated
                         || routed
                             .plan
@@ -804,7 +803,6 @@ fn prepared_gated_composite_execution<B, S, A>(
     >,
     architecture: &A,
     plan: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
-    owner_units: std::collections::BTreeMap<usize, usize>,
     owner_unit_count: usize,
     hidden_width: usize,
 ) -> Result<PreparedCompositeRoutedExecution, String>
@@ -817,11 +815,10 @@ where
     let SelectedCompositeTextRealization::Routed { execution, .. } = selected.base() else {
         return Err("dense composite selection cannot bind a routed execution plan".into());
     };
-    if execution
+    let bank = execution
         .bank(eredu_runtime::RoutedBankId::new(0))
-        .expect("validated composite bank")
-        .owner_group()
-        .as_str()
+        .expect("validated composite bank");
+    if bank.owner_group().as_str()
         != plan
             .unit_specs()
             .keys()
@@ -831,10 +828,7 @@ where
     {
         return Err("localized composite expert plan names a different owner group".into());
     }
-    let routes_by_unit = execution
-        .bank(eredu_runtime::RoutedBankId::new(0))
-        .expect("validated composite bank")
-        .routes_by_unit();
+    let routes_by_unit = bank.routes_by_unit();
     let expected = plan
         .unit_specs()
         .keys()
@@ -848,25 +842,18 @@ where
     {
         return Err("selected composite route cardinalities differ from localized units".into());
     }
+    let invocations = bank.invocations();
     if owner_unit_count == 0
         || hidden_width == 0
-        || owner_units
-            .keys()
-            .copied()
-            .collect::<std::collections::BTreeSet<_>>()
-            != expected
-        || owner_units.values().any(|unit| *unit >= owner_unit_count)
+        || invocations.select(invocations.visits()) != expected
+        || invocations.visits().any(|unit| unit >= owner_unit_count)
     {
         return Err("selected composite provider-unit ownership is invalid".into());
     }
-    let routed_owner_units = owner_units
-        .values()
-        .copied()
-        .collect::<std::collections::BTreeSet<_>>();
     let tensor_reductions = (0..owner_unit_count)
         .map(|unit| {
             architecture
-                .routed_tensor_reductions(unit, routed_owner_units.contains(&unit))
+                .routed_tensor_reductions(unit, !invocations.cache_units(unit).is_empty())
                 .map(|order| (unit, order))
                 .map_err(|error| error.to_string())
         })
@@ -877,20 +864,12 @@ where
     if tensor_output_width == Some(0) {
         return Err("selected composite routed output width is zero".into());
     }
-    let local_plan = crate::routed_text::RoutedGroupedPlan::from(plan).with_catalog_distribution(
-        execution
-            .bank(eredu_runtime::RoutedBankId::new(0))
-            .expect("validated composite bank")
-            .catalog(),
-    )?;
+    let local_plan = crate::routed_text::RoutedGroupedPlan::from(plan)
+        .with_catalog_distribution(bank.catalog())?;
     Ok(PreparedCompositeRoutedExecution {
-        owner_group: execution
-            .bank(eredu_runtime::RoutedBankId::new(0))
-            .expect("validated composite bank")
-            .owner_group()
-            .clone(),
+        owner_group: bank.owner_group().clone(),
         plan: local_plan,
-        owner_units,
+        bank_invocations: invocations.clone(),
         owner_unit_count,
         tensor_reductions,
         tensor_vocabulary_sharded: architecture.routed_tensor_vocabulary_sharded(),
@@ -1363,16 +1342,10 @@ where
             let routed_execution = realization
                 .clone()
                 .map(|plan| {
-                    let owners = plan
-                        .unit_specs()
-                        .keys()
-                        .map(|(_, unit)| (*unit, *unit))
-                        .collect();
                     prepared_gated_composite_execution::<B, S, _>(
                         &selected,
                         &architecture,
                         plan,
-                        owners,
                         args.text.num_hidden_layers(),
                         args.text.hidden_size as usize,
                     )
@@ -1590,16 +1563,10 @@ where
             let routed_execution = realization
                 .clone()
                 .map(|plan| {
-                    let owner_units = plan
-                        .unit_specs()
-                        .keys()
-                        .map(|(_, unit)| (*unit, *unit))
-                        .collect();
                     prepared_gated_composite_execution::<B, S, _>(
                         &selected,
                         &architecture,
                         plan,
-                        owner_units,
                         args.text.num_hidden_layers(),
                         usize::try_from(args.text.hidden_size)
                             .map_err(|_| "Gemma 4 hidden width exceeds usize".to_owned())?,
@@ -1763,16 +1730,10 @@ where
             let routed_execution = realization
                 .clone()
                 .map(|plan| {
-                    let owner_units = plan
-                        .unit_specs()
-                        .keys()
-                        .map(|(_, unit)| (*unit, *unit))
-                        .collect();
                     prepared_gated_composite_execution::<B, S, _>(
                         &selected,
                         &architecture,
                         plan,
-                        owner_units,
                         usize::try_from(args.num_hidden_layers)
                             .map_err(|_| "Muse-Glimmer layer count exceeds usize".to_owned())?,
                         usize::try_from(args.hidden_size)
@@ -1910,16 +1871,10 @@ where
             let routed_execution = realization
                 .clone()
                 .map(|plan| {
-                    let owner_units = plan
-                        .unit_specs()
-                        .keys()
-                        .map(|(_, unit)| (*unit, *unit))
-                        .collect();
                     prepared_gated_composite_execution::<B, S, _>(
                         &selected,
                         &architecture,
                         plan,
-                        owner_units,
                         usize::try_from(args.text.num_hidden_layers)
                             .map_err(|_| "Qwen VL layer count exceeds usize".to_owned())?,
                         usize::try_from(args.text.hidden_size)
@@ -2062,16 +2017,10 @@ where
             let routed_execution = realization
                 .clone()
                 .map(|plan| {
-                    let owner_units = plan
-                        .unit_specs()
-                        .keys()
-                        .map(|(_, unit)| (*unit, *unit))
-                        .collect();
                     prepared_gated_composite_execution::<B, S, _>(
                         &selected,
                         &architecture,
                         plan,
-                        owner_units,
                         usize::try_from(args.text.num_hidden_layers)
                             .map_err(|_| "conditional Qwen layer count exceeds usize".to_owned())?,
                         usize::try_from(args.text.hidden_size).map_err(|_| {
@@ -2218,16 +2167,10 @@ where
                     let layers = usize::try_from(args.text_config.num_hidden_layers)
                         .map_err(|_| "Inkling layer count exceeds usize".to_owned())?;
                     inkling_gated_execution_plan(&args, rank, realization).and_then(|plan| {
-                        let owner_units = plan
-                            .unit_specs()
-                            .keys()
-                            .map(|(_, unit)| (*unit, *unit % layers))
-                            .collect();
                         prepared_gated_composite_execution::<B, S, _>(
                             &selected,
                             &architecture,
                             plan,
-                            owner_units,
                             layers,
                             usize::try_from(args.text_config.hidden_size)
                                 .map_err(|_| "Inkling hidden width exceeds usize".to_owned())?,
@@ -2984,16 +2927,10 @@ where
             let routed_execution = realization
                 .clone()
                 .map(|plan| {
-                    let owner_units = plan
-                        .unit_specs()
-                        .keys()
-                        .map(|(_, unit)| (*unit, *unit))
-                        .collect();
                     prepared_gated_composite_execution::<B, S, _>(
                         &selected,
                         &architecture,
                         plan,
-                        owner_units,
                         usize::try_from(args.text.num_hidden_layers)
                             .map_err(|_| "conditional Qwen layer count exceeds usize".to_owned())?,
                         usize::try_from(args.text.hidden_size).map_err(|_| {
@@ -3141,16 +3078,10 @@ where
                     let layers = usize::try_from(args.text_config.num_hidden_layers)
                         .map_err(|_| "Inkling layer count exceeds usize".to_owned())?;
                     inkling_gated_execution_plan(&args, rank, realization).and_then(|plan| {
-                        let owner_units = plan
-                            .unit_specs()
-                            .keys()
-                            .map(|(_, unit)| (*unit, *unit % layers))
-                            .collect();
                         prepared_gated_composite_execution::<B, S, _>(
                             &selected,
                             &architecture,
                             plan,
-                            owner_units,
                             layers,
                             usize::try_from(args.text_config.hidden_size)
                                 .map_err(|_| "Inkling hidden width exceeds usize".to_owned())?,

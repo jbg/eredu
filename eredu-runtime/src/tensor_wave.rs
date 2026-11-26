@@ -1,7 +1,7 @@
 //! Architecture-authored shapes for inactive participants in routed pipeline waves.
 use eredu_nn::TensorElementType;
 
-/// One axis of a tensor sum, resolved from the current invocation.
+/// One axis of a tensor collective, resolved from the current invocation.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum RoutedTensorDimension {
     /// A fixed positive extent.
@@ -14,7 +14,7 @@ pub enum RoutedTensorDimension {
     Tokens(i32),
 }
 
-/// One sum which active and inactive tensor groups must submit in the same order.
+/// One collective which active and inactive tensor groups submit in the same order.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum RoutedTensorReduction {
     /// Provider failure status over all participants in the pipeline wave.
@@ -25,6 +25,13 @@ pub enum RoutedTensorReduction {
     Activation {
         /// Invocation-relative axes.
         shape: Vec<RoutedTensorDimension>,
+    },
+    /// The shared readiness and last-axis gather for equally sized feature shards.
+    FeatureGather {
+        /// Rank-local width of one feature shard.
+        width: i32,
+        /// Exact shard element type.
+        dtype: TensorElementType,
     },
     /// An exact architecture-declared shape and scalar representation.
     Tensor {
@@ -71,6 +78,7 @@ impl RoutedTensorReduction {
                 ],
                 None,
             ),
+            Self::FeatureGather { width, dtype } => (vec![batch, sequence, *width], Some(*dtype)),
             Self::Tensor { shape, dtype } => (resolve_shape(shape)?, Some(*dtype)),
             Self::Activation { shape } => (resolve_shape(shape)?, None),
         };
@@ -81,12 +89,12 @@ impl RoutedTensorReduction {
     }
 }
 
-/// Ordered tensor sums before and after a routed provider invocation.
+/// Ordered tensor collectives before and after a routed provider invocation.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct RoutedTensorReductions {
-    /// Sums preceding the provider exchange, or all sums of an ordinary unit.
+    /// Collectives preceding the provider exchange, or all collectives of an ordinary unit.
     pub before: Vec<RoutedTensorReduction>,
-    /// Sums following the provider exchange.
+    /// Collectives following the provider exchange.
     pub after: Vec<RoutedTensorReduction>,
 }
 impl RoutedTensorReductions {

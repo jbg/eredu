@@ -108,6 +108,10 @@ impl ModelConfigurationResolver for ModelConfigurations {
 
     fn sidecar_names(&self, plan: &Self::ArtifactPlan) -> &[&str] {
         match plan.model_kind() {
+            ModelKind::Inkling2Loop => &[
+                "hf_quant_config.json",
+                crate::processor_plan::COMBINED_PROCESSOR_CONFIG_FILENAME,
+            ],
             ModelKind::DiffusionGemma
             | ModelKind::Gemma4
             | ModelKind::Qwen3Vl
@@ -142,6 +146,7 @@ impl ModelConfigurationResolver for ModelConfigurations {
                             "SafeTensors inspection omitted its source configuration".into(),
                         )
                     })?,
+                    sidecars.get("hf_quant_config.json").map(Vec::as_slice),
                 )?;
                 let kind = resolved_plan.model_kind();
                 let model = serde_json::to_vec(configuration.json().ok_or_else(|| {
@@ -171,7 +176,10 @@ impl ModelConfigurationResolver for ModelConfigurations {
                 };
                 let combined = if matches!(
                     kind,
-                    ModelKind::Lfm3Vl | ModelKind::MuseGlimmer | ModelKind::MuseSpark
+                    ModelKind::Inkling2Loop
+                        | ModelKind::Lfm3Vl
+                        | ModelKind::MuseGlimmer
+                        | ModelKind::MuseSpark
                 ) {
                     sidecars
                         .get(crate::processor_plan::COMBINED_PROCESSOR_CONFIG_FILENAME)
@@ -307,6 +315,8 @@ pub enum ModelKind {
     GptOss,
     /// Thinking Machines Lab Inkling multimodal architecture.
     Inkling,
+    /// Thinking Machines Lab Inkling 2 looped multimodal architecture.
+    Inkling2Loop,
     /// IFM K2 Horizon dense, MoE, and routed-value architectures.
     K2Horizon,
     /// Moonshot Kimi Linear architecture.
@@ -374,13 +384,14 @@ impl<'de> Deserialize<'de> for ModelKind {
 
 impl ModelKind {
     /// Every architecture family implemented by this crate.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::DeepSeekV3,
         Self::DeepSeekV4,
         Self::DiffusionGemma,
         Self::Gemma4,
         Self::GptOss,
         Self::Inkling,
+        Self::Inkling2Loop,
         Self::K2Horizon,
         Self::KimiLinear,
         Self::Llama,
@@ -414,6 +425,7 @@ impl ModelKind {
             Self::Gemma4 => "gemma4",
             Self::GptOss => "gpt_oss",
             Self::Inkling => "inkling",
+            Self::Inkling2Loop => "inkling2_loop",
             Self::K2Horizon => "k2_horizon",
             Self::KimiLinear => "kimi_linear",
             Self::Llama => "llama",
@@ -446,7 +458,7 @@ impl ModelKind {
             Self::DeepSeekV3 | Self::DeepSeekV4 => &["deepseek-ai"],
             Self::DiffusionGemma | Self::Gemma2 | Self::Gemma4 => &["google"],
             Self::GptOss => &["openai"],
-            Self::Inkling => &["thinkingmachines"],
+            Self::Inkling | Self::Inkling2Loop => &["thinkingmachines"],
             Self::K2Horizon => &["IFM"],
             Self::KimiLinear => &["moonshotai"],
             Self::Llama => &["meta-llama", "mistralai", "microsoft", "HuggingFaceTB"],
@@ -498,6 +510,7 @@ impl ModelKind {
             "gemma4" | "gemma4_text" | "gemma4_unified" | "gemma4_unified_text" => Ok(Self::Gemma4),
             "gpt_oss" => Ok(Self::GptOss),
             "inkling_mm_model" => Ok(Self::Inkling),
+            "inkling2_loop" | "inkling2_loop_text" => Ok(Self::Inkling2Loop),
             "k2_horizon" => Ok(Self::K2Horizon),
             "kimi_linear" => Ok(Self::KimiLinear),
             "llama" | "mistral" | "phi3" => Ok(Self::Llama),
@@ -545,6 +558,8 @@ pub enum GgufArchitecture {
     GptOss,
     /// `inkling`.
     Inkling,
+    /// `inkling2_loop`.
+    Inkling2Loop,
     /// `diffusion-gemma`.
     DiffusionGemma,
     /// `gemma4`.
@@ -606,6 +621,7 @@ impl GgufArchitecture {
             "deepseek4" => Ok(Self::DeepSeek4),
             "gpt-oss" => Ok(Self::GptOss),
             "inkling" => Ok(Self::Inkling),
+            "inkling2_loop" => Ok(Self::Inkling2Loop),
             "diffusion-gemma" => Ok(Self::DiffusionGemma),
             "gemma4" => Ok(Self::Gemma4),
             "llama" => Ok(Self::Llama),
@@ -644,6 +660,7 @@ impl GgufArchitecture {
             Self::DeepSeek4 => ModelKind::DeepSeekV4,
             Self::GptOss => ModelKind::GptOss,
             Self::Inkling => ModelKind::Inkling,
+            Self::Inkling2Loop => ModelKind::Inkling2Loop,
             Self::DiffusionGemma => ModelKind::DiffusionGemma,
             Self::Gemma4 => ModelKind::Gemma4,
             Self::Llama | Self::Mistral | Self::Phi3 => ModelKind::Llama,
@@ -675,6 +692,7 @@ impl GgufArchitecture {
             Self::DeepSeek4 => "deepseek4",
             Self::GptOss => "gpt-oss",
             Self::Inkling => "inkling",
+            Self::Inkling2Loop => "inkling2_loop",
             Self::DiffusionGemma => "diffusion-gemma",
             Self::Gemma4 => "gemma4",
             Self::Llama => "llama",
@@ -824,6 +842,7 @@ fn effective_model_type(
             | "qwen3_5"
             | "qwen3_5_moe"
             | "qwen4_exp"
+            | "inkling2_loop"
             | "muse_glimmer"
             | "muse_spark"
     ) {
@@ -952,6 +971,8 @@ pub enum SafetensorsModelConfig {
     GptOss(crate::gpt_oss::ModelArgs),
     /// Inkling family geometry.
     Inkling(crate::inkling::ModelArgs),
+    /// Inkling 2 loop, expert, and multimodal geometry.
+    Inkling2Loop(crate::inkling2_loop::Config),
     /// K2 Horizon dense, MoE, and routed-value geometry.
     K2Horizon(crate::k2_horizon::ModelArgs),
     /// Kimi Linear family geometry.
@@ -1027,6 +1048,8 @@ pub enum GgufModelConfig {
     GptOss(crate::gpt_oss::ModelArgs),
     /// Inkling family geometry.
     Inkling(crate::inkling::ModelArgs),
+    /// Inkling 2 looped target geometry.
+    Inkling2Loop(crate::inkling2_loop::GgufDecoderConfig),
     /// K2 Horizon dense, MoE, and routed-value geometry.
     K2Horizon(crate::k2_horizon::ModelArgs),
     /// Kimi Linear family geometry.
@@ -1065,6 +1088,7 @@ impl SafetensorsModelConfig {
             Self::Gemma4(args) => matches!(args.text.num_experts, Some(count) if count > 0),
             Self::GptOss(args) => args.num_local_experts > 0,
             Self::Inkling(args) => args.text_config.n_routed_experts > 0,
+            Self::Inkling2Loop(_) => true,
             Self::K2Horizon(args) => args.is_moe(),
             Self::KimiLinear(args) => args.num_experts > 0,
             Self::Gemma2(_)
@@ -1095,6 +1119,7 @@ impl GgufModelConfig {
             Self::DiffusionGemma(args) => matches!(args.text.num_experts, Some(count) if count > 0),
             Self::Gemma4(args) => matches!(args.text.num_experts, Some(count) if count > 0),
             Self::GptOss(args) => args.num_local_experts > 0,
+            Self::Inkling2Loop(_) => true,
             Self::Inkling(args) => args.text_config.n_routed_experts > 0,
             Self::K2Horizon(args) => args.is_moe(),
             Self::KimiLinear(args) => args.num_experts > 0,
@@ -1200,6 +1225,7 @@ impl GgufArchitecturePlan {
         match &self.model {
             GgufModelConfig::NemotronLabsDiffusion(plan) => plan.prepared_checkpoint(),
             GgufModelConfig::Qwen4Exp(plan) => plan.text_plan().checkpoint(),
+            GgufModelConfig::Inkling2Loop(config) => config.prepared_checkpoint(),
             _ => admitted,
         }
     }
@@ -1512,6 +1538,23 @@ impl SafetensorsArchitecturePlan {
         Ok(())
     }
 
+    pub(crate) fn resolve_packed_expert_catalog(
+        &mut self,
+        manifest: Option<&[u8]>,
+    ) -> Result<(), ArtifactError> {
+        if let SafetensorsModelConfig::Inkling2Loop(config) = &self.model {
+            let manifest = manifest.ok_or_else(|| {
+                ArtifactError::InvalidArchitecturePlan(
+                    "Inkling 2 looped SafeTensors requires hf_quant_config.json".into(),
+                )
+            })?;
+            self.checkpoint =
+                crate::inkling2_loop::target_plan(config, serde_json::from_slice(manifest)?)
+                    .map_err(|error| invalid_configuration(self.kind, error))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn admit_catalog(&mut self, tensors: &TensorCatalog) -> Result<(), ArtifactError> {
         let catalog = PortableSafetensorsCatalog(tensors);
         if let SafetensorsModelConfig::Qwen4Exp(config, encoding) = &self.model {
@@ -1537,6 +1580,11 @@ impl SafetensorsArchitecturePlan {
             resolve_safetensors_plan(&catalog, &self.checkpoint)
                 .map_err(invalid_checkpoint_validation)?,
         );
+        if let SafetensorsModelConfig::Inkling2Loop(config) = &mut self.model {
+            config
+                .resolve_decoder_arithmetic(&catalog)
+                .map_err(|error| invalid_configuration(self.kind, error))?;
+        }
         if let SafetensorsModelConfig::Moshi(_) = &self.model {
             self.moshi_recipes = Some(
                 crate::moshi::canonical_recipes(
@@ -1951,6 +1999,9 @@ fn resolve_safetensors_architecture(
         ModelKind::GptOss => crate::gpt_oss::model_args_from_config_value(json)
             .map(SafetensorsModelConfig::GptOss)
             .map_err(|error| invalid_configuration(kind, error)),
+        ModelKind::Inkling2Loop => crate::inkling2_loop::Config::from_value(json)
+            .map(SafetensorsModelConfig::Inkling2Loop)
+            .map_err(|error| invalid_configuration(kind, error)),
         ModelKind::Inkling => serde_json::to_vec(json)
             .map_err(ArtifactError::from)
             .and_then(|bytes| {
@@ -2143,6 +2194,9 @@ fn resolve_safetensors_architecture(
             crate::gpt_oss::safetensors_plan(gpt_oss.as_deref().expect("admitted GPT-OSS scopes"))
                 .map_err(|error| invalid_configuration(kind, error))?
         }
+        SafetensorsModelConfig::Inkling2Loop(args) => args
+            .checkpoint(None)
+            .map_err(|error| invalid_configuration(kind, error))?,
         SafetensorsModelConfig::Inkling(args) => crate::inkling::safetensors_plan(args)
             .map_err(|error| invalid_configuration(kind, error))?,
         SafetensorsModelConfig::KimiLinear(_) => {

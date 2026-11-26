@@ -66,6 +66,38 @@ impl RelativeAttentionKernel {
         })
     }
 
+    /// Computes relative FP32 scores with the learned sink centered in the bias.
+    pub(super) fn attend_ordered(
+        &self,
+        input: &RelativeAttentionInput<'_, MlxTensor>,
+        bias: &Array,
+        sinks: &Array,
+        valid: &Array,
+        stream: &Stream,
+    ) -> Result<Array, Exception> {
+        use super::ordered_f32;
+        let scores = ordered_f32::attention_product(
+            &self.queries,
+            input.keys.as_array(),
+            false,
+            16,
+            stream,
+        )?;
+        let centered_bias = bias.subtract(sinks, stream)?;
+        let scores = scores
+            .multiply(Array::from_f32(input.scale), stream)?
+            .add(&centered_bias, stream)?;
+        let scores = r#where(valid, scores, Array::from_f32(f32::NEG_INFINITY), stream)?;
+        let probabilities = ordered_f32::softmax_with_zero_sink(&scores, stream)?;
+        ordered_f32::attention_product(
+            &probabilities,
+            &input.values.as_array().swap_axes(-1, -2, stream)?,
+            true,
+            16,
+            stream,
+        )
+    }
+
     /// Materializes only the current block's score bias. Historical keys remain
     /// cache-owned and no complete-context profile tensor is constructed.
     pub fn bias(&self, start: i64, end: i64, stream: &Stream) -> Result<Array, Exception> {

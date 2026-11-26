@@ -9,6 +9,31 @@ pub(super) fn linear(
     input: &Array,
     view: &storage::NativeQuantizedTensor,
     encoding: GgmlType,
+    q8_block_pairs: bool,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    project(input, view, encoding, None, q8_block_pairs, stream)
+}
+
+pub(super) fn grouped(
+    input: &Array,
+    view: &storage::NativeQuantizedTensor,
+    encoding: GgmlType,
+    group_ids: &Array,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    dispatch::validate_activation_dtype(input)?;
+    let input = input.as_dtype(Dtype::Float32, stream)?;
+    let group_ids = group_ids.as_dtype(Dtype::Int32, stream)?;
+    project(&input, view, encoding, Some(&group_ids), false, stream)
+}
+
+fn project(
+    input: &Array,
+    view: &storage::NativeQuantizedTensor,
+    encoding: GgmlType,
+    group_ids: Option<&Array>,
+    q8_block_pairs: bool,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     let dtype = dispatch::validate_activation_dtype(input)?;
@@ -46,15 +71,20 @@ pub(super) fn linear(
         GgmlType::Q4K => 2,
         GgmlType::Q5K => 3,
         GgmlType::Q6K => 4,
+        GgmlType::IQ4NL => 5,
         _ => unreachable!("selected integer dot encoding"),
     };
     let config = CustomKernelConfig::new()
         .with_template_arg_int("FORMAT", format)
+        .with_template_arg_int("Q8_BLOCK_PAIRS", i32::from(q8_block_pairs))
         .with_template_arg_int("BLOCKS", blocks)
         .with_template_arg_int("WIDTH", width)
         .with_template_arg_int("BLOCK_BYTES", bytes)
         .with_template_arg_int("OUTPUTS", view.rows)
         .with_template_arg_int("ROW_START", view.row_start)
+        .with_template_arg_int("GROUPED", i32::from(group_ids.is_some()))
+        .with_template_arg_int("MATRIX_COUNT", view.matrix_count)
+        .with_template_arg_int("PHYSICAL_ROWS", view.physical_rows)
         .with_template_arg_int("TILED_ROWS", rows / 4 * 4)
         .with_template_arg_dtype("T", dtype)
         .with_thread_group([64, 1, 1])
@@ -68,7 +98,13 @@ pub(super) fn linear(
             .as_ref()
             .expect("initialized packed dot kernel")
             .apply_one_device(
-                [&inputs[0], &inputs[1], &inputs[2], view.storage.bytes()],
+                [
+                    &inputs[0],
+                    &inputs[1],
+                    &inputs[2],
+                    view.storage.bytes(),
+                    group_ids.unwrap_or(&inputs[2]),
+                ],
                 &config,
                 stream,
             )
@@ -118,25 +154,40 @@ fn activation_kernel() -> Result<MetalKernel, Exception> {
 }
 
 fn dot_kernel() -> Result<MetalKernel, Exception> {
+    let mut header = String::from(include_str!("packed_dot.metal"));
+    kernels::iq_metal_array(
+        &mut header,
+        "uchar",
+        "IQ4_NL_CODES",
+        kernels::iq_codebook(NativeQuantizationFormat::GgufIQ4NL)
+            .i8_values()
+            .expect("canonical IQ4_NL codebook"),
+    );
     MetalKernel::new(
         "gguf_integer_dot_projection",
-        ["codes", "scales", "sums", "weights"],
+        ["codes", "scales", "sums", "weights", "group_ids"],
         ["out"],
         r#"
         uint column = thread_position_in_grid.x;
         uint row = thread_position_in_grid.y;
         uint offset = row * BLOCKS;
-        const device uchar* weights_row = weights + (ROW_START + column) * BLOCKS * BLOCK_BYTES;
+        uint group = GROUPED ? uint(group_ids[row]) : 0;
+        if (group >= MATRIX_COUNT) {
+            out[row * OUTPUTS + column] = T(0);
+            return;
+        }
+        size_t physical_row = size_t(group) * PHYSICAL_ROWS + ROW_START + column;
+        const device uchar* weights_row = weights + physical_row * BLOCKS * BLOCK_BYTES;
         float sum = 0.0f;
-        if (FORMAT == 0) {
+        if (FORMAT == 0 || Q8_BLOCK_PAIRS) {
             float4 even = 0.0f;
             float4 odd = 0.0f;
             uint b = 0;
             for (; b + 1 < BLOCKS; b += 2) {
                 const device uchar* w = weights_row + b * BLOCK_BYTES;
                 uint i = offset + b;
-                even = fma(float4(q5_dots(codes + i * WIDTH, w)), scales[i] * packed_half(w), even);
-                odd = fma(float4(q5_dots(codes + (i + 1) * WIDTH, w + BLOCK_BYTES)),
+                even = fma(float4(pair_dots(codes + i * WIDTH, w, Q8_BLOCK_PAIRS)), scales[i] * packed_half(w), even);
+                odd = fma(float4(pair_dots(codes + (i + 1) * WIDTH, w + BLOCK_BYTES, Q8_BLOCK_PAIRS)),
                           scales[i + 1] * packed_half(w + BLOCK_BYTES), odd);
             }
             sum = ((even.x + even.y) + (even.z + even.w)) +
@@ -144,7 +195,7 @@ fn dot_kernel() -> Result<MetalKernel, Exception> {
             if (b < BLOCKS) {
                 const device uchar* w = weights_row + b * BLOCK_BYTES;
                 uint i = offset + b;
-                int4 dots = q5_dots(codes + i * WIDTH, w);
+                int4 dots = pair_dots(codes + i * WIDTH, w, Q8_BLOCK_PAIRS);
                 sum = fma(float(dots.x + dots.y + dots.z + dots.w), scales[i] * packed_half(w), sum);
             }
         } else {
@@ -156,6 +207,14 @@ fn dot_kernel() -> Result<MetalKernel, Exception> {
                     int dot = 0;
                     for (uint j = 0; j < 32; ++j) dot += int(a[j]) * int(as_type<char>(w[2 + j]));
                     sum = fma(float(dot), scales[i] * packed_half(w), sum);
+                } else if (FORMAT == 5) {
+                    int dot = 0;
+                    for (uint j = 0; j < 16; ++j) {
+                        uint packed = w[2 + j];
+                        dot += int(a[j]) * int(as_type<char>(IQ4_NL_CODES[packed & 15]));
+                        dot += int(a[j + 16]) * int(as_type<char>(IQ4_NL_CODES[packed >> 4]));
+                    }
+                    sum = fma(float(dot), scales[i] * packed_half(w), sum);
                 } else if (FORMAT == 4) {
                     sum = q6_k_block(a, scales[i], w, row < TILED_ROWS, sum);
                 } else {
@@ -165,7 +224,7 @@ fn dot_kernel() -> Result<MetalKernel, Exception> {
         }
         out[row * OUTPUTS + column] = T(sum);
         "#,
-        include_str!("packed_dot.metal"),
+        &header,
         true,
         false,
     )

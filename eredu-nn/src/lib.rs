@@ -579,6 +579,12 @@ pub struct RelativeAttentionInput<'a, T> {
     pub values: &'a T,
     /// Learned profiles shaped `[batch, heads, query_tokens, relative_extent]`.
     pub profiles: &'a T,
+    /// Optional zero-value sink logits shaped `[batch, heads, query_tokens, 1]`.
+    pub sinks: Option<&'a T>,
+    /// Score multiplier applied to dot products.
+    pub scale: f32,
+    /// Score and probability rounding boundaries.
+    pub arithmetic: AttentionArithmetic,
     /// Absolute position of the first query token.
     pub query_offset: i32,
     /// Absolute position of the first retained key token.
@@ -612,6 +618,11 @@ impl<T: Tensor> RelativeAttentionInput<'_, T> {
             || query[3] != key[3]
             || query[1] % key[1] != 0
             || profiles[3] <= 0
+            || self
+                .sinks
+                .is_some_and(|sinks| sinks.shape() != [query[0], query[1], query[2], 1])
+            || !self.scale.is_finite()
+            || self.scale <= 0.0
             || self.query_offset < 0
             || self.key_offset < 0
             || self.query_offset.checked_add(query[2]).is_none()
@@ -976,6 +987,9 @@ pub enum LinearArithmetic {
     /// a complete FP32 affine result before returning activation precision.
     /// Other physical encodings retain their native projection reduction.
     ChannelMajorAffine,
+    /// Packed Q8_0 integer dots with separate four-lane FP32 accumulators
+    /// for even and odd blocks. Bias is applied after the dot.
+    Q8BlockPairs,
 }
 
 impl LinearArithmetic {
@@ -1013,6 +1027,7 @@ impl LinearFormatSpec {
             return Err(Error::backend("linear compute precision must be floating"));
         }
         self.arithmetic = arithmetic;
+        self.validate()?;
         Ok(self)
     }
 
@@ -1175,6 +1190,19 @@ impl LinearFormatSpec {
     /// Validates that companion cardinality matches the physical encoding.
     pub fn validate(&self) -> Result<(), Error> {
         self.format.validate().map_err(Error::backend)?;
+        if self.arithmetic == LinearArithmetic::Q8BlockPairs
+            && !matches!(
+                self.format,
+                LinearFormat::GgufIQuant {
+                    ggml_type: eredu_gguf::GgmlType::Q8_0,
+                    endian: eredu_gguf::Endian::Little,
+                }
+            )
+        {
+            return Err(Error::backend(
+                "paired integer dots require little-endian Q8_0 weights",
+            ));
+        }
         if self.row_layout != LinearRowLayout::Contiguous
             && !matches!(
                 self.format,
@@ -2426,6 +2454,7 @@ pub struct TopKGroupSelectorSpec {
     /// Architecture-selected scoring and selection semantics.
     selection: TopKGroupSelectionSpec,
     arithmetic: RoutingArithmetic,
+    ordered_f32_routing: bool,
     logit_scale: f32,
 }
 
@@ -2539,6 +2568,7 @@ impl TopKGroupSelectorSpec {
         let spec = Self {
             logit_scale: 1.0,
             arithmetic: RoutingArithmetic::uniform(precision),
+            ordered_f32_routing: false,
             input_dimensions,
             weight,
             bias: None,
@@ -2560,6 +2590,21 @@ impl TopKGroupSelectorSpec {
     /// Returns the complete arithmetic policy retained for controlled routing too.
     pub const fn arithmetic(&self) -> RoutingArithmetic {
         self.arithmetic
+    }
+
+    /// Uses an ordered FP32 projection, direct scalar sigmoid, and a blocked
+    /// sum for selected-score normalization. The backend can use a full
+    /// matrix product for large projections and a sixteen-lane fused dot
+    /// for short projections.
+    pub fn with_ordered_f32_routing(mut self) -> Result<Self, Error> {
+        self.ordered_f32_routing = true;
+        self.validate()?;
+        Ok(self)
+    }
+
+    /// Whether this selector uses ordered FP32 routing arithmetic.
+    pub const fn uses_ordered_f32_routing(&self) -> bool {
+        self.ordered_f32_routing
     }
 
     /// Scales projected logits, including ordinary bias, before scoring and
@@ -2643,6 +2688,15 @@ impl TopKGroupSelectorSpec {
     /// Validates positive input geometry.
     pub fn validate(&self) -> Result<(), Error> {
         self.format.validate_for_weight(&self.weight)?;
+        if self.ordered_f32_routing
+            && (self.format.encoding() != LinearFormat::Dense
+                || self.selection.scoring() != GroupScoring::Sigmoid
+                || self.arithmetic != RoutingArithmetic::uniform(RoutingPrecision::Float32))
+        {
+            return Err(Error::backend(
+                "ordered FP32 routing requires dense weights and FP32 sigmoid scoring",
+            ));
+        }
         if self.input_dimensions <= 0 {
             return Err(Error::backend(format!(
                 "selector input dimensions must be positive, got {}",
@@ -3074,6 +3128,9 @@ pub struct GatedProductPolicy {
     sigmoid_multiplier: f32,
     up_offset: f32,
     multiply_before_sigmoid: bool,
+    softcaps: Option<(f32, f32)>,
+    ordered_f32_softcaps: bool,
+    gguf_q8_down_input: bool,
 }
 
 impl GatedProductPolicy {
@@ -3092,6 +3149,9 @@ impl GatedProductPolicy {
             sigmoid_multiplier,
             up_offset,
             multiply_before_sigmoid: false,
+            softcaps: None,
+            ordered_f32_softcaps: false,
+            gguf_q8_down_input: false,
         };
         policy.validate()?;
         Ok(policy)
@@ -3106,6 +3166,9 @@ impl GatedProductPolicy {
             sigmoid_multiplier: 1.0,
             up_offset: 0.0,
             multiply_before_sigmoid: false,
+            softcaps: None,
+            ordered_f32_softcaps: false,
+            gguf_q8_down_input: false,
         }
     }
 
@@ -3146,6 +3209,91 @@ impl GatedProductPolicy {
         }
     }
 
+    /// FP32 SwiGLU with tanh caps on the linear factors and a sigmoid of the raw gate.
+    /// The result rounds once to the projection dtype.
+    pub fn softcapped_silu(gate: f32, up: f32) -> Result<Self, Error> {
+        let policy = Self {
+            softcaps: Some((gate, up)),
+            ..Self::ordinary_silu()
+        };
+        policy.validate()?;
+        Ok(policy)
+    }
+
+    /// Softcapped gating with explicitly rounded reciprocal scales and scalar
+    /// FP32 sigmoid and tanh.
+    pub fn softcapped_silu_ordered_f32(gate: f32, up: f32) -> Result<Self, Error> {
+        let mut policy = Self::softcapped_silu(gate, up)?;
+        policy.ordered_f32_softcaps = true;
+        Ok(policy)
+    }
+
+    /// Gate and up tanh caps for the raw-sigmoid SwiGLU equation.
+    pub const fn softcaps(self) -> Option<(f32, f32)> {
+        self.softcaps
+    }
+
+    /// Applies Q8_0 activation rounding before a decoded GGUF down projection.
+    pub fn with_gguf_q8_down_input(mut self) -> Result<Self, Error> {
+        if self.softcaps.is_none() {
+            return Err(Error::backend(
+                "GGUF Q8 down input requires softcapped gating",
+            ));
+        }
+        self.gguf_q8_down_input = true;
+        Ok(self)
+    }
+
+    /// Applies the softcapped equation through ordinary tensor operations.
+    pub fn apply_softcapped<B: NeuralBackend>(
+        self,
+        gate: &B::Tensor,
+        up: &B::Tensor,
+        context: &<B::Tensor as Tensor>::Context,
+    ) -> Result<B::Tensor, Error> {
+        let (gate_cap, up_cap) = self
+            .softcaps
+            .ok_or_else(|| Error::backend("softcaps are absent"))?;
+        let dtype = gate
+            .element_type()
+            .ok_or_else(|| Error::backend("gate dtype is unavailable"))?;
+        if up.element_type() != Some(dtype) {
+            return Err(Error::backend("gate and up projection dtypes differ"));
+        }
+        let activated = if self.ordered_f32_softcaps {
+            if dtype != TensorElementType::F32 || gate.shape() != up.shape() {
+                return Err(Error::backend(
+                    "ordered softcaps require matching FP32 projections",
+                ));
+            }
+            let gate_inverse = gate_cap.recip();
+            let up_inverse = up_cap.recip();
+            let mut values = gate.to_f32_vec(context)?;
+            for (gate, up) in values.iter_mut().zip(up.to_f32_vec(context)?) {
+                let raw = *gate;
+                let capped_gate = (raw * gate_inverse).tanh() * gate_cap;
+                let capped_up = (up * up_inverse).tanh() * up_cap;
+                *gate = (capped_gate * arithmetic::ordered_f32::scalar_sigmoid(raw)) * capped_up;
+            }
+            B::Tensor::from_f32_slice(&values, gate.shape(), context)?
+        } else {
+            let gate = gate.cast_float(TensorElementType::F32, context)?;
+            let up = up.cast_float(TensorElementType::F32, context)?;
+            let cap = |tensor: &B::Tensor, bound: f32| {
+                arithmetic::ordered_f32::divided_tanh_cap(tensor, bound, context)
+            };
+            cap(&gate, gate_cap)?
+                .multiply(&B::sigmoid(gate, context)?, context)?
+                .multiply(&cap(&up, up_cap)?, context)?
+                .cast_float(dtype, context)?
+        };
+        if self.gguf_q8_down_input {
+            arithmetic::gguf_q8_dot_input(&activated, context)
+        } else {
+            Ok(activated)
+        }
+    }
+
     /// Creates ordinary SiLU gating with the same positive gate and up bound.
     pub fn bounded_silu(bound: f32) -> Result<Self, Error> {
         Self::new(
@@ -3159,7 +3307,9 @@ impl GatedProductPolicy {
 
     /// Validates finite scalars and positive bounds/multiplier.
     pub fn validate(self) -> Result<(), Error> {
-        if self
+        if self.softcaps.is_some_and(|(gate, up)| {
+            !gate.is_finite() || gate <= 0.0 || !up.is_finite() || up <= 0.0
+        }) || self
             .gate_upper_bound
             .is_some_and(|bound| !bound.is_finite() || bound <= 0.0)
             || self
@@ -3226,6 +3376,41 @@ pub trait GroupSelectionOperator<T: Tensor>: Clone + Debug + Parameterized<T> {
 
     /// Selects group IDs and selection weights without host materialization.
     fn select(&mut self, logits: &T, context: &T::Context) -> Result<GroupSelection<T>, Error>;
+
+    /// Selects each matrix row with the same arithmetic as a singleton call.
+    /// A batched projection can change a coefficient at a later precision boundary.
+    fn select_independent_rows(
+        &mut self,
+        input: &T,
+        context: &T::Context,
+    ) -> Result<GroupSelection<T>, Error> {
+        let [rows, _] = *input.shape() else {
+            return Err(Error::backend("independent routing requires a matrix"));
+        };
+        if rows == 1 {
+            return self.select(input, context);
+        }
+        if rows <= 0 {
+            return Err(Error::backend(
+                "independent routing requires at least one row",
+            ));
+        }
+        let mut ids = Vec::with_capacity(rows as usize);
+        let mut scores = Vec::with_capacity(rows as usize);
+        let mut weights = Vec::with_capacity(rows as usize);
+        for row in 0..rows {
+            let input = input.index(&[Index::Range(row, row + 1), Index::Full], context)?;
+            let (selected, projected, coefficients) = self.select(&input, context)?.into_parts();
+            ids.push(selected);
+            scores.push(projected);
+            weights.push(coefficients);
+        }
+        Ok(GroupSelection::new(
+            T::concatenate(&ids, 0, context)?,
+            T::concatenate(&scores, 0, context)?,
+            T::concatenate(&weights, 0, context)?,
+        ))
+    }
 
     /// Computes scores and weights for caller-selected global group IDs.
     fn select_indices(
@@ -5143,6 +5328,13 @@ pub trait NeuralBackend: Sized + 'static {
         input: Self::Tensor,
         context: &<Self::Tensor as Tensor>::Context,
     ) -> Result<Self::Tensor, Error>;
+    /// Applies scalar FP32 erf GELU with explicit argument and affine rounding.
+    fn ordered_f32_gelu(
+        input: &Self::Tensor,
+        context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Self::Tensor, Error> {
+        arithmetic::ordered_f32::gelu(input, context)
+    }
     /// Applies the tanh-approximated GELU used by some encoder MLPs.
     fn gelu_approximate(
         input: Self::Tensor,
@@ -5435,6 +5627,25 @@ pub trait NeuralBackend: Sized + 'static {
             context,
         )
     }
+    /// Projects FP32 rows against `[outputs, features]` weights using an
+    /// ordered FP32 matrix product. The portable implementation uses a
+    /// sixteen-lane fused dot. Leading input axes are retained.
+    fn ordered_f32_projection(
+        input: &Self::Tensor,
+        weights: &Self::Tensor,
+        context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Self::Tensor, Error> {
+        arithmetic::ordered_f32::project_rows(input, weights, context)
+    }
+    /// Projects F32 activations against `[outputs, features]` weights with
+    /// the same reduction for each row as for a single-row invocation.
+    fn independent_f32_projection(
+        input: &Self::Tensor,
+        weights: &Self::Tensor,
+        context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Self::Tensor, Error> {
+        arithmetic::independent_f32_projection(input, weights, context)
+    }
     /// Runs causal attention with caller-projected learned relative profiles.
     fn relative_attention(
         input: RelativeAttentionInput<'_, Self::Tensor>,
@@ -5667,6 +5878,18 @@ pub trait DistributedNeuralBackend: NeuralBackend {
         parallel: &Self::ParallelContext,
         context: &<Self::Tensor as Tensor>::Context,
     ) -> Result<Self::Tensor, Error>;
+
+    /// Reassembles equally sized feature shards on the last axis in rank order.
+    /// All participants agree on local preparation before submitting the gather.
+    fn gather_parallel_features(
+        local: Result<Self::Tensor, Error>,
+        width: usize,
+        parallel: &Self::ParallelContext,
+        context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Self::Tensor, Error> {
+        let widths = vec![width; Self::parallel_size(parallel)];
+        vocabulary_project::<Self>(local.map(|value| (value, widths)), parallel, context, 3)
+    }
 
     /// Looks up global token IDs and sums this rank's local contribution.
     fn vocabulary_parallel_lookup(
@@ -6629,6 +6852,62 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
 
     /// Matrix multiplication.
     fn matmul(lhs: &Self, rhs: &Self, context: &Self::Context) -> Result<Self, Error>;
+
+    /// Projects inputs through a weight matrix. Transposed weights have one
+    /// row per output. Backends can preserve the reduction of the declared
+    /// weight orientation independently of the number of input rows.
+    fn linear_projection(
+        input: &Self,
+        weight: &Self,
+        transpose_weights: bool,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        if transpose_weights {
+            Self::matmul(input, &weight.transpose(context)?, context)
+        } else {
+            Self::matmul(input, weight, context)
+        }
+    }
+
+    /// Multiplies floating operands in the declared compute type and casts the result
+    /// before returning it to the requested execution context.
+    fn matmul_cast(
+        lhs: &Self,
+        rhs: &Self,
+        compute: TensorElementType,
+        output: TensorElementType,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        let lhs = lhs.cast_float(compute, context)?;
+        let rhs = rhs.cast_float(compute, context)?;
+        Self::matmul(&lhs, &rhs, context)?.cast_float(output, context)
+    }
+    /// Products of shared F32 query rows and position-specific key rows.
+    /// Queries have shape `[1, 1, queries, width]` and keys
+    /// `[batch, positions, keys, width]`. Backends may use an aligned host
+    /// reduction for their F32 arithmetic profile.
+    fn shared_f32_query_scores(
+        queries: &Self,
+        keys: &Self,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        Self::matmul(queries, &keys.swap_axes(-1, -2, context)?, context)
+    }
+    /// Multiplies FP32 attention weights by position-specific values using
+    /// the stable attention reduction across execution devices.
+    fn f32_attention_values(
+        probabilities: &Self,
+        values: &Self,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        Self::matmul(probabilities, values, context)
+    }
+
+    /// Sums FP32 rows using a cascaded accumulation and retains the final axis.
+    fn cascaded_f32_sum_last(value: &Self, context: &Self::Context) -> Result<Self, Error> {
+        Self::sum_axis(value, -1, true, context)
+    }
+
     /// Reduction sum.
     fn sum_axis(
         value: &Self,
@@ -7266,25 +7545,22 @@ impl<B: NeuralBackend> CausalDepthwiseConvolution<B> {
                 let zero = B::Tensor::zeros_like(&prototype, context)?;
                 let mut sums = vec![zero; 4];
                 let kernel = execution_weight.shape()[1];
-                for tap in 0..kernel {
-                    let first = tap * self.dilation;
-                    let values = work.index(
-                        &[
-                            Index::Full,
-                            Index::Range(first, first + shape[1]),
-                            Index::Full,
-                        ],
-                        context,
-                    )?;
-                    let gain = execution_weight
-                        .index(&[Index::Full, Index::At(tap), Index::At(0)], context)?
-                        .reshape(&[1, 1, self.channels], context)?;
+                for (tap, product) in arithmetic::depthwise_tap_products(
+                    &work,
+                    &execution_weight,
+                    shape[1],
+                    self.dilation,
+                    context,
+                )
+                .enumerate()
+                {
+                    let tap = tap as i32;
                     let lane = if tap < (kernel / 4) * 4 {
                         (tap % 4) as usize
                     } else {
                         0
                     };
-                    sums[lane] = sums[lane].add(&values.multiply(&gain, context)?, context)?;
+                    sums[lane] = sums[lane].add(&product?, context)?;
                 }
                 let mut sum = sums[0].clone();
                 for partial in &sums[1..] {

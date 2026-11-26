@@ -731,6 +731,9 @@ pub struct AutomaticPlanRequest {
     pub model_path: PathBuf,
     /// Single execution device to plan for.
     pub device: DevicePlan,
+    /// Request envelope used to compare automatic residency candidates.
+    #[serde(default)]
+    pub memory_workload: AutomaticMemoryWorkload,
     /// Completed runtime observations from earlier sessions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prior_telemetry: Vec<ExecutionTelemetry>,
@@ -743,8 +746,15 @@ impl AutomaticPlanRequest {
             schema_version: AUTOMATIC_SCHEMA_VERSION,
             model_path: model_path.into(),
             device,
+            memory_workload: AutomaticMemoryWorkload::default(),
             prior_telemetry: Vec::new(),
         }
+    }
+
+    /// Selects the input, generation, and batch envelope for residency planning.
+    pub fn with_memory_workload(mut self, workload: AutomaticMemoryWorkload) -> Self {
+        self.memory_workload = workload;
+        self
     }
 
     /// Adds completed telemetry for consideration during this planning session.
@@ -754,6 +764,79 @@ impl AutomaticPlanRequest {
     ) -> Self {
         self.prior_telemetry.extend(telemetry);
         self
+    }
+}
+
+/// Finite workload used by the automatic loader's memory forecast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutomaticMemoryWorkload {
+    /// Text and prepared model positions in one prompt.
+    pub input: crate::InputTokenCount,
+    /// Maximum additional tokens per sequence in the forecast.
+    pub output_tokens: u64,
+    /// Simultaneous sequences.
+    pub batch_size: u64,
+}
+
+impl Default for AutomaticMemoryWorkload {
+    fn default() -> Self {
+        Self {
+            input: crate::InputTokenCount::text(2048),
+            output_tokens: 256,
+            batch_size: 1,
+        }
+    }
+}
+
+/// Upper estimates from one admitted candidate and a finite workload.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct CandidateMemoryPeaks {
+    /// Maximum of loading and generation in the execution pool.
+    pub execution_bytes: Option<u64>,
+    /// Maximum of loading and generation in a separate host pool, when applicable.
+    pub separate_host_bytes: Option<u64>,
+    /// Expert weights included in the execution peak under full residency.
+    pub resident_expert_bytes: u64,
+}
+
+impl CandidateMemoryPeaks {
+    fn fits(self, device: u64, host: u64) -> Option<bool> {
+        if self.separate_host_bytes.is_some_and(|bytes| bytes > host) {
+            return Some(false);
+        }
+        self.execution_bytes.map(|bytes| bytes <= device)
+    }
+
+    fn bounded_experts(
+        self,
+        device: u64,
+        host: u64,
+        semantics: HardwareMemorySemantics,
+    ) -> Option<ExpertCachePlan> {
+        if self.resident_expert_bytes == 0 {
+            return None;
+        }
+        let ordinary_peak = self
+            .execution_bytes?
+            .checked_sub(self.resident_expert_bytes)?;
+        let remaining = device.checked_sub(ordinary_peak)?;
+        if remaining < 2 {
+            return None;
+        }
+        let scratch = (remaining / 2).min(1 << 30);
+        let host_cache = if semantics == HardwareMemorySemantics::SeparateTiers {
+            host.saturating_sub(self.separate_host_bytes?)
+                .min(self.resident_expert_bytes)
+        } else {
+            0
+        };
+        Some(ExpertCachePlan::new(
+            Some((remaining - scratch).min(self.resident_expert_bytes)),
+            Some(host_cache),
+            scratch,
+            scratch,
+            crate::residency::CacheEvictionPolicy::LeastRecentlyUsed,
+        ))
     }
 }
 
@@ -796,6 +879,20 @@ pub trait AutomaticModelPlanning<Catalog> {
         artifact: &Self::Artifact,
         plan: &ExecutionPlan,
     ) -> Result<CandidateAdmission, AutomaticPlanningError>;
+
+    /// Forecasts the admitted candidate using its selected execution representation.
+    fn memory_peaks(
+        self,
+        _artifact: &Self::Artifact,
+        _plan: &ExecutionPlan,
+        _hardware: &HardwareProfile,
+        _workload: AutomaticMemoryWorkload,
+    ) -> Option<CandidateMemoryPeaks>
+    where
+        Self: Sized,
+    {
+        None
+    }
 
     /// Derives the bounded window for the selected realization.
     fn bounded_requirement(
@@ -888,6 +985,7 @@ struct PlanningValidation<'a, B, P> {
             Result<BoundedResidencyRequirement, AutomaticPlanningError>,
         )>,
     >,
+    peaks: std::cell::RefCell<Vec<(ExecutionPlan, Option<CandidateMemoryPeaks>)>>,
 }
 
 impl<B: AutomaticPlanningBackend<P>, P> PlanningValidation<'_, B, P> {
@@ -917,6 +1015,26 @@ impl<B: AutomaticPlanningBackend<P>, P> PlanningValidation<'_, B, P> {
         let admission = self.backend.admit_candidate(inspection, plan);
         admissions.push((plan.clone(), admission.clone()));
         admission
+    }
+
+    fn memory_peaks(
+        &self,
+        inspection: &B::Inspection,
+        plan: &ExecutionPlan,
+        hardware: &HardwareProfile,
+        workload: AutomaticMemoryWorkload,
+    ) -> Option<CandidateMemoryPeaks> {
+        let mut estimates = self.peaks.borrow_mut();
+        if let Some((_, peaks)) = estimates.iter().find(|(candidate, _)| candidate == plan) {
+            return *peaks;
+        }
+        let peaks = self
+            .backend
+            .model_facts(Some(plan))
+            .ok()
+            .and_then(|facts| facts.memory_peaks(inspection, plan, hardware, workload));
+        estimates.push((plan.clone(), peaks));
+        peaks
     }
 
     fn bounded_residency_requirement(
@@ -1857,6 +1975,7 @@ impl AutomaticPlanner {
             catalog: std::marker::PhantomData::<fn() -> P>,
             admissions: Default::default(),
             bounds: Default::default(),
+            peaks: Default::default(),
         };
         let backend_id = backend.backend_id();
         if request.device.backend != backend_id {
@@ -1881,6 +2000,15 @@ impl AutomaticPlanner {
             observed_u64(&hardware.physical_memory_bytes),
             hardware.physical_memory_semantics,
         );
+        let device_capacity =
+            if hardware.physical_memory_semantics == HardwareMemorySemantics::Unified {
+                match (device_capacity, host_capacity) {
+                    (Some(device), Some(host)) => Some(device.min(host)),
+                    (device, host) => device.or(host),
+                }
+            } else {
+                device_capacity
+            };
         let device_budget = budget(
             device_capacity,
             self.policy.device_memory_fallback_bytes,
@@ -1912,6 +2040,9 @@ impl AutomaticPlanner {
             candidate.drafting = drafting.clone();
             *candidate = overrides(candidate, &resources)?;
         }
+        let forced_full_residency = candidates
+            .iter()
+            .all(|candidate| matches!(candidate.residency(), ResidencyPlan::FullyResident));
         let mut entries = vec![PlanExplanationEntry {
             level: PlanExplanationLevel::Decision,
             code: "single_device_scope".into(),
@@ -1934,27 +2065,87 @@ impl AutomaticPlanner {
         for candidate in candidates {
             validate_candidate(&candidate, request)?;
             let mut admission = backend.admit_candidate(&inspection, &candidate)?;
-            let fits = match candidate.residency() {
-                ResidencyPlan::FullyResident => {
-                    model_bytes.is_some_and(|bytes| bytes <= device_budget)
+            let peaks = admission
+                .supported
+                .then(|| {
+                    backend.memory_peaks(
+                        &inspection,
+                        &candidate,
+                        &hardware,
+                        request.memory_workload,
+                    )
+                })
+                .flatten();
+            let fits = peaks
+                .and_then(|peaks| peaks.fits(device_budget, host_budget))
+                .unwrap_or_else(|| match candidate.residency() {
+                    ResidencyPlan::FullyResident => {
+                        // A selected expert model needs evidence about decoded residency.
+                        !peaks.is_some_and(|peaks| peaks.resident_expert_bytes > 0)
+                            && model_bytes.is_some_and(|bytes| bytes <= device_budget)
+                    }
+                    ResidencyPlan::LayerwiseHost {
+                        host_budget_bytes, ..
+                    } => {
+                        let capacity = host_budget_bytes.unwrap_or(host_budget);
+                        model_bytes.is_some_and(|bytes| {
+                            bytes
+                                <= if hardware.physical_memory_semantics
+                                    == HardwareMemorySemantics::Unified
+                                {
+                                    capacity.saturating_mul(2)
+                                } else {
+                                    capacity
+                                }
+                        })
+                    }
+                    ResidencyPlan::DenseDiskStream { .. } => true,
+                });
+            if let Some(peaks) = peaks {
+                entries.push(PlanExplanationEntry {
+                    level: PlanExplanationLevel::Decision,
+                    code: "candidate_memory_peak".into(),
+                    detail: format!(
+                        "{:?}: estimated execution peak {:?} bytes against {device_budget} available bytes after reserve, separate host peak {:?} bytes against {host_budget}",
+                        candidate.residency(), peaks.execution_bytes, peaks.separate_host_bytes,
+                    ),
+                });
+            }
+            if !fits
+                && admission.supported
+                && !forced_full_residency
+                && candidate.expert_cache().is_none()
+                && matches!(candidate.residency(), ResidencyPlan::FullyResident)
+            {
+                if let Some(cache) = peaks.and_then(|p| {
+                    p.bounded_experts(
+                        device_budget,
+                        host_budget,
+                        hardware.physical_memory_semantics,
+                    )
+                }) {
+                    let bounded = overrides(
+                        &candidate.clone().with_expert_cache(Some(cache)),
+                        &resources,
+                    )?;
+                    validate_candidate(&bounded, request)?;
+                    if bounded.expert_cache().is_some()
+                        && backend.admit_candidate(&inspection, &bounded)?.supported
+                        && backend
+                            .memory_peaks(&inspection, &bounded, &hardware, request.memory_workload)
+                            .and_then(|p| p.fits(device_budget, host_budget))
+                            == Some(true)
+                    {
+                        entries.push(PlanExplanationEntry {
+                            level: PlanExplanationLevel::Decision,
+                            code: "expert_cache_selected".into(),
+                            detail: "ordinary weights fit, with remaining headroom assigned to an independent expert cache".into(),
+                        });
+                        selected = Some(bounded);
+                        break;
+                    }
                 }
-                ResidencyPlan::LayerwiseHost {
-                    host_budget_bytes, ..
-                } => {
-                    let capacity = host_budget_bytes.unwrap_or(host_budget);
-                    model_bytes.is_some_and(|bytes| {
-                        bytes
-                            <= if hardware.physical_memory_semantics
-                                == HardwareMemorySemantics::Unified
-                            {
-                                capacity.saturating_mul(2)
-                            } else {
-                                capacity
-                            }
-                    })
-                }
-                ResidencyPlan::DenseDiskStream { .. } => true,
-            };
+            }
             if !fits {
                 admission.supported = false;
                 admission
@@ -1996,6 +2187,9 @@ impl AutomaticPlanner {
             ))
         })?;
         let mut summary = match plan.residency() {
+            ResidencyPlan::FullyResident if plan.expert_cache().is_some() => {
+                "selected resident ordinary weights and a bounded expert cache"
+            }
             ResidencyPlan::FullyResident => {
                 "selected fully resident execution for the lowest expected latency"
             }
@@ -2021,7 +2215,18 @@ impl AutomaticPlanner {
                 &mut expert,
                 &mut resources,
             )?;
-            if expert.supported && expert_plan.expert_cache().is_some() {
+            if expert.supported
+                && expert_plan.expert_cache().is_some()
+                && backend
+                    .memory_peaks(
+                        &inspection,
+                        &expert_plan,
+                        &hardware,
+                        request.memory_workload,
+                    )
+                    .and_then(|p| p.fits(device_budget, host_budget))
+                    != Some(false)
+            {
                 plan = expert_plan;
                 entries.push(PlanExplanationEntry {
                     level: PlanExplanationLevel::Decision,
@@ -2031,6 +2236,12 @@ impl AutomaticPlanner {
             }
         }
 
+        let full_residency_fits = matches!(plan.residency(), ResidencyPlan::FullyResident)
+            && plan.expert_cache().is_none()
+            && backend
+                .memory_peaks(&inspection, &plan, &hardware, request.memory_workload)
+                .and_then(|peaks| peaks.fits(device_budget, host_budget))
+                == Some(true);
         if let Some((feedback, samples, median)) = select_feedback_plan(
             backend,
             &inspection,
@@ -2039,7 +2250,16 @@ impl AutomaticPlanner {
             &resources,
             &self.policy,
             &overrides,
-        )? {
+        )?
+        .filter(|(feedback, _, _)| {
+            (!full_residency_fits
+                || (matches!(feedback.residency(), ResidencyPlan::FullyResident)
+                    && feedback.expert_cache().is_none()))
+                && backend
+                    .memory_peaks(&inspection, feedback, &hardware, request.memory_workload)
+                    .and_then(|p| p.fits(device_budget, host_budget))
+                    != Some(false)
+        }) {
             plan = feedback;
             summary = format!(
                 "selected a previously observed plan at {median:.2} median decode tokens/s"
@@ -2126,6 +2346,12 @@ fn validate_request(
     if policy.device_memory_fallback_bytes == 0 || policy.host_memory_fallback_bytes == 0 {
         return Err(AutomaticPlanningError::Invalid(
             "automatic fallback memory budgets must be greater than zero".into(),
+        ));
+    }
+    if request.memory_workload.batch_size == 0 || request.memory_workload.input.model_positions == 0
+    {
+        return Err(AutomaticPlanningError::Invalid(
+            "automatic memory workload requires positive input positions and batch size".into(),
         ));
     }
     if policy.memory_headroom_percent >= 100

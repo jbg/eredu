@@ -5,7 +5,8 @@ mod embedded;
 mod shared_backbone;
 pub use conditioned::{
     ConditionedAssistantMemoryPlan, ConditionedAssistantMemoryProfile, ConditionedBlockConvolution,
-    ConditionedPredictionBody, ConditionedPredictionScoring, ConditionedPredictionTopology,
+    ConditionedContextStorage, ConditionedPredictionBody, ConditionedPredictionScoring,
+    ConditionedPredictionTopology,
 };
 pub use embedded::{apply_embedded_parameter_conversion_credit, EmbeddedPredictionMemoryPlan};
 use eredu_core::{generation::SpeculativeSchedulerOptions, ObservationKind, SpeculativeDraft};
@@ -976,22 +977,15 @@ fn estimate_speculative_inner(
         } else {
             0
         };
-        // Conditioned context compacts at its declared window. Its native
-        // floating width may be narrower, so retain a labeled FP32 growth envelope.
-        let conditioned_growth = match plan.conditioned.as_ref().filter(|p| {
-            p.execution_domain == pool.domain
-                && target.input.model_positions < p.topology.body.context_window
-        }) {
-            Some(p) => mul(
-                4,
-                add(
-                    p.topology.body.hidden,
-                    mul(
-                        mul(2, p.topology.body.layers)?,
-                        p.topology.body.key_value_width,
-                    )?,
-                )?,
-            )?,
+        let conditioned_growth = match plan
+            .conditioned
+            .as_ref()
+            .filter(|p| p.execution_domain == pool.domain)
+        {
+            Some(p) => p
+                .topology
+                .body
+                .growth_per_position(target.input.model_positions)?,
             None => 0,
         };
         let growth = add(
@@ -1040,7 +1034,7 @@ fn estimate_speculative_inner(
         );
     }
     if plan.conditioned.is_some() {
-        result.assumptions.push("Target-conditioned assistant: separate immutable parameter owner, compact encoded context/KV, full trained proposal block, raw/scattered scores and captured full-prefix backing; logical tensors and state growth use a conservative FP32 envelope. Capture backing and rollback allowances cover target execution pools and the assistant transfer pool, once when shared. Native scratch and bounded loading coverage remain separately labeled; this is not a total-process bound.".into());
+        result.assumptions.push("Target-conditioned assistant: separate immutable parameter owner, compact encoded context/KV, full trained proposal block, raw/scattered scores and captured full-prefix backing; workspace uses a conservative logical tensor envelope and committed context uses its selected retention and element width. Capture backing and rollback allowances cover target execution pools and the assistant transfer pool, once when shared. Native scratch and bounded loading coverage remain separately labeled; this is not a total-process bound.".into());
     }
     result.uncertainties.sort();
     result.uncertainties.dedup();

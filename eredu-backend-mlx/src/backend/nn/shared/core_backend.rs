@@ -186,6 +186,8 @@ impl NeuralBackend for MlxNeuralBackend {
                 .format
                 .compute_element()
                 .is_none_or(|element| element == eredu_nn::TensorElementType::F32);
+        module.q8_block_pairs =
+            spec.format.arithmetic() == eredu_nn::LinearArithmetic::Q8BlockPairs;
         let mut topology = parameter_topology(&module, spec.weight, spec.bias, &spec.format)?;
         if module.prefers_transposed_storage()
             && context
@@ -289,6 +291,15 @@ impl NeuralBackend for MlxNeuralBackend {
 
     fn silu(input: MlxTensor, context: &Stream) -> Result<MlxTensor, ComputeError> {
         compute_tensor(common::layers::silu(input.into_array(), context))
+    }
+
+    #[cfg(unix)]
+    fn ordered_f32_gelu(input: &MlxTensor, context: &Stream) -> Result<MlxTensor, ComputeError> {
+        eredu_nn::arithmetic::ordered_f32::gelu_with_erf(
+            input,
+            context,
+            safemlx::ops::scalar_erf_f32,
+        )
     }
 
     fn gelu_approximate(input: MlxTensor, context: &Stream) -> Result<MlxTensor, ComputeError> {
@@ -741,6 +752,61 @@ impl NeuralBackend for MlxNeuralBackend {
         ))
     }
 
+    fn ordered_f32_projection(
+        input: &MlxTensor,
+        weights: &MlxTensor,
+        context: &Stream,
+    ) -> Result<MlxTensor, ComputeError> {
+        use crate::backend::nn::ordered_f32;
+        use eredu_nn::arithmetic::ordered_f32 as portable;
+        let shape = eredu_nn::arithmetic::f32_projection_shape(input, weights)?;
+        // On Apple CPUs, an ordered FP32 projection with full matrix
+        // tiles uses SGEMM. Short rows use the sixteen-lane fused dot.
+        #[cfg(target_vendor = "apple")]
+        if let [batch @ .., rows, width] = input.shape() {
+            if (*rows).min(*width).min(weights.dim(0)) >= 32
+                && batch.iter().all(|&extent| extent == 1)
+                && compute(compute(context.get_device())?.get_type())? == safemlx::DeviceType::Cpu
+            {
+                return compute_tensor(crate::backend::nn::matrix::host_f32_projection(
+                    input.as_array(),
+                    weights.as_array(),
+                    false,
+                    context,
+                ));
+            }
+        }
+        if !compute(ordered_f32::supported(context))? {
+            return portable::project_rows(input, weights, context);
+        }
+        let width = weights.shape()[1];
+        let rows = compute(input.as_array().reshape(&[1, 1, -1, width], context))?;
+        let weights = compute(weights.as_array().reshape(&[1, 1, -1, width], context))?;
+        let output = compute(ordered_f32::attention_product(
+            &rows, &weights, false, 16, context,
+        ))?;
+        compute_tensor(output.reshape(&shape, context))
+    }
+
+    fn independent_f32_projection(
+        input: &MlxTensor,
+        weights: &MlxTensor,
+        context: &Stream,
+    ) -> Result<MlxTensor, ComputeError> {
+        #[cfg(target_vendor = "apple")]
+        if !input.shape().contains(&0) {
+            let host = compute(crate::backend::nn::matrix::host_compute_stream(context))?;
+            eredu_nn::arithmetic::f32_projection_shape(input, weights)?;
+            return compute_tensor(crate::backend::nn::matrix::host_f32_projection(
+                input.as_array(),
+                weights.as_array(),
+                true,
+                &host,
+            ));
+        }
+        eredu_nn::arithmetic::independent_f32_projection(input, weights, context)
+    }
+
     fn relative_attention(
         input: RelativeAttentionInput<'_, MlxTensor>,
         context: &Stream,
@@ -768,8 +834,6 @@ impl NeuralBackend for MlxNeuralBackend {
             ))?;
             compute(expanded.reshape(&[batch, heads, key_len, dimensions], context))
         };
-        let keys = repeat_kv(input.keys.as_array())?;
-        let values = repeat_kv(input.values.as_array())?;
         let query_positions = compute(arange::<i32, i32>(
             input.query_offset,
             input.query_offset + query_len,
@@ -800,16 +864,72 @@ impl NeuralBackend for MlxNeuralBackend {
             i64::from(input.key_offset) + i64::from(key_len),
             context,
         ))?;
-        let scaled = compute(
-            relative
-                .queries
-                .multiply(Array::from_f32(1.0 / dimensions as f32), context),
-        )?;
-        let scores = compute(matmul(
-            &scaled,
-            &compute(keys.swap_axes(-1, -2, context))?,
-            context,
-        ))?;
+        let dtype = input.queries.as_array().dtype();
+        let ordered_sink = input.sinks.filter(|_| {
+            input.arithmetic == eredu_nn::AttentionArithmetic::InputScores
+                && dtype == Dtype::Float32
+                && input.keys.as_array().dtype() == dtype
+                && input.values.as_array().dtype() == dtype
+        });
+        if let Some(sinks) = ordered_sink {
+            if compute(crate::backend::nn::ordered_f32::supported(context))? {
+                return compute_tensor(relative.attend_ordered(
+                    &input,
+                    &bias,
+                    sinks.as_array(),
+                    &valid,
+                    context,
+                ));
+            }
+        }
+        let keys = repeat_kv(input.keys.as_array())?;
+        let values = repeat_kv(input.values.as_array())?;
+        let transposed = compute(keys.swap_axes(-1, -2, context))?;
+        let scale = Array::from_f32(input.scale);
+        let input_scores_product = |lhs: &Array, rhs: &Array, columns: bool| {
+            use super::super::matrix::{BatchedDotReduction, PreparedBf16BatchedProduct};
+            if input.arithmetic == eredu_nn::AttentionArithmetic::InputScores
+                && lhs.dtype() == Dtype::Bfloat16
+                && rhs.dtype() == Dtype::Bfloat16
+            {
+                // Queries dot with contiguous key rows. The value product
+                // instead reduces the original strided columns in four lanes.
+                let reduction = if columns {
+                    BatchedDotReduction::Native
+                } else {
+                    BatchedDotReduction::Row32
+                };
+                if let Some(product) = compute(PreparedBf16BatchedProduct::new(
+                    rhs, columns, reduction, query_len, context,
+                ))? {
+                    if let Some(output) = compute(product.apply(lhs, context))? {
+                        return Ok(output);
+                    }
+                }
+            }
+            compute(matmul(lhs, rhs, context))
+        };
+        let scores = match input.arithmetic {
+            eredu_nn::AttentionArithmetic::Fused => {
+                let scaled = compute(relative.queries.multiply(scale, context))?;
+                compute(matmul(&scaled, &transposed, context))?
+            }
+            eredu_nn::AttentionArithmetic::Float32 => {
+                let queries = compute(relative.queries.as_dtype(Dtype::Float32, context))?;
+                let keys = compute(transposed.as_dtype(Dtype::Float32, context))?;
+                compute(compute(matmul(&queries, &keys, context))?.multiply(scale, context))?
+            }
+            eredu_nn::AttentionArithmetic::InputScores => {
+                let scores = input_scores_product(&relative.queries, &transposed, false)?;
+                let scores = compute(scores.as_dtype(dtype, context))?;
+                compute(compute(scores.multiply(scale, context))?.as_dtype(dtype, context))?
+            }
+        };
+        let bias = if input.arithmetic == eredu_nn::AttentionArithmetic::Fused {
+            bias
+        } else {
+            compute(bias.as_dtype(scores.dtype(), context))?
+        };
         let scores = compute(scores.add(bias, context))?;
         let scores = compute(r#where(
             &valid,
@@ -817,8 +937,40 @@ impl NeuralBackend for MlxNeuralBackend {
             Array::from_f32(f32::NEG_INFINITY),
             context,
         ))?;
-        let probabilities = compute(softmax_axis(scores, -1, true, context))?;
-        compute_tensor(matmul(probabilities, values, context))
+        let scores = if let Some(sinks) = input.sinks {
+            let sink = compute(sinks.as_array().as_dtype(scores.dtype(), context))?;
+            compute(concatenate_axis(&[scores, sink], -1, context))?
+        } else {
+            scores
+        };
+        let probabilities = if input.arithmetic == eredu_nn::AttentionArithmetic::InputScores {
+            let scores = compute(scores.as_dtype(Dtype::Float32, context))?;
+            let stable = if dtype == Dtype::Bfloat16 {
+                compute(super::super::arithmetic::softmax_last(
+                    &scores, true, context,
+                ))?
+            } else {
+                None
+            };
+            let probabilities = match stable {
+                Some(probabilities) => probabilities,
+                None => compute(softmax_axis(scores, -1, true, context))?,
+            };
+            compute(probabilities.as_dtype(dtype, context))?
+        } else {
+            compute(softmax_axis(scores, -1, true, context))?
+        };
+        let probabilities = if input.sinks.is_some() {
+            compute(probabilities.try_index_device((.., .., .., ..key_len), context))?
+        } else {
+            probabilities
+        };
+        if input.arithmetic == eredu_nn::AttentionArithmetic::Float32 {
+            let values = compute(values.as_dtype(Dtype::Float32, context))?;
+            let result = compute(matmul(probabilities, values, context))?;
+            return compute_tensor(result.as_dtype(dtype, context));
+        }
+        input_scores_product(&probabilities, &values, true).map(MlxTensor::from_array)
     }
 
     fn indexed_attention(

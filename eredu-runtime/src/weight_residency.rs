@@ -21,6 +21,7 @@ pub const DENSE_TRANSFER_WINDOW: usize = 2;
 pub struct AuxiliaryModuleResidency {
     module: OffloadUnitId,
     shared: bool,
+    independent_sequence: Option<(String, usize)>,
 }
 
 impl AuxiliaryModuleResidency {
@@ -30,7 +31,27 @@ impl AuxiliaryModuleResidency {
         Ok(Self {
             module: OffloadUnitId::new(module.into())?,
             shared,
+            independent_sequence: None,
         })
+    }
+
+    /// Identifies a unit of a separately cached component sequence. Its
+    /// transfer window coexists with other installed component policies.
+    pub fn independent_sequence(
+        sequence: impl Into<String>,
+        ordinal: usize,
+    ) -> Result<Self, OffloadError> {
+        let sequence = sequence.into();
+        let mut owner = Self::new(format!("{sequence}.{ordinal}"), false)?;
+        owner.independent_sequence = Some((sequence, ordinal));
+        Ok(owner)
+    }
+
+    /// Returns the separate sequence and its ordered physical unit index.
+    pub fn sequence_unit(&self) -> Option<(&str, usize)> {
+        self.independent_sequence
+            .as_ref()
+            .map(|(sequence, ordinal)| (sequence.as_str(), *ordinal))
     }
 
     /// Returns the physical module identity within the auxiliary phase.

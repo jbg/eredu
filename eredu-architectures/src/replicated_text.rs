@@ -1323,6 +1323,8 @@ pub(crate) fn retain_executable_component(
             plan.safetensors_architecture().map(|p| p.model()),
             plan.gguf_plan().map(|p| p.model()),
         ) {
+            (Some(SafetensorsModelConfig::Inkling2Loop(_)), None)
+            | (None, Some(GgufModelConfig::Inkling2Loop(_))) => retained,
             (Some(SafetensorsModelConfig::QwenHybrid(config)), None)
             | (None, Some(GgufModelConfig::QwenHybrid(config)))
                 if config.vision.is_none() =>
@@ -5763,6 +5765,7 @@ fn safetensors_eligible_config(
                 .clone()
                 .expect("admitted Nemotron declaration"),
         )),
+        SafetensorsModelConfig::Inkling2Loop(_) => Err(ReplicatedTextIneligibility::Routed),
         SafetensorsModelConfig::Gemma4(_)
         | SafetensorsModelConfig::Inkling(_)
         | SafetensorsModelConfig::Muse(_)
@@ -5896,6 +5899,7 @@ fn gguf_eligible_config(
         GgufModelConfig::DeepSeekV4(_) => Err(ReplicatedTextIneligibility::Routed),
         GgufModelConfig::GptOss(_) => Err(ReplicatedTextIneligibility::Routed),
         GgufModelConfig::DeepSeekV3(args) => Ok(EligibleConfig::DeepSeekV3(args)),
+        GgufModelConfig::Inkling2Loop(_) => Err(ReplicatedTextIneligibility::Routed),
     }
 }
 
@@ -5916,7 +5920,9 @@ pub(crate) fn execution_topology(
 fn eligible_config(
     plan: &ArtifactArchitecturePlan,
 ) -> Result<EligibleConfig<'_>, ReplicatedTextIneligibility> {
-    if plan.has_processor() || plan.gguf_media_projector().is_some() {
+    if plan.model_kind() != crate::ModelKind::Inkling2Loop
+        && (plan.has_processor() || plan.gguf_media_projector().is_some())
+    {
         return Err(ReplicatedTextIneligibility::CompositeInput);
     }
     match (plan.safetensors_architecture(), plan.gguf_plan()) {
@@ -6398,7 +6404,6 @@ pub struct CompositeTextRequirements {
     processor: eredu_runtime::ProcessorExecutionRequirements,
     execution: ReplicatedTextRequirements,
     routed: Option<crate::RoutedTextRequirements>,
-    partition_boundaries: crate::composite_partitioned::CompositePartitionBoundaries,
     inspection: ArtifactInspection<ArtifactArchitecturePlan>,
 }
 
@@ -6412,7 +6417,6 @@ impl PartialEq for CompositeTextRequirements {
             && self.processor == other.processor
             && self.execution == other.execution
             && self.routed == other.routed
-            && self.partition_boundaries == other.partition_boundaries
             && self.inspection.format() == other.inspection.format()
             && self.inspection.tensors() == other.inspection.tensors()
             && self.inspection.safetensors_shards() == other.inspection.safetensors_shards()
@@ -6428,10 +6432,12 @@ impl CompositeTextRequirements {
         routed: crate::RoutedTextRequirements,
         processor: eredu_runtime::ProcessorExecutionRequirements,
         input_modalities: InputModalities,
-        partition_boundaries: crate::composite_partitioned::CompositePartitionBoundaries,
+        boundaries: eredu_runtime::PipelineBoundaries,
     ) -> Result<Self, String> {
+        let routed = routed
+            .with_pipeline_boundaries(boundaries)
+            .map_err(|error| error.to_string())?;
         let execution = routed.text().clone();
-        partition_boundaries.validate(execution.execution_graph(), execution.execution_units())?;
         Ok(Self {
             architecture_identity,
             input_modalities,
@@ -6444,18 +6450,10 @@ impl CompositeTextRequirements {
             processor,
             execution,
             routed: Some(routed),
-            partition_boundaries,
             inspection: inspection
                 .clone()
                 .map_architecture_plan(ArtifactArchitecturePlan::without_validation),
         })
-    }
-
-    /// Exact retained non-decoder continuation and cross-group wire contracts.
-    pub fn partition_boundaries(
-        &self,
-    ) -> &crate::composite_partitioned::CompositePartitionBoundaries {
-        &self.partition_boundaries
     }
 
     pub(crate) fn with_state_layout(
@@ -7048,6 +7046,7 @@ pub(crate) fn composite_config(
     use crate::gguf_companion::GgufMediaProjectorConfig;
     if let Some(projector) = plan.gguf_media_projector() {
         return Ok(Some(match projector.model() {
+            GgufMediaProjectorConfig::Inkling2Loop(_) => return Ok(None),
             GgufMediaProjectorConfig::Gemma4(args) => CompositeConfig::Gemma4(args),
             GgufMediaProjectorConfig::Inkling(args) => CompositeConfig::Inkling(args),
             GgufMediaProjectorConfig::Muse(args) => CompositeConfig::Muse(args),
@@ -7112,6 +7111,27 @@ pub(crate) fn partitioned_boundary_schema(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     topology: eredu_core::ParallelRankTopology,
 ) -> Result<eredu_runtime::BoundaryWireSchema, ReplicatedTextRequirementsError> {
+    if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
+        use eredu_runtime::ArchitectureBoundary as _;
+        let invalid = |error: eredu_nn::Error| {
+            ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
+        };
+        let boundary = inspection
+            .architecture_plan()
+            .inkling2_pipeline_boundary_schema(1)
+            .map_err(invalid)?
+            .ok_or_else(|| {
+                invalid(eredu_nn::Error::backend(
+                    "Inkling 2 decoder geometry is absent",
+                ))
+            })?;
+        return eredu_runtime::BoundaryWireSchema::new(
+            "inkling2_loop.invocation",
+            boundary.primary_tensor_spec(),
+            [],
+        )
+        .map_err(|error| invalid(eredu_nn::Error::backend_source(error)));
+    }
     if let Some(config) = composite_config(inspection.architecture_plan())? {
         return config
             .requirement_config()
@@ -7574,6 +7594,9 @@ pub fn composite_text_requirements(
 fn derive_composite_text_requirements(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
 ) -> Result<CompositeTextRequirements, ReplicatedTextRequirementsError> {
+    if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
+        return crate::inkling2_loop::composite_requirements(inspection);
+    }
     let config = composite_config(inspection.architecture_plan())?.ok_or({
         ReplicatedTextRequirementsError::Ineligible(ReplicatedTextIneligibility::Unrelated)
     })?;
@@ -7626,11 +7649,10 @@ fn derive_composite_text_requirements(
         )
         .map_err(ReplicatedTextRequirementsError::InvalidArchitecture);
     }
-    partition_boundaries
-        .validate(execution.execution_graph(), execution.execution_units())
-        .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
+    let execution = execution
+        .with_pipeline_boundaries(partition_boundaries)
+        .map_err(|error| ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string()))?;
     Ok(CompositeTextRequirements {
-        partition_boundaries,
         architecture_identity: config.architecture_identity(),
         input_modalities: config.input_modalities(),
         decoder: if config.routed() {
@@ -7878,9 +7900,6 @@ where
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     let retained = requirements.inspection.clone();
-    let config = composite_config(retained.architecture_plan())
-        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?
-        .ok_or(ReplicatedTextIneligibility::Unrelated)?;
     let source_linear_formats = requirements.execution().native_matrix_formats();
     let target_linear_formats = selected
         .execution()
@@ -7901,6 +7920,31 @@ where
         has_transform,
         state: std::marker::PhantomData,
     };
+    if retained.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
+        let SelectedCompositeTextRealization::Routed { execution, .. } = &construction.selected
+        else {
+            return Err(ReplicatedTextDispatchError::Architecture(
+                "Inkling 2 image input requires its routed decoder".into(),
+            ));
+        };
+        let (component, capability, identity) = crate::inkling2_loop::prepare_composite::<B>(
+            &retained,
+            execution,
+            construction.store.clone(),
+            context,
+        )
+        .map_err(ReplicatedTextDispatchError::Architecture)?;
+        return construction.visit(
+            component,
+            None,
+            capability,
+            retained.configuration().effective_model_type().into(),
+            identity,
+        );
+    }
+    let config = composite_config(retained.architecture_plan())
+        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?
+        .ok_or(ReplicatedTextIneligibility::Unrelated)?;
     match config {
         CompositeConfig::NemotronLabsDiffusion(args) => construction.nemotron_labs_diffusion(args),
         CompositeConfig::Diffusion(args) => construction.diffusion(args),
@@ -8704,6 +8748,7 @@ impl<R, T, C> SelectedReplicatedTextExecution<R, T, C> {
 pub fn dispatch_replicated_text_execution_class<D>(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     topology: Option<eredu_core::topology::ParallelTopology>,
+    image_composite: bool,
     dispatcher: D,
 ) -> Result<
     SelectedReplicatedTextExecution<D::Replicated, D::Routed, D::Composite>,
@@ -8717,9 +8762,13 @@ where
             "non-replicated topology requires partitioned admission".into(),
         ));
     }
-    match replicated_text_execution_class(inspection)
-        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?
-    {
+    let class = if image_composite {
+        composite_text_requirements(inspection).map(ReplicatedTextExecutionClass::Composite)
+    } else {
+        replicated_text_execution_class(inspection)
+    }
+    .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+    match class {
         ReplicatedTextExecutionClass::Replicated(requirements) => dispatcher
             .replicated(requirements)
             .map(|selected| SelectedReplicatedTextExecution {

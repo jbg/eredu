@@ -87,6 +87,8 @@ const DEEPSEEK_V31_TOOL_FIXTURE: &str =
     include_str!("../../tests/fixtures/chat_templates/deepseek-v3.1-tools-ef1ab230.jinja");
 const INKLING_SMALL_FIXTURE: &str =
     include_str!("../../tests/fixtures/chat_templates/inkling-small-8cc5877b.jinja");
+const INKLING_MINI_FIXTURE: &str =
+    include_str!("../../tests/fixtures/chat_templates/inkling-2-mini-ed40e7da.jinja");
 const MUSE_GLIMMER_FIXTURE_WITH_TERMINATOR: &str =
     include_str!("../../tests/fixtures/chat_templates/muse-glimmer-30b-97c77dff.jinja");
 
@@ -2453,6 +2455,15 @@ fn inkling_recognition_is_behavioral_and_exposes_native_tools() {
 
 #[test]
 fn inkling_native_tools_render_constrain_and_parse_protocol() {
+    for (template, generated_header) in [
+        (INKLING_SMALL_FIXTURE, ""),
+        (INKLING_MINI_FIXTURE, "<|message_model|>"),
+    ] {
+        assert_inkling_tool_protocol(template, generated_header);
+    }
+}
+
+fn assert_inkling_tool_protocol(template: &str, generated_header: &str) {
     let compiler = Ok(ConstraintCompiler::synthetic_for_tests());
     let tool = production_tool("lookup");
     let messages = vec![
@@ -2478,7 +2489,7 @@ fn inkling_native_tools_render_constrain_and_parse_protocol() {
     let mut tokenizer = inkling_chat_tokenizer(29);
     let required = prepare_chat_from_parts(
         &mut tokenizer,
-        ModelChatTemplate::Single(INKLING_SMALL_FIXTURE.into()),
+        ModelChatTemplate::Single(template.into()),
         "unrelated-model-id",
         &[],
         Some(&compiler),
@@ -2508,7 +2519,14 @@ fn inkling_native_tools_render_constrain_and_parse_protocol() {
         "<|message_tool|>lookup<|content_text|>",
         "{\"result\":3}<|end_message|>"
     )));
-    assert!(required.rendered_prompt().ends_with("<|message_model|>"));
+    assert_eq!(
+        required.generation_prompt(),
+        if generated_header.is_empty() {
+            "<|message_model|>"
+        } else {
+            ""
+        }
+    );
     assert_eq!(required.preserved_structural_token_ids().len(), 6);
 
     let required_plan = required
@@ -2521,13 +2539,19 @@ fn inkling_native_tools_render_constrain_and_parse_protocol() {
         )
     };
     let output = format!(
-        "<|content_thinking|>check both<|end_message|><|message_model|>\
+        "{generated_header}<|content_thinking|>check both<|end_message|><|message_model|>\
          <|content_text|>I'll look.<|end_message|><|message_model|>{}{}{}",
         call(7),
         "<|message_model|>",
         call(11),
     );
     assert!(plan_accepts(required_plan, &output));
+    if !generated_header.is_empty() {
+        assert!(!plan_accepts(
+            required_plan,
+            &output[generated_header.len()..]
+        ));
+    }
     assert!(!plan_accepts(
         required_plan,
         &format!("{}<|message_model|>{}", output, call(13))
@@ -2586,7 +2610,7 @@ fn inkling_native_tools_render_constrain_and_parse_protocol() {
     let mut tokenizer = inkling_chat_tokenizer(37);
     let auto = prepare_chat_from_parts(
         &mut tokenizer,
-        ModelChatTemplate::Single(INKLING_SMALL_FIXTURE.into()),
+        ModelChatTemplate::Single(template.into()),
         "unrelated-model-id",
         &[],
         Some(&compiler),
@@ -2618,6 +2642,9 @@ fn inkling_native_tools_render_constrain_and_parse_protocol() {
 #[test]
 #[ignore = "requires EREDU_INKLING_MODEL_DIR pointing to a local Inkling checkpoint"]
 fn inkling_real_checkpoint_template_is_recognized() {
+    use crate::api::request::{PreparedChatSemanticState, PreparedChatTokenDecoder};
+    use eredu_core::speculative::SpeculativeSemanticState;
+
     let Ok(model_dir) = std::env::var("EREDU_INKLING_MODEL_DIR") else {
         eprintln!("skipping real Inkling checkpoint test: EREDU_INKLING_MODEL_DIR is not set");
         return;
@@ -2626,11 +2653,12 @@ fn inkling_real_checkpoint_template_is_recognized() {
     let template = load_chat_template(&model_dir)
         .unwrap()
         .expect("Inkling checkpoint must provide a chat template");
-    let mut tokenizer = ChatTokenizer::from_tokenizer(load_tokenizer(&model_dir).unwrap());
+    let raw_tokenizer = load_tokenizer(&model_dir).unwrap();
+    let mut tokenizer = ChatTokenizer::from_tokenizer(raw_tokenizer.clone());
     tokenizer.set_template_kwargs(load_tokenizer_template_kwargs(&model_dir).unwrap());
     let prepared = prepare_chat_from_parts(
         &mut tokenizer,
-        template,
+        template.clone(),
         "real-inkling-checkpoint",
         &[],
         None,
@@ -2646,7 +2674,85 @@ fn inkling_real_checkpoint_template_is_recognized() {
         Some("inkling.messages.v1")
     );
     assert!(prepared.capabilities().reasoning_parser.is_supported());
-    assert_eq!(prepared.generation_prompt(), "<|message_model|>");
+    let generated_header = match prepared.generation_prompt() {
+        "" => "<|message_model|>",
+        "<|message_model|>" => "",
+        other => panic!("unexpected generation prompt {other:?}"),
+    };
+    let eos = raw_tokenizer
+        .token_to_id("<|content_model_end_sampling|>")
+        .unwrap();
+    let compiler = ConstraintCompiler::from_tokenizer(&tokenizer, &[eos]);
+    let tools = prepare_chat_from_parts(
+        &mut tokenizer,
+        template,
+        "real-inkling-checkpoint",
+        &[eos],
+        Some(&compiler),
+        ChatTemplateRequest {
+            messages: vec![json!({"role": "user", "content": "Look up seven."})],
+            tools: vec![production_tool("lookup")],
+            tool_choice: ToolChoice::Required,
+            add_generation_prompt: true,
+            ..ChatTemplateRequest::default()
+        },
+    )
+    .unwrap();
+    let call = format!(
+        "{generated_header}lookup<|content_invoke_tool_json|>{{\"name\":\"lookup\",\"args\":{{\"value\":7}}}}<|end_message|>"
+    );
+    let mut grammar = tools
+        .tool_runtime_plan()
+        .unwrap()
+        .generation_constraint()
+        .unwrap()
+        .grammar_state();
+    for &token in raw_tokenizer.encode(call, false).unwrap().get_ids() {
+        grammar.commit(token).unwrap();
+    }
+    assert!(grammar.is_complete().unwrap());
+
+    let plan = prepared.generation_runtime_plan().unwrap();
+    let response = format!(
+        concat!(
+            "{}<|content_thinking|>Check.<|end_message|>",
+            "<|message_model|><|content_text|>Answer.<|end_message|>",
+            "<|content_model_end_sampling|>"
+        ),
+        generated_header
+    );
+    let ids = raw_tokenizer.encode(response, false).unwrap();
+    let mut state = PreparedChatSemanticState::new(
+        PreparedChatTokenDecoder {
+            decoder: crate::api::TextDecoder::from_shared_tokenizer(raw_tokenizer.into(), true),
+        },
+        plan.create_parser_with_stops([]).unwrap(),
+        plan.structural_tokens()
+            .map(|(id, spelling)| (id, spelling.to_owned()))
+            .collect(),
+    );
+    for (index, &id) in ids.get_ids().iter().enumerate() {
+        assert_eq!(state.push_token(id).unwrap(), index + 1 == ids.len());
+    }
+    let events = state.take_events();
+    let channels = |reasoning| {
+        events
+            .iter()
+            .filter_map(|event| match (reasoning, event) {
+                (true, SemanticEvent::ReasoningDelta(text))
+                | (false, SemanticEvent::TextDelta(text)) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<String>()
+    };
+    assert_eq!(channels(true), "Check.");
+    assert_eq!(channels(false), "Answer.");
+    assert_eq!(
+        events.last(),
+        Some(&SemanticEvent::Finished {
+            reason: FinishReason::StopSequence,
+        })
+    );
 }
 
 #[test]

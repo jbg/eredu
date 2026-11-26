@@ -175,6 +175,16 @@ pub const fn gguf_composite_artifact_plan(
             None,
             NotApplicable,
         ),
+        GgufArchitecture::Inkling2Loop => (
+            InputModalities::TEXT,
+            Some(InputModalities {
+                text: true,
+                image: true,
+                audio: false,
+                video: false,
+            }),
+            Optional,
+        ),
         GgufArchitecture::Inkling => (
             InputModalities::TEXT,
             Some(InputModalities {
@@ -394,6 +404,7 @@ pub fn prepared_safetensors_floating_state_dtype_source(
             format!("{}.embed_tokens.weight", args.parameter_root)
         }
         SafetensorsModelConfig::Inkling(_) => "model.llm.embed.weight".into(),
+        SafetensorsModelConfig::Inkling2Loop(_) => "model.llm.embed_norm.weight".into(),
         SafetensorsModelConfig::NemotronH(_) => "backbone.embeddings.weight".into(),
         SafetensorsModelConfig::Qwen(args) => {
             format!("{}.embed_tokens.weight", args.parameter_root)
@@ -454,8 +465,23 @@ pub fn prepared_gguf_floating_state_dtype_source(
         | GgufModelConfig::Qwen(_)
         | GgufModelConfig::QwenHybrid(_)
         | GgufModelConfig::Qwen4Exp(_) => "token_embd.weight",
+        GgufModelConfig::Inkling2Loop(_) => "token_embd_norm.weight",
     };
-    resolve_gguf_floating_state_dtype_source(architecture.checkpoint(), parameter, tensors)
+    let source =
+        resolve_gguf_floating_state_dtype_source(architecture.checkpoint(), parameter, tensors)?;
+    if let GgufModelConfig::Inkling2Loop(config) = architecture.model() {
+        use eredu_core::checkpoint::TensorDtype;
+        let dtype = match config.text().arithmetic() {
+            crate::inkling2_loop::DecoderArithmetic::Bfloat16 => TensorDtype::Bf16,
+            crate::inkling2_loop::DecoderArithmetic::OrderedFloat32 => TensorDtype::F32,
+        };
+        return Ok(FloatingStateDtypeSource::new(
+            source.parameter().into(),
+            source.checkpoint_tensor().into(),
+            dtype,
+        ));
+    }
+    Ok(source)
 }
 
 /// Resolves the floating-state dtype source from one completely inspected artifact.
@@ -539,6 +565,17 @@ pub fn prepared_safetensors_capabilities(
                 ParallelCapabilityPlan::TENSOR_PIPELINE_EXPERT,
                 true,
                 InputModalities::TEXT,
+                0,
+            ),
+            SafetensorsModelConfig::Inkling2Loop(_) => (
+                ParallelCapabilityPlan::TENSOR_PIPELINE_EXPERT,
+                true,
+                InputModalities {
+                    text: true,
+                    image: true,
+                    audio: false,
+                    video: false,
+                },
                 0,
             ),
             SafetensorsModelConfig::Inkling(args) => {
@@ -671,6 +708,7 @@ pub fn prepared_safetensors_capabilities(
         SafetensorsModelConfig::Moshi(_)
             | SafetensorsModelConfig::VoiceChat(_)
             | SafetensorsModelConfig::Lfm3Vl(_)
+            | SafetensorsModelConfig::Inkling2Loop(_)
     );
     Ok(ArchitectureCapabilities::new(
         parallel,
@@ -717,6 +755,7 @@ pub fn prepared_gguf_capabilities(
         GgufModelConfig::DeepSeekV3(args) => args.has_sparse_moe_layers(),
         GgufModelConfig::DeepSeekV4(_) | GgufModelConfig::GptOss(_) => true,
         GgufModelConfig::Inkling(args) => args.text_config.has_sparse_moe_layers(),
+        GgufModelConfig::Inkling2Loop(_) => true,
         GgufModelConfig::KimiLinear(args) => args.has_sparse_moe_layers(),
         GgufModelConfig::Lfm2(args) => args.has_sparse_moe_layers(),
         GgufModelConfig::Lfm3(_) => false,

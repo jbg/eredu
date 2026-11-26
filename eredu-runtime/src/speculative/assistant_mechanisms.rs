@@ -41,6 +41,14 @@ pub trait ExternalAssistantModel: Sized + 'static {
     where
         B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
 
+    /// Extra device parameter bytes retained after first use.
+    fn retained_derived_parameter_bytes<B, P>(_: &Self::Execution<B, P>) -> u64
+    where
+        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+    {
+        0
+    }
+
     /// Borrows the selected policy when the runtime owns independently acquired units.
     fn parameter_policy<B, P>(execution: &Self::Execution<B, P>) -> Option<&P>
     where
@@ -56,6 +64,11 @@ pub trait ExternalAssistantConstruction: ExternalAssistantModel {
     type Module<B>: Clone + eredu_nn::Parameterized<B::Tensor>
     where
         B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+
+    /// Maximum derived device parameter bytes retained outside acquired units.
+    fn derived_parameter_bytes(_: &Self::Geometry) -> Option<u64> {
+        Some(0)
+    }
 
     /// Constructs the unloaded module from prepared geometry.
     fn module<B>(
@@ -78,6 +91,7 @@ pub trait ExternalAssistantConstruction: ExternalAssistantModel {
     fn into_execution<B, P>(
         module: Self::Module<B>,
         policy: impl FnOnce(Vec<Self::Unit<B>>) -> P,
+        context: &<B::Tensor as eredu_nn::Tensor>::Context,
     ) -> Result<Self::Execution<B, P>, eredu_nn::Error>
     where
         B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
@@ -193,7 +207,7 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
         };
         let report = crate::UnitPolicyResidency::residency(policy)?;
         let parameter_conversions = report.device_parameter_conversions().map(<[_]>::to_vec);
-        let parameters =
+        let mut parameters =
             crate::text_session_driver::capability::static_memory_from_residency_and_components(
                 Some(report),
                 std::iter::empty(),
@@ -201,6 +215,14 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
                 memory.native,
             )
             .map_err(BackendFailure::from_error)?;
+        let derived = A::retained_derived_parameter_bytes::<B::Backend, _>(&self.module);
+        if let eredu_core::Observed::Available { value, .. } =
+            &mut parameters.current_device_resident_bytes
+        {
+            *value = value
+                .checked_add(derived)
+                .ok_or_else(|| contract("assistant device parameter bytes overflow"))?;
+        }
         Ok(Some(
             eredu_core::speculative::SpeculativeParameterMemoryObservation {
                 parameters,
@@ -344,14 +366,33 @@ where
         .map_err(BackendFailure::from_error)?;
     let units = crate::partition_parameter_acquisition_bindings(&parameter_units, bindings)
         .map_err(BackendFailure::from_error)?;
+    let derived_bytes = A::derived_parameter_bytes(&geometry)
+        .ok_or_else(|| contract("assistant derived parameter bytes overflow"))?;
+    let limits = residency.offload().map_err(BackendFailure::from_error)?;
+    let unit_residency = match limits.device_budget_bytes() {
+        Some(device) if derived_bytes != 0 => {
+            let available = device
+                .checked_sub(derived_bytes)
+                .ok_or_else(|| contract("assistant derived parameters exceed the device budget"))?;
+            residency
+                .with_component_budgets(available, limits.host_budget_bytes())
+                .map_err(BackendFailure::from_error)?
+        }
+        _ => residency,
+    };
     let storage_mechanisms = mechanisms.storage();
     let (memory_bounds, loading) = assistant_parameter_memory::<M>(
         &storage_mechanisms,
         store.as_ref(),
         &units,
-        residency,
+        unit_residency,
         execution_layout.is_some(),
     )?;
+
+    let memory_bounds = memory_bounds
+        .map(|bounds| bounds.with_reserved_device_payload(residency, derived_bytes))
+        .transpose()
+        .map_err(BackendFailure::from_error)?;
 
     let policy = if let Some(layout) = execution_layout {
         let addresses = crate::ExecutionUnitAddressMap::identity(&layout);
@@ -360,7 +401,7 @@ where
             store,
             &mut crate::EmptyParameterModule,
             &addresses,
-            residency,
+            unit_residency,
             Vec::new(),
             units,
             |_| false,
@@ -416,9 +457,11 @@ where
         }
         None
     };
-    let execution = A::into_execution::<M::Backend, _>(module, |_| {
-        super::AssistantParameterPolicy { units: policy }
-    })
+    let execution = A::into_execution::<M::Backend, _>(
+        module,
+        |_| super::AssistantParameterPolicy { units: policy },
+        context,
+    )
     .map_err(BackendFailure::from_error)?;
     Ok(InstalledExternalAssistant {
         config,

@@ -12,7 +12,7 @@ use eredu_runtime::WeightLoweringKind;
 
 struct Inspect;
 impl ExternalAssistantPreparationVisitor for Inspect {
-    type Output<A: ExternalAssistantArchitecture> = ();
+    type Output = ();
     type Error = Box<dyn std::error::Error>;
     fn visit<A: ExternalAssistantArchitecture>(
         self,

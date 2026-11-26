@@ -157,10 +157,11 @@ pub use exact_parameter_materialization::{
 };
 mod parameter_units;
 pub use parameter_units::{
-    bind_parameter_units, build_resident_units, prepare_parameter_unit_storage,
-    BindReplicatedParameterStorage, ParameterUnitLayout, ParameterUnitMechanisms,
-    ParameterUnitPolicy, ParameterUnitStorage, ParameterUnitStorageResources,
-    PreparedUnitResidency, ReplicatedWeightOptions, WeightResidencyStorage,
+    bind_parameter_units, build_resident_units, component_parameter_budget,
+    prepare_parameter_unit_storage, split_parameter_budgets, BindReplicatedParameterStorage,
+    OrdinaryParameterInputs, ParameterUnitLayout, ParameterUnitMechanisms, ParameterUnitPolicy,
+    ParameterUnitStorage, ParameterUnitStorageResources, PreparedUnitResidency,
+    ReplicatedWeightOptions, WeightResidencyStorage,
 };
 /// Bounded agreement and owner publication for architecture-owned replicated transitions.
 pub mod replicated_execution;
@@ -603,6 +604,8 @@ mod pipeline_rank;
 pub use pipeline_rank::{
     PipelineGroupOwnership, PipelineRankBindingError, PipelineRankError, PipelineRankProjection,
 };
+mod pipeline_boundaries;
+pub use pipeline_boundaries::{PipelineBoundaries, PipelineBoundary, PipelineSequenceExtent};
 mod pipeline_placement;
 pub use pipeline_placement::{
     balanced_pipeline_ranges, PipelinePlacementError, PipelinePlacementPlan, PipelineRoute,
@@ -687,3 +690,6 @@ where
     /// Borrows prediction layers in the architecture-declared execution order.
     fn prediction_layers_mut(&mut self) -> &mut [Self::LayerState];
 }
+
+/// Shared traversal for vision encoders and projectors.
+pub mod vision_traversal;

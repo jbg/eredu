@@ -251,11 +251,6 @@ impl PreparedConditionalPartition {
                 ));
             }
         };
-        let owner_units = experts
-            .unit_specs()
-            .keys()
-            .map(|(_, unit)| (*unit, *unit))
-            .collect();
         let architecture = architecture
             .into_partition_model(&partition)
             .map_err(invalid)?;
@@ -263,7 +258,6 @@ impl PreparedConditionalPartition {
             &selected,
             &architecture,
             experts,
-            owner_units,
             target.spec().units.len(),
             target.spec().configuration().hidden_size as usize,
         )
