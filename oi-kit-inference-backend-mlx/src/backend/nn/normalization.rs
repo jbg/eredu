@@ -792,8 +792,6 @@ pub(crate) fn eight_lane_rms(
     epsilon: f32,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    use safemlx::{Device, DeviceType, Dtype};
-
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     if let Some(output) = fused_bf16_rms(input, weight, epsilon, 8, stream)? {
         return Ok(output);
@@ -803,7 +801,8 @@ pub(crate) fn eight_lane_rms(
     let normalized = if let Some(output) = f32_weightless_rms(&wide, epsilon, 8, stream)? {
         output
     } else {
-        let cpu = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
+        // MLX retains a worker per evaluated CPU stream for the life of the process.
+        let cpu = super::matrix::host_compute_stream(stream)?;
         let values = wide.copy(&cpu)?.contiguous(false, &cpu)?.into_evaluated()?;
         let width = input.dim(-1) as usize;
         let mut output = Vec::with_capacity(input.size());
