@@ -1,0 +1,160 @@
+diff --git a/mlx/backend/gpu/eval.h b/mlx/backend/gpu/eval.h
+--- a/mlx/backend/gpu/eval.h
++++ b/mlx/backend/gpu/eval.h
+@@ -27,7 +27,16 @@
+ void init();
+ void new_stream(Stream s);
+ void new_thread_unsafe_stream(Stream s);
+-void eval(array& arr);
++// Optional per-invocation hint. The array's producer remains a separately
++// scheduled operation and owns its original effect and completion.
++class EncodingContinuation {
++ public:
++  virtual const Primitive* encoding_start() const noexcept = 0;
++  virtual ~EncodingContinuation() = default;
++};
++
++void eval(array& arr, bool defer_commit = false);
++MLX_API uint64_t encoding_commit_deferrals() noexcept;
+ void finalize(Stream s);
+ void synchronize(Stream s);
+ void clear_streams();
+diff --git a/mlx/backend/no_gpu/eval.cpp b/mlx/backend/no_gpu/eval.cpp
+--- a/mlx/backend/no_gpu/eval.cpp
++++ b/mlx/backend/no_gpu/eval.cpp
+@@ -28,7 +28,9 @@
+       "[new_thread_unsafe_stream] Cannot make gpu stream without gpu backend.");
+ }
+ 
+-void eval(array&) {
++uint64_t encoding_commit_deferrals() noexcept { return 0; }
++
++void eval(array&, bool) {
+   throw std::runtime_error("[gpu::eval] GPU backend is not available");
+ }
+ 
+diff --git a/mlx/backend/cuda/eval.cpp b/mlx/backend/cuda/eval.cpp
+--- a/mlx/backend/cuda/eval.cpp
++++ b/mlx/backend/cuda/eval.cpp
+@@ -67,7 +67,9 @@
+   }
+ }
+ 
+-void eval(array& arr) {
++uint64_t encoding_commit_deferrals() noexcept { return 0; }
++
++void eval(array& arr, bool) {
+   nvtx3::scoped_range r("gpu::eval");
+   // Ensure CUDA context is active on this thread. Required when MLX is called
+   // from threads that have not yet established a CUDA context (e.g. thread
+diff --git a/mlx/backend/metal/eval.cpp b/mlx/backend/metal/eval.cpp
+--- a/mlx/backend/metal/eval.cpp
++++ b/mlx/backend/metal/eval.cpp
+@@ -54,7 +54,12 @@
+   }
+ }
+ 
+-void eval(array& arr) {
++namespace {
++thread_local uint64_t commit_deferrals = 0;
++}
++uint64_t encoding_commit_deferrals() noexcept { return commit_deferrals; }
++
++void eval(array& arr, bool defer_commit) {
+   auto pool = metal::new_scoped_memory_pool();
+   auto s = arr.primitive().stream();
+   auto& encoder = metal::get_command_encoder(s);
+@@ -85,7 +90,10 @@
+     buffers.erase(it);
+   }
+ 
+-  if (encoder.needs_commit()) {
++  const bool ready_to_commit = encoder.needs_commit();
++  const bool deferred = ready_to_commit && defer_commit && encoder.can_defer_commit();
++  if (deferred) ++commit_deferrals;
++  if (ready_to_commit && !deferred) {
+     encoder.end_encoding();
+     auto counted = std::make_shared<std::atomic<bool>>(false);
+     encoder.add_completed_handler(
+diff --git a/mlx/backend/metal/device.h b/mlx/backend/metal/device.h
+--- a/mlx/backend/metal/device.h
++++ b/mlx/backend/metal/device.h
+@@ -100,6 +100,7 @@
+   void wait_event(Event event, uint64_t value);
+   void signal_event(Event event, uint64_t value);
+   bool needs_commit() const;
++  bool can_defer_commit() const;
+   void commit(std::function<void()> completion = nullptr);
+   void synchronize();
+   void record_submission();
+diff --git a/mlx/backend/metal/device.cpp b/mlx/backend/metal/device.cpp
+--- a/mlx/backend/metal/device.cpp
++++ b/mlx/backend/metal/device.cpp
+@@ -593,6 +593,13 @@
+ bool CommandEncoder::needs_commit() const {
+   auto [max_ops, max_mb] = device_.get_max_ops_mb_per_buffer();
+   return (buffer_ops_ > max_ops) || ((buffer_sizes_ >> 20) > max_mb);
++}
++
++bool CommandEncoder::can_defer_commit() const {
++  // A short continuation can delay the heuristic, within a fixed margin.
++  const auto [max_ops, max_mb] = device_.get_max_ops_mb_per_buffer();
++  return buffer_ops_ <= int64_t(max_ops) + 16 &&
++      (buffer_sizes_ >> 20) <= size_t(std::max(0, max_mb)) + 16;
+ }
+ 
+ void CommandEncoder::record_submission() {
+diff --git a/mlx/transforms.cpp b/mlx/transforms.cpp
+--- a/mlx/transforms.cpp
++++ b/mlx/transforms.cpp
+@@ -331,6 +331,32 @@
+   }
+   recovery->reserve_outputs(output_count);
+ 
++  // Keep a bounded same-stream interval around an explicitly bound producer.
++  // Tape order, pressure checks, fences, and recovery remain authoritative.
++  std::vector<bool> defer_commit;
++  constexpr size_t max_joined_nodes = 16;
++  auto waits_on_other_stream = [&](const array& member, Stream stream) {
++    return std::any_of(member.inputs().begin(), member.inputs().end(), [&](const array& input) {
++      return (input.event().valid() && input.event().stream() != stream) ||
++          (input.status() == array::Status::unscheduled && input.has_primitive() &&
++           input.primitive().stream() != stream);
++    });
++  };
++  for (size_t i = 0; i < tape.size(); ++i) {
++    const auto& consumer = tape[i];
++    const auto* continuation = dynamic_cast<const gpu::EncodingContinuation*>(&consumer.primitive());
++    if (!continuation || !continuation->encoding_start()) continue;
++    const auto anchor = continuation->encoding_start();
++    const auto stream = consumer.primitive().stream();
++    if (waits_on_other_stream(consumer, stream)) continue;
++    for (size_t j = i + 1; j < tape.size() && j - i < max_joined_nodes; ++j) {
++      // Cross-stream readers may need this interval committed independently.
++      const auto& member = tape[j];
++      if (member.primitive().stream() != stream || waits_on_other_stream(member, stream) ||
++          needs_fence.count(member.id()) ||
++          std::any_of(member.siblings().begin(), member.siblings().end(),
++              [&](const array& sibling) { return needs_fence.count(sibling.id()); }) ||
++          (!defer_commit.empty() && defer_commit[j])) {
++        break;
++      }
++      if (&member.primitive() != anchor) continue;
++      if (defer_commit.empty()) defer_commit.resize(tape.size(), false);
++      std::fill(defer_commit.begin() + i + 1, defer_commit.begin() + j + 1, true);
++      break;
++    }
++  }
++
+   std::set<Stream> open_streams;
+   if (timer) {
+     recovery->prepare_stream(timer->stream());
+@@ -376,7 +402,7 @@
+ 
+     recovery->begin_primitive();
+     if (arr.primitive().device() == Device::gpu) {
+-      gpu::eval(arr);
++      gpu::eval(arr, !defer_commit.empty() && defer_commit[tape.size()]);
+     } else {
+       cpu::eval(arr);
+     }

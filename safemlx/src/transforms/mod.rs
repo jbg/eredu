@@ -435,3 +435,4 @@ mod tests {
 
 #[doc(hidden)]
 pub mod graph_replay;
+pub mod host_arithmetic;

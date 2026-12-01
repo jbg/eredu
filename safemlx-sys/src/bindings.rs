@@ -4970,8 +4970,14 @@ unsafe extern "C" {
     /// The backing's suffix must be private, initialized storage, reserved once
     /// before this call. No published view may include the written suffix.
     /// Reservations cannot be refunded after failure or discarded lazy work.
-    pub fn _mlx_prefix_append(result: *mut mlx_array, backing: mlx_array, update: mlx_array,
-        axis: ::std::os::raw::c_int, start: ::std::os::raw::c_int, stream: mlx_stream) -> ::std::os::raw::c_int;
+    pub fn _mlx_prefix_append_group(
+        result: *mut mlx_vector_array,
+        inputs: mlx_vector_array,
+        axes: *const i32,
+        starts: *const i32,
+        count: usize,
+        stream: mlx_stream,
+    ) -> i32;
 }
 
 unsafe extern "C" {
@@ -4990,6 +4996,23 @@ unsafe extern "C" {
 }
 
 unsafe extern "C" {
+    pub fn mlx_exact_row_mix_f32(
+        result: *mut mlx_array,
+        values: mlx_array,
+        queries: mlx_array,
+        query_count: i32,
+        scale: f32,
+        host: mlx_stream,
+        output: mlx_stream,
+    ) -> i32;
+    pub fn mlx_exact_softcapped_silu_f32(
+        result: *mut mlx_array,
+        gate: mlx_array,
+        up: mlx_array,
+        gate_cap: f32,
+        up_cap: f32,
+        host: mlx_stream,
+    ) -> i32;
     pub fn mlx_record_fixed_shape_graph(
         result: *mut *mut std::ffi::c_void,
         inputs: mlx_vector_array,
@@ -4997,6 +5020,8 @@ unsafe extern "C" {
         stream: mlx_stream,
         kernel_names: *const *const std::ffi::c_char,
         num_kernel_names: usize,
+        dynamic_axes: *const i32,
+        max_extents: *const i32,
     ) -> i32;
     pub fn mlx_apply_fixed_shape_graph(
         outputs: *mut mlx_vector_array,
@@ -5005,5 +5030,12 @@ unsafe extern "C" {
         inputs: mlx_vector_array,
         stream: mlx_stream,
     ) -> i32;
+    pub fn mlx_fixed_shape_graph_operations(tape: *const std::ffi::c_void) -> usize;
     pub fn mlx_free_fixed_shape_graph(tape: *mut std::ffi::c_void);
+    pub fn mlx_prepared_metal_regions_available() -> bool;
+    pub fn mlx_prepared_metal_region_activity(
+        encoded: *mut u64,
+        scratch_bytes: *mut u64,
+        join_deferrals: *mut u64,
+    );
 }

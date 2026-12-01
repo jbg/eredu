@@ -92,7 +92,9 @@ else()
       mlx-metal-mixed-storage-gemm.patch
       mlx-timing-summary.patch
       mlx-prefix-append-exports.patch
-      mlx-device-storage-placement.patch)
+      mlx-device-storage-placement.patch
+      mlx-prepared-kernel-output.patch
+      mlx-encoding-continuation.patch)
   set(mlx_patch_applier "${CMAKE_CURRENT_LIST_DIR}/patches/apply-idempotent.cmake")
   file(SHA256 "${mlx_patch_applier}" mlx_patch_identity)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mlx_patch_applier}")
@@ -183,6 +185,7 @@ set(mlxc-src
     ${CMAKE_CURRENT_LIST_DIR}/mlx/c/fft.cpp
     ${CMAKE_CURRENT_LIST_DIR}/mlx/c/graph_utils.cpp
     ${CMAKE_CURRENT_LIST_DIR}/mlx/c/graph_replay.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/mlx/c/host_arithmetic.cpp
     ${CMAKE_CURRENT_LIST_DIR}/mlx/c/host_transfer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/mlx/c/io.cpp
     ${CMAKE_CURRENT_LIST_DIR}/mlx/c/io_types.cpp
@@ -204,6 +207,9 @@ set(mlxc-src
     ${CMAKE_CURRENT_LIST_DIR}/mlx/c/version.cpp)
 
 add_library(mlxc ${mlxc-src})
+if(MLX_BUILD_METAL AND NOT MLX_C_USE_SYSTEM_MLX)
+  target_compile_definitions(mlxc PRIVATE MLX_C_PREPARED_METAL_REGION)
+endif()
 if(MLX_BUILD_METAL AND MLX_METAL_JIT AND NOT MLX_C_USE_SYSTEM_MLX)
   target_compile_definitions(mlxc PRIVATE MLX_C_MIXED_STORAGE_GEMM)
 endif()
