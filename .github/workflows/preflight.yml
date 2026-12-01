@@ -28,11 +28,11 @@ jobs:
 
   native:
     name: ${{ matrix.suite == 'portable' && 'Portable workspace' || format('Native {0}', matrix.suite) }}
-    timeout-minutes: ${{ matrix.suite == 'consumers' && 120 || 45 }}
+    timeout-minutes: ${{ (matrix.suite == 'consumers' || startsWith(matrix.suite, 'examples-')) && 120 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.full && '["backend", "consumers", "portable"]' || '["backend", "portable"]') }}
+        suite: ${{ fromJSON(inputs.full && '["backend", "consumers", "portable", "examples-1", "examples-2", "examples-3"]' || '["backend", "portable"]') }}
     runs-on: ${{ matrix.suite == 'portable' && 'ubuntu-22.04' || 'macos-26' }}
     env:
       # FP32 reference tolerances require FP32 GEMM, including on NAX-capable Macs.
@@ -97,12 +97,12 @@ jobs:
         run: cargo test --locked -p oi-kit-inference-cli --no-default-features --features mlx,metal --timings
       - name: Test native workspace consumers
         if: inputs.full && matrix.suite == 'consumers'
-        run: |
-          cargo test --locked -p oi-kit-inference -p oi-kit-inference-cli -p safemlx -p safemlx-sys -p safemlx-tests \
-            -p safemlx-internal-macros -p oi-kit-inference-backend-mlx-macros -p oi-kit-inference-ios --timings \
-            --features oi-kit-inference-backend-mlx/metal,oi-kit-inference-backend-mlx/accelerate -- \
-            --skip cpu_stream_creation_is_concurrent_safe \
-            --skip async_eval_cpu_streams_are_concurrent_safe
+        run: python3 validation/native_consumers.py
+      - name: Build native consumer examples
+        if: startsWith(matrix.suite, 'examples-')
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: python3 validation/native_consumers.py --example-shard "${SUITE#examples-}"
       - name: Test portable workspace crates
         if: matrix.suite == 'portable'
         run: |
@@ -151,7 +151,7 @@ jobs:
             target/native-results
           retention-days: 7
       - uses: ./.github/actions/save-rust-cache
-        if: matrix.suite != 'portable'
+        if: matrix.suite != 'portable' && !startsWith(matrix.suite, 'examples-')
         with:
           key: ${{ steps.cache.outputs.rust-key }}
           hit: ${{ steps.cache.outputs.rust-hit }}

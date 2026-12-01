@@ -102,8 +102,10 @@ The release gate's Linux build denies workspace Clippy warnings and checks each
 weakly forwarded facade feature (`metal`, `cuda`, `nccl`, `image`, and `audio`)
 without `mlx` at the minimum supported Rust version. Full native validation
 includes integration and documentation targets, ignored semantic/cache tests,
-and seven representative Ring smoke contracts. Backend, consumer, and portable
-workspace suites run in separate jobs for this full release check.
+and five representative Ring smoke contracts. The macOS consumer job runs the
+tests and doctests. Three additional macOS jobs divide the enabled example
+executables between them and link each one with the same package features and
+test profile. Each runner uses Cargo's default compiler parallelism.
 
 For a deliberately scoped release check, disable `full`. The planner compares
 the candidate with the most recent successful full main gate, retaining the
