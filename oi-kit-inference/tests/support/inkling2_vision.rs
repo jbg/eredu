@@ -1,13 +1,3 @@
-use std::path::PathBuf;
-
-use oi_kit_inference_core::{
-    artifact::{inspect_artifact_source, ArtifactSource, CompanionSelection},
-    backend::MultimodalPreparationSession,
-    Media, MultimodalRequest, MultimodalSegment, RgbImage,
-};
-use oi_kit_inference_evaluation::{compare_checkpoint_logit_rows, ParityMetrics};
-use safemlx::{Array, Dtype};
-
 pub fn load_request(streamed: bool) -> oi_kit_inference_runtime::NormalizedLoadRequest {
     use oi_kit_inference_runtime::{
         DenseDiskStreamLoadOptions, OrdinaryWeightResidency, ParameterBankLoadOptions,
@@ -33,6 +23,7 @@ pub fn load_request(streamed: bool) -> oi_kit_inference_runtime::NormalizedLoadR
     )
 }
 
+#[cfg(feature = "image")]
 #[allow(
     clippy::too_many_arguments,
     reason = "The shared acceptance driver takes independent execution and reference fixture inputs"
@@ -51,6 +42,16 @@ pub fn acceptance(
     [width, height]: [u32; 2],
     gguf_image_tiles: Option<i32>,
 ) -> Option<Vec<f64>> {
+    use std::path::PathBuf;
+
+    use oi_kit_inference_core::{
+        artifact::{inspect_artifact_source, ArtifactSource, CompanionSelection},
+        backend::MultimodalPreparationSession,
+        Media, MultimodalRequest, MultimodalSegment, RgbImage,
+    };
+    use oi_kit_inference_evaluation::{compare_checkpoint_logit_rows, ParityMetrics};
+    use safemlx::{Array, Dtype};
+
     let path = |name| {
         PathBuf::from(
             std::env::var_os(format!("OI_KIT_INFERENCE_MINI_VISION_{name}"))

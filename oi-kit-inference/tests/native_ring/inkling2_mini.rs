@@ -432,6 +432,7 @@ fn dspark_generation(
     .unwrap();
     let mut loaded =
         LoadedModel::load_inspected_execution_plan(&factory, inspection, &plan, parallel).unwrap();
+    #[cfg(feature = "image")]
     let media = image.then(|| super::inkling2_dspark_case::dspark_image_prompt(gguf));
     let chat = loaded.model_mut().prepare_chat(ChatTemplateRequest {
         messages: vec![json!({"role": "user", "content": "Continue this sentence in French: Le soleil se lève à"})],
@@ -457,10 +458,19 @@ fn dspark_generation(
         control_handle: None,
         on_event: |_| {},
     };
-    let baseline = {
-        let prompt = media
+    #[cfg(feature = "image")]
+    let prepare_prompt = |model: &LoadedModel<_, _>| {
+        media
             .as_ref()
-            .map(|media| loaded.model().prepare_multimodal_input(media).unwrap());
+            .map(|media| model.prepare_multimodal_input(media).unwrap())
+    };
+    #[cfg(not(feature = "image"))]
+    let prepare_prompt = |_: &LoadedModel<_, _>| {
+        assert!(!image, "image DSpark acceptance requires the image feature");
+        None
+    };
+    let baseline = {
+        let prompt = prepare_prompt(loaded.model());
         let output = loaded
             .model_mut()
             .session()
@@ -469,9 +479,7 @@ fn dspark_generation(
         loaded.model_mut().reset().unwrap();
         output
     };
-    let prompt = media
-        .as_ref()
-        .map(|media| loaded.model().prepare_multimodal_input(media).unwrap());
+    let prompt = prepare_prompt(loaded.model());
     let mut blocks = Vec::new();
     let assisted = loaded
         .with_controlled(
@@ -562,6 +570,7 @@ fn released_mini_dspark_matches_local_and_ordinary_generation() {
     dspark_acceptance(false);
 }
 
+#[cfg(feature = "image")]
 #[test]
 #[ignore = "requires a released Mini target, publisher DSpark sidecar, and RGB fixture"]
 fn released_mini_image_dspark_matches_local_generation() {
@@ -620,6 +629,7 @@ fn dspark_acceptance(image: bool) {
     }
 }
 
+#[cfg(feature = "image")]
 #[test]
 fn released_mini_vision_ring_worker() {
     let Some(rank) = std::env::var_os(RANK) else {
@@ -676,6 +686,7 @@ fn released_mini_vision_ring_worker() {
     }
 }
 
+#[cfg(feature = "image")]
 fn vision_acceptance(format: &str) {
     if std::env::var_os("OI_KIT_INFERENCE_MINI_VISION_STREAMED").is_some() {
         let (layout, reference, tiles) = match format {
@@ -728,12 +739,14 @@ fn vision_acceptance(format: &str) {
     }
 }
 
+#[cfg(feature = "image")]
 #[test]
 #[ignore = "requires the released Mini SafeTensors, independent image scores, and native Ring"]
 fn released_mini_safetensors_vision_native_ranks() {
     vision_acceptance("safetensors");
 }
 
+#[cfg(feature = "image")]
 #[test]
 #[ignore = "requires the released Mini GGUF, projector, independent image scores, and native Ring"]
 fn released_mini_gguf_vision_native_ranks() {

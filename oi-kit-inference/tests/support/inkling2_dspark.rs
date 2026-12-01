@@ -20,6 +20,7 @@ pub fn dspark_residency() -> oi_kit_inference_core::ResidencyPlan {
     }
 }
 
+#[cfg(feature = "image")]
 pub fn dspark_image_prompt(gguf: bool) -> oi_kit_inference_core::MultimodalRequest {
     use oi_kit_inference_core::{Media, MultimodalRequest, MultimodalSegment, RgbImage};
     let rgb = std::fs::read(std::env::var_os("OI_KIT_INFERENCE_MINI_VISION_RGB").unwrap()).unwrap();

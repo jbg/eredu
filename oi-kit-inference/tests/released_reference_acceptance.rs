@@ -5,8 +5,10 @@ mod inkling2_dspark;
 #[cfg(feature = "tensor-capture")]
 #[path = "support/inkling2_dspark.rs"]
 mod inkling2_dspark_case;
+#[cfg(feature = "image")]
 #[path = "released_reference_acceptance/inkling2_vision.rs"]
 mod inkling2_vision;
+#[cfg(feature = "image")]
 #[path = "support/inkling2_vision.rs"]
 mod inkling2_vision_case;
 

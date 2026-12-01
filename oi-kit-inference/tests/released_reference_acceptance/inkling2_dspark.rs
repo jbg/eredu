@@ -48,6 +48,7 @@ fn released_inkling2_dspark_proposals() {
     acceptance(false, None);
 }
 
+#[cfg(feature = "image")]
 #[test]
 #[ignore = "requires the released Mini SafeTensors target, DSpark sidecar, and image MLX-VLM fixture"]
 fn released_inkling2_image_dspark_proposals() {
@@ -357,11 +358,16 @@ fn capture_draft(
         )
         .unwrap();
     let input = if image {
-        let prompt = loaded
-            .model()
-            .prepare_multimodal_input(&super::inkling2_dspark_case::dspark_image_prompt(false))
-            .unwrap();
-        PreparedChatInput::prepared_input(&chat, prompt)
+        #[cfg(not(feature = "image"))]
+        panic!("image DSpark acceptance requires the image feature");
+        #[cfg(feature = "image")]
+        {
+            let prompt = loaded
+                .model()
+                .prepare_multimodal_input(&super::inkling2_dspark_case::dspark_image_prompt(false))
+                .unwrap();
+            PreparedChatInput::prepared_input(&chat, prompt)
+        }
     } else {
         PreparedChatInput::token_ids(&chat, prompt_ids)
     };
