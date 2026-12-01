@@ -48,8 +48,8 @@ impl ModelBindingResources for CandleContext {
         ))
     }
 
-    fn realize_model_communication<'a>(
-        &'a self,
+    fn realize_model_communication(
+        &self,
         _: oi_kit_inference_core::communication::WorldCommunicationBinding<NoTextTransport>,
     ) -> Result<NoTextTransport, BackendFailure> {
         Err(unsupported(

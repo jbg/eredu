@@ -110,6 +110,7 @@ impl CommunicationRouteRealization {
 fn next_session_nonce() -> Option<[u8; 32]> {
     use sha2::{Digest, Sha256};
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    #[allow(deprecated, reason = "AtomicU64::try_update is unstable on Rust 1.89")]
     let ordinal = NEXT
         .fetch_update(
             std::sync::atomic::Ordering::Relaxed,

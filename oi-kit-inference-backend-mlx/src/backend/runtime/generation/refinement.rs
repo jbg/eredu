@@ -53,7 +53,7 @@ impl RefinementBackend for MlxSamplingBackend {
         let [positions, width] = *scores.as_array().shape() else {
             return None;
         };
-        (positions > 0 && width > 0).then(|| [positions as usize, width as usize])
+        (positions > 0 && width > 0).then_some([positions as usize, width as usize])
     }
 
     fn read_scores(scores: &MlxTensor, stream: &Stream) -> Result<Vec<f32>, Exception> {

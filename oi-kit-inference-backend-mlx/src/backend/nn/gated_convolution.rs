@@ -113,9 +113,9 @@ pub(crate) fn causal_depthwise_step(
             .with_template_arg_int("TAPS", taps)
             .with_grid([channels, batch, 1])
             .with_thread_group([128, 1, 1])
-            .with_output_arg(&[batch, 1, channels], dtype)
+            .with_output_arg([batch, 1, channels], dtype)
             .with_output_arg(history.shape(), dtype);
-        return KERNEL.with(|cell| {
+        KERNEL.with(|cell| {
             let mut kernel = cell.borrow_mut();
             if kernel.is_none() {
                 *kernel = Some(MetalKernel::new(
@@ -136,7 +136,7 @@ pub(crate) fn causal_depthwise_step(
                 .try_into()
                 .map_err(|_| Exception::custom("gated convolution requires two outputs"))?;
             Ok(Some((output, next_history)))
-        });
+        })
     }
     #[cfg(not(all(feature = "metal", not(feature = "cuda"))))]
     {

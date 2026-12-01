@@ -13,3 +13,6 @@ oi-kit-inference = { path = "../../../oi-kit-inference", default-features = fals
 oi-kit-inference-backend-mlx.workspace = true
 oi-kit-inference-core.workspace = true
 serde_json.workspace = true
+
+# The iOS C ABI requires the crate-local unsafe-code exception.
+[lints]

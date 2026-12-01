@@ -196,7 +196,6 @@ impl LiveCacheBackend for MlxCacheBackend {
             Some(error) => Err(BackendFailure::from_error(error)),
             None => Ok(buffers
                 .try_into()
-                .ok()
                 .expect("one host buffer per submitted tensor")),
         }
     }
@@ -221,7 +220,6 @@ impl LiveCacheBackend for MlxCacheBackend {
         }
         Ok(transfers
             .try_into()
-            .ok()
             .expect("one device tensor per submitted buffer"))
     }
 

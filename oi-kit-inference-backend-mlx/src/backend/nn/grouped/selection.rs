@@ -6,7 +6,7 @@ mod partition;
 
 /// Single score rows whose partition fits one SIMD group’s bounded shared storage.
 pub(in crate::backend::nn) fn cooperative_partition(rows: u64, width: u64) -> bool {
-    rows == 1 && (64..=256).contains(&width) && width % 32 == 0
+    rows == 1 && (64..=256).contains(&width) && width.is_multiple_of(32)
 }
 
 /// Selector score transform used before top-k group selection.
@@ -643,7 +643,7 @@ impl TopKGroupSelector {
                         weights[base + i] = settings[1] == 1.0f ? value : value * settings[1];
                     }
                     "#,
-                    &["#pragma clang fp contract(off)\n", super::super::ordered_f32::ROW_SUM_SOURCE].concat(),
+                    ["#pragma clang fp contract(off)\n", super::super::ordered_f32::ROW_SUM_SOURCE].concat(),
                     true,
                     false,
                 )?);

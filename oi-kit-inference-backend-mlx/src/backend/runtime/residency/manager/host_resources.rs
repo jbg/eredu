@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) fn identity(scope: &str) -> ResourceIdentity {
     static NEXT: AtomicU64 = AtomicU64::new(1);
+    #[allow(deprecated, reason = "AtomicU64::try_update is unstable on Rust 1.89")]
     let key = NEXT
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .expect("native residency resource identity exhausted");

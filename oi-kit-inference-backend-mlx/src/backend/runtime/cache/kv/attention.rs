@@ -204,21 +204,22 @@ impl BlockwiseAttentionAccumulator {
         if pass != self.pass + 1 || pass >= self.scan().passes() || self.running_max.is_none() {
             return Err(Exception::custom("attention sweep is out of order"));
         }
-        if self.ordered.is_some() {
-            if pass == 2 {
-                if let Some(sink) = self.sink_scores(self.output_dtype, stream)? {
-                    let ordered = self.ordered.as_mut().expect("ordered BF16 attention");
-                    ordered.accumulate_mass(
-                        &sink,
-                        self.running_max.as_ref().expect("attention has maxima"),
-                        i32::try_from(self.context_end)
-                            .map_err(|_| Exception::custom("attention context exceeds i32"))?,
-                        stream,
-                    )?;
-                    safemlx::transforms::eval(ordered.roots())?;
-                }
+        if pass == 2 {
+            if let Some(sink) = self.sink_scores(self.output_dtype, stream)? {
+                let ordered = self
+                    .ordered
+                    .as_mut()
+                    .expect("third sweep uses ordered BF16 attention");
+                ordered.accumulate_mass(
+                    &sink,
+                    self.running_max.as_ref().expect("attention has maxima"),
+                    i32::try_from(self.context_end)
+                        .map_err(|_| Exception::custom("attention context exceeds i32"))?,
+                    stream,
+                )?;
+                safemlx::transforms::eval(ordered.roots())?;
             }
-        } else {
+        } else if self.ordered.is_none() {
             self.accumulator = None;
         }
         self.pass = pass;

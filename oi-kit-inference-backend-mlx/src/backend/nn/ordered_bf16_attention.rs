@@ -55,7 +55,7 @@ impl OrderedBf16Attention {
             let config = CustomKernelConfig::new()
                 .with_grid([threads, 1, 1])
                 .with_thread_group([128, 1, 1])
-                .with_output_arg(&[rows, 4], Dtype::Float32);
+                .with_output_arg([rows, 4], Dtype::Float32);
             self.mass = Some(mass_kernel::apply(
                 [scores, maximum, &lanes, &geometry],
                 &config,
@@ -132,7 +132,7 @@ impl OrderedBf16Attention {
                 .with_template_arg_int("LANES", lanes)
                 .with_grid([features, rows, lanes])
                 .with_thread_group([32, 4, 1])
-                .with_output_arg(&shape, Dtype::Float32);
+                .with_output_arg(shape, Dtype::Float32);
             self.values = Some(values_kernel::apply(
                 [&probabilities, values, &previous, &geometry],
                 &config,

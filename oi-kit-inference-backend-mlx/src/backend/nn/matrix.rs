@@ -96,13 +96,13 @@ pub(crate) fn independent_f32_projection(
     #[cfg(target_vendor = "apple")]
     {
         let host = host_compute_stream(stream)?;
-        return host_f32_projection(
+        host_f32_projection(
             &input.as_dtype(safemlx::Dtype::Float32, &host)?,
             &weight.as_dtype(safemlx::Dtype::Float32, &host)?,
             true,
             &host,
         )
-        .map(Some);
+        .map(Some)
     }
     #[cfg(not(target_vendor = "apple"))]
     {
@@ -145,8 +145,8 @@ fn row_dot(width: usize, product: impl Fn(usize) -> f32) -> f32 {
     let mut k = 0;
     let mut lanes = [0.0_f32; 32];
     while k < block_end {
-        for lane in 0..32 {
-            lanes[lane] += product(k + lane);
+        for (lane, partial) in lanes.iter_mut().enumerate() {
+            *partial += product(k + lane);
         }
         k += 32;
     }
@@ -158,9 +158,9 @@ fn row_dot(width: usize, product: impl Fn(usize) -> f32) -> f32 {
     let mut sum = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
     let mut tail = [0.0_f32; 4];
     while k < tail_end {
-        for lane in 0..4 {
-            tail[lane] += product(k + lane);
-            tail[lane] += product(k + lane + 4);
+        for (lane, partial) in tail.iter_mut().enumerate() {
+            *partial += product(k + lane);
+            *partial += product(k + lane + 4);
         }
         k += 8;
     }

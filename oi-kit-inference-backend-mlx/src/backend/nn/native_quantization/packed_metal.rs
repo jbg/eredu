@@ -31,11 +31,11 @@ impl ProjectionActivation<'_> {
     }
 
     fn shared(self) -> bool {
-        #[cfg(all(feature = "metal", not(feature = "cuda")))]
-        if matches!(self, Self::Shared) {
-            return true;
+        match self {
+            #[cfg(all(feature = "metal", not(feature = "cuda")))]
+            Self::Shared => true,
+            Self::Rows | Self::Indexed(_) | Self::Softcapped { .. } => false,
         }
-        false
     }
 }
 
@@ -284,7 +284,7 @@ fn project(
                     ["codes", "scales", "weights", "tiles", "row_indices"],
                     ["out"],
                     include_str!("packed_matrix_tiles.metal"),
-                    &format!("#include <metal_simdgroup_matrix>\n{}", packed_dot_header()),
+                    format!("#include <metal_simdgroup_matrix>\n{}", packed_dot_header()),
                     true,
                     false,
                 )?);

@@ -80,7 +80,7 @@ pub(crate) fn mix_rows(
                 ["values", "queries", "scale"],
                 ["out"],
                 include_str!("ordered_f32_row_mix.metal"),
-                &scalar_tail_softmax_header(),
+                scalar_tail_softmax_header(),
                 true,
                 false,
             )?);
@@ -319,7 +319,7 @@ fn inline_attention(
                 ["query", "keys", "values", "mask", "sinks", "shape", "scale"],
                 ["out"],
                 include_str!("ordered_f32_fused_attention.metal"),
-                &scalar_tail_softmax_header(),
+                scalar_tail_softmax_header(),
                 false,
                 false,
             )?);
@@ -465,7 +465,7 @@ fn metal_decode_values(
                 ["attention_rows", "values", "shape", "gate_logits"],
                 ["out"],
                 include_str!("ordered_f32_decode_values.metal"),
-                &scalar_tail_softmax_header(),
+                scalar_tail_softmax_header(),
                 false,
                 false,
             )?);
@@ -943,7 +943,7 @@ pub(crate) fn sum_last(input: &Array, stream: &Stream) -> Result<Option<Array>, 
                 ["input"],
                 ["out"],
                 "uint row = thread_position_in_grid.x; out[row] = ordered_row_sum<WIDTH, false>(input + size_t(row) * WIDTH);",
-                &["#pragma clang fp contract(off)\n", ROW_SUM_SOURCE].concat(),
+                ["#pragma clang fp contract(off)\n", ROW_SUM_SOURCE].concat(),
                 true,
                 false,
             )?);
@@ -1008,7 +1008,7 @@ pub(crate) fn l2_clip(
                 ["input", "gain", "settings"],
                 ["out"],
                 include_str!("ordered_f32_l2_clip.metal"),
-                &["#pragma clang fp contract(off)\n", ROW_SUM_SOURCE].concat(),
+                ["#pragma clang fp contract(off)\n", ROW_SUM_SOURCE].concat(),
                 true,
                 false,
             )?);
@@ -1203,7 +1203,7 @@ fn row_kernel() -> Result<MetalKernel, Exception> {
             for (uint i = 0; i < width; ++i) out[base+i] *= inverse;
         }
         "#,
-        &scalar_tail_softmax_header(),
+        scalar_tail_softmax_header(),
         true,
         false,
     )
@@ -1215,7 +1215,7 @@ fn softmax_kernel() -> Result<MetalKernel, Exception> {
         ["input", "shape"],
         ["out"],
         include_str!("ordered_f32_softmax.metal"),
-        &scalar_tail_softmax_header(),
+        scalar_tail_softmax_header(),
         true,
         false,
     )

@@ -111,7 +111,7 @@ pub(crate) fn f32_pointwise(
                         output[i] = ordered_tanh_f32(x);
                     }
                     "#,
-                    &[
+                    [
                         metal_arithmetic_header(),
                         ordered_sigmoid_header(),
                         include_str!("ordered_f32_tanh.metal"),
@@ -373,7 +373,7 @@ pub(crate) fn fused_f32(
         #[cfg(all(feature = "metal", not(feature = "cuda")))]
         use safemlx::fast::MetalKernel as Kernel;
         thread_local! { static KERNEL: RefCell<Option<Kernel>> = const { RefCell::new(None) }; }
-        return KERNEL.with(|cell| {
+        KERNEL.with(|cell| {
             if cell.borrow().is_none() {
                 *cell.borrow_mut() = Some(kernel()?);
             }
@@ -386,7 +386,7 @@ pub(crate) fn fused_f32(
                 .into_iter()
                 .next()
                 .ok_or_else(|| Exception::custom("missing fused FP32 output"))
-        });
+        })
     }
     #[cfg(not(any(feature = "metal", feature = "cuda")))]
     {

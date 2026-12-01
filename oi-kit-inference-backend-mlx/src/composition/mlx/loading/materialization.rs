@@ -87,7 +87,7 @@ impl<Dispatch> oi_kit_inference_core::checkpoint_mechanisms::ModelBindingResourc
     }
 
     fn finish_binding(&self) -> Result<(), Error> {
-        crate::trim_allocator_cache().map_err(Into::into)
+        crate::trim_allocator_cache()
     }
 }
 

@@ -822,7 +822,7 @@ impl PackedGatedProductGroups {
         // Check fusion at the ordinary window size. Shorter tails always
         // fit the ordinary budget, even if they select a different kernel.
         let selections = ordinary.saturating_mul(slots);
-        let route_metadata = 8 * size_of::<i32>();
+        let route_metadata = size_of::<[i32; 8]>();
         let token_sum = hidden * size_of::<f32>();
         let (bytes, limit) = if compact && self.fuses_expert_panels(selections) {
             let packed_width = |width: usize| width.div_ceil(256) * 256;

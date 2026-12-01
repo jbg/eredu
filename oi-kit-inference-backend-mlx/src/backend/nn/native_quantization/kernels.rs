@@ -514,7 +514,7 @@ pub(super) fn qk_f32_matmul_kernel(
         ("64x32", include_str!("qk_f32_matmul.metal"))
     };
     MetalKernel::new(
-        &format!("{prefix}_{tile}"),
+        format!("{prefix}_{tile}"),
         ["input", "weight"],
         ["out"],
         source,

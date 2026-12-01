@@ -178,7 +178,7 @@ pub(crate) fn ordered_softcapped_silu(
                     out[i] = ordered_softcapped_product_f32(g, u,
                         float4(caps[0], caps[1], caps[2], caps[3]));
                     "#,
-                    &ordered_softcap_header(),
+                    ordered_softcap_header(),
                     false,
                     false,
                 )?);
@@ -228,7 +228,7 @@ pub(crate) fn silu_product_first(
             .with_grid([size, 1, 1])
             .with_thread_group([256, 1, 1])
             .with_output_arg(gate.shape(), Dtype::Float32);
-        return KERNEL.with(|cell| {
+        KERNEL.with(|cell| {
             let mut kernel = cell.borrow_mut();
             if kernel.is_none() {
                 *kernel = Some(MetalKernel::new(
@@ -251,7 +251,7 @@ pub(crate) fn silu_product_first(
                 .expect("SwiGLU kernel initialized")
                 .apply_one_device([gate, up], &config, stream)
                 .map(Some)
-        });
+        })
     }
     #[cfg(not(all(feature = "metal", not(feature = "cuda"))))]
     {

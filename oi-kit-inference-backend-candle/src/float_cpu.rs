@@ -318,7 +318,7 @@ pub(crate) fn explicit_rotary(
     arithmetic: oi_kit_inference_nn::RotaryArithmetic,
 ) -> Result<Tensor> {
     let (batch, heads, tokens, width) = input.dims4()?;
-    if dimensions == 0 || dimensions % 2 != 0 || dimensions > width {
+    if dimensions == 0 || !dimensions.is_multiple_of(2) || dimensions > width {
         candle_core::bail!("invalid explicit rotary width");
     }
     let broadcast = |tensor: &Tensor| {

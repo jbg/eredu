@@ -37,3 +37,6 @@ nccl = ["cuda"]
 [build-dependencies]
 bindgen = { workspace = true, optional = true }
 cmake.workspace = true
+
+# The raw generated MLX bindings require the crate-local unsafe-code exception.
+[lints]

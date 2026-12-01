@@ -56,3 +56,6 @@ nccl = ["cuda", "safemlx-sys/nccl"]
 
 # Enables conversion between `Array` and `safetensors::TensorView`
 safetensors = ["dep:safetensors", "dep:bytemuck"]
+
+# The safe Rust wrapper around the native MLX C API requires the crate-local unsafe-code exception.
+[lints]
