@@ -43,6 +43,7 @@ targets:
           - "$(inherited)"
           - "-loi_kit_inference_ios"
           - "-lc++"
+          - "-lcompression"
           - "-framework"
           - Accelerate
           - "-framework"
