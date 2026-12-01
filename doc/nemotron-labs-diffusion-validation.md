@@ -109,15 +109,16 @@ layers, and learned spatial merger. The 3B and 14B query projection widths are
 
 ## Released 3B comparison
 
-The complete NVIDIA 3B artifact is outside tracked source at
-`/private/tmp/oi-kit-inference-nemotron-reference/3B`. Its `model.safetensors` is
+The recorded comparison used the complete NVIDIA 3B artifact at
+`/private/tmp/eredu-nemotron-reference/3B`. Its `model.safetensors` is
 7,663,347,000 bytes with SHA256
 `8c4beff3a8a2ec76708f33e67d18c8baecf099ebd5aa5a152ea1cce494b2b51c`.
 The independent reference executes the Python implementation from the pinned
 checkpoint using PyTorch 2.10.0 and Transformers 5.0.0. The published BF16
 parameters are decoded to FP32 in both implementations. Native execution uses
 MLX CPU with FP32 parameters; this evidence does not establish BF16 execution
-tolerances or native distributed correctness.
+tolerances or native distributed correctness. The reproduction commands below
+use `/private/tmp/oi-kit-inference-nemotron-reference` as the local artifact root.
 
 ```sh
 python oi-kit-inference-evaluation/scripts/nemotron_diffusion_reference.py \

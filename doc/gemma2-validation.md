@@ -78,7 +78,7 @@ computed cached and fresh full-prefix logits differ by at most `2.08617e-7`.
 ## Released-checkpoint validation
 
 On 2026-09-09, the official `google/gemma-2-2b-it` checkpoint was downloaded to
-`/private/tmp/oi-kit-inference-gemma2/hf-cache` at revision
+`/private/tmp/eredu-gemma2/hf-cache` at revision
 `299a8560bedf22ed1c72a8a11e7dce4a7f9f51f8`. Every downloaded file's size was
 verified. The SHA-256 of both weight shards and both tokenizer payloads matched
 the publisher's Hugging Face LFS metadata:

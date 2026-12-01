@@ -154,7 +154,7 @@ contains 24 successful serial release processes and 72 real projection replays o
 Apple M3 Ultra with 256 GiB unified memory, macOS 26.6.2 and Rust 1.98.0. It records
 exact commands, checkpoint/source/binary hashes, native pipeline selections,
 forecasts, first-request samples and five warm measurements per timing case.
-Raw results are in `/tmp/oi-kit-inference-projection-forecast-2026-09-25`.
+Raw results are in `/tmp/eredu-projection-forecast-2026-09-25`.
 
 All 93 bound projections have F32 input proofs and covered storage facts. They
 avoid 4,464 MiB of full-weight promotion; other conversion and state allowances

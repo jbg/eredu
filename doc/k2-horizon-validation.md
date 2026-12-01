@@ -18,8 +18,8 @@ Extended speculative checks are recorded below.
 | IFM/K2-Horizon-0.9B-GGUF | `8496259ac62d33192d0fffe708303ed2ca29a384` |
 | IFM/K2-Horizon-MoVA-36B-A4B-GGUF | `c8dde8bc6afe5b28e75c7d78db4fbd65d5fcf679` |
 
-Reference files and checkpoint payloads reside outside the tracked tree at
-`/private/tmp/oi-kit-inference-k2-horizon`. Downloads compare payload sizes and SHA-256
+The recorded run used reference files and checkpoint payloads at
+`/private/tmp/eredu-k2-horizon`. Downloads compare payload sizes and SHA-256
 against the immutable Hugging Face manifest before renaming partial files.
 The publisher GGUF converter is pinned to llama.cpp revision
 `35999d101cf2233fc54f09c3c8d599da7303ce02`.

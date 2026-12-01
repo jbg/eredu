@@ -52,3 +52,7 @@ Project release notes use tags such as `oi-kit-inference-v0.1.0`.
   `safemlx-lm-utils` for MLX. Those registry dependencies use a different
   API. Adopting the new facade there requires an inference adapter and its
   own backend validation. [Goose manifest](https://github.com/aaif-goose/goose/blob/main/crates/oi-kit-local-inference/Cargo.toml)
+- **Pico's native bridge** appears in the Qwen3.5 validation evidence. Update
+  its runtime dependency and Rust imports, then replay its frozen tool prompt,
+  comparing token output and tracking the application's memory budget. [Pico
+  replay and reproduction](qwen35-prefill-validation.md)

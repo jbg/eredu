@@ -66,7 +66,7 @@ synchronization return active bytes to `1722149056`.
 | Frozen Pico tool prompt | 2739 | 128 | 2095669448 | 1.95 |
 | Repeated/truncated frozen token IDs, synthetic stress input | 4096 | 512 | 2500894460 | 2.33 |
 
-The frozen prompt comes from `/tmp/pico-oi-kit-inference-update-replay.json`, combining its
+The frozen prompt comes from `/tmp/pico-eredu-update-replay.json`, combining its
 shared messages with the first case. These diagnostics never execute a tool.
 The unchunked, 512 and 128 runs have identical eight-token outputs. Independent
 MLX-LM (`0.31.3`, MLX `0.32.2`, Transformers `5.17.0`) matches all eight tokens
@@ -178,7 +178,7 @@ cargo build -p oi-kit-inference --example prefill_memory_probe --features metal,
 python3 - <<'PYTHON'
 import json
 from pathlib import Path
-replay = json.loads(Path("/tmp/pico-oi-kit-inference-update-replay.json").read_text())
+replay = json.loads(Path("/tmp/pico-eredu-update-replay.json").read_text())
 request = {"messages": replay["messages"] + replay["cases"][0]["messages"],
            "tools": replay["tools"], "output_tokens": 8}
 Path("/tmp/qwen35-probe-tool.json").write_text(json.dumps(request))
