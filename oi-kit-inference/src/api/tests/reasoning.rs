@@ -341,7 +341,10 @@ fn without_tool_rendering(template: &str) -> String {
     ), template = template)
 }
 
-fn parse_response(chat: &crate::runtime::chat::PreparedChat, mut output: &str) -> (String, String) {
+pub(super) fn parse_response(
+    chat: &crate::runtime::chat::PreparedChat,
+    mut output: &str,
+) -> (String, String) {
     let plan = chat.generation_runtime_plan().unwrap();
     let mut parser = plan.create_parser_with_stops([]).unwrap();
     let tokens = plan.structural_tokens().collect::<Vec<_>>();

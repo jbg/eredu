@@ -828,28 +828,54 @@ fn recognize_gemma_protocol(
     };
     let reasoning_sentinel = "__oi_kit_inference_reasoning_probe_7c91__";
     let visible_sentinel = "__oi_kit_inference_visible_probe_28ad__";
-    let probe_messages = vec![
-        serde_json::json!({"role": "user", "content": "__oi_kit_inference_user_probe__"}),
-        serde_json::json!({
-            "role": "assistant",
-            "reasoning_content": reasoning_sentinel,
-            "content": visible_sentinel,
-
-        }),
-    ];
-    let rendered = match tokenizer.apply_chat_template_json(
-        selected_template.clone(),
-        [probe_messages],
-        Some(&[]),
-        model_id,
-        false,
-        None,
-    ) {
-        Ok(rendered) => rendered.into_iter().next()?,
-        Err(_) => return None,
-    };
+    let tools = vec![serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": "oi_kit_inference_probe",
+            "description": "protocol probe",
+            "parameters": {
+                "type": "object",
+                "properties": {"value": {"type": "string"}},
+                "required": ["value"]
+            }
+        }
+    })];
+    let user = serde_json::json!({"role": "user", "content": "__oi_kit_inference_user_probe__"});
+    let assistant = serde_json::json!({
+        "role": "assistant", "reasoning_content": reasoning_sentinel, "content": visible_sentinel,
+    });
     let reasoning_frame = format!("{CHANNEL_OPEN}thought\n{reasoning_sentinel}\n{CHANNEL_CLOSE}");
-    if !rendered.contains(&reasoning_frame) || !rendered.contains(visible_sentinel) {
+    // Some templates preserve assistant reasoning only on turns with tool calls.
+    let renders_reasoning = [false, true].into_iter().any(|with_call| {
+        let mut assistant = assistant.clone();
+        let probe_tools = if with_call {
+            assistant["tool_calls"] = serde_json::json!([{
+                "id": "reasoning-probe-call",
+                "type": "function",
+                "function": {
+                    "name": "oi_kit_inference_probe",
+                    "arguments": {"value": "probe-value"}
+                }
+            }]);
+            tools.as_slice()
+        } else {
+            &[]
+        };
+        let prompts = tokenizer.apply_chat_template_json(
+            selected_template.clone(),
+            [vec![user.clone(), assistant]],
+            Some(probe_tools),
+            model_id,
+            false,
+            None,
+        );
+        prompts.is_ok_and(|prompts| {
+            prompts.iter().any(|prompt| {
+                prompt.contains(&reasoning_frame) && prompt.contains(visible_sentinel)
+            })
+        })
+    });
+    if !renders_reasoning {
         return None;
     }
     debug_assert_eq!(channel_ids.len(), 2);
@@ -886,18 +912,6 @@ fn recognize_gemma_protocol(
         }
     }
 
-    let tools = vec![serde_json::json!({
-        "type": "function",
-        "function": {
-            "name": "oi_kit_inference_probe",
-            "description": "protocol probe",
-            "parameters": {
-                "type": "object",
-                "properties": {"value": {"type": "string"}},
-                "required": ["value"]
-            }
-        }
-    })];
     let full_tool_tokens = [
         CHANNEL_OPEN,
         CHANNEL_CLOSE,
@@ -2118,7 +2132,14 @@ pub(super) fn prepare_chat_from_parts_with_history(
                         reason: reason.clone(),
                     })?;
             }
-            Ok::<_, TextModelError>((dialect, has_tool_surface))
+            let tokens = if has_tool_surface {
+                &profile.tool_required_structural_tokens
+            } else {
+                &profile.required_structural_tokens
+            };
+            let ids = resolve_structural_tokens(tokenizer, tokens)
+                .map_err(|reason| ConstraintPreparationError::StructuralTokens { reason })?;
+            Ok::<_, TextModelError>((dialect, has_tool_surface, ids))
         })
         .transpose()?;
     if request.tool_choice != ToolChoice::None
@@ -2222,7 +2243,7 @@ pub(super) fn prepare_chat_from_parts_with_history(
     )?;
 
     let generation_runtime_plan = match selected_runtime {
-        Some((dialect, has_tool_surface)) => {
+        Some((dialect, has_tool_surface, mut resolved_ids)) => {
             let (parameters, structural_tokens) = if has_tool_surface {
                 (
                     profile.tool_dialect_parameters,
@@ -2235,8 +2256,11 @@ pub(super) fn prepare_chat_from_parts_with_history(
                 )
             };
             let parameters = parameters.expect("admitted format parameters");
-            let resolved_ids = resolve_structural_tokens(tokenizer, structural_tokens)
-                .map_err(|reason| ConstraintPreparationError::StructuralTokens { reason })?;
+            // Binding a rendered reasoning prefix can append tokenizer-owned channel markers.
+            if resolved_ids.len() != structural_tokens.len() {
+                resolved_ids = resolve_structural_tokens(tokenizer, structural_tokens)
+                    .map_err(|reason| ConstraintPreparationError::StructuralTokens { reason })?;
+            }
             Some(
                 crate::runtime::chat::GenerationRuntimePlan::prepare(
                     constraint_compiler.and_then(|compiler| compiler.as_ref().ok()),

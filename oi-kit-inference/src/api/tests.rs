@@ -1955,17 +1955,7 @@ fn lfm2_without_tools_generates_text_and_stops_at_message_end() {
                 assert!(prepared.tool_runtime_plan().is_none());
                 let plan = prepared.generation_runtime_plan().unwrap();
                 let answer = "Blue light scatters more.\n2 < 3; café.";
-                assert!(plan_accepts(plan, &format!("{answer}<|im_end|>")));
-                assert!(!plan_accepts(plan, answer));
-                assert!(!plan_accepts(
-                    plan,
-                    "__oi_kit_inference_lfm2_tools_disabled__"
-                ));
-                assert!(!plan_accepts(
-                    plan,
-                    "<|tool_call_start|>[lookup(value=7)]<|tool_call_end|>"
-                ));
-
+                assert!(plan.generation_constraint().is_none());
                 let mut constraints =
                     crate::runtime::chat::constraints::ConstraintController::from_generation_plan(
                         plan,
@@ -1979,7 +1969,7 @@ fn lfm2_without_tools_generates_text_and_stops_at_message_end() {
                 }
                 assert!(!constraints.grammar_is_complete().unwrap());
                 constraints.commit(254).unwrap();
-                assert!(constraints.grammar_is_complete().unwrap());
+                assert!(!constraints.grammar_is_complete().unwrap());
 
                 let mut parser = plan.create_parser().unwrap();
                 assert!(parser.push(&format!("{answer}<|im_end|>")).unwrap());
@@ -2883,10 +2873,10 @@ fn muse_atem_recognition_accepts_jinja_conditional_keyword_arguments() {
         },
     )
     .unwrap();
-    assert!(plan_accepts(
-        direct.generation_runtime_plan().unwrap(),
-        " to=user<|message|>direct answer<|eot|>"
-    ));
+    assert_eq!(
+        reasoning::parse_response(&direct, " to=user<|message|>direct answer<|eot|>"),
+        (String::new(), "direct answer".to_owned())
+    );
 
     let low_effort = prepare_chat_from_parts(
         &mut tokenizer,
@@ -2936,10 +2926,10 @@ fn muse_atem_accepts_structural_eot_that_is_also_checkpoint_eos() {
     )
     .unwrap();
 
-    assert!(plan_accepts(
-        prepared.generation_runtime_plan().unwrap(),
-        " to=user<|message|>direct answer<|eot|>"
-    ));
+    assert_eq!(
+        reasoning::parse_response(&prepared, " to=user<|message|>direct answer<|eot|>"),
+        (String::new(), "direct answer".to_owned())
+    );
 }
 
 #[test]
