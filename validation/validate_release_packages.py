@@ -366,6 +366,18 @@ def validate_downstream_consumer(
     config: Path,
     environment: dict[str, str],
 ) -> None:
+    if package["name"] == "oi-kit-inference-cli":
+        destination.mkdir(parents=True, exist_ok=True)
+        installation = destination / "installed"
+        run(
+            ["cargo", "install", package["name"], "--version", f"={package['version']}",
+             "--registry", package["name"], "--debug", "--root", str(installation),
+             "--config", str(config)],
+            cwd=destination, env=environment,
+        )
+        executable = "oi-kit-inference.exe" if os.name == "nt" else "oi-kit-inference"
+        run([str(installation / "bin" / executable), "--help"], cwd=destination, env=environment)
+        return
     library_kinds = {"lib", "proc-macro"}
     if not any(library_kinds.intersection(target["kind"]) for target in package["targets"]):
         return
