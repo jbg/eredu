@@ -3,8 +3,8 @@
 pub mod artifact;
 mod lfm3_vl;
 use artifact::{safetensors_inspection_recipe_source, safetensors_parameters};
-use eredu_runtime::executable_binding::ReplicatedTextProfileDispatcher;
 pub use lfm3_vl::{lfm3_vl_requirements, Lfm3VlRequirements};
+use oi_kit_inference_runtime::executable_binding::ReplicatedTextProfileDispatcher;
 
 use crate::decoder::Config as _;
 
@@ -13,13 +13,15 @@ use std::{
     sync::Arc,
 };
 
-use eredu_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype, WeightQuantization};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{
+    LinearFormat, SourceTensorEncoding, StoredDtype, WeightQuantization,
+};
+use oi_kit_inference_core::{
     checkpoint::{TensorCatalog, TensorDtype},
     ArtifactInspection, InputModalities, InputModality,
 };
-use eredu_nn::{AttentionCache, NeuralBackend, NeuralOperatorCapabilities, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{AttentionCache, NeuralBackend, NeuralOperatorCapabilities, Tensor};
+use oi_kit_inference_runtime::{
     LayerRuntimeState, ParameterTransformConstraint, ReplicatedTextArchitecture,
     ReplicatedTextParameterOwner, ReplicatedTextParameterPresence,
     ReplicatedTextParameterRequirement, ReplicatedTextParameterRole, ReplicatedTextPhysicalSource,
@@ -50,9 +52,9 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm2Replicated {
     type Config = Arc<crate::lfm2::Declaration>;
     type Unit = crate::lfm2::block::ReplicatedBlock<B>;
 
-    fn validate(config: &Self::Config) -> Result<(), eredu_nn::Error> {
+    fn validate(config: &Self::Config) -> Result<(), oi_kit_inference_nn::Error> {
         if config.args().has_sparse_moe_layers() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "replicated LFM2 configuration contains routed layers",
             ));
         }
@@ -60,14 +62,14 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm2Replicated {
     }
     fn definition(
         config: &Self::Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         Ok(config.definition().as_ref().clone())
     }
 
     fn construct_statics(
         config: &Self::Config,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::decoder::StaticModules<B>, eredu_nn::Error> {
+    ) -> Result<crate::decoder::StaticModules<B>, oi_kit_inference_nn::Error> {
         let s = &config.statics;
         let boundary =
             crate::decoder::NormalizedBoundary::new(s.normalization_spec().clone(), context)?;
@@ -81,22 +83,20 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm2Replicated {
 
     fn state_identity(
         config: &Self::Config,
-        layout: &eredu_runtime::StateLayout,
+        layout: &oi_kit_inference_runtime::StateLayout,
         global_layer_start: usize,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
         crate::lfm2::state_identity(config.args(), layout, global_layer_start, topology)
     }
     fn build_unit(
         config: &Self::Config,
         index: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Unit, eredu_nn::Error> {
-        let parameters = config
-            .blocks
-            .get(index)
-            .cloned()
-            .ok_or_else(|| eredu_nn::Error::backend("retained LFM2 scope omits target unit"))?;
+    ) -> Result<Self::Unit, oi_kit_inference_nn::Error> {
+        let parameters = config.blocks.get(index).cloned().ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("retained LFM2 scope omits target unit")
+        })?;
         crate::lfm2::block::ReplicatedBlock::from_parameters(parameters, context)
     }
     fn mask_layer(config: &Self::Config) -> Option<usize> {
@@ -113,9 +113,9 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm2Replicated {
         state: &mut C,
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         unit.forward(hidden, forward.mask.as_ref(), state, context)
     }
@@ -127,12 +127,13 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm2Replicated {
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>
+            + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_instrumented(
             hidden,
             forward.mask.as_ref(),
@@ -147,22 +148,22 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm3Replicated {
     type Config = Arc<crate::lfm3::Declaration>;
     type Unit = crate::lfm3::block::ReplicatedBlock<B>;
 
-    fn validate(config: &Self::Config) -> Result<(), eredu_nn::Error> {
+    fn validate(config: &Self::Config) -> Result<(), oi_kit_inference_nn::Error> {
         config
             .args()
             .validate()
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
     fn definition(
         config: &Self::Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         Ok(config.definition().as_ref().clone())
     }
 
     fn construct_statics(
         config: &Self::Config,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::decoder::StaticModules<B>, eredu_nn::Error> {
+    ) -> Result<crate::decoder::StaticModules<B>, oi_kit_inference_nn::Error> {
         let s = &config.statics;
         let boundary =
             crate::decoder::NormalizedBoundary::new(s.normalization_spec().clone(), context)?;
@@ -176,22 +177,20 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm3Replicated {
 
     fn state_identity(
         config: &Self::Config,
-        layout: &eredu_runtime::StateLayout,
+        layout: &oi_kit_inference_runtime::StateLayout,
         global_layer_start: usize,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
         crate::lfm3::state_identity(config.args(), layout, global_layer_start, topology)
     }
     fn build_unit(
         config: &Self::Config,
         index: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Unit, eredu_nn::Error> {
-        let parameters = config
-            .blocks
-            .get(index)
-            .cloned()
-            .ok_or_else(|| eredu_nn::Error::backend("retained LFM3 scope omits target unit"))?;
+    ) -> Result<Self::Unit, oi_kit_inference_nn::Error> {
+        let parameters = config.blocks.get(index).cloned().ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("retained LFM3 scope omits target unit")
+        })?;
         crate::lfm3::block::ReplicatedBlock::from_parameters(parameters, context)
     }
     fn mask_layer(config: &Self::Config) -> Option<usize> {
@@ -208,9 +207,9 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm3Replicated {
         state: &mut C,
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         unit.forward(hidden, forward.mask.as_ref(), state, context)
     }
@@ -222,15 +221,16 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm3Replicated {
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>
+            + ?Sized,
     {
         if hidden.dim(1) == 1 && observer.is_noop() {
             return unit.forward(hidden, forward.mask.as_ref(), state, context);
         }
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_instrumented(
             hidden,
             forward.mask.as_ref(),
@@ -241,21 +241,23 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm3Replicated {
     }
 }
 
-impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
+impl<B: oi_kit_inference_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
     for KimiLinearReplicated
 {
     type Config = Arc<crate::kimi_linear::Declaration>;
     type Unit = crate::kimi_linear::block::ReplicatedBlock<B>;
 
-    fn validate(config: &Self::Config) -> Result<(), eredu_nn::Error> {
+    fn validate(config: &Self::Config) -> Result<(), oi_kit_inference_nn::Error> {
         let config = config.args();
-        config.validate().map_err(eredu_nn::Error::backend)?;
+        config
+            .validate()
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         if config
             .layer_schedule
             .iter()
             .any(|policy| policy.feed_forward != crate::kimi_linear::FeedForwardPolicy::Dense)
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "replicated Kimi Linear configuration contains routed layers",
             ));
         }
@@ -263,13 +265,13 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
     }
     fn definition(
         config: &Self::Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         Ok(config.definition().as_ref().clone())
     }
     fn construct_statics(
         config: &Self::Config,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::decoder::StaticModules<B>, eredu_nn::Error> {
+    ) -> Result<crate::decoder::StaticModules<B>, oi_kit_inference_nn::Error> {
         let s = &config.statics;
         let boundary =
             crate::decoder::NormalizedBoundary::new(s.normalization_spec().clone(), context)?;
@@ -283,23 +285,23 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
 
     fn state_identity(
         config: &Self::Config,
-        layout: &eredu_runtime::StateLayout,
+        layout: &oi_kit_inference_runtime::StateLayout,
         global_layer_start: usize,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
         crate::kimi_linear::state_identity(config.args(), layout, global_layer_start, topology)
     }
     fn build_unit(
         config: &Self::Config,
         index: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Unit, eredu_nn::Error> {
+    ) -> Result<Self::Unit, oi_kit_inference_nn::Error> {
         crate::kimi_linear::block::ReplicatedBlock::from_parameters(
             config
                 .blocks
                 .get(index)
                 .cloned()
-                .ok_or_else(|| eredu_nn::Error::backend("Kimi scope omits unit"))?,
+                .ok_or_else(|| oi_kit_inference_nn::Error::backend("Kimi scope omits unit"))?,
             context,
         )
     }
@@ -316,9 +318,10 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
         state: &mut C,
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: eredu_nn::CompressedAttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         unit.forward(hidden, forward.mask.as_ref(), state, context)
     }
@@ -330,12 +333,14 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: eredu_nn::CompressedAttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+        C: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>
+            + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_instrumented(
             hidden,
             forward.mask.as_ref(),
@@ -346,21 +351,23 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
     }
 }
 
-impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
+impl<B: oi_kit_inference_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
     for DeepSeekV3DenseReplicated
 {
     type Config = crate::deepseek::V3Args;
     type Unit = crate::deepseek::block::DenseV3Block<B>;
 
-    fn validate(config: &Self::Config) -> Result<(), eredu_nn::Error> {
-        config.validate().map_err(eredu_nn::Error::backend)?;
+    fn validate(config: &Self::Config) -> Result<(), oi_kit_inference_nn::Error> {
+        config
+            .validate()
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         if config.num_nextn_predict_layers != 0
             || config
                 .layer_schedule
                 .iter()
                 .any(|policy| *policy == crate::deepseek::LayerPolicy::SparseMoe)
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "replicated DeepSeek-V3 configuration contains routed or prediction layers",
             ));
         }
@@ -368,13 +375,13 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
     }
     fn definition(
         config: &Self::Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         crate::deepseek::v3::component_definition(config, None)
     }
     fn construct_statics(
         config: &Self::Config,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::decoder::StaticModules<B>, eredu_nn::Error> {
+    ) -> Result<crate::decoder::StaticModules<B>, oi_kit_inference_nn::Error> {
         crate::decoder::StaticModules::from_construction(
             config.parameters().statics.clone(),
             context,
@@ -383,17 +390,17 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
 
     fn state_identity(
         config: &Self::Config,
-        layout: &eredu_runtime::StateLayout,
+        layout: &oi_kit_inference_runtime::StateLayout,
         global_layer_start: usize,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
         crate::deepseek::v3::state_identity(config, layout, global_layer_start, topology)
     }
     fn build_unit(
         config: &Self::Config,
         index: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Unit, eredu_nn::Error> {
+    ) -> Result<Self::Unit, oi_kit_inference_nn::Error> {
         crate::deepseek::block::DenseV3Block::new(config, index, context)
     }
     fn mask_layer(config: &Self::Config) -> Option<usize> {
@@ -405,9 +412,10 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
         state: &mut C,
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: eredu_nn::CompressedAttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         unit.forward(hidden, forward.mask.as_ref(), Some(state), context)
     }
@@ -420,12 +428,14 @@ impl<B: eredu_nn::BlockwiseAttentionBackend> CompressedReplicatedFamily<B>
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: eredu_nn::CompressedAttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+        C: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>
+            + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_instrumented(
             hidden,
             forward.mask.as_ref(),
@@ -440,14 +450,16 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for KimiLinearReplicated {
     type Config = Arc<crate::kimi_linear::Declaration>;
     type Unit = crate::kimi_linear::block::KdaReplicatedBlock<B>;
 
-    fn validate(config: &Self::Config) -> Result<(), eredu_nn::Error> {
+    fn validate(config: &Self::Config) -> Result<(), oi_kit_inference_nn::Error> {
         let config = config.args();
-        config.validate().map_err(eredu_nn::Error::backend)?;
+        config
+            .validate()
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         if config.layer_schedule.iter().any(|policy| {
             policy.feed_forward != crate::kimi_linear::FeedForwardPolicy::Dense
                 || policy.attention != crate::kimi_linear::AttentionKind::Kda
         }) {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "fixed-state Kimi configuration requires dense KDA layers",
             ));
         }
@@ -455,13 +467,13 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for KimiLinearReplicated {
     }
     fn definition(
         config: &Self::Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         Ok(config.definition().as_ref().clone())
     }
     fn construct_statics(
         config: &Self::Config,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::decoder::StaticModules<B>, eredu_nn::Error> {
+    ) -> Result<crate::decoder::StaticModules<B>, oi_kit_inference_nn::Error> {
         let s = &config.statics;
         let boundary =
             crate::decoder::NormalizedBoundary::new(s.normalization_spec().clone(), context)?;
@@ -475,23 +487,23 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for KimiLinearReplicated {
 
     fn state_identity(
         config: &Self::Config,
-        layout: &eredu_runtime::StateLayout,
+        layout: &oi_kit_inference_runtime::StateLayout,
         global_layer_start: usize,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
         crate::kimi_linear::state_identity(config.args(), layout, global_layer_start, topology)
     }
     fn build_unit(
         config: &Self::Config,
         index: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Unit, eredu_nn::Error> {
+    ) -> Result<Self::Unit, oi_kit_inference_nn::Error> {
         crate::kimi_linear::block::KdaReplicatedBlock::from_parameters(
             config
                 .blocks
                 .get(index)
                 .cloned()
-                .ok_or_else(|| eredu_nn::Error::backend("Kimi scope omits unit"))?,
+                .ok_or_else(|| oi_kit_inference_nn::Error::backend("Kimi scope omits unit"))?,
             context,
         )
     }
@@ -504,9 +516,9 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for KimiLinearReplicated {
         state: &mut C,
         _forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         unit.forward(hidden, state, context)
     }
@@ -518,12 +530,13 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for KimiLinearReplicated {
         _forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>
+            + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_instrumented(
             hidden,
             state,
@@ -537,7 +550,7 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for NemotronHReplicated {
     type Config = Arc<crate::nemotron_h::Declaration>;
     type Unit = crate::nemotron_h::block::ReplicatedBlock<B>;
 
-    fn validate(config: &Self::Config) -> Result<(), eredu_nn::Error> {
+    fn validate(config: &Self::Config) -> Result<(), oi_kit_inference_nn::Error> {
         let config = config.args();
         if config.num_nextn_predict_layers != 0
             || config
@@ -545,7 +558,7 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for NemotronHReplicated {
                 .iter()
                 .any(|policy| *policy == crate::nemotron_h::LayerPolicy::SparseMoe)
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "replicated Nemotron-H configuration contains routed or prediction layers",
             ));
         }
@@ -553,14 +566,14 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for NemotronHReplicated {
     }
     fn definition(
         config: &Self::Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         Ok(config.definition().as_ref().clone())
     }
 
     fn construct_statics(
         config: &Self::Config,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::decoder::StaticModules<B>, eredu_nn::Error> {
+    ) -> Result<crate::decoder::StaticModules<B>, oi_kit_inference_nn::Error> {
         let scopes = &config.statics;
         let boundary =
             crate::decoder::NormalizedBoundary::new(scopes.normalization_spec().clone(), context)?;
@@ -574,21 +587,20 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for NemotronHReplicated {
 
     fn state_identity(
         config: &Self::Config,
-        layout: &eredu_runtime::StateLayout,
+        layout: &oi_kit_inference_runtime::StateLayout,
         global_layer_start: usize,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
         crate::nemotron_h::state_identity(config.args(), layout, global_layer_start, topology)
     }
     fn build_unit(
         config: &Self::Config,
         index: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Unit, eredu_nn::Error> {
-        let parameters =
-            config.blocks.get(index).cloned().ok_or_else(|| {
-                eredu_nn::Error::backend("retained Nemotron scope omits target unit")
-            })?;
+    ) -> Result<Self::Unit, oi_kit_inference_nn::Error> {
+        let parameters = config.blocks.get(index).cloned().ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("retained Nemotron scope omits target unit")
+        })?;
         crate::nemotron_h::block::ReplicatedBlock::from_parameters(
             config.args(),
             index,
@@ -609,9 +621,9 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for NemotronHReplicated {
         state: &mut C,
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         unit.forward(hidden, forward.mask.as_ref(), state, context)
     }
@@ -623,12 +635,13 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for NemotronHReplicated {
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>
+            + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_instrumented(
             hidden,
             forward.mask.as_ref(),
@@ -644,10 +657,12 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for QwenHybridReplicated {
     type Config = crate::qwen::hybrid::HybridConfig;
     type Unit = crate::qwen::hybrid::block::ReplicatedBlock<B>;
 
-    fn validate(config: &Self::Config) -> Result<(), eredu_nn::Error> {
-        config.validate().map_err(eredu_nn::Error::backend)?;
+    fn validate(config: &Self::Config) -> Result<(), oi_kit_inference_nn::Error> {
+        config
+            .validate()
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         if config.is_moe() || config.mtp_num_hidden_layers != 0 {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "replicated Qwen hybrid configuration contains routed or prediction layers",
             ));
         }
@@ -655,29 +670,29 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for QwenHybridReplicated {
     }
     fn definition(
         config: &Self::Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         crate::qwen::hybrid::component_definition(config, None)
     }
     fn construct_statics(
         config: &Self::Config,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::decoder::StaticModules<B>, eredu_nn::Error> {
+    ) -> Result<crate::decoder::StaticModules<B>, oi_kit_inference_nn::Error> {
         crate::decoder::StaticModules::from_construction(config.statics().clone(), context)
     }
 
     fn state_identity(
         config: &Self::Config,
-        layout: &eredu_runtime::StateLayout,
+        layout: &oi_kit_inference_runtime::StateLayout,
         global_layer_start: usize,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
         crate::qwen::hybrid::state_identity(config, layout, global_layer_start, topology)
     }
     fn build_unit(
         config: &Self::Config,
         index: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Unit, eredu_nn::Error> {
+    ) -> Result<Self::Unit, oi_kit_inference_nn::Error> {
         crate::qwen::hybrid::block::ReplicatedBlock::from_parameters(
             crate::qwen::hybrid::BlockParameters::target(config, index)?,
             context,
@@ -697,9 +712,9 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for QwenHybridReplicated {
         state: &mut C,
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         unit.forward(hidden, forward.mask.as_ref(), state, context)
     }
@@ -711,12 +726,13 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for QwenHybridReplicated {
         forward: &ReplicatedForwardContext<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
-        C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>
+            + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_instrumented(
             hidden,
             forward.mask.as_ref(),
@@ -754,7 +770,7 @@ pub enum ReplicatedTextIneligibility {
     Unrelated,
 }
 
-pub use eredu_runtime::executable_binding::{
+pub use oi_kit_inference_runtime::executable_binding::{
     PreparedReplicatedTextArchitecture, PreparedReplicatedTextModules,
     ReplicatedTextArchitectureVisitor,
 };
@@ -775,9 +791,9 @@ pub enum ReplicatedTextDispatchError<E> {
 }
 
 fn routed_composite_dispatch_error<E: std::fmt::Display>(
-    error: eredu_runtime::executable_binding::PreparedExecutionError<E>,
+    error: oi_kit_inference_runtime::executable_binding::PreparedExecutionError<E>,
 ) -> ReplicatedTextDispatchError<E> {
-    use eredu_runtime::executable_binding::PreparedExecutionError;
+    use oi_kit_inference_runtime::executable_binding::PreparedExecutionError;
     match error {
         PreparedExecutionError::Backend(error) => ReplicatedTextDispatchError::Backend(error),
         PreparedExecutionError::Architecture(error) => {
@@ -787,24 +803,25 @@ fn routed_composite_dispatch_error<E: std::fmt::Display>(
     }
 }
 
-pub use eredu_runtime::executable_binding::ReplicatedPredictionTargetVisitor;
+pub use oi_kit_inference_runtime::executable_binding::ReplicatedPredictionTargetVisitor;
 
 /// Pairs one materialized extension with its exact replicated target before backend erasure.
 pub fn visit_replicated_prediction_target_architecture<B, S, M, A, V>(
     prepared: PreparedReplicatedTextArchitecture<A>,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: RuntimeState<B>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
-    A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+    A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::prediction_extension::MaterializedPredictionTarget<B>
         + 'static,
     A::StaticModules: Clone,
@@ -816,14 +833,15 @@ where
     let (mechanisms, weights) = visitor
         .prediction_mechanisms::<A>(&mut extension, store)
         .map_err(ReplicatedTextDispatchError::Backend)?;
-    let (session, facts) = eredu_runtime::executable_binding::construct_selected_text_session(
-        prepared,
-        mechanisms,
-        weights,
-        visitor.context(),
-    )
-    .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::executable_binding::bind_local_replicated_prediction::<B, S, M, A, V>(
+    let (session, facts) =
+        oi_kit_inference_runtime::executable_binding::construct_selected_text_session(
+            prepared,
+            mechanisms,
+            weights,
+            visitor.context(),
+        )
+        .map_err(ReplicatedTextDispatchError::Architecture)?;
+    oi_kit_inference_runtime::executable_binding::bind_local_replicated_prediction::<B, S, M, A, V>(
         visitor, session, extension, facts,
     )
     .map_err(ReplicatedTextDispatchError::Backend)
@@ -843,7 +861,7 @@ fn prepare_architecture_handoff<B, S, A>(
 where
     B: NeuralBackend,
     S: LayerRuntimeState<B>,
-    A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     A::StaticModules: Clone,
     A::Error: std::fmt::Display,
 {
@@ -871,24 +889,26 @@ pub fn visit_replicated_text_extension_architecture<B, S, A, V>(
     capability_estimate: crate::capability::CapabilityEstimate,
     effective_model_type: impl Into<String>,
     prompt_cache_architecture_identity: impl Into<String>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
-    A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+    A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     A::StaticModules: Clone,
     A::Error: std::fmt::Display,
     V: ReplicatedTextArchitectureVisitor<B, S>,
 {
     let requirements = selected.requirements().clone();
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         &requirements,
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     let prepared = prepare_architecture_handoff::<B, S, A>(
@@ -902,7 +922,7 @@ where
         context,
     )
     .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
+    oi_kit_inference_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
         visitor, prepared, store,
     )
     .map_err(ReplicatedTextDispatchError::Backend)
@@ -923,17 +943,21 @@ pub(crate) fn prepare_architecture_handoff_with_addressable<'a, B, S, A>(
 where
     B: NeuralBackend,
     S: LayerRuntimeState<B>,
-    A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     A::StaticModules: Clone,
     A::Error: std::fmt::Display,
 {
     let output = if requirements.block_refinement().is_some() {
-        eredu_runtime::ReplicatedTextOutputSelection::AllSequencePositions
+        oi_kit_inference_runtime::ReplicatedTextOutputSelection::AllSequencePositions
     } else {
-        eredu_runtime::ReplicatedTextOutputSelection::LastSequencePosition
+        oi_kit_inference_runtime::ReplicatedTextOutputSelection::LastSequencePosition
     };
     let contract =
-        eredu_runtime::prepare_layered_text_contract_with_addressable_parameters::<A, B, S>(
+        oi_kit_inference_runtime::prepare_layered_text_contract_with_addressable_parameters::<
+            A,
+            B,
+            S,
+        >(
             &architecture,
             source_architecture.as_ref(),
             selected,
@@ -956,24 +980,26 @@ where
 pub fn visit_replicated_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
-    V: eredu_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
+    V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
 {
     let requirements = selected.requirements().clone();
     let eligible = ordinary_eligible_config(plan)?;
     validate_plan_identity(&requirements, &eligible)
         .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         &requirements,
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     match eligible {
@@ -1168,15 +1194,17 @@ fn visit_prepared_decoder<B, S, C, P, V>(
     identity: String,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     C: crate::decoder::Config + Clone,
     P: crate::decoder::BlockFactory<B, C>,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
-    V: eredu_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
+    V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
 {
     let (architecture, source) = materialize_decoder::<B, C, P>(
         source_args,
@@ -1219,7 +1247,7 @@ pub(crate) fn materialize_decoder<B, C, P>(
         crate::decoder::LayeredModel<B, C, P>,
         Option<crate::decoder::LayeredModel<B, C, P>>,
     ),
-    eredu_nn::Error,
+    oi_kit_inference_nn::Error,
 >
 where
     B: NeuralBackend,
@@ -1229,7 +1257,9 @@ where
     let retained = selected
         .requirements()
         .shared_component_definition()
-        .ok_or_else(|| eredu_nn::Error::backend("decoder selection has no retained definition"))?;
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("decoder selection has no retained definition")
+        })?;
     let source = selected
         .uses_weight_transform()
         .then(|| {
@@ -1242,7 +1272,7 @@ where
             )
         })
         .transpose()?;
-    let definition = executable_component(selected).map_err(eredu_nn::Error::backend)?;
+    let definition = executable_component(selected).map_err(oi_kit_inference_nn::Error::backend)?;
     let architecture = crate::decoder::CompleteDecoderKernel::<B, C, P>::from_definition(
         args,
         definition,
@@ -1497,7 +1527,7 @@ pub(crate) fn retain_executable_component(
 
 pub(crate) fn executable_component(
     selected: &SelectedReplicatedTextRealization,
-) -> Result<Arc<eredu_runtime::ComponentDefinition>, String> {
+) -> Result<Arc<oi_kit_inference_runtime::ComponentDefinition>, String> {
     selected
         .executable_component()
         .cloned()
@@ -1799,30 +1829,30 @@ where
     type Model: ReplicatedTextArchitecture<
             B,
             S,
-            Error = eredu_nn::Error,
+            Error = oi_kit_inference_nn::Error,
             StaticModules = crate::decoder::StaticModules<B>,
         > + 'static;
 
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error>;
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error>;
 }
 
 impl<B, S, F> FixedProfile<B, S, F> for MixedState
 where
     B: NeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     F: FixedReplicatedFamily<B>,
 {
     type Model = FixedReplicatedModel<B, F, MixedState>;
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error> {
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
         FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
     }
 }
@@ -1837,9 +1867,9 @@ where
     type Model = FixedReplicatedModel<B, F, AttentionState>;
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error> {
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
         FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
     }
 }
@@ -1848,15 +1878,15 @@ impl<B, S, F> FixedProfile<B, S, F> for FixedState
 where
     B: NeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_runtime::RuntimeStateComponents<B>,
     F: FixedReplicatedFamily<B>,
 {
     type Model = FixedReplicatedModel<B, F, FixedState>;
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error> {
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
         FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
     }
 }
@@ -1870,9 +1900,9 @@ where
     type Model = FixedReplicatedModel<B, F, Stateless>;
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error> {
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
         FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
     }
 }
@@ -1880,14 +1910,16 @@ where
 fn visit_fixed_profile<B, S, V, P>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
-    V: eredu_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
+    V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
     P: FixedProfile<B, S, Lfm3Replicated>
         + FixedProfile<B, S, Lfm2Replicated>
         + FixedProfile<B, S, KimiLinearReplicated>
@@ -1903,10 +1935,10 @@ where
     let eligible = eligible_config(plan)?;
     validate_plan_identity(&requirements, &eligible)
         .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         &requirements,
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     match eligible {
@@ -2008,7 +2040,7 @@ where
                 .then(|| {
                     <P as FixedProfile<B, S, NemotronHReplicated>>::from_definition(
                         plan.nemotron_declaration(args)
-                            .map_err(eredu_nn::Error::backend)?,
+                            .map_err(oi_kit_inference_nn::Error::backend)?,
                         retained.clone(),
                         context,
                     )
@@ -2097,7 +2129,7 @@ where
                 .then(|| {
                     <P as FixedProfile<B, S, KimiLinearReplicated>>::from_definition(
                         plan.kimi_declaration(args)
-                            .map_err(eredu_nn::Error::backend)?,
+                            .map_err(oi_kit_inference_nn::Error::backend)?,
                         retained.clone(),
                         context,
                     )
@@ -2156,15 +2188,17 @@ where
 pub fn visit_replicated_fixed_state_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
-    S::LayerState: AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
-    V: eredu_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
+    S::LayerState: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
+    V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
 {
     visit_fixed_profile::<B, S, V, MixedState>(plan, selected, store, context, visitor)
 }
@@ -2173,15 +2207,17 @@ where
 pub fn visit_replicated_attention_state_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
-    V: eredu_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
+    V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
 {
     visit_fixed_profile::<B, S, V, AttentionState>(plan, selected, store, context, visitor)
 }
@@ -2190,15 +2226,17 @@ where
 pub fn visit_replicated_component_state_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_runtime::RuntimeStateComponents<B>,
-    V: eredu_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
+    S::LayerState: oi_kit_inference_runtime::RuntimeStateComponents<B>,
+    V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
 {
     visit_fixed_profile::<B, S, V, FixedState>(plan, selected, store, context, visitor)
 }
@@ -2207,68 +2245,70 @@ where
 pub fn visit_replicated_stateless_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
-    V: eredu_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
+    V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
 {
     visit_fixed_profile::<B, S, V, Stateless>(plan, selected, store, context, visitor)
 }
 
 trait CompressedProfile<B, S, F>
 where
-    B: eredu_nn::BlockwiseAttentionBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     F: CompressedReplicatedFamily<B>,
 {
     type Model: ReplicatedTextArchitecture<
             B,
             S,
-            Error = eredu_nn::Error,
+            Error = oi_kit_inference_nn::Error,
             StaticModules = crate::decoder::StaticModules<B>,
         > + 'static;
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error>;
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error>;
 }
 
 impl<B, S, F> CompressedProfile<B, S, F> for crate::replicated_model::MixedCompressedState
 where
-    B: eredu_nn::BlockwiseAttentionBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     F: CompressedReplicatedFamily<B>,
-    S::LayerState:
-        eredu_runtime::RuntimeStateComponents<B> + eredu_nn::CompressedAttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
 {
     type Model = CompressedReplicatedModel<B, F>;
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error> {
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
         CompressedReplicatedKernel::from_definition(config, definition, context)?.into_model()
     }
 }
 
 impl<B, S, F> CompressedProfile<B, S, F> for crate::replicated_model::CompressedState
 where
-    B: eredu_nn::BlockwiseAttentionBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     F: CompressedReplicatedFamily<B>,
-    S::LayerState: eredu_nn::CompressedAttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
 {
     type Model = CompressedReplicatedModel<B, F, crate::replicated_model::CompressedState>;
     fn from_definition(
         config: F::Config,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, eredu_nn::Error> {
+    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
         CompressedReplicatedKernel::from_definition(config, definition, context)?.into_model()
     }
 }
@@ -2276,13 +2316,15 @@ where
 fn visit_compressed_profile<B, S, V, P>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    B: eredu_nn::BlockwiseAttentionBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     V: ReplicatedTextArchitectureVisitor<B, S>,
     P: CompressedProfile<B, S, KimiLinearReplicated>
@@ -2297,10 +2339,10 @@ where
     let eligible = eligible_config(plan)?;
     validate_plan_identity(&requirements, &eligible)
         .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         &requirements,
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     macro_rules! visit_family {
@@ -2314,7 +2356,7 @@ where
                 .uses_weight_transform()
                 .then(|| {
                     <P as CompressedProfile<B, S, $family>>::from_definition(
-                        prepare(args).map_err(eredu_nn::Error::backend)?,
+                        prepare(args).map_err(oi_kit_inference_nn::Error::backend)?,
                         retained.clone(),
                         context,
                     )
@@ -2343,7 +2385,7 @@ where
                 context,
             )
             .map_err(ReplicatedTextDispatchError::Architecture)?;
-            eredu_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
+            oi_kit_inference_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
                 visitor, prepared, store,
             )
             .map_err(ReplicatedTextDispatchError::Backend)
@@ -2379,16 +2421,18 @@ where
 pub fn visit_replicated_compressed_state_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    B: eredu_nn::BlockwiseAttentionBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState:
-        eredu_runtime::RuntimeStateComponents<B> + eredu_nn::CompressedAttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
     V: ReplicatedTextArchitectureVisitor<B, S>,
 {
     visit_compressed_profile::<B, S, V, crate::replicated_model::MixedCompressedState>(
@@ -2400,15 +2444,17 @@ where
 pub fn visit_replicated_compressed_only_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    B: eredu_nn::BlockwiseAttentionBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::CompressedAttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
     V: ReplicatedTextArchitectureVisitor<B, S>,
 {
     visit_compressed_profile::<B, S, V, crate::replicated_model::CompressedState>(
@@ -2420,12 +2466,14 @@ where
 pub(crate) fn dispatch_replicated_key_value_text_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
     V: ReplicatedTextArchitectureVisitor<B, S>,
@@ -2456,15 +2504,17 @@ where
 fn visit_replicated_block_refinement_architecture<B, S, V>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     V: ReplicatedTextArchitectureVisitor<B, S>,
 {
     if let Some(config) = plan
@@ -2486,10 +2536,10 @@ where
             &EligibleConfig::NemotronLabsDiffusion(config),
         )
         .map_err(ReplicatedTextDispatchError::Architecture)?;
-        eredu_runtime::validate_checkpoint_handoff(
+        oi_kit_inference_runtime::validate_checkpoint_handoff(
             &requirements,
             store.as_ref(),
-            eredu_runtime::SourceHandoffScope::Primary,
+            oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
         .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
         let retained = requirements.shared_component_definition().ok_or_else(|| {
@@ -2532,7 +2582,7 @@ where
             context,
         )
         .map_err(ReplicatedTextDispatchError::Architecture)?;
-        return eredu_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
+        return oi_kit_inference_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
             visitor, prepared, store,
         )
         .map_err(ReplicatedTextDispatchError::Backend);
@@ -2551,10 +2601,10 @@ where
     let requirements = selected.requirements().clone();
     validate_plan_identity(&requirements, &EligibleConfig::DiffusionGemma(config))
         .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         &requirements,
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     let retained = requirements.shared_component_definition().ok_or_else(|| {
@@ -2596,7 +2646,7 @@ where
         context,
     )
     .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
+    oi_kit_inference_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
         visitor, prepared, store,
     )
     .map_err(ReplicatedTextDispatchError::Backend)
@@ -2606,26 +2656,29 @@ where
 pub fn dispatch_replicated_text_architecture<B, D>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     dispatcher: D,
 ) -> Result<D::Output, ReplicatedTextDispatchError<D::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     D: ReplicatedTextProfileDispatcher<B>,
     <D::AttentionState as LayerRuntimeState<B>>::LayerState:
-        AttentionCache<B::Tensor> + eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+        AttentionCache<B::Tensor> + oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     <D::ComponentState as LayerRuntimeState<B>>::LayerState:
-        eredu_runtime::RuntimeStateComponents<B>,
+        oi_kit_inference_runtime::RuntimeStateComponents<B>,
     <D::AttentionComponentState as LayerRuntimeState<B>>::LayerState:
-        AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     <D::CompressedState as LayerRuntimeState<B>>::LayerState:
-        eredu_nn::CompressedAttentionCache<B::Tensor>,
+        oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
     <D::CompressedComponentState as LayerRuntimeState<B>>::LayerState:
-        eredu_nn::CompressedAttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     if selected.requirements().block_refinement().is_some() {
         return visit_replicated_block_refinement_architecture::<
@@ -2717,27 +2770,28 @@ where
     }
 }
 
-pub use eredu_runtime::executable_binding::ReplicatedPredictionProfileDispatcher;
+pub use oi_kit_inference_runtime::executable_binding::ReplicatedPredictionProfileDispatcher;
 
 /// Constructs a replicated prediction target and pairs its extension before backend erasure.
 pub fn dispatch_replicated_prediction_target_architecture<B, M, D>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     dispatcher: D,
 ) -> Result<D::Output, ReplicatedTextDispatchError<D::Error>>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
     D: ReplicatedPredictionProfileDispatcher<B, M>,
     <D::State as LayerRuntimeState<B>>::LayerState:
-        AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     let requirements = selected.requirements().clone();
     let retained = requirements.shared_component_definition().ok_or_else(|| {
@@ -2748,10 +2802,10 @@ where
     let eligible = eligible_config(plan)?;
     validate_plan_identity(&requirements, &eligible)
         .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         &requirements,
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     let declaration = match eligible {
@@ -2811,7 +2865,7 @@ where
         .then(|| {
             <MixedState as FixedProfile<B, D::State, NemotronHReplicated>>::from_definition(
                 plan.nemotron_declaration(args)
-                    .map_err(eredu_nn::Error::backend)?,
+                    .map_err(oi_kit_inference_nn::Error::backend)?,
                 retained.clone(),
                 context,
             )
@@ -2893,8 +2947,10 @@ enum EligibleConfig<'a> {
 impl EligibleConfig<'_> {
     fn execution_topology(
         &self,
-    ) -> Result<Option<eredu_runtime::execution_topology::TextExecutionTopology>, eredu_nn::Error>
-    {
+    ) -> Result<
+        Option<oi_kit_inference_runtime::execution_topology::TextExecutionTopology>,
+        oi_kit_inference_nn::Error,
+    > {
         let topology = match self {
             Self::NemotronLabsDiffusion(args) => {
                 args.text_declaration().execution_topology(*args)?
@@ -2920,8 +2976,10 @@ impl EligibleConfig<'_> {
         Ok(Some(topology))
     }
 
-    fn prefill_input_retention(&self) -> eredu_runtime::memory_forecast::PrefillInputRetention {
-        use eredu_runtime::memory_forecast::PrefillInputRetention;
+    fn prefill_input_retention(
+        &self,
+    ) -> oi_kit_inference_runtime::memory_forecast::PrefillInputRetention {
+        use oi_kit_inference_runtime::memory_forecast::PrefillInputRetention;
         match self {
             Self::Muse(_) => PrefillInputRetention::PreparedProducts,
             _ => PrefillInputRetention::TokenIds,
@@ -2953,12 +3011,12 @@ impl EligibleConfig<'_> {
 
     fn partitioned_boundary_schema(
         &self,
-        topology: eredu_core::ParallelRankTopology,
-    ) -> Result<eredu_runtime::BoundaryWireSchema, String> {
-        use eredu_runtime::{ArchitectureBoundary, BoundaryTensorDimension as Dim};
+        topology: oi_kit_inference_core::ParallelRankTopology,
+    ) -> Result<oi_kit_inference_runtime::BoundaryWireSchema, String> {
+        use oi_kit_inference_runtime::{ArchitectureBoundary, BoundaryTensorDimension as Dim};
 
         let standard = |hidden| {
-            eredu_runtime::NoAuxiliaryBoundarySchema::new(hidden)
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(hidden)
                 .wire_schema()
                 .map_err(|error| error.to_string())
         };
@@ -3036,7 +3094,7 @@ impl EligibleConfig<'_> {
             .map_err(|error| error.to_string()),
             Self::Gemma4(args) => {
                 let width = if args.text.hidden_size_per_layer_input > 0 {
-                    eredu_core::balanced_contiguous_range(
+                    oi_kit_inference_core::balanced_contiguous_range(
                         args.text.hidden_size_per_layer_input as usize,
                         topology.tensor_parallel_size(),
                         topology.tensor_parallel_rank(),
@@ -3059,14 +3117,16 @@ impl EligibleConfig<'_> {
                     .as_ref()
                     .ok_or_else(|| "conditional Qwen composite omitted vision geometry".to_owned())?
                     .deepstack_layer_count();
-                eredu_runtime::BoundaryWireSchema::new(
+                oi_kit_inference_runtime::BoundaryWireSchema::new(
                     "qwen_conditional.decoder",
-                    eredu_runtime::BoundaryTensorSpec::primary_activation(args.text.hidden_size),
+                    oi_kit_inference_runtime::BoundaryTensorSpec::primary_activation(
+                        args.text.hidden_size,
+                    ),
                     (0..deepstack).map(|index| {
-                        eredu_runtime::BoundaryTensorSpec::new(
+                        oi_kit_inference_runtime::BoundaryTensorSpec::new(
                             format!("deepstack.{index}"),
                             [Dim::Batch, Dim::Sequence, Dim::Fixed(args.text.hidden_size)],
-                            eredu_core::communication::BoundaryTensorDtype::Activation,
+                            oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                         )
                     }),
                 )
@@ -3077,21 +3137,23 @@ impl EligibleConfig<'_> {
 
     fn derived_recipes(
         &self,
-        source: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
-    ) -> Result<BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String> {
+        source: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    ) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>, String>
+    {
         let mut recipes = BTreeMap::new();
-        let mut extend = |next: BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>| {
-            for (target, recipe) in next {
-                if let Some(previous) = recipes.insert(target.clone(), recipe.clone()) {
-                    if previous != recipe {
-                        return Err(format!(
-                            "architecture declared conflicting recipes for {target:?}"
-                        ));
+        let mut extend =
+            |next: BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>| {
+                for (target, recipe) in next {
+                    if let Some(previous) = recipes.insert(target.clone(), recipe.clone()) {
+                        if previous != recipe {
+                            return Err(format!(
+                                "architecture declared conflicting recipes for {target:?}"
+                            ));
+                        }
                     }
                 }
-            }
-            Ok(())
-        };
+                Ok(())
+            };
         match self {
             Self::NemotronLabsDiffusion(config) => extend(
                 crate::nemotron_labs_diffusion::source_recipes(config, source)?,
@@ -3136,7 +3198,7 @@ impl EligibleConfig<'_> {
                 for layer in 0..self.unit_count()? {
                     let expert = crate::qwen::expert_recipes(source, declaration, layer)?;
                     extend(
-                        eredu_checkpoint::expert::gated_product_materialization_recipes(
+                        oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(
                             source, &expert,
                         )?,
                     )?;
@@ -3205,7 +3267,7 @@ impl EligibleConfig<'_> {
                 for ordinal in 0..parameters.unit_layout().len() {
                     let expert = crate::deepseek::v4_expert_recipes(source, args, ordinal)?;
                     extend(
-                        eredu_checkpoint::expert::gated_product_materialization_recipes(
+                        oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(
                             source, &expert,
                         )?,
                     )?;
@@ -3323,7 +3385,7 @@ impl EligibleConfig<'_> {
     /// exclusive source ownership even when malformed recipes happen to repeat.
     fn shared_derived_source_keys(
         &self,
-        recipes: &BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        recipes: &BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
     ) -> BTreeSet<String> {
         if !matches!(self, Self::QwenHybrid(_) | Self::Inkling(_)) {
             return BTreeSet::new();
@@ -3492,7 +3554,9 @@ impl EligibleConfig<'_> {
         }
     }
 
-    fn component_definition(&self) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    fn component_definition(
+        &self,
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         match self {
             Self::NemotronLabsDiffusion(args) => {
                 crate::nemotron_labs_diffusion::definition::text(args, None)
@@ -3603,7 +3667,7 @@ impl EligibleConfig<'_> {
         usize::try_from(count).map_err(|_| format!("invalid replicated layer count {count}"))
     }
 
-    fn state_layout(&self) -> Result<eredu_runtime::StateLayout, String> {
+    fn state_layout(&self) -> Result<oi_kit_inference_runtime::StateLayout, String> {
         match self {
             Self::NemotronLabsDiffusion(args) => Ok(args.text_declaration().state_layout().clone()),
             Self::Nanbeige(_, declaration) => Ok(declaration.state_layout().clone()),
@@ -3657,12 +3721,13 @@ impl EligibleConfig<'_> {
                 Ok::<_, String>(shapes)
             }
             Self::Nanbeige(_, declaration) => {
-                let sources =
-                    eredu_nn::DeclareLogicalParameters::logical_parameters(declaration.as_ref())
-                        .map_err(|error| error.to_string())?
-                        .into_iter()
-                        .filter(|slot| slot.parameter.alias_of.is_none())
-                        .collect::<Vec<_>>();
+                let sources = oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(
+                    declaration.as_ref(),
+                )
+                .map_err(|error| error.to_string())?
+                .into_iter()
+                .filter(|slot| slot.parameter.alias_of.is_none())
+                .collect::<Vec<_>>();
                 let mut shapes = BTreeMap::new();
                 insert_declared_linear_shapes(&mut shapes, &sources)?;
                 Ok(shapes)
@@ -3679,12 +3744,14 @@ impl EligibleConfig<'_> {
                 )?
                 .into_iter()
                 .filter(|p| {
-                    p.role == eredu_nn::LogicalParameterRole::LinearWeight && p.shape.len() == 2
+                    p.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight
+                        && p.shape.len() == 2
                 })
                 .map(|p| (p.name, p.shape))
                 .collect::<BTreeMap<_, _>>();
-                let rank = eredu_core::ParallelRankTopology::new(
-                    eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(|e| e.to_string())?,
+                let rank = oi_kit_inference_core::ParallelRankTopology::new(
+                    oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
+                        .map_err(|e| e.to_string())?,
                     0,
                 )
                 .map_err(|e| e.to_string())?;
@@ -3734,12 +3801,13 @@ impl EligibleConfig<'_> {
                     insert_declared_linear_shapes(&mut shapes, bank)?;
                     // Published expert storage remains native MXFP4, independently
                     // of the ordinary matrix conversion selected for this family.
-                    use eredu_nn::DeclareLogicalParameters;
+                    use oi_kit_inference_nn::DeclareLogicalParameters;
                     for parameter in bank
                         .logical_parameters()
                         .map_err(|error| error.to_string())?
                     {
-                        if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+                        if parameter.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight
+                        {
                             register_linear_conversion_policy(
                                 &mut bank_companions,
                                 parameter.parameter.id.to_string(),
@@ -3914,7 +3982,8 @@ impl EligibleConfig<'_> {
                     .iter()
                     .flat_map(|group| group.members())
                     .filter(|member| {
-                        member.logical_role() == Some(eredu_nn::LogicalParameterRole::LinearWeight)
+                        member.logical_role()
+                            == Some(oi_kit_inference_nn::LogicalParameterRole::LinearWeight)
                     })
                     .map(|member| {
                         (
@@ -4095,7 +4164,7 @@ impl EligibleConfig<'_> {
 
     fn parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, String> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, String> {
         use crate::decoder::ParameterEncoding;
         match self {
             Self::NemotronLabsDiffusion(args) => {
@@ -4135,29 +4204,45 @@ impl EligibleConfig<'_> {
                 crate::qwen::hybrid::parameter_description(args, ParameterEncoding::Logical)
             }
             Self::DeepSeekV3(args) => crate::deepseek::parallel::v3_parameter_description(args)
-                .map_err(|error| eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string())),
+                .map_err(|error| {
+                    oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(error.to_string())
+                }),
             Self::DeepSeekV4(args) => crate::deepseek::parallel::v4_parameter_description(args)
-                .map_err(|error| eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string())),
+                .map_err(|error| {
+                    oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(error.to_string())
+                }),
             Self::DiffusionGemma(args) => {
                 if args.vision.is_some() {
                     crate::diffusion_gemma::composite::parameter_description(args).map_err(
-                        |error| eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string()),
+                        |error| {
+                            oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(
+                                error.to_string(),
+                            )
+                        },
                     )
                 } else {
                     crate::diffusion_gemma::parallel::parameter_description(args)
                 }
             }
-            Self::Gemma4(args) => crate::gemma4::model::parameter_description(args)
-                .map_err(|error| eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string())),
-            Self::Inkling(args) => crate::inkling::model::parameter_description(args)
-                .map_err(|error| eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string())),
-            Self::Muse(args) => crate::muse::model::parameter_description(args)
-                .map_err(|error| eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string())),
-            Self::QwenVl(args) => crate::qwen::vl::parameter_description(args)
-                .map_err(|error| eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string())),
+            Self::Gemma4(args) => {
+                crate::gemma4::model::parameter_description(args).map_err(|error| {
+                    oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(error.to_string())
+                })
+            }
+            Self::Inkling(args) => {
+                crate::inkling::model::parameter_description(args).map_err(|error| {
+                    oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(error.to_string())
+                })
+            }
+            Self::Muse(args) => crate::muse::model::parameter_description(args).map_err(|error| {
+                oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(error.to_string())
+            }),
+            Self::QwenVl(args) => crate::qwen::vl::parameter_description(args).map_err(|error| {
+                oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(error.to_string())
+            }),
             Self::QwenCompositeHybrid(args) => {
                 crate::qwen::hybrid::conditional_parameter_description(args).map_err(|error| {
-                    eredu_runtime::ParallelPlanError::InvalidGroup(error.to_string())
+                    oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(error.to_string())
                 })
             }
         }
@@ -4180,13 +4265,13 @@ impl EligibleConfig<'_> {
 
 fn insert_declared_linear_shapes(
     shapes: &mut BTreeMap<String, Vec<usize>>,
-    spec: &impl eredu_nn::DeclareLogicalParameters,
+    spec: &impl oi_kit_inference_nn::DeclareLogicalParameters,
 ) -> Result<(), String> {
     for declaration in spec
         .logical_parameters()
         .map_err(|error| error.to_string())?
     {
-        if declaration.role == eredu_nn::LogicalParameterRole::LinearWeight {
+        if declaration.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
             shapes.insert(
                 declaration.parameter.id.as_str().to_owned(),
                 declaration.shape,
@@ -4243,7 +4328,7 @@ fn register_linear_conversion_policy(
 fn insert_gated_bank_linear_shapes(
     shapes: &mut BTreeMap<String, Vec<usize>>,
     companions: &mut BTreeMap<String, LinearConversionPolicy>,
-    spec: &eredu_nn::GroupedGatedProductSpec,
+    spec: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<(), String> {
     insert_declared_linear_shapes(shapes, spec)?;
     register_gated_conversion_companions(companions, spec)
@@ -4251,10 +4336,10 @@ fn insert_gated_bank_linear_shapes(
 
 fn register_gated_conversion_companions(
     companions: &mut BTreeMap<String, LinearConversionPolicy>,
-    spec: &eredu_nn::GroupedGatedProductSpec,
+    spec: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<(), String> {
     match spec.layout() {
-        eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } => {
+        oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } => {
             for projection in [gate_up, down] {
                 let name = projection.weight().id.to_string();
                 register_linear_conversion_policy(
@@ -4264,7 +4349,7 @@ fn register_gated_conversion_companions(
                 )?;
             }
         }
-        eredu_nn::GatedProductGroupLayout::Independent(groups) => {
+        oi_kit_inference_nn::GatedProductGroupLayout::Independent(groups) => {
             for group in groups {
                 for projection in [group.gate(), group.up(), group.down()] {
                     let name = projection.weight().id.to_string();
@@ -4284,7 +4369,7 @@ fn register_gated_conversion_companions(
 fn insert_grouped_gated_linear_shapes(
     shapes: &mut BTreeMap<String, Vec<usize>>,
     companions: &mut BTreeMap<String, LinearConversionPolicy>,
-    plan: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    plan: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<(), String> {
     for spec in plan.unit_specs().values() {
         insert_gated_bank_linear_shapes(shapes, companions, spec)?;
@@ -4295,7 +4380,7 @@ fn insert_grouped_gated_linear_shapes(
 fn insert_grouped_relu2_linear_shapes(
     shapes: &mut BTreeMap<String, Vec<usize>>,
     companions: &mut BTreeMap<String, LinearConversionPolicy>,
-    plan: &crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+    plan: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
 ) -> Result<(), String> {
     for spec in plan.unit_specs().values() {
         insert_declared_linear_shapes(shapes, spec)?;
@@ -4306,7 +4391,7 @@ fn insert_grouped_relu2_linear_shapes(
 
 fn register_relu2_conversion_companions(
     companions: &mut BTreeMap<String, LinearConversionPolicy>,
-    spec: &eredu_nn::GroupedRelu2Spec,
+    spec: &oi_kit_inference_nn::GroupedRelu2Spec,
 ) -> Result<(), String> {
     for projection in [spec.up(), spec.down()] {
         let name = projection.weight().id.to_string();
@@ -4325,9 +4410,12 @@ struct DeclaredParameter {
     native: Option<LinearFormat>,
     // Construction-owned encoding and explicit source-only matrix extensions
     // remain distinct from raw tensor geometry.
-    linear_format: Option<eredu_nn::LinearFormatSpec>,
+    linear_format: Option<oi_kit_inference_nn::LinearFormatSpec>,
     source_matrix: bool,
-    companion: Option<(eredu_nn::LinearCompanionRole, eredu_nn::ParameterId)>,
+    companion: Option<(
+        oi_kit_inference_nn::LinearCompanionRole,
+        oi_kit_inference_nn::ParameterId,
+    )>,
 }
 
 impl DeclaredParameter {
@@ -4355,8 +4443,8 @@ fn declared_parameter_role(
 fn register_declared_companion(
     declarations: &mut BTreeMap<String, DeclaredParameter>,
     name: &str,
-    kind: eredu_nn::LinearCompanionRole,
-    primary: eredu_nn::ParameterId,
+    kind: oi_kit_inference_nn::LinearCompanionRole,
+    primary: oi_kit_inference_nn::ParameterId,
 ) -> Result<(), String> {
     if name == primary.as_str() {
         return Err(format!("format companion {name:?} refers to itself"));
@@ -4406,12 +4494,12 @@ fn register_declared_companion(
 
 /// Projects parameter roles without inferring operator meaning from names.
 fn declared_parameters(
-    description: &eredu_runtime::ArchitectureParameterDescription,
+    description: &oi_kit_inference_runtime::ArchitectureParameterDescription,
     source_matrices: &BTreeMap<String, Vec<usize>>,
     embedding: &str,
     tied_readout_source: bool,
 ) -> Result<BTreeMap<String, DeclaredParameter>, String> {
-    use eredu_nn::LogicalParameterRole;
+    use oi_kit_inference_nn::LogicalParameterRole;
     let mut roles = BTreeMap::new();
     for tagged in description.groups() {
         let owner = ReplicatedTextParameterOwner::from_parameter_group_owner(tagged.owner())
@@ -4489,16 +4577,17 @@ fn declared_parameters(
         .flat_map(|group| group.members())
     {
         if let Some(format) = member.logical_linear_format() {
-            let primary = eredu_runtime::ParameterMemberSpec::new(
+            let primary = oi_kit_inference_runtime::ParameterMemberSpec::new(
                 member.target(),
                 member
                     .logical_shape()
                     .ok_or("encoded primary has no logical geometry")?
                     .to_vec(),
-                eredu_runtime::MemberSharding::Replicated,
+                oi_kit_inference_runtime::MemberSharding::Replicated,
             );
-            for companion in eredu_runtime::expand_linear_format_parameter(&primary, format)
-                .map_err(|error| error.to_string())?
+            for companion in
+                oi_kit_inference_runtime::expand_linear_format_parameter(&primary, format)
+                    .map_err(|error| error.to_string())?
             {
                 let Some((kind, primary)) = companion
                     .linear_companion()
@@ -4620,11 +4709,12 @@ pub(crate) fn diffusion_text_requirements(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     config: &crate::diffusion_gemma::FamilyConfig,
 ) -> Result<ReplicatedTextRequirements, ReplicatedTextRequirementsError> {
-    let geometry = eredu_runtime::generation::refinement::architecture::BlockRefinementGeometry {
-        canvas_length: config.canvas_length,
-        vocabulary_size: std::num::NonZeroU32::new(config.text.vocab_size as u32)
-            .expect("validated vocabulary"),
-    };
+    let geometry =
+        oi_kit_inference_runtime::generation::refinement::architecture::BlockRefinementGeometry {
+            canvas_length: config.canvas_length,
+            vocabulary_size: std::num::NonZeroU32::new(config.text.vocab_size as u32)
+                .expect("validated vocabulary"),
+        };
     replicated_text_requirements_for_config(inspection, EligibleConfig::DiffusionGemma(config))
         .map(|requirements| requirements.with_block_refinement(geometry))
 }
@@ -4666,9 +4756,10 @@ pub(crate) fn diffusion_execution_requirements(
     }
     let invalid = |error: String| ReplicatedTextRequirementsError::InvalidArchitecture(error);
     let source = artifact::target_catalog(inspection)?;
-    let owner =
-        eredu_runtime::ExecutionGroupId::new(crate::diffusion_gemma::model::TEXT_EXECUTION_GROUP)
-            .map_err(|error| invalid(error.to_string()))?;
+    let owner = oi_kit_inference_runtime::ExecutionGroupId::new(
+        crate::diffusion_gemma::model::TEXT_EXECUTION_GROUP,
+    )
+    .map_err(|error| invalid(error.to_string()))?;
     let plan = crate::diffusion_gemma::model::expert_realization_plan(
         config,
         None,
@@ -4802,7 +4893,7 @@ fn replicated_text_requirements_for_config(
 fn replicated_text_requirements_for_structure(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     config: EligibleConfig<'_>,
-    component: Option<eredu_runtime::ComponentDefinition>,
+    component: Option<oi_kit_inference_runtime::ComponentDefinition>,
 ) -> Result<ReplicatedTextRequirements, ReplicatedTextRequirementsError> {
     let plan = inspection.architecture_plan();
     let normalized = artifact::normalize(inspection, &config)?;
@@ -4987,9 +5078,9 @@ fn prediction_extension_materialization_parameters(
 
 fn prediction_extension_recipes(
     extension: &crate::configuration::PredictionExtensionPlan,
-    source: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    source: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
 ) -> Result<
-    BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+    BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
     ReplicatedTextRequirementsError,
 > {
     let mut recipes = BTreeMap::new();
@@ -5031,7 +5122,7 @@ fn prediction_extension_recipes(
                 let expert = crate::deepseek::v4_expert_recipes(source, args, target + depth)
                     .map_err(ReplicatedTextRequirementsError::InvalidArtifact)?;
                 extend(
-                    eredu_checkpoint::expert::gated_product_materialization_recipes(
+                    oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(
                         source, &expert,
                     )
                     .map_err(ReplicatedTextRequirementsError::InvalidArtifact)?,
@@ -5093,8 +5184,8 @@ fn prediction_extension_recipes(
 
 type FinalizedMaterializationParameters = (
     Vec<ReplicatedTextParameterRequirement>,
-    BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-    BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+    BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
 );
 
 /// Joins a recipe output to its declared slot, preserving encoded storage as a
@@ -5102,11 +5193,11 @@ type FinalizedMaterializationParameters = (
 fn derived_parameter_shape(
     target: &str,
     declaration: &DeclaredParameter,
-    output: &eredu_checkpoint::recipe::RecipeMetadata,
+    output: &oi_kit_inference_checkpoint::recipe::RecipeMetadata,
     native: LinearFormat,
     alias_source: Option<&ReplicatedTextParameterRequirement>,
 ) -> Result<Vec<usize>, ReplicatedTextRequirementsError> {
-    use eredu_checkpoint::recipe::RecipeDtype;
+    use oi_kit_inference_checkpoint::recipe::RecipeDtype;
     let shape = declaration
         .shape
         .clone()
@@ -5129,12 +5220,12 @@ fn derived_parameter_shape(
     } else if encoded && native == LinearFormat::NvFp4 && output.dtype == RecipeDtype::U8 {
         // ModelOpt bytes are an explicit source representation, distinct from
         // the construction's canonical packed-word storage projection.
-        eredu_checkpoint::schema::matrix_for_nvfp4(
+        oi_kit_inference_checkpoint::schema::matrix_for_nvfp4(
             target,
             Vec::<String>::new(),
             shape.clone(),
             1,
-            eredu_checkpoint::schema::NvFp4Storage::ModelOptBytes,
+            oi_kit_inference_checkpoint::schema::NvFp4Storage::ModelOptBytes,
         )
         .map_err(|error| ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string()))?
         .into_iter()
@@ -5158,20 +5249,21 @@ fn derived_parameter_shape(
         let format = if let Some(format) = format {
             Some(format)
         } else if matches!(native, LinearFormat::GgufIQuant { .. }) {
-            unscaled = eredu_nn::LinearFormatSpec::unscaled(native).map_err(|error| {
-                ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
-            })?;
+            unscaled =
+                oi_kit_inference_nn::LinearFormatSpec::unscaled(native).map_err(|error| {
+                    ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
+                })?;
             Some(&unscaled)
         } else {
             None
         };
         if let Some(format) = format {
-            let primary = eredu_runtime::ParameterMemberSpec::new(
+            let primary = oi_kit_inference_runtime::ParameterMemberSpec::new(
                 target,
                 shape.clone(),
-                eredu_runtime::MemberSharding::Replicated,
+                oi_kit_inference_runtime::MemberSharding::Replicated,
             );
-            eredu_runtime::expand_linear_format_parameter(&primary, format)
+            oi_kit_inference_runtime::expand_linear_format_parameter(&primary, format)
                 .map_err(|error| {
                     ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
                 })?
@@ -5183,7 +5275,7 @@ fn derived_parameter_shape(
         } else {
             // Admitted source-format extensions supply geometry through their
             // existing checkpoint contract.
-            eredu_checkpoint::schema::matrix_for_linear_format(
+            oi_kit_inference_checkpoint::schema::matrix_for_linear_format(
                 target,
                 Vec::<String>::new(),
                 shape.clone(),
@@ -5228,8 +5320,8 @@ fn derived_parameter_shape(
 fn finalize_materialization_parameters(
     config: &EligibleConfig<'_>,
     mut parameters: Vec<ReplicatedTextParameterRequirement>,
-    recipe_source: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
-    extra_recipes: BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+    recipe_source: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    extra_recipes: BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
 ) -> Result<FinalizedMaterializationParameters, ReplicatedTextRequirementsError> {
     let mut derived_recipes = config
         .derived_recipes(recipe_source)
@@ -5295,7 +5387,7 @@ fn finalize_materialization_parameters(
     }
     for parameter in &parameters {
         if let Some((kind, primary)) = parameter.linear_companion() {
-            let primary = eredu_nn::ParameterId::new(primary).map_err(|error| {
+            let primary = oi_kit_inference_nn::ParameterId::new(primary).map_err(|error| {
                 ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
             })?;
             register_declared_companion(&mut declarations, parameter.name(), kind, primary)
@@ -5310,18 +5402,18 @@ fn finalize_materialization_parameters(
     let mut direct_alias_targets = BTreeSet::new();
     let mut source_consumers = BTreeMap::<&str, usize>::new();
     for recipe in derived_recipes.values() {
-        if let eredu_checkpoint::recipe::DerivedWeightRecipe::Source {
+        if let oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Source {
             key,
-            selection: eredu_checkpoint::store::TensorSelection::Full,
+            selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
         } = recipe
         {
             *source_consumers.entry(key).or_default() += 1;
         }
     }
     for (target, recipe) in &derived_recipes {
-        let eredu_checkpoint::recipe::DerivedWeightRecipe::Source {
+        let oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Source {
             key,
-            selection: eredu_checkpoint::store::TensorSelection::Full,
+            selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
         } = recipe
         else {
             continue;
@@ -5450,9 +5542,9 @@ fn finalize_materialization_parameters(
         // Remaining source recipes inherit logical geometry and native format;
         // independently owned physical aliases were lowered above.
         let alias_source = match recipe {
-            eredu_checkpoint::recipe::DerivedWeightRecipe::Source {
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Source {
                 key,
-                selection: eredu_checkpoint::store::TensorSelection::Full,
+                selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
             } => parameters.iter().find(|parameter| parameter.name() == key),
             _ => None,
         };
@@ -5642,9 +5734,9 @@ fn finalize_materialization_parameters(
 }
 
 pub(crate) fn recipe_stored_dtype(
-    dtype: &eredu_checkpoint::recipe::RecipeDtype,
+    dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
 ) -> Result<StoredDtype, ReplicatedTextRequirementsError> {
-    use eredu_checkpoint::recipe::RecipeDtype;
+    use oi_kit_inference_checkpoint::recipe::RecipeDtype;
     Ok(match dtype {
         RecipeDtype::Bool => StoredDtype::Bool,
         RecipeDtype::U8 => StoredDtype::U8,
@@ -5906,7 +5998,7 @@ fn gguf_eligible_config(
 pub(crate) fn execution_topology(
     plan: &ArtifactArchitecturePlan,
 ) -> Result<
-    Option<eredu_runtime::execution_topology::TextExecutionTopology>,
+    Option<oi_kit_inference_runtime::execution_topology::TextExecutionTopology>,
     ReplicatedTextRequirementsError,
 > {
     let Ok(config) = eligible_config(plan) else {
@@ -6068,7 +6160,7 @@ fn qwen_next_fused_targets(
 }
 
 pub(crate) fn exact_physical_source(
-    catalog: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    catalog: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     key: &str,
 ) -> Result<ReplicatedTextPhysicalSource, ReplicatedTextRequirementsError> {
     let provenance = catalog.source_provenance(key).map_err(|error| {
@@ -6113,7 +6205,7 @@ fn finish_parameters_with_tied_output(
         .static_construction()
         .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
     if construction.head_spec().is_none() {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let embedding = construction.embedding_spec();
         let declaration = embedding
             .logical_parameters()
@@ -6250,7 +6342,7 @@ fn declared_parameter_owner(
 /// This never changes a construction slot's authoritative owner.
 fn project_source_parameter_owners(
     declarations: &mut BTreeMap<String, DeclaredParameter>,
-    recipes: &BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+    recipes: &BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
 ) -> Result<BTreeMap<String, ReplicatedTextParameterOwner>, String> {
     let mut sources = BTreeMap::new();
     for (target, recipe) in recipes {
@@ -6401,7 +6493,7 @@ pub struct CompositeTextRequirements {
     decoder: CompositeTextDecoderStrategy,
     raw_processor: bool,
     media_projector: bool,
-    processor: eredu_runtime::ProcessorExecutionRequirements,
+    processor: oi_kit_inference_runtime::ProcessorExecutionRequirements,
     execution: ReplicatedTextRequirements,
     routed: Option<crate::RoutedTextRequirements>,
     inspection: ArtifactInspection<ArtifactArchitecturePlan>,
@@ -6430,9 +6522,9 @@ impl CompositeTextRequirements {
         inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
         architecture_identity: String,
         routed: crate::RoutedTextRequirements,
-        processor: eredu_runtime::ProcessorExecutionRequirements,
+        processor: oi_kit_inference_runtime::ProcessorExecutionRequirements,
         input_modalities: InputModalities,
-        boundaries: eredu_runtime::PipelineBoundaries,
+        boundaries: oi_kit_inference_runtime::PipelineBoundaries,
     ) -> Result<Self, String> {
         let routed = routed
             .with_pipeline_boundaries(boundaries)
@@ -6458,8 +6550,8 @@ impl CompositeTextRequirements {
 
     pub(crate) fn with_state_layout(
         mut self,
-        layout: eredu_runtime::StateLayout,
-    ) -> Result<Self, eredu_runtime::ReplicatedTextContractError> {
+        layout: oi_kit_inference_runtime::StateLayout,
+    ) -> Result<Self, oi_kit_inference_runtime::ReplicatedTextContractError> {
         self.execution = self.execution.with_state_layout(layout.clone())?;
         self.routed = self
             .routed
@@ -6483,22 +6575,22 @@ impl CompositeTextRequirements {
     }
 
     /// Canonical composite execution graph.
-    pub const fn execution_graph(&self) -> &eredu_runtime::ExecutionGraph {
+    pub const fn execution_graph(&self) -> &oi_kit_inference_runtime::ExecutionGraph {
         self.execution.execution_graph()
     }
 
     /// Exact unit geometry in canonical group order.
-    pub const fn execution_units(&self) -> &eredu_runtime::ExecutionUnitLayout {
+    pub const fn execution_units(&self) -> &oi_kit_inference_runtime::ExecutionUnitLayout {
         self.execution.execution_units()
     }
 
     /// Architecture-owned transport, kind, and optional-root declarations.
-    pub fn group_transports(&self) -> &[eredu_runtime::ArchitectureGroupTransport] {
+    pub fn group_transports(&self) -> &[oi_kit_inference_runtime::ArchitectureGroupTransport] {
         self.execution.group_transports()
     }
 
     /// Complete target mutable-state geometry.
-    pub const fn state_layout(&self) -> &eredu_runtime::StateLayout {
+    pub const fn state_layout(&self) -> &oi_kit_inference_runtime::StateLayout {
         self.execution.state_layout()
     }
 
@@ -6523,7 +6615,9 @@ impl CompositeTextRequirements {
     }
 
     /// Exact modality, representation, primitive, and native-bound requirements.
-    pub const fn processor_execution(&self) -> &eredu_runtime::ProcessorExecutionRequirements {
+    pub const fn processor_execution(
+        &self,
+    ) -> &oi_kit_inference_runtime::ProcessorExecutionRequirements {
         &self.processor
     }
 
@@ -6542,13 +6636,13 @@ impl CompositeTextRequirements {
 #[derive(Debug, Clone)]
 pub enum SelectedCompositeTextRealization {
     /// Direct decoder execution through the shared replicated session.
-    Direct(eredu_runtime::SelectedCompositeRealization),
+    Direct(oi_kit_inference_runtime::SelectedCompositeRealization),
     /// Routed decoder execution through the shared planned provider.
     Routed {
         /// Exact routed text, state, materialization, and bank realization.
         execution: crate::SelectedRoutedTextRealization,
         /// Exact admitted input representations and processor mechanisms.
-        processor: eredu_runtime::SelectedProcessorExecution,
+        processor: oi_kit_inference_runtime::SelectedProcessorExecution,
     },
 }
 
@@ -6575,10 +6669,12 @@ impl SelectedCompositeTextRealization {
         Ok(match self {
             Self::Direct(selected) => {
                 let (execution, processor) = selected.into_parts();
-                Self::Direct(eredu_runtime::SelectedCompositeRealization::from_parts(
-                    retain(execution)?,
-                    processor,
-                ))
+                Self::Direct(
+                    oi_kit_inference_runtime::SelectedCompositeRealization::from_parts(
+                        retain(execution)?,
+                        processor,
+                    ),
+                )
             }
             Self::Routed {
                 mut execution,
@@ -6594,7 +6690,7 @@ impl SelectedCompositeTextRealization {
     }
 
     /// Selected processor realization.
-    pub const fn processor(&self) -> &eredu_runtime::SelectedProcessorExecution {
+    pub const fn processor(&self) -> &oi_kit_inference_runtime::SelectedProcessorExecution {
         match self {
             Self::Direct(selected) => selected.processor(),
             Self::Routed { processor, .. } => processor,
@@ -6619,13 +6715,13 @@ impl CompositeTextSelectionError {
 /// Selects direct/routed execution and input mechanisms before construction.
 pub fn select_composite_text_realization(
     requirements: &CompositeTextRequirements,
-    execution_request: &eredu_runtime::ReplicatedTextSelectionRequest,
-    weight_residency: eredu_runtime::WeightResidency,
-    processor_request: &eredu_runtime::ProcessorSelectionRequest,
-    execution_capabilities: &eredu_runtime::BackendMechanismCapabilities,
-    processor_capabilities: &eredu_runtime::MediaPrimitiveCapabilities,
+    execution_request: &oi_kit_inference_runtime::ReplicatedTextSelectionRequest,
+    weight_residency: oi_kit_inference_runtime::WeightResidency,
+    processor_request: &oi_kit_inference_runtime::ProcessorSelectionRequest,
+    execution_capabilities: &oi_kit_inference_runtime::BackendMechanismCapabilities,
+    processor_capabilities: &oi_kit_inference_runtime::MediaPrimitiveCapabilities,
 ) -> Result<SelectedCompositeTextRealization, CompositeTextSelectionError> {
-    let processor = eredu_runtime::select_processor_execution(
+    let processor = oi_kit_inference_runtime::select_processor_execution(
         requirements.processor_execution(),
         processor_request,
         processor_capabilities,
@@ -6659,7 +6755,7 @@ pub fn select_composite_text_realization(
         }
         .retain_executable_component(requirements.inspection());
     }
-    let execution = eredu_runtime::select_replicated_text_realization(
+    let execution = oi_kit_inference_runtime::select_replicated_text_realization(
         requirements.execution(),
         execution_request,
         execution_capabilities,
@@ -6680,7 +6776,7 @@ pub fn select_composite_text_realization(
         return Err(CompositeTextSelectionError { issues });
     }
     SelectedCompositeTextRealization::Direct(
-        eredu_runtime::SelectedCompositeRealization::from_parts(
+        oi_kit_inference_runtime::SelectedCompositeRealization::from_parts(
             execution.expect("empty diagnostics imply direct selection"),
             processor.expect("empty diagnostics imply processor selection"),
         ),
@@ -6691,10 +6787,10 @@ pub fn select_composite_text_realization(
 /// Selects composite decoder execution around one previously selected processor proof.
 pub fn select_composite_text_realization_with_processor(
     requirements: &CompositeTextRequirements,
-    execution_request: &eredu_runtime::ReplicatedTextSelectionRequest,
-    weight_residency: eredu_runtime::WeightResidency,
-    execution_capabilities: &eredu_runtime::BackendMechanismCapabilities,
-    processor: eredu_runtime::SelectedProcessorExecution,
+    execution_request: &oi_kit_inference_runtime::ReplicatedTextSelectionRequest,
+    weight_residency: oi_kit_inference_runtime::WeightResidency,
+    execution_capabilities: &oi_kit_inference_runtime::BackendMechanismCapabilities,
+    processor: oi_kit_inference_runtime::SelectedProcessorExecution,
 ) -> Result<SelectedCompositeTextRealization, CompositeTextSelectionError> {
     if processor.requirements() != requirements.processor_execution() {
         return Err(CompositeTextSelectionError {
@@ -6718,7 +6814,7 @@ pub fn select_composite_text_realization_with_processor(
         }
         .retain_executable_component(requirements.inspection());
     }
-    let execution = eredu_runtime::select_replicated_text_realization(
+    let execution = oi_kit_inference_runtime::select_replicated_text_realization(
         requirements.execution(),
         execution_request,
         execution_capabilities,
@@ -6727,14 +6823,14 @@ pub fn select_composite_text_realization_with_processor(
         issues: error.issues().to_vec(),
     })?;
     SelectedCompositeTextRealization::Direct(
-        eredu_runtime::SelectedCompositeRealization::from_parts(execution, processor),
+        oi_kit_inference_runtime::SelectedCompositeRealization::from_parts(execution, processor),
     )
     .retain_executable_component(requirements.inspection())
 }
 
 /// Checked composite architecture with the exact retained requirements.
 pub type PreparedCompositeTextArchitecture<A, C> =
-    eredu_runtime::executable_binding::PreparedCompositeTextArchitecture<
+    oi_kit_inference_runtime::executable_binding::PreparedCompositeTextArchitecture<
         A,
         C,
         CompositeTextRequirements,
@@ -6746,7 +6842,7 @@ pub type PreparedCompositeTextArchitecture<A, C> =
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoutedCompositeRequirements {
     execution: crate::RoutedTextRequirements,
-    processor: eredu_runtime::ProcessorExecutionRequirements,
+    processor: oi_kit_inference_runtime::ProcessorExecutionRequirements,
 }
 impl RoutedCompositeRequirements {
     /// Exact target/encoder parameters, grouped banks, row lookups and state.
@@ -6754,14 +6850,14 @@ impl RoutedCompositeRequirements {
         &self.execution
     }
     /// Exact raw, prepared and projected input mechanism requirements.
-    pub const fn processor(&self) -> &eredu_runtime::ProcessorExecutionRequirements {
+    pub const fn processor(&self) -> &oi_kit_inference_runtime::ProcessorExecutionRequirements {
         &self.processor
     }
 }
 
 /// Checked composite modules and ingress policy with exact routed bank plans.
 pub type PreparedRoutedCompositeTextArchitecture<A, C> =
-    eredu_runtime::executable_binding::routed_session::PreparedRoutedCompositeTextArchitecture<
+    oi_kit_inference_runtime::executable_binding::routed_session::PreparedRoutedCompositeTextArchitecture<
         A,
         C,
         crate::routed_text::SelectedRoutedBank,
@@ -6775,8 +6871,8 @@ pub(crate) fn prepare_routed_composite_handoff<A, C>(
     routed: crate::PreparedRoutedTextArchitecture<A>,
     requirements: crate::RoutedTextRequirements,
     selected: &crate::SelectedRoutedTextRealization,
-    processor: eredu_runtime::SelectedProcessorExecution,
-    processor_requirements: eredu_runtime::ProcessorExecutionRequirements,
+    processor: oi_kit_inference_runtime::SelectedProcessorExecution,
+    processor_requirements: oi_kit_inference_runtime::ProcessorExecutionRequirements,
     admission: C,
 ) -> Result<PreparedRoutedCompositeTextArchitecture<A, C>, String> {
     crate::routed_text::validate_selected_routed_handoff(&requirements, selected)
@@ -6802,7 +6898,7 @@ pub(crate) fn prepare_routed_composite_handoff<A, C>(
     ))
 }
 
-pub use eredu_runtime::executable_binding::routed_session::{
+pub use oi_kit_inference_runtime::executable_binding::routed_session::{
     CompositePredictionTargetVisitor, CompositeTextArchitectureVisitor,
 };
 
@@ -6813,21 +6909,21 @@ pub fn visit_composite_prediction_target_architecture<B, S, M, A, V>(
         <A as crate::composite_execution::CompositeArchitecture<B, S>>::AdmissionConfig,
     >,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + Clone,
     S: LayerRuntimeState<B>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-        + eredu_runtime::RoutedLayeredArchitecture<B, S>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>
         + 'static,
     A: crate::prediction_extension::MaterializedPredictionTarget<B>,
     A::InputPartPlan: 'static,
@@ -6851,14 +6947,15 @@ where
     let weights = visitor
         .prediction_weight_options::<A>(&mut extension)
         .map_err(ReplicatedTextDispatchError::Backend)?;
-    let (session, facts) = eredu_runtime::executable_binding::construct_selected_composite_session(
-        prepared,
-        mechanisms,
-        weights,
-        visitor.session_context(),
-    )
-    .map_err(ReplicatedTextDispatchError::Architecture)?;
-    eredu_runtime::executable_binding::routed_session::bind_local_composite_prediction::<
+    let (session, facts) =
+        oi_kit_inference_runtime::executable_binding::construct_selected_composite_session(
+            prepared,
+            mechanisms,
+            weights,
+            visitor.session_context(),
+        )
+        .map_err(ReplicatedTextDispatchError::Architecture)?;
+    oi_kit_inference_runtime::executable_binding::routed_session::bind_local_composite_prediction::<
         B,
         S,
         M,
@@ -6878,21 +6975,21 @@ pub fn visit_routed_composite_prediction_target_architecture<B, S, M, A, V>(
         <A as crate::composite_execution::CompositeArchitecture<B, S>>::AdmissionConfig,
     >,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + Clone,
     S: LayerRuntimeState<B>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-        + eredu_runtime::RoutedLayeredArchitecture<B, S>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>
         + 'static,
     A: crate::prediction_extension::MaterializedPredictionTarget<B>,
     A::InputPartPlan: 'static,
@@ -6917,11 +7014,11 @@ where
         .prediction_weight_options::<A>(&mut extension)
         .map_err(ReplicatedTextDispatchError::Backend)?;
     let (session, facts) =
-        eredu_runtime::executable_binding::routed_session::construct_selected_routed_composite_session(
+        oi_kit_inference_runtime::executable_binding::routed_session::construct_selected_routed_composite_session(
             &visitor, prepared, mechanisms, weights, store, &[],
         )
         .map_err(routed_composite_dispatch_error)?;
-    use eredu_runtime::executable_binding::routed_session::{
+    use oi_kit_inference_runtime::executable_binding::routed_session::{
         bind_routed_composite, install_routed_prediction,
     };
     let executable = bind_routed_composite(&visitor, session, facts);
@@ -6931,11 +7028,13 @@ where
         visitor.into_prediction_binding(),
     )
     .map_err(|error| ReplicatedTextDispatchError::Backend(error.into()))?;
-    Ok(eredu_runtime::executable_binding::install_text_route::<
-        V::BoundCompositeRoutedPrediction<A>,
-        _,
-        _,
-    >(executable))
+    Ok(
+        oi_kit_inference_runtime::executable_binding::install_text_route::<
+            V::BoundCompositeRoutedPrediction<A>,
+            _,
+            _,
+        >(executable),
+    )
 }
 
 pub(crate) enum CompositeConfig<'a> {
@@ -7016,7 +7115,7 @@ impl CompositeConfig<'_> {
     fn component_definition(
         &self,
         inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    ) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
         match self {
             Self::NemotronLabsDiffusion(args) => {
                 crate::nemotron_labs_diffusion::definition::composite(args, None)
@@ -7109,11 +7208,11 @@ pub(crate) fn composite_config(
 
 pub(crate) fn partitioned_boundary_schema(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    topology: eredu_core::ParallelRankTopology,
-) -> Result<eredu_runtime::BoundaryWireSchema, ReplicatedTextRequirementsError> {
+    topology: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<oi_kit_inference_runtime::BoundaryWireSchema, ReplicatedTextRequirementsError> {
     if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
-        use eredu_runtime::ArchitectureBoundary as _;
-        let invalid = |error: eredu_nn::Error| {
+        use oi_kit_inference_runtime::ArchitectureBoundary as _;
+        let invalid = |error: oi_kit_inference_nn::Error| {
             ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
         };
         let boundary = inspection
@@ -7121,16 +7220,16 @@ pub(crate) fn partitioned_boundary_schema(
             .inkling2_pipeline_boundary_schema(1)
             .map_err(invalid)?
             .ok_or_else(|| {
-                invalid(eredu_nn::Error::backend(
+                invalid(oi_kit_inference_nn::Error::backend(
                     "Inkling 2 decoder geometry is absent",
                 ))
             })?;
-        return eredu_runtime::BoundaryWireSchema::new(
+        return oi_kit_inference_runtime::BoundaryWireSchema::new(
             "inkling2_loop.invocation",
             boundary.primary_tensor_spec(),
             [],
         )
-        .map_err(|error| invalid(eredu_nn::Error::backend_source(error)));
+        .map_err(|error| invalid(oi_kit_inference_nn::Error::backend_source(error)));
     }
     if let Some(config) = composite_config(inspection.architecture_plan())? {
         return config
@@ -7239,8 +7338,11 @@ pub(crate) fn partitioned_boundary_schema(
 fn composite_processor_requirements(
     plan: &ArtifactArchitecturePlan,
     config: &CompositeConfig<'_>,
-) -> Result<eredu_runtime::ProcessorExecutionRequirements, ReplicatedTextRequirementsError> {
-    use eredu_runtime::{ModalityProcessorRequirements, ProcessorPrimitive as Primitive};
+) -> Result<oi_kit_inference_runtime::ProcessorExecutionRequirements, ReplicatedTextRequirementsError>
+{
+    use oi_kit_inference_runtime::{
+        ModalityProcessorRequirements, ProcessorPrimitive as Primitive,
+    };
 
     let modalities = config.input_modalities();
     let maximum_dimension = u64::from(u32::try_from(i32::MAX).expect("i32::MAX fits u32"));
@@ -7355,7 +7457,7 @@ fn composite_processor_requirements(
             })?,
         );
     }
-    eredu_runtime::ProcessorExecutionRequirements::new(requirements)
+    oi_kit_inference_runtime::ProcessorExecutionRequirements::new(requirements)
         .map_err(|error| ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string()))
 }
 
@@ -7363,8 +7465,10 @@ fn composite_processor_requirements(
 /// execution classes that use embedded prediction or distributed composition.
 pub fn composite_processor_execution_requirements(
     plan: &ArtifactArchitecturePlan,
-) -> Result<Option<eredu_runtime::ProcessorExecutionRequirements>, ReplicatedTextRequirementsError>
-{
+) -> Result<
+    Option<oi_kit_inference_runtime::ProcessorExecutionRequirements>,
+    ReplicatedTextRequirementsError,
+> {
     if plan.model_kind() == crate::configuration::ModelKind::Lfm3Vl {
         return lfm3_vl::processor_requirements(plan).map(Some);
     }
@@ -7374,9 +7478,10 @@ pub fn composite_processor_execution_requirements(
     composite_processor_requirements(plan, &config).map(Some)
 }
 
-fn replicated_expert_topology() -> Result<eredu_core::ParallelRankTopology, String> {
-    eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(|error| error.to_string())?,
+fn replicated_expert_topology() -> Result<oi_kit_inference_core::ParallelRankTopology, String> {
+    oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
+            .map_err(|error| error.to_string())?,
         0,
     )
     .map_err(|error| error.to_string())
@@ -7394,7 +7499,7 @@ fn composite_routed_requirements(
     let (owner_group, plan, catalog, routes_per_token) = match config {
         CompositeConfig::NemotronLabsDiffusion(_) => return Ok(None),
         CompositeConfig::Diffusion(args) => {
-            let owner = eredu_runtime::ExecutionGroupId::new(
+            let owner = oi_kit_inference_runtime::ExecutionGroupId::new(
                 crate::diffusion_gemma::model::TEXT_EXECUTION_GROUP,
             )
             .map_err(|error| {
@@ -7446,10 +7551,12 @@ fn composite_routed_requirements(
             )
             .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
             (
-                eredu_runtime::ExecutionGroupId::new(crate::qwen::vl::TEXT_EXECUTION_GROUP)
-                    .map_err(|error| {
-                        ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
-                    })?,
+                oi_kit_inference_runtime::ExecutionGroupId::new(
+                    crate::qwen::vl::TEXT_EXECUTION_GROUP,
+                )
+                .map_err(|error| {
+                    ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
+                })?,
                 plan,
                 catalog,
                 usize::try_from(args.text.num_experts_per_tok).unwrap_or_default(),
@@ -7474,21 +7581,24 @@ fn composite_routed_requirements(
                 crate::qwen::hybrid::expert_residency_catalog(recipe_source.as_ref(), &args.text)
                     .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
             (
-                eredu_runtime::ExecutionGroupId::new(crate::decoder::TARGET_EXECUTION_GROUP)
-                    .map_err(|error| {
-                        ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
-                    })?,
+                oi_kit_inference_runtime::ExecutionGroupId::new(
+                    crate::decoder::TARGET_EXECUTION_GROUP,
+                )
+                .map_err(|error| {
+                    ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
+                })?,
                 plan,
                 catalog,
                 usize::try_from(args.text.num_experts_per_tok).unwrap_or_default(),
             )
         }
         CompositeConfig::Gemma4(args) => {
-            let owner_group =
-                eredu_runtime::ExecutionGroupId::new(crate::gemma4::model::TEXT_EXECUTION_GROUP)
-                    .map_err(|error| {
-                        ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
-                    })?;
+            let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(
+                crate::gemma4::model::TEXT_EXECUTION_GROUP,
+            )
+            .map_err(|error| {
+                ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
+            })?;
             let plan = crate::gemma4::expert_realization_plan(
                 args,
                 None,
@@ -7513,11 +7623,12 @@ fn composite_routed_requirements(
             )
         }
         CompositeConfig::Muse(args) => {
-            let owner_group =
-                eredu_runtime::ExecutionGroupId::new(crate::muse::model::TEXT_EXECUTION_GROUP)
-                    .map_err(|error| {
-                        ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
-                    })?;
+            let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(
+                crate::muse::model::TEXT_EXECUTION_GROUP,
+            )
+            .map_err(|error| {
+                ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
+            })?;
             let plan = crate::muse::expert_realization_plan(
                 args,
                 None,
@@ -7542,11 +7653,12 @@ fn composite_routed_requirements(
             )
         }
         CompositeConfig::Inkling(args) => {
-            let owner_group =
-                eredu_runtime::ExecutionGroupId::new(crate::inkling::model::TEXT_EXECUTION_GROUP)
-                    .map_err(|error| {
-                    ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
-                })?;
+            let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(
+                crate::inkling::model::TEXT_EXECUTION_GROUP,
+            )
+            .map_err(|error| {
+                ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
+            })?;
             let (plan, routes_by_unit) = crate::inkling::replicated_expert_realization_plan(args)
                 .map_err(|error| {
                 ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
@@ -7628,7 +7740,7 @@ fn derive_composite_text_requirements(
     }
     if let CompositeConfig::Diffusion(args) = &config {
         execution = execution.with_block_refinement(
-            eredu_runtime::generation::refinement::architecture::BlockRefinementGeometry {
+            oi_kit_inference_runtime::generation::refinement::architecture::BlockRefinementGeometry {
                 canvas_length: args.canvas_length,
                 vocabulary_size: std::num::NonZeroU32::new(args.text.vocab_size as u32).unwrap(),
             },
@@ -7744,7 +7856,7 @@ fn prepare_composite_architecture_handoff<B, S, A>(
     source_architecture: Option<A>,
     requirements: CompositeTextRequirements,
     selected: SelectedReplicatedTextRealization,
-    processor: eredu_runtime::SelectedProcessorExecution,
+    processor: oi_kit_inference_runtime::SelectedProcessorExecution,
     capability_estimate: crate::capability::CapabilityEstimate,
     effective_model_type: String,
     prompt_cache_architecture_identity: String,
@@ -7757,9 +7869,12 @@ fn prepare_composite_architecture_handoff<B, S, A>(
     String,
 >
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+    B: oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + Clone,
     S: LayerRuntimeState<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + 'static,
     A::InputPartPlan: 'static,
 {
     if selected.requirements() != requirements.execution() {
@@ -7769,15 +7884,15 @@ where
         return Err("selected composite processor differs from exact requirements".into());
     }
     let admission = architecture.admission_config();
-    let contract = eredu_runtime::prepare_layered_text_contract::<_, B, S>(
+    let contract = oi_kit_inference_runtime::prepare_layered_text_contract::<_, B, S>(
         &architecture,
         source_architecture.as_ref(),
         selected,
         &prompt_cache_architecture_identity,
         if A::block_refinement_geometry(&admission).is_some() {
-            eredu_runtime::ReplicatedTextOutputSelection::AllSequencePositions
+            oi_kit_inference_runtime::ReplicatedTextOutputSelection::AllSequencePositions
         } else {
-            eredu_runtime::ReplicatedTextOutputSelection::LastSequencePosition
+            oi_kit_inference_runtime::ReplicatedTextOutputSelection::LastSequencePosition
         },
         context,
     )?;
@@ -7799,7 +7914,7 @@ fn prepare_routed_composite_architecture_handoff<B, S, A>(
     source_architecture: Option<A>,
     requirements: CompositeTextRequirements,
     selected: crate::SelectedRoutedTextRealization,
-    processor: eredu_runtime::SelectedProcessorExecution,
+    processor: oi_kit_inference_runtime::SelectedProcessorExecution,
     capability_estimate: crate::capability::CapabilityEstimate,
     effective_model_type: String,
     prompt_cache_architecture_identity: String,
@@ -7812,10 +7927,12 @@ fn prepare_routed_composite_architecture_handoff<B, S, A>(
     String,
 >
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+    B: oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + Clone,
     S: LayerRuntimeState<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-        + eredu_runtime::RoutedLayeredArchitecture<B, S>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>
         + 'static,
     A::InputPartPlan: 'static,
     A::StaticModules: Clone,
@@ -7871,20 +7988,20 @@ fn gemma4_with_selected_audio_bias(
 pub fn visit_composite_text_architecture<B, S, V>(
     requirements: CompositeTextRequirements,
     selected: SelectedCompositeTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + Clone,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     V: CompositeTextArchitectureVisitor<
         B,
         S,
@@ -7893,10 +8010,10 @@ where
         crate::replicated_text::RoutedCompositeRequirements,
     >,
 {
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         requirements.execution(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     let retained = requirements.inspection.clone();
@@ -7959,10 +8076,10 @@ where
 // Keep cold family construction in separate stack frames: one debug dispatch frame
 // containing every family's source/target and direct/routed temporaries can exceed
 // the default thread stack before construction reaches its first layer.
-struct CompositeTextConstruction<'a, B: eredu_nn::NeuralBackend, S, V> {
+struct CompositeTextConstruction<'a, B: oi_kit_inference_nn::NeuralBackend, S, V> {
     requirements: CompositeTextRequirements,
     selected: SelectedCompositeTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &'a <B::Tensor as Tensor>::Context,
     visitor: V,
     source_linear_formats: HashMap<String, LinearFormat>,
@@ -7975,15 +8092,15 @@ struct CompositeTextConstruction<'a, B: eredu_nn::NeuralBackend, S, V> {
 
 impl<B, S, V> CompositeTextConstruction<'_, B, S, V>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + Clone,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     V: CompositeTextArchitectureVisitor<
         B,
         S,
@@ -8002,8 +8119,8 @@ where
         cache_identity: String,
     ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
     where
-        A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + eredu_runtime::RoutedLayeredArchitecture<B, S>
+        A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+            + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>
             + 'static,
         A::InputPartPlan: 'static,
         A::StaticModules: Clone,
@@ -8025,14 +8142,14 @@ where
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
                 let mechanisms = self.visitor.session_mechanisms(self.store);
                 let (session, facts) =
-                    eredu_runtime::executable_binding::construct_selected_composite_session(
+                    oi_kit_inference_runtime::executable_binding::construct_selected_composite_session(
                         prepared,
                         mechanisms,
                         Default::default(),
                         self.visitor.session_context(),
                     )
                     .map_err(ReplicatedTextDispatchError::Architecture)?;
-                Ok(eredu_runtime::executable_binding::install_text_route::<
+                Ok(oi_kit_inference_runtime::executable_binding::install_text_route::<
                     V::BoundComposite<A>,
                     _,
                     _,
@@ -8060,17 +8177,17 @@ where
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
                 let mechanisms = self.visitor.session_mechanisms(self.store.clone());
                 let (session, facts) =
-                    eredu_runtime::executable_binding::routed_session::construct_selected_routed_composite_session(
+                    oi_kit_inference_runtime::executable_binding::routed_session::construct_selected_routed_composite_session(
                         &self.visitor, prepared, mechanisms, Default::default(), self.store, &[],
                     )
                     .map_err(routed_composite_dispatch_error)?;
                 let executable =
-                    eredu_runtime::executable_binding::routed_session::bind_routed_composite(
+                    oi_kit_inference_runtime::executable_binding::routed_session::bind_routed_composite(
                         &self.visitor,
                         session,
                         facts,
                     );
-                Ok(eredu_runtime::executable_binding::install_text_route::<
+                Ok(oi_kit_inference_runtime::executable_binding::install_text_route::<
                     V::BoundCompositeRouted<A>,
                     _,
                     _,
@@ -8184,7 +8301,7 @@ where
         args: &crate::diffusion_gemma::FamilyConfig,
     ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
     where
-        S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+        S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     {
         let capability = crate::capability::diffusion_gemma(args)
             .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
@@ -8202,7 +8319,7 @@ where
             .then(|| {
                 let config = args
                     .with_checkpoint_formats(self.source_formats.clone())
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 let definition =
                     crate::diffusion_gemma::composite::project_parameters(&config, &retained)?;
                 crate::diffusion_gemma::composite::CompositeKernel::<B>::from_definition(
@@ -8442,22 +8559,22 @@ pub fn visit_composite_prediction_target_text_architecture<B, S, M, V>(
     requirements: CompositeTextRequirements,
     selected: SelectedCompositeTextRealization,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + Clone,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
     V: CompositePredictionTargetVisitor<
         B,
@@ -8468,10 +8585,10 @@ where
         crate::replicated_text::RoutedCompositeRequirements,
     >,
 {
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         requirements.execution(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
     let retained = requirements.inspection.clone();
@@ -8747,7 +8864,7 @@ impl<R, T, C> SelectedReplicatedTextExecution<R, T, C> {
 /// mechanisms appropriate to the architecture-owned result.
 pub fn dispatch_replicated_text_execution_class<D>(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    topology: Option<eredu_core::topology::ParallelTopology>,
+    topology: Option<oi_kit_inference_core::topology::ParallelTopology>,
     image_composite: bool,
     dispatcher: D,
 ) -> Result<
@@ -8830,8 +8947,8 @@ pub fn replicated_text_execution_class(
     }
 }
 
-impl From<eredu_checkpoint::Error> for ReplicatedTextRequirementsError {
-    fn from(error: eredu_checkpoint::Error) -> Self {
+impl From<oi_kit_inference_checkpoint::Error> for ReplicatedTextRequirementsError {
+    fn from(error: oi_kit_inference_checkpoint::Error) -> Self {
         Self::InvalidArchitecture(error.to_string())
     }
 }

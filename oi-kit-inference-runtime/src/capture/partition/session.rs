@@ -1,6 +1,6 @@
 //! Receipt work bound to the live capture owner, epoch and nonrefundable ledger.
 use super::*;
-use eredu_core::{checkpoint::TensorDtype, Completion, DistributedCommitEpoch};
+use oi_kit_inference_core::{checkpoint::TensorDtype, Completion, DistributedCommitEpoch};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -26,7 +26,7 @@ pub struct PartitionCaptureIdentity {
     artifact: Option<String>,
     execution: String,
     run: String,
-    setup: Option<eredu_core::communication::CommunicationSessionIdentity>,
+    setup: Option<oi_kit_inference_core::communication::CommunicationSessionIdentity>,
     first_epoch: Option<DistributedCommitEpoch>,
     overlay: Option<String>,
     world_size: usize,
@@ -75,7 +75,7 @@ impl PartitionCaptureIdentity {
     pub fn for_session(
         artifact: Option<String>,
         execution: String,
-        setup: eredu_core::communication::CommunicationSessionIdentity,
+        setup: oi_kit_inference_core::communication::CommunicationSessionIdentity,
         overlay: Option<String>,
     ) -> Result<Self, CaptureError> {
         let mut identity = Self::new(
@@ -256,7 +256,9 @@ impl PartitionCaptureRun {
         epoch: DistributedCommitEpoch,
         committed: bool,
         records: Option<&mut Vec<CaptureRecord>>,
-        mut interventions: Option<&mut Vec<eredu_core::intervention::InterventionRecord>>,
+        mut interventions: Option<
+            &mut Vec<oi_kit_inference_core::intervention::InterventionRecord>,
+        >,
     ) {
         if committed {
             if let Some(records) = interventions.as_mut() {
@@ -268,9 +270,9 @@ impl PartitionCaptureRun {
                         .routed_units
                         .is_some_and(|receipt| receipt.affected_values == 0)
                     {
-                        eredu_core::intervention::InterventionOutcome::Unmatched
+                        oi_kit_inference_core::intervention::InterventionOutcome::Unmatched
                     } else {
-                        eredu_core::intervention::InterventionOutcome::Applied
+                        oi_kit_inference_core::intervention::InterventionOutcome::Applied
                     };
                     // Charge was checked during preparation; no new reservation at commit.
                     records[*index].charged = *charged;
@@ -741,7 +743,7 @@ impl CaptureSession {
             .insert(key, descriptor.finalize().into());
         let sparse = matches!(
             point.value_type,
-            eredu_core::ObservationValueType::RoutedUnits { .. }
+            oi_kit_inference_core::ObservationValueType::RoutedUnits { .. }
         );
         let mut work = SessionPartitionCapture {
             owner: Arc::clone(&self.owner),
@@ -828,7 +830,7 @@ impl CaptureSession {
         work: &mut SessionPartitionCapture<'_, T>,
         backend: &mut B,
         prototype: &B::Tensor,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
         map_error: &impl Fn(CaptureExecutionError<B::Error>) -> E,
     ) -> Result<(), E>

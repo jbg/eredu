@@ -1,8 +1,8 @@
 //! Assistant-owned fusion and vocabulary slots, independent of shared-KV invocation state.
 
 use super::AssistantConfig;
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::{
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, LinearSpec, LogicalParameterDeclaration,
     LogicalParameterRole, NormalizationConstructionSpec, ParameterSpec,
 };
@@ -98,7 +98,7 @@ impl StaticParameters {
                 }
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projected)
     }
@@ -190,7 +190,8 @@ impl StaticParameters {
             vocabulary,
         };
         let declared = parameters.logical_parameters()?;
-        eredu_nn::validate_logical_parameter_topology(&declared).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&declared)
+            .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 }

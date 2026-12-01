@@ -1,10 +1,14 @@
 use super::*;
-use eredu_runtime::execution_topology::TextExecutionTopology;
-use eredu_runtime::memory_forecast::{SpeculativeForecastSession, SpeculativeMemoryProfile};
-use eredu_runtime::prediction_resources::{
+use oi_kit_inference_runtime::execution_topology::TextExecutionTopology;
+use oi_kit_inference_runtime::memory_forecast::{
+    SpeculativeForecastSession, SpeculativeMemoryProfile,
+};
+use oi_kit_inference_runtime::prediction_resources::{
     EmbeddedPredictionTopology, PredictionExecutionMode, PredictionStateLayer,
 };
-use eredu_runtime::{SpeculativeCaptureEntry, SpeculativeCaptureSchema, SpeculativeIdentity};
+use oi_kit_inference_runtime::{
+    SpeculativeCaptureEntry, SpeculativeCaptureSchema, SpeculativeIdentity,
+};
 
 pub(super) struct EmbeddedFixture;
 
@@ -38,8 +42,8 @@ pub(super) fn topology() -> EmbeddedPredictionTopology {
         invocations: vec![],
         state: vec![PredictionStateLayer {
             layer: 0,
-            policy: eredu_core::cache::LayerCachePolicy::key_only(
-                eredu_core::AttentionPolicy::Full,
+            policy: oi_kit_inference_core::cache::LayerCachePolicy::key_only(
+                oi_kit_inference_core::AttentionPolicy::Full,
                 1,
                 8,
             )
@@ -65,7 +69,7 @@ pub(super) fn topology() -> EmbeddedPredictionTopology {
 impl SpeculativeForecastSession<MockBackend, EmbeddedFixture> for MockSession {
     fn speculative_memory_profile(
         _: &ModelRuntime<MockBackend, Self>,
-        _: &eredu_core::SpeculativeDraft<'_, EmbeddedFixture>,
+        _: &oi_kit_inference_core::SpeculativeDraft<'_, EmbeddedFixture>,
     ) -> Result<Option<SpeculativeMemoryProfile>, GenerationForecastError> {
         Ok(Some(SpeculativeMemoryProfile {
             conditioned: None,
@@ -93,15 +97,17 @@ fn embedded_facade_forecast_is_recomputable_and_retains_one_residency_owner() {
         .forecast_speculative_token_ids(
             &[1; 17],
             {
-                let settings: eredu::api::PreparedChatGenerationSettings = settings;
-                eredu::api::PreparedChatGenerationSettings {
+                let settings: oi_kit_inference::api::PreparedChatGenerationSettings = settings;
+                oi_kit_inference::api::PreparedChatGenerationSettings {
                     decoding_mode: settings.decoding_mode.or(Some(
-                        eredu_core::decoding::DecodingMode::SelfSpeculation(Default::default()),
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            Default::default(),
+                        ),
                     )),
                     ..settings
                 }
             },
-            &eredu_core::SpeculativeDraft::<EmbeddedFixture>::Embedded,
+            &oi_kit_inference_core::SpeculativeDraft::<EmbeddedFixture>::Embedded,
             &Default::default(),
         )
         .unwrap();
@@ -133,7 +139,7 @@ fn embedded_facade_forecast_is_recomputable_and_retains_one_residency_owner() {
             .lower_bytes,
         4096
     );
-    let decoded: eredu::api::GenerationForecast =
+    let decoded: oi_kit_inference::api::GenerationForecast =
         serde_json::from_str(&serde_json::to_string(&forecast).unwrap()).unwrap();
     let recomputed = decoded.with_max_output_tokens(32).unwrap();
     assert_eq!(

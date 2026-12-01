@@ -1,10 +1,10 @@
 //! Graph-visible embedded multi-token prediction units.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, Error, GroupedNeuralBackend, LinearSpec, NormalizationOperator, Parameterized,
     Tensor,
 };
-use eredu_runtime::{ParameterProvider, RuntimeStateComponents};
+use oi_kit_inference_runtime::{ParameterProvider, RuntimeStateComponents};
 
 use crate::decoder::ComponentInstrumentation;
 
@@ -18,10 +18,10 @@ pub(crate) struct PredictionUnitParameters {
     pub physical: usize,
     pub policy: LayerPolicy,
     pub block: super::declarations::TargetBlockParameters,
-    pub embedding_norm: Option<eredu_nn::NormalizationConstructionSpec>,
-    pub hidden_norm: Option<eredu_nn::NormalizationConstructionSpec>,
+    pub embedding_norm: Option<oi_kit_inference_nn::NormalizationConstructionSpec>,
+    pub hidden_norm: Option<oi_kit_inference_nn::NormalizationConstructionSpec>,
     pub fusion: Option<LinearSpec>,
-    pub final_norm: Option<eredu_nn::NormalizationConstructionSpec>,
+    pub final_norm: Option<oi_kit_inference_nn::NormalizationConstructionSpec>,
 }
 
 impl PredictionUnitParameters {
@@ -101,7 +101,7 @@ impl PredictionUnitParameters {
                 .then(|| norm("final_layernorm"))
                 .transpose()?,
         };
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         parameters.logical_parameters()?;
         Ok(parameters)
     }
@@ -110,8 +110,8 @@ impl PredictionUnitParameters {
 impl PredictionUnitParameters {
     pub(crate) fn boundary_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
-        use eredu_nn::DeclareLogicalParameters;
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let mut parameters = Vec::new();
         for norm in self.embedding_norm.iter().chain(self.hidden_norm.iter()) {
             parameters.extend(norm.logical_parameters()?);
@@ -122,16 +122,20 @@ impl PredictionUnitParameters {
         if let Some(norm) = &self.final_norm {
             parameters.extend(norm.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_scope(&parameters).map_err(Error::backend)?;
+        oi_kit_inference_nn::validate_logical_parameter_scope(&parameters)
+            .map_err(Error::backend)?;
         Ok(parameters)
     }
 }
 
-impl eredu_nn::DeclareLogicalParameters for PredictionUnitParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+impl oi_kit_inference_nn::DeclareLogicalParameters for PredictionUnitParameters {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.boundary_parameters()?;
         parameters.extend(self.block.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_scope(&parameters).map_err(Error::backend)?;
+        oi_kit_inference_nn::validate_logical_parameter_scope(&parameters)
+            .map_err(Error::backend)?;
         Ok(parameters)
     }
 }
@@ -148,7 +152,7 @@ pub enum TargetReadout {
 
 impl TargetReadout {
     /// Applies the shared target equation through borrowed canonical decoder roles.
-    pub(crate) fn apply<B: eredu_nn::DistributedNeuralBackend>(
+    pub(crate) fn apply<B: oi_kit_inference_nn::DistributedNeuralBackend>(
         self,
         mut resources: crate::decoder::DecoderResourcesMut<'_, B>,
         hidden: &B::Tensor,
@@ -177,7 +181,9 @@ impl TargetReadout {
 
     /// Validates and decodes one exact invocation control received at a partition.
     pub fn decode<T: Tensor>(value: &T, context: &T::Context) -> Result<Self, Error> {
-        if value.shape() != [1] || value.element_type() != Some(eredu_nn::TensorElementType::I32) {
+        if value.shape() != [1]
+            || value.element_type() != Some(oi_kit_inference_nn::TensorElementType::I32)
+        {
             return Err(Error::backend(
                 "Nemotron-H readout control requires exact I32[1]",
             ));
@@ -277,7 +283,7 @@ pub enum ForwardMode {
 /// One physical operator inside an appended MTP prediction group.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct PredictionUnit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct PredictionUnit<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// First-unit normalization of the current token embedding.
     pub embedding_norm: Option<B::Normalization>,
     /// First-unit normalization of the prior hidden state.
@@ -292,7 +298,7 @@ pub struct PredictionUnit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralB
     experts: i32,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> PredictionUnit<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> PredictionUnit<B> {
     pub(crate) fn from_parameters(
         args: &ModelArgs,
         parameters: PredictionUnitParameters,
@@ -351,7 +357,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> PredictionUni
             mask,
             state,
             context,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
         )
     }
 
@@ -399,9 +405,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> PredictionUni
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.forward_with_decoder(
             hidden,
             embedded,
@@ -436,7 +442,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> PredictionUni
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.forward_with_decoder(
@@ -467,11 +473,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> PredictionUni
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.forward_with_decoder(
             hidden,
             embedded,

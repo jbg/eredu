@@ -14,7 +14,7 @@ pub enum SourceHandoffError {
         key: String,
         /// Original checkpoint failure.
         #[source]
-        source: eredu_checkpoint::store::StoreError,
+        source: oi_kit_inference_checkpoint::store::StoreError,
     },
     /// Metadata for an admitted physical source is unavailable.
     #[error("selected source metadata for {key:?} is unavailable: {source}")]
@@ -23,7 +23,7 @@ pub enum SourceHandoffError {
         key: String,
         /// Original checkpoint failure.
         #[source]
-        source: eredu_checkpoint::store::StoreError,
+        source: oi_kit_inference_checkpoint::store::StoreError,
     },
     /// An admitted derivation cannot be resolved against this source.
     #[error("selected recipe for {target:?} is invalid: {source}")]
@@ -32,11 +32,11 @@ pub enum SourceHandoffError {
         target: String,
         /// Original neutral recipe failure.
         #[source]
-        source: eredu_checkpoint::recipe::RecipeError,
+        source: oi_kit_inference_checkpoint::recipe::RecipeError,
     },
     /// Restriction or physical metadata access failed.
     #[error(transparent)]
-    Storage(#[from] eredu_checkpoint::store::StoreError),
+    Storage(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// Exact admitted geometry, encoding, provenance or recipe membership differs.
     #[error("{0}")]
     Invalid(String),
@@ -61,9 +61,9 @@ pub enum SourceHandoffScope {
 /// catalog authority merely because they share an underlying checkpoint file.
 pub fn restrict_checkpoint_handoff(
     requirements: &ReplicatedTextRequirements,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     scope: SourceHandoffScope,
-) -> Result<eredu_checkpoint::store::SharedCheckpointSource, SourceHandoffError> {
+) -> Result<oi_kit_inference_checkpoint::store::SharedCheckpointSource, SourceHandoffError> {
     validate_checkpoint_handoff(requirements, store.as_ref(), scope)?;
     let keys = requirements
         .parameters()
@@ -77,7 +77,7 @@ pub fn restrict_checkpoint_handoff(
         .flat_map(|parameter| parameter.sources().iter().cloned())
         .collect::<BTreeSet<_>>();
     Ok(Arc::new(
-        eredu_checkpoint::store::RestrictedCheckpointSource::including(
+        oi_kit_inference_checkpoint::store::RestrictedCheckpointSource::including(
             store,
             "declared-execution-parameters",
             keys,
@@ -89,7 +89,7 @@ pub fn restrict_checkpoint_handoff(
 /// Primary validation excludes auxiliary declarations and their recipes.
 pub fn validate_checkpoint_handoff(
     requirements: &ReplicatedTextRequirements,
-    store: &dyn eredu_checkpoint::store::CheckpointSource,
+    store: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     scope: SourceHandoffScope,
 ) -> Result<(), SourceHandoffError> {
     for parameter in requirements.parameters().iter().chain(

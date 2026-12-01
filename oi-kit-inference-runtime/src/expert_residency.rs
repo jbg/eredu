@@ -1,6 +1,6 @@
 //! Backend-neutral topology and checkpoint recipes for independent expert residency.
 
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     CollectiveBackend, CommunicationPeerCounts, CommunicationTensorMetadata, EvenGatherBackend,
     VariableAllToAllBackend,
 };
@@ -11,13 +11,13 @@ use crate::{
     ExecutionGroupId, ExpertRouteCombination, ExpertRouteExchange, ParameterBankKey,
     PartitionCommunication, RoutedExpertTensorParallelOutput,
 };
-use eredu_checkpoint::recipe::{DerivedWeightRecipe, RecipeCatalog};
-use eredu_core::{
+use oi_kit_inference_checkpoint::recipe::{DerivedWeightRecipe, RecipeCatalog};
+use oi_kit_inference_core::{
     balanced_contiguous_range, CollectiveGroupDescriptor, CollectiveGroupId, ParallelAxis,
     ParallelRankTopology,
 };
-use eredu_nn::tensor_movement::ExpertRouteTensorMovement;
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement;
+use oi_kit_inference_nn::Tensor;
 
 /// Maps logical visits in one execution group to the physical cache units they consume.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -367,13 +367,13 @@ pub enum RoutedMechanismExecutionError {
     Mechanism(String),
     /// Original compute, storage, movement or completion failure.
     #[error("routed mechanism execution failed: {0}")]
-    Source(#[source] eredu_nn::Error),
+    Source(#[source] oi_kit_inference_nn::Error),
 }
 
 impl RoutedMechanismExecutionError {
     /// Retains a mechanism failure without erasing its typed cause.
     pub fn from_error(error: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self::Source(eredu_nn::Error::backend_source(error))
+        Self::Source(oi_kit_inference_nn::Error::backend_source(error))
     }
 }
 
@@ -732,7 +732,7 @@ where
         .iter()
         .find(|requirement| {
             requirement.operation()
-                == eredu_core::communication::CommunicationOperation::VariableAllToAll
+                == oi_kit_inference_core::communication::CommunicationOperation::VariableAllToAll
         })
         .and_then(|requirement| requirement.limits())
         .and_then(|limits| limits.max_count_per_peer())
@@ -809,7 +809,7 @@ pub fn agree_partition_provider_work<B, G, R, I>(
     local_success: bool,
 ) -> Result<bool, RoutedMechanismExecutionError>
 where
-    B: eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::communication::FailureAgreementBackend,
     G: std::borrow::Borrow<B::CommunicationGroup>,
     R: std::borrow::Borrow<B::CommunicationRoute>,
     I: CommunicationTensorMetadata<B>,
@@ -921,7 +921,7 @@ where
 
 impl<B, G, R, I> ExpertRouteExchange<B::Tensor> for PartitionExpertRouteExchange<'_, B, G, R, I>
 where
-    B: VariableAllToAllBackend + eredu_core::communication::FailureAgreementBackend,
+    B: VariableAllToAllBackend + oi_kit_inference_core::communication::FailureAgreementBackend,
     G: std::borrow::Borrow<B::CommunicationGroup>,
     R: std::borrow::Borrow<B::CommunicationRoute>,
     I: CommunicationTensorMetadata<B>,
@@ -1336,37 +1336,38 @@ where
     }
     // Transport preserves peer order. Sequential accumulation instead follows
     // the architecture-global expert order, independently for every token.
-    let (returned, returned_bias, destinations) =
-        if invocation.combination == ExpertRouteCombination::PerSelection {
-            // The verified inverse permutation restores each unique slot;
-            // no coefficient multiplication or expert summation occurs here.
-            (
-                returned,
-                returned_bias,
-                packing.packed_route_positions().to_vec(),
-            )
-        } else if invocation.reduction == eredu_nn::GroupReduction::SequentialGroupOrder {
-            let mut order = (0..packed_rows).collect::<Vec<_>>();
-            order.sort_by_key(|row| packing.packed_global_experts()[*row]);
-            let returned = movement
-                .gather_rows(&returned, &order)
-                .map_err(RoutedMechanismExecutionError::from_error)?;
-            let returned_bias = returned_bias
-                .map(|bias| movement.gather_rows(&bias, &order))
-                .transpose()
-                .map_err(RoutedMechanismExecutionError::from_error)?;
-            let destinations = order
-                .iter()
-                .map(|row| packing.packed_token_indices()[*row])
-                .collect::<Vec<_>>();
-            (returned, returned_bias, destinations)
-        } else {
-            (
-                returned,
-                returned_bias,
-                packing.packed_token_indices().to_vec(),
-            )
-        };
+    let (returned, returned_bias, destinations) = if invocation.combination
+        == ExpertRouteCombination::PerSelection
+    {
+        // The verified inverse permutation restores each unique slot;
+        // no coefficient multiplication or expert summation occurs here.
+        (
+            returned,
+            returned_bias,
+            packing.packed_route_positions().to_vec(),
+        )
+    } else if invocation.reduction == oi_kit_inference_nn::GroupReduction::SequentialGroupOrder {
+        let mut order = (0..packed_rows).collect::<Vec<_>>();
+        order.sort_by_key(|row| packing.packed_global_experts()[*row]);
+        let returned = movement
+            .gather_rows(&returned, &order)
+            .map_err(RoutedMechanismExecutionError::from_error)?;
+        let returned_bias = returned_bias
+            .map(|bias| movement.gather_rows(&bias, &order))
+            .transpose()
+            .map_err(RoutedMechanismExecutionError::from_error)?;
+        let destinations = order
+            .iter()
+            .map(|row| packing.packed_token_indices()[*row])
+            .collect::<Vec<_>>();
+        (returned, returned_bias, destinations)
+    } else {
+        (
+            returned,
+            returned_bias,
+            packing.packed_token_indices().to_vec(),
+        )
+    };
     let output = movement
         .scatter_add_rows(returned, &destinations, output_rows, invocation.reduction)
         .map_err(RoutedMechanismExecutionError::from_error)?;
@@ -1380,10 +1381,9 @@ where
     Ok(if complete {
         RoutedExpertTensorParallelOutput::Complete(output)
     } else {
-        RoutedExpertTensorParallelOutput::Partial(eredu_nn::TensorParallelGroupedOutput::new(
-            output,
-            post_reduce,
-        ))
+        RoutedExpertTensorParallelOutput::Partial(
+            oi_kit_inference_nn::TensorParallelGroupedOutput::new(output, post_reduce),
+        )
     })
 }
 
@@ -1545,21 +1545,21 @@ where
 /// Executes an architecture-owned route through generic bank, grouped, and collective mechanisms.
 #[allow(clippy::too_many_arguments)]
 pub fn execute_routed_gated_product<B, P>(
-    plan: &ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    plan: &ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     owner_group: &str,
     bank_id: crate::RoutedBankId,
     owner_unit: usize,
     local_bank_member: usize,
     input: &B::Tensor,
-    routes: &eredu_nn::GroupSelection<B::Tensor>,
+    routes: &oi_kit_inference_nn::GroupSelection<B::Tensor>,
     bank: &mut P,
     collective: &CollectiveGroupDescriptor,
     group: &B::Group,
     executor: &B::Executor,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<B::Tensor, RoutedMechanismExecutionError>
 where
-    B: eredu_nn::GroupedNeuralBackend + CollectiveBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + CollectiveBackend,
     P: AddressableGatedProductBank<B>,
     P::Error: std::fmt::Display,
     B::CollectiveError: std::fmt::Display,
@@ -1590,9 +1590,10 @@ where
     let groups = bank
         .acquire(key, spec, context)
         .map_err(RoutedMechanismExecutionError::from_error)?;
-    let output =
-        eredu_nn::GroupedGatedProductOperator::forward_grouped(groups, input, routes, context)
-            .map_err(RoutedMechanismExecutionError::from_error)?;
+    let output = oi_kit_inference_nn::GroupedGatedProductOperator::forward_grouped(
+        groups, input, routes, context,
+    )
+    .map_err(RoutedMechanismExecutionError::from_error)?;
     if collective.members().len() > 1 {
         B::all_to_all(output, group, executor).map_err(RoutedMechanismExecutionError::from_error)
     } else {
@@ -1632,7 +1633,7 @@ pub struct ExpertParameterRecipe {
     logical_target: String,
     recipe: DerivedWeightRecipe,
     role: ExpertParameterRole,
-    metadata: Option<eredu_checkpoint::recipe::RecipeMetadata>,
+    metadata: Option<oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
 }
 
 /// Quantization semantics of one independently resident expert parameter.
@@ -1744,7 +1745,7 @@ impl ExpertParameterRecipe {
     }
 
     /// Returns admission-time metadata for this expert-local recipe output.
-    pub const fn metadata(&self) -> Option<&eredu_checkpoint::recipe::RecipeMetadata> {
+    pub const fn metadata(&self) -> Option<&oi_kit_inference_checkpoint::recipe::RecipeMetadata> {
         self.metadata.as_ref()
     }
 
@@ -2132,7 +2133,7 @@ where
             (
                 usize,
                 String,
-                eredu_checkpoint::expert::GatedProductExpertRecipes,
+                oi_kit_inference_checkpoint::expert::GatedProductExpertRecipes,
             ),
             String,
         >,
@@ -2144,8 +2145,9 @@ where
     let mut units = Vec::new();
     for entry in banks {
         let (unit, path, recipes) = entry?;
-        let outputs =
-            eredu_checkpoint::expert::gated_product_materialization_recipes(catalog, &recipes)?;
+        let outputs = oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(
+            catalog, &recipes,
+        )?;
         let selected_outputs = [&recipes.target_gate_up, &recipes.target_down]
             .into_iter()
             .flat_map(|target| {
@@ -2214,11 +2216,11 @@ where
 #[derive(Debug, Clone, PartialEq)]
 pub enum RoutedGroupedPlan {
     /// Activated selected-linear banks with owned output rows.
-    Linear(ExpertRealizationPlan<eredu_nn::GroupedLinearSpec>),
+    Linear(ExpertRealizationPlan<oi_kit_inference_nn::GroupedLinearSpec>),
     /// Gated-product grouped banks.
-    Gated(ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>),
+    Gated(ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>),
     /// ReLU-squared grouped banks.
-    Relu2(ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>),
+    Relu2(ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>),
 }
 
 impl RoutedGroupedPlan {
@@ -2256,7 +2258,7 @@ impl RoutedGroupedPlan {
     /// Projects checkpoint-global owners onto the selected topology.
     pub fn project_local_groups(
         &self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<Vec<usize>, ExpertRealizationPlanError> {
         match self {
             Self::Linear(plan) => plan.project_local_groups(topology),
@@ -2310,7 +2312,9 @@ impl RoutedGroupedPlan {
     }
 
     /// Returns the selected-linear plan when that equation was selected.
-    pub const fn linear(&self) -> Option<&ExpertRealizationPlan<eredu_nn::GroupedLinearSpec>> {
+    pub const fn linear(
+        &self,
+    ) -> Option<&ExpertRealizationPlan<oi_kit_inference_nn::GroupedLinearSpec>> {
         match self {
             Self::Linear(plan) => Some(plan),
             _ => None,
@@ -2318,7 +2322,9 @@ impl RoutedGroupedPlan {
     }
 
     /// Returns the gated-product plan when that equation was selected.
-    pub const fn gated(&self) -> Option<&ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>> {
+    pub const fn gated(
+        &self,
+    ) -> Option<&ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>> {
         match self {
             Self::Gated(plan) => Some(plan),
             Self::Linear(_) | Self::Relu2(_) => None,
@@ -2326,7 +2332,9 @@ impl RoutedGroupedPlan {
     }
 
     /// Returns the ReLU-squared plan when that equation was selected.
-    pub const fn relu2(&self) -> Option<&ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>> {
+    pub const fn relu2(
+        &self,
+    ) -> Option<&ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>> {
         match self {
             Self::Relu2(plan) => Some(plan),
             Self::Linear(_) | Self::Gated(_) => None,
@@ -2334,20 +2342,22 @@ impl RoutedGroupedPlan {
     }
 }
 
-impl From<ExpertRealizationPlan<eredu_nn::GroupedLinearSpec>> for RoutedGroupedPlan {
-    fn from(plan: ExpertRealizationPlan<eredu_nn::GroupedLinearSpec>) -> Self {
+impl From<ExpertRealizationPlan<oi_kit_inference_nn::GroupedLinearSpec>> for RoutedGroupedPlan {
+    fn from(plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedLinearSpec>) -> Self {
         Self::Linear(plan)
     }
 }
 
-impl From<ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>> for RoutedGroupedPlan {
-    fn from(plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>) -> Self {
+impl From<ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>
+    for RoutedGroupedPlan
+{
+    fn from(plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>) -> Self {
         Self::Gated(plan)
     }
 }
 
-impl From<ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>> for RoutedGroupedPlan {
-    fn from(plan: ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>) -> Self {
+impl From<ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>> for RoutedGroupedPlan {
+    fn from(plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>) -> Self {
         Self::Relu2(plan)
     }
 }
@@ -2359,19 +2369,19 @@ pub trait RoutedGroupedSpec: Clone {
     fn into_routed_grouped_plan(plan: ExpertRealizationPlan<Self>) -> RoutedGroupedPlan;
 }
 
-impl RoutedGroupedSpec for eredu_nn::GroupedLinearSpec {
+impl RoutedGroupedSpec for oi_kit_inference_nn::GroupedLinearSpec {
     fn into_routed_grouped_plan(plan: ExpertRealizationPlan<Self>) -> RoutedGroupedPlan {
         RoutedGroupedPlan::Linear(plan)
     }
 }
 
-impl RoutedGroupedSpec for eredu_nn::GroupedGatedProductSpec {
+impl RoutedGroupedSpec for oi_kit_inference_nn::GroupedGatedProductSpec {
     fn into_routed_grouped_plan(plan: ExpertRealizationPlan<Self>) -> RoutedGroupedPlan {
         RoutedGroupedPlan::Gated(plan)
     }
 }
 
-impl RoutedGroupedSpec for eredu_nn::GroupedRelu2Spec {
+impl RoutedGroupedSpec for oi_kit_inference_nn::GroupedRelu2Spec {
     fn into_routed_grouped_plan(plan: ExpertRealizationPlan<Self>) -> RoutedGroupedPlan {
         RoutedGroupedPlan::Relu2(plan)
     }

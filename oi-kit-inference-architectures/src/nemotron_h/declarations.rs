@@ -1,6 +1,6 @@
 //! Retained target and prediction scopes, independent of mutable state and placement.
 use super::{LayerGeometry, LayerPolicy, ModelArgs};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LogicalParameterDeclaration, NormalizationConstructionSpec,
 };
 use std::sync::Arc;
@@ -62,7 +62,7 @@ impl TargetBlockParameters {
             norm: super::block::normalization_spec(args, &format!("{root}.norm.weight"))?,
             operator,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -88,7 +88,7 @@ impl TargetBlockParameters {
     pub(crate) fn state_policy(
         &self,
         policy: LayerPolicy,
-    ) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
+    ) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
         match (&self.operator, policy) {
             (TargetOperatorParameters::Mamba(spec), LayerPolicy::Mamba) => spec.state_policy(),
             (TargetOperatorParameters::Attention(spec), LayerPolicy::SelfAttention(attention)) => {
@@ -96,7 +96,7 @@ impl TargetBlockParameters {
             }
             (TargetOperatorParameters::Dense(_), LayerPolicy::DenseMlp)
             | (TargetOperatorParameters::Sparse(_), LayerPolicy::SparseMoe) => {
-                Ok(eredu_core::cache::LayerCachePolicy::NoState)
+                Ok(oi_kit_inference_core::cache::LayerCachePolicy::NoState)
             }
             _ => Err(Error::backend(
                 "state policy differs from its retained operator scope",
@@ -106,7 +106,7 @@ impl TargetBlockParameters {
     pub fn local(
         mut self,
         geometry: LayerGeometry,
-        routed: Option<eredu_nn::GroupedRelu2Spec>,
+        routed: Option<oi_kit_inference_nn::GroupedRelu2Spec>,
     ) -> Result<Self, Error> {
         self.operator = match (self.operator, geometry) {
             (TargetOperatorParameters::Mamba(spec), LayerGeometry::Mamba { heads, groups }) => {
@@ -123,7 +123,7 @@ impl TargetBlockParameters {
                 if query_heads > old.query_heads() || kv_heads > old.key_value_heads() {
                     return Err(Error::backend("local attention exceeds retained geometry"));
                 }
-                let g = eredu_nn::AttentionHeadGeometry::new(
+                let g = oi_kit_inference_nn::AttentionHeadGeometry::new(
                     query_heads,
                     kv_heads,
                     old.key_dimensions(),
@@ -169,12 +169,12 @@ impl TargetBlockParameters {
                 ))
             }
         };
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(self)
     }
     pub(crate) fn with_formats(mut self, args: &ModelArgs) -> Result<Self, Error> {
-        let project = |spec: &mut eredu_nn::LinearSpec| -> Result<(), Error> {
+        let project = |spec: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             spec.format = crate::linear_format::project_matrix_format(
                 &spec.weight,
                 &spec.format,
@@ -209,7 +209,7 @@ impl TargetBlockParameters {
                     crate::linear_format::project_expert_format(
                         p,
                         args.weight_quantization_for(p.weight().id.as_str()).into(),
-                        eredu_nn::LinearRowLayout::Contiguous,
+                        oi_kit_inference_nn::LinearRowLayout::Contiguous,
                     )
                 })?;
                 project(&mut spec.shared.network.up)?;
@@ -240,7 +240,7 @@ pub struct Declaration {
     pub(crate) statics: crate::decoder::StaticModuleConstruction,
     pub(crate) blocks: Vec<TargetBlockParameters>,
     pub(crate) predictions: Vec<super::mtp::PredictionUnitParameters>,
-    definition: Arc<eredu_runtime::ComponentDefinition>,
+    definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
 }
 impl Declaration {
     /// Declares target and prediction components without source values or backend allocation.
@@ -286,7 +286,7 @@ impl Declaration {
             predictions,
             definition,
         };
-        eredu_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let formats = scope
             .args
@@ -323,7 +323,9 @@ impl Declaration {
         }
     }
     /// Routed banks keyed by independent invocation ordinal, borrowing canonical owners.
-    pub fn expert_banks(&self) -> std::collections::BTreeMap<usize, &eredu_nn::GroupedRelu2Spec> {
+    pub fn expert_banks(
+        &self,
+    ) -> std::collections::BTreeMap<usize, &oi_kit_inference_nn::GroupedRelu2Spec> {
         self.blocks
             .iter()
             .chain(self.predictions.iter().map(|unit| &unit.block))
@@ -337,7 +339,7 @@ impl Declaration {
     pub(crate) fn expert_bank(
         &self,
         identity: usize,
-    ) -> Result<&eredu_nn::GroupedRelu2Spec, Error> {
+    ) -> Result<&oi_kit_inference_nn::GroupedRelu2Spec, Error> {
         match self.block(identity).map(|block| &block.operator) {
             Some(TargetOperatorParameters::Sparse(spec)) => Ok(&spec.experts),
             _ => Err(Error::backend(
@@ -349,7 +351,7 @@ impl Declaration {
     pub fn state_layout_for(
         &self,
         geometry: &[LayerGeometry],
-    ) -> Result<eredu_runtime::StateLayout, Error> {
+    ) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
         let scopes = self
             .blocks
             .iter()
@@ -384,7 +386,7 @@ impl Declaration {
         &self.args
     }
     /// Parameter, invocation, state and placement semantics from the retained slots.
-    pub fn definition(&self) -> &Arc<eredu_runtime::ComponentDefinition> {
+    pub fn definition(&self) -> &Arc<oi_kit_inference_runtime::ComponentDefinition> {
         &self.definition
     }
     /// Projects ordinary target ownership while retaining its exact neural scopes.
@@ -451,24 +453,26 @@ impl Declaration {
     /// Projects released SafeTensors aliases and physical alternatives from retained slots.
     pub fn safetensors_plan(
         &self,
-    ) -> Result<eredu_checkpoint::schema::SafetensorsCheckpointPlan, String> {
+    ) -> Result<oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan, String> {
         super::checkpoint::safetensors_plan_from_declaration(self)
     }
     /// Projects the published GGUF target catalog without changing its prediction exclusions.
-    pub fn gguf_plan(&self) -> Result<eredu_checkpoint::schema::GgufCheckpointPlan, String> {
+    pub fn gguf_plan(
+        &self,
+    ) -> Result<oi_kit_inference_checkpoint::schema::GgufCheckpointPlan, String> {
         super::checkpoint::gguf_plan_from_declaration(self)
     }
     /// Strict canonical recipe-output validation after physical source normalization.
     pub fn canonical_plan(
         &self,
-    ) -> Result<eredu_checkpoint::schema::SafetensorsCheckpointPlan, String> {
+    ) -> Result<oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan, String> {
         let mut tensors = Vec::new();
         for p in self.logical_parameters().map_err(|e| e.to_string())? {
             super::checkpoint::add_safe_declaration(&mut tensors, p.parameter.id.as_str(), &p)?;
         }
-        let mut policy = eredu_checkpoint::schema::CatalogPolicy::strict();
+        let mut policy = oi_kit_inference_checkpoint::schema::CatalogPolicy::strict();
         policy.allowed_suffixes.push(".rotary_emb.inv_freq".into());
-        eredu_checkpoint::schema::SafetensorsCheckpointPlan::new(
+        oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan::new(
             "Nemotron-H canonical parameters",
             tensors,
             vec![],
@@ -489,8 +493,8 @@ impl DeclareLogicalParameters for Declaration {
         Ok(p)
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for Declaration {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for Declaration {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }

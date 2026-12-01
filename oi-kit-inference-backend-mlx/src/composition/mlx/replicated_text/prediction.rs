@@ -1,6 +1,6 @@
 use super::*;
 use crate::backend::runtime::cache::MlxCacheBackend;
-use eredu_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
 
 #[doc(hidden)]
 pub struct MlxEmbeddedPredictionMaterializer;
@@ -18,8 +18,9 @@ impl<'a> MlxPredictionMaterializationContext<'a> {
 }
 
 impl
-    eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<MlxNeuralBackend>
-    for MlxEmbeddedPredictionMaterializer
+    oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<
+        MlxNeuralBackend,
+    > for MlxEmbeddedPredictionMaterializer
 {
     type Error = Error;
     type Parameters = MlxNeuralBackend;
@@ -39,7 +40,7 @@ impl
     fn complete_prediction_values<'a>(
         values: impl IntoIterator<Item = &'a MlxTensor>,
         _context: &Stream,
-    ) -> Result<(), eredu_core::BackendFailure> {
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         let token_validations = active_token_validation_arrays();
         async_eval_with_event(
             values
@@ -49,7 +50,7 @@ impl
         )
         .and_then(|completion| completion.synchronize())
         .and_then(|()| validate_active_token_validations())
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn parameter_source<'a>(
@@ -85,7 +86,7 @@ impl
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::NativePredictionRead for MlxTextValues {
+impl oi_kit_inference_core::checkpoint_mechanisms::NativePredictionRead for MlxTextValues {
     type Reader<'a> = MlxPredictionMaterializationContext<'a>;
 
     fn prediction_reader(store: SharedCheckpointSource, queue: &Stream) -> Self::Reader<'_> {

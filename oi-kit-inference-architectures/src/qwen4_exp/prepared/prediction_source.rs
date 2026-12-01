@@ -2,11 +2,11 @@
 use super::safetensors_target::HeaderCatalog;
 use super::*;
 use crate::qwen4_exp::mtp::{PredictionLimits, PredictionSpec};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::RecipeCatalog,
     validation::{ResolvedCheckpointPlan, SafetensorsCatalog},
 };
-use eredu_runtime::ReplicatedTextPhysicalSource;
+use oi_kit_inference_runtime::ReplicatedTextPhysicalSource;
 
 /// Immutable prediction-only SafeTensors headers and physical provenance. A full
 /// checkpoint is accepted, but target, vision and table tensors are not retained.
@@ -60,7 +60,7 @@ impl SafetensorsPredictionPlan {
                 let header = &self.catalog.0[key];
                 if entry.catalog_key() != key
                     || entry.source_encoding()
-                        != &eredu_checkpoint::SourceTensorEncoding::Safetensors(
+                        != &oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(
                             header.stored_dtype.clone(),
                         )
                     || Some(entry.encoded_byte_len()) != HeaderCatalog::tensor_bytes(header)
@@ -191,7 +191,7 @@ impl SafetensorsPredictionPlan {
         ),
         PreparationError,
     > {
-        let bank = eredu_runtime::RoutedBankId::new(
+        let bank = oi_kit_inference_runtime::RoutedBankId::new(
             u32::try_from(self.config.ngram.layers.len() + 1).map_err(|_| {
                 PreparationError::Contract("prediction bank identity exceeds u32".into())
             })?,
@@ -264,7 +264,7 @@ impl RecipeCatalog for SafetensorsPredictionPlan {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+    ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError> {
         self.catalog.tensor_metadata(key)
     }
 }
@@ -314,10 +314,12 @@ impl PreparedTarget {
             return Err(PreparationError::PredictionAlreadyPresent);
         }
         match_target(&self.spec.config, &source.config)?;
-        self.artifact = Arc::new(eredu_checkpoint::store::CompositeCheckpointSource::new([
-            self.artifact,
-            source.artifact,
-        ])?);
+        self.artifact = Arc::new(
+            oi_kit_inference_checkpoint::store::CompositeCheckpointSource::new([
+                self.artifact,
+                source.artifact,
+            ])?,
+        );
         self.formats.0.extend(source.formats.0);
         self.formats.1.extend(source.formats.1);
         self.expert_banks.extend(source.expert_banks);

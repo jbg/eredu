@@ -13,11 +13,15 @@ fn norm(c: &ModelArgs, gain: Option<String>) -> ComponentNormalization {
     }
 }
 
-fn declared_norm(spec: &eredu_nn::NormalizationConstructionSpec) -> ComponentNormalization {
+fn declared_norm(
+    spec: &oi_kit_inference_nn::NormalizationConstructionSpec,
+) -> ComponentNormalization {
     let (gain, offset) = match &spec.scale {
-        eredu_nn::NormalizationScale::Unit => (None, 0.0),
-        eredu_nn::NormalizationScale::Learned(weight) => (Some(weight.id.as_str().to_owned()), 0.0),
-        eredu_nn::NormalizationScale::LearnedOffset { weight, offset } => {
+        oi_kit_inference_nn::NormalizationScale::Unit => (None, 0.0),
+        oi_kit_inference_nn::NormalizationScale::Learned(weight) => {
+            (Some(weight.id.as_str().to_owned()), 0.0)
+        }
+        oi_kit_inference_nn::NormalizationScale::LearnedOffset { weight, offset } => {
             (Some(weight.id.as_str().to_owned()), *offset)
         }
     };
@@ -246,8 +250,8 @@ pub(in crate::discovery) fn unit_at(
         component_heads_per_read_head: sharing,
         read_head_stride: None,
     };
-    let read = |projection: &eredu_nn::LinearSpec,
-                gain: Option<&eredu_nn::NormalizationConstructionSpec>,
+    let read = |projection: &oi_kit_inference_nn::LinearSpec,
+                gain: Option<&oi_kit_inference_nn::NormalizationConstructionSpec>,
                 role,
                 source: bool| {
         let prefix = if source { &source_ap } else { &ap };

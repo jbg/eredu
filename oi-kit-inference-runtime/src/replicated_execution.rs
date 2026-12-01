@@ -5,16 +5,18 @@
 
 use std::{borrow::Borrow, cell::Cell};
 
-use eredu_core::{BackendFailure, CollectiveGroupId};
+use oi_kit_inference_core::{BackendFailure, CollectiveGroupId};
 
 use crate::{
     DistributedExecutionPhase, OpaqueFailureAgreement, OpaqueOutputPublisher,
     PartitionCommitAgreement, PartitionCommunication, PartitionOutputPublication,
     PartitionOutputPublisher,
 };
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::communication::CommunicationOperation;
-use eredu_core::communication::{BroadcastBackend, FailureAgreementBackend, RankCommunication};
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::CommunicationOperation;
+use oi_kit_inference_core::communication::{
+    BroadcastBackend, FailureAgreementBackend, RankCommunication,
+};
 
 /// Mechanisms used by an architecture's replicated transition.
 pub trait ReplicatedCoordinator<T, C: ?Sized> {
@@ -44,10 +46,10 @@ pub enum CollectiveCoordinationError {
     Selection(&'static str),
     /// The retained operation declarations are malformed.
     #[error(transparent)]
-    Manifest(#[from] eredu_core::communication::CommunicationManifestError),
+    Manifest(#[from] oi_kit_inference_core::communication::CommunicationManifestError),
     /// An exact operation, dtype, payload bound or completion requirement is absent.
     #[error(transparent)]
-    Capability(#[from] eredu_core::communication::CommunicationCapabilityError),
+    Capability(#[from] oi_kit_inference_core::communication::CommunicationCapabilityError),
 }
 
 /// Checks a selected group's failure authority and exact data requirements.
@@ -57,8 +59,13 @@ pub enum CollectiveCoordinationError {
 pub fn validate_collective_coordination(
     manifest: &CommunicationManifest,
     group: CollectiveGroupId,
-    requirements: impl IntoIterator<Item = eredu_core::communication::CommunicationOperationRequirement>,
-) -> Result<&eredu_core::communication::CommunicationGroupDescriptor, CollectiveCoordinationError> {
+    requirements: impl IntoIterator<
+        Item = oi_kit_inference_core::communication::CommunicationOperationRequirement,
+    >,
+) -> Result<
+    &oi_kit_inference_core::communication::CommunicationGroupDescriptor,
+    CollectiveCoordinationError,
+> {
     let selected = manifest
         .groups()
         .iter()
@@ -71,11 +78,13 @@ pub fn validate_collective_coordination(
             "local membership and bounded completion are required",
         ));
     }
-    let capabilities = eredu_core::communication::CommunicationCapabilities::new(
+    let capabilities = oi_kit_inference_core::communication::CommunicationCapabilities::new(
         selected.requirements().operations().iter().cloned(),
     )?;
     capabilities.validate_requirement(
-        &eredu_core::communication::CommunicationOperationRequirement::failure_agreement(true),
+        &oi_kit_inference_core::communication::CommunicationOperationRequirement::failure_agreement(
+            true,
+        ),
     )?;
     for requirement in requirements {
         capabilities.validate_requirement(&requirement)?;
@@ -124,7 +133,7 @@ pub fn validate_coordination(
 pub struct OpaqueReplicatedCoordinator<C: RankCommunication> {
     communication: PartitionCommunication<C::Backend, C::Group, C::Route, C::Metadata>,
     parallel: C::Parallel,
-    executor: <C::Backend as eredu_core::SubmissionBackend>::OwnedExecutor,
+    executor: <C::Backend as oi_kit_inference_core::SubmissionBackend>::OwnedExecutor,
     group: CollectiveGroupId,
     owner: usize,
     selection_agreed: Cell<bool>,
@@ -170,8 +179,8 @@ impl<C: RankCommunication> OpaqueReplicatedCoordinator<C> {
 }
 
 type Backend<C> = <C as RankCommunication>::Backend;
-type Exec<C> = <Backend<C> as eredu_core::SubmissionBackend>::Executor;
-type Value<C> = <Backend<C> as eredu_nn::NeuralBackend>::Tensor;
+type Exec<C> = <Backend<C> as oi_kit_inference_core::SubmissionBackend>::Executor;
+type Value<C> = <Backend<C> as oi_kit_inference_nn::NeuralBackend>::Tensor;
 
 impl<C> ReplicatedCoordinator<Value<C>, Exec<C>> for OpaqueReplicatedCoordinator<C>
 where
@@ -252,7 +261,7 @@ impl<C: RankCommunication<Backend: FailureAgreementBackend>> OpaqueReplicatedCoo
 impl<B, C> crate::LayeredTensorCohort<B> for OpaqueReplicatedCoordinator<C>
 where
     B: FailureAgreementBackend<
-        Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     >,
     C: RankCommunication<Backend = B, Parallel = B::ParallelContext>,
     B::ParallelContext: Sized,
@@ -278,12 +287,12 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::communication::{
+    use oi_kit_inference_core::communication::{
         CommunicationCapabilityError, CommunicationCompletionPolicy, CommunicationGroupDescriptor,
         CommunicationGroupRequirements, CommunicationOperationRequirement,
         CommunicationTensorLimits,
     };
-    use eredu_core::{checkpoint::TensorDtype, CompletionCancellationMode};
+    use oi_kit_inference_core::{checkpoint::TensorDtype, CompletionCancellationMode};
 
     #[test]
     fn coordinated_collectives_require_failure_completion_and_exact_payload_capacity() {

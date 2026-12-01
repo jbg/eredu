@@ -1,18 +1,18 @@
-# eredu-evaluation
+# oi-kit-inference-evaluation
 
-`eredu-evaluation` owns backend-independent evidence, comparison, statistics,
+`oi-kit-inference-evaluation` owns backend-independent evidence, comparison, statistics,
 and evaluation drivers. It is not tied to one model family, execution mode, or
 backend.
 
 The crate currently provides:
 
 - path-addressed portable evidence over the observation records in
-  `eredu-core`;
+  `oi-kit-inference-core`;
 - one parity engine for exact values, numeric tensors, and vocabulary logits;
 - categorical-distribution metrics including KL divergence, target NLL delta,
   centered-logit RMSE, top-1 agreement, and top-k overlap;
 - reusable latency and deadline summaries;
-- a text-checkpoint artifact adapter and the `eredu-parity` command used by the
+- a text-checkpoint artifact adapter and the `oi-kit-inference-parity` command used by the
   cross-backend validation workflow; and
 - the PersonaPlex dense-versus-quantized driver and blinded suite tooling.
 
@@ -26,5 +26,5 @@ compact provenance and results; numerical tensors and narrow component
 investigations stay outside the repository. Shared execution drivers cover state
 contracts across families.
 
-See the [evaluation architecture guide](https://github.com/jbg/eredu/blob/main/doc/evaluation.md)
+See the [evaluation architecture guide](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/evaluation.md)
 and the [PersonaPlex quantization evaluation guide](doc/personaplex-quantization.md).

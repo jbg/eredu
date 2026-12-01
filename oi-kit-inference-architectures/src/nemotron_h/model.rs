@@ -1,10 +1,10 @@
 //! Unified resident and bounded-residency Nemotron-H lifecycle.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, EmbeddingLookupPolicy, EmbeddingOperator, Error, GroupedNeuralBackend,
     Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     LayerRuntimeState, LayeredForwardState, LayeredPartitionInput, LayeredPartitionOutput,
     ParameterProvider, RuntimeStateComponents, StateLayout,
 };
@@ -14,12 +14,12 @@ use super::{
     RetainedValues, TargetReadout,
 };
 use crate::decoder::{ComponentInstrumentation, DecoderStaticResources, StaticModules};
-use eredu_runtime::{ComponentEquations as _, ParallelComponentKernel as _};
+use oi_kit_inference_runtime::{ComponentEquations as _, ParallelComponentKernel as _};
 
 /// One target or appended prediction physical unit.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum Unit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum Unit<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Ordinary target-model unit.
     Target(Block<B>),
     /// One physical unit in an MTP prediction group.
@@ -96,9 +96,9 @@ impl TargetBoundarySchema {
             return Err(TargetBoundaryInputError::Geometry);
         }
         let expected = if self.signed_tokens {
-            eredu_nn::TensorElementType::I32
+            oi_kit_inference_nn::TensorElementType::I32
         } else {
-            eredu_nn::TensorElementType::U32
+            oi_kit_inference_nn::TensorElementType::U32
         };
         if tokens.element_type() != Some(expected) {
             return Err(TargetBoundaryInputError::TokenType {
@@ -120,9 +120,9 @@ pub enum TargetBoundaryInputError {
     #[error("Nemotron-H boundary token dtype {actual:?} differs from {expected:?}")]
     TokenType {
         /// Exact integer dtype declared by this boundary.
-        expected: eredu_nn::TensorElementType,
+        expected: oi_kit_inference_nn::TensorElementType,
         /// Tensor-reported dtype, absent if the backend cannot establish it.
-        actual: Option<eredu_nn::TensorElementType>,
+        actual: Option<oi_kit_inference_nn::TensorElementType>,
     },
 }
 
@@ -157,20 +157,20 @@ impl<T> TargetBoundary<T> {
     }
 }
 
-impl eredu_runtime::ArchitectureBoundary for TargetBoundarySchema {
+impl oi_kit_inference_runtime::ArchitectureBoundary for TargetBoundarySchema {
     type Boundary<T> = TargetBoundary<T>;
 
     const IDENTITY: &'static str = "nemotron_h.target.v2";
 
-    fn primary_tensor_spec(&self) -> eredu_runtime::BoundaryTensorSpec {
-        eredu_runtime::BoundaryTensorSpec::primary_activation(self.hidden_size)
+    fn primary_tensor_spec(&self) -> oi_kit_inference_runtime::BoundaryTensorSpec {
+        oi_kit_inference_runtime::BoundaryTensorSpec::primary_activation(self.hidden_size)
     }
 
-    fn auxiliary_tensor_specs(&self) -> Vec<eredu_runtime::BoundaryTensorSpec> {
-        use eredu_core::communication::BoundaryTensorDtype as Dtype;
-        use eredu_runtime::BoundaryTensorDimension as Dim;
+    fn auxiliary_tensor_specs(&self) -> Vec<oi_kit_inference_runtime::BoundaryTensorSpec> {
+        use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+        use oi_kit_inference_runtime::BoundaryTensorDimension as Dim;
         vec![
-            eredu_runtime::BoundaryTensorSpec::new(
+            oi_kit_inference_runtime::BoundaryTensorSpec::new(
                 "tokens",
                 [Dim::Batch, Dim::Sequence],
                 if self.signed_tokens {
@@ -179,12 +179,16 @@ impl eredu_runtime::ArchitectureBoundary for TargetBoundarySchema {
                     Dtype::Uint32
                 },
             ),
-            eredu_runtime::BoundaryTensorSpec::new(
+            oi_kit_inference_runtime::BoundaryTensorSpec::new(
                 "embedded",
                 [Dim::Batch, Dim::Sequence, Dim::Fixed(self.hidden_size)],
                 Dtype::Activation,
             ),
-            eredu_runtime::BoundaryTensorSpec::new("readout", [Dim::Fixed(1)], Dtype::Int32),
+            oi_kit_inference_runtime::BoundaryTensorSpec::new(
+                "readout",
+                [Dim::Fixed(1)],
+                Dtype::Int32,
+            ),
         ]
     }
 
@@ -192,21 +196,24 @@ impl eredu_runtime::ArchitectureBoundary for TargetBoundarySchema {
         &self,
         boundary: Self::Boundary<T>,
     ) -> Result<
-        Vec<eredu_runtime::ArchitectureBoundaryValue<T>>,
-        eredu_runtime::ArchitectureBoundaryError,
+        Vec<oi_kit_inference_runtime::ArchitectureBoundaryValue<T>>,
+        oi_kit_inference_runtime::ArchitectureBoundaryError,
     > {
         Ok(vec![
-            eredu_runtime::ArchitectureBoundaryValue::new("tokens", boundary.tokens)?,
-            eredu_runtime::ArchitectureBoundaryValue::new("embedded", boundary.embedded)?,
-            eredu_runtime::ArchitectureBoundaryValue::new("readout", boundary.readout)?,
+            oi_kit_inference_runtime::ArchitectureBoundaryValue::new("tokens", boundary.tokens)?,
+            oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                "embedded",
+                boundary.embedded,
+            )?,
+            oi_kit_inference_runtime::ArchitectureBoundaryValue::new("readout", boundary.readout)?,
         ])
     }
 
     fn decode<T>(
         &self,
         tensors: Vec<T>,
-    ) -> Result<Self::Boundary<T>, eredu_runtime::ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+    ) -> Result<Self::Boundary<T>, oi_kit_inference_runtime::ArchitectureBoundaryError> {
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         let mut tensors = tensors.into_iter();
         let tokens = tensors.next().expect("validated target tokens");
         let embedded = tensors.next().expect("validated target embeddings");
@@ -248,26 +255,30 @@ impl<T> ForwardContext<T> {
 }
 
 /// Shared layered Nemotron-H model including graph-visible MTP groups.
-pub type LayeredModel<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type LayeredModel<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     CompleteNemotronKernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 
 /// Complete target and embedded-prediction equations over one retained definition.
-pub struct CompleteNemotronKernel<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct CompleteNemotronKernel<
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+> {
     args: ModelArgs,
     static_modules: StaticModules<B>,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     target_units: usize,
     declaration: std::sync::Arc<super::Declaration>,
     prediction_steps: usize,
     prediction_pattern: usize,
     parallel_geometry: Option<std::sync::Arc<LocalGeometry>>,
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>>,
+    expert_realization: Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemotronKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    CompleteNemotronKernel<B>
+{
     /// Materializes target and prediction units from the exact retained neural scopes.
     pub fn from_declaration(
         declaration: std::sync::Arc<super::Declaration>,
@@ -301,7 +312,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
     /// Materializes exact retained scopes against selected parameter and state ownership.
     pub fn from_selected_declaration(
         declaration: std::sync::Arc<super::Declaration>,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Option<LocalGeometry>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
@@ -334,7 +345,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
             }
             None => {
                 let state = declaration.definition().state_layout().clone();
-                let full = eredu_nn::VocabularyParallelRange {
+                let full = oi_kit_inference_nn::VocabularyParallelRange {
                     global_vocabulary: args.vocab_size as usize,
                     local: 0..args.vocab_size as usize,
                 };
@@ -375,7 +386,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
 
     fn with_selected_resources(
         args: ModelArgs,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         static_modules: StaticModules<B>,
         geometry: Option<LocalGeometry>,
         declaration: std::sync::Arc<super::Declaration>,
@@ -398,7 +409,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
             parallel_geometry: geometry.map(std::sync::Arc::new),
             expert_realization: None,
         };
-        eredu_runtime::ComponentAdapter::with_pinned_resources::<B>(definition, kernel)
+        oi_kit_inference_runtime::ComponentAdapter::with_pinned_resources::<B>(definition, kernel)
             .map_err(Error::from)
     }
 
@@ -438,7 +449,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
     /// Installs the architecture-derived expert realization used by every unit factory.
     pub fn install_expert_realization(
         &mut self,
-        realization: crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+        realization: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
     ) {
         self.expert_realization = Some(realization);
     }
@@ -446,7 +457,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
     /// Borrows the architecture-derived expert realization used by unit factories.
     pub fn expert_realization_plan(
         &self,
-    ) -> Option<&crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>> {
+    ) -> Option<&crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>> {
         self.expert_realization.as_ref()
     }
 
@@ -464,7 +475,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
     /// backend provider without exposing the realization plan.
     pub fn prepare_expert_provider_descriptor(
         &mut self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<Option<super::ExpertProviderDescriptor>, Error> {
         let realization =
             super::expert_realization_plan(&self.declaration, self.parallel_geometry(), topology)?;
@@ -938,7 +949,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
@@ -978,7 +989,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.unit_path_inner(group, index)?;
@@ -1008,8 +1019,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> CompleteNemot
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime::ComponentKernel<B>
-    for CompleteNemotronKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    oi_kit_inference_runtime::ComponentKernel<B> for CompleteNemotronKernel<B>
 {
     type Input<'a> = EmbeddedInput<'a, B::Tensor>;
     type Unit = Unit<B>;
@@ -1021,9 +1032,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::Error> {
         super::state_identity(
             &self.args,
             state.layout(),
@@ -1033,9 +1044,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         super::static_recipes(source, &self.args, None)
@@ -1046,7 +1060,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
     fn retained_values<'a>(
         &'a self,
         forward: &'a Self::ForwardContext,
-        _address: eredu_runtime::ExecutionUnitAddress,
+        _address: oi_kit_inference_runtime::ExecutionUnitAddress,
     ) -> Self::RetainedContextValues<'a> {
         RetainedValues::new([
             Some(&forward.tokens),
@@ -1064,14 +1078,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
     }
     fn build_unit(
         &self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::Unit, Self::Error> {
         self.construct_unit(address.group(), address.index(), context)
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    eredu_runtime::ComponentPinnedResources<B> for CompleteNemotronKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    oi_kit_inference_runtime::ComponentPinnedResources<B> for CompleteNemotronKernel<B>
 {
     type Modules = StaticModules<B>;
     fn pinned_modules(&self) -> &Self::Modules {
@@ -1080,22 +1094,22 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
     fn pinned_modules_mut(&mut self) -> &mut Self::Modules {
         &mut self.static_modules
     }
-    fn visit_pinned<V: eredu_runtime::StaticParameterVisitor<B>>(
+    fn visit_pinned<V: oi_kit_inference_runtime::StaticParameterVisitor<B>>(
         &self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
         self.static_modules.decoder_resources().visit(visitor)
     }
-    fn visit_pinned_mut<V: eredu_runtime::StaticParameterVisitorMut<B>>(
+    fn visit_pinned_mut<V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>>(
         &mut self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
         self.static_modules.decoder_resources_mut().visit(visitor)
     }
 }
-impl<B, S> eredu_runtime::ComponentEquations<B, S> for CompleteNemotronKernel<B>
+impl<B, S> oi_kit_inference_runtime::ComponentEquations<B, S> for CompleteNemotronKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -1191,7 +1205,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let mut forward = self.begin(input, state, context)?;
         if matches!(forward.context.mode, ForwardMode::Target) {
@@ -1204,7 +1218,7 @@ where
         &mut self,
         _group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         _forward: &mut Self::ForwardContext,
         _context: &<B::Tensor as Tensor>::Context,
@@ -1213,7 +1227,7 @@ where
     }
     fn execute(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -1228,13 +1242,13 @@ where
             hidden,
             state,
             forward,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
         )
     }
     fn execute_observed<O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -1243,7 +1257,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         self.forward_unit_observed_with_provider(
@@ -1254,7 +1268,7 @@ where
             state,
             forward,
             observer,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
         )
     }
@@ -1298,9 +1312,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.finish_readout(
             hidden,
             forward.mode,
@@ -1311,9 +1325,10 @@ where
         )
     }
 }
-impl<B, S> eredu_runtime::ParallelComponentKernel<B, S> for CompleteNemotronKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelComponentKernel<B, S> for CompleteNemotronKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -1380,7 +1395,7 @@ where
     }
     fn execute_parallel(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -1397,7 +1412,7 @@ where
             state,
             forward,
             parallel,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
         )
     }
@@ -1433,14 +1448,14 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         if self.parallel_geometry.is_none() {
             return Err(Error::backend(
                 "Nemotron-H model was not built with rank-local geometry",
             ));
         }
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.finish_readout(
             hidden,
             forward.mode,
@@ -1451,9 +1466,9 @@ where
         )
     }
 }
-impl<B, S> eredu_runtime::RoutedComponentKernel<B, S> for CompleteNemotronKernel<B>
+impl<B, S> oi_kit_inference_runtime::RoutedComponentKernel<B, S> for CompleteNemotronKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -1462,12 +1477,12 @@ where
     }
     fn execute_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
@@ -1482,12 +1497,12 @@ where
     }
     fn execute_routed_observed<P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
@@ -1495,7 +1510,7 @@ where
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         CompleteNemotronKernel::forward_unit_observed_with_provider(
@@ -1503,26 +1518,28 @@ where
         )
     }
 }
-impl<B, S> eredu_runtime::ParallelRoutedComponentKernel<B, S> for CompleteNemotronKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelRoutedComponentKernel<B, S>
+    for CompleteNemotronKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
     fn execute_parallel_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let (group, index) = (address.group(), address.index());
@@ -1531,9 +1548,10 @@ where
         )
     }
 }
-impl<B, S> eredu_runtime::PartitionComponentKernel<B, S> for CompleteNemotronKernel<B>
+impl<B, S> oi_kit_inference_runtime::PartitionComponentKernel<B, S> for CompleteNemotronKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -1546,7 +1564,7 @@ where
         input: LayeredPartitionInput<'_, B::Tensor, TargetBoundary<B::Tensor>>,
         mask: Option<&B::Tensor>,
         state: &mut S,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error> {
         let expected = selected.expected.ok_or_else(|| {
             Error::backend("Nemotron-H partition requires selected state geometry")
@@ -1636,7 +1654,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredPartitionOutput<B::Tensor, TargetBoundary<B::Tensor>>, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         if !owns_output {
             return self.finish_partition(hidden, state, forward, owns_output, parallel, context);
@@ -1653,8 +1671,8 @@ where
         })
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    eredu_runtime::TextComponentKernel<B> for CompleteNemotronKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    oi_kit_inference_runtime::TextComponentKernel<B> for CompleteNemotronKernel<B>
 {
     fn text_input<'a>(tokens: &'a B::Tensor, mask: Option<&'a B::Tensor>) -> Self::Input<'a> {
         EmbeddedInput::target(tokens, mask)

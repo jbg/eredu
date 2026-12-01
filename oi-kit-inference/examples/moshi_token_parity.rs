@@ -3,10 +3,10 @@
 //! Run from the repository root:
 //!
 //! ```text
-//! python eredu-backend-mlx/validation/moshi_mlx_token_fixture.py \
+//! python oi-kit-inference-backend-mlx/validation/moshi_mlx_token_fixture.py \
 //!   /models/moshi /fixtures/moshi-native.safetensors \
 //!   --require-mlx-version VERSION
-//! cargo run -p eredu --no-default-features --features mlx,metal --example moshi_token_parity -- \
+//! cargo run -p oi-kit-inference --no-default-features --features mlx,metal --example moshi_token_parity -- \
 //!   /models/moshi /fixtures/moshi-native.safetensors
 //! ```
 //!
@@ -18,10 +18,10 @@ use std::{collections::HashMap, path::PathBuf};
 #[path = "support/realtime.rs"]
 mod realtime_support;
 
-use eredu_backend_mlx::native::{ExecutionContext, MlxRealtimeExecutionContext};
-use eredu_backend_mlx::MlxTensor;
-use eredu_core::{ObservationSet, ObservationValue, RealtimeSampling};
-use eredu_evaluation::{
+use oi_kit_inference_backend_mlx::native::{ExecutionContext, MlxRealtimeExecutionContext};
+use oi_kit_inference_backend_mlx::MlxTensor;
+use oi_kit_inference_core::{ObservationSet, ObservationValue, RealtimeSampling};
+use oi_kit_inference_evaluation::{
     compare_observations, encoded_audio_frames, observe_i32_tensor, run_realtime_trace,
     ParityPolicy,
 };
@@ -42,17 +42,19 @@ fn main() -> anyhow::Result<()> {
     let cpu = ExecutionContext::new(Device::new(DeviceType::Cpu, 0));
     let stream = gpu.stream();
     let fixture = Array::load_safetensors(&fixture_path, cpu.stream())?;
-    let preparation = match eredu_architectures::realtime::prepare_realtime_model(
-        &eredu_architectures::realtime::RealtimeArtifactRequest::safetensors(&model_dir),
+    let preparation = match oi_kit_inference_architectures::realtime::prepare_realtime_model(
+        &oi_kit_inference_architectures::realtime::RealtimeArtifactRequest::safetensors(&model_dir),
     )? {
-        eredu_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => preparation,
+        oi_kit_inference_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => {
+            preparation
+        }
         _ => anyhow::bail!("expected a Moshi-family realtime artifact"),
     };
     let backend = MlxRealtimeExecutionContext::new(stream, cpu.stream());
     let model = realtime_support::load(
         &backend,
         preparation,
-        eredu_runtime::NormalizedLoadRequest::default(),
+        oi_kit_inference_runtime::NormalizedLoadRequest::default(),
     )?;
     let mut model = realtime_support::SelectedRealtimeDriver::new(backend, model);
     let input = required(&fixture, "generation.input_audio")?;

@@ -1,7 +1,7 @@
 //! Parameter identities and geometry shared by vision declarations and native construction.
 
 use super::VisionConfig;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     multimodal::FlattenedPatchSpec, AttentionHeadGeometry, DeclareLogicalParameters, EmbeddingSpec,
     Error, FusedProjectionLayout, FusedProjectionSegment, LayerNormalizationConstructionSpec,
     LinearSpec, ParameterSpec, UnaryActivation, UnaryFeedForwardSpec,
@@ -18,13 +18,13 @@ pub(super) fn rooted(root: &str, relative: &str) -> String {
 pub(super) fn norm_spec(
     prefix: &str,
     dimensions: i32,
-) -> Result<eredu_nn::LayerNormalizationConstructionSpec, Error> {
-    let spec = eredu_nn::LayerNormalizationConstructionSpec {
+) -> Result<oi_kit_inference_nn::LayerNormalizationConstructionSpec, Error> {
+    let spec = oi_kit_inference_nn::LayerNormalizationConstructionSpec {
         dimensions,
         epsilon: 1e-6,
         weight: Some(ParameterSpec::trainable(format!("{prefix}.weight")).map_err(Error::backend)?),
         bias: Some(ParameterSpec::trainable(format!("{prefix}.bias")).map_err(Error::backend)?),
-        arithmetic: eredu_nn::LayerNormalizationArithmetic::Native,
+        arithmetic: oi_kit_inference_nn::LayerNormalizationArithmetic::Native,
     };
     spec.validate()?;
     Ok(spec)
@@ -73,7 +73,7 @@ pub(super) fn position_spec(config: &VisionConfig, root: &str) -> Result<Embeddi
         weight: ParameterSpec::trainable(&name).map_err(Error::backend)?,
         format: crate::linear_format::standard_linear_format(
             &name,
-            eredu_checkpoint::LinearFormat::Dense,
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
         )?,
     })
 }
@@ -135,7 +135,9 @@ impl AttentionSpec {
     }
 }
 impl DeclareLogicalParameters for AttentionSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let g = self.geometry;
         let expected = [
             ("query", g.query_width()),
@@ -161,7 +163,8 @@ impl DeclareLogicalParameters for AttentionSpec {
         }
         let mut p = self.qkv.logical_parameters()?;
         p.extend(self.output.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&p).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p)
+            .map_err(Error::backend_source)?;
         Ok(p)
     }
 }
@@ -250,7 +253,9 @@ impl BlockSpec {
     }
 }
 impl DeclareLogicalParameters for BlockSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let hidden = self.attention.qkv.input;
         if self.norms.iter().any(|n| n.dimensions != hidden)
             || self.feed_forward.up.input != hidden
@@ -271,7 +276,8 @@ impl DeclareLogicalParameters for BlockSpec {
         p.extend(self.norms[1].logical_parameters()?);
         p.extend(self.attention.logical_parameters()?);
         p.extend(self.feed_forward.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&p).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p)
+            .map_err(Error::backend_source)?;
         Ok(p)
     }
 }
@@ -316,9 +322,11 @@ pub(super) fn merger_projection_specs(
     ])
 }
 
-impl eredu_nn::DeclareLogicalParameters for PatchSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
-        use eredu_nn::{LogicalParameterDeclaration as D, LogicalParameterRole as R};
+impl oi_kit_inference_nn::DeclareLogicalParameters for PatchSpec {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
+        use oi_kit_inference_nn::{LogicalParameterDeclaration as D, LogicalParameterRole as R};
         Ok(vec![
             D::new(&self.weight, &self.weight_shape(), R::LinearWeight)?,
             D::new(&self.bias, &[self.geometry.output], R::LinearBias)?,
@@ -331,7 +339,7 @@ impl eredu_nn::DeclareLogicalParameters for PatchSpec {
 pub(super) enum ParameterConstruction {
     Patch(PatchSpec),
     Position(EmbeddingSpec),
-    Normalization(eredu_nn::LayerNormalizationConstructionSpec),
+    Normalization(oi_kit_inference_nn::LayerNormalizationConstructionSpec),
     Linear(LinearSpec),
     Block(BlockSpec),
 }
@@ -351,14 +359,16 @@ impl ParameterConstruction {
         }
     }
 }
-impl eredu_nn::DeclareLogicalParameters for ParameterConstruction {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+impl oi_kit_inference_nn::DeclareLogicalParameters for ParameterConstruction {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         match self {
             Self::Patch(spec) => spec.logical_parameters(),
             Self::Position(spec) => {
                 let mut declarations = spec.logical_parameters()?;
                 for declaration in &mut declarations {
-                    declaration.role = eredu_nn::LogicalParameterRole::PositionEmbedding;
+                    declaration.role = oi_kit_inference_nn::LogicalParameterRole::PositionEmbedding;
                 }
                 Ok(declarations)
             }
@@ -411,11 +421,12 @@ pub(super) fn parameter_construction(
     }
     let declarations = specs
         .iter()
-        .map(eredu_nn::DeclareLogicalParameters::logical_parameters)
+        .map(oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters)
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .flatten()
         .collect::<Vec<_>>();
-    eredu_nn::validate_logical_parameter_topology(&declarations).map_err(Error::backend_source)?;
+    oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
+        .map_err(Error::backend_source)?;
     Ok(specs)
 }

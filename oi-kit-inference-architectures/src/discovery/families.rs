@@ -1,7 +1,7 @@
 use super::routed_components::{self as routed_units, Site as RoutedUnitSite};
 use super::*;
 use crate::decoder::Config;
-use eredu_core::component::{ComponentResidualWrite, ComponentScalar};
+use oi_kit_inference_core::component::{ComponentResidualWrite, ComponentScalar};
 
 pub(super) fn gguf_composite(
     g: &mut Builder,
@@ -222,7 +222,7 @@ fn dense_with_deepstack<C: Config>(
                 attributes.clone(),
                 point
                     .as_ref()
-                    .and_then(|p| p.bank(eredu_runtime::RoutedBankId::new(0)))
+                    .and_then(|p| p.bank(oi_kit_inference_runtime::RoutedBankId::new(0)))
                     .map(|p| p.path()),
                 width,
             );
@@ -317,13 +317,13 @@ fn dense_with_deepstack<C: Config>(
             }
         }
         if !dense_ffn {
-            other_writes.push(eredu_core::component::ComponentResidualWrite {
+            other_writes.push(oi_kit_inference_core::component::ComponentResidualWrite {
                 input: Some(format!("{path}.feed_forward.input")),
                 layer_index: i,
                 node_id: ff.clone(),
                 output: format!("{path}.feed_forward.contribution"),
                 effective_output: format!("{path}.feed_forward.contribution.effective"),
-                residual_scale: eredu_core::component::ComponentScalar::new(1.0),
+                residual_scale: oi_kit_inference_core::component::ComponentScalar::new(1.0),
             });
         }
         previous = output;
@@ -372,7 +372,7 @@ pub(super) fn nanbeige(
     declaration: &crate::decoder::DecoderDeclaration,
 ) {
     dense(g, c, None, declaration);
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let parameters = declaration
         .logical_parameters()
         .expect("admitted repeated parameter slots");
@@ -417,7 +417,7 @@ fn qwen_with_deepstack(
                 g.routing_control(
                     &format!("decoder.layers.{layer}.feed_forward"),
                     point
-                        .bank(eredu_runtime::RoutedBankId::new(0))
+                        .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
                         .expect("declared feed-forward observation")
                         .path(),
                     spec,
@@ -912,7 +912,7 @@ pub(super) fn lfm2(g: &mut Builder, declaration: &crate::lfm2::Declaration) {
                 ),
                 Some(
                     point
-                        .bank(eredu_runtime::RoutedBankId::new(0))
+                        .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
                         .expect("declared feed-forward observation")
                         .path(),
                 ),
@@ -924,7 +924,7 @@ pub(super) fn lfm2(g: &mut Builder, declaration: &crate::lfm2::Declaration) {
                     node: &ff,
                     layer: i,
                     routing: point
-                        .bank(eredu_runtime::RoutedBankId::new(0))
+                        .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
                         .unwrap()
                         .path(),
                     input: Some(format!("{path}.feed_forward.input")),
@@ -1110,7 +1110,7 @@ pub(super) fn kimi(g: &mut Builder, declaration: &crate::kimi_linear::Declaratio
                 attrs,
                 Some(
                     point
-                        .bank(eredu_runtime::RoutedBankId::new(0))
+                        .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
                         .expect("declared feed-forward observation")
                         .path(),
                 ),
@@ -1122,7 +1122,7 @@ pub(super) fn kimi(g: &mut Builder, declaration: &crate::kimi_linear::Declaratio
                     node: &ff,
                     layer: i,
                     routing: point
-                        .bank(eredu_runtime::RoutedBankId::new(0))
+                        .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
                         .unwrap()
                         .path(),
                     input: Some(format!("{path}.feed_forward.input")),
@@ -1463,11 +1463,11 @@ fn deepseek_v4(g: &mut Builder, c: &crate::deepseek::V4Args) {
 /// Retains the existing architecture component graph, including media branches.
 fn components(
     g: &mut Builder,
-    graph: eredu_runtime::ComponentGraph,
+    graph: oi_kit_inference_runtime::ComponentGraph,
     root: &str,
     statics: &crate::decoder::StaticModuleConstruction,
 ) {
-    use eredu_runtime::ComponentKind as K;
+    use oi_kit_inference_runtime::ComponentKind as K;
     let width = statics.embedding_spec().dimensions as usize;
     let vocab = statics.output_projection_spec().output as usize;
     for component in graph.units() {
@@ -1789,7 +1789,7 @@ fn muse(g: &mut Builder, c: &crate::muse::DecoderConfig) {
         statics,
     );
     if let Some(vision) = &c.vision_config {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let declarations = vision.declaration();
         let projector_parameters = declarations
             .statics
@@ -1824,7 +1824,7 @@ fn muse(g: &mut Builder, c: &crate::muse::DecoderConfig) {
         }
     }
     if let Some(audio) = &c.audio_config {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let declarations = audio.declaration();
         for (kind, spec) in &declarations.units {
             let node = if *kind == crate::muse::audio::AudioUnitKind::Projection {
@@ -2229,7 +2229,9 @@ pub(super) fn k2_horizon(g: &mut Builder, source: &crate::k2_horizon::Declaratio
             block
                 .routed
                 .map(|routed| routed.parameters.experts)
-                .ok_or_else(|| eredu_nn::Error::backend("K2 layer has no feed-forward bank"))
+                .ok_or_else(|| {
+                    oi_kit_inference_nn::Error::backend("K2 layer has no feed-forward bank")
+                })
         })
     });
     super::components::k2_horizon::complete(g, source);

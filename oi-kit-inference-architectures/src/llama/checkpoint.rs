@@ -7,11 +7,11 @@
 
 use std::{collections::HashMap, fmt};
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint,
     SafetensorsCheckpointPlan, SafetensorsTensorConstraint, StoredDtypeConstraint, TensorOperation,
 };
-use eredu_checkpoint::WeightQuantization;
+use oi_kit_inference_checkpoint::WeightQuantization;
 
 use super::ModelArgs;
 
@@ -100,7 +100,7 @@ pub fn safetensors_plan(
 }
 
 pub(crate) fn safetensors_plan_from_parameters<'a>(
-    parameters: impl IntoIterator<Item = &'a eredu_runtime::ParameterMemberSpec>,
+    parameters: impl IntoIterator<Item = &'a oi_kit_inference_runtime::ParameterMemberSpec>,
 ) -> Result<SafetensorsCheckpointPlan, SafetensorsPlanError> {
     let mut tensors = Vec::new();
     for parameter in parameters {
@@ -108,7 +108,7 @@ pub(crate) fn safetensors_plan_from_parameters<'a>(
             .logical_linear_format()
             .and_then(|format| format.encoding().weight_quantization());
         let constraints = if let Some(quantization) = quantization {
-            eredu_checkpoint::schema::matrix_for_packed_words(
+            oi_kit_inference_checkpoint::schema::matrix_for_packed_words(
                 parameter.target(),
                 Vec::<String>::new(),
                 parameter.global_shape().to_vec(),
@@ -182,7 +182,7 @@ pub fn gguf_plan(
 
 pub(crate) fn gguf_plan_from_parameters<'a>(
     args: &ModelArgs,
-    parameters: impl IntoIterator<Item = &'a eredu_runtime::ParameterMemberSpec>,
+    parameters: impl IntoIterator<Item = &'a oi_kit_inference_runtime::ParameterMemberSpec>,
 ) -> Result<GgufCheckpointPlan, String> {
     let mut tensors = Vec::new();
     for parameter in parameters {

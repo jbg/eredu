@@ -1,8 +1,8 @@
 use super::*;
-use eredu::api::{ControlledGenerationRecord, ObservedGenerationEvent, TraceLimits};
+use oi_kit_inference::api::{ControlledGenerationRecord, ObservedGenerationEvent, TraceLimits};
 #[cfg(feature = "tensor-capture")]
-use eredu_core::capture::CapturePlan;
-use eredu_core::execution_control::*;
+use oi_kit_inference_core::capture::CapturePlan;
+use oi_kit_inference_core::execution_control::*;
 use std::ops::ControlFlow;
 
 #[path = "control/flash_next.rs"]
@@ -48,9 +48,13 @@ fn limits() -> TraceLimits {
     }
 }
 
-impl eredu_runtime::execution_control::TextSamplingControlBackend<MockSession> for MockBackend {
-    fn sampling_control_facts(state: &observed_mock::State) -> eredu::api::SamplingStateFacts {
-        eredu::api::SamplingStateFacts {
+impl oi_kit_inference_runtime::execution_control::TextSamplingControlBackend<MockSession>
+    for MockBackend
+{
+    fn sampling_control_facts(
+        state: &observed_mock::State,
+    ) -> oi_kit_inference::api::SamplingStateFacts {
+        oi_kit_inference::api::SamplingStateFacts {
             temperature: state.sampling.temperature,
             requires_positive_temperature: false,
             has_rng: state.sampling.seed.is_some(),
@@ -59,7 +63,7 @@ impl eredu_runtime::execution_control::TextSamplingControlBackend<MockSession> f
     fn install_sampling_override(
         _: &mut ModelRuntime<Self, MockSession>,
         state: &mut observed_mock::State,
-        request: eredu_runtime::execution_control::ValidatedSamplingOverride,
+        request: oi_kit_inference_runtime::execution_control::ValidatedSamplingOverride,
     ) -> Result<(), MockError> {
         if let Some(seed) = request.reseed() {
             state.sampling.seed = Some(seed);
@@ -71,7 +75,7 @@ impl eredu_runtime::execution_control::TextSamplingControlBackend<MockSession> f
 
 #[test]
 fn prospective_sampling_changes_preserve_position_and_emit_bounded_provenance() {
-    use eredu::api::SamplingOverride;
+    use oi_kit_inference::api::SamplingOverride;
     let (mut model, chat, settings, first) = setup();
     let prepared = model.prepare_controlled_chat(&chat, settings).unwrap();
     let mut records = vec![];
@@ -84,7 +88,7 @@ fn prospective_sampling_changes_preserve_position_and_emit_bounded_provenance() 
                 records.push(r);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert!(!session.sampling_state().unwrap().has_rng);
@@ -190,7 +194,7 @@ fn forced_canonical_tokens_use_ordinary_commitment_decoding_and_termination() {
                 records.push(r);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert!(session.force_next_token(u32::MAX).is_err());
@@ -267,7 +271,7 @@ fn forced_alternative_changes_canonical_history_and_semantic_text_once() {
                 records.push(r);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     session.force_next_token(alternative).unwrap();
@@ -317,7 +321,7 @@ fn controlled_facade_pauses_unicode_and_resumes_the_ordinary_pipeline_in_all_mod
         let baseline = model
             .session()
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&chat),
                 settings,
@@ -360,7 +364,7 @@ fn controlled_facade_pauses_unicode_and_resumes_the_ordinary_pipeline_in_all_mod
                     records.push(record);
                     ControlFlow::Continue(())
                 },
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         assert_eq!(session.status(), GenerationStatus::Prepared);
@@ -462,7 +466,7 @@ fn controlled_facade_stop_and_cancellation_do_not_flush_partial_unicode_or_advan
                     records.push(r);
                     ControlFlow::Continue(())
                 },
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         if cancel_at == Some(0) {
@@ -523,7 +527,7 @@ fn controlled_facade_closes_broken_consumers_and_fences_panics_and_transport_fai
                 &[],
                 Default::default(),
                 |_| ControlFlow::Continue(()),
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         let mut calls = 0;
@@ -619,7 +623,7 @@ fn controlled_choices_use_sparse_tokenizer_ids_instead_of_entry_count() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert!(session.force_next_token(2).is_err());
@@ -648,7 +652,7 @@ fn ttft_counts_active_work_excludes_pauses_and_is_visible_before_token_delivery(
                 std::thread::sleep(Duration::from_millis(40));
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(session.timing().time_to_first_token(), None);
@@ -686,7 +690,7 @@ fn cancelled_controlled_session_has_no_ttft() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     session.cancel(|_| ControlFlow::Continue(())).unwrap();
@@ -726,7 +730,7 @@ fn exact_token_prefix_admission_preserves_ids_and_rejects_unknown_vocabulary_bef
                 records.push(r);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.step(|r| {
@@ -755,7 +759,7 @@ fn conversion_retention_observation_preserves_controlled_state_and_output() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     let status = session.status();
@@ -779,7 +783,7 @@ fn conversion_retention_observation_preserves_controlled_state_and_output() {
     let ordinary = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&chat),
             settings,

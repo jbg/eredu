@@ -1,6 +1,6 @@
 //! Gemma family bindings for the shared external-assistant executor.
 
-use eredu_runtime::speculative::{
+use oi_kit_inference_runtime::speculative::{
     ConditionedAssistant, ExternalAssistantCacheCheckpoint, ExternalAssistantExecutionMechanisms,
     ExternalAssistantTarget, ExternalAssistantTensorPlacement, ExternalAssistantTransfer,
     ExternalPredictionTargetCapture, InstalledAssistantFor,
@@ -195,7 +195,7 @@ impl<M: ExternalAssistantExecutionMechanisms> ConditionedAssistant<M>
 /// Final target hidden states and shared attention captures proven at admission.
 pub struct GemmaTargetCapture<T> {
     hidden: T,
-    shared_kv: Vec<(eredu_core::AttentionPolicy, T, T)>,
+    shared_kv: Vec<(oi_kit_inference_core::AttentionPolicy, T, T)>,
 }
 
 /// Committed Gemma 4 target state from which one private assistant round starts.

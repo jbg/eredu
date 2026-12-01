@@ -1,7 +1,7 @@
 //! Logical row-decoder geometry from exact retained recipes, without payload reads.
 use super::*;
-use eredu_checkpoint::recipe::RecipeDtype;
-use eredu_nn::mechanism_memory::*;
+use oi_kit_inference_checkpoint::recipe::RecipeDtype;
+use oi_kit_inference_nn::mechanism_memory::*;
 
 impl RowLookupDescriptor {
     /// Logical input/result for one maximum-size acquisition. Encoded source rows

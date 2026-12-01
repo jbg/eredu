@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, num::NonZeroUsize};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     SpeculativeExecutionTopology, SpeculativeLifecycleObserver, SpeculativeLifecycleStage,
     SpeculativeOutputError, TokenizerCompatibilityProof,
 };
@@ -414,7 +414,9 @@ impl SpeculativeStrategyRequirements {
     }
 }
 
-pub use eredu_core::speculative::{SpeculativeMechanism, SpeculativeMechanismCapabilities};
+pub use oi_kit_inference_core::speculative::{
+    SpeculativeMechanism, SpeculativeMechanismCapabilities,
+};
 
 const BASE_SPECULATIVE_MECHANISMS: [SpeculativeMechanism; 13] = [
     SpeculativeMechanism::TensorOperations,

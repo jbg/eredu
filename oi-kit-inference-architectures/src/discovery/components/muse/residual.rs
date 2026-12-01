@@ -1,7 +1,7 @@
 //! Channelwise learned or stored residual coefficients in decoder order.
 use super::*;
 
-fn parameter(slot: &eredu_nn::ParameterSpec) -> ComponentTransformParameter {
+fn parameter(slot: &oi_kit_inference_nn::ParameterSpec) -> ComponentTransformParameter {
     let name = slot.id.as_str().to_owned();
     declared_transform_parameter(
         slot,
@@ -12,7 +12,7 @@ fn parameter(slot: &eredu_nn::ParameterSpec) -> ComponentTransformParameter {
     )
 }
 pub(super) fn attach(g: &mut Builder, c: &DecoderConfig, layer: usize) {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let scalar = c.scalar(layer).expect("validated Muse scalar declarations");
     for (branch, spec) in ["attention", "feed_forward"]
         .into_iter()

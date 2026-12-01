@@ -1,12 +1,12 @@
 //! Shared Qwen3-Next/Qwen3.5 decoder block.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, Error, GatedProductGroupLayout, GroupScoring, GroupedGatedProductSpec,
     GroupedNeuralBackend, LinearSpec, NeuralBackend, NormalizationConstructionSpec,
     NormalizationOperator, NormalizationScale, ParameterSpec, Parameterized, RotarySpec, Tensor,
     TopKGroupSelectionSpec, TopKGroupSelectorSpec,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ParameterProvider, ResidentExpertProvider, RuntimeStateComponents,
     TensorParallelParameterProvider,
 };
@@ -48,7 +48,7 @@ pub fn expert_bank_spec(
 fn expert_bank_in_schedule(
     config: &HybridConfig,
     schedule: &crate::decoder::SequentialPredictionGroups,
-    layout: &eredu_runtime::ExecutionUnitLayout,
+    layout: &oi_kit_inference_runtime::ExecutionUnitLayout,
     layer: usize,
 ) -> Result<GroupedGatedProductSpec, Error> {
     let address = layout.address(layer).ok_or_else(|| {
@@ -61,7 +61,7 @@ fn expert_bank_in_schedule(
             .get(address.index())
             .ok_or_else(|| Error::backend("expert unit has no declared policy"))?
     } else {
-        super::HybridLayerPolicy::SelfAttention(eredu_core::AttentionPolicy::Full)
+        super::HybridLayerPolicy::SelfAttention(oi_kit_inference_core::AttentionPolicy::Full)
     };
     match super::BlockParameters::at(config, &root, policy)?.feed_forward {
         super::specs::FeedForwardParameters::Routed(spec) => Ok(spec.routed.experts),
@@ -82,19 +82,19 @@ fn expert_bank_spec_at(
         config.hidden_size,
         config.moe_intermediate_size,
         config.hidden_size,
-        eredu_nn::GatedProductPolicy::ordinary_silu(),
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
         GatedProductGroupLayout::Packed {
             gate_up: standard_expert_projection(
                 &gate_up_name,
                 None,
                 config.linear_format(&gate_up_name),
-                eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
             )?,
             down: standard_expert_projection(
                 &down_name,
                 None,
                 config.linear_format(&down_name),
-                eredu_nn::LinearRowLayout::Contiguous,
+                oi_kit_inference_nn::LinearRowLayout::Contiguous,
             )?,
         },
     )
@@ -119,14 +119,14 @@ pub(crate) fn expert_bank_specs(
 /// Dense or routed/shared-expert feed-forward policy selected by configuration.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum FeedForward<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum FeedForward<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Dense SwiGLU.
     Dense(Mlp<B>),
     /// Routed SwiGLU plus an always-on shared expert.
     Routed(SharedRoutedGatedProduct<B>),
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> FeedForward<B> {
     fn from_parameters(
         parameters: super::specs::FeedForwardParameters,
         layer: usize,
@@ -140,7 +140,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
                 SharedRoutedGatedProduct::new(
                     SharedRoutedGatedProductSpec {
                         layer,
-                        bank: eredu_runtime::RoutedBankId::new(0),
+                        bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                         parameters,
                     },
                     context,
@@ -169,7 +169,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
 
     fn forward_observed_with_provider<P, O>(
         &mut self,
-        point: eredu_runtime::RoutedObservationPoints,
+        point: oi_kit_inference_runtime::RoutedObservationPoints,
         input: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
         provider: &mut P,
@@ -178,7 +178,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         match self {
             Self::Dense(mlp) => mlp.forward_feed_forward(input, context),
@@ -192,7 +192,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
 /// One pre-normalized hybrid decoder block for every dense/MoE family form.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Block<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Block<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Recurrent or full-attention policy.
     pub mixer: TokenMixer<B>,
     /// Dense or routed/shared-expert policy.
@@ -284,7 +284,7 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Block<B> {
     /// Binds a complete prepared block without reconstructing parameter policy.
     pub fn from_parameters(
         spec: super::BlockParameters,
@@ -341,7 +341,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     /// Executes one block while exposing the complete routed/shared contribution.
     pub fn forward_observed_with_provider<S, P, O>(
         &mut self,
-        point: eredu_runtime::RoutedObservationPoints,
+        point: oi_kit_inference_runtime::RoutedObservationPoints,
         hidden: &B::Tensor,
         mask: Option<&B::Tensor>,
         state: &mut S,
@@ -353,7 +353,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.forward_instrumented_with_feed_forward(
             hidden,
@@ -371,7 +371,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     pub(crate) fn forward_components_with_provider<S, P, O>(
         &mut self,
         path: &str,
-        point: eredu_runtime::RoutedObservationPoints,
+        point: oi_kit_inference_runtime::RoutedObservationPoints,
         hidden: &B::Tensor,
         mask: Option<&B::Tensor>,
         state: &mut S,
@@ -383,9 +383,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new(path, &mut borrowed);
         self.forward_instrumented_with_feed_forward(
             hidden,
@@ -458,7 +458,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.forward_parallel_instrumented(
@@ -477,7 +477,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     pub(crate) fn forward_components_parallel_with_provider<S, P, O>(
         &mut self,
         path: &str,
-        points: eredu_runtime::RoutedObservationPoints,
+        points: oi_kit_inference_runtime::RoutedObservationPoints,
         hidden: &B::Tensor,
         mask: Option<&B::Tensor>,
         state: &mut S,
@@ -490,9 +490,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
         P: TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.forward_parallel_instrumented(
             hidden,
             mask,
@@ -515,7 +515,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
         context: &<B::Tensor as Tensor>::Context,
         provider: &mut P,
         instrumentation: &mut ComponentInstrumentation<'_, B::Tensor>,
-        points: Option<eredu_runtime::RoutedObservationPoints>,
+        points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
@@ -609,7 +609,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
                         context,
                         provider,
                     )?;
-                    eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(
+                    oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
                         output, parallel, context,
                     )?
                 }
@@ -654,7 +654,7 @@ fn bind_attention<B: NeuralBackend>(
 }
 
 fn bind_mlp<B: NeuralBackend>(
-    spec: eredu_nn::SplitGatedProductSpec,
+    spec: oi_kit_inference_nn::SplitGatedProductSpec,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<Mlp<B>, Error> {
     Ok(Mlp::from_parts(
@@ -668,15 +668,15 @@ fn bind_mlp<B: NeuralBackend>(
 /// Interleaved query/gate attention slots and geometry shared by cold and native consumers.
 #[derive(Debug, Clone)]
 pub(crate) struct AttentionParameters {
-    pub projection: eredu_nn::SelfAttentionProjectionSpec,
+    pub projection: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     pub query_norm: NormalizationConstructionSpec,
     pub key_norm: NormalizationConstructionSpec,
     pub rotary: RotarySpec,
 }
 
 impl AttentionParameters {
-    pub const QUERY_LAYOUT: eredu_nn::AttentionQueryLayout =
-        eredu_nn::AttentionQueryLayout::InterleavedGate;
+    pub const QUERY_LAYOUT: oi_kit_inference_nn::AttentionQueryLayout =
+        oi_kit_inference_nn::AttentionQueryLayout::InterleavedGate;
     pub(super) fn new(config: &super::HybridPolicy, root: &str) -> Result<Self, Error> {
         let heads = config.attention_head_geometry()?;
         let prefix = format!("{root}.self_attn");
@@ -694,7 +694,7 @@ impl AttentionParameters {
         };
         let rope_config = config.rope_config();
         let spec = Self {
-            projection: eredu_nn::SelfAttentionProjectionSpec::new(
+            projection: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                 heads,
                 Self::QUERY_LAYOUT,
                 projection(
@@ -709,7 +709,7 @@ impl AttentionParameters {
             query_norm: norm("q_norm")?,
             key_norm: norm("k_norm")?,
             rotary: RotarySpec {
-                arithmetic: eredu_nn::RotaryArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
                 dimensions: config.rope_dimensions(),
                 base: config.rope_theta(),
                 traditional: false,
@@ -717,18 +717,18 @@ impl AttentionParameters {
                     .map_err(Error::backend)?,
             },
         };
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         spec.logical_parameters()?;
         Ok(spec)
     }
     pub(crate) fn state_policy(
         &self,
-        attention: eredu_core::AttentionPolicy,
-    ) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
-        use eredu_nn::DeclareLogicalParameters;
+        attention: oi_kit_inference_core::AttentionPolicy,
+    ) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         self.logical_parameters()?;
         let heads = self.projection.geometry;
-        eredu_core::cache::LayerCachePolicy::key_value(
+        oi_kit_inference_core::cache::LayerCachePolicy::key_value(
             attention,
             heads.key_value_heads(),
             heads.key_dimensions(),
@@ -737,8 +737,10 @@ impl AttentionParameters {
     }
 }
 
-impl eredu_nn::DeclareLogicalParameters for AttentionParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+impl oi_kit_inference_nn::DeclareLogicalParameters for AttentionParameters {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let heads = self.projection.geometry;
         if self.projection.query_layout != Self::QUERY_LAYOUT
             || heads.key_dimensions() != heads.value_dimensions()
@@ -755,7 +757,7 @@ impl eredu_nn::DeclareLogicalParameters for AttentionParameters {
         let mut parameters = self.projection.logical_parameters()?;
         parameters.extend(self.query_norm.logical_parameters()?);
         parameters.extend(self.key_norm.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -765,8 +767,8 @@ pub(super) fn mlp_parameters(
     config: &super::HybridPolicy,
     prefix: &str,
     intermediate: i32,
-) -> Result<eredu_nn::SplitGatedProductSpec, Error> {
-    eredu_nn::SplitGatedProductSpec::new(
+) -> Result<oi_kit_inference_nn::SplitGatedProductSpec, Error> {
+    oi_kit_inference_nn::SplitGatedProductSpec::new(
         linear_spec(
             config,
             &format!("{prefix}.gate_proj"),
@@ -788,7 +790,7 @@ pub(super) fn mlp_parameters(
             config.hidden_size,
             false,
         )?,
-        eredu_nn::GatedProductPolicy::ordinary_silu(),
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
     )
 }
 
@@ -798,7 +800,7 @@ pub(super) fn normalization_spec(
     width: i32,
 ) -> Result<NormalizationConstructionSpec, Error> {
     let spec = NormalizationConstructionSpec {
-        reduction: eredu_nn::NormalizationReduction::Native,
+        reduction: oi_kit_inference_nn::NormalizationReduction::Native,
         groups: None,
         dimensions: width,
         epsilon: config.rms_norm_eps,
@@ -924,7 +926,7 @@ pub(super) fn shared_routed_parameters(
         config.shared_expert_intermediate_size,
     )?;
     let spec = SharedRoutedGatedProductParameters {
-        routed: eredu_nn::RoutedGatedProductSpec {
+        routed: oi_kit_inference_nn::RoutedGatedProductSpec {
             selector: TopKGroupSelectorSpec::new(
                 config.hidden_size,
                 parameter(&router_name)?,
@@ -947,7 +949,7 @@ pub(super) fn shared_routed_parameters(
             1,
             false,
         )?,
-        gate_activation: eredu_nn::OutputGateActivation::Sigmoid,
+        gate_activation: oi_kit_inference_nn::OutputGateActivation::Sigmoid,
     };
     spec.validate()?;
     Ok(spec)

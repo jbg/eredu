@@ -1,9 +1,9 @@
 //! Resolves storage extensions against typed owners and explicit checkpoint sources.
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::{SafetensorsCheckpointPlan, TensorRole},
     LinearFormat,
 };
-use eredu_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
 use std::collections::BTreeMap;
 
 #[derive(Debug, thiserror::Error)]
@@ -218,8 +218,11 @@ fn resolve<'a, 'p>(
 /// Joins a split physical matrix encoding onto its typed executable owner.
 /// The split is a format extension; it does not create a new logical parameter.
 pub(crate) fn rehome_split_matrix_format(
-    formats: &mut std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
-    owner: &eredu_nn::ParameterId,
+    formats: &mut std::collections::HashMap<
+        String,
+        oi_kit_inference_checkpoint::WeightQuantization,
+    >,
+    owner: &oi_kit_inference_nn::ParameterId,
     sources: [String; 2],
 ) -> Result<(), String> {
     let [gate, up] = sources;
@@ -235,8 +238,11 @@ pub(crate) fn rehome_split_matrix_format(
 
 /// Resolves a physical matrix format reference onto its declared owner.
 pub(crate) fn rehome_matrix_format(
-    formats: &mut std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
-    owner: &eredu_nn::ParameterId,
+    formats: &mut std::collections::HashMap<
+        String,
+        oi_kit_inference_checkpoint::WeightQuantization,
+    >,
+    owner: &oi_kit_inference_nn::ParameterId,
     source: &str,
 ) -> Result<(), String> {
     if let Some(format) = formats.get(source).copied() {

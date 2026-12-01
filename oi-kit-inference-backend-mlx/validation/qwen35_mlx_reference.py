@@ -36,7 +36,7 @@ def main():
         "versions": {name: importlib.metadata.version(name)
                      for name in ("mlx", "mlx-lm", "transformers")},
         "prompt_ids": report["prompt_ids"],
-        "eredu_token_ids": report["token_ids"],
+        "oi_kit_inference_token_ids": report["token_ids"],
         "reference_token_ids": generated,
         "exact_match": generated == report["token_ids"],
         "reference_text": tokenizer.decode(generated),
@@ -46,7 +46,7 @@ def main():
         args.output.write_text(encoded)
     print(encoded, end="")
     if not result["exact_match"]:
-        raise AssertionError("Eredu and MLX-LM generated different token sequences")
+        raise AssertionError("oi-kit-inference and MLX-LM generated different token sequences")
 
 
 if __name__ == "__main__":

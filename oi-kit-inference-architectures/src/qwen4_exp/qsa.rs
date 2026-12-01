@@ -1,6 +1,6 @@
 //! QSA micro-block summaries and bounded selection over original token positions.
-use eredu_core::cache::append_stream::{AppendOnlyStream, AppendStreamError};
-use eredu_nn::{
+use oi_kit_inference_core::cache::append_stream::{AppendOnlyStream, AppendStreamError};
+use oi_kit_inference_nn::{
     Error, Index, LinearOperator, LinearSpec, NeuralBackend, NeuralOperatorCapabilities as C,
     NormalizationConstructionSpec, NormalizationOperator, RotaryOperator, RotaryPosition,
     RotarySpec, Tensor, TensorElementType,
@@ -32,7 +32,7 @@ pub struct QsaSelectionSpec {
 pub enum QsaError {
     /// Declared state binding or publication failed.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
     /// Invalid geometry or malformed retained state.
     #[error("invalid QSA geometry, original positions or summary state")]
     Geometry,
@@ -346,7 +346,7 @@ impl QsaIndexerSpec {
     }
 }
 /// Family-owned indexer equations composed from generic neural primitives.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct QsaIndexer<B: NeuralBackend> {
     #[parameter(skip)]

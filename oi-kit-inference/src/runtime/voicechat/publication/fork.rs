@@ -2,9 +2,9 @@
 
 use super::snapshot::VoiceChatSnapshotError;
 use super::*;
-use eredu_core::execution_control::SnapshotResourceKind;
-use eredu_core::scheduler::RequestId;
-use eredu_runtime::execution_control::{
+use oi_kit_inference_core::execution_control::SnapshotResourceKind;
+use oi_kit_inference_core::scheduler::RequestId;
+use oi_kit_inference_runtime::execution_control::{
     snapshot_value_estimate, ForkStateEstimate, IsolatedStateFork, SnapshotBudget,
     SnapshotRetainedGrowth, SnapshotValue,
 };
@@ -48,7 +48,7 @@ impl<S: IsolatedStateFork + ForkStateEstimate, D: SnapshotValue> VoiceChatPublic
             .checked_add(metadata as u64)
             // High-water counters retained outside rewindable component values.
             .and_then(|bytes| bytes.checked_add(256))
-            .ok_or(eredu_core::execution_control::ExecutionControlError::Overflow)?;
+            .ok_or(oi_kit_inference_core::execution_control::ExecutionControlError::Overflow)?;
         let retention = budget.reserve(SnapshotResourceKind::Branch, Some(estimate))?;
         claim_identity()?;
         let conversation = self

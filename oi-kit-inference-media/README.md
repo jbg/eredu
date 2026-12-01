@@ -1,11 +1,11 @@
-# eredu-media
+# oi-kit-inference-media
 
 Backend-neutral deterministic host image, audio, and video transformations for
-Eredu.
+oi-kit-inference.
 
 The crate has no default features. Enable `image` for RGB resize and
 normalization, `audio` for log-mel extraction and WAV processing, or both. Portable media request
-values remain in `eredu-core`; concrete backends only lower the processed
+values remain in `oi-kit-inference-core`; concrete backends only lower the processed
 buffers to native tensors.
 
 Architectures retain semantic processor policy, including request geometry,
@@ -62,8 +62,8 @@ fixture capture construction. This is host processing cost, not an end-to-end
 conversation timing measurement.
 
 ```sh
-cargo test -p eredu-media --features system-audio audio::processing::tests -- --nocapture
-cargo test -p eredu-media --features system-audio audio::system::processing::tests -- --nocapture
+cargo test -p oi-kit-inference-media --features system-audio audio::processing::tests -- --nocapture
+cargo test -p oi-kit-inference-media --features system-audio audio::system::processing::tests -- --nocapture
 ```
 
 The bundled WebRTC build requires a C/C++ toolchain, Meson, Ninja and Rust's

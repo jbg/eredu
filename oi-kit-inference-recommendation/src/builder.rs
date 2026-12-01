@@ -43,7 +43,10 @@ pub struct CatalogueBuilder {
 }
 
 impl CatalogueBuilder {
-    async fn inspect(&self, metadata: eredu::api::ArtifactMetadata) -> Result<Inspection> {
+    async fn inspect(
+        &self,
+        metadata: oi_kit_inference::api::ArtifactMetadata,
+    ) -> Result<Inspection> {
         let (path, profile, limits) = (self.executable.clone(), self.profile.clone(), self.limits);
         tokio::task::spawn_blocking(move || worker::inspect(&path, &profile, metadata, limits))
             .await?
@@ -126,7 +129,7 @@ impl CatalogueBuilder {
             .hub
             .file(repo, &repository.revision, "config.json")
             .await?;
-        let identity = eredu_architectures::configuration::resolve_model_identity(
+        let identity = oi_kit_inference_architectures::configuration::resolve_model_identity(
             &serde_json::from_slice(&config)?,
         )?;
         ensure!(

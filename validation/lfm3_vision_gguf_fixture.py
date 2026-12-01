@@ -1,4 +1,4 @@
-"""Build a local Eredu replay fixture from the same released GGUF pair in llama.cpp."""
+"""Build a local oi-kit-inference replay fixture from the same released GGUF pair in llama.cpp."""
 
 import argparse
 import hashlib
@@ -25,7 +25,7 @@ def main():
     parser.add_argument("--projector-cpu", action="store_true",
                         help="run the llama.cpp media projector on CPU")
     args = parser.parse_args()
-    manifest_path = Path(__file__).parent / "fixtures/lfm3/vision-gguf-sources.json"
+    manifest_path = Path(__file__).resolve().parents[1] / "oi-kit-inference/examples/support/lfm3/vision-gguf-sources.json"
     manifest = json.loads(manifest_path.read_text())
 
     inputs = []

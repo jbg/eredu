@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{recipe::RecipeError, store::SharedCheckpointSource};
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_runtime::{LayerWeightResidency, WeightResidencyPolicyError};
+use oi_kit_inference_checkpoint::{recipe::RecipeError, store::SharedCheckpointSource};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_runtime::{LayerWeightResidency, WeightResidencyPolicyError};
 
 use super::artifact::ParameterAdmission;
 

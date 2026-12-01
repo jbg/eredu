@@ -1,8 +1,8 @@
 //! Eager mask materialization for admitted pooling visibility.
 
 use super::*;
-use eredu_core::cache::mechanisms::PoolingCacheStorage;
-use eredu_nn::attention_mask::{LocalWindowVisibility, PooledWindowVisibility};
+use oi_kit_inference_core::cache::mechanisms::PoolingCacheStorage;
+use oi_kit_inference_nn::attention_mask::{LocalWindowVisibility, PooledWindowVisibility};
 
 impl PoolingCacheStorage for CandleCacheStorage {
     fn local_visibility(

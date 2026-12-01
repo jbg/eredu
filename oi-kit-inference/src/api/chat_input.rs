@@ -1,6 +1,6 @@
 //! Typed conversation lowering and session-bound, counted prompt preparation.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     Audio, BackendFailure, CapabilityError, InputTokenCount, Media, MediaBinding,
     MediaRequestError, ModelCapabilitySession, MultimodalPreparationSession, MultimodalRequest,
     RgbImage, TextExecutionSession, TextGenerationBackend, Video,
@@ -286,7 +286,7 @@ impl<P> PreparedChatPayload<P> {
         };
         if let Some(error) = error {
             return Err(BackendFailure::new(
-                eredu_core::BackendFailureKind::InvalidSession,
+                oi_kit_inference_core::BackendFailureKind::InvalidSession,
                 error,
             ));
         }
@@ -450,7 +450,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
+        B: oi_kit_inference_core::TextGenerationBackend,
         S: TextExecutionSession<B> + ModelCapabilitySession<B> + MultimodalPreparationSession<B>,
     > LoadedModel<B, S>
 {
@@ -479,7 +479,7 @@ impl<
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
+        B: oi_kit_inference_core::TextGenerationBackend,
         S: TextExecutionSession<B> + ModelCapabilitySession<B>,
     > LoadedModel<B, S>
 {
@@ -489,8 +489,8 @@ impl<
         &self,
         prepared: PreparedChatRequest<S::Prompt>,
         settings: super::PreparedChatGenerationSettings,
-        capture: eredu_core::capture::CapturePlan,
-        intervention: eredu_core::intervention::InterventionPlan,
+        capture: oi_kit_inference_core::capture::CapturePlan,
+        intervention: oi_kit_inference_core::intervention::InterventionPlan,
         trace_limits: super::TraceLimits,
     ) -> Result<super::PreparedObservedGeneration<S::Prompt>, ChatInputPreparationError> {
         let prepared =
@@ -505,7 +505,7 @@ impl<
         &self,
         prepared: PreparedChatRequest<S::Prompt>,
         settings: super::PreparedChatGenerationSettings,
-        plan: eredu_core::capture::CapturePlan,
+        plan: oi_kit_inference_core::capture::CapturePlan,
         trace_limits: super::TraceLimits,
     ) -> Result<super::PreparedObservedGeneration<S::Prompt>, ChatInputPreparationError> {
         if prepared.payload.session_identity != self.session_identity {
@@ -532,7 +532,7 @@ impl<
 
 fn lower_request(
     request: ChatInputRequest,
-    template: &eredu_text::tokenizer::ModelChatTemplate,
+    template: &oi_kit_inference_text::tokenizer::ModelChatTemplate,
 ) -> Result<
     (
         ChatTemplateRequest,
@@ -604,7 +604,7 @@ fn lower_request(
                     };
                     let index = media_values.len();
                     media_values.push(media);
-                    json!({"eredu_media_index":index})
+                    json!({"oi_kit_inference_media_index":index})
                 }
             })
             .collect();
@@ -653,7 +653,7 @@ fn lower_request(
         .to_string();
         let mut nonce = 0u64;
         loop {
-            let prefix = format!("<eredu_media_{nonce}_");
+            let prefix = format!("<oi_kit_inference_media_{nonce}_");
             let separator_collision = matches!(&content_format, ChatContentFormat::String { separator } if separator.contains(&prefix));
             if !caller_strings.contains(&prefix)
                 && !selected.template().contains(&prefix)
@@ -674,7 +674,10 @@ fn lower_request(
             .as_array_mut()
             .expect("typed content array");
         for part in parts.iter_mut() {
-            if let Some(index) = part.get("eredu_media_index").and_then(Value::as_u64) {
+            if let Some(index) = part
+                .get("oi_kit_inference_media_index")
+                .and_then(Value::as_u64)
+            {
                 *part = json!({"type":"text", "text":bindings[index as usize].placeholder()});
             }
         }

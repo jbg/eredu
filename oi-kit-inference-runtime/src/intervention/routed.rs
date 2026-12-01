@@ -44,7 +44,7 @@ pub fn lower_partition_routed_intervention(
     geometry: RoutedUnitGeometry,
     source_tokens: u64,
     rows: &[RoutedUnitLocation],
-    coordinates: &eredu_core::component::RoutedComponentCoordinateMap,
+    coordinates: &oi_kit_inference_core::component::RoutedComponentCoordinateMap,
     slice: &ResolvedCaptureSlice,
     action: &InterventionAction,
 ) -> Result<LoweredRoutedIntervention, CaptureError> {
@@ -66,7 +66,7 @@ fn lower_rows(
     rows: &[RoutedUnitLocation],
     slice: &ResolvedCaptureSlice,
     action: &InterventionAction,
-    coordinates: Option<&eredu_core::component::RoutedComponentCoordinateMap>,
+    coordinates: Option<&oi_kit_inference_core::component::RoutedComponentCoordinateMap>,
 ) -> Result<LoweredRoutedIntervention, CaptureError> {
     let components = geometry.components()?;
     let invalid = || CaptureError::Invalid("invalid sparse intervention coordinates".into());

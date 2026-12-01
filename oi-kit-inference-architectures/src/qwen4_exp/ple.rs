@@ -4,17 +4,17 @@ use super::{
     ngram::{NGramEmbedding, NGramEmbeddingError, NGramEmbeddingSpec, NGramError, NGramHashSpec},
 };
 use crate::decoder::ComponentInstrumentation;
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     MutableStateResidency, StateTensorDimension as D, StateTensorDtype, StateTensorPolicy,
     StateTensorRole,
 };
-use eredu_nn::residual_streams::ResidualStreamGeometry;
-use eredu_nn::{
+use oi_kit_inference_nn::residual_streams::ResidualStreamGeometry;
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolution, DeclareLogicalParameters, Error, GroupedNeuralBackend,
     LinearOperator, LogicalParameterDeclaration, NeuralOperatorCapabilities as C,
     NormalizationOperator, Tensor,
 };
-use eredu_runtime::{ParameterBankAccess, ParameterProvider, RuntimeStateComponents};
+use oi_kit_inference_runtime::{ParameterBankAccess, ParameterProvider, RuntimeStateComponents};
 
 /// Shared logical lexical parameter declarations.
 pub mod specs;
@@ -36,7 +36,7 @@ impl LexicalInjectionSpec {
     pub fn from_parameters(
         config: &Config,
         parameters: LexicalParameters,
-        table: &eredu_runtime::RowLookupSpec,
+        table: &oi_kit_inference_runtime::RowLookupSpec,
         max_rows: usize,
     ) -> Result<Self, NGramEmbeddingError> {
         let eos = config.eos.first().ok_or(NGramError::Constants)?;
@@ -103,7 +103,7 @@ impl DeclareLogicalParameters for LexicalInjectionSpec {
 
 /// Independently stateful lexical execution unit before a decoder sublayer.
 /// Complete residuals and original IDs cross its boundaries without reconstruction.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct LexicalSublayer<B: GroupedNeuralBackend> {
     injection: LexicalInjection<B>,
@@ -173,7 +173,7 @@ impl<B: GroupedNeuralBackend> LexicalSublayer<B> {
     }
 }
 /// Architecture-owned PLE computation; providers and state are supplied by the shared driver.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct LexicalInjection<B: GroupedNeuralBackend> {
     #[parameter(skip)]

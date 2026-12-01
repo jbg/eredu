@@ -1,10 +1,10 @@
 //! Request memory projection shared by automatic loading and cold forecasts.
 use crate::ModelInspectionOutcome;
-use eredu_core::{
+use oi_kit_inference_core::{
     CapabilityError, DevicePlan, HardwareMemorySemantics, HardwareProfile, InputTokenCount,
     Observed,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     memory_estimation::*,
     memory_forecast::{ForecastCalibration, GenerationForecastError},
     BackendInspection, LayerWeightResidency,
@@ -232,7 +232,9 @@ pub fn inspected_generation_memory_request_for_target(
         execution
             .routed_realization()
             .and_then(|routed| match routed.bank_residency() {
-                eredu_runtime::ParameterBankResidency::IndependentCache(cache) if !partitioned => {
+                oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(cache)
+                    if !partitioned =>
+                {
                     Some((routed, cache))
                 }
                 _ => None,
@@ -315,7 +317,7 @@ pub fn inspected_generation_memory_request_for_target(
             .upper_bytes
             .map(|bytes| add(bytes, device_maximum))
             .transpose()?;
-        resident_parameters.kind = eredu_core::ObservationKind::Conservative;
+        resident_parameters.kind = oi_kit_inference_core::ObservationKind::Conservative;
         resident_parameters
             .detail
             .push_str("; includes independently cached expert capacity on the execution device");
@@ -390,7 +392,7 @@ pub fn inspected_generation_memory_request_for_target(
     let chunk_tokens = if selected.preparation().prefill_chunking_support().is_ok()
         && (options.input.model_positions == options.input.text_tokens
             || text.requirements().prefill_input_retention()
-                == eredu_runtime::memory_forecast::PrefillInputRetention::PreparedProducts)
+                == oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::PreparedProducts)
     {
         options.prefill_chunk_tokens
     } else {
@@ -401,7 +403,7 @@ pub fn inspected_generation_memory_request_for_target(
     // Input geometry alone cannot infer arbitrary image/audio buffers.
     if options.input.model_positions != options.input.text_tokens
         || text.requirements().prefill_input_retention()
-            == eredu_runtime::memory_forecast::PrefillInputRetention::PreparedProducts
+            == oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::PreparedProducts
     {
         retained_input = MemoryBytes::unknown(
             "prepared input retention requires actual host/tensor buffer sizes and backing precision",
@@ -445,7 +447,7 @@ pub fn inspected_generation_memory_request_for_target(
                 domain.resident_parameters = MemoryBytes {
                     lower_bytes: domain.resident_parameters.lower_bytes.max(host_parameters),
                     upper_bytes: domain.resident_parameters.upper_bytes.map(|upper| add(upper, host_parameters)).transpose()?,
-                    kind: eredu_core::ObservationKind::Estimated,
+                    kind: oi_kit_inference_core::ObservationKind::Estimated,
                     detail: "one shared backing at lower end; distinct host and execution parameter copies at upper end".into(),
                 };
             }
@@ -478,7 +480,7 @@ pub fn inspected_generation_memory_request_for_target(
             vec![host, domain]
         }
     };
-    use eredu_core::residency::{
+    use oi_kit_inference_core::residency::{
         ParameterConversionRetentionEligibility as Eligibility, ParameterConversionRetentionGroup,
         ParameterConversionRetentionPolicyReport, ParameterConversionRetentionReport,
         ParameterConversionRetentionUsage,
@@ -495,11 +497,11 @@ pub fn inspected_generation_memory_request_for_target(
         _ => None,
     };
     let policy = if partitioned && matches!(eligibility, Some(Eligibility::Eligible)) {
-        eredu_core::Observed::unavailable(
+        oi_kit_inference_core::Observed::unavailable(
             "cold selection has no cross-rank conversion retention authority fact",
         )
     } else if let Some(eligibility) = eligibility {
-        eredu_core::Observed::exact(
+        oi_kit_inference_core::Observed::exact(
             ParameterConversionRetentionPolicyReport::resolve(
                 text.parameter_conversion_retention(),
                 eligibility,
@@ -507,28 +509,33 @@ pub fn inspected_generation_memory_request_for_target(
             "retained cold execution policy",
         )
     } else {
-        eredu_core::Observed::unavailable(
+        oi_kit_inference_core::Observed::unavailable(
             "selected residency has no conversion retention policy projection",
         )
     };
     let report = ParameterConversionRetentionReport {
-        group: ParameterConversionRetentionGroup(eredu_core::resources::ResourceIdentity {
-            scope: "cold_selected_execution".into(),
-            key: "parameter_conversions".into(),
-        }),
+        group: ParameterConversionRetentionGroup(
+            oi_kit_inference_core::resources::ResourceIdentity {
+                scope: "cold_selected_execution".into(),
+                key: "parameter_conversions".into(),
+            },
+        ),
         policy,
-        usage: eredu_core::Observed::exact(
+        usage: oi_kit_inference_core::Observed::exact(
             ParameterConversionRetentionUsage {
                 retained_claims: 0,
                 retained_payload_bytes: 0,
                 reserved_payload_bytes: 0,
-                retained_backing_capacity_bytes: eredu_core::Observed::exact(0, "before loading"),
+                retained_backing_capacity_bytes: oi_kit_inference_core::Observed::exact(
+                    0,
+                    "before loading",
+                ),
             },
             "before loading; plan-local scope, not a native allocation identity",
         ),
     };
     let parameter_conversion_retention = Some(
-        eredu_runtime::memory_forecast::ConversionRetentionMemoryPlan::observe(
+        oi_kit_inference_runtime::memory_forecast::ConversionRetentionMemoryPlan::observe(
             &[report],
             Some(Vec::new()),
             &domains
@@ -571,13 +578,13 @@ impl GenerationMemoryOptions {
         device: &DevicePlan,
     ) -> Result<Self, GenerationForecastError> {
         let host_execution = backend.device_uses_host_memory(device).map_err(|error| {
-            eredu_core::CapabilityError::InvalidConfiguration {
+            oi_kit_inference_core::CapabilityError::InvalidConfiguration {
                 field: "device",
                 detail: error.to_string(),
             }
         })?;
         let hardware = backend.discover_hardware().map_err(|error| {
-            eredu_core::CapabilityError::InvalidConfiguration {
+            oi_kit_inference_core::CapabilityError::InvalidConfiguration {
                 field: "hardware",
                 detail: error.to_string(),
             }

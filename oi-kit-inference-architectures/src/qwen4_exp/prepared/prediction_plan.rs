@@ -7,8 +7,10 @@ use crate::{
     ExpertParameterRecipe, ExpertParameterRole, ExpertRealizationPlan, ExpertResidencyCatalog,
     ExpertResidencyDistribution, ExpertResidencyUnit,
 };
-use eredu_core::cache::append_stream::AppendStreamBinding;
-use eredu_runtime::{ExecutionGroupId, ParameterBankKey, ReplicatedTextParameterOwner as Owner};
+use oi_kit_inference_core::cache::append_stream::AppendStreamBinding;
+use oi_kit_inference_runtime::{
+    ExecutionGroupId, ParameterBankKey, ReplicatedTextParameterOwner as Owner,
+};
 
 const GROUP: &str = crate::qwen4_exp::mtp::PREDICTION_EXECUTION_GROUP;
 fn invalid(error: impl std::fmt::Display) -> PreparationError {
@@ -55,12 +57,14 @@ impl TargetExecutionPlan {
     }
 }
 /// Shared metadata-only authoring for bound and header-only prediction plans.
-pub(super) fn prediction_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub(super) fn prediction_requirements<
+    C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+>(
     prediction: &PredictionSpec,
     target: &TargetSpec,
     formats: &ParameterFormats,
     source: &C,
-    physical: &BTreeMap<String, eredu_runtime::ReplicatedTextPhysicalSource>,
+    physical: &BTreeMap<String, oi_kit_inference_runtime::ReplicatedTextPhysicalSource>,
     shared_recipes: &BTreeMap<String, DerivedWeightRecipe>,
     unit_recipes: &[BTreeMap<String, DerivedWeightRecipe>],
     expert_banks: &BTreeMap<String, Arc<ParameterBankRecipes>>,
@@ -69,28 +73,30 @@ pub(super) fn prediction_requirements<C: eredu_checkpoint::recipe::RecipeCatalog
 ) -> Result<
     (
         RoutedTextRequirements,
-        eredu_runtime::StateRealizationRequirements,
+        oi_kit_inference_runtime::StateRealizationRequirements,
     ),
     PreparationError,
 > {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let state = prediction.state_layout()?;
     let mut scope = target.logical_parameters()?;
     scope.extend(prediction.logical_parameters()?);
-    eredu_nn::validate_logical_parameter_topology(&scope)
-        .map_err(eredu_nn::Error::backend_source)?;
+    oi_kit_inference_nn::validate_logical_parameter_topology(&scope)
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     if unit_recipes.len() != prediction.units.len() {
         return Err(invalid(
             "prediction recipe owners do not match declared depths",
         ));
     }
     let global_experts = prediction.global_expert_count()?;
-    eredu_runtime::validate_append_stream_layout(&state, &streams)?;
+    oi_kit_inference_runtime::validate_append_stream_layout(&state, &streams)?;
     for binding in &streams {
         if binding.lanes != prediction.limits.qsa.batch as u32
             || binding.limits.read_entries < prediction.limits.tile_blocks as usize
         {
-            return Err(eredu_core::cache::append_stream::AppendStreamError::Geometry.into());
+            return Err(
+                oi_kit_inference_core::cache::append_stream::AppendStreamError::Geometry.into(),
+            );
         }
     }
     let bank = prediction
@@ -221,8 +227,8 @@ pub(super) fn prediction_requirements<C: eredu_checkpoint::recipe::RecipeCatalog
         .map_err(invalid)?;
     let plan = ExpertRealizationPlan::balanced(
         global_experts,
-        eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(invalid)?,
+        oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1).map_err(invalid)?,
             0,
         )
         .map_err(invalid)?,
@@ -235,7 +241,7 @@ pub(super) fn prediction_requirements<C: eredu_checkpoint::recipe::RecipeCatalog
         RoutedBankRequirements::new(owner, plan.into(), catalog, routes).map_err(invalid)?,
     );
     declared.validate_complete()?;
-    let identity = eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+    let identity = oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
         "qwen4_exp.target_prediction.v4",
         [
             ("target", target.geometry_fingerprint()),
@@ -259,11 +265,11 @@ pub(super) fn prediction_requirements<C: eredu_checkpoint::recipe::RecipeCatalog
             .map_err(invalid)?;
     }
     let access = if streams.is_empty() {
-        eredu_runtime::ReplicatedTextStateAccess::Fixed
+        oi_kit_inference_runtime::ReplicatedTextStateAccess::Fixed
     } else {
-        eredu_runtime::ReplicatedTextStateAccess::AttentionWithStreams
+        oi_kit_inference_runtime::ReplicatedTextStateAccess::AttentionWithStreams
     };
-    let state = eredu_runtime::StateRealizationRequirements::new(
+    let state = oi_kit_inference_runtime::StateRealizationRequirements::new(
         state,
         access,
         requirements.text().floating_state_source().cloned(),
@@ -335,13 +341,13 @@ impl SelectedTargetExecution {
     /// Backends receive exact source/local modules without interpreting family names.
     pub fn prepare_prediction_weights<B>(
         &self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::prediction_extension::PreparedQwen4PredictionWeights<B>, PreparationError>
     where
-        B: eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::GroupedNeuralBackend
-            + eredu_nn::HyperNeuralBackend,
+        B: oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::HyperNeuralBackend,
     {
         let (prediction, _) = self
             .plan
@@ -353,10 +359,10 @@ impl SelectedTargetExecution {
             &self.selected,
         )
         .map_err(invalid)?;
-        eredu_runtime::validate_checkpoint_handoff(
+        oi_kit_inference_runtime::validate_checkpoint_handoff(
             self.plan.requirements.text(),
             self.plan.target.artifact.as_ref(),
-            eredu_runtime::SourceHandoffScope::Complete,
+            oi_kit_inference_runtime::SourceHandoffScope::Complete,
         )
         .map_err(|handoff| invalid(handoff.to_string()))?;
         crate::prediction_extension::PreparedQwen4PredictionWeights::new(
@@ -379,10 +385,10 @@ impl SelectedTargetExecution {
 /// Source authority, selected state and bank identities survive native binding together.
 pub struct PreparedPredictionExecution<B>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
 {
     target: crate::routed_text::PreparedRoutedTextArchitecture<
         crate::qwen4_exp::target::TargetModel<B>,
@@ -393,13 +399,13 @@ where
 }
 impl<B> PreparedPredictionExecution<B>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
 {
     /// Bank identities moved from the shared provider collection into prediction.
-    pub fn prediction_banks(&self) -> Vec<eredu_runtime::RoutedBankId> {
+    pub fn prediction_banks(&self) -> Vec<oi_kit_inference_runtime::RoutedBankId> {
         self.prediction
             .spec()
             .units
@@ -442,27 +448,27 @@ impl SelectedTargetExecution {
     /// Constructs both roles with distinct target and joint-provider source authority.
     pub fn prepare_prediction_execution<B, S>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<PreparedPredictionExecution<B>, PreparationError>
     where
-        B: eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::GroupedNeuralBackend
-            + eredu_nn::HyperNeuralBackend,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+        B: oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::HyperNeuralBackend,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     {
         let prediction = self.prepare_prediction_weights::<B>(context)?;
         // The ordinary target keeps primary-only authority. The joint provider
         // also owns prediction banks, whose physical recipes are auxiliary
         // parameters; give that provider the complete declared parameter view,
         // while retaining row tables and host controls in their separate roles.
-        let provider_source = eredu_runtime::restrict_checkpoint_handoff(
+        let provider_source = oi_kit_inference_runtime::restrict_checkpoint_handoff(
             self.plan.requirements.text(),
             self.plan.target.artifact.clone(),
-            eredu_runtime::SourceHandoffScope::Complete,
+            oi_kit_inference_runtime::SourceHandoffScope::Complete,
         )
         .map_err(|handoff| invalid(handoff.to_string()))?;
         let (target, target_source) = self.prepare::<B, S>(context)?;

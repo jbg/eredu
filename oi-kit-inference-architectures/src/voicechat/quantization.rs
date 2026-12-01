@@ -1,7 +1,7 @@
 //! Architecture-owned eligibility for bounded load-time speech quantization.
 
 use super::artifact::ParameterAdmission;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     quantization::{BoundedQuantizationPlan, BoundedQuantizationTarget, PreparedQuantizedSource},
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::{SharedCheckpointSource, StoreError, TensorSelection},

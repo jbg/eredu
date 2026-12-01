@@ -1,6 +1,6 @@
 //! Provider-owned coordinates for sparse grouped-unit evidence.
 use super::RoutedExpertRequest;
-use eredu_nn::{Error, GroupedUnitBatch, GroupedUnitObserver, Tensor};
+use oi_kit_inference_nn::{Error, GroupedUnitBatch, GroupedUnitObserver, Tensor};
 #[cfg(test)]
 mod tests;
 
@@ -23,7 +23,7 @@ pub struct RoutedUnitBatch<'a, T> {
     pub origins: Option<RoutedUnitOrigins<'a>>,
     /// Retained within-expert scalar coordinates when this invocation is
     /// partitioned. Absence alone is not a claim of global distributed coverage.
-    pub unit_coordinates: Option<&'a eredu_core::component::ComponentCoordinateMap>,
+    pub unit_coordinates: Option<&'a oi_kit_inference_core::component::ComponentCoordinateMap>,
 }
 
 impl<T> RoutedUnitBatch<'_, T> {
@@ -32,14 +32,14 @@ impl<T> RoutedUnitBatch<'_, T> {
     pub fn capture_source(
         &self,
     ) -> Result<
-        eredu_core::capture::RoutedUnitCaptureSource<'_, T>,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::capture::RoutedUnitCaptureSource<'_, T>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         let token_offset = self
             .source_token(0)
             .and_then(|offset| u64::try_from(offset).ok())
-            .ok_or(eredu_core::capture::CaptureError::Overflow)?;
-        Ok(eredu_core::capture::RoutedUnitCaptureSource {
+            .ok_or(oi_kit_inference_core::capture::CaptureError::Overflow)?;
+        Ok(oi_kit_inference_core::capture::RoutedUnitCaptureSource {
             values: self.units.values,
             token_indices: self.units.token_indices,
             selection_indices: self.units.selection_indices,
@@ -55,18 +55,20 @@ impl<T> RoutedUnitBatch<'_, T> {
     pub fn partition_capture_source(
         &self,
     ) -> Result<
-        eredu_core::capture::PartitionRoutedUnitCaptureSource<'_, T>,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::capture::PartitionRoutedUnitCaptureSource<'_, T>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        Ok(eredu_core::capture::PartitionRoutedUnitCaptureSource {
-            source: self.capture_source()?,
-            origins: self.origins.map(|origins| origins.capture_coordinates()),
-            unit_coordinates: self.unit_coordinates.ok_or_else(|| {
-                eredu_core::capture::CaptureError::Invalid(
-                    "partitioned routed source has no prepared unit map".into(),
-                )
-            })?,
-        })
+        Ok(
+            oi_kit_inference_core::capture::PartitionRoutedUnitCaptureSource {
+                source: self.capture_source()?,
+                origins: self.origins.map(|origins| origins.capture_coordinates()),
+                unit_coordinates: self.unit_coordinates.ok_or_else(|| {
+                    oi_kit_inference_core::capture::CaptureError::Invalid(
+                        "partitioned routed source has no prepared unit map".into(),
+                    )
+                })?,
+            },
+        )
     }
 
     /// Reborrows the same route data through a backend's transparent tensor view.
@@ -107,12 +109,12 @@ impl<T> RoutedUnitBatch<'_, T> {
     }
 }
 
-pub use eredu_core::capture::RoutedUnitOrigin;
+pub use oi_kit_inference_core::capture::RoutedUnitOrigin;
 
 /// Validated borrowed origin tags in peer-major exchange receive order.
 #[derive(Debug, Clone, Copy)]
 pub struct RoutedUnitOrigins<'a> {
-    coordinates: eredu_core::capture::RoutedUnitOrigins<'a>,
+    coordinates: oi_kit_inference_core::capture::RoutedUnitOrigins<'a>,
 }
 impl<'a> RoutedUnitOrigins<'a> {
     /// Checks exact metadata coverage without creating additional host vectors.
@@ -122,7 +124,7 @@ impl<'a> RoutedUnitOrigins<'a> {
         routes_per_token: usize,
     ) -> Result<Self, Error> {
         Ok(Self {
-            coordinates: eredu_core::capture::RoutedUnitOrigins::new(
+            coordinates: oi_kit_inference_core::capture::RoutedUnitOrigins::new(
                 peer_counts,
                 route_positions,
                 routes_per_token,
@@ -131,7 +133,9 @@ impl<'a> RoutedUnitOrigins<'a> {
         })
     }
     /// Lends the same checked host tags to a neutral bounded collector.
-    pub const fn capture_coordinates(&self) -> eredu_core::capture::RoutedUnitOrigins<'a> {
+    pub const fn capture_coordinates(
+        &self,
+    ) -> oi_kit_inference_core::capture::RoutedUnitOrigins<'a> {
         self.coordinates
     }
     /// Resolves one received row through the preserved source route tag.
@@ -180,7 +184,7 @@ pub struct RoutedUnitInvocation<'a, T> {
     pub origins: Option<RoutedUnitOrigins<'a>>,
     /// Actual prepared scalar-column order, when already bound by a bank adapter.
     /// An outer EP scope may precede that adapter; chunks still carry the map.
-    pub unit_coordinates: Option<&'a eredu_core::component::ComponentCoordinateMap>,
+    pub unit_coordinates: Option<&'a oi_kit_inference_core::component::ComponentCoordinateMap>,
 }
 
 /// Sparse routed observation/intervention supplied by an admitted execution owner.
@@ -327,11 +331,11 @@ fn exchanged_batch<'a, T>(
 
 struct PartitionUnitObserver<'a, T: Tensor> {
     inner: &'a mut dyn RoutedUnitObserver<T>,
-    coordinates: &'a eredu_core::component::ComponentCoordinateMap,
+    coordinates: &'a oi_kit_inference_core::component::ComponentCoordinateMap,
 }
 fn partition_batch<'a, T: Tensor>(
     batch: &'a RoutedUnitBatch<'_, T>,
-    coordinates: &'a eredu_core::component::ComponentCoordinateMap,
+    coordinates: &'a oi_kit_inference_core::component::ComponentCoordinateMap,
 ) -> Result<RoutedUnitBatch<'a, T>, Error> {
     if batch.unit_coordinates.is_some()
         || batch.units.values.shape().len() != 2
@@ -443,7 +447,7 @@ pub fn with_routed_unit_invocation<T, R, E>(
 /// The map supplies no distributed admission, peer or completion authority.
 pub fn with_partition_unit_observer<T: Tensor, R>(
     observer: &mut Option<&mut dyn RoutedUnitObserver<T>>,
-    coordinates: &eredu_core::component::ComponentCoordinateMap,
+    coordinates: &oi_kit_inference_core::component::ComponentCoordinateMap,
     execute: impl FnOnce(Option<&mut dyn RoutedUnitObserver<T>>) -> R,
 ) -> R {
     match observer {
@@ -494,7 +498,10 @@ pub fn with_provider_unit_observer<T: Tensor, R>(
 /// Prepared resident banks execute the whole local input without an outer route
 /// exchange. Their scope must finish before the caller enters a tensor reduction.
 pub fn with_resident_unit_coordinates<T: Tensor, R, E>(
-    coordinates: Option<&(eredu_core::component::ComponentCoordinateMap, bool)>,
+    coordinates: Option<&(
+        oi_kit_inference_core::component::ComponentCoordinateMap,
+        bool,
+    )>,
     request: RoutedExpertRequest<'_, '_, T>,
     execute: impl FnOnce(RoutedExpertRequest<'_, '_, T>) -> Result<R, E>,
 ) -> Result<R, Error>

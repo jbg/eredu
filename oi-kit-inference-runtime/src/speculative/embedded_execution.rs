@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     speculative::{
         AdmittedSpeculativeActivations, SpeculativeActivationCapture, SpeculativeActivationOrigin,
         SpeculativeActivationPhase, SpeculativeControlError,
@@ -71,9 +71,9 @@ impl<T, L> EmbeddedPredictionCache<T, L> {
     /// Accounts for the envelope and both native snapshot owners.
     pub fn snapshot_estimate(
         &self,
-        target: Option<eredu_core::execution_control::SnapshotEstimate>,
-        prediction: Option<eredu_core::execution_control::SnapshotEstimate>,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+        target: Option<oi_kit_inference_core::execution_control::SnapshotEstimate>,
+        prediction: Option<oi_kit_inference_core::execution_control::SnapshotEstimate>,
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         snapshot::sum([
             snapshot::host::<Self>(self.prepared_input.as_ref()),
             target,
@@ -237,8 +237,8 @@ impl<L> EmbeddedPredictionDraftCache<L> {
     /// Accounts for the envelope and the native prediction snapshot owner.
     pub fn snapshot_estimate(
         &self,
-        prediction: Option<eredu_core::execution_control::SnapshotEstimate>,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+        prediction: Option<oi_kit_inference_core::execution_control::SnapshotEstimate>,
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         snapshot::sum([
             snapshot::host::<Self>(self.prepared_input.as_ref()),
             prediction,
@@ -323,10 +323,10 @@ pub trait EmbeddedPredictionStrategy<M: SpeculativeTensorMechanisms + 'static> {
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
-        Err(eredu_core::residency::ParameterConversionTrimError::Unsupported)
+        Err(oi_kit_inference_core::residency::ParameterConversionTrimError::Unsupported)
     }
 
     /// Reads the target budget shared with embedded prediction owners without
@@ -334,8 +334,8 @@ pub trait EmbeddedPredictionStrategy<M: SpeculativeTensorMechanisms + 'static> {
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        Option<eredu_core::residency::ExecutionConversionRetentionReport>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(None)
     }
@@ -346,8 +346,8 @@ pub trait EmbeddedPredictionStrategy<M: SpeculativeTensorMechanisms + 'static> {
         _cache: &Self::TargetCache,
         _additional: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeContinuationObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeContinuationObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(None)
     }
@@ -356,14 +356,14 @@ pub trait EmbeddedPredictionStrategy<M: SpeculativeTensorMechanisms + 'static> {
     fn control_target_estimate(
         &self,
         _cache: &Self::TargetCache,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         None
     }
     /// Independent bound for the separately retained prediction seed replica.
     fn control_prediction_estimate(
         &self,
         _cache: &Self::PredictionCache,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         None
     }
     /// Copies the full canonical lane after reservation.
@@ -480,7 +480,7 @@ pub trait EmbeddedPredictionStrategy<M: SpeculativeTensorMechanisms + 'static> {
 /// Configures the neutral executor's cache and scheduler context for a selected strategy.
 pub trait EmbeddedPredictionCacheFactory<T, M>: EmbeddedPredictionStrategy<M>
 where
-    T: eredu_core::speculative::GenerationExecutorTypes,
+    T: oi_kit_inference_core::speculative::GenerationExecutorTypes,
     M: SpeculativeTensorMechanisms,
 {
     /// Realizes one fresh lane cache for this strategy.
@@ -494,10 +494,10 @@ where
         Self: 'a;
 }
 
-impl<T, S, M> eredu_core::speculative::GenerationExecutorCacheFactory<T>
+impl<T, S, M> oi_kit_inference_core::speculative::GenerationExecutorCacheFactory<T>
     for EmbeddedPredictionExecutor<'_, S, M>
 where
-    T: eredu_core::speculative::GenerationExecutorTypes,
+    T: oi_kit_inference_core::speculative::GenerationExecutorTypes,
     S: EmbeddedPredictionCacheFactory<T, M>,
     M: SpeculativeTensorMechanisms,
 {
@@ -570,11 +570,13 @@ where
     pub fn bind<T>(
         strategy: S,
         observers: &'a mut EmbeddedPredictionObservers<M::Tensor, M::Logits, M::Error>,
-    ) -> Box<dyn eredu_core::speculative::erasure::ErasedGenerationExecutor<T, S::Input> + 'a>
+    ) -> Box<
+        dyn oi_kit_inference_core::speculative::erasure::ErasedGenerationExecutor<T, S::Input> + 'a,
+    >
     where
         S: 'a,
-        T: eredu_core::speculative::GenerationExecutorTypes,
-        Self: eredu_core::speculative::erasure::ErasedGenerationExecutor<T, S::Input>,
+        T: oi_kit_inference_core::speculative::GenerationExecutorTypes,
+        Self: oi_kit_inference_core::speculative::erasure::ErasedGenerationExecutor<T, S::Input>,
     {
         Box::new(Self {
             strategy,
@@ -641,21 +643,21 @@ where
     M: SpeculativeTensorMechanisms + 'static,
     S: EmbeddedPredictionStrategy<M>,
 {
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
-        eredu_core::decoding::DecodingCapabilities::causal_drafting(self.max_proposals())
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
+        oi_kit_inference_core::decoding::DecodingCapabilities::causal_drafting(self.max_proposals())
             .with_completion_support(
                 M::Completion::supports_cancellation(
-                    eredu_core::CompletionCancellationMode::NativeCancel,
+                    oi_kit_inference_core::CompletionCancellationMode::NativeCancel,
                 ),
                 M::Completion::supports_cancellation(
-                    eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+                    oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
                 ),
             )
     }
     fn logits_snapshot_estimate(
         &self,
         logits: &Self::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         M::control_logits_estimate(logits)
     }
     type Input = S::Input;
@@ -678,8 +680,8 @@ where
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         self.strategy.trim_parameter_conversions()
     }
@@ -687,8 +689,8 @@ where
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        Option<eredu_core::residency::ExecutionConversionRetentionReport>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        oi_kit_inference_core::BackendFailure,
     > {
         self.strategy.parameter_conversion_retention()
     }
@@ -699,8 +701,8 @@ where
         state: &Self::TargetState,
         additional: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeContinuationObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeContinuationObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         let Some(mut observation) = self
             .strategy
@@ -725,7 +727,7 @@ where
         &self,
         cache: &Self::Cache,
         state: &Self::TargetState,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         snapshot::sum([
             snapshot::host::<Self::TargetState>(None),
             self.strategy.control_target_estimate(cache),
@@ -738,10 +740,12 @@ where
                 .and_then(|bytes| {
                     bytes.checked_add(std::mem::size_of::<Self::CacheCheckpoint>() as u64)
                 })
-                .map(|bytes| eredu_core::execution_control::SnapshotEstimate {
-                    retained_bytes: bytes,
-                    copy_bytes: bytes,
-                }),
+                .map(
+                    |bytes| oi_kit_inference_core::execution_control::SnapshotEstimate {
+                        retained_bytes: bytes,
+                        copy_bytes: bytes,
+                    },
+                ),
         ])
     }
 
@@ -817,9 +821,12 @@ where
 
     fn coordinate_decoding_control<'a>(
         &mut self,
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: M::Context<'a>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'a,
     {
@@ -828,9 +835,12 @@ where
 
     fn coordinate_speculative_step<'a>(
         &mut self,
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: M::Context<'a>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure>
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'a,
     {
@@ -839,10 +849,13 @@ where
 
     fn agree_text_preparation<'a>(
         &mut self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: M::Context<'a>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'a,
     {
@@ -852,7 +865,7 @@ where
     fn configure_activation_capture<'a>(
         &mut self,
         plan: AdmittedSpeculativeActivations,
-        request: eredu_core::SpeculativeRequestId,
+        request: oi_kit_inference_core::SpeculativeRequestId,
         context: M::Context<'a>,
     ) -> Result<(), SpeculativeControlError>
     where
@@ -890,7 +903,7 @@ where
 
     fn take_activation_error(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeControlError> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
         self.observers.take_activation_error()
     }
 
@@ -984,7 +997,10 @@ where
         state: &mut Self::DraftState,
         last_token: u32,
         context: M::Context<'context>,
-    ) -> Result<eredu_core::speculative::SpeculativeProposalStep<Self::Logits>, Self::Error>
+    ) -> Result<
+        oi_kit_inference_core::speculative::SpeculativeProposalStep<Self::Logits>,
+        Self::Error,
+    >
     where
         Self: 'context,
     {
@@ -1005,7 +1021,7 @@ where
             return self
                 .observers
                 .logits(&logits)
-                .map(eredu_core::speculative::SpeculativeProposalStep::CausalLogits);
+                .map(oi_kit_inference_core::speculative::SpeculativeProposalStep::CausalLogits);
         }
         let (logits, capture) = self.strategy.sequential_logits(
             &state.capture,
@@ -1021,7 +1037,7 @@ where
         state.depth += 1;
         self.observers
             .logits(&logits)
-            .map(eredu_core::speculative::SpeculativeProposalStep::CausalLogits)
+            .map(oi_kit_inference_core::speculative::SpeculativeProposalStep::CausalLogits)
     }
 
     fn checkpoint(&self, cache: &Self::Cache) -> Result<Self::CacheCheckpoint, Self::Error> {

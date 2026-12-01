@@ -1,4 +1,4 @@
-use eredu_gguf::{
+use oi_kit_inference_gguf::{
     BlockDecoder, Checkpoint, ConvertedTensor, Endian, GgmlType, LogicalDtype, TensorInput,
     TensorSelection, Writer, WriterOptions,
 };
@@ -244,7 +244,7 @@ fn encoded_catalog_projection_controls_selected_full_and_iterator_materializatio
                 .clone()
                 .into_tensor_representation(
                     ["table.weight".into()],
-                    eredu_gguf::QuantizedTensorRepresentation::Encoded,
+                    oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded,
                 )
                 .unwrap();
             assert_eq!(encoded.logical_outputs().count(), 2);
@@ -284,13 +284,13 @@ fn encoded_catalog_projection_controls_selected_full_and_iterator_materializatio
                 .clone()
                 .into_tensor_representation(
                     ["missing".into()],
-                    eredu_gguf::QuantizedTensorRepresentation::Encoded
+                    oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded
                 )
                 .is_err());
             assert!(original
                 .into_tensor_representation(
                     ["other".into()],
-                    eredu_gguf::QuantizedTensorRepresentation::Encoded
+                    oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded
                 )
                 .is_err());
         }
@@ -299,7 +299,7 @@ fn encoded_catalog_projection_controls_selected_full_and_iterator_materializatio
 
 #[test]
 fn descriptor_extent_does_not_authorize_an_unbounded_payload_allocation() {
-    use eredu_gguf::{Error, Limits, Reader};
+    use oi_kit_inference_gguf::{Error, Limits, Reader};
     use std::io::Cursor;
     let bytes = vec![0u8; 4 * 8 * 32];
     let mut cursor = Cursor::new(vec![]);
@@ -335,7 +335,7 @@ fn descriptor_extent_does_not_authorize_an_unbounded_payload_allocation() {
             limit: 128
         })
     ));
-    let selected = eredu_gguf::TensorSelectionPlan::new(
+    let selected = oi_kit_inference_gguf::TensorSelectionPlan::new(
         &descriptor,
         TensorSelection::Range {
             axis: 0,
@@ -345,7 +345,7 @@ fn descriptor_extent_does_not_authorize_an_unbounded_payload_allocation() {
     )
     .unwrap();
     assert_eq!(reader.read_raw_plan(&selected).unwrap().len(), 128);
-    let too_many = eredu_gguf::TensorSelectionPlan::new(
+    let too_many = oi_kit_inference_gguf::TensorSelectionPlan::new(
         &descriptor,
         TensorSelection::Range {
             axis: 0,
@@ -366,7 +366,7 @@ fn descriptor_extent_does_not_authorize_an_unbounded_payload_allocation() {
 
 #[test]
 fn decoded_catalog_view_preserves_exact_blocks_and_bounds_expanded_allocations() {
-    use eredu_gguf::{DenseDtype, Error, Limits, QuantizedTensorRepresentation};
+    use oi_kit_inference_gguf::{DenseDtype, Error, Limits, QuantizedTensorRepresentation};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("decoded.gguf");
     let mut block = half(0.375, Endian::Little).to_vec();
@@ -464,7 +464,7 @@ fn decoded_catalog_view_preserves_exact_blocks_and_bounds_expanded_allocations()
 
 #[test]
 fn default_catalog_decodes_quantized_buffers_and_preserves_linear_weights() {
-    use eredu_gguf::{CheckpointHeader, DenseDtype, Error, Limits, Reader};
+    use oi_kit_inference_gguf::{CheckpointHeader, DenseDtype, Error, Limits, Reader};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("quantized-buffer.gguf");
     let mut block = half(0.5, Endian::Little).to_vec();

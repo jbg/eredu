@@ -2,7 +2,7 @@
 
 use std::{rc::Rc, time::Duration};
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     channel_decision::ChannelDecisionPolicy,
     schedule::{AudioSource, Step},
 };

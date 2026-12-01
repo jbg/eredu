@@ -106,13 +106,13 @@ the tracked tree. Run native tests serially because allocator counters are globa
 MLX_ENABLE_TF32=0 CARGO_INCREMENTAL=0 cargo test -p safemlx --release \
   --test mixed_storage_gemm --locked --offline \
   -- --include-ignored --nocapture --test-threads=1
-CARGO_INCREMENTAL=0 cargo build -p eredu --release \
+CARGO_INCREMENTAL=0 cargo build -p oi-kit-inference --release \
   --example projection_forecast --example projection_baseline \
   --example projection_parity --no-default-features \
   --features mlx,metal,projection-profiling --locked --offline
 python3 validation/projection_integration.py \
   --model /path/to/pinned/LFM2.5-1.2B-Instruct-BF16.gguf \
-  --output /tmp/eredu-projection-validation --samples 5 --disable-tf32 --forecasts
+  --output /tmp/oi-kit-inference-projection-validation --samples 5 --disable-tf32 --forecasts
 ```
 
 `--disable-tf32` explicitly selects native SIMD FP32 dispatch on NAX-capable
@@ -154,7 +154,7 @@ contains 24 successful serial release processes and 72 real projection replays o
 Apple M3 Ultra with 256 GiB unified memory, macOS 26.6.2 and Rust 1.98.0. It records
 exact commands, checkpoint/source/binary hashes, native pipeline selections,
 forecasts, first-request samples and five warm measurements per timing case.
-Raw results are in `/tmp/eredu-projection-forecast-2026-09-25`.
+Raw results are in `/tmp/oi-kit-inference-projection-forecast-2026-09-25`.
 
 All 93 bound projections have F32 input proofs and covered storage facts. They
 avoid 4,464 MiB of full-weight promotion; other conversion and state allowances

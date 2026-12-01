@@ -1,5 +1,5 @@
 //! Shared physical expert recipes; families supply exact namespace aliases.
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     expert::{
         gated_product_materialization_recipes, GatedProductExpertRecipes,
         GatedProductExpertStorageLayout,

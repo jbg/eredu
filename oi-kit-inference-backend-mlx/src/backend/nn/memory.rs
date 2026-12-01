@@ -2,8 +2,8 @@
 //!
 //! Kernel-private workspace and unproven allocation capacities remain unknown.
 //! Named tensors below are individual payload facts, not simultaneous peaks.
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::{mechanism_memory::*, Error, TensorElementType};
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::{mechanism_memory::*, Error, TensorElementType};
 
 /// Describes the selected ordinary MLX invocation without a device or stream.
 /// Cache-specific allocation reuse is refined by the cache instance hook.
@@ -29,7 +29,7 @@ pub(crate) fn describe_unmasked_segment(
 ) -> Result<MechanismMemoryContract, Error> {
     if !matches!(invocation, MechanismInvocation::Attention {
         batch: 1, query_heads, kv_heads, queries, keys,
-        arithmetic: eredu_nn::AttentionArithmetic::Fused, softcap: false, sinks: false, ..
+        arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused, softcap: false, sinks: false, ..
     } if query_heads == kv_heads && queries == keys)
     {
         return Err(Error::backend(
@@ -237,10 +237,10 @@ fn describe_selected(
             weight,
             weight_element,
         } => {
-            if reduction == eredu_nn::NormalizationReduction::Cascaded
+            if reduction == oi_kit_inference_nn::NormalizationReduction::Cascaded
                 || (matches!(
                     reduction,
-                    eredu_nn::NormalizationReduction::ChannelMajor { .. }
+                    oi_kit_inference_nn::NormalizationReduction::ChannelMajor { .. }
                 ) && time > 1
                     && width > 1)
             {
@@ -297,7 +297,7 @@ fn describe_selected(
             bias_element,
             arithmetic,
         } => {
-            if let eredu_nn::LinearArithmetic::Compute(compute) = arithmetic {
+            if let oi_kit_inference_nn::LinearArithmetic::Compute(compute) = arithmetic {
                 if compute != element {
                     for (name, dimensions) in [
                         ("projection_compute_input", vec![rows, input]),
@@ -314,8 +314,8 @@ fn describe_selected(
             }
             if matches!(
                 arithmetic,
-                eredu_nn::LinearArithmetic::ChannelMajorAffine
-                    | eredu_nn::LinearArithmetic::RowMajorAffine
+                oi_kit_inference_nn::LinearArithmetic::ChannelMajorAffine
+                    | oi_kit_inference_nn::LinearArithmetic::RowMajorAffine
             ) {
                 for (name, dimensions, scalar, role) in [
                     (
@@ -538,7 +538,7 @@ fn describe_selected(
             softcap,
             sinks,
         } => {
-            if arithmetic == eredu_nn::AttentionArithmetic::Float32 && sinks {
+            if arithmetic == oi_kit_inference_nn::AttentionArithmetic::Float32 && sinks {
                 let mut cast = allocation(
                     "attention_fp32_sinks",
                     bytes(&[query_heads], 4)?,
@@ -550,7 +550,7 @@ fn describe_selected(
                 cast.detail = "optional FP32 sink conversion; same-dtype sources alias".into();
                 result.storage.push(cast);
             }
-            let element = if arithmetic == eredu_nn::AttentionArithmetic::Float32
+            let element = if arithmetic == oi_kit_inference_nn::AttentionArithmetic::Float32
                 && element != TensorElementType::F32
             {
                 for (name, dimensions) in [
@@ -673,11 +673,12 @@ fn describe_selected(
                     result.missing.push("native SDPA fused/fallback selection and scratch depend on device, layout and kernel geometry; full CPU score facts cannot be assumed".into());
                 }
             } else {
-                let score_bytes = if arithmetic == eredu_nn::AttentionArithmetic::InputScores {
-                    element_bytes(element)
-                } else {
-                    4
-                };
+                let score_bytes =
+                    if arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores {
+                        element_bytes(element)
+                    } else {
+                        4
+                    };
                 let mut tile = super::attention::memory_tile_geometry(queries, keys, path);
                 let key_tiled = path == super::attention::AttentionMemoryPath::KeyTiles;
                 let float32 = element == TensorElementType::F32;
@@ -686,7 +687,7 @@ fn describe_selected(
                         batch, queries, float32, device,
                     ) as u64;
                 }
-                if arithmetic == eredu_nn::AttentionArithmetic::InputScores
+                if arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores
                     && element == TensorElementType::Bf16
                     && device == Some(safemlx::DeviceType::Cpu)
                 {
@@ -694,7 +695,7 @@ fn describe_selected(
                         (
                             "score",
                             super::matrix::BatchedDotReduction::for_scores(
-                                eredu_nn::arithmetic::Bf16DotGeometry {
+                                oi_kit_inference_nn::arithmetic::Bf16DotGeometry {
                                     rows: queries,
                                     width: key_width,
                                     columns: keys,
@@ -707,7 +708,7 @@ fn describe_selected(
                         (
                             "value",
                             super::matrix::BatchedDotReduction::for_native_values(
-                                eredu_nn::arithmetic::Bf16DotGeometry {
+                                oi_kit_inference_nn::arithmetic::Bf16DotGeometry {
                                     rows: queries,
                                     width: keys,
                                     columns: value_width,
@@ -809,7 +810,7 @@ fn describe_selected(
                     result.storage.push(storage);
                 }
                 if path == super::attention::AttentionMemoryPath::KeyTiles
-                    && arithmetic == eredu_nn::AttentionArithmetic::InputScores
+                    && arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores
                     && element == TensorElementType::Bf16
                     && cfg!(all(feature = "metal", not(feature = "cuda")))
                     && device == Some(safemlx::DeviceType::Gpu)
@@ -970,7 +971,7 @@ fn describe_selected(
                 history.backing = MechanismBacking::Unknown;
             }
             result.storage.push(history);
-            if arithmetic == eredu_nn::ConvolutionArithmetic::FourLaneFloat32Affine {
+            if arithmetic == oi_kit_inference_nn::ConvolutionArithmetic::FourLaneFloat32Affine {
                 for name in [
                     "ordered_convolution_products",
                     "ordered_convolution_partial_sums",
@@ -1189,9 +1190,9 @@ fn describe_multi_axis_rotary(
     result: &mut MechanismMemoryContract,
     position_shape: &[u64],
     position_element: TensorElementType,
-    spec: &eredu_nn::multimodal::MultiAxisRotarySpec,
+    spec: &oi_kit_inference_nn::multimodal::MultiAxisRotarySpec,
 ) -> Result<(), Error> {
-    use eredu_nn::multimodal::MultiAxisRotaryLayout;
+    use oi_kit_inference_nn::multimodal::MultiAxisRotaryLayout;
     let rows = bytes(&position_shape[..position_shape.len() - 1], 1)?;
     if rows > i32::MAX as u64 || position_shape.iter().any(|d| *d > i32::MAX as u64) {
         return Err(Error::backend("MLX rotary position geometry exceeds i32"));
@@ -1388,7 +1389,7 @@ fn describe_group_indices(
     groups: u64,
     selected: u64,
     element: TensorElementType,
-    order: eredu_nn::GroupSelectionOrder,
+    order: oi_kit_inference_nn::GroupSelectionOrder,
     device: Option<safemlx::DeviceType>,
 ) -> Result<(), Error> {
     let mut scratch = |name: &str, size: u64, placement: MechanismPlacement, detail: &str| {
@@ -1405,7 +1406,7 @@ fn describe_group_indices(
         storage.detail = detail.into();
         result.storage.push(storage);
     };
-    if order == eredu_nn::GroupSelectionOrder::Ranked {
+    if order == oi_kit_inference_nn::GroupSelectionOrder::Ranked {
         scratch("selection_descending_scores", bytes(&[rows, groups], element_bytes(element))?, MechanismPlacement::Execution,
             "native score negation preserves the selected score representation; backing and fusion are unknown");
         scratch(

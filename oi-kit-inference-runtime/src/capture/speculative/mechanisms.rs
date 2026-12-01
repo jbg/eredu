@@ -1,7 +1,7 @@
 //! Composes admitted capture with native tensor and transport mechanisms.
 use std::sync::Arc;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{
         CaptureError, CaptureSelection, PartitionCaptureNativeEstimate, ResolvedCaptureSlice,
         SpeculativeCapturePrimitives,
@@ -29,7 +29,7 @@ pub trait SpeculativeCaptureMechanisms {
     fn bind_context<'a>(
         target: &'a Self::Queue,
         draft: &'a Self::Queue,
-        topology: eredu_core::SpeculativeExecutionTopology,
+        topology: oi_kit_inference_core::SpeculativeExecutionTopology,
     ) -> Result<Self::Context<'a>, Self::Error>;
 
     /// Exact native target placement for this invocation.
@@ -40,8 +40,9 @@ pub trait SpeculativeCaptureMechanisms {
     type Transport: PartitionCaptureHookTransport<
             Error: Send + Sync + 'static,
             Completion: Completion<Error: Send + Sync + 'static>,
-        > + eredu_core::run_preparation::TextPreparationTransport<Error: Send + Sync + 'static>
-        + 'static;
+        > + oi_kit_inference_core::run_preparation::TextPreparationTransport<
+            Error: Send + Sync + 'static,
+        > + 'static;
     /// Error at the model invocation boundary.
     type Error: std::error::Error + Send + Sync + 'static;
 
@@ -59,8 +60,11 @@ pub trait SpeculativeCaptureMechanisms {
     /// Coordinates scheduler readiness over the retained portable binding.
     fn coordinate_speculative_step(
         context: &Self::Context<'_>,
-        local: Vec<eredu_core::SpeculativeScheduleState>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure> {
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         match Self::partition_binding(context) {
             Some(binding) => binding.coordinate_speculative_step(local),
             None => Ok(local),
@@ -70,8 +74,11 @@ pub trait SpeculativeCaptureMechanisms {
     /// Coordinates request commands without advancing the executable.
     fn coordinate_decoding_control(
         context: &Self::Context<'_>,
-        local: eredu_core::decoding::DecodingCoordination,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure> {
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    > {
         match Self::partition_binding(context) {
             Some(binding) => binding.coordinate_decoding_control(local),
             None => Ok(local),
@@ -81,11 +88,13 @@ pub trait SpeculativeCaptureMechanisms {
     /// Agrees preparation outcomes before scheduler work proceeds.
     fn agree_text_preparation(
         context: &Self::Context<'_>,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
-    {
-        use eredu_core::run_preparation::{
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        use oi_kit_inference_core::run_preparation::{
             TextPreparationOutcome as O, TextPreparationStatus as S,
         };
         match Self::partition_binding(context) {
@@ -129,25 +138,25 @@ pub trait SpeculativeCaptureMechanisms {
 /// Portable assignment and observer derived from capture primitives.
 pub type SpeculativeContextFor<'a, P> = crate::speculative::SpeculativeExecutionContext<
     'a,
-    <P as eredu_core::capture::SpeculativeCaptureTypes>::Queues,
-    <P as eredu_core::capture::SpeculativeCaptureTypes>::Transport,
+    <P as oi_kit_inference_core::capture::SpeculativeCaptureTypes>::Queues,
+    <P as oi_kit_inference_core::capture::SpeculativeCaptureTypes>::Transport,
     dyn crate::speculative::autoregressive::SpeculativeTargetObserver<
-            <P as eredu_core::capture::SpeculativeCaptureTypes>::InvocationTensor,
-            <P as eredu_core::capture::SpeculativeCaptureTypes>::ObserverError,
-            <P as eredu_core::capture::SpeculativeCaptureTypes>::Scores,
+            <P as oi_kit_inference_core::capture::SpeculativeCaptureTypes>::InvocationTensor,
+            <P as oi_kit_inference_core::capture::SpeculativeCaptureTypes>::ObserverError,
+            <P as oi_kit_inference_core::capture::SpeculativeCaptureTypes>::Scores,
         > + 'a,
 >;
 
 /// Native tensor provider over the exact queue and transport opened by portable binding.
 pub struct SpeculativeCaptureProvider<P: SpeculativeCapturePrimitives> {
-    queue: <P::Queues as eredu_core::speculative::SpeculativeQueueMechanisms>::Queue,
+    queue: <P::Queues as oi_kit_inference_core::speculative::SpeculativeQueueMechanisms>::Queue,
     transport: Option<P::Transport>,
 }
 
 impl<P: SpeculativeCapturePrimitives> SpeculativeCaptureProvider<P> {
     /// Retains the native resources selected for this observer.
     pub fn new(
-        queue: <P::Queues as eredu_core::speculative::SpeculativeQueueMechanisms>::Queue,
+        queue: <P::Queues as oi_kit_inference_core::speculative::SpeculativeQueueMechanisms>::Queue,
         transport: Option<P::Transport>,
     ) -> Self {
         Self { queue, transport }
@@ -170,9 +179,12 @@ where
     P::Transport: PartitionCaptureHookTransport<
             Error: Send + Sync + 'static,
             Completion: Completion<Error: Send + Sync + 'static>,
-        > + eredu_core::run_preparation::TextPreparationTransport<Error: Send + Sync + 'static>,
+        > + oi_kit_inference_core::run_preparation::TextPreparationTransport<
+            Error: Send + Sync + 'static,
+        >,
 {
-    type Queue = <P::Queues as eredu_core::speculative::SpeculativeQueueMechanisms>::Queue;
+    type Queue =
+        <P::Queues as oi_kit_inference_core::speculative::SpeculativeQueueMechanisms>::Queue;
 
     fn single_context(queue: &Self::Queue) -> Self::Context<'_> {
         crate::speculative::SpeculativeExecutionContext::single(queue)
@@ -181,7 +193,7 @@ where
     fn bind_context<'a>(
         target: &'a Self::Queue,
         draft: &'a Self::Queue,
-        topology: eredu_core::SpeculativeExecutionTopology,
+        topology: oi_kit_inference_core::SpeculativeExecutionTopology,
     ) -> Result<Self::Context<'a>, Self::Error> {
         crate::speculative::SpeculativeExecutionContext::bind(target, draft, topology)
     }
@@ -240,7 +252,7 @@ where
                 error,
             )) => CaptureExecutionError::Admission(error),
             error => CaptureExecutionError::Backend(P::observation_failure(
-                eredu_core::BackendFailure::from_error(error),
+                oi_kit_inference_core::BackendFailure::from_error(error),
             )),
         }
     }

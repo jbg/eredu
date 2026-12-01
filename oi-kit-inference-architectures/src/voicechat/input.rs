@@ -4,14 +4,16 @@
 //! the shared execution owner retains the returned state with the rest of the
 //! neural transition and establishes completion before publishing it.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_media::audio::streaming::{PcmFinishPolicy, PcmFrameSource};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_media::audio::streaming::{PcmFinishPolicy, PcmFrameSource};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::{RealtimeGenerationBranch, RealtimeScheduleState};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{RealtimeGenerationBranch, RealtimeScheduleState};
 
 use super::{
     config::PreprocessingConfig,
@@ -239,7 +241,7 @@ pub enum InputError {
     Backend(#[from] BackendFailure),
     /// Tensor creation failed, preserving the original backend source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }
 
 /// Shared host-PCM advancement over ordinary or partitioned neural input execution.

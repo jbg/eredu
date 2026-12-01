@@ -3,7 +3,10 @@ use super::*;
 /// Native bridge to an admitted neutral observer. Returned values are the actual
 /// input of the selected down projection, before its optional input transform.
 pub(crate) trait NativeGroupedUnitObserver {
-    fn apply(&mut self, batch: &eredu_nn::GroupedUnitBatch<'_, Array>) -> Result<Array, Exception>;
+    fn apply(
+        &mut self,
+        batch: &oi_kit_inference_nn::GroupedUnitBatch<'_, Array>,
+    ) -> Result<Array, Exception>;
 }
 
 pub(super) fn observe_units(
@@ -18,7 +21,7 @@ pub(super) fn observe_units(
     let Some(observer) = observer else {
         return Ok(values);
     };
-    observer.apply(&eredu_nn::GroupedUnitBatch {
+    observer.apply(&oi_kit_inference_nn::GroupedUnitBatch {
         values: &values,
         group_indices: &plan.sorted_group_ids,
         selection_indices: &plan.selection_indices,

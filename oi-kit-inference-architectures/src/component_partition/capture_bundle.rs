@@ -11,9 +11,9 @@ impl ComponentPartitionLayouts {
     pub fn whole_tensor_capture_bundle(
         &self,
         captures: &[(String, Vec<i32>)],
-        element: eredu_nn::TensorElementType,
-    ) -> Result<eredu_runtime::ForwardCaptureBundle, ComponentPartitionError> {
-        use eredu_core::capture::CaptureError;
+        element: oi_kit_inference_nn::TensorElementType,
+    ) -> Result<oi_kit_inference_runtime::ForwardCaptureBundle, ComponentPartitionError> {
+        use oi_kit_inference_core::capture::CaptureError;
         let mut slots = Vec::with_capacity(captures.len());
         for (path, shape) in captures {
             let width = shape
@@ -47,11 +47,16 @@ impl ComponentPartitionLayouts {
                     ))
                 })?;
             slots.push(
-                eredu_runtime::ForwardCaptureSlot::new(path.clone(), owner, shape.clone(), element)
-                    .map_err(CaptureError::Invalid)?,
+                oi_kit_inference_runtime::ForwardCaptureSlot::new(
+                    path.clone(),
+                    owner,
+                    shape.clone(),
+                    element,
+                )
+                .map_err(CaptureError::Invalid)?,
             );
         }
-        eredu_runtime::ForwardCaptureBundle::new(slots)
+        oi_kit_inference_runtime::ForwardCaptureBundle::new(slots)
             .map_err(|detail| CaptureError::Invalid(detail).into())
     }
 }
@@ -63,8 +68,8 @@ pub(super) fn block_invocation_owner<'a>(
     descriptor: &ArchitectureDescriptor,
     parameters: &'a ArchitectureParameterDescription,
     block: &str,
-) -> Result<&'a eredu_runtime::ParameterGroupOwner, ComponentPartitionError> {
-    use eredu_core::capture::CaptureError;
+) -> Result<&'a oi_kit_inference_runtime::ParameterGroupOwner, ComponentPartitionError> {
+    use oi_kit_inference_core::capture::CaptureError;
     let node = descriptor.node(block).ok_or_else(|| {
         CaptureError::Invalid("decoder block is absent from architecture discovery".into())
     })?;

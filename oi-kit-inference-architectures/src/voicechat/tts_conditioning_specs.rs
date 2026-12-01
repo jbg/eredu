@@ -4,7 +4,7 @@ use super::{
     tts_conditioning_layered::ConditioningDimensions,
     tts_mog::{linear_spec, parameter, TtsError},
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, LinearSpec, LogicalParameterDeclaration,
     LogicalParameterRole, NormalizationConstructionSpec, NormalizationScale, Parameter,
     ParameterSpec, Tensor,
@@ -33,7 +33,7 @@ impl DeclareLogicalParameters for SlotSpec {
     }
 }
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
         .map_err(Error::backend_source)
 }
 fn embedding(name: &str, rows: i32, width: i32) -> Result<EmbeddingSpec, Error> {
@@ -41,7 +41,9 @@ fn embedding(name: &str, rows: i32, width: i32) -> Result<EmbeddingSpec, Error> 
         vocabulary: rows,
         dimensions: width,
         weight: parameter(name, "voicechat.tts.character.static")?,
-        format: eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?,
+        format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
+        )?,
     })
 }
 /// Character lookup/projection and complete optional continuation/special tables.
@@ -210,7 +212,7 @@ impl FusionSpec {
                 role: LogicalParameterRole::ResidualScale,
             },
             norm: NormalizationConstructionSpec {
-                reduction: eredu_nn::NormalizationReduction::Native,
+                reduction: oi_kit_inference_nn::NormalizationReduction::Native,
                 dimensions: width,
                 epsilon: 1e-6,
                 groups: Some(1),
@@ -276,7 +278,7 @@ impl DeclareLogicalParameters for Declaration {
 #[derive(Debug, Clone)]
 pub struct ConditioningDeclaration {
     spec: Declaration,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
 }
 impl ConditioningDeclaration {
     /// Declares complete conditioning geometry without native allocation.
@@ -293,25 +295,25 @@ impl ConditioningDeclaration {
         }
     }
     /// Parameter ownership, placement semantics and independently leased boundaries.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
     /// Resolves coherent character and speech slices from canonical parameters.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<super::tts_conditioning_layered::ConditioningLocalDimensions, TtsError> {
         super::tts_conditioning_layered::declared_local_dimensions(&self.spec, layout)
     }
     pub(crate) fn spec(&self) -> &Declaration {
         &self.spec
     }
-    pub(crate) fn into_parts(self) -> (Declaration, eredu_runtime::ComponentDefinition) {
+    pub(crate) fn into_parts(self) -> (Declaration, oi_kit_inference_runtime::ComponentDefinition) {
         (self.spec, self.definition)
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for ConditioningDeclaration {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for ConditioningDeclaration {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }
@@ -333,5 +335,5 @@ pub(crate) fn released_declaration() -> Result<&'static ConditioningDeclaration,
             ConditioningDeclaration::new(dimensions).map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|reason| eredu_nn::Error::backend(reason.clone()).into())
+        .map_err(|reason| oi_kit_inference_nn::Error::backend(reason.clone()).into())
 }

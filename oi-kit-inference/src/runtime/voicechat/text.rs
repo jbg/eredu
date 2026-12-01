@@ -1,13 +1,13 @@
 //! Bounded host text preparation over the exact retained VoiceChat tokenizer.
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     channels::{
         ChannelError, PromptPolicy, TEXT_BOS_ID, TEXT_EOS_ID, TEXT_PAD_ID, TEXT_VOCABULARY_SIZE,
     },
     host::{PreparedHostConditioning, TextControls},
 };
-use eredu_core::BackendFailure;
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 
 /// Host text whose ASCII and capacity requirements are being checked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,7 +131,7 @@ pub struct PreparedVoiceChatToolResponse {
 impl PreparedVoiceChatToolResponse {
     pub(super) fn snapshot_retention(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::execution_control::SnapshotEstimate, BackendFailure> {
         // Two Arc counters accompany the immutable allocation retained by saved
         // waits/responses after the live channel has advanced past it.
         let mut estimate = super::conversation::host_storage::<(Self, [usize; 2])>(

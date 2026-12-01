@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::{MemoryTier, TransferDirection},
     BoundedResidencyRequirement, DurationSeconds, ResidencyTelemetry, TransferTelemetry,
 };
@@ -28,8 +28,8 @@ pub fn default_allocator_cache_bytes(available_memory_bytes: Option<u64>) -> u64
 
 /// Applies portable sizing to an untouched native allocator, if supported.
 pub fn initialize_allocator_defaults(
-    native: Option<&dyn eredu_core::capability::NativeAllocatorCacheDefaults>,
-) -> Result<(), eredu_core::BackendFailure> {
+    native: Option<&dyn oi_kit_inference_core::capability::NativeAllocatorCacheDefaults>,
+) -> Result<(), oi_kit_inference_core::BackendFailure> {
     if let Some(native) = native {
         if let Some(facts) = native.initial_cache_facts()? {
             native.apply_initial_cache_ceiling(default_allocator_cache_bytes(
@@ -208,15 +208,15 @@ pub struct SelectedParameterResources {
 
 /// Projects an exact selected recipe through the ordinary or member-local
 /// physical placement, using the same bounded source rewrite as materialization.
-pub fn placed_source_recipe<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
-    recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
+pub fn placed_source_recipe<C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized>(
+    recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
     target: &str,
     source: &C,
     layout: Option<&crate::LocalModelLayout>,
     member_selected: bool,
-) -> Result<eredu_checkpoint::recipe::DerivedWeightRecipe, String> {
+) -> Result<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe, String> {
     let bytes = recipe.infer(source).map_err(|e| e.to_string())?.byte_len();
-    let binding = eredu_core::residency::parameter_binding::WeightBinding::from_recipe(
+    let binding = oi_kit_inference_core::residency::parameter_binding::WeightBinding::from_recipe(
         target,
         recipe.clone(),
         bytes,
@@ -302,11 +302,11 @@ pub fn selected_parameter_resources_for_layout(
             let dtype = task
                 .source_encoding()
                 .scalar_dtype()
-                .map(eredu_checkpoint::recipe::RecipeDtype::from)
+                .map(oi_kit_inference_checkpoint::recipe::RecipeDtype::from)
                 .ok_or_else(|| InvalidLocalGeometry(target.into()))?;
             crate::selected_addressable_parameter_bytes(
                 task,
-                &eredu_checkpoint::recipe::RecipeMetadata {
+                &oi_kit_inference_checkpoint::recipe::RecipeMetadata {
                     shape,
                     dtype,
                     byte_len: 0,
@@ -726,7 +726,7 @@ pub fn residency_telemetry(report: &ResidencyReport) -> ResidencyTelemetry {
         planned_device_bytes: planned.get(MemoryTier::Device),
         current_host_bytes: current.get(MemoryTier::Host),
         current_device_bytes: current.get(MemoryTier::Device),
-        current_device_parameter_conversion_bytes: eredu_core::Observed::exact(
+        current_device_parameter_conversion_bytes: oi_kit_inference_core::Observed::exact(
             report.device_parameter_conversion_bytes(),
             "residency conversion allocation payload",
         ),
@@ -734,9 +734,13 @@ pub fn residency_telemetry(report: &ResidencyReport) -> ResidencyTelemetry {
             .get(MemoryTier::Device)
             .checked_add(report.device_parameter_conversion_bytes())
             .map_or_else(
-                || eredu_core::Observed::unavailable("device parameter payload total overflowed"),
+                || {
+                    oi_kit_inference_core::Observed::unavailable(
+                        "device parameter payload total overflowed",
+                    )
+                },
                 |bytes| {
-                    eredu_core::Observed::exact(
+                    oi_kit_inference_core::Observed::exact(
                         bytes,
                         "original parameter ledger plus conversion allocation payload",
                     )
@@ -766,7 +770,7 @@ mod tests {
         assert_eq!(default_allocator_cache_bytes(None), 256 * 1024 * 1024);
     }
     use super::*;
-    use eredu_core::residency::{OffloadConfig, OffloadTelemetry, TierByteTotals};
+    use oi_kit_inference_core::residency::{OffloadConfig, OffloadTelemetry, TierByteTotals};
 
     fn unit(group: &str, unit: usize) -> ReplicatedTextParameterOwner {
         ReplicatedTextParameterOwner::ExecutionUnit {
@@ -1005,8 +1009,8 @@ mod tests {
             );
             source.record_transfer(direction, 20, std::time::Duration::from_millis(375));
         }
-        let diagnostics = eredu_checkpoint::store::WeightStoreDiagnostics {
-            backend: eredu_checkpoint::store::WeightStoreBackend::Memory,
+        let diagnostics = oi_kit_inference_checkpoint::store::WeightStoreDiagnostics {
+            backend: oi_kit_inference_checkpoint::store::WeightStoreBackend::Memory,
             cache_hits: 0,
             cache_misses: 0,
             evictions: 0,
@@ -1021,7 +1025,7 @@ mod tests {
         assert_eq!(
             residency_telemetry(&report),
             ResidencyTelemetry {
-                parameter_conversion_retention: eredu_core::Observed::unavailable(
+                parameter_conversion_retention: oi_kit_inference_core::Observed::unavailable(
                     "parameter conversion retention groups were not reported",
                 ),
                 planned_disk_bytes: 101,
@@ -1029,11 +1033,11 @@ mod tests {
                 planned_device_bytes: 303,
                 current_host_bytes: 70,
                 current_device_bytes: 40,
-                current_device_parameter_conversion_bytes: eredu_core::Observed::exact(
+                current_device_parameter_conversion_bytes: oi_kit_inference_core::Observed::exact(
                     0,
                     "residency conversion allocation payload"
                 ),
-                total_current_device_parameter_bytes: eredu_core::Observed::exact(
+                total_current_device_parameter_bytes: oi_kit_inference_core::Observed::exact(
                     40,
                     "original parameter ledger plus conversion allocation payload"
                 ),

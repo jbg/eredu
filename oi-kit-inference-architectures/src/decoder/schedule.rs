@@ -1,6 +1,6 @@
 //! Decoder equation order, parameter ownership and cache references.
 use super::Config;
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 use std::{collections::BTreeMap, ops::Range};
 
 /// One independently leased equation in decoder execution order.
@@ -114,17 +114,17 @@ impl DecoderSchedule {
     /// Projects explicit cache ownership for source-free selection and execution.
     pub fn state_partition_plan(
         &self,
-        layout: &eredu_runtime::ExecutionUnitLayout,
-    ) -> eredu_runtime::ArchitectureStatePartitionPlan {
-        eredu_runtime::ArchitectureStatePartitionPlan::new(
+        layout: &oi_kit_inference_runtime::ExecutionUnitLayout,
+    ) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
+        oi_kit_inference_runtime::ArchitectureStatePartitionPlan::new(
             self.operations.iter().enumerate().filter_map(
                 |(ordinal, operation)| match *operation {
-                    DecoderOperation::Body { layer } => {
-                        Some(eredu_runtime::ArchitectureStatePartitionRule::invocation(
+                    DecoderOperation::Body { layer } => Some(
+                        oi_kit_inference_runtime::ArchitectureStatePartitionRule::invocation(
                             layout.address(ordinal).expect("declared decoder operation"),
                             layer..layer + 1,
-                        ))
-                    }
+                        ),
+                    ),
                     DecoderOperation::Terminal { .. } => None,
                 },
             ),
@@ -157,16 +157,21 @@ impl DecoderSchedule {
         &self,
         config: &impl Config,
         operation: usize,
-    ) -> eredu_runtime::UnitObservationBoundaries {
+    ) -> oi_kit_inference_runtime::UnitObservationBoundaries {
         let equation = self.operations[operation];
         let path = format!("{}.layers.{}", config.parameter_root(), equation.layer());
         match equation {
-            DecoderOperation::Body { layer } => eredu_runtime::UnitObservationBoundaries::new(
-                Some(format!("{path}.input")),
-                (!self.has_terminal(layer)).then(|| format!("{path}.output")),
-            ),
+            DecoderOperation::Body { layer } => {
+                oi_kit_inference_runtime::UnitObservationBoundaries::new(
+                    Some(format!("{path}.input")),
+                    (!self.has_terminal(layer)).then(|| format!("{path}.output")),
+                )
+            }
             DecoderOperation::Terminal { .. } => {
-                eredu_runtime::UnitObservationBoundaries::new(None, Some(format!("{path}.output")))
+                oi_kit_inference_runtime::UnitObservationBoundaries::new(
+                    None,
+                    Some(format!("{path}.output")),
+                )
             }
         }
     }

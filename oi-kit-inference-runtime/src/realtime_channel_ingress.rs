@@ -1,11 +1,11 @@
 //! Validation of mixed categorical and dense channel payloads before allocation.
 
-use eredu_core::realtime_mechanisms::RealtimeHostFrameMaterializer;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeHostFrameMaterializer;
 #[cfg(test)]
-use eredu_core::realtime_mechanisms::RealtimeHostTokenMaterializer;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeHostTokenMaterializer;
 use std::collections::BTreeSet;
 
-use eredu_core::{RealtimeChannelId, RealtimeChannelLayout, RealtimeChannelPayload};
+use oi_kit_inference_core::{RealtimeChannelId, RealtimeChannelLayout, RealtimeChannelPayload};
 
 /// Borrowed host values for one channel, in batch-major order.
 #[derive(Debug, Clone, Copy)]
@@ -294,7 +294,7 @@ mod tests {
         RealtimePayloadContract, RealtimePayloadGeneration, RealtimePayloadHistory,
         RealtimePayloadOwnerIdentity,
     };
-    use eredu_core::{
+    use oi_kit_inference_core::{
         RealtimeChannelCadence, RealtimeChannelDeclaration, RealtimeChannelFeedback,
         RealtimeSlotCoordinate,
     };

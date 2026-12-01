@@ -3,7 +3,7 @@ use std::{path::PathBuf, time::Instant};
 #[path = "support/realtime.rs"]
 mod realtime_support;
 
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::{
         nn::shared::MlxNeuralBackend,
         runtime::checkpoint::store::MlxParameterMaterializationContext,
@@ -11,8 +11,8 @@ use eredu_backend_mlx::{
     native::{ExecutionContext, MlxRealtimeExecutionContext},
     MlxTensor,
 };
-use eredu_codec::mimi::{construct, prepare_checkpoint, Config, Mimi};
-use eredu_core::{scheduler::RequestId, RealtimeSampling};
+use oi_kit_inference_codec::mimi::{construct, prepare_checkpoint, Config, Mimi};
+use oi_kit_inference_core::{scheduler::RequestId, RealtimeSampling};
 use safemlx::{transforms::eval, Array, Device, DeviceType, Stream};
 
 const SAMPLE_RATE: f64 = 24_000.0;
@@ -23,12 +23,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let model_dir = args
         .first()
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("EREDU_PERSONAPLEX_DIR").map(PathBuf::from))
+        .or_else(|| std::env::var_os("OI_KIT_INFERENCE_PERSONAPLEX_DIR").map(PathBuf::from))
         .expect("usage: personaplex_full_path_bench <model-dir> <mimi.safetensors> [frames]");
     let mimi_path = args
         .get(1)
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("EREDU_MIMI_PATH").map(PathBuf::from))
+        .or_else(|| std::env::var_os("OI_KIT_INFERENCE_MIMI_PATH").map(PathBuf::from))
         .expect("usage: personaplex_full_path_bench <model-dir> <mimi.safetensors> [frames]");
     let frames = args
         .get(2)
@@ -49,17 +49,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weights_stream = weights_ctx.stream();
 
     let load_start = Instant::now();
-    let preparation = match eredu_architectures::realtime::prepare_realtime_model(
-        &eredu_architectures::realtime::RealtimeArtifactRequest::safetensors(&model_dir),
+    let preparation = match oi_kit_inference_architectures::realtime::prepare_realtime_model(
+        &oi_kit_inference_architectures::realtime::RealtimeArtifactRequest::safetensors(&model_dir),
     )? {
-        eredu_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => preparation,
+        oi_kit_inference_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => {
+            preparation
+        }
         _ => return Err("expected a Moshi-family realtime artifact".into()),
     };
     let backend = MlxRealtimeExecutionContext::new(stream, weights_stream);
     let mut model = realtime_support::load(
         &backend,
         preparation,
-        eredu_runtime::NormalizedLoadRequest::default(),
+        oi_kit_inference_runtime::NormalizedLoadRequest::default(),
     )?;
     let config = model.execution_config().frame_schedule();
     let input_audio_codebooks = config.input_audio_codebooks() as i32;

@@ -6,8 +6,8 @@ use std::{
     time::Duration,
 };
 
-use eredu_checkpoint::{quantization::WeightMaterializationReport, WeightQuantization};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{quantization::WeightMaterializationReport, WeightQuantization};
+use oi_kit_inference_core::{
     parameters::ParameterError,
     residency::{MemoryTier, OffloadUnitId},
     BackendFailure,

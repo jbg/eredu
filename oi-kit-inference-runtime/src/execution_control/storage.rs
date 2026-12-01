@@ -27,7 +27,7 @@ pub(crate) fn heap_bytes<T: Serialize + ?Sized>(value: &T) -> Option<u64> {
 
 const COMPOSITE_INLINE: u64 = 1024;
 const _: () = {
-    use eredu_core::{capture::*, discovery::*, intervention::*};
+    use oi_kit_inference_core::{capture::*, discovery::*, intervention::*};
     #[cfg(feature = "tensor-capture")]
     assert!(std::mem::size_of::<CaptureSelection>() <= COMPOSITE_INLINE as usize);
     assert!(std::mem::size_of::<CaptureSlice>() <= COMPOSITE_INLINE as usize);

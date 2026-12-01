@@ -2,7 +2,7 @@
 
 use std::{convert::Infallible, num::NonZeroUsize};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{
         local_text::HostCausalVerification, CausalTextGeneration, NativeTextValues,
         TextSamplingNative, TextSessionNative, TextTransactionMechanisms,
@@ -120,7 +120,7 @@ enum DraftPayload<B: LocalCausalBackend> {
 trait ErasedLocalAssistant<B: LocalCausalBackend> {
     fn memory_profile(
         &self,
-        memory: eredu_core::capability::ParameterMemoryFacts,
+        memory: oi_kit_inference_core::capability::ParameterMemoryFacts,
     ) -> Result<Option<crate::memory_forecast::ConditionedAssistantMemoryProfile>, BackendFailure>;
 
     fn with_executor(
@@ -137,7 +137,7 @@ where
 {
     fn memory_profile(
         &self,
-        memory: eredu_core::capability::ParameterMemoryFacts,
+        memory: oi_kit_inference_core::capability::ParameterMemoryFacts,
     ) -> Result<Option<crate::memory_forecast::ConditionedAssistantMemoryProfile>, BackendFailure>
     {
         self.memory_profile::<Binder<B>>(
@@ -257,7 +257,7 @@ where
                 Queue<B>,
             >,
         >,
-    ) -> Result<Self::Draft, eredu_core::AutomaticPlanningError> {
+    ) -> Result<Self::Draft, oi_kit_inference_core::AutomaticPlanningError> {
         let capacity = draft
             .selected()
             .requirements()
@@ -387,7 +387,7 @@ where
     C: SpeculativeTokenFilterController + 'static,
     V: SpeculativeGenerationVisitor,
 {
-    use eredu_core::backend::TextOperationDriver;
+    use oi_kit_inference_core::backend::TextOperationDriver;
     if !runtime.session().decoding_capabilities().speculation {
         return Err(failure(
             BackendFailureKind::Unsupported,
@@ -427,7 +427,7 @@ type LocalSampler<B, C, R = crate::speculative::host_sampling::OwnedHostScores> 
     HostSpeculativeSampling<ConstrainedSampler<TextSampler, C>, LocalCausalCapture<B>, R>;
 
 fn prepare_host_sampling<B: LocalCausalBackend, C: SpeculativeTokenFilterController + 'static>(
-    config: eredu_core::TextGenerationConfig,
+    config: oi_kit_inference_core::TextGenerationConfig,
     constraint: C,
 ) -> Result<(Option<u64>, LocalSampler<B, C>), BackendFailure> {
     let seed = (config.sampling().temperature != 0.0).then(|| config.seed());
@@ -600,10 +600,10 @@ where
     fn speculative_activation_discovery(
         runtime: &Runtime<B>,
     ) -> Result<
-        eredu_core::speculative::SpeculativeActivationDiscovery,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::speculative::SpeculativeActivationDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        use eredu_core::capture::{CaptureError, SpeculativeCapturePrimitives};
+        use oi_kit_inference_core::capture::{CaptureError, SpeculativeCapturePrimitives};
         let session = runtime.session();
         let discovery = session.model_discovery().ok_or_else(|| {
             CaptureError::Unsupported("local session has no retained activation catalog".into())
@@ -629,9 +629,9 @@ where
     #[cfg(feature = "tensor-capture")]
     fn validate_speculative_activations(
         runtime: &Runtime<B>,
-        plan: &eredu_core::speculative::AdmittedSpeculativeActivations,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
-        use eredu_core::capture::SpeculativeCapturePrimitives;
+        plan: &oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
+        use oi_kit_inference_core::capture::SpeculativeCapturePrimitives;
         plan.validate(&Self::speculative_activation_discovery(runtime)?)?;
         crate::intervention::preflight(
             plan.captures(),
@@ -643,8 +643,8 @@ where
     #[cfg(feature = "tensor-capture")]
     fn validate_speculative_capture(
         runtime: &Runtime<B>,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         super::validate_control_capture(plan)?;
         runtime.session().validate_local_capture::<B>(plan)
     }
@@ -652,7 +652,7 @@ where
 
 impl<B> crate::text_session_driver::forecast::DraftForecastFacts for LocalCausalDraft<B>
 where
-    B: LocalCausalBackend + eredu_core::capability::NativeExecutionMemory<B>,
+    B: LocalCausalBackend + oi_kit_inference_core::capability::NativeExecutionMemory<B>,
 {
     fn forecast_proposal_capacity(&self) -> u64 {
         self.capacity.get() as u64

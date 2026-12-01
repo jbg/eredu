@@ -1,9 +1,9 @@
 use super::{run::AudioIo, Args};
 use crate::audio::pcm::{finish_wav, PcmOutput, WavInput, WavOutput};
 use anyhow::{ensure, Result};
-use eredu_media::audio::admission::{SpeechAdmission, SpeechAdmissionConfig};
+use oi_kit_inference_media::audio::admission::{SpeechAdmission, SpeechAdmissionConfig};
 #[cfg(feature = "system-audio")]
-use eredu_media::audio::system::{SystemAudioInput, SystemAudioOutput};
+use oi_kit_inference_media::audio::system::{SystemAudioInput, SystemAudioOutput};
 use std::{
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -48,7 +48,7 @@ impl HostIo {
             && !args.no_playback
             && !args.no_echo_cancellation
         {
-            let (input, output) = eredu_media::audio::system::duplex(
+            let (input, output) = oi_kit_inference_media::audio::system::duplex(
                 args.input_device.as_deref(),
                 args.output_device.as_deref(),
                 16_000,
@@ -354,7 +354,7 @@ impl AudioIo for HostIo {
 mod tests {
     use super::*;
     use clap::Parser;
-    use eredu_media::audio::wav::{WavReader, WavWriter};
+    use oi_kit_inference_media::audio::wav::{WavReader, WavWriter};
     use std::io::BufReader;
     #[derive(Parser)]
     struct Options {

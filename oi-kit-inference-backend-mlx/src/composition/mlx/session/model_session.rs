@@ -4,8 +4,8 @@ mod block_refinement;
 mod memory_forecast;
 pub(super) mod partition_capture;
 pub(super) mod shared_speculation;
-use eredu_core::TextGenerationBackend;
-use eredu_core::{
+use oi_kit_inference_core::TextGenerationBackend;
+use oi_kit_inference_core::{
     backend::{TextSubmissionScope, TextTransactionError, TextTransactionMechanisms},
     BackendFailure,
 };
@@ -134,7 +134,7 @@ pub struct MlxSessionMechanisms {
 impl MlxSessionMechanisms {
     fn begin_recovery(
         &self,
-        lease: eredu_core::SubmissionLease,
+        lease: oi_kit_inference_core::SubmissionLease,
     ) -> Result<OperationRecovery, Error> {
         let owner = SubmissionResources::new(lease, Rc::clone(&self.poison));
         let recovery = owner.recovery()?;
@@ -159,7 +159,7 @@ impl MlxSessionMechanisms {
 
     fn with_shared_operation<T>(
         &self,
-        lease: eredu_core::SubmissionLease,
+        lease: oi_kit_inference_core::SubmissionLease,
         root: Rc<dyn std::any::Any>,
         operation: impl FnOnce() -> Result<T, Error>,
     ) -> Result<T, Error> {
@@ -198,7 +198,7 @@ impl MlxSessionMechanisms {
     }
 }
 
-impl eredu_core::session_authority::SessionRetirement for MlxSessionMechanisms {
+impl oi_kit_inference_core::session_authority::SessionRetirement for MlxSessionMechanisms {
     type Error = Error;
 
     fn refresh_native_session(&self) -> Result<(), Error> {
@@ -207,7 +207,7 @@ impl eredu_core::session_authority::SessionRetirement for MlxSessionMechanisms {
         self.ensure_healthy()
     }
 
-    fn submission_authority_error(error: eredu_core::SessionAuthorityError) -> Error {
+    fn submission_authority_error(error: oi_kit_inference_core::SessionAuthorityError) -> Error {
         Error::Other(Box::new(error))
     }
 
@@ -236,7 +236,7 @@ impl TextTransactionMechanisms for MlxSessionMechanisms {
 
     fn open_transaction(
         &self,
-        lease: eredu_core::SubmissionLease,
+        lease: oi_kit_inference_core::SubmissionLease,
     ) -> Result<Self::Scope<'_>, Error> {
         Ok(MlxTextSubmissionScope {
             operation: self.begin_recovery(lease)?,
@@ -287,7 +287,7 @@ impl TextSubmissionScope<Array, Error> for MlxTextSubmissionScope {
     }
 }
 
-impl<Dispatch> eredu_core::input::PlainTextTokens<Array> for MlxBackend<'_, Dispatch> {
+impl<Dispatch> oi_kit_inference_core::input::PlainTextTokens<Array> for MlxBackend<'_, Dispatch> {
     fn materialize_tokens(&self, ids: &[u32]) -> Result<Array, Error> {
         super::recovery::detached(Vec::new(), || {
             Array::from(ids)
@@ -298,8 +298,12 @@ impl<Dispatch> eredu_core::input::PlainTextTokens<Array> for MlxBackend<'_, Disp
 
     fn token_identity(
         tokens: &Array,
-    ) -> Result<eredu_core::InputTensorIdentity, eredu_core::PreparedInputError> {
-        eredu_core::input::PreparedInputInspector::identity(&input::MlxInputInspector, tokens)
+    ) -> Result<oi_kit_inference_core::InputTensorIdentity, oi_kit_inference_core::PreparedInputError>
+    {
+        oi_kit_inference_core::input::PreparedInputInspector::identity(
+            &input::MlxInputInspector,
+            tokens,
+        )
     }
 
     fn token_count(tokens: &Array) -> Option<usize> {
@@ -324,10 +328,10 @@ impl<Dispatch> eredu_core::input::PlainTextTokens<Array> for MlxBackend<'_, Disp
     }
 }
 
-impl<'a, Dispatch> eredu_core::backend::TextSessionNative<MlxBackend<'a, Dispatch>>
+impl<'a, Dispatch> oi_kit_inference_core::backend::TextSessionNative<MlxBackend<'a, Dispatch>>
     for MlxSessionMechanisms
 {
-    type Generation = eredu_core::backend::AdvancedTextGeneration;
+    type Generation = oi_kit_inference_core::backend::AdvancedTextGeneration;
     type Target = crate::backend::MlxPreparedTarget;
     type Communication = MlxDistributedSession;
     type LocalCollector<'s> = super::bounded_capture::NativeCapture<'s>;
@@ -378,7 +382,7 @@ impl<'a, Dispatch> eredu_core::backend::TextSessionNative<MlxBackend<'a, Dispatc
 
     fn begin(
         &self,
-        lease: eredu_core::SubmissionLease,
+        lease: oi_kit_inference_core::SubmissionLease,
         token_validation: bool,
     ) -> Result<Self::Scope<'_>, Error> {
         let validation = token_validation
@@ -430,7 +434,7 @@ impl<'a, Dispatch> eredu_core::backend::TextSessionNative<MlxBackend<'a, Dispatc
 
     fn check_transport_active(retained: &MlxRetainedSession) -> Result<(), BackendFailure> {
         if let Some(transport) = &retained.distributed {
-            eredu_core::run_preparation::TextPreparationTransport::ensure_preparation_active(
+            oi_kit_inference_core::run_preparation::TextPreparationTransport::ensure_preparation_active(
                 transport,
             )?;
         }
@@ -445,7 +449,7 @@ impl<'a, Dispatch> eredu_core::backend::TextSessionNative<MlxBackend<'a, Dispatc
 
     fn control_transport_identity(
         transport: &MlxDistributedSession,
-    ) -> eredu_core::communication::CommunicationSessionIdentity {
+    ) -> oi_kit_inference_core::communication::CommunicationSessionIdentity {
         transport.session_identity()
     }
 
@@ -456,7 +460,8 @@ impl<'a, Dispatch> eredu_core::backend::TextSessionNative<MlxBackend<'a, Dispatc
     fn preparation_admission(
         transport: &Self::ControlTransport,
         words: usize,
-    ) -> Result<Option<eredu_core::run_preparation::TextPreparationAdmission>, Error> {
+    ) -> Result<Option<oi_kit_inference_core::run_preparation::TextPreparationAdmission>, Error>
+    {
         transport.text_preparation_admission(words)
     }
 
@@ -471,7 +476,7 @@ impl<'a, Dispatch> eredu_core::backend::TextSessionNative<MlxBackend<'a, Dispatc
 
     fn read_observation_tensors(
         &self,
-        lease: eredu_core::SubmissionLease,
+        lease: oi_kit_inference_core::SubmissionLease,
         root: Rc<dyn std::any::Any>,
         backend: &MlxBackend<'a, Dispatch>,
         tensors: Vec<MlxTensor>,
@@ -487,7 +492,7 @@ impl<'a, Dispatch> eredu_core::backend::TextSessionNative<MlxBackend<'a, Dispatc
     }
 }
 
-impl<'a, Dispatch> eredu_core::backend::TextSamplingNative<MlxBackend<'a, Dispatch>>
+impl<'a, Dispatch> oi_kit_inference_core::backend::TextSamplingNative<MlxBackend<'a, Dispatch>>
     for MlxSessionMechanisms
 {
     type SamplingCompletion = MlxTextCompletion;
@@ -517,7 +522,7 @@ impl<'a, Dispatch> eredu_core::backend::TextSamplingNative<MlxBackend<'a, Dispat
         token: Option<MlxTensor>,
         rank: usize,
         group: &crate::backend::runtime::distributed::Group,
-        authority: &eredu_core::communication::CommunicationAuthority,
+        authority: &oi_kit_inference_core::communication::CommunicationAuthority,
         stream: &Stream,
     ) -> Result<MlxTensor, Error> {
         super::generation::exchange_sampled_token(token, rank, group, authority, stream)
@@ -532,8 +537,8 @@ impl<'a, Dispatch> eredu_core::backend::TextSamplingNative<MlxBackend<'a, Dispat
         super::generation::finish_sampling(scope, completion, token, stream)
     }
 
-    fn completion_cancellation_mode() -> Option<eredu_core::CompletionCancellationMode> {
-        Some(eredu_core::CompletionCancellationMode::QuarantineUntilComplete)
+    fn completion_cancellation_mode() -> Option<oi_kit_inference_core::CompletionCancellationMode> {
+        Some(oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete)
     }
 
     type Token = MlxTextToken;
@@ -543,14 +548,14 @@ impl<'a, Dispatch> eredu_core::backend::TextSamplingNative<MlxBackend<'a, Dispat
     }
 }
 
-impl<'a, Dispatch> eredu_core::backend::DeviceTextSampling<MlxBackend<'a, Dispatch>>
+impl<'a, Dispatch> oi_kit_inference_core::backend::DeviceTextSampling<MlxBackend<'a, Dispatch>>
     for MlxSessionMechanisms
 {
     type Sampling = MlxSamplingBackend;
     type SamplingError = Exception;
 }
 
-impl<Dispatch> eredu_core::sampling::SeededRandomKey for MlxBackend<'_, Dispatch> {
+impl<Dispatch> oi_kit_inference_core::sampling::SeededRandomKey for MlxBackend<'_, Dispatch> {
     type Key = RandomState;
 
     fn seeded_random(seed: u64) -> Result<RandomState, Error> {
@@ -588,7 +593,7 @@ fn model_array_submission(
 }
 
 #[cfg(any(feature = "image", feature = "audio"))]
-impl<Dispatch> eredu_core::backend::TextMediaNative<MlxBackend<'_, Dispatch>>
+impl<Dispatch> oi_kit_inference_core::backend::TextMediaNative<MlxBackend<'_, Dispatch>>
     for MlxSessionMechanisms
 {
     type ProcessorScope = crate::composition::mlx::processor::MlxProcessorScope;

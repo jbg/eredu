@@ -1,10 +1,10 @@
 //! Content-backed admission of the published Pixtral/projector companion.
 use super::{ConfigError, FamilyConfig};
 use crate::decoder::Config;
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint, TensorRole,
 };
-use eredu_gguf::{Checkpoint, GgmlType, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, GgmlType, MetadataValue};
 
 /// Resolves the published companion geometry for admission and source conversion.
 pub(crate) fn companion_geometry(
@@ -40,10 +40,10 @@ pub(crate) fn companion_geometry(
 /// Exact separately addressable vision source; no generic `clip` alias authority.
 #[derive(Debug, Clone)]
 pub struct VisionGgufPlan {
-    fingerprints: std::sync::Arc<eredu_checkpoint::artifact::ArtifactFingerprintSource>,
+    fingerprints: std::sync::Arc<oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource>,
     checkpoint: GgufCheckpointPlan,
-    resolution: eredu_checkpoint::validation::ResolvedCheckpointPlan,
-    mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+    resolution: oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan,
+    mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
 }
 impl VisionGgufPlan {
     /// Opens the pinned companion and checks its complete fingerprint, geometry,
@@ -53,10 +53,14 @@ impl VisionGgufPlan {
         config: &FamilyConfig,
     ) -> Result<(Checkpoint, Self), ConfigError> {
         let invalid = |message: String| ConfigError::Invalid(message);
-        let primary_guard = eredu_checkpoint::artifact::ArtifactFingerprintSource::new([
-            eredu_checkpoint::artifact::ArtifactFile::new("gguf.vision", path.as_ref()),
-        ])
-        .map_err(|e| invalid(e.to_string()))?;
+        let primary_guard =
+            oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource::new([
+                oi_kit_inference_checkpoint::artifact::ArtifactFile::new(
+                    "gguf.vision",
+                    path.as_ref(),
+                ),
+            ])
+            .map_err(|e| invalid(e.to_string()))?;
         let checkpoint = Checkpoint::open(path.as_ref()).map_err(|e| invalid(e.to_string()))?;
         primary_guard
             .validate_unchanged()
@@ -70,13 +74,13 @@ impl VisionGgufPlan {
         config: &FamilyConfig,
     ) -> Result<Self, ConfigError> {
         let invalid = |message: String| ConfigError::Invalid(message);
-        let fingerprints = eredu_checkpoint::artifact::ArtifactFingerprintSource::new(
+        let fingerprints = oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource::new(
             checkpoint
                 .shards()
                 .iter()
                 .enumerate()
                 .map(|(index, shard)| {
-                    eredu_checkpoint::artifact::ArtifactFile::new(
+                    oi_kit_inference_checkpoint::artifact::ArtifactFile::new(
                         format!("gguf.vision.{index}"),
                         shard.path(),
                     )
@@ -96,8 +100,9 @@ impl VisionGgufPlan {
             || member.length() != 857_077_888
             || digest != "0705006bdaac2a3e330a9e0b80767653fce5a07fedd99995c869082b0278ff75"
         {
-            let digest = eredu_checkpoint::gguf_fingerprint::fingerprint_gguf_catalog(checkpoint)
-                .map_err(|e| invalid(e.to_string()))?;
+            let digest =
+                oi_kit_inference_checkpoint::gguf_fingerprint::fingerprint_gguf_catalog(checkpoint)
+                    .map_err(|e| invalid(e.to_string()))?;
             let hash = digest
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
@@ -114,7 +119,9 @@ impl VisionGgufPlan {
     fn admit(
         checkpoint: &Checkpoint,
         config: &FamilyConfig,
-        fingerprints: std::sync::Arc<eredu_checkpoint::artifact::ArtifactFingerprintSource>,
+        fingerprints: std::sync::Arc<
+            oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource,
+        >,
     ) -> Result<Self, ConfigError> {
         let invalid = |message: String| ConfigError::Invalid(message);
         let vision = companion_geometry(config)?;
@@ -211,8 +218,9 @@ impl VisionGgufPlan {
             CatalogPolicy::strict(),
         )
         .map_err(|e| invalid(e.to_string()))?;
-        let resolution = eredu_checkpoint::validation::resolve_gguf_plan(checkpoint, &plan)
-            .map_err(|issues| invalid(format!("Pixtral GGUF tensor admission: {issues:?}")))?;
+        let resolution =
+            oi_kit_inference_checkpoint::validation::resolve_gguf_plan(checkpoint, &plan)
+                .map_err(|issues| invalid(format!("Pixtral GGUF tensor admission: {issues:?}")))?;
         let mapping = checkpoint
             .translated_outputs(|key| {
                 let canonical = canonical_name(key).unwrap_or_else(|| key.to_owned());
@@ -236,8 +244,8 @@ impl VisionGgufPlan {
         self,
         checkpoint: Checkpoint,
         max_cached_readers: usize,
-    ) -> Result<eredu_checkpoint::gguf_store::GgufWeightStore, ConfigError> {
-        let source = eredu_checkpoint::gguf_store::GgufWeightStoreBuilder::default()
+    ) -> Result<oi_kit_inference_checkpoint::gguf_store::GgufWeightStore, ConfigError> {
+        let source = oi_kit_inference_checkpoint::gguf_store::GgufWeightStoreBuilder::default()
             .max_cached_readers(max_cached_readers)
             .and_then(|builder| {
                 builder.add_resolved_checkpoint(checkpoint, &self.resolution, &self.mapping)
@@ -254,11 +262,11 @@ impl VisionGgufPlan {
         &self.checkpoint
     }
     /// Exact resolved companion roles.
-    pub fn resolution(&self) -> &eredu_checkpoint::validation::ResolvedCheckpointPlan {
+    pub fn resolution(&self) -> &oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan {
         &self.resolution
     }
     /// Canonical source identities; Q/K retain explicit conversion coordinates.
-    pub fn mapping(&self) -> &[eredu_gguf::TranslatedTensorLayout] {
+    pub fn mapping(&self) -> &[oi_kit_inference_gguf::TranslatedTensorLayout] {
         &self.mapping
     }
 }

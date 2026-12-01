@@ -1,7 +1,7 @@
 //! Retained row sources and exact companions for typed native binding.
 use super::*;
 use crate::RowResidencyRange;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     store::{PreparedCheckpointSource, SharedCheckpointSource},
 };
@@ -88,7 +88,7 @@ impl PreparedRowLookup {
                                 },
                             ))
                         })
-                        .collect::<Result<_, eredu_checkpoint::store::StoreError>>()
+                        .collect::<Result<_, oi_kit_inference_checkpoint::store::StoreError>>()
                         .map_err(RowLookupError::bank)?;
                     RowScaleDescriptor::new(scale.parameter.clone(), scale.recipe.clone(), catalog)
                 })
@@ -136,11 +136,11 @@ impl PreparedRowLookup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         rows::PreparedRowSource,
         store::{MemoryWeightStore, TensorSelection},
     };
-    use eredu_core::residency::{OffloadUnitId, OffloadUnitRange, ResidencyPolicy};
+    use oi_kit_inference_core::residency::{OffloadUnitId, OffloadUnitRange, ResidencyPolicy};
     use std::sync::Arc;
     pub(super) fn fixture(
         fp8: bool,
@@ -314,12 +314,18 @@ mod collection_tests {
             rows.validate_other_banks([0, 2]).unwrap();
             let required = rows.requirements().acquisition_bytes;
             rows.validate_pool_budget(
-                eredu_core::residency::OffloadConfig::new(Some(required), None, 1).unwrap(),
+                oi_kit_inference_core::residency::OffloadConfig::new(Some(required), None, 1)
+                    .unwrap(),
             )
             .unwrap();
             assert!(matches!(
                 rows.validate_pool_budget(
-                    eredu_core::residency::OffloadConfig::new(Some(required - 1), None, 1).unwrap()
+                    oi_kit_inference_core::residency::OffloadConfig::new(
+                        Some(required - 1),
+                        None,
+                        1
+                    )
+                    .unwrap()
                 ),
                 Err(RowLookupError::Budget {
                     resource: "row acquisition residency",
@@ -378,7 +384,7 @@ mod selection_tests {
     use crate::{
         AddressableStorageCapabilities, AddressableStorageTiers, ParameterBankLoadOptions,
     };
-    use eredu_core::residency::OffloadConfig;
+    use oi_kit_inference_core::residency::OffloadConfig;
 
     struct Support {
         storage: Option<AddressableStorageCapabilities>,
@@ -661,11 +667,11 @@ mod selection_tests {
     }
     #[test]
     fn row_selection_sums_retained_scalars_but_peaks_each_serial_invocation() {
-        use eredu_checkpoint::{
+        use oi_kit_inference_checkpoint::{
             rows::PreparedRowSource,
             store::{MemoryWeightStore, TensorSelection},
         };
-        use eredu_core::residency::{OffloadUnitId, OffloadUnitRange, ResidencyPolicy};
+        use oi_kit_inference_core::residency::{OffloadUnitId, OffloadUnitRange, ResidencyPolicy};
         // Each binding owns a scalar even when both refer to the same source.
         let original = prepared(true);
         let first = original.entries().values().next().unwrap().clone();

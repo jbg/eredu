@@ -1,7 +1,7 @@
 //! Complete source-free ownership of Inkling prediction parameters.
 use crate::inkling::text::{CommonParameters, DenseParameters};
 use crate::inkling::{ModelPolicy, TextArgs};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration,
     NormalizationConstructionSpec, ParameterSpec,
 };
@@ -40,7 +40,7 @@ impl FusionParameters {
                 )?,
             },
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -118,7 +118,7 @@ impl Parameters {
             depths,
             chain_norm: chain_norm_spec(args)?,
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -145,7 +145,7 @@ impl Parameters {
                 spec.format = format;
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(())
     }

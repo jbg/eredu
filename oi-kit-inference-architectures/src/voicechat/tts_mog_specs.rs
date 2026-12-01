@@ -1,13 +1,13 @@
 //! Typed mixture-head parameter ownership, separate from guidance and sampling invocations.
 use super::tts_mog::{linear_spec, parameter, MogDimensions, TtsError};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration, LogicalParameterRole,
     NormalizationConstructionSpec, NormalizationScale, ParameterSpec,
 };
 
 fn norm(name: &str, group: &str, d: MogDimensions) -> Result<NormalizationConstructionSpec, Error> {
     let spec = NormalizationConstructionSpec {
-        reduction: eredu_nn::NormalizationReduction::Native,
+        reduction: oi_kit_inference_nn::NormalizationReduction::Native,
         dimensions: d.hidden,
         epsilon: d.epsilon,
         groups: Some(1),
@@ -20,7 +20,7 @@ fn norm(name: &str, group: &str, d: MogDimensions) -> Result<NormalizationConstr
     Ok(spec)
 }
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
         .map_err(Error::backend_source)
 }
 /// One independently materializable residual MLP and its normalization gains.
@@ -29,12 +29,12 @@ pub struct BlockSpec {
     pub(crate) root: String,
     pub(crate) dimensions: MogDimensions,
     pub(crate) pre: NormalizationConstructionSpec,
-    pub(crate) product: eredu_nn::SplitGatedProductSpec,
+    pub(crate) product: oi_kit_inference_nn::SplitGatedProductSpec,
     pub(crate) post: NormalizationConstructionSpec,
 }
 impl BlockSpec {
-    const PRODUCT_POLICY: eredu_nn::GatedProductPolicy =
-        eredu_nn::GatedProductPolicy::ordinary_gelu_approximate();
+    const PRODUCT_POLICY: oi_kit_inference_nn::GatedProductPolicy =
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu_approximate();
 
     /// Declares one complete global intermediate domain without native allocation.
     pub fn at(d: MogDimensions, index: usize) -> Result<Self, TtsError> {
@@ -48,7 +48,7 @@ impl BlockSpec {
             root: format!("tts_model.tts_model.{name}"),
             dimensions: d,
             pre: norm(&format!("{name}.pre_norm"), &group, d)?,
-            product: eredu_nn::SplitGatedProductSpec::new(
+            product: oi_kit_inference_nn::SplitGatedProductSpec::new(
                 linear_spec(
                     &format!("{name}.mlp.gate_proj"),
                     &group,
@@ -262,7 +262,7 @@ impl DeclareLogicalParameters for Declaration {
 #[derive(Debug, Clone)]
 pub struct MogDeclaration {
     spec: Declaration,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
 }
 impl MogDeclaration {
     /// Declares complete mixture-head ownership without native allocation.
@@ -276,25 +276,25 @@ impl MogDeclaration {
         self.spec.components.dimensions
     }
     /// Parameter ownership, placement semantics and independently leased boundaries.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
     /// Resolves coherent intermediate and mixture-rank partitions from canonical slots.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<super::tts_mog_layered::MogLocalDimensions, TtsError> {
         super::tts_mog_layered::local_dimensions(layout, &self.spec)
     }
     pub(crate) fn spec(&self) -> &Declaration {
         &self.spec
     }
-    pub(crate) fn into_parts(self) -> (Declaration, eredu_runtime::ComponentDefinition) {
+    pub(crate) fn into_parts(self) -> (Declaration, oi_kit_inference_runtime::ComponentDefinition) {
         (self.spec, self.definition)
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for MogDeclaration {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for MogDeclaration {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }
@@ -311,5 +311,5 @@ pub(crate) fn released_declaration() -> Result<&'static MogDeclaration, TtsError
             MogDeclaration::new(dimensions).map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|reason| eredu_nn::Error::backend(reason.clone()).into())
+        .map_err(|reason| oi_kit_inference_nn::Error::backend(reason.clone()).into())
 }

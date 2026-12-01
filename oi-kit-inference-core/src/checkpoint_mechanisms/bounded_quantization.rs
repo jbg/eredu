@@ -2,7 +2,7 @@
 
 use std::num::NonZeroUsize;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::CheckpointSource,
     StoredDtype, WeightQuantization,

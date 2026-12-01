@@ -1,5 +1,5 @@
-use eredu::api::{GenerationMemoryOptions, GenerationMemoryPlacement};
-use eredu_core::{
+use oi_kit_inference::api::{GenerationMemoryOptions, GenerationMemoryPlacement};
+use oi_kit_inference_core::{
     BackendId, CapabilityError, DevicePlan, HardwareBackendProfile, HardwareDeviceProfile,
     HardwareMemorySemantics, HardwareProfile, InputTokenCount, Observed,
 };
@@ -21,7 +21,7 @@ fn hardware(semantics: HardwareMemorySemantics) -> HardwareProfile {
 fn device(id: &str, available: u64) -> HardwareDeviceProfile {
     HardwareDeviceProfile {
         id: id.into(),
-        kind: eredu_core::HardwareDeviceKind::Gpu,
+        kind: oi_kit_inference_core::HardwareDeviceKind::Gpu,
         family: "opaque backend family".into(),
         index: 7,
         total_memory_bytes: Observed::exact(500, "installed device capacity"),

@@ -1,4 +1,4 @@
-use eredu_gguf::{
+use oi_kit_inference_gguf::{
     Checkpoint, ConvertedTensor, Endian, GgmlType, LogicalDtype, MetadataValue, TensorInput,
     Writer, WriterOptions,
 };
@@ -61,7 +61,7 @@ fn converted(ty: GgmlType, blocks: u64, raw: &[u8], endian: Endian) -> Vec<u8> {
         }],
     )
     .unwrap();
-    let mut reader = eredu_gguf::Reader::new(Cursor::new(file.into_inner())).unwrap();
+    let mut reader = oi_kit_inference_gguf::Reader::new(Cursor::new(file.into_inner())).unwrap();
     let descriptor = reader.tensors()[0].clone();
     let ConvertedTensor::IQuant(iquant) = reader.read_tensor(&descriptor).unwrap() else {
         panic!("IQ tensors must remain packed");
@@ -254,7 +254,7 @@ fn iq_shapes_and_truncation_are_rejected_during_container_validation() {
         .unwrap();
     let mut bytes = file.into_inner();
     bytes.pop();
-    assert!(eredu_gguf::Reader::new(Cursor::new(bytes)).is_err());
+    assert!(oi_kit_inference_gguf::Reader::new(Cursor::new(bytes)).is_err());
 }
 
 #[test]

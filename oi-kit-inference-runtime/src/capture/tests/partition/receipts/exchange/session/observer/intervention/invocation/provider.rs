@@ -4,7 +4,9 @@ use crate::capture::{
     SpeculativeCaptureScope,
 };
 use crate::inspection::{with_speculative_activation, SpeculativeActivationObserver};
-use eredu_core::speculative::{SpeculativeActivationOrigin, SpeculativeActivationPhase as Phase};
+use oi_kit_inference_core::speculative::{
+    SpeculativeActivationOrigin, SpeculativeActivationPhase as Phase,
+};
 
 struct Provider;
 impl CaptureBackendProvider for Provider {
@@ -50,7 +52,7 @@ fn speculative_collector_binds_live_partition_provider_and_preserves_scoped_repl
                 scope.spawn(move || {
                     let identity = crate::establish_communication_session(
                         &Bootstrap(transport(setup, rank, Fault::None)),
-                        &eredu_core::communication::CommunicationManifest::new(
+                        &oi_kit_inference_core::communication::CommunicationManifest::new(
                             5,
                             rank,
                             vec![],
@@ -111,7 +113,7 @@ fn speculative_collector_binds_live_partition_provider_and_preserves_scoped_repl
                         session,
                         provider,
                         |error: &CaptureExecutionError<std::io::Error>| error.to_string(),
-                        eredu_core::SpeculativeRequestId::new(9),
+                        oi_kit_inference_core::SpeculativeRequestId::new(9),
                         vec![SpeculativeCaptureScope::Prediction { depth: 0 }],
                         vec![
                             SpeculativeCaptureScope::Prediction { depth: 0 },
@@ -138,7 +140,7 @@ fn speculative_collector_binds_live_partition_provider_and_preserves_scoped_repl
                             observer.restore(&saved).unwrap();
                         }
                         observer.set_activation_origin(Some(SpeculativeActivationOrigin {
-                            request: eredu_core::SpeculativeRequestId::new(9),
+                            request: oi_kit_inference_core::SpeculativeRequestId::new(9),
                             committed_tokens: 3,
                             prediction: 4,
                             prefix_digest: [7; 32],

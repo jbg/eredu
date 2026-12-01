@@ -1,5 +1,5 @@
 //! Storage facts for the ordinary native affine layer-normalization path.
-use eredu_nn::{mechanism_memory::*, Error, TensorElementType};
+use oi_kit_inference_nn::{mechanism_memory::*, Error, TensorElementType};
 use safemlx::DeviceType;
 
 use super::memory::{allocation, bytes, promoted_element};
@@ -19,7 +19,7 @@ fn output_element(invocation: &MechanismInvocation) -> Option<TensorElementType>
     };
     // Pinned fast.cpp deliberately ignores bias promotion if weight is absent:
     // passed_bias is cast to the activation dtype in that case.
-    if arithmetic == eredu_nn::LayerNormalizationArithmetic::CascadedMoments || !weight {
+    if arithmetic == oi_kit_inference_nn::LayerNormalizationArithmetic::CascadedMoments || !weight {
         return Some(element);
     }
     let mut output = promoted_element(element, weight_element?);
@@ -79,7 +79,7 @@ pub(crate) fn describe(
     }
     report.storage.push(storage);
 
-    if arithmetic == eredu_nn::LayerNormalizationArithmetic::CascadedMoments {
+    if arithmetic == oi_kit_inference_nn::LayerNormalizationArithmetic::CascadedMoments {
         let chunks = (width / 4).div_ceil(16);
         let depth = (u64::BITS - chunks.saturating_sub(1).leading_zeros()).max(1) as u64;
         for (name, size) in [

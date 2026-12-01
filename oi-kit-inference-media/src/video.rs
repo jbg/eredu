@@ -25,7 +25,7 @@ pub fn validate_rgb_frames(frames: &[RgbImageView<'_>]) -> Result<(u32, u32), Me
 }
 
 /// Validates that a portable decoded video is non-empty with stable RGB geometry.
-pub fn validate_video(video: &eredu_core::Video) -> Result<(u32, u32), MediaError> {
+pub fn validate_video(video: &oi_kit_inference_core::Video) -> Result<(u32, u32), MediaError> {
     let first = video
         .frames()
         .first()
@@ -52,7 +52,7 @@ pub fn validate_video(video: &eredu_core::Video) -> Result<(u32, u32), MediaErro
 mod tests {
     use super::{validate_rgb_frames, validate_video};
     use crate::image::RgbImageView;
-    use eredu_core::{RgbImage, Video, VideoSampling};
+    use oi_kit_inference_core::{RgbImage, Video, VideoSampling};
 
     #[test]
     fn validates_stable_geometry_and_rejects_mismatch() {

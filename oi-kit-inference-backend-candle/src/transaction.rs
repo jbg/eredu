@@ -1,6 +1,6 @@
 use std::{any::Any, rc::Rc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{TextSubmissionScope, TextTransactionError, TextTransactionMechanisms},
     eager_completion::EagerCompletion,
     session_authority::{SessionAuthorityError, SessionRetirement},

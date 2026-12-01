@@ -1,17 +1,17 @@
 use super::*;
-use eredu::api::{
+use oi_kit_inference::api::{
     GenerationRequest, PreparedChatError, PreparedChatGenerationSettings, PreparedChatInput,
     PreparedChatSpeculativeBatchLane, PreparedChatSpeculativeBatchRequest, TextSamplingStrategy,
 };
-use eredu::runtime::chat::{ChatTemplateRequest, PreparedChat};
-use eredu::runtime::speculative::SpeculativeBatchBackend;
-use eredu_core::generation::{CheckpointGenerationConfig, GenerationError};
-use eredu_core::{
+use oi_kit_inference::runtime::chat::{ChatTemplateRequest, PreparedChat};
+use oi_kit_inference::runtime::speculative::SpeculativeBatchBackend;
+use oi_kit_inference_core::generation::{CheckpointGenerationConfig, GenerationError};
+use oi_kit_inference_core::{
     SpeculativeDraft, SpeculativeGenerationBatchOutput, SpeculativeGenerationVisitor,
     SpeculativeTokenFilterController,
 };
-use eredu_runtime::speculative::autoregressive::ResidentBatchRoute;
-use eredu_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
+use oi_kit_inference_runtime::speculative::autoregressive::ResidentBatchRoute;
+use oi_kit_inference_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
 
 impl SpeculativeGenerationBackend<MockSession> for MockBackend {
     type Drafter = ();
@@ -21,7 +21,7 @@ impl SpeculativeBatchBackend<MockSession> for MockBackend {
     fn execute_resident_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
         _route: ResidentBatchRoute,
-        lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
     where
@@ -34,7 +34,7 @@ impl SpeculativeBatchBackend<MockSession> for MockBackend {
     fn execute_external_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
         _draft: &mut Self::Drafter,
-        lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
     where
@@ -46,7 +46,7 @@ impl SpeculativeBatchBackend<MockSession> for MockBackend {
 
     fn execute_embedded_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
-        lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
     where
@@ -60,7 +60,7 @@ impl SpeculativeBatchBackend<MockSession> for MockBackend {
 impl MockBackend {
     fn execute_fixture_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
-        lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         _: V,
     ) -> Result<SpeculativeGenerationBatchOutput, MockError>
     where
@@ -153,14 +153,14 @@ fn prepared_sampling_preserves_strategy_resolved_controls_and_vocabulary_masks()
                         &[],
                         Default::default(),
                         |_| std::ops::ControlFlow::Continue(()),
-                        eredu::api::OutputMode::Semantic,
+                        oi_kit_inference::api::OutputMode::Semantic,
                     )
                     .unwrap()
             } else {
                 model
                     .session()
                     .generate(GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input: PreparedChatInput::rendered_prompt(&chat),
                         settings,
@@ -171,7 +171,10 @@ fn prepared_sampling_preserves_strategy_resolved_controls_and_vocabulary_masks()
                     .unwrap()
             };
             assert_eq!(output.token_ids, [2, 2]);
-            assert_eq!(output.finish_reason, eredu_core::FinishReason::MaxTokens);
+            assert_eq!(
+                output.finish_reason,
+                oi_kit_inference_core::FinishReason::MaxTokens
+            );
         }
         let calls = calls.borrow();
         assert_eq!(calls.configs.len(), 2);
@@ -226,7 +229,7 @@ fn invalid_mirostat_is_rejected_before_backend_work() {
             let error = model
                 .session()
                 .generate(GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Semantic,
+                    output_mode: oi_kit_inference::api::OutputMode::Semantic,
                     control_handle: None,
                     input: PreparedChatInput::rendered_prompt(&chat),
                     settings,
@@ -307,7 +310,7 @@ fn mirostat_requires_positive_effective_temperature_after_resolution() {
         let error = model
             .session()
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&chat),
                 settings: PreparedChatGenerationSettings {
@@ -360,20 +363,24 @@ fn speculative_mirostat_preserves_single_and_mixed_batch_settings() {
                     None,
                 )
                 .generate(GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Semantic,
+                    output_mode: oi_kit_inference::api::OutputMode::Semantic,
                     control_handle: None,
                     input: PreparedChatInput::rendered_prompt(&chat),
 
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                scheduler: eredu_core::SpeculativeSchedulerOptions::default()
-                                    .with_lookahead(lookahead),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    scheduler:
+                                        oi_kit_inference_core::SpeculativeSchedulerOptions::default(
+                                        )
+                                        .with_lookahead(lookahead),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..mirostat()
                     },
                     caller_stop_sequences: &[],
@@ -384,7 +391,7 @@ fn speculative_mirostat_preserves_single_and_mixed_batch_settings() {
             assert!(matches!(error, PreparedChatError::Backend(_)));
             let error = model
                 .generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-                    output_mode: eredu::api::OutputMode::Semantic,
+                    output_mode: oi_kit_inference::api::OutputMode::Semantic,
                     drafting: if embedded {
                         SpeculativeDraft::Embedded
                     } else {
@@ -395,14 +402,14 @@ fn speculative_mirostat_preserves_single_and_mixed_batch_settings() {
                         .map(|strategy| PreparedChatSpeculativeBatchLane {
                             control_handle: None,
                             input: PreparedChatInput::rendered_prompt(&chat),
-                            settings: eredu::api::PreparedChatGenerationSettings {
+                            settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                                 decoding_mode: Some(
-                                    eredu_core::decoding::DecodingMode::SelfSpeculation(
-                                        eredu_core::decoding::SpeculationOptionsRequest {
+                                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                        oi_kit_inference_core::decoding::SpeculationOptionsRequest {
                                             max_draft_tokens: std::num::NonZeroUsize::new(2)
                                                 .unwrap(),
                                             scheduler:
-                                                eredu_core::SpeculativeSchedulerOptions::default()
+                                                oi_kit_inference_core::SpeculativeSchedulerOptions::default()
                                                     .with_lookahead(lookahead),
                                             ..Default::default()
                                         }
@@ -470,20 +477,24 @@ fn assert_invalid_speculative_settings(
                     None,
                 )
                 .generate(GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Semantic,
+                    output_mode: oi_kit_inference::api::OutputMode::Semantic,
                     control_handle: None,
                     input: PreparedChatInput::rendered_prompt(&chat),
 
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                scheduler: eredu_core::SpeculativeSchedulerOptions::default()
-                                    .with_lookahead(lookahead),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    scheduler:
+                                        oi_kit_inference_core::SpeculativeSchedulerOptions::default(
+                                        )
+                                        .with_lookahead(lookahead),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: &[],
@@ -497,7 +508,7 @@ fn assert_invalid_speculative_settings(
             check_error(error);
             let error = model
                 .generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-                    output_mode: eredu::api::OutputMode::Semantic,
+                    output_mode: oi_kit_inference::api::OutputMode::Semantic,
                     drafting: if embedded {
                         SpeculativeDraft::Embedded
                     } else {
@@ -508,14 +519,14 @@ fn assert_invalid_speculative_settings(
                         .map(|settings| PreparedChatSpeculativeBatchLane {
                             control_handle: None,
                             input: PreparedChatInput::rendered_prompt(&chat),
-                            settings: eredu::api::PreparedChatGenerationSettings {
+                            settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                                 decoding_mode: Some(
-                                    eredu_core::decoding::DecodingMode::SelfSpeculation(
-                                        eredu_core::decoding::SpeculationOptionsRequest {
+                                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                        oi_kit_inference_core::decoding::SpeculationOptionsRequest {
                                             max_draft_tokens: std::num::NonZeroUsize::new(2)
                                                 .unwrap(),
                                             scheduler:
-                                                eredu_core::SpeculativeSchedulerOptions::default()
+                                                oi_kit_inference_core::SpeculativeSchedulerOptions::default()
                                                     .with_lookahead(lookahead),
                                             ..Default::default()
                                         }

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::cache::scheduling::CachePagePrefetch;
-use eredu_core::cache::mechanisms::{CachePrefetchFailure, CachePrefetchMechanisms};
+use oi_kit_inference_core::cache::mechanisms::{CachePrefetchFailure, CachePrefetchMechanisms};
 
 /// Fixed current-plus-next cache-block promotion window.
 pub struct CacheBlockPrefetch<M: LiveCacheBackend> {

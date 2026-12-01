@@ -8,7 +8,7 @@ use super::{
     tts_mog::{f32_shape, TtsError},
     tts_rvq_layered::RvqExecution,
 };
-use eredu_nn::{Index, NeuralBackend, Parameter, Parameterized, Tensor};
+use oi_kit_inference_nn::{Index, NeuralBackend, Parameter, Parameterized, Tensor};
 
 /// Validated prompt audio-mask layout, including every false-to-true BOS boundary.
 #[derive(Debug, Clone)]
@@ -295,7 +295,7 @@ pub fn validate_decode<T: Tensor>(
         || codes.dim(0) <= 0
         || codes.dim(1) <= 0
         || codes.dim(2) != 31
-        || codes.element_type() != Some(eredu_nn::TensorElementType::I32)
+        || codes.element_type() != Some(oi_kit_inference_nn::TensorElementType::I32)
     {
         return Err(TtsError::Shape(
             "feedback requires I32 [batch, time, 31] codes",
@@ -337,7 +337,7 @@ pub fn validate_prefill<T: Tensor>(
 ) -> Result<(), TtsError> {
     validate_decode(codes, hidden, conditioning)?;
     if codes.shape() != [layout.batch, layout.frames, 31]
-        || codes.element_type() != Some(eredu_nn::TensorElementType::I32)
+        || codes.element_type() != Some(oi_kit_inference_nn::TensorElementType::I32)
     {
         return Err(TtsError::Shape(
             "prompt codes must be I32 [batch, frames, 31] matching the layout",
@@ -357,7 +357,7 @@ pub fn shift_prompt_codes<T: Tensor>(
     context: &T::Context,
 ) -> Result<T, TtsError> {
     if codes.shape() != [layout.batch, layout.frames, 31]
-        || codes.element_type() != Some(eredu_nn::TensorElementType::I32)
+        || codes.element_type() != Some(oi_kit_inference_nn::TensorElementType::I32)
     {
         return Err(TtsError::Shape("prompt codes do not match layout"));
     }

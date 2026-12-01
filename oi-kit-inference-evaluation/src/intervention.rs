@@ -1,7 +1,7 @@
 //! Reusable behavioral checks for implementations of native intervention primitives.
 //! Run these from backend tests; production inference must not depend on this crate.
-use eredu_core::{capture::*, intervention::*};
-use eredu_nn::routing_intervention::*;
+use oi_kit_inference_core::{capture::*, intervention::*};
+use oi_kit_inference_nn::routing_intervention::*;
 
 #[cfg(test)]
 mod tests;
@@ -59,8 +59,10 @@ pub fn activation_conformance<B: InterventionBackend>(
         ),
     ];
     for (action, expected) in cases {
-        let value = eredu_runtime::intervention::apply_activation(backend, &input, &action, &slice)
-            .unwrap();
+        let value = oi_kit_inference_runtime::intervention::apply_activation(
+            backend, &input, &action, &slice,
+        )
+        .unwrap();
         assert_eq!(read(&value), expected);
         assert_eq!(
             read(&input),
@@ -79,7 +81,8 @@ pub fn activation_conformance<B: InterventionBackend>(
         token_ids: vec![1, 3],
     };
     let value =
-        eredu_runtime::intervention::apply_activation(backend, &input, &mask, &row).unwrap();
+        oi_kit_inference_runtime::intervention::apply_activation(backend, &input, &mask, &row)
+            .unwrap();
     assert_eq!(
         read(&value),
         vec![1., 2., 3., 4., 5., f32::NEG_INFINITY, 7., f32::NEG_INFINITY]
@@ -95,23 +98,29 @@ pub fn activation_conformance<B: InterventionBackend>(
             indices,
             keep_selected,
         };
-        let value =
-            eredu_runtime::intervention::apply_activation(backend, &input, &action, &row).unwrap();
+        let value = oi_kit_inference_runtime::intervention::apply_activation(
+            backend, &input, &action, &row,
+        )
+        .unwrap();
         assert_eq!(read(&value), expected);
         assert_eq!(read(&input), vec![1., 2., 3., 4., 5., 6., 7., 8.]);
-        assert!(
-            eredu_runtime::intervention::apply_activation(backend, &input, &action, &slice)
-                .is_err()
-        );
+        assert!(oi_kit_inference_runtime::intervention::apply_activation(
+            backend, &input, &action, &slice
+        )
+        .is_err());
     }
     let scale = InterventionAction::Scale {
         dtype: InterventionDtype::Float32,
         factor: 1.,
     };
     let unchanged =
-        eredu_runtime::intervention::apply_activation(backend, &input, &scale, &slice).unwrap();
+        oi_kit_inference_runtime::intervention::apply_activation(backend, &input, &scale, &slice)
+            .unwrap();
     assert_eq!(read(&unchanged), read(&input));
-    assert!(eredu_runtime::intervention::apply_activation(backend, &input, &mask, &slice).is_err());
+    assert!(oi_kit_inference_runtime::intervention::apply_activation(
+        backend, &input, &mask, &slice
+    )
+    .is_err());
     for invalid in [
         InterventionAction::Replace {
             tensor: InterventionTensor {
@@ -134,10 +143,10 @@ pub fn activation_conformance<B: InterventionBackend>(
             },
         },
     ] {
-        assert!(
-            eredu_runtime::intervention::apply_activation(backend, &input, &invalid, &slice)
-                .is_err()
-        );
+        assert!(oi_kit_inference_runtime::intervention::apply_activation(
+            backend, &input, &invalid, &slice
+        )
+        .is_err());
     }
 }
 
@@ -150,13 +159,17 @@ pub fn grouped_routing_conformance<M: RoutingMechanism>(
     read_ids: impl Fn(&M::Value) -> Vec<u32>,
     read_values: impl Fn(&M::Value) -> Vec<f32>,
 ) {
-    let expected =
-        eredu_nn::TopKGroupSelectionSpec::new(4, 2, eredu_nn::GroupScoring::SelectedSoftmax, true)
-            .unwrap()
-            .with_groups(2, 1)
-            .unwrap()
-            .with_weight_policy(0.25, 1.5)
-            .unwrap();
+    let expected = oi_kit_inference_nn::TopKGroupSelectionSpec::new(
+        4,
+        2,
+        oi_kit_inference_nn::GroupScoring::SelectedSoftmax,
+        true,
+    )
+    .unwrap()
+    .with_groups(2, 1)
+    .unwrap()
+    .with_weight_policy(0.25, 1.5)
+    .unwrap();
     assert_eq!(native.policy().unwrap(), (expected, true));
     let mut control = GroupSelectionControl {
         expected,
@@ -202,8 +215,13 @@ pub fn routing_conformance<M: RoutingMechanism>(
     read_ids: impl Fn(&M::Value) -> Vec<u32>,
     read_values: impl Fn(&M::Value) -> Vec<f32>,
 ) {
-    let expected =
-        eredu_nn::TopKGroupSelectionSpec::new(4, 2, eredu_nn::GroupScoring::Softmax, true).unwrap();
+    let expected = oi_kit_inference_nn::TopKGroupSelectionSpec::new(
+        4,
+        2,
+        oi_kit_inference_nn::GroupScoring::Softmax,
+        true,
+    )
+    .unwrap();
     assert_eq!(native.policy().unwrap(), (expected, false));
     let mut control = GroupSelectionControl {
         expected,

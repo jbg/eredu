@@ -1,8 +1,10 @@
 //! MLX score and token operations under the existing model completion.
 
 use super::*;
-use eredu_core::communication::{BroadcastBackend, CommunicationAuthority, CommunicationOperation};
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::communication::{
+    BroadcastBackend, CommunicationAuthority, CommunicationOperation,
+};
+use oi_kit_inference_core::BackendFailure;
 
 pub(super) fn last_score_row(
     output: &MlxModelOutput,

@@ -5,7 +5,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{AtomicRecipeSet, RecipeCatalog, RecipeMetadata},
     safetensors::{SafetensorsMetadataCatalog, SafetensorsShardError, SafetensorsShards},
     schema::SafetensorsCheckpointPlan,
@@ -297,7 +297,7 @@ fn metadata_contract_identity(config: &MoshiConfig, admitted: &AdmittedCheckpoin
     }
 
     let mut hasher = Sha256::new();
-    component(&mut hasher, b"eredu-moshi-metadata-contract-v1");
+    component(&mut hasher, b"oi-kit-inference-moshi-metadata-contract-v1");
     component(&mut hasher, config.architecture_fingerprint());
     component(&mut hasher, admitted.resolved_checkpoint_plan.identity());
     for (name, metadata) in &admitted.source_metadata {

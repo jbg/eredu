@@ -5,14 +5,14 @@ use std::{
     sync::Arc,
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     store::{
         CheckpointSource, CompositeCheckpointSource, RestrictedCheckpointSource,
         SharedCheckpointSource, StoreError, TensorMetadata,
     },
     validation::ResolvedCheckpointPlan,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     artifact::{
         ArtifactCompanionRole, ArtifactError, ArtifactFile, ArtifactIdentity,
         DeferredArtifactIdentity,
@@ -20,7 +20,7 @@ use eredu_core::{
     checkpoint_mechanisms::{ModelBindingResources, TextBindingContext, TextBindingResources},
     ArtifactFormat, ModelArtifact, ModelPreparationPlan,
 };
-use eredu_runtime::executable_binding::{
+use oi_kit_inference_runtime::executable_binding::{
     BoundExecutionRoutes, PreparedExecutableConstruction, PreparedModelBinding, TextRankRoutes,
 };
 
@@ -94,56 +94,58 @@ impl PreparedSourceResolutions {
 pub struct PreparedModelSources {
     vl_rank: Option<crate::lfm3::vision::PreparedVlRankGraph>,
     selected: SelectedPreparation,
-    inspection: eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     graph: PreparedModelSourceGraph,
 }
 
 impl PreparedModelBinding for PreparedModelSources {
-    fn session_capabilities(&self) -> eredu_core::SessionCapabilities {
+    fn session_capabilities(&self) -> oi_kit_inference_core::SessionCapabilities {
         self.selected.session_capabilities()
     }
 
-    fn communication_manifest(&self) -> Option<&eredu_core::communication::CommunicationManifest> {
+    fn communication_manifest(
+        &self,
+    ) -> Option<&oi_kit_inference_core::communication::CommunicationManifest> {
         self.selected.communication_manifest()
     }
 }
 
-impl<B: eredu_core::ModelLoadingBackend> eredu_core::BindModelSources<B> for PreparedModelSources
+impl<B: oi_kit_inference_core::ModelLoadingBackend> oi_kit_inference_core::BindModelSources<B> for PreparedModelSources
 where
     B: ModelBindingResources<
             Placement = B::Binding,
             BindingError = B::Error,
-            TextValues: eredu_core::backend::NativeTextValues<Error = B::Error>,
+            TextValues: oi_kit_inference_core::backend::NativeTextValues<Error = B::Error>,
         > + for<'a> TextBindingContext<'a, RankPlacement: TextRankRoutes<'a, B>>
         + TextBindingResources<
-            Neural: eredu_nn::BlockwiseAttentionBackend,
-            CacheStorage: eredu_runtime::state::HybridCacheStorage<
-                Value = <<B as TextBindingResources>::Neural as eredu_nn::NeuralBackend>::Tensor,
-            > + eredu_core::cache::mechanisms::PoolingCacheStorage,
+            Neural: oi_kit_inference_nn::BlockwiseAttentionBackend,
+            CacheStorage: oi_kit_inference_runtime::state::HybridCacheStorage<
+                Value = <<B as TextBindingResources>::Neural as oi_kit_inference_nn::NeuralBackend>::Tensor,
+            > + oi_kit_inference_core::cache::mechanisms::PoolingCacheStorage,
         >,
-    B::Error: From<eredu_core::BackendFailure>,
+    B::Error: From<oi_kit_inference_core::BackendFailure>,
     Self: for<'a> PreparedExecutableConstruction<
         B::Communication,
-        eredu_runtime::executable_binding::BoundExecutableFor<B>,
+        oi_kit_inference_runtime::executable_binding::BoundExecutableFor<B>,
         B::Error,
         BoundExecutionRoutes<'a, B>,
         Processor = PreparedProcessor,
         Discovery = PreparedModelDiscovery,
     >,
 {
-    type Model = eredu_runtime::executable_binding::BoundModelFor<B>;
+    type Model = oi_kit_inference_runtime::executable_binding::BoundModelFor<B>;
 
     fn construct_model(
         self,
         backend: &B,
         placement: B::Binding,
-    ) -> Result<eredu_core::PreparedModel<Self::Model>, eredu_core::BackendFailure> {
-        eredu_runtime::executable_binding::construct_prepared_model(backend, self, placement)
+    ) -> Result<oi_kit_inference_core::PreparedModel<Self::Model>, oi_kit_inference_core::BackendFailure> {
+        oi_kit_inference_runtime::executable_binding::construct_prepared_model(backend, self, placement)
             .map_err(|error| match error {
-                eredu_runtime::executable_binding::PreparedExecutionError::Binding(failure) => {
+                oi_kit_inference_runtime::executable_binding::PreparedExecutionError::Binding(failure) => {
                     failure
                 }
-                error => eredu_core::BackendFailure::from_error(error),
+                error => oi_kit_inference_core::BackendFailure::from_error(error),
             })
     }
 }
@@ -171,49 +173,55 @@ pub struct PreparedModelSourceGraph {
 /// Retained discovery declarations; content hashing happens only on discovery demand.
 #[derive(Debug, Clone)]
 pub struct PreparedModelDiscovery {
-    resource_selection: eredu_runtime::SelectedReplicatedTextRealization,
-    generation_memory: Result<eredu_runtime::memory_forecast::LoadedMemoryGeometry, String>,
+    resource_selection: oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    generation_memory:
+        Result<oi_kit_inference_runtime::memory_forecast::LoadedMemoryGeometry, String>,
     identity: DeferredArtifactIdentity,
     execution_identity: String,
-    descriptor: eredu_core::ArchitectureDescriptor,
+    descriptor: oi_kit_inference_core::ArchitectureDescriptor,
     partition_selection: Option<crate::SelectedExecution>,
     target_static: Result<Option<crate::external_assistant::TargetStaticDescription>, String>,
-    partition_parameters: Option<Arc<eredu_runtime::ArchitectureParameterDescription>>,
-    partition_parameter_index: Option<Arc<eredu_runtime::ParameterMemberIndex>>,
-    partition_hooks: Option<eredu_runtime::inspection::ObservationHookSupport>,
-    support: eredu_core::ObservationSupportReport,
-    observation_context: eredu_runtime::inspection::ObservationExecutionContext,
-    intervention_points: Vec<eredu_core::intervention::InterventionPoint>,
+    partition_parameters: Option<Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>>,
+    partition_parameter_index: Option<Arc<oi_kit_inference_runtime::ParameterMemberIndex>>,
+    partition_hooks: Option<oi_kit_inference_runtime::inspection::ObservationHookSupport>,
+    support: oi_kit_inference_core::ObservationSupportReport,
+    observation_context: oi_kit_inference_runtime::inspection::ObservationExecutionContext,
+    intervention_points: Vec<oi_kit_inference_core::intervention::InterventionPoint>,
     prediction: Option<PreparedPredictionDiscovery>,
 }
 
 #[derive(Debug, Clone)]
 struct PreparedPredictionDiscovery {
-    resources: Result<eredu_runtime::prediction_resources::EmbeddedPredictionTopology, String>,
+    resources:
+        Result<oi_kit_inference_runtime::prediction_resources::EmbeddedPredictionTopology, String>,
     placement: crate::prediction_extension::PredictionPlacementSlot,
-    descriptor: Result<eredu_core::ArchitectureDescriptor, String>,
-    intervention_points: Vec<eredu_core::intervention::InterventionPoint>,
+    descriptor: Result<oi_kit_inference_core::ArchitectureDescriptor, String>,
+    intervention_points: Vec<oi_kit_inference_core::intervention::InterventionPoint>,
 }
 
-impl eredu_runtime::capture::SpeculativePartitionCaptureDiscovery for PreparedModelDiscovery {
+impl oi_kit_inference_runtime::capture::SpeculativePartitionCaptureDiscovery
+    for PreparedModelDiscovery
+{
     fn speculative_layout(
         self: std::sync::Arc<Self>,
-        execution: &eredu_runtime::speculative::SpeculativeActivationExecution,
+        execution: &oi_kit_inference_runtime::speculative::SpeculativeActivationExecution,
         max_ranks: usize,
     ) -> Result<
-        Option<eredu_runtime::capture::SpeculativePartitionLayout>,
-        eredu_core::capture::CaptureError,
+        Option<oi_kit_inference_runtime::capture::SpeculativePartitionLayout>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         let Some(layout) = self
             .speculative_component_partition_layouts(execution, max_ranks)
-            .map_err(|error| eredu_core::capture::CaptureError::Unsupported(error.to_string()))?
+            .map_err(|error| {
+                oi_kit_inference_core::capture::CaptureError::Unsupported(error.to_string())
+            })?
         else {
             return Ok(None);
         };
         let layout = std::sync::Arc::new(layout);
         let execution = execution.clone();
         Ok(Some(
-            eredu_runtime::capture::SpeculativePartitionLayout::new(
+            oi_kit_inference_runtime::capture::SpeculativePartitionLayout::new(
                 layout.clone(),
                 move |mechanisms, session_identity, overlay, collector| {
                     self.speculative_activations_with_partition_support(
@@ -236,31 +244,38 @@ impl eredu_runtime::capture::SpeculativePartitionCaptureDiscovery for PreparedMo
     fn tensor_parallel_communication(
         &self,
     ) -> Option<(
-        eredu_core::CollectiveGroupId,
-        &eredu_core::communication::CommunicationManifest,
+        oi_kit_inference_core::CollectiveGroupId,
+        &oi_kit_inference_core::communication::CommunicationManifest,
     )> {
         self.tensor_parallel_communication()
     }
 }
 
-impl eredu_runtime::capture::partition::PartitionCaptureDiscovery for PreparedModelDiscovery {
+impl oi_kit_inference_runtime::capture::partition::PartitionCaptureDiscovery
+    for PreparedModelDiscovery
+{
     type Layout = crate::component_partition::ComponentPartitionLayouts;
 
     fn capture_layout(
         &self,
         max_ranks: usize,
-    ) -> Result<Option<Self::Layout>, eredu_core::capture::CaptureError> {
+    ) -> Result<Option<Self::Layout>, oi_kit_inference_core::capture::CaptureError> {
         self.component_partition_layouts(max_ranks)
-            .map_err(|error| eredu_core::capture::CaptureError::Unsupported(error.to_string()))
+            .map_err(|error| {
+                oi_kit_inference_core::capture::CaptureError::Unsupported(error.to_string())
+            })
     }
 
     fn project_capture_support(
         &self,
         layout: &Self::Layout,
         collector: &mut dyn FnMut(
-            &eredu_core::ObservationPoint,
-        ) -> eredu_core::ObservationSupportStatus,
-    ) -> Result<eredu_core::capture::CaptureDeclarations, eredu_core::capture::CaptureError> {
+            &oi_kit_inference_core::ObservationPoint,
+        ) -> oi_kit_inference_core::ObservationSupportStatus,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDeclarations,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         self.capture_declarations_with_partition_support(layout, collector)
     }
 
@@ -273,14 +288,19 @@ impl eredu_runtime::capture::partition::PartitionCaptureDiscovery for PreparedMo
     }
 }
 
-impl eredu_runtime::executable_binding::discovery::LoadedModelDiscovery for PreparedModelDiscovery {
-    fn capture_declarations(&self) -> eredu_core::capture::CaptureDeclarations {
+impl oi_kit_inference_runtime::executable_binding::discovery::LoadedModelDiscovery
+    for PreparedModelDiscovery
+{
+    fn capture_declarations(&self) -> oi_kit_inference_core::capture::CaptureDeclarations {
         self.capture_declarations()
     }
 
     fn capture(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDiscovery, eredu_core::capture::CaptureError> {
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         self.capture()
     }
 
@@ -290,50 +310,54 @@ impl eredu_runtime::executable_binding::discovery::LoadedModelDiscovery for Prep
 
     fn intervention(
         &self,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
-    ) -> Result<eredu_core::intervention::InterventionDiscovery, eredu_core::capture::CaptureError>
-    {
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
+    ) -> Result<
+        oi_kit_inference_core::intervention::InterventionDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         self.intervention(mechanisms)
     }
 
     fn speculative_activations(
         &self,
-        execution: &eredu_runtime::speculative::SpeculativeActivationExecution,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
+        execution: &oi_kit_inference_runtime::speculative::SpeculativeActivationExecution,
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
         session_identity: &str,
         overlay: Option<&str>,
     ) -> Result<
-        eredu_core::speculative::SpeculativeActivationDiscovery,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::speculative::SpeculativeActivationDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.speculative_activations(execution, mechanisms, session_identity, overlay)
     }
 
     fn bind_partition_capture(
         &self,
-        collector: &dyn eredu_runtime::capture::partition::PartitionCaptureCollectorFacts,
-        setup: eredu_core::communication::CommunicationSessionIdentity,
+        collector: &dyn oi_kit_inference_runtime::capture::partition::PartitionCaptureCollectorFacts,
+        setup: oi_kit_inference_core::communication::CommunicationSessionIdentity,
     ) -> Result<
-        eredu_runtime::capture::partition::LoadedPartitionCapture,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_runtime::capture::partition::LoadedPartitionCapture,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        eredu_runtime::capture::partition::PartitionCaptureDiscovery::bind_partition_capture(
+        oi_kit_inference_runtime::capture::partition::PartitionCaptureDiscovery::bind_partition_capture(
             self, collector, setup,
         )
     }
 
     fn generation_memory(
         &self,
-    ) -> Result<&eredu_runtime::memory_forecast::LoadedMemoryGeometry, eredu_core::CapabilityError>
-    {
+    ) -> Result<
+        &oi_kit_inference_runtime::memory_forecast::LoadedMemoryGeometry,
+        oi_kit_inference_core::CapabilityError,
+    > {
         self.generation_memory()
     }
 
     fn embedded_prediction_topology(
         &self,
     ) -> Result<
-        Option<&eredu_runtime::prediction_resources::EmbeddedPredictionTopology>,
-        eredu_core::resources::ResourceDescriptionError,
+        Option<&oi_kit_inference_runtime::prediction_resources::EmbeddedPredictionTopology>,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
     > {
         self.embedded_prediction_topology()
     }
@@ -341,8 +365,8 @@ impl eredu_runtime::executable_binding::discovery::LoadedModelDiscovery for Prep
     fn partition_parameter_tasks(
         &self,
     ) -> Option<(
-        &[eredu_runtime::ReplicatedTextMaterializationTask],
-        &[eredu_runtime::ReplicatedTextMaterializationTask],
+        &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
+        &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
     )> {
         self.partition_parameter_task_slices()
     }
@@ -351,10 +375,10 @@ impl eredu_runtime::executable_binding::discovery::LoadedModelDiscovery for Prep
         &self,
         parameter: &str,
         global_rank: usize,
-        reservation: &mut dyn eredu_core::capture::CaptureReservation,
+        reservation: &mut dyn oi_kit_inference_core::capture::CaptureReservation,
     ) -> Result<
-        Option<eredu_runtime::ParameterPartitionLayout>,
-        eredu_core::parameters::ParameterError,
+        Option<oi_kit_inference_runtime::ParameterPartitionLayout>,
+        oi_kit_inference_core::parameters::ParameterError,
     > {
         self.parameter_partition_layout_for_rank(parameter, global_rank, reservation)
     }
@@ -364,24 +388,24 @@ impl eredu_runtime::executable_binding::discovery::LoadedModelDiscovery for Prep
         paths: &[String],
     ) -> Result<
         Option<
-            Box<dyn eredu_runtime::executable_binding::discovery::ExternalTargetCapturePlacement>,
+            Box<dyn oi_kit_inference_runtime::executable_binding::discovery::ExternalTargetCapturePlacement>,
         >,
-        eredu_core::BackendFailure,
-    > {
+        oi_kit_inference_core::BackendFailure,
+    >{
         self.prepare_target_capture_placement(paths)
             .map(|placement| placement.map(|placement| Box::new(placement) as Box<_>))
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn prepare_target_static_placement(
         &self,
-        kind: eredu_runtime::speculative::ExternalPredictionTargetOperationKind,
+        kind: oi_kit_inference_runtime::speculative::ExternalPredictionTargetOperationKind,
     ) -> Result<
         Option<
-            Box<dyn eredu_runtime::executable_binding::discovery::ExternalTargetStaticPlacement>,
+            Box<dyn oi_kit_inference_runtime::executable_binding::discovery::ExternalTargetStaticPlacement>,
         >,
-        eredu_nn::Error,
-    > {
+        oi_kit_inference_nn::Error,
+    >{
         self.prepare_target_static_placement(kind)
             .map(|placement| placement.map(|placement| Box::new(placement) as Box<_>))
     }
@@ -393,8 +417,8 @@ impl PreparedModelDiscovery {
     pub fn tensor_parallel_communication(
         &self,
     ) -> Option<(
-        eredu_core::CollectiveGroupId,
-        &eredu_core::communication::CommunicationManifest,
+        oi_kit_inference_core::CollectiveGroupId,
+        &oi_kit_inference_core::communication::CommunicationManifest,
     )> {
         let selected = self.partition_selection.as_ref()?;
         Some((
@@ -406,22 +430,24 @@ impl PreparedModelDiscovery {
     /// Retained selected geometry for loaded request forecasts; never resolves source identity.
     pub fn generation_memory(
         &self,
-    ) -> Result<&eredu_runtime::memory_forecast::LoadedMemoryGeometry, eredu_core::CapabilityError>
-    {
+    ) -> Result<
+        &oi_kit_inference_runtime::memory_forecast::LoadedMemoryGeometry,
+        oi_kit_inference_core::CapabilityError,
+    > {
         self.generation_memory
             .as_ref()
-            .map_err(|reason| eredu_core::CapabilityError::Observation(reason.clone()))
+            .map_err(|reason| oi_kit_inference_core::CapabilityError::Observation(reason.clone()))
     }
     /// Retains hook facts projected from the actual constructed executor and
     /// architecture. Backend collectors cannot infer these from parameter shapes.
     pub fn bind_partition_observation_hooks(
         mut self,
-        hooks: Option<eredu_runtime::inspection::ObservationHookSupport>,
-    ) -> Result<Self, eredu_core::capture::CaptureError> {
+        hooks: Option<oi_kit_inference_runtime::inspection::ObservationHookSupport>,
+    ) -> Result<Self, oi_kit_inference_core::capture::CaptureError> {
         match (&self.partition_selection, &self.partition_parameters, hooks) {
             (Some(_), Some(_), Some(_)) | (None, None, None) => {}
             _ => {
-                return Err(eredu_core::capture::CaptureError::Invalid(
+                return Err(oi_kit_inference_core::capture::CaptureError::Invalid(
                     "partition hook facts differ from the constructed execution".into(),
                 ))
             }
@@ -436,9 +462,9 @@ impl PreparedModelDiscovery {
     /// metadata and locally visited native slots are not substitutes.
     pub fn bind_partition_parameters(
         mut self,
-        parameters: Option<Arc<eredu_runtime::ArchitectureParameterDescription>>,
-    ) -> Result<Self, eredu_core::capture::CaptureError> {
-        use eredu_core::capture::CaptureError;
+        parameters: Option<Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>>,
+    ) -> Result<Self, oi_kit_inference_core::capture::CaptureError> {
+        use oi_kit_inference_core::capture::CaptureError;
         match (&self.partition_selection, &parameters) {
             (Some(selected), Some(parameters)) => {
                 let requirements = selected.text_realization().requirements();
@@ -462,7 +488,7 @@ impl PreparedModelDiscovery {
             .as_ref()
             .zip(parameters.as_ref())
             .map(|(selected, parameters)| {
-                Arc::new(eredu_runtime::ParameterMemberIndex::new(
+                Arc::new(oi_kit_inference_runtime::ParameterMemberIndex::new(
                     selected.text_realization().materialization_tasks(),
                     parameters.clone(),
                 ))
@@ -484,14 +510,16 @@ impl PreparedModelDiscovery {
     pub fn embedded_prediction_topology(
         &self,
     ) -> Result<
-        Option<&eredu_runtime::prediction_resources::EmbeddedPredictionTopology>,
-        eredu_core::resources::ResourceDescriptionError,
+        Option<&oi_kit_inference_runtime::prediction_resources::EmbeddedPredictionTopology>,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
     > {
         self.prediction
             .as_ref()
             .map(|prediction| {
                 prediction.resources.as_ref().map_err(|reason| {
-                    eredu_core::resources::ResourceDescriptionError::Invalid(reason.clone())
+                    oi_kit_inference_core::resources::ResourceDescriptionError::Invalid(
+                        reason.clone(),
+                    )
                 })
             })
             .transpose()
@@ -501,18 +529,18 @@ impl PreparedModelDiscovery {
     /// target values. It neither acquires modules nor advances the session.
     pub fn describe_embedded_prediction_resources(
         &self,
-        slots: &[eredu_runtime::parameter_operations::PreparedParameterSlot],
-        residency: Option<&eredu_runtime::ResidencyReport>,
-        query: &eredu_runtime::prediction_resources::PredictionResourceQuery,
+        slots: &[oi_kit_inference_runtime::parameter_operations::PreparedParameterSlot],
+        residency: Option<&oi_kit_inference_runtime::ResidencyReport>,
+        query: &oi_kit_inference_runtime::prediction_resources::PredictionResourceQuery,
     ) -> Result<
-        Option<eredu_core::resources::ResourceDescription>,
-        eredu_core::resources::ResourceDescriptionError,
+        Option<oi_kit_inference_core::resources::ResourceDescription>,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
     > {
         let Some(topology) = self.embedded_prediction_topology()? else {
             return Ok(None);
         };
         let placement = self.prediction_placement();
-        eredu_runtime::prediction_resources::describe_prediction_resources(
+        oi_kit_inference_runtime::prediction_resources::describe_prediction_resources(
             topology,
             &self.resource_selection,
             placement.map(|p| p.state()),
@@ -534,8 +562,9 @@ impl PreparedModelDiscovery {
     /// Reading them neither resolves sources nor allocates native resources.
     pub fn partition_parameter_tasks(
         &self,
-    ) -> Option<impl Iterator<Item = &eredu_runtime::ReplicatedTextMaterializationTask> + Clone>
-    {
+    ) -> Option<
+        impl Iterator<Item = &oi_kit_inference_runtime::ReplicatedTextMaterializationTask> + Clone,
+    > {
         let (target, auxiliary) = self.partition_parameter_task_slices()?;
         Some(target.iter().chain(auxiliary))
     }
@@ -543,8 +572,8 @@ impl PreparedModelDiscovery {
     fn partition_parameter_task_slices(
         &self,
     ) -> Option<(
-        &[eredu_runtime::ReplicatedTextMaterializationTask],
-        &[eredu_runtime::ReplicatedTextMaterializationTask],
+        &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
+        &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
     )> {
         self.partition_parameters.as_ref()?;
         let text = self.partition_selection.as_ref()?.text_realization();
@@ -561,16 +590,16 @@ impl PreparedModelDiscovery {
         &self,
         parameter: &str,
         global_rank: usize,
-        reservation: &mut (impl eredu_core::capture::CaptureReservation + ?Sized),
+        reservation: &mut (impl oi_kit_inference_core::capture::CaptureReservation + ?Sized),
     ) -> Result<
-        Option<eredu_runtime::ParameterPartitionLayout>,
-        eredu_core::parameters::ParameterError,
+        Option<oi_kit_inference_runtime::ParameterPartitionLayout>,
+        oi_kit_inference_core::parameters::ParameterError,
     > {
         let Some(selected) = &self.partition_selection else {
             return Ok(None);
         };
         let parameters = self.partition_parameters.as_ref().ok_or_else(|| {
-            eredu_core::parameters::ParameterError::Invalid(
+            oi_kit_inference_core::parameters::ParameterError::Invalid(
                 "parameter discovery has not been bound to the constructed partition".into(),
             )
         })?;
@@ -582,11 +611,14 @@ impl PreparedModelDiscovery {
             reservation,
         );
         match (target, self.prediction_placement()) {
-            (Err(eredu_core::parameters::ParameterError::Missing(_)), Some(prediction)) => {
+            (
+                Err(oi_kit_inference_core::parameters::ParameterError::Missing(_)),
+                Some(prediction),
+            ) => {
                 if selected.parallel_topology().map(|rank| rank.topology())
                     != Some(prediction.topology().topology())
                 {
-                    return Err(eredu_core::parameters::ParameterError::Invalid(
+                    return Err(oi_kit_inference_core::parameters::ParameterError::Invalid(
                         "prediction parameter placement differs from retained target topology"
                             .into(),
                     ));
@@ -620,7 +652,7 @@ impl PreparedModelDiscovery {
             return Ok(None);
         };
         let parameters = self.partition_parameters.as_ref().ok_or_else(|| {
-            eredu_core::capture::CaptureError::Invalid(
+            oi_kit_inference_core::capture::CaptureError::Invalid(
                 "component discovery has not been bound to the constructed partition".into(),
             )
         })?;
@@ -636,15 +668,17 @@ impl PreparedModelDiscovery {
     pub fn prepare_target_static_placement(
         &self,
         kind: crate::composite_execution::ExternalPredictionTargetOperationKind,
-    ) -> Result<Option<crate::external_assistant::PreparedTargetStaticPlacement>, eredu_nn::Error>
-    {
+    ) -> Result<
+        Option<crate::external_assistant::PreparedTargetStaticPlacement>,
+        oi_kit_inference_nn::Error,
+    > {
         if self.partition_selection.is_none() {
             return Ok(None);
         }
         let description = self
             .target_static
             .as_ref()
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         description
             .as_ref()
             .map(|description| {
@@ -699,21 +733,20 @@ impl PreparedModelDiscovery {
             return Ok(Some(target));
         }
         let prediction = self.prediction.as_ref().ok_or_else(|| {
-            eredu_core::capture::CaptureError::Unsupported(
+            oi_kit_inference_core::capture::CaptureError::Unsupported(
                 "prepared sources have no selected prediction catalog".into(),
             )
         })?;
         let placement = prediction.placement.get().ok_or_else(|| {
-            eredu_core::capture::CaptureError::Invalid(
+            oi_kit_inference_core::capture::CaptureError::Invalid(
                 "prediction placement has not been bound by materialization".into(),
             )
         })?;
         target
             .with_prediction(
-                prediction
-                    .descriptor
-                    .as_ref()
-                    .map_err(|reason| eredu_core::capture::CaptureError::Invalid(reason.clone()))?,
+                prediction.descriptor.as_ref().map_err(|reason| {
+                    oi_kit_inference_core::capture::CaptureError::Invalid(reason.clone())
+                })?,
                 placement,
                 execution,
             )
@@ -721,8 +754,8 @@ impl PreparedModelDiscovery {
     }
 
     /// Projects retained architecture and collector facts without hashing sources.
-    pub fn capture_declarations(&self) -> eredu_core::capture::CaptureDeclarations {
-        eredu_core::capture::CaptureDeclarations {
+    pub fn capture_declarations(&self) -> oi_kit_inference_core::capture::CaptureDeclarations {
+        oi_kit_inference_core::capture::CaptureDeclarations {
             catalog: self.descriptor.observations.clone(),
             support: self.support.clone(),
         }
@@ -736,11 +769,14 @@ impl PreparedModelDiscovery {
     /// Resolves the exact content identity for a caller using capture features.
     pub fn capture(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDiscovery, eredu_core::capture::CaptureError> {
-        Ok(eredu_core::capture::CaptureDiscovery {
-            artifact_identity: self
-                .artifact_identity()
-                .map_err(|error| eredu_core::capture::CaptureError::Invalid(error.to_string()))?,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
+        Ok(oi_kit_inference_core::capture::CaptureDiscovery {
+            artifact_identity: self.artifact_identity().map_err(|error| {
+                oi_kit_inference_core::capture::CaptureError::Invalid(error.to_string())
+            })?,
             catalog: self.descriptor.observations.clone(),
             support: self.support.clone(),
         })
@@ -752,8 +788,13 @@ impl PreparedModelDiscovery {
     pub fn capture_with_partition_support(
         &self,
         layouts: &crate::component_partition::ComponentPartitionLayouts,
-        partition: impl FnMut(&eredu_core::ObservationPoint) -> eredu_core::ObservationSupportStatus,
-    ) -> Result<eredu_core::capture::CaptureDiscovery, eredu_core::capture::CaptureError> {
+        partition: impl FnMut(
+            &oi_kit_inference_core::ObservationPoint,
+        ) -> oi_kit_inference_core::ObservationSupportStatus,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         let declarations = self.capture_declarations_with_partition_support(layouts, partition)?;
         let mut discovery = self.capture()?;
         discovery.catalog = declarations.catalog;
@@ -765,16 +806,21 @@ impl PreparedModelDiscovery {
     pub fn capture_declarations_with_partition_support(
         &self,
         layouts: &crate::component_partition::ComponentPartitionLayouts,
-        mut partition: impl FnMut(&eredu_core::ObservationPoint) -> eredu_core::ObservationSupportStatus,
-    ) -> Result<eredu_core::capture::CaptureDeclarations, eredu_core::capture::CaptureError> {
+        mut partition: impl FnMut(
+            &oi_kit_inference_core::ObservationPoint,
+        ) -> oi_kit_inference_core::ObservationSupportStatus,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDeclarations,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         let mut declarations = self.capture_declarations();
-        let mut support = eredu_runtime::inspection::observation_support_with_partition(
+        let mut support = oi_kit_inference_runtime::inspection::observation_support_with_partition(
             &self.descriptor.observations,
             self.observation_context,
             |point| match layouts
                 .capture_hook_support(&point.path, self.partition_hooks.unwrap_or_default())
             {
-                eredu_core::ObservationSupportStatus::Supported => partition(point),
+                oi_kit_inference_core::ObservationSupportStatus::Supported => partition(point),
                 status => status,
             },
         );
@@ -786,10 +832,12 @@ impl PreparedModelDiscovery {
     /// Combines retained semantic points with current native intervention facts.
     pub fn intervention(
         &self,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
-    ) -> Result<eredu_core::intervention::InterventionDiscovery, eredu_core::capture::CaptureError>
-    {
-        Ok(eredu_runtime::inspection::intervention_support(
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
+    ) -> Result<
+        oi_kit_inference_core::intervention::InterventionDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
+        Ok(oi_kit_inference_runtime::inspection::intervention_support(
             self.intervention_points.clone(),
             &self.capture()?,
             mechanisms,
@@ -802,12 +850,12 @@ impl PreparedModelDiscovery {
     pub fn speculative_activations(
         &self,
         execution: &crate::speculative_execution::SpeculativeActivationExecution,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
         session_identity: &str,
         active_overlay: Option<&str>,
     ) -> Result<
-        eredu_core::speculative::SpeculativeActivationDiscovery,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::speculative::SpeculativeActivationDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.speculative_activations_inner(
             execution,
@@ -816,7 +864,7 @@ impl PreparedModelDiscovery {
             active_overlay,
             None,
             |_| {
-                eredu_core::ObservationSupportStatus::Unverified(
+                oi_kit_inference_core::ObservationSupportStatus::Unverified(
                     "partition collector is not bound".into(),
                 )
             },
@@ -830,14 +878,16 @@ impl PreparedModelDiscovery {
     pub fn speculative_activations_with_partition_support(
         &self,
         execution: &crate::speculative_execution::SpeculativeActivationExecution,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
         session_identity: &str,
         active_overlay: Option<&str>,
         layouts: &crate::component_partition::ComponentPartitionLayouts,
-        partition: impl FnMut(&eredu_core::ObservationPoint) -> eredu_core::ObservationSupportStatus,
+        partition: impl FnMut(
+            &oi_kit_inference_core::ObservationPoint,
+        ) -> oi_kit_inference_core::ObservationSupportStatus,
     ) -> Result<
-        eredu_core::speculative::SpeculativeActivationDiscovery,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::speculative::SpeculativeActivationDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.speculative_activations_inner(
             execution,
@@ -853,16 +903,20 @@ impl PreparedModelDiscovery {
     fn speculative_activations_inner(
         &self,
         execution: &crate::speculative_execution::SpeculativeActivationExecution,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
         session_identity: &str,
         active_overlay: Option<&str>,
         layouts: Option<&crate::component_partition::ComponentPartitionLayouts>,
-        mut partition: impl FnMut(&eredu_core::ObservationPoint) -> eredu_core::ObservationSupportStatus,
+        mut partition: impl FnMut(
+            &oi_kit_inference_core::ObservationPoint,
+        ) -> oi_kit_inference_core::ObservationSupportStatus,
     ) -> Result<
-        eredu_core::speculative::SpeculativeActivationDiscovery,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::speculative::SpeculativeActivationDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        use eredu_core::{capture::CaptureError, speculative::*, ObservationRequirement};
+        use oi_kit_inference_core::{
+            capture::CaptureError, speculative::*, ObservationRequirement,
+        };
         if self.observation_context.partitioned && layouts.is_none() {
             return Err(CaptureError::Unsupported(
                 "partition capture requires invocation-aware producer admission".into(),
@@ -915,11 +969,11 @@ impl PreparedModelDiscovery {
         }
         let mut context = self.observation_context;
         context.prediction_inspection = true;
-        captures.support = eredu_runtime::inspection::observation_support_with_partition(
+        captures.support = oi_kit_inference_runtime::inspection::observation_support_with_partition(
             &captures.catalog,
             context,
             |point| {
-                use eredu_core::ObservationSupportStatus as Status;
+                use oi_kit_inference_core::ObservationSupportStatus as Status;
                 let Some(layouts) = layouts else {
                     return Status::Unverified("partition layout is absent".into());
                 };
@@ -947,7 +1001,7 @@ impl PreparedModelDiscovery {
         // Keep the semantic declaration; only this report discharges its
         // prediction requirement for the scoped execution.
         captures.catalog = descriptor.observations.clone();
-        let mut interventions = eredu_runtime::inspection::intervention_support(
+        let mut interventions = oi_kit_inference_runtime::inspection::intervention_support(
             intervention_points.clone(),
             &captures,
             mechanisms,
@@ -983,10 +1037,10 @@ impl PreparedModelSources {
     /// Retains architecture-owned mutable hooks with actual selected-session facts.
     pub fn intervention_discovery(
         &self,
-        capture: &eredu_core::capture::CaptureDiscovery,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
-    ) -> eredu_core::intervention::InterventionDiscovery {
-        eredu_runtime::inspection::intervention_support(
+        capture: &oi_kit_inference_core::capture::CaptureDiscovery,
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
+    ) -> oi_kit_inference_core::intervention::InterventionDiscovery {
+        oi_kit_inference_runtime::inspection::intervention_support(
             self.architecture().intervention_points(),
             capture,
             mechanisms,
@@ -1002,21 +1056,22 @@ impl PreparedModelSources {
     /// with side-effect-free backend capture facts for this exact selection.
     pub fn prepare_discovery(
         &self,
-        mechanisms: eredu_core::ObservationMechanisms,
-        capture: eredu_core::capture::CaptureCapabilities,
+        mechanisms: oi_kit_inference_core::ObservationMechanisms,
+        capture: oi_kit_inference_core::capture::CaptureCapabilities,
     ) -> PreparedModelDiscovery {
         let descriptor = self.architecture().architecture_descriptor();
-        let observation_context = eredu_runtime::inspection::ObservationExecutionContext {
-            activation_inspection: self
-                .selected()
-                .session_capabilities()
-                .activation_inspection(),
-            prediction_inspection: false,
-            partitioned: self.selected().execution().parallel_topology().is_some(),
-            selected: true,
-            mechanisms,
-        };
-        let mut support = eredu_runtime::inspection::observation_support(
+        let observation_context =
+            oi_kit_inference_runtime::inspection::ObservationExecutionContext {
+                activation_inspection: self
+                    .selected()
+                    .session_capabilities()
+                    .activation_inspection(),
+                prediction_inspection: false,
+                partitioned: self.selected().execution().parallel_topology().is_some(),
+                selected: true,
+                mechanisms,
+            };
+        let mut support = oi_kit_inference_runtime::inspection::observation_support(
             &descriptor.observations,
             observation_context,
         );
@@ -1087,9 +1142,12 @@ impl PreparedModelSources {
     /// Resolves exact model identity for explicitly requested capture discovery.
     pub fn capture_discovery(
         &self,
-        mechanisms: eredu_core::ObservationMechanisms,
-        capture: eredu_core::capture::CaptureCapabilities,
-    ) -> Result<eredu_core::capture::CaptureDiscovery, eredu_core::capture::CaptureError> {
+        mechanisms: oi_kit_inference_core::ObservationMechanisms,
+        capture: oi_kit_inference_core::capture::CaptureCapabilities,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         self.prepare_discovery(mechanisms, capture).capture()
     }
 
@@ -1098,7 +1156,7 @@ impl PreparedModelSources {
         self,
     ) -> (
         SelectedPreparation,
-        eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+        oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
         PreparedModelSourceGraph,
         Option<crate::lfm3::vision::PreparedVlRankGraph>,
     ) {
@@ -1171,7 +1229,7 @@ impl PreparedModelSources {
     /// opened physical artifacts with every other role.
     pub fn media_source(
         &self,
-        modality: eredu_core::InputModality,
+        modality: oi_kit_inference_core::InputModality,
     ) -> Option<&SharedCheckpointSource> {
         self.graph.media_source(modality)
     }
@@ -1260,8 +1318,8 @@ impl PreparedModelSourceGraph {
 
     pub(crate) fn execution_target(
         &self,
-        requirements: &eredu_runtime::ReplicatedTextRequirements,
-    ) -> Result<SharedCheckpointSource, eredu_runtime::SourceHandoffError> {
+        requirements: &oi_kit_inference_runtime::ReplicatedTextRequirements,
+    ) -> Result<SharedCheckpointSource, oi_kit_inference_runtime::SourceHandoffError> {
         let target_keys: BTreeSet<_> = self.target.source_keys().into_iter().collect();
         let mut remaining = requirements
             .parameters()
@@ -1298,10 +1356,10 @@ impl PreparedModelSourceGraph {
             }
             .into());
         }
-        eredu_runtime::restrict_checkpoint_handoff(
+        oi_kit_inference_runtime::restrict_checkpoint_handoff(
             requirements,
             Arc::new(CompositeCheckpointSource::new(views)?),
-            eredu_runtime::SourceHandoffScope::Primary,
+            oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
     }
 
@@ -1309,14 +1367,13 @@ impl PreparedModelSourceGraph {
     /// not prevent text execution and cannot authorize opening another artifact.
     pub fn media_source(
         &self,
-        modality: eredu_core::InputModality,
+        modality: oi_kit_inference_core::InputModality,
     ) -> Option<&SharedCheckpointSource> {
         use crate::artifact_preparation::ArtifactSourceRole;
         let role = match modality {
-            eredu_core::InputModality::Image | eredu_core::InputModality::Video => {
-                ArtifactSourceRole::Vision
-            }
-            eredu_core::InputModality::Audio => ArtifactSourceRole::Audio,
+            oi_kit_inference_core::InputModality::Image
+            | oi_kit_inference_core::InputModality::Video => ArtifactSourceRole::Vision,
+            oi_kit_inference_core::InputModality::Audio => ArtifactSourceRole::Audio,
             _ => return None,
         };
         self.component_sources.get(&role)
@@ -1347,11 +1404,13 @@ pub enum PreparedModelSourcesError {
     Store(#[from] StoreError),
 }
 
-impl eredu_core::ModelSourcePreparation<ArtifactArchitecturePlan> for SelectedPreparation {
+impl oi_kit_inference_core::ModelSourcePreparation<ArtifactArchitecturePlan>
+    for SelectedPreparation
+{
     type Prepared = PreparedModelSources;
     type Error = PreparedModelSourcesError;
 
-    fn admission(&self) -> eredu_core::PreparationAdmission {
+    fn admission(&self) -> oi_kit_inference_core::PreparationAdmission {
         self.admission()
     }
 
@@ -1512,7 +1571,7 @@ pub fn prepare_model_sources(
                 "VL selection omitted processor authority".into(),
             )
         })?;
-        let realization = eredu_runtime::SelectedCompositeRealization::from_parts(
+        let realization = oi_kit_inference_runtime::SelectedCompositeRealization::from_parts(
             selected.text_realization().clone(),
             processor.clone(),
         );
@@ -1595,7 +1654,9 @@ fn prepare_retained_qwen4_sources(
     artifact: ModelArtifact,
     selected: crate::selected_execution::SelectedQwen4Construction,
     max_cached_sources: usize,
-    prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+    prepared_cache: Option<
+        &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+    >,
 ) -> Result<PreparedModelSourceGraph, PreparedModelSourcesError> {
     let invalid = |message: &str| PreparedModelSourcesError::InvalidSelection(message.into());
     let declarations = retained_source_declarations(&artifact, &selected)?;
@@ -1795,7 +1856,7 @@ fn prepare_retained_qwen4_sources(
 }
 
 fn source_graph_identity(
-    inspection: &eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     execution_identity: &str,
     prediction: Option<&prediction::InspectedPredictionSource>,
 ) -> Result<DeferredArtifactIdentity, ArtifactError> {
@@ -1882,10 +1943,12 @@ fn prepare_ordinary_sources(
     execution_identity: String,
     architecture: ArtifactArchitecturePlan,
     prediction_extension: Option<PredictionExtensionPlan>,
-    inspection: &eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     cache: usize,
     media: MediaProjectorSourcePolicy,
-    prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+    prepared_cache: Option<
+        &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+    >,
 ) -> Result<PreparedModelSourceGraph, PreparedModelSourcesError> {
     use crate::artifact_preparation::{ArtifactSourceRole, PhysicalArtifactId};
     let declarations = crate::artifact_preparation::source_declarations(inspection)

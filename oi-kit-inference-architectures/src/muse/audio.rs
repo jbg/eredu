@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::{
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolution, DeclareLogicalParameters, Error, LinearOperator, NeuralBackend,
     NormalizationOperator, Parameterized, Tensor,
 };
@@ -95,10 +95,10 @@ impl AudioPolicy {
     }
     /// Normalizes the released waveform companion's explicit GGUF stage geometry.
     pub(super) fn from_gguf_metadata(
-        metadata: &HashMap<String, eredu_gguf::MetadataValue>,
+        metadata: &HashMap<String, oi_kit_inference_gguf::MetadataValue>,
         decoder_width: i32,
     ) -> Result<Self, Error> {
-        use eredu_gguf::{MetadataArray, MetadataValue};
+        use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
         let integer = |key: &str| {
             metadata
                 .get(key)
@@ -320,7 +320,7 @@ impl AudioConfig {
     }
     /// Released GGUF normalization followed by immutable source declaration.
     pub fn from_gguf_metadata(
-        metadata: &HashMap<String, eredu_gguf::MetadataValue>,
+        metadata: &HashMap<String, oi_kit_inference_gguf::MetadataValue>,
         decoder_width: i32,
     ) -> Result<Self, Error> {
         Self::new(AudioPolicy::from_gguf_metadata(metadata, decoder_width)?)
@@ -361,7 +361,9 @@ impl std::ops::Deref for AudioConfig {
     }
 }
 impl DeclareLogicalParameters for AudioConfig {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.declaration.logical_parameters()
     }
 }
@@ -405,7 +407,7 @@ impl<B: NeuralBackend> AudioPatchEmbedding<B> {
         spec: specs::PatchSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        eredu_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
+        oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
         Ok(Self {
             input_width: spec.projection.input,
             projection: B::linear(spec.projection, context)?,
@@ -458,7 +460,7 @@ pub struct AudioConvBlock<B: NeuralBackend> {
     /// Biased output projection.
     pub output: B::Linear,
     #[parameter(skip)]
-    activation: eredu_nn::UnaryActivation,
+    activation: oi_kit_inference_nn::UnaryActivation,
 }
 
 impl<B: NeuralBackend> AudioConvBlock<B> {
@@ -483,7 +485,7 @@ impl<B: NeuralBackend> AudioConvBlock<B> {
         spec: specs::ConvSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        eredu_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
+        oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
         crate::operator_requirements::require::<B>(
             "Muse audio",
             crate::operator_requirements::MUSE_AUDIO,

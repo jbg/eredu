@@ -11,7 +11,7 @@ use crate::{
         SnapshotPendingGeometry,
     },
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextTransactionMechanisms,
     execution_control::{NativeTextStateSession, SnapshotEstimate, TextSnapshotNative},
     PendingTextInput,
@@ -218,9 +218,12 @@ where
     fn estimate_child_capture(
         _: &ModelRuntime<B, Driver<R, N>>,
         shape: &[u64],
-        selection: &eredu_core::capture::CaptureSelection,
-        slice: &eredu_core::capture::ResolvedCaptureSlice,
-    ) -> Result<eredu_core::capture::CaptureUsage, eredu_core::capture::CaptureError> {
+        selection: &oi_kit_inference_core::capture::CaptureSelection,
+        slice: &oi_kit_inference_core::capture::ResolvedCaptureSlice,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureUsage,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         N::estimate_local_capture(shape, selection, slice)
     }
 
@@ -228,8 +231,8 @@ where
     fn child_intervention_estimator(
         runtime: &ModelRuntime<B, Driver<R, N>>,
     ) -> Result<
-        std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator>,
-        eredu_core::capture::CaptureError,
+        std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         runtime
             .session()

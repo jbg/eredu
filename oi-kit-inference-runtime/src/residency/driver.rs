@@ -1,12 +1,12 @@
 //! Portable ownership of an installed residency controller and its native resources.
 
 use super::{ResidencyAccess, ResidencyInstallation, ResidencyOwner, ResidentLease};
-use eredu_core::residency::ResidencyStorageMechanisms;
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::ResidencyStorageMechanisms;
+use oi_kit_inference_core::residency::{
     conversion_claim::ConversionRetentionError, ParameterConversionRetentionTrimReport,
     ParameterConversionTrimError, ResidencyStorage,
 };
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::BackendFailure;
 use std::sync::Arc;
 
 /// Shares one portable ledger and the native resources attached at installation.
@@ -69,7 +69,7 @@ impl<N: ResidencyStorageMechanisms> ResidencyDriver<N> {
     /// Resolves an admitted compact range without opening payloads.
     pub fn row_range(
         &self,
-        prefix: &eredu_core::residency::OffloadUnitId,
+        prefix: &oi_kit_inference_core::residency::OffloadUnitId,
     ) -> Option<&crate::RowResidencyRange> {
         self.owner.sources().row_range(prefix)
     }

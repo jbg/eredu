@@ -2,19 +2,19 @@
 
 use super::{artifact::checkpoint, ArtifactError, AudioPlacement, AudioPrompt, BindingSource};
 use crate::lfm3::{CompleteLfm3Kernel, Declaration, LayeredModel};
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::{
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, Tensor,
     TensorParallelGroupedNeuralBackend,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     BoundComponentPipeline, BoundLocalComponent, ComponentDefinition, ComponentRankMechanisms,
     LayerRuntimeState, LayerWeightResidency, LocalComponentMechanisms, NoopObserver,
     PreparedComponent, RuntimeStateComponents, StateLayout,
 };
 use std::sync::Arc;
 
-type Context<B> = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context;
+type Context<B> = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context;
 
 /// Exact cold language plan consumed by a binding for the selected route.
 pub struct PreparedAudioLanguage(AudioLanguagePlan);
@@ -40,7 +40,7 @@ impl PreparedAudioLanguage {
     pub(super) fn new(
         declaration: Arc<Declaration>,
         weights: &BindingSource,
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
         placement: AudioPlacement,
     ) -> Result<Self, ArtifactError> {
         let parameters = PreparedComponent::prepare(
@@ -48,7 +48,7 @@ impl PreparedAudioLanguage {
             declaration.definition().clone(),
             weights.source().clone(),
             |member| {
-                Ok::<_, eredu_runtime::ComponentPreparationError>(
+                Ok::<_, oi_kit_inference_runtime::ComponentPreparationError>(
                     super::placement::audio_storage_recipe(weights, member, dtype),
                 )
             },
@@ -107,7 +107,7 @@ impl PreparedAudioLanguage {
         &self,
         residency: LayerWeightResidency,
     ) -> Result<u64, super::ResidentAudioError> {
-        use eredu_core::residency::parameter_binding::physical_binding_bytes;
+        use oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes;
         let (invocations, units, pinned) = match &self.0 {
             AudioLanguagePlan::Local(local) => {
                 let pinned = local.parameters.pinned_bindings().values().try_fold(
@@ -139,16 +139,16 @@ impl PreparedAudioLanguage {
     /// Constructs the selected local or tensor-parallel component and its exact parameter policy.
     fn prepare_layerwise<B, S>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &Context<B>,
-    ) -> Result<eredu_runtime::PreparedLocalComponent<LayeredModel<B>>, BackendFailure>
+    ) -> Result<oi_kit_inference_runtime::PreparedLocalComponent<LayeredModel<B>>, BackendFailure>
     where
         B: GroupedNeuralBackend + DistributedNeuralBackend,
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
     {
-        use eredu_core::residency::ParameterConversionRetentionEligibility as Eligibility;
-        use eredu_runtime::LayerWeightResidency;
+        use oi_kit_inference_core::residency::ParameterConversionRetentionEligibility as Eligibility;
+        use oi_kit_inference_runtime::LayerWeightResidency;
 
         let (architecture, parameters) = self.into_selected::<B, S>(context)?;
         let conversion_eligibility = match residency {
@@ -156,10 +156,10 @@ impl PreparedAudioLanguage {
             LayerWeightResidency::DenseDiskStream(_) => Eligibility::DiskStreamed,
             _ => Eligibility::Eligible,
         };
-        eredu_runtime::PreparedLocalComponent::new(
+        oi_kit_inference_runtime::PreparedLocalComponent::new(
             architecture,
             parameters,
-            eredu_runtime::LocalComponentPolicy {
+            oi_kit_inference_runtime::LocalComponentPolicy {
                 residency,
                 state: None,
                 conversion_retention: None,
@@ -184,9 +184,11 @@ impl PreparedAudioLanguage {
             geometry,
         }) = self.0
         else {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "Audio local binding requires a retained local language plan",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend(
+                    "Audio local binding requires a retained local language plan",
+                ),
+            ));
         };
         let model = CompleteLfm3Kernel::<B>::from_selected_declaration(
             declaration,
@@ -220,7 +222,10 @@ impl<'a, T: Tensor> SpeechPrompt<'a, T> {
     }
 
     /// Returns the common invocation identity for rank agreement.
-    pub fn collective_descriptor(&self, context: &T::Context) -> Result<[u64; 8], eredu_nn::Error> {
+    pub fn collective_descriptor(
+        &self,
+        context: &T::Context,
+    ) -> Result<[u64; 8], oi_kit_inference_nn::Error> {
         match self {
             Self::Audio(prompt) => prompt.collective_descriptor(context),
             Self::Omni(prompt) => prompt.collective_descriptor(context),
@@ -400,11 +405,13 @@ impl PreparedAudioLanguage {
     /// Constructs the retained pipeline for a normalized Audio hidden readout.
     fn prepare_pipeline<B, S>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &Context<B>,
     ) -> Result<
         AudioLanguageStage<
-            eredu_runtime::PreparedComponentPipeline<crate::lfm3::PartitionedLayeredModel<B>>,
+            oi_kit_inference_runtime::PreparedComponentPipeline<
+                crate::lfm3::PartitionedLayeredModel<B>,
+            >,
         >,
         BackendFailure,
     >
@@ -419,9 +426,11 @@ impl PreparedAudioLanguage {
             layout,
         }) = self.0
         else {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "Audio pipeline binding requires a retained pipeline plan",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend(
+                    "Audio pipeline binding requires a retained pipeline plan",
+                ),
+            ));
         };
         let owns_output = prepared.partition().ownership().owns_output();
         let (architecture, source, invocations, pinned, units) =
@@ -435,7 +444,7 @@ impl PreparedAudioLanguage {
                     .storage_layout()
                     .address(ordinal)
                     .ok_or_else(|| {
-                        BackendFailure::from_error(eredu_nn::Error::backend(
+                        BackendFailure::from_error(oi_kit_inference_nn::Error::backend(
                             "Audio pipeline binding has no retained storage owner",
                         ))
                     })?;
@@ -443,7 +452,7 @@ impl PreparedAudioLanguage {
             })
             .collect::<Result<_, BackendFailure>>()?;
         Ok(AudioLanguageStage {
-            pipeline: eredu_runtime::PreparedComponentPipeline {
+            pipeline: oi_kit_inference_runtime::PreparedComponentPipeline {
                 architecture,
                 source,
                 invocations,
@@ -452,7 +461,8 @@ impl PreparedAudioLanguage {
                 manifest: communication.manifest,
                 plan: communication.plan,
                 tensor_group: communication.tensor_group,
-                activation_dtype: eredu_core::communication::PipelineActivationDtype::Float32,
+                activation_dtype:
+                    oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
                 residency,
             },
             layout,
@@ -480,7 +490,7 @@ impl<P> PipelineAudioLanguage<P> {
     fn next_epoch(&mut self) -> Result<DistributedCommitEpoch, BackendFailure> {
         let epoch = self.epoch;
         self.epoch = epoch.next().ok_or_else(|| {
-            BackendFailure::from_error(eredu_nn::Error::backend(
+            BackendFailure::from_error(oi_kit_inference_nn::Error::backend(
                 "Audio distributed commit epoch exhausted",
             ))
         })?;
@@ -491,7 +501,7 @@ impl<P> PipelineAudioLanguage<P> {
 impl<B, S, P> AudioLanguage<B, S> for PipelineAudioLanguage<P>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
-    S: LayerRuntimeState<B> + eredu_nn::RetainedTensorRoots<B::Tensor>,
+    S: LayerRuntimeState<B> + oi_kit_inference_nn::RetainedTensorRoots<B::Tensor>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
     P: BoundComponentPipeline<crate::lfm3::PartitionedLayeredModel<B>, B, S>,
 {
@@ -525,9 +535,9 @@ where
             context,
         )?;
         if outcome != DistributedCommitOutcome::Committed(epoch) {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "Audio language pipeline did not settle",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend("Audio language pipeline did not settle"),
+            ));
         }
         Ok(hidden)
     }
@@ -631,7 +641,7 @@ where
         context: &Context<B>,
         mechanisms: &H,
     ) -> Result<Self::Execution, BackendFailure> {
-        use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+        use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
         let scope = mechanisms.begin_local_preparation()?;
         let prepared = scope.finish(prepared.prepare_layerwise::<B, S>(residency, context))?;
         prepared.bind(mechanisms, context).map(LocalAudioLanguage)
@@ -671,7 +681,7 @@ where
         context: &Context<B>,
         mechanisms: &H,
     ) -> Result<Self::Execution, BackendFailure> {
-        use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+        use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
         let scope = mechanisms.begin_local_preparation()?;
         let prepared = scope.finish(prepared.prepare_layerwise::<B, S>(residency, context))?;
         let component = prepared.bind(mechanisms, context)?;
@@ -697,7 +707,7 @@ impl<C> PipelineAudio<C> {
 impl<B, S, H, C> AudioLanguagePlacement<B, S, H> for PipelineAudio<C>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
-    S: LayerRuntimeState<B> + eredu_nn::RetainedTensorRoots<B::Tensor>,
+    S: LayerRuntimeState<B> + oi_kit_inference_nn::RetainedTensorRoots<B::Tensor>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
     H: ComponentRankMechanisms<B, S, C>,
 {

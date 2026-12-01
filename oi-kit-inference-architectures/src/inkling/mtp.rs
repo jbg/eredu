@@ -1,7 +1,7 @@
 //! Embedded Inkling multi-token predictor built from ordinary decoder layers.
 
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_nn::{
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_nn::{
     AttentionCache, AuxiliaryConvolutionState, Error, GroupedNeuralBackend, NormalizationOperator,
     Parameterized, Tensor,
 };
@@ -14,7 +14,7 @@ pub(crate) use specs::Parameters as PredictionParameters;
 /// One prediction depth's hidden/token fusion and ordinary decoder block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct MtpDepth<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct MtpDepth<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Target hidden-state normalization.
     pub hidden_norm: B::Normalization,
     /// Next-token embedding normalization.
@@ -29,7 +29,7 @@ pub struct MtpDepth<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend
 /// The prepared extension omits this module when chain normalization is disabled.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct MtpShared<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct MtpShared<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Canonical shared chain normalization.
     pub chain_norm: B::Normalization,
 }
@@ -46,7 +46,7 @@ pub struct MtpOutput<T> {
 /// Complete embedded multi-token prediction chain.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct MtpModel<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct MtpModel<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Ordered prediction depths.
     pub layers: Vec<MtpDepth<B>>,
     /// Optional normalization between prediction depths.
@@ -55,7 +55,7 @@ pub struct MtpModel<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend
     policies: Vec<AttentionPolicy>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MtpModel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MtpModel<B> {
     /// Builds no predictor when the checkpoint declares zero depths.
     pub fn new(
         args: &ModelArgs,
@@ -161,7 +161,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MtpModel<B> {
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MtpDepth<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MtpDepth<B> {
     fn from_parameters(
         parameters: specs::DepthParameters,
         context: &<B::Tensor as Tensor>::Context,
@@ -221,8 +221,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MtpDepth<B> {
             self.transformer_block.forward_with_provider_instrumented(
                 &fused,
                 Some(state),
-                eredu_runtime::ExpertPass::Prefill,
-                &mut eredu_runtime::ResidentExpertProvider,
+                oi_kit_inference_runtime::ExpertPass::Prefill,
+                &mut oi_kit_inference_runtime::ResidentExpertProvider,
                 context,
                 instrumentation,
             )

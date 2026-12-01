@@ -1,6 +1,6 @@
 //! Portable execution-plan policy derivation before backend resource realization.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::OffloadConfig, ExecutionPlan, ResidencyPlan, WeightTransformationPlan,
 };
 
@@ -10,7 +10,7 @@ use crate::{
     ParameterBankLoadOptions, WeightResidency,
 };
 
-pub use eredu_core::preparation::ResidencyDiagnostics;
+pub use oi_kit_inference_core::preparation::ResidencyDiagnostics;
 
 /// Portable load options paired with exact native placement support.
 pub struct ExecutionPlanPreparation {
@@ -19,7 +19,7 @@ pub struct ExecutionPlanPreparation {
     /// Explicit rank, wire and completion inputs for a distributed plan.
     pub parallel: Option<ParallelLoadRequest>,
     /// Native support for the proposed device and communication binding.
-    pub native_support: Result<(), eredu_core::AutomaticPlanningError>,
+    pub native_support: Result<(), oi_kit_inference_core::AutomaticPlanningError>,
 }
 
 /// Projects portable parallel policy to the exact world assignment needed by native placement.
@@ -35,10 +35,12 @@ impl ExecutionPlanPreparation {
     pub fn normalize(
         self,
         plan: &ExecutionPlan,
-    ) -> Result<NormalizedLoadRequest, eredu_core::AutomaticPlanningError> {
+    ) -> Result<NormalizedLoadRequest, oi_kit_inference_core::AutomaticPlanningError> {
         let request =
             NormalizedLoadRequest::from_execution_plan(plan, self.diagnostics, self.parallel)
-                .map_err(|error| eredu_core::AutomaticPlanningError::Invalid(error.to_string()))?;
+                .map_err(|error| {
+                    oi_kit_inference_core::AutomaticPlanningError::Invalid(error.to_string())
+                })?;
         self.native_support?;
         Ok(request)
     }
@@ -50,7 +52,7 @@ impl ExecutionPlanPreparation {
 pub enum ExecutionPlanLoadError {
     /// The serialized or caller-built plan violates its portable contract.
     #[error(transparent)]
-    Plan(#[from] eredu_core::ExecutionPlanError),
+    Plan(#[from] oi_kit_inference_core::ExecutionPlanError),
     /// Complete rank, wire, invocation and completion policy is required.
     #[error("single-device automatic plans require a 1x1x1 parallel topology; distributed plans require an explicit parallel load request")]
     MissingParallelRequest,
@@ -62,7 +64,7 @@ pub enum ExecutionPlanLoadError {
     Unsupported(&'static str),
     /// An invalid offload policy cannot become a load request.
     #[error(transparent)]
-    Offload(#[from] eredu_core::residency::OffloadError),
+    Offload(#[from] oi_kit_inference_core::residency::OffloadError),
     /// Invalid ordinary or parameter-bank residency controls.
     #[error(transparent)]
     Residency(#[from] crate::WeightResidencyPolicyError),
@@ -74,8 +76,8 @@ pub enum ExecutionPlanLoadError {
 /// Derives the exact load-time transformation without backend capability policy.
 pub fn execution_plan_quantization(
     transformation: WeightTransformationPlan,
-) -> Result<Option<eredu_core::QuantizationRequest>, ExecutionPlanLoadError> {
-    use eredu_core::QuantizationRequest;
+) -> Result<Option<oi_kit_inference_core::QuantizationRequest>, ExecutionPlanLoadError> {
+    use oi_kit_inference_core::QuantizationRequest;
     let request = match transformation {
         WeightTransformationPlan::PreserveCheckpoint => return Ok(None),
         WeightTransformationPlan::Affine { bits, group_size } => QuantizationRequest::Affine {

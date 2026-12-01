@@ -5,7 +5,7 @@ use super::{
     checkpoint::Component,
 };
 use crate::nemotron_h::{self, ModelArgs};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{RecipeDtype, RecipeError},
     store::{RestrictedCheckpointSource, SharedCheckpointSource, StoreError},
     validation::{validate_safetensors_plan, CatalogTensorMetadata, StrictLoadFailure},
@@ -34,7 +34,7 @@ pub enum BackbonePreparationError {
     Recipe(#[from] RecipeError),
     /// Shared canonical component preparation failed.
     #[error(transparent)]
-    Component(#[from] eredu_runtime::ComponentPreparationError),
+    Component(#[from] oi_kit_inference_runtime::ComponentPreparationError),
     /// Exact source restriction failed.
     #[error(transparent)]
     Source(#[from] StoreError),
@@ -60,7 +60,7 @@ impl PreparedBackboneParameters {
     /// Selects encoded recipes before parameter pool admission and module construction.
     pub fn with_quantization(
         mut self,
-        quantization: eredu_checkpoint::WeightQuantization,
+        quantization: oi_kit_inference_checkpoint::WeightQuantization,
     ) -> Result<Self, BackbonePreparationError> {
         let args = nemotron_h::load_time_quantization(self.args(), quantization)
             .map_err(BackbonePreparationError::Configuration)?;

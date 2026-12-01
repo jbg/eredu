@@ -5,12 +5,12 @@ use std::{
     time::Instant,
 };
 
-use eredu::{
+use oi_kit_inference::{
     api::{GenerationRequest, LoadedModel, PreparedChatGenerationSettings, PreparedChatInput},
     runtime::chat::{ChatTemplateRequest, PreparedChat},
 };
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     DraftPlacementPlan, DraftingPlan, ExecutionPlan, GenerationCancellationToken,
     GenerationConfigOverrides, TextGenerationConfig,
 };
@@ -146,7 +146,7 @@ fn run_speculative(
         &MlxBackendFactory::default(),
     )?)
     .with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: assistant_dir.display().to_string(),
         placement: DraftPlacementPlan::Target,
         max_draft_tokens: 3,
@@ -156,7 +156,7 @@ fn run_speculative(
     let mut target =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), target_dir, &plan, None)?;
     let output = target.generate(GenerationRequest {
-        output_mode: eredu::api::OutputMode::Semantic,
+        output_mode: oi_kit_inference::api::OutputMode::Semantic,
         control_handle: None,
         input: PreparedChatInput::rendered_prompt(prepared),
         settings: PreparedChatGenerationSettings {

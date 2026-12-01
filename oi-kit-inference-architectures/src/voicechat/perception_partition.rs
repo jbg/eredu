@@ -1,8 +1,8 @@
 //! Exact local perception state and post-subsampling pipeline boundaries.
 use super::*;
-use eredu_core::communication::BoundaryTensorDtype as Dtype;
-use eredu_nn::TensorElementType;
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+use oi_kit_inference_nn::TensorElementType;
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureBoundaryError, ArchitectureBoundaryValue,
     ArchitecturePartition, BoundaryTensorDimension as Dim, BoundaryTensorSpec,
     LayeredPartitionInput, LayeredPartitionOutput,
@@ -55,7 +55,7 @@ impl ArchitectureBoundary for PerceptionBoundarySchema {
         &self,
         tensors: Vec<T>,
     ) -> Result<PerceptionBoundary<T>, ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         Ok(PerceptionBoundary {
             frame_frontier: tensors.into_iter().next().expect("validated count"),
         })
@@ -165,7 +165,10 @@ impl<B: NeuralBackend> PerceptionKernel<B> {
         layout: Option<&LocalModelLayout>,
         partition: &ArchitecturePartition<G, PerceptionBoundarySchema>,
     ) -> Result<
-        eredu_runtime::ComponentAdapter<eredu_runtime::ComponentDefinition, Self>,
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
+            Self,
+        >,
         PerceptionError,
     > {
         let dimensions = declaration.dimensions();
@@ -420,7 +423,7 @@ impl<T: Tensor> PerceptionRuntimeState<T> {
 }
 
 impl<B: NeuralBackend>
-    eredu_runtime::PartitionComponentKernel<
+    oi_kit_inference_runtime::PartitionComponentKernel<
         B,
         crate::voicechat::perception_layered::PerceptionRuntimeState<B::Tensor>,
     > for PerceptionKernel<B>
@@ -434,7 +437,7 @@ impl<B: NeuralBackend>
         input: LayeredPartitionInput<'_, B::Tensor, PerceptionBoundary<B::Tensor>>,
         mask: Option<&B::Tensor>,
         state: &mut PerceptionRuntimeState<B::Tensor>,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, PerceptionError> {
         if selected.first_state_ordinal != 0 || mask.is_some() {
             return Err(PerceptionError::State(
@@ -531,7 +534,7 @@ impl<B: NeuralBackend>
 }
 
 impl<B: NeuralBackend>
-    eredu_runtime::PipelineComponentKernel<
+    oi_kit_inference_runtime::PipelineComponentKernel<
         B,
         crate::voicechat::perception_layered::PerceptionRuntimeState<B::Tensor>,
     > for PerceptionKernel<B>
@@ -544,11 +547,11 @@ impl<B: NeuralBackend>
         input: Self::Input<'a>,
         incoming: Option<(B::Tensor, PerceptionBoundary<B::Tensor>)>,
         state: &mut PerceptionRuntimeState<B::Tensor>,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
         _: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, PerceptionError>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, PerceptionError> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, PerceptionError> + ?Sized,
     {
         if selected.first_state_ordinal != 0 {
             return Err(PerceptionError::State(

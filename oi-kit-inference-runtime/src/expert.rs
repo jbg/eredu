@@ -1,6 +1,6 @@
 //! Runtime ownership boundary for parameter acquisition and operator providers.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, GroupSelection, GroupedGatedProductOperator, GroupedLinearOperator,
     GroupedNeuralBackend, GroupedRelu2Operator, Tensor, TensorParallelGroupedOutput,
 };
@@ -171,11 +171,11 @@ impl<'a> AddressableBankTaskCache<'a> {
         target: &str,
         shape: &[usize],
         companions: Option<
-            &eredu_core::residency::parameter_binding::QuantizationCompanionBindings,
+            &oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings,
         >,
         declare_outputs: impl FnOnce(
             &ReplicatedTextMaterializationTask,
-            &eredu_core::residency::parameter_binding::QuantizationCompanionBindings,
+            &oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings,
         ) -> Result<Vec<crate::ReplicatedTextOutputCompanion>, E>,
     ) -> Result<AddressableBankTask, E>
     where
@@ -218,11 +218,11 @@ impl<'a> AddressableBankTaskCache<'a> {
 pub struct AddressableBankParameter {
     binding_name: String,
     task: AddressableBankTask,
-    recipe: eredu_checkpoint::recipe::DerivedWeightRecipe,
-    source_output: eredu_checkpoint::recipe::RecipeMetadata,
+    recipe: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+    source_output: oi_kit_inference_checkpoint::recipe::RecipeMetadata,
     selected_bytes: u64,
     quantization_companions:
-        Option<eredu_core::residency::parameter_binding::QuantizationCompanionBindings>,
+        Option<oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings>,
 }
 
 impl AddressableBankParameter {
@@ -230,11 +230,11 @@ impl AddressableBankParameter {
     pub fn new(
         binding_name: impl Into<String>,
         task: ReplicatedTextMaterializationTask,
-        recipe: eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source_output: eredu_checkpoint::recipe::RecipeMetadata,
+        recipe: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source_output: oi_kit_inference_checkpoint::recipe::RecipeMetadata,
         selected_bytes: u64,
         quantization_companions: Option<
-            eredu_core::residency::parameter_binding::QuantizationCompanionBindings,
+            oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings,
         >,
     ) -> Result<Self, AddressableBankMemberError> {
         Self::from_shared_task(
@@ -251,11 +251,11 @@ impl AddressableBankParameter {
     pub fn from_shared_task(
         binding_name: impl Into<String>,
         shared_task: AddressableBankTask,
-        recipe: eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source_output: eredu_checkpoint::recipe::RecipeMetadata,
+        recipe: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source_output: oi_kit_inference_checkpoint::recipe::RecipeMetadata,
         selected_bytes: u64,
         quantization_companions: Option<
-            eredu_core::residency::parameter_binding::QuantizationCompanionBindings,
+            oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings,
         >,
     ) -> Result<Self, AddressableBankMemberError> {
         let task = shared_task.task();
@@ -299,7 +299,7 @@ impl AddressableBankParameter {
         }
         if transforms
             && quantization_companions.is_none()
-            && source_output.dtype() != &eredu_checkpoint::recipe::RecipeDtype::F4
+            && source_output.dtype() != &oi_kit_inference_checkpoint::recipe::RecipeDtype::F4
         {
             return Err(AddressableBankMemberError::InvalidParameter {
                 parameter: task.name().to_owned(),
@@ -307,7 +307,7 @@ impl AddressableBankParameter {
             });
         }
         if transforms
-            && source_output.dtype() != &eredu_checkpoint::recipe::RecipeDtype::F4
+            && source_output.dtype() != &oi_kit_inference_checkpoint::recipe::RecipeDtype::F4
             && task.output_companions().is_empty()
         {
             return Err(AddressableBankMemberError::InvalidParameter {
@@ -322,9 +322,9 @@ impl AddressableBankParameter {
                 .map(|companion| companion.role())
                 .collect::<std::collections::BTreeSet<_>>();
             let mut bound_roles =
-                std::collections::BTreeSet::from([eredu_nn::LinearCompanionRole::Scale]);
+                std::collections::BTreeSet::from([oi_kit_inference_nn::LinearCompanionRole::Scale]);
             if companions.affine_bias().is_some() {
-                bound_roles.insert(eredu_nn::LinearCompanionRole::AffineBias);
+                bound_roles.insert(oi_kit_inference_nn::LinearCompanionRole::AffineBias);
             }
             if declared_roles != bound_roles {
                 return Err(AddressableBankMemberError::InvalidParameter {
@@ -335,15 +335,15 @@ impl AddressableBankParameter {
             }
             for companion in task.output_companions() {
                 let local = match companion.role() {
-                    eredu_nn::LinearCompanionRole::GlobalScale => {
+                    oi_kit_inference_nn::LinearCompanionRole::GlobalScale => {
                         return Err(AddressableBankMemberError::InvalidParameter {
                             parameter: task.name().to_owned(),
                             detail: "load-time quantization does not produce NVFP4 global scales"
                                 .into(),
                         });
                     }
-                    eredu_nn::LinearCompanionRole::Scale => companions.scale(),
-                    eredu_nn::LinearCompanionRole::AffineBias => companions
+                    oi_kit_inference_nn::LinearCompanionRole::Scale => companions.scale(),
+                    oi_kit_inference_nn::LinearCompanionRole::AffineBias => companions
                         .affine_bias()
                         .expect("validated affine-bias role has one binding"),
                 };
@@ -405,12 +405,12 @@ impl AddressableBankParameter {
     }
 
     /// Returns the exact member-local source recipe.
-    pub const fn recipe(&self) -> &eredu_checkpoint::recipe::DerivedWeightRecipe {
+    pub const fn recipe(&self) -> &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe {
         &self.recipe
     }
 
     /// Returns admitted metadata for the member-local source recipe.
-    pub const fn source_output(&self) -> &eredu_checkpoint::recipe::RecipeMetadata {
+    pub const fn source_output(&self) -> &oi_kit_inference_checkpoint::recipe::RecipeMetadata {
         &self.source_output
     }
 
@@ -427,7 +427,8 @@ impl AddressableBankParameter {
     /// Returns exact local scale and affine-bias binding names for a transform.
     pub const fn quantization_companions(
         &self,
-    ) -> Option<&eredu_core::residency::parameter_binding::QuantizationCompanionBindings> {
+    ) -> Option<&oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings>
+    {
         self.quantization_companions.as_ref()
     }
 }
@@ -595,16 +596,16 @@ impl AddressableBankMember {
 /// Backend-neutral transform retained for one addressable binding.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct AddressableBindingTransform {
-    quantization: eredu_checkpoint::WeightQuantization,
-    companion_dtype: eredu_checkpoint::recipe::RecipeDtype,
+    quantization: oi_kit_inference_checkpoint::WeightQuantization,
+    companion_dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
 }
 
 impl AddressableBindingTransform {
     /// Retains the selected encoding and companion precision. Capability and
     /// geometry admission belong to the selected task and materialization plan.
     pub const fn new(
-        quantization: eredu_checkpoint::WeightQuantization,
-        companion_dtype: eredu_checkpoint::recipe::RecipeDtype,
+        quantization: oi_kit_inference_checkpoint::WeightQuantization,
+        companion_dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> Self {
         Self {
             quantization,
@@ -612,11 +613,11 @@ impl AddressableBindingTransform {
         }
     }
     /// Selected packed executable format.
-    pub const fn quantization(&self) -> eredu_checkpoint::WeightQuantization {
+    pub const fn quantization(&self) -> oi_kit_inference_checkpoint::WeightQuantization {
         self.quantization
     }
     /// Selected scale and affine-bias scalar representation.
-    pub const fn companion_dtype(&self) -> &eredu_checkpoint::recipe::RecipeDtype {
+    pub const fn companion_dtype(&self) -> &oi_kit_inference_checkpoint::recipe::RecipeDtype {
         &self.companion_dtype
     }
 }
@@ -625,7 +626,7 @@ impl AddressableBindingTransform {
 #[derive(Debug, Clone)]
 pub struct AddressableBankBindingPlan {
     key: ParameterBankKey,
-    bindings: Vec<eredu_core::residency::parameter_binding::WeightBinding>,
+    bindings: Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
     transformations: std::collections::BTreeMap<String, AddressableBindingTransform>,
     footprint: AddressableBankFootprint,
     parameter_targets: std::collections::BTreeMap<String, String>,
@@ -638,7 +639,9 @@ impl AddressableBankBindingPlan {
         self.key
     }
     /// Source-side canonical bindings.
-    pub fn bindings(&self) -> &[eredu_core::residency::parameter_binding::WeightBinding] {
+    pub fn bindings(
+        &self,
+    ) -> &[oi_kit_inference_core::residency::parameter_binding::WeightBinding] {
         &self.bindings
     }
     /// Per-binding transforms selected by architecture admission.
@@ -670,7 +673,7 @@ impl AddressableBankBindingPlan {
         self,
     ) -> (
         ParameterBankKey,
-        Vec<eredu_core::residency::parameter_binding::WeightBinding>,
+        Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
         std::collections::BTreeMap<String, AddressableBindingTransform>,
         AddressableBankFootprint,
         AddressableBankMemberPlacement,
@@ -690,15 +693,15 @@ impl AddressableBankBindingPlan {
 /// Validates exact addressable tasks and derives their singular canonical binding plans.
 pub fn plan_addressable_bank_bindings<L, E>(
     members: &[AddressableBankMember],
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     mut lower_mxfp4: L,
 ) -> Result<Vec<AddressableBankBindingPlan>, AddressableBankMemberError>
 where
     L: FnMut(
         &ReplicatedTextMaterializationTask,
-        eredu_checkpoint::recipe::DerivedWeightRecipe,
-        &dyn eredu_checkpoint::store::CheckpointSource,
-    ) -> Result<eredu_checkpoint::recipe::DerivedWeightRecipe, E>,
+        oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+    ) -> Result<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe, E>,
     E: std::fmt::Display,
 {
     // This handoff binds one immutable source store. All members sharing a
@@ -715,14 +718,14 @@ where
             if let Some(companions) = parameter.quantization_companions() {
                 for companion in task.output_companions() {
                     let local = match companion.role() {
-                        eredu_nn::LinearCompanionRole::Scale => companions.scale(),
-                        eredu_nn::LinearCompanionRole::AffineBias => companions
+                        oi_kit_inference_nn::LinearCompanionRole::Scale => companions.scale(),
+                        oi_kit_inference_nn::LinearCompanionRole::AffineBias => companions
                             .affine_bias()
                             .ok_or_else(|| AddressableBankMemberError::InvalidParameter {
                                 parameter: task.name().to_owned(),
                                 detail: "missing selected companion binding".into(),
                             })?,
-                        eredu_nn::LinearCompanionRole::GlobalScale => {
+                        oi_kit_inference_nn::LinearCompanionRole::GlobalScale => {
                             return Err(AddressableBankMemberError::InvalidParameter {
                                 parameter: task.name().to_owned(),
                                 detail: "load-time NVFP4 encoding is unavailable".into(),
@@ -778,8 +781,8 @@ where
                     detail: "member-local recipe output drifted".into(),
                 });
             }
-            let metadata = if task.executable() == eredu_checkpoint::LinearFormat::MxFp4
-                && inferred.dtype() == &eredu_checkpoint::recipe::RecipeDtype::F4
+            let metadata = if task.executable() == oi_kit_inference_checkpoint::LinearFormat::MxFp4
+                && inferred.dtype() == &oi_kit_inference_checkpoint::recipe::RecipeDtype::F4
                 && parameter.quantization_companions().is_none()
             {
                 recipe = lower_mxfp4(task, recipe, source).map_err(|error| {
@@ -797,16 +800,17 @@ where
             } else {
                 inferred
             };
-            let mut binding = eredu_core::residency::parameter_binding::WeightBinding::from_recipe(
-                parameter.binding_name(),
-                recipe,
-                metadata.byte_len(),
-            )
-            .and_then(|binding| binding.with_logical_target(task.name()))
-            .map_err(|error| AddressableBankMemberError::InvalidParameter {
-                parameter: task.name().to_owned(),
-                detail: error.to_string(),
-            })?;
+            let mut binding =
+                oi_kit_inference_core::residency::parameter_binding::WeightBinding::from_recipe(
+                    parameter.binding_name(),
+                    recipe,
+                    metadata.byte_len(),
+                )
+                .and_then(|binding| binding.with_logical_target(task.name()))
+                .map_err(|error| AddressableBankMemberError::InvalidParameter {
+                    parameter: task.name().to_owned(),
+                    detail: error.to_string(),
+                })?;
             if let Some(companions) = parameter.quantization_companions() {
                 let quantization = task.executable().weight_quantization().ok_or_else(|| {
                     AddressableBankMemberError::InvalidParameter {
@@ -833,12 +837,11 @@ where
             }
             bindings.push(binding);
         }
-        eredu_core::residency::parameter_binding::WeightBindingPlan::new(&bindings).map_err(
-            |error| AddressableBankMemberError::InvalidParameter {
+        oi_kit_inference_core::residency::parameter_binding::WeightBindingPlan::new(&bindings)
+            .map_err(|error| AddressableBankMemberError::InvalidParameter {
                 parameter: format!("{:?}", member.key()),
                 detail: error.to_string(),
-            },
-        )?;
+            })?;
         let footprint = AddressableBankFootprint::try_from_parameters(
             member.key(),
             bindings
@@ -920,7 +923,7 @@ impl AddressableBankFootprint {
 /// executable byte geometry.
 pub fn selected_addressable_parameter_bytes(
     task: &ReplicatedTextMaterializationTask,
-    metadata: &eredu_checkpoint::recipe::RecipeMetadata,
+    metadata: &oi_kit_inference_checkpoint::recipe::RecipeMetadata,
 ) -> Result<u64, AddressableBankMemberError> {
     if !task.lowering().transforms_payload() {
         return Ok(metadata.byte_len());
@@ -933,7 +936,7 @@ pub fn selected_addressable_parameter_bytes(
     })?;
     if matches!(
         quantization,
-        eredu_checkpoint::WeightQuantization::GgufIQuant { .. }
+        oi_kit_inference_checkpoint::WeightQuantization::GgufIQuant { .. }
     ) {
         return Err(AddressableBankMemberError::InvalidParameter {
             parameter: task.name().to_owned(),
@@ -975,8 +978,8 @@ pub fn selected_addressable_parameter_bytes(
 pub fn addressable_projection_bytes(
     parameter: &str,
     shape: &[usize],
-    quantization: eredu_checkpoint::WeightQuantization,
-    companion_dtype: &eredu_checkpoint::recipe::RecipeDtype,
+    quantization: oi_kit_inference_checkpoint::WeightQuantization,
+    companion_dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
 ) -> Result<u64, AddressableBankMemberError> {
     let invalid = |detail: String| AddressableBankMemberError::InvalidParameter {
         parameter: parameter.to_owned(),
@@ -1001,7 +1004,10 @@ pub fn addressable_projection_bytes(
         .bit_width()
         .map_err(|error| invalid(error.to_string()))?
         / 8;
-    let scale_bytes = if matches!(quantization, eredu_checkpoint::WeightQuantization::MxFp4) {
+    let scale_bytes = if matches!(
+        quantization,
+        oi_kit_inference_checkpoint::WeightQuantization::MxFp4
+    ) {
         groups
     } else {
         groups
@@ -1102,14 +1108,14 @@ pub trait ExpertRouteExchange<T> {
     /// Exchanges one tensor whose leading rows match the supplied peer counts.
     fn exchange_tensor(
         &mut self,
-        counts: &eredu_core::communication::CommunicationPeerCounts,
+        counts: &oi_kit_inference_core::communication::CommunicationPeerCounts,
         value: T,
     ) -> Result<T, Self::Error>;
 
     /// Exchanges one unsigned metadata value per leading tensor row.
     fn exchange_indices(
         &mut self,
-        counts: &eredu_core::communication::CommunicationPeerCounts,
+        counts: &oi_kit_inference_core::communication::CommunicationPeerCounts,
         values: Vec<usize>,
     ) -> Result<Vec<usize>, Self::Error>;
 }
@@ -1137,7 +1143,7 @@ pub struct ExpertRouteInvocation {
     /// Rank-local output width after a complete expert projection.
     pub output_dimensions: usize,
     /// Addition policy; sequential contributions follow global expert identity.
-    pub reduction: eredu_nn::GroupReduction,
+    pub reduction: oi_kit_inference_nn::GroupReduction,
     /// Prompt or cached-decoding access class.
     pub pass: ExpertPass,
 }
@@ -1229,7 +1235,7 @@ pub trait AddressableExpertRouteProvider<T> {
 /// and access classes. Architecture identity, routing policy, global identity
 /// mapping, chunking, and text-session behavior remain outside this contract.
 pub trait AddressableGroupedBank<B>:
-    crate::ParameterBank<B, Error: From<eredu_core::BackendFailure>>
+    crate::ParameterBank<B, Error: From<oi_kit_inference_core::BackendFailure>>
 where
     B: GroupedNeuralBackend,
 {
@@ -1242,7 +1248,7 @@ where
     fn gated_product_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedGatedProductSpec,
+        spec: &oi_kit_inference_nn::GroupedGatedProductSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::GatedProductGroups, Self::Error>;
 
@@ -1250,7 +1256,7 @@ where
     fn linear_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedLinearSpec,
+        spec: &oi_kit_inference_nn::GroupedLinearSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::LinearGroups, Self::Error>;
 
@@ -1258,7 +1264,7 @@ where
     fn relu2_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedRelu2Spec,
+        spec: &oi_kit_inference_nn::GroupedRelu2Spec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Relu2Groups, Self::Error>;
 }
@@ -1275,7 +1281,7 @@ where
     fn acquire(
         &mut self,
         key: ParameterBankKey,
-        spec: &eredu_nn::GroupedGatedProductSpec,
+        spec: &oi_kit_inference_nn::GroupedGatedProductSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<&mut B::GatedProductGroups, Self::Error>;
 }
@@ -1333,7 +1339,7 @@ pub fn reduce_tensor_parallel_expert_output<B>(
     output: TensorParallelGroupedOutput<B::Tensor>,
     parallel: &B::ParallelContext,
     context: &<B::Tensor as Tensor>::Context,
-) -> Result<B::Tensor, eredu_nn::Error>
+) -> Result<B::Tensor, oi_kit_inference_nn::Error>
 where
     B: GroupedNeuralBackend + DistributedNeuralBackend,
 {
@@ -1349,7 +1355,7 @@ pub fn combine_tensor_parallel_expert_outputs<B>(
     left: TensorParallelGroupedOutput<B::Tensor>,
     right: TensorParallelGroupedOutput<B::Tensor>,
     context: &<B::Tensor as Tensor>::Context,
-) -> Result<TensorParallelGroupedOutput<B::Tensor>, eredu_nn::Error>
+) -> Result<TensorParallelGroupedOutput<B::Tensor>, oi_kit_inference_nn::Error>
 where
     B: GroupedNeuralBackend,
 {
@@ -1369,7 +1375,7 @@ pub fn combine_routed_expert_tensor_parallel<B>(
     left: RoutedExpertTensorParallelOutput<B::Tensor>,
     right: RoutedExpertTensorParallelOutput<B::Tensor>,
     context: &<B::Tensor as Tensor>::Context,
-) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error>
+) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error>
 where
     B: GroupedNeuralBackend,
 {
@@ -1385,7 +1391,7 @@ where
             RoutedExpertTensorParallelOutput::Partial(right),
         ) => combine_tensor_parallel_expert_outputs::<B>(left, right, context)
             .map(RoutedExpertTensorParallelOutput::Partial),
-        _ => Err(eredu_nn::Error::backend(
+        _ => Err(oi_kit_inference_nn::Error::backend(
             "provider mixed complete and rank-local expert outputs in one block",
         )),
     }
@@ -1396,7 +1402,7 @@ pub fn reduce_routed_expert_tensor_parallel<B>(
     output: RoutedExpertTensorParallelOutput<B::Tensor>,
     parallel: &B::ParallelContext,
     context: &<B::Tensor as Tensor>::Context,
-) -> Result<B::Tensor, eredu_nn::Error>
+) -> Result<B::Tensor, oi_kit_inference_nn::Error>
 where
     B: GroupedNeuralBackend + DistributedNeuralBackend,
 {
@@ -1423,7 +1429,7 @@ where
     type Error: std::error::Error + Send + Sync + 'static;
 
     /// Whether this prepared provider owns the exact row parameter.
-    fn has_row_parameter(&self, _parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, _parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         false
     }
 
@@ -1444,7 +1450,8 @@ where
         &mut self,
         _bank: RoutedBankId,
         _token_rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Self::Error>
+    {
         Ok(None)
     }
 
@@ -1478,9 +1485,9 @@ where
         _resident_bank: &mut B::GatedProductGroups,
         _request: RoutedExpertRequest<'_, '_, B::Tensor>,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
-        Err(eredu_nn::Error::backend_source(
-            eredu_nn::UncombinedGroupedOutputUnavailable,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend_source(
+            oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
 
@@ -1491,7 +1498,7 @@ where
         resident_bank: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.forward_grouped_uncombined(resident_bank, request, context)
     }
 
@@ -1539,9 +1546,9 @@ where
         _request: RoutedExpertRequest<'_, '_, B::Tensor>,
         _partitions: usize,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
-        Err(eredu_nn::Error::backend_source(
-            eredu_nn::UncombinedGroupedOutputUnavailable,
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend_source(
+            oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
 
@@ -1561,7 +1568,7 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.forward_grouped_uncombined_tensor_parallel(resident_bank, request, partitions, context)
     }
 
@@ -1626,9 +1633,9 @@ impl RoutedObservationPoints {
         bank: RoutedBankId,
         path: impl Into<String>,
         expert_count: i32,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         if self.0.contains_key(&bank) {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "duplicate routed observation bank",
             ));
         }
@@ -1651,7 +1658,7 @@ impl RoutedObservationPoints {
 #[derive(Debug)]
 pub enum ObservedExpertProviderError<P, O> {
     /// Original sparse-unit observer failure, retained across provider adapters.
-    Unit(eredu_nn::Error),
+    Unit(oi_kit_inference_nn::Error),
     /// Two owners attempted to attach unit observation to the same request.
     DuplicateUnitObserver,
     /// Request names a bank absent from architecture discovery.
@@ -1699,13 +1706,15 @@ where
     }
 }
 
-impl<P: std::error::Error + Send + Sync + 'static> ObservedExpertProviderError<P, eredu_nn::Error> {
+impl<P: std::error::Error + Send + Sync + 'static>
+    ObservedExpertProviderError<P, oi_kit_inference_nn::Error>
+{
     /// Preserves neural observer failures when returning through an architecture.
     /// Provider failures retain their original typed cause through the same boundary.
-    pub fn into_neural_error(self) -> eredu_nn::Error {
+    pub fn into_neural_error(self) -> oi_kit_inference_nn::Error {
         match self {
             Self::Unit(error) | Self::Observer(error) => error,
-            other => eredu_nn::Error::backend_source(other),
+            other => oi_kit_inference_nn::Error::backend_source(other),
         }
     }
 }
@@ -1721,7 +1730,7 @@ pub struct ObservedExpertProvider<'a, P, O: ?Sized, E> {
     provider: &'a mut P,
     observer: &'a mut O,
     point: RoutedObservationPoints,
-    unit_failure: Option<eredu_nn::Error>,
+    unit_failure: Option<oi_kit_inference_nn::Error>,
     error: std::marker::PhantomData<fn() -> E>,
 }
 
@@ -1741,8 +1750,8 @@ impl<'a, P, O: ?Sized, E> ObservedExpertProvider<'a, P, O, E> {
     /// failure even if that adapter formats its generic provider error as text.
     pub fn execute_neural<R>(
         mut self,
-        execute: impl FnOnce(&mut Self) -> Result<R, eredu_nn::Error>,
-    ) -> Result<R, eredu_nn::Error> {
+        execute: impl FnOnce(&mut Self) -> Result<R, oi_kit_inference_nn::Error>,
+    ) -> Result<R, oi_kit_inference_nn::Error> {
         let result = execute(&mut self);
         match self.unit_failure {
             Some(error) => Err(error),
@@ -1753,7 +1762,7 @@ impl<'a, P, O: ?Sized, E> ObservedExpertProvider<'a, P, O, E> {
     fn observe<T, ObservationError>(
         &mut self,
         point: &RoutedObservationPoint,
-        routes: &eredu_nn::GroupSelection<T>,
+        routes: &oi_kit_inference_nn::GroupSelection<T>,
         output: &T,
     ) -> Result<T, ObservationError>
     where
@@ -1785,7 +1794,7 @@ where
 {
     type Error = ObservedExpertProviderError<P::Error, E>;
 
-    fn has_row_parameter(&self, parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         self.provider.has_row_parameter(parameter)
     }
     fn lookup_rows(
@@ -1793,7 +1802,7 @@ where
         spec: &crate::RowLookupSpec,
         rows: &[u64],
         access: crate::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::RowLookupError> {
         self.provider.lookup_rows(spec, rows, access, context)
     }
@@ -1801,7 +1810,8 @@ where
         &mut self,
         bank: RoutedBankId,
         token_rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Self::Error>
+    {
         let point = self
             .point
             .bank(bank)
@@ -1837,14 +1847,14 @@ where
         resident_bank: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         let point = self
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                eredu_nn::Error::backend_source(ObservedExpertProviderError::<P::Error, E>::Bank(
-                    request.bank,
-                ))
+                oi_kit_inference_nn::Error::backend_source(
+                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
+                )
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -1853,7 +1863,7 @@ where
             self.provider
                 .forward_compact_grouped_uncombined(resident_bank, request, context)
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined(
@@ -1861,14 +1871,14 @@ where
         resident_bank: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         let point = self
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                eredu_nn::Error::backend_source(ObservedExpertProviderError::<P::Error, E>::Bank(
-                    request.bank,
-                ))
+                oi_kit_inference_nn::Error::backend_source(
+                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
+                )
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -1877,7 +1887,7 @@ where
             self.provider
                 .forward_grouped_uncombined(resident_bank, request, context)
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped(
@@ -1965,14 +1975,14 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         let point = self
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                eredu_nn::Error::backend_source(ObservedExpertProviderError::<P::Error, E>::Bank(
-                    request.bank,
-                ))
+                oi_kit_inference_nn::Error::backend_source(
+                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
+                )
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -1986,7 +1996,7 @@ where
                     context,
                 )
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -1995,14 +2005,14 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         let point = self
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                eredu_nn::Error::backend_source(ObservedExpertProviderError::<P::Error, E>::Bank(
-                    request.bank,
-                ))
+                oi_kit_inference_nn::Error::backend_source(
+                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
+                )
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -2015,7 +2025,7 @@ where
                 context,
             )
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -2100,20 +2110,20 @@ where
 
 struct RecordingUnitObserver<'a, T: Tensor> {
     inner: &'a mut dyn RoutedUnitObserver<T>,
-    failure: &'a mut Option<eredu_nn::Error>,
+    failure: &'a mut Option<oi_kit_inference_nn::Error>,
 }
 impl<T: Tensor> RoutedUnitObserver<T> for RecordingUnitObserver<'_, T> {
     fn begin_invocation(
         &mut self,
         invocation: &RoutedUnitInvocation<'_, T>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.inner
             .begin_invocation(invocation)
             .inspect_err(|error| {
                 self.failure.get_or_insert_with(|| error.clone());
             })
     }
-    fn finish_invocation(&mut self, success: bool) -> Result<(), eredu_nn::Error> {
+    fn finish_invocation(&mut self, success: bool) -> Result<(), oi_kit_inference_nn::Error> {
         self.inner.finish_invocation(success).inspect_err(|error| {
             if success {
                 self.failure.get_or_insert_with(|| error.clone());
@@ -2123,17 +2133,26 @@ impl<T: Tensor> RoutedUnitObserver<T> for RecordingUnitObserver<'_, T> {
     fn invocation_active(&self) -> bool {
         self.inner.invocation_active()
     }
-    fn observe(&mut self, batch: &RoutedUnitBatch<'_, T>) -> Result<(), eredu_nn::Error> {
+    fn observe(
+        &mut self,
+        batch: &RoutedUnitBatch<'_, T>,
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.inner.observe(batch).inspect_err(|error| {
             self.failure.get_or_insert_with(|| error.clone());
         })
     }
-    fn intervene(&mut self, batch: &RoutedUnitBatch<'_, T>) -> Result<Option<T>, eredu_nn::Error> {
+    fn intervene(
+        &mut self,
+        batch: &RoutedUnitBatch<'_, T>,
+    ) -> Result<Option<T>, oi_kit_inference_nn::Error> {
         self.inner.intervene(batch).inspect_err(|error| {
             self.failure.get_or_insert_with(|| error.clone());
         })
     }
-    fn observe_effective(&mut self, batch: &RoutedUnitBatch<'_, T>) -> Result<(), eredu_nn::Error> {
+    fn observe_effective(
+        &mut self,
+        batch: &RoutedUnitBatch<'_, T>,
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.inner.observe_effective(batch).inspect_err(|error| {
             self.failure.get_or_insert_with(|| error.clone());
         })
@@ -2183,14 +2202,14 @@ impl<B> ParameterProvider<B> for ResidentExpertProvider
 where
     B: GroupedNeuralBackend,
 {
-    type Error = eredu_nn::Error;
+    type Error = oi_kit_inference_nn::Error;
 
     fn forward_grouped_uncombined(
         &mut self,
         resident_bank: &mut B::GatedProductGroups,
         mut request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),
@@ -2232,8 +2251,8 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         if request.unit_observer.is_some() {
-            return Err(eredu_nn::Error::backend_source(
-                eredu_nn::GroupedUnitError::Unavailable,
+            return Err(oi_kit_inference_nn::Error::backend_source(
+                oi_kit_inference_nn::GroupedUnitError::Unavailable,
             ));
         }
         resident_bank.forward_grouped(request.input, request.routes, context)
@@ -2264,7 +2283,7 @@ where
 
 impl<B> TensorParallelParameterProvider<B> for ResidentExpertProvider
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     fn forward_grouped_uncombined_tensor_parallel(
         &mut self,
@@ -2272,7 +2291,7 @@ where
         mut request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),

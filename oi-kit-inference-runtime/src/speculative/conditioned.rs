@@ -1,6 +1,6 @@
 //! Shared execution lifecycle for external assistants conditioned on target features.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::SnapshotEstimate,
     speculative::{
         GenerationExecutorCacheFactory, SpeculativeCacheFactory,
@@ -298,9 +298,12 @@ where
     type Error = M::Error;
     fn coordinate_speculative_step<'context>(
         &mut self,
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: Self::Context<'context>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure>
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -309,10 +312,13 @@ where
 
     fn agree_text_preparation<'context>(
         &mut self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: Self::Context<'context>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -321,23 +327,26 @@ where
 
     fn coordinate_decoding_control<'context>(
         &mut self,
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: Self::Context<'context>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
         M::coordinate_decoding_control(local, context)
     }
 
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
-        eredu_core::decoding::DecodingCapabilities::causal_drafting(self.max_proposals())
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
+        oi_kit_inference_core::decoding::DecodingCapabilities::causal_drafting(self.max_proposals())
             .with_completion_support(
                 M::Completion::supports_cancellation(
-                    eredu_core::CompletionCancellationMode::NativeCancel,
+                    oi_kit_inference_core::CompletionCancellationMode::NativeCancel,
                 ),
                 M::Completion::supports_cancellation(
-                    eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+                    oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
                 ),
             )
     }
@@ -345,23 +354,25 @@ where
     fn logits_snapshot_estimate(
         &self,
         logits: &Self::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         M::control_logits_estimate(logits)
     }
 
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         trim_external_assistant_conversions::<M, A>(self.target, self.assistant)
     }
 
     fn parameter_conversion_retention(
         &self,
-    ) -> Result<Option<eredu_core::residency::ExecutionConversionRetentionReport>, BackendFailure>
-    {
+    ) -> Result<
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        BackendFailure,
+    > {
         external_assistant_conversion_retention::<M, A>(self.target, self.assistant)
     }
 
@@ -384,9 +395,11 @@ where
             return Ok(None);
         };
         if context.positions != target.current_positions {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "conditioned context and target cache frontiers disagree",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend(
+                    "conditioned context and target cache frontiers disagree",
+                ),
+            ));
         }
         let current_state_bytes = M::tensor_backing_bytes(&context.projected)?
             .and_then(|bytes| bytes.checked_add(context.metadata_bytes?));
@@ -397,17 +410,19 @@ where
         };
         Ok(Some(SpeculativeContinuationObservation {
             target,
-            draft: Some(eredu_core::speculative::SpeculativeModelMemoryObservation {
-                parameter_conversions: parameters.parameter_conversions,
-                current_positions: context.positions,
-                current_state_bytes,
-                peak_state_bytes: (additional_positions == 0)
-                    .then_some(current_state_bytes)
-                    .flatten(),
-                parameters: parameters.parameters,
-                available: parameters.available,
-                allocator_cache_limit: parameters.allocator_cache_limit,
-            }),
+            draft: Some(
+                oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation {
+                    parameter_conversions: parameters.parameter_conversions,
+                    current_positions: context.positions,
+                    current_state_bytes,
+                    peak_state_bytes: (additional_positions == 0)
+                        .then_some(current_state_bytes)
+                        .flatten(),
+                    parameters: parameters.parameters,
+                    available: parameters.available,
+                    allocator_cache_limit: parameters.allocator_cache_limit,
+                },
+            ),
             embedded: None,
             parameter_conversions: None,
             seed_bytes,
@@ -502,7 +517,7 @@ where
                 cache,
                 logits,
                 capture,
-                eredu_core::MODEL_LOGITS_OBSERVATION_PATH,
+                oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
             )?;
             let sequence = M::sequence_len(&output.logits)?;
             if sequence == 0 {

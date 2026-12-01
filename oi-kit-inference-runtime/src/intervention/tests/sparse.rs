@@ -224,13 +224,13 @@ fn plans_for(actions: Vec<InterventionAction>) -> (AdmittedCapturePlan, Admitted
         }),
     };
     let discovery = InterventionDiscovery {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         artifact_identity: "source".into(),
         session_identity: Some("backend-session".into()),
         points: vec![point],
     };
     let plan = InterventionPlan {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         operations: actions
             .into_iter()
             .enumerate()
@@ -455,7 +455,9 @@ fn sparse_budget_failure_precedes_route_copies_and_duplicate_chunks_cannot_refun
 
 #[test]
 fn sparse_partition_lowering_matches_global_edits_with_permuted_units_and_peer_origins() {
-    use eredu_core::component::{ComponentCoordinateMap as Map, RoutedComponentCoordinateMap};
+    use oi_kit_inference_core::component::{
+        ComponentCoordinateMap as Map, RoutedComponentCoordinateMap,
+    };
     let global = RoutedUnitGeometry {
         experts: 4,
         units_per_expert: 5,

@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::LayerCachePolicy, capture::*, AttentionPolicy, EstimationCompleteness, InputTokenCount,
     LayerSchedule, StateMemoryLayout,
 };
@@ -166,8 +166,8 @@ fn missing_coverage_survives_and_arithmetic_never_wraps() {
 
 #[test]
 fn admitted_intervention_payloads_are_included_in_host_storage() {
-    use eredu_core::intervention::*;
-    use eredu_core::{ObservationSupportStatus, SymbolicDimension, TensorAxis};
+    use oi_kit_inference_core::intervention::*;
+    use oi_kit_inference_core::{ObservationSupportStatus, SymbolicDimension, TensorAxis};
     let discovery = InterventionDiscovery {
         schema_version: INTERVENTION_SCHEMA_VERSION,
         artifact_identity: "fixture".into(),

@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use eredu_architectures::lfm3::omni::PreparedOmniTurn;
-use eredu_core::{Audio, Media, MediaBinding, MultimodalRequest, MultimodalSegment};
+use oi_kit_inference_architectures::lfm3::omni::PreparedOmniTurn;
+use oi_kit_inference_core::{Audio, Media, MediaBinding, MultimodalRequest, MultimodalSegment};
 use serde_json::json;
 
 use super::*;
 
-pub use eredu_architectures::lfm3::omni::{OmniAudioSelection, PreparedOmni};
+pub use oi_kit_inference_architectures::lfm3::omni::{OmniAudioSelection, PreparedOmni};
 
 /// A finite mixed-media turn prepared with the selected Omni checkpoint.
 pub struct PreparedMultimodalAudioTask<'a, F> {

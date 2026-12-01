@@ -147,7 +147,7 @@ def main() -> int:
         parser.error("timeouts must be positive")
     executable = args.executable
     if not executable:
-        command = ["cargo", "test", "--locked", "-p", "eredu", "--no-default-features", "--test", "native_ring",
+        command = ["cargo", "test", "--locked", "-p", "oi-kit-inference", "--no-default-features", "--test", "native_ring",
                    "--no-run", "--timings", "--message-format=json", "--profile", args.profile]
         if args.features:
             command += ["--features", args.features]

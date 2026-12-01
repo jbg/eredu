@@ -1,7 +1,7 @@
 //! Rank-local reads and contractions followed by checked global assembly.
 
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{elements, CaptureQuota},
     intervention::InterventionDtype,
 };

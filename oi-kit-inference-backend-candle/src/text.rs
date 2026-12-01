@@ -1,4 +1,4 @@
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TokenOutput,
     eager_completion::EagerCompletion,
     preparation::{ReplicatedTextMechanismSupport, StateComponentPlacement},
@@ -6,7 +6,7 @@ use eredu_core::{
     DeviceDescriptor, SessionAdmission, SessionCapabilities, SubmissionLease,
     TextGenerationBackend,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 use crate::{CandleContext, CandleNeuralBackend, CandlePlacement, CandleTensor};
 
@@ -96,15 +96,15 @@ impl CandlePreparation {
         )
     }
 
-    pub(crate) fn media_features(&self) -> eredu_core::MediaFeatureAvailability {
-        eredu_core::MediaFeatureAvailability {
+    pub(crate) fn media_features(&self) -> oi_kit_inference_core::MediaFeatureAvailability {
+        oi_kit_inference_core::MediaFeatureAvailability {
             image: self.0.supports_local_text_extensions() && cfg!(feature = "image"),
             audio: self.0.supports_local_text_extensions() && cfg!(feature = "audio"),
         }
     }
 
-    pub(crate) fn operators(&self) -> eredu_nn::NeuralOperatorCapabilities {
-        use eredu_nn::NeuralBackend;
+    pub(crate) fn operators(&self) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
+        use oi_kit_inference_nn::NeuralBackend;
         if self.0.is_cpu() {
             CandleNeuralBackend::OPERATOR_CAPABILITIES
         } else if self.0.is_metal() {
@@ -121,8 +121,11 @@ impl CandlePreparation {
         )
     }
 
-    fn supports_state_dtype(&self, dtype: eredu_core::preparation::StateStorageDtype) -> bool {
-        use eredu_core::preparation::StateStorageDtype as D;
+    fn supports_state_dtype(
+        &self,
+        dtype: oi_kit_inference_core::preparation::StateStorageDtype,
+    ) -> bool {
+        use oi_kit_inference_core::preparation::StateStorageDtype as D;
         match dtype {
             D::F16 | D::Bf16 | D::F32 | D::I32 | D::U32 => true,
             D::F64 => self.0.is_cpu(),
@@ -132,8 +135,8 @@ impl CandlePreparation {
 }
 
 impl CandlePreparation {
-    fn grouped_operations(&self) -> &'static [eredu_nn::GroupedOperationRequirement] {
-        use eredu_nn::GroupedOperationRequirement::{GatedProduct, Linear, Relu2};
+    fn grouped_operations(&self) -> &'static [oi_kit_inference_nn::GroupedOperationRequirement] {
+        use oi_kit_inference_nn::GroupedOperationRequirement::{GatedProduct, Linear, Relu2};
         if self.0.supports_local_text_extensions() {
             &[GatedProduct, Linear, Relu2]
         } else {
@@ -145,9 +148,9 @@ impl CandlePreparation {
 impl ReplicatedTextMechanismSupport for CandlePreparation {
     fn facts(
         &self,
-        placement: eredu_core::preparation::StateComponentPlacement,
-    ) -> eredu_core::preparation::BackendMechanismFacts {
-        use eredu_core::preparation::{
+        placement: oi_kit_inference_core::preparation::StateComponentPlacement,
+    ) -> oi_kit_inference_core::preparation::BackendMechanismFacts {
+        use oi_kit_inference_core::preparation::{
             rows::NativeRowLookupSupport, BackendMechanismFacts, StateLifecycleCapabilities,
             WeightResidencyMechanism,
         };
@@ -167,7 +170,9 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
                 .with_observation_retention(local),
         )
         .with_grouped_operations(self.grouped_operations().iter().copied())
-        .with_session(eredu_core::SessionCapabilities::new(false, true, true))
+        .with_session(oi_kit_inference_core::SessionCapabilities::new(
+            false, true, true,
+        ))
         .with_exact_completion(true)
         .with_indexed_movement(self.0.supports_local_text_extensions())
         .with_addressable_storage(self.1.row_storage())
@@ -177,9 +182,11 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
 
     fn supports_direct(
         &self,
-        descriptor: &eredu_checkpoint::lowering::WeightLoweringDescriptor,
+        descriptor: &oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor,
     ) -> bool {
-        use eredu_checkpoint::{Endian, GgmlType, LinearFormat, SourceTensorEncoding, StoredDtype};
+        use oi_kit_inference_checkpoint::{
+            Endian, GgmlType, LinearFormat, SourceTensorEncoding, StoredDtype,
+        };
         let supported = match (descriptor.source(), descriptor.executable()) {
             (
                 SourceTensorEncoding::Safetensors(StoredDtype::F64)
@@ -246,9 +253,11 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
             (SourceTensorEncoding::Gguf { ggml_type, .. }, LinearFormat::Affine(format)) => {
                 self.0
                     .supports_word_matrix(descriptor.logical_shape().len())
-                    && eredu_gguf::affine_layout(*ggml_type).is_some_and(|(bits, group)| {
-                        i32::from(bits) == format.bits && group as i32 == format.group_size
-                    })
+                    && oi_kit_inference_gguf::affine_layout(*ggml_type).is_some_and(
+                        |(bits, group)| {
+                            i32::from(bits) == format.bits && group as i32 == format.group_size
+                        },
+                    )
             }
             (SourceTensorEncoding::Gguf { ggml_type, .. }, LinearFormat::Dense) => {
                 matches!(
@@ -256,7 +265,7 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
                     GgmlType::F32 | GgmlType::F16 | GgmlType::Bf16 | GgmlType::I32
                 ) || (self.0.supports_local_text_extensions()
                     && (*ggml_type == GgmlType::MxFp4
-                        || eredu_gguf::affine_layout(*ggml_type).is_some()))
+                        || oi_kit_inference_gguf::affine_layout(*ggml_type).is_some()))
             }
             (
                 SourceTensorEncoding::Gguf { ggml_type, endian },
@@ -295,17 +304,17 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
 
     fn prefers_original_encoding(
         &self,
-        descriptor: &eredu_checkpoint::lowering::WeightLoweringDescriptor,
+        descriptor: &oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor,
     ) -> bool {
         matches!(
             descriptor.executable(),
-            eredu_checkpoint::LinearFormat::GgufIQuant { .. }
+            oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { .. }
         ) && self.supports_direct(descriptor)
     }
 
     fn supports_transform(
         &self,
-        descriptor: &eredu_checkpoint::lowering::WeightLoweringDescriptor,
+        descriptor: &oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor,
     ) -> bool {
         self.0.supports_local_text_extensions()
             && matches!(descriptor.logical_shape().len(), 2 | 3)
@@ -318,9 +327,9 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
 
     fn floating_state_dtype(
         &self,
-        source: &eredu_core::checkpoint::TensorDtype,
-    ) -> Option<eredu_core::preparation::StateStorageDtype> {
-        use eredu_core::{checkpoint::TensorDtype, preparation::StateStorageDtype};
+        source: &oi_kit_inference_core::checkpoint::TensorDtype,
+    ) -> Option<oi_kit_inference_core::preparation::StateStorageDtype> {
+        use oi_kit_inference_core::{checkpoint::TensorDtype, preparation::StateStorageDtype};
         StateStorageDtype::from_floating_source(source, |packed| match packed {
             TensorDtype::U32 => self.0.supports_word_matrix(2),
             TensorDtype::Encoded(encoding) => {
@@ -333,11 +342,11 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
 
     fn supports_state_component(
         &self,
-        shape: &[eredu_core::cache::StateTensorDimension],
-        dtype: eredu_core::preparation::StateStorageDtype,
-        placement: eredu_core::preparation::StateComponentPlacement,
+        shape: &[oi_kit_inference_core::cache::StateTensorDimension],
+        dtype: oi_kit_inference_core::preparation::StateStorageDtype,
+        placement: oi_kit_inference_core::preparation::StateComponentPlacement,
     ) -> bool {
-        use eredu_core::cache::StateTensorDimension;
+        use oi_kit_inference_core::cache::StateTensorDimension;
         Self::supports_state_placement(placement)
             && self.supports_state_dtype(dtype)
             && shape.iter().all(|dimension| match dimension {
@@ -347,7 +356,7 @@ impl ReplicatedTextMechanismSupport for CandlePreparation {
     }
 }
 
-impl eredu_core::ModelLoadingBackend for CandleContext {
+impl oi_kit_inference_core::ModelLoadingBackend for CandleContext {
     type LoadPlacement = std::convert::Infallible;
     type Binding = CandlePlacement;
     type LoadMechanisms = CandlePreparation;
@@ -358,7 +367,7 @@ impl eredu_core::ModelLoadingBackend for CandleContext {
 
     fn bind_load_placement(
         &self,
-        rank: Option<eredu_core::ParallelRankTopology>,
+        rank: Option<oi_kit_inference_core::ParallelRankTopology>,
         _: Option<Self::LoadPlacement>,
     ) -> Result<CandlePlacement, BackendFailure> {
         if rank.is_some() {
@@ -372,43 +381,43 @@ impl eredu_core::ModelLoadingBackend for CandleContext {
     }
 }
 
-impl eredu_core::preparation::NativePreparation for CandlePreparation {
-    fn preparation_capabilities(&self) -> eredu_core::PreparationMechanismCapabilities {
+impl oi_kit_inference_core::preparation::NativePreparation for CandlePreparation {
+    fn preparation_capabilities(&self) -> oi_kit_inference_core::PreparationMechanismCapabilities {
         let media = self.media_features();
         let word_conversion = self.0.supports_local_text_extensions();
-        eredu_core::PreparationMechanismCapabilities::new(true, true)
+        oi_kit_inference_core::PreparationMechanismCapabilities::new(true, true)
             .with_safetensors_quantization(word_conversion, word_conversion)
             .with_gguf_quantized_loading(self.0.is_cpu() || self.0.is_metal())
-            .with_input_modalities(eredu_core::InputModalities {
+            .with_input_modalities(oi_kit_inference_core::InputModalities {
                 image: media.image,
                 video: media.image,
                 audio: media.audio,
-                ..eredu_core::InputModalities::TEXT
+                ..oi_kit_inference_core::InputModalities::TEXT
             })
             .with_replicated_text_facts(&self.facts(StateComponentPlacement::Device))
     }
 
     fn row_lookup_support(
         &self,
-    ) -> Option<&dyn eredu_core::preparation::rows::NativeRowLookupSupport> {
+    ) -> Option<&dyn oi_kit_inference_core::preparation::rows::NativeRowLookupSupport> {
         Some(&self.1)
     }
 
     fn supports_grouped_operation(
         &self,
-        requirement: eredu_nn::GroupedOperationRequirement,
+        requirement: oi_kit_inference_nn::GroupedOperationRequirement,
     ) -> bool {
         self.grouped_operations().contains(&requirement)
     }
 
     fn replicated_text_support(
         &self,
-    ) -> Option<&dyn eredu_core::preparation::ReplicatedTextMechanismSupport> {
+    ) -> Option<&dyn oi_kit_inference_core::preparation::ReplicatedTextMechanismSupport> {
         Some(self)
     }
 
-    fn observation_mechanisms(&self) -> eredu_core::ObservationMechanisms {
-        eredu_core::ObservationMechanisms {
+    fn observation_mechanisms(&self) -> oi_kit_inference_core::ObservationMechanisms {
+        oi_kit_inference_core::ObservationMechanisms {
             activation_tensors: self.0.supports_local_text_extensions(),
             routing_tensors: self.0.supports_local_text_extensions(),
             routed_unit_tensors: self.0.supports_local_text_extensions(),
@@ -416,7 +425,7 @@ impl eredu_core::preparation::NativePreparation for CandlePreparation {
         }
     }
 
-    fn capture_capabilities(&self) -> eredu_core::capture::CaptureCapabilities {
+    fn capture_capabilities(&self) -> oi_kit_inference_core::capture::CaptureCapabilities {
         if self.0.supports_local_text_extensions() {
             crate::capture::capabilities()
         } else {
@@ -424,8 +433,8 @@ impl eredu_core::preparation::NativePreparation for CandlePreparation {
         }
     }
 
-    fn processor_capabilities(&self) -> eredu_core::media::MediaPrimitiveCapabilities {
-        use eredu_core::{
+    fn processor_capabilities(&self) -> oi_kit_inference_core::media::MediaPrimitiveCapabilities {
+        use oi_kit_inference_core::{
             media::{MediaPrimitiveCapabilities, ProcessorPrimitive},
             InputModality,
         };
@@ -475,8 +484,8 @@ impl eredu_core::preparation::NativePreparation for CandlePreparation {
 
     fn speculative_capabilities(
         &self,
-    ) -> eredu_core::speculative::SpeculativeMechanismCapabilities {
-        use eredu_core::speculative::SpeculativeMechanism as M;
+    ) -> oi_kit_inference_core::speculative::SpeculativeMechanismCapabilities {
+        use oi_kit_inference_core::speculative::SpeculativeMechanism as M;
         let mechanisms = [
             M::TensorOperations,
             M::NeuralOperations,
@@ -494,15 +503,17 @@ impl eredu_core::preparation::NativePreparation for CandlePreparation {
             M::Agreement,
             M::Publication,
         ];
-        eredu_core::speculative::SpeculativeMechanismCapabilities::new(
+        oi_kit_inference_core::speculative::SpeculativeMechanismCapabilities::new(
             mechanisms
                 .into_iter()
                 .filter(|_| self.0.supports_local_text_extensions()),
         )
     }
 
-    fn communication_capabilities(&self) -> eredu_core::communication::CommunicationCapabilities {
-        eredu_core::communication::CommunicationCapabilities::new([])
+    fn communication_capabilities(
+        &self,
+    ) -> oi_kit_inference_core::communication::CommunicationCapabilities {
+        oi_kit_inference_core::communication::CommunicationCapabilities::new([])
             .expect("empty communication capabilities")
     }
 }

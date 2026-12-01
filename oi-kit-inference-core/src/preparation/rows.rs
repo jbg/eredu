@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog},
     store::{StoreError, TensorMetadata},
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     mechanism_memory::MechanismMemoryContract, tensor_movement::IndexedMovement,
     DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, ParameterId, Tensor,
     TensorElementType,
@@ -33,9 +33,9 @@ pub enum RowEncoding {
     /// Independently decodable GGML row blocks.
     Gguf {
         /// Canonical block encoding.
-        encoding: eredu_gguf::GgmlType,
+        encoding: oi_kit_inference_gguf::GgmlType,
         /// Byte order of the retained payload.
-        endian: eredu_gguf::Endian,
+        endian: oi_kit_inference_gguf::Endian,
     },
 }
 
@@ -45,7 +45,7 @@ pub struct RowScaleSource {
     /// Logical and physical tensor geometry. Shard paths are discarded at admission.
     pub metadata: TensorMetadata,
     /// Exact container encoding required by the materializer.
-    pub encoding: eredu_checkpoint::SourceTensorEncoding,
+    pub encoding: oi_kit_inference_checkpoint::SourceTensorEncoding,
 }
 
 /// Native temporary storage for one exact prepared row contract. These are
@@ -169,7 +169,7 @@ where
     /// Retains the native scalar, when selected, in an otherwise unbound decoder.
     fn decoder(
         &self,
-        scale: Option<(eredu_checkpoint::recipe::RecipeDtype, B::Tensor)>,
+        scale: Option<(oi_kit_inference_checkpoint::recipe::RecipeDtype, B::Tensor)>,
     ) -> Result<D, D::Error>;
 }
 

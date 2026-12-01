@@ -3,7 +3,7 @@
 Dense text parameters stay resident. Expert banks remain packed on disk; the
 unchanged eager Transformers expert forward indexes a validation-only accessor
 which independently decodes one expert with pinned NVIDIA ModelOpt. No full bank
-or checkpoint is expanded. Outputs are evidence for comparison, not an Eredu
+or checkpoint is expanded. Outputs are evidence for comparison, not an oi-kit-inference
 parity claim. Python 3.11, torch==2.9.0, numpy==2.3.4 are required.
 """
 
@@ -53,7 +53,7 @@ class Source:
             if (proof["repository"], proof["revision"]) != (REPOSITORY, REVISION) or not proof["all_weight_payload_sha256_verified"]:
                 raise ValueError("complete official payload verification is required")
             files = {item["file"]: item for item in proof["files"]}
-            inventory = json.loads((Path(__file__).parent / "fixtures/muse-spark/inventory.json").read_text())
+            inventory = json.loads((Path(__file__).resolve().parents[1] / "oi-kit-inference/examples/support/muse-spark/inventory.json").read_text())
             pinned = next(item for item in inventory["artifacts"] if item["repository"] == REPOSITORY and item["revision"] == REVISION)
             if files.keys() != self.headers.keys() or not all(item["verified"] for item in files.values()):
                 raise ValueError("payload verification does not cover the complete catalog")
@@ -352,7 +352,7 @@ def main():
         "strict_fp32_modules": strict,
         "payload_proof_sha256": source.payload_proof_sha256, "torch_version": torch.__version__,
         "expert_access": "selected expert only, independent ModelOpt decode",
-        "eredu_comparison_verified": False, "steps": []}
+        "oi_kit_inference_comparison_verified": False, "steps": []}
     if media is not None:
         report["media"] = media
         report["comparison_kind"] = "teacher-forced image/audio/video prefill and cached scoring of the same decoded NVFP4 artifact"

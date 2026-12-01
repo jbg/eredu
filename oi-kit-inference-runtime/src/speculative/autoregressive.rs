@@ -3,7 +3,7 @@
 //! Models retain their ordinary equations, residency and state geometry. This
 //! mechanism owns only proposal isolation, verification and accepted-prefix replay.
 use super::{causal_verification, CausalVerification};
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::SnapshotEstimate, BoundedCompletion, SpeculativeCommit, SpeculativeExecutor,
     SpeculativePrefill, Submission,
 };
@@ -41,14 +41,15 @@ mod causal;
 pub use causal::{CausalExecutor, CausalSeed};
 
 /// Supplies the native mechanisms that the portable speculative batch driver composes.
-pub trait SpeculativeBatchBinding: eredu_core::TextGenerationBackend {
+pub trait SpeculativeBatchBinding: oi_kit_inference_core::TextGenerationBackend {
     /// Native bindings for resident, embedded, and external batch execution.
     type Mechanisms: ExternalBatchMechanisms<Self>;
 }
 
 impl<B> SpeculativeBatchBinding for B
 where
-    B: eredu_core::TextGenerationBackend + eredu_core::session_authority::DraftNativeResources,
+    B: oi_kit_inference_core::TextGenerationBackend
+        + oi_kit_inference_core::session_authority::DraftNativeResources,
     B::TargetOperators: ExternalBatchMechanisms<B>,
 {
     type Mechanisms = B::TargetOperators;
@@ -77,21 +78,26 @@ pub enum AutoregressivePass {
 pub trait AutoregressiveMechanisms {
     /// Common asynchronous scheduling facts for the retained target topology.
     fn coordinate_speculative_step(
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         _context: Self::Context<'_>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure> {
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Ok(local)
     }
 
     /// Agrees host readiness before the next source invocation.
     fn agree_text_preparation(
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         _context: Self::Context<'_>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
-    {
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    > {
         let _ = stage;
-        use eredu_core::run_preparation::{
+        use oi_kit_inference_core::run_preparation::{
             TextPreparationOutcome as O, TextPreparationStatus as S,
         };
         Ok(match status {
@@ -102,9 +108,12 @@ pub trait AutoregressiveMechanisms {
     }
     /// Agrees per-request controls through the retained execution transport.
     fn coordinate_decoding_control(
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         _context: Self::Context<'_>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Ok(local)
     }
     /// An ordinary executable; no model-family dispatch occurs in this mechanism.
@@ -193,20 +202,22 @@ pub trait AutoregressiveMechanisms {
     fn trim_parameter_conversions(
         _model: &mut Self::Model,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
-        Err(eredu_core::residency::ParameterConversionTrimError::Unsupported)
+        Err(oi_kit_inference_core::residency::ParameterConversionTrimError::Unsupported)
     }
 
     /// Observes one model-scoped budget without touching state or native work.
     fn parameter_conversion_retention(
         _model: &Self::Model,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
+        oi_kit_inference_core::BackendFailure,
     > {
-        Ok(eredu_core::residency::unreported_parameter_conversion_retention())
+        Ok(oi_kit_inference_core::residency::unreported_parameter_conversion_retention())
     }
 
     /// Observes actual cache geometry, capacity and parameter residency without work.
@@ -215,8 +226,8 @@ pub trait AutoregressiveMechanisms {
         _state: &Self::State,
         _additional_positions: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeModelMemoryObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(None)
     }
@@ -283,7 +294,7 @@ pub struct AutoregressiveExecutor<'a, M: AutoregressiveMechanisms, R: TargetRefi
     capacity: std::num::NonZeroUsize,
     refinement: R,
     timing_enabled: bool,
-    timings: eredu_core::speculative::timing::SpeculativeComponentTimings,
+    timings: oi_kit_inference_core::speculative::timing::SpeculativeComponentTimings,
 }
 
 impl<'a, M: AutoregressiveMechanisms, R: TargetRefinement<M>> AutoregressiveExecutor<'a, M, R> {
@@ -306,7 +317,8 @@ impl<'a, M: AutoregressiveMechanisms, R: TargetRefinement<M>> AutoregressiveExec
 }
 
 impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>>
-    eredu_core::speculative::SpeculativeCacheFactory for AutoregressiveExecutor<'_, M, R>
+    oi_kit_inference_core::speculative::SpeculativeCacheFactory
+    for AutoregressiveExecutor<'_, M, R>
 {
     fn create_cache<'context>(
         &mut self,
@@ -326,10 +338,12 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>>
 impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     for AutoregressiveExecutor<'_, M, R>
 {
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
         let ordinary = self.refinement.capabilities(self.target);
         let mut capabilities =
-            eredu_core::decoding::DecodingCapabilities::causal_drafting(self.capacity.get());
+            oi_kit_inference_core::decoding::DecodingCapabilities::causal_drafting(
+                self.capacity.get(),
+            );
         capabilities.autoregressive &= ordinary.autoregressive;
         capabilities.speculation &= ordinary.autoregressive;
         capabilities.diffusion = ordinary.diffusion;
@@ -338,10 +352,10 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         capabilities.mask_token_id = ordinary.mask_token_id;
         capabilities.with_completion_support(
             M::Completion::supports_cancellation(
-                eredu_core::CompletionCancellationMode::NativeCancel,
+                oi_kit_inference_core::CompletionCancellationMode::NativeCancel,
             ),
             M::Completion::supports_cancellation(
-                eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+                oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
             ),
         )
     }
@@ -350,10 +364,13 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         state: &mut Self::TargetState,
         logits: &Self::Logits,
         committed: &[u32],
-        policy: Option<eredu_core::refinement::RefinementPolicy>,
+        policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
         temperature: f32,
         context: Self::Context<'a>,
-    ) -> Result<Option<eredu_core::speculative::RefinementProgress<Self::Logits>>, Self::Error>
+    ) -> Result<
+        Option<oi_kit_inference_core::speculative::RefinementProgress<Self::Logits>>,
+        Self::Error,
+    >
     where
         Self: 'a,
     {
@@ -376,9 +393,12 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     }
     fn coordinate_speculative_step<'context>(
         &mut self,
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: Self::Context<'context>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure>
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -386,10 +406,13 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     }
     fn agree_text_preparation<'context>(
         &mut self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: Self::Context<'context>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -397,9 +420,12 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     }
     fn coordinate_decoding_control<'context>(
         &mut self,
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: Self::Context<'context>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -417,7 +443,7 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     where
         Self: 'a;
     type Completion = M::Completion;
-    type Telemetry = eredu_core::speculative::timing::SpeculativeComponentTimings;
+    type Telemetry = oi_kit_inference_core::speculative::timing::SpeculativeComponentTimings;
     type Error = M::Error;
 
     fn supports_telemetry(&self) -> bool {
@@ -514,7 +540,10 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         proposal: &mut Self::DraftState,
         last_token: u32,
         context: Self::Context<'context>,
-    ) -> Result<eredu_core::speculative::SpeculativeProposalStep<Self::Logits>, Self::Error>
+    ) -> Result<
+        oi_kit_inference_core::speculative::SpeculativeProposalStep<Self::Logits>,
+        Self::Error,
+    >
     where
         Self: 'context,
     {
@@ -532,7 +561,7 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         }
         proposal.saved = M::checkpoint(&state)?;
         M::logits(&output, 0, context)
-            .map(eredu_core::speculative::SpeculativeProposalStep::CausalLogits)
+            .map(oi_kit_inference_core::speculative::SpeculativeProposalStep::CausalLogits)
     }
 
     fn checkpoint(&self, cache: &Self::Cache) -> Result<Self::CacheCheckpoint, Self::Error> {
@@ -651,11 +680,11 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         Ok(
-            eredu_core::residency::ExecutionConversionRetentionTrimReport {
+            oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport {
                 target: M::trim_parameter_conversions(self.target)?,
                 external_drafter: Some(M::trim_parameter_conversions(self.draft)?),
             },
@@ -665,11 +694,11 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        Option<eredu_core::residency::ExecutionConversionRetentionReport>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(Some(
-            eredu_core::residency::ExecutionConversionRetentionReport {
+            oi_kit_inference_core::residency::ExecutionConversionRetentionReport {
                 target: M::parameter_conversion_retention(self.target)?,
                 external_drafter: Some(M::parameter_conversion_retention(self.draft)?),
             },
@@ -682,8 +711,8 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         state: &Self::TargetState,
         additional_positions: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeContinuationObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeContinuationObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         let Some(target) = M::memory_observation(self.target, &cache.target, additional_positions)?
         else {
@@ -694,7 +723,7 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
             return Ok(None);
         };
         Ok(Some(
-            eredu_core::speculative::SpeculativeContinuationObservation {
+            oi_kit_inference_core::speculative::SpeculativeContinuationObservation {
                 target,
                 draft: Some(draft),
                 embedded: None,
@@ -757,14 +786,14 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         _: Self::Context<'context>,
     ) -> Result<
         Option<(Self::CacheCheckpoint, Self::TargetState)>,
-        eredu_core::speculative::SpeculativeControlError,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
     >
     where
         Self: 'context,
     {
         Ok(Some((
             self.checkpoint(cache)
-                .map_err(eredu_core::speculative::SpeculativeControlError::backend)?,
+                .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?,
             state.clone(),
         )))
     }
@@ -775,12 +804,15 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         saved: &Self::CacheCheckpoint,
         state: &Self::TargetState,
         context: Self::Context<'context>,
-    ) -> Result<Option<Self::TargetState>, eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<
+        Option<Self::TargetState>,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
+    >
     where
         Self: 'context,
     {
         self.restore_checkpoint(cache, saved, context)
-            .map_err(eredu_core::speculative::SpeculativeControlError::backend)?;
+            .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?;
         Ok(Some(state.clone()))
     }
 }

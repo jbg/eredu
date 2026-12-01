@@ -246,7 +246,7 @@ impl NativeQuantizedTensor {
         &self,
         input: &Array,
         transpose: bool,
-        q8_reduction: Option<eredu_nn::Q8BlockReduction>,
+        q8_reduction: Option<oi_kit_inference_nn::Q8BlockReduction>,
         stream: &Stream,
     ) -> Result<Array, Exception> {
         if self.matrix_count != 1 {
@@ -311,12 +311,12 @@ impl NativeQuantizedTensor {
                         .ok()
                         == Some(DeviceType::Cpu))
                 && self.storage.endian == GgufEndian::Little
-                && eredu_gguf::packed_dot::supports_packed_dot(*ty)
+                && oi_kit_inference_gguf::packed_dot::supports_packed_dot(*ty)
         }) {
             if input.shape().last() != Some(&self.columns) {
                 return Err(Exception::custom("packed projection input width mismatch"));
             }
-            let q8_block_pairs = q8_reduction == Some(eredu_nn::Q8BlockReduction::Pairs);
+            let q8_block_pairs = q8_reduction == Some(oi_kit_inference_nn::Q8BlockReduction::Pairs);
             return match backend {
                 NativeExecutionBackend::Metal => {
                     super::packed_metal::linear(input, self, encoding, q8_block_pairs, stream)

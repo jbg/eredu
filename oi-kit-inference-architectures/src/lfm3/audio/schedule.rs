@@ -1,8 +1,8 @@
 //! Checkpoint-owned response modes and commit boundaries for speech generation.
 
 use super::{AudioTokens, DepthDeclaration, DepthFrame, PreparedAudio};
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::{
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::{
     execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue},
     RealtimeScheduleState,
 };

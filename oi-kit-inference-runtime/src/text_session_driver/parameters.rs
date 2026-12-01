@@ -2,14 +2,14 @@
 
 use super::InstalledTextParameterOverlay;
 use crate::executable_binding::ErasedTextExecutable as _;
-use eredu_core::parameters::native::{ParameterNative, ParameterReadFragment};
+use oi_kit_inference_core::parameters::native::{ParameterNative, ParameterReadFragment};
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{add, mul, CaptureError, CaptureReservation, CaptureSkipReason, CaptureUsage},
     execution_control::SnapshotEstimate,
     intervention::InterventionDtype,
@@ -42,7 +42,7 @@ type Context<B, N> = <<N as TextSessionMechanisms<B>>::Executable as TextExecuta
 >>::Context;
 
 type ParameterTensors<B, N> =
-    BTreeMap<String, <N as eredu_core::backend::TextSessionNative<B>>::ParameterValue>;
+    BTreeMap<String, <N as oi_kit_inference_core::backend::TextSessionNative<B>>::ParameterValue>;
 
 /// Native parameter access composed with the installed portable text session.
 trait ParameterMechanisms<B: TextGenerationBackend>:
@@ -180,7 +180,11 @@ where
 }
 
 fn parameter_failure(error: impl std::error::Error + Send + Sync + 'static) -> ParameterError {
-    eredu_core::BackendFailure::new(eredu_core::BackendFailureKind::Other, error).into()
+    oi_kit_inference_core::BackendFailure::new(
+        oi_kit_inference_core::BackendFailureKind::Other,
+        error,
+    )
+    .into()
 }
 
 /// An independently borrowed counter permits charging metadata, native loans
@@ -251,9 +255,9 @@ impl<R, N, G> TextSessionDriver<R, N, G> {
     /// Checks whether the installed parameters can use persisted prompt cache state.
     pub fn ensure_parameter_cache_compatible(
         &self,
-    ) -> Result<(), eredu_core::cache::PromptCacheError> {
+    ) -> Result<(), oi_kit_inference_core::cache::PromptCacheError> {
         if self.parameter_overlay.is_some() {
-            return Err(eredu_core::cache::PromptCacheError::Incompatible(
+            return Err(oi_kit_inference_core::cache::PromptCacheError::Incompatible(
                 "persistent prompt caches do not yet encode active parameter overlays; use a fresh exact-token prefill".into(),
             ));
         }

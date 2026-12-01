@@ -1,13 +1,13 @@
 //! Validates pinned GGUF descriptor prefixes without opening weight payloads.
 
-use eredu_architectures::configuration::{GgufModelConfig, MODEL_CONFIGURATIONS};
-use eredu_checkpoint::validation::{validate_gguf_plan, CheckpointValidation};
-use eredu_core::artifact::{
+use oi_kit_inference_architectures::configuration::{GgufModelConfig, MODEL_CONFIGURATIONS};
+use oi_kit_inference_checkpoint::validation::{validate_gguf_plan, CheckpointValidation};
+use oi_kit_inference_core::artifact::{
     inspect_artifact_metadata, ArtifactMetadata, CheckpointMetadata, GgufCompanionMetadata,
     MetadataProvenance,
 };
-use eredu_core::{ArtifactCompanionRole, ModelConfigurationResolver};
-use eredu_gguf::{Checkpoint, CheckpointHeader, Limits, QuantizedTensorRepresentation};
+use oi_kit_inference_core::{ArtifactCompanionRole, ModelConfigurationResolver};
+use oi_kit_inference_gguf::{Checkpoint, CheckpointHeader, Limits, QuantizedTensorRepresentation};
 use sha2::{Digest, Sha256};
 use std::{error::Error, path::PathBuf};
 
@@ -130,7 +130,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let has_audio = checkpoint
                 .metadata()
                 .get("clip.has_audio_encoder")
-                .and_then(eredu_gguf::MetadataValue::as_bool)
+                .and_then(oi_kit_inference_gguf::MetadataValue::as_bool)
                 == Some(true);
             if waveform.is_some() != has_audio {
                 return Err("public processor omitted or invented its waveform policy".into());

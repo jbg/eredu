@@ -1,5 +1,5 @@
 //! Prospective sampling policy validated before native RNG preparation.
-use eredu_core::{
+use oi_kit_inference_core::{
     ModelRuntime, TextContinuationBoundary, TextExecutionSession, TextGenerationBackend,
     TokenFilterController,
 };
@@ -46,7 +46,7 @@ impl ValidatedSamplingOverride {
 
 /// Minimal native mechanism; ordinary sampling and snapshot state keep their
 /// existing owners. Errors must preserve the previous logical sampling state.
-pub trait TextSamplingControlBackend<S: eredu_core::backend::TextOperationDriver<Self>>:
+pub trait TextSamplingControlBackend<S: oi_kit_inference_core::backend::TextOperationDriver<Self>>:
     TextGenerationBackend
 {
     /// Statistical meaning of the selected commitment scores. Iterative position
@@ -54,8 +54,8 @@ pub trait TextSamplingControlBackend<S: eredu_core::backend::TextOperationDriver
     fn sampling_score_kind(
         _runtime: &ModelRuntime<Self, S>,
         _state: &S::TextGenerationState,
-    ) -> eredu_core::refinement::PredictionScoreKind {
-        eredu_core::refinement::PredictionScoreKind::CausalConditional
+    ) -> oi_kit_inference_core::refinement::PredictionScoreKind {
+        oi_kit_inference_core::refinement::PredictionScoreKind::CausalConditional
     }
     /// Side-effect-free facts for the installed sampling state.
     fn sampling_control_facts(state: &S::TextGenerationState) -> SamplingStateFacts;
@@ -137,7 +137,7 @@ pub fn apply_prepared_sampling_override<
     state: &mut S::TextGenerationState,
     request: SamplingOverride,
 ) -> Result<SamplingStateFacts, SamplingOverrideError<B::Error>> {
-    if let eredu_core::execution_control::ControlSupport::Unsupported { .. } = runtime
+    if let oi_kit_inference_core::execution_control::ControlSupport::Unsupported { .. } = runtime
         .session()
         .text_sampling_control_support(runtime.backend())
     {
@@ -148,7 +148,7 @@ pub fn apply_prepared_sampling_override<
     let action = validate_sampling_override(B::sampling_control_facts(state), request)?;
     if request.temperature.is_some()
         && B::sampling_score_kind(runtime, state)
-            != eredu_core::refinement::PredictionScoreKind::CausalConditional
+            != oi_kit_inference_core::refinement::PredictionScoreKind::CausalConditional
     {
         return Err(SamplingOverrideError::RequiresCausalConditionalScores);
     }

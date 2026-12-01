@@ -6,10 +6,10 @@ use crate::speculative::shared_backbone::{
     SharedBackboneDraftOptions, SharedBackboneExecutor, SharedBackboneMechanisms,
     SharedBackboneTransaction,
 };
-use eredu_core::speculative::{
+use oi_kit_inference_core::speculative::{
     settle_committed_suffix, SpeculativeCacheFactory, SpeculativeDriverError,
 };
-use eredu_core::BoundedCompletionWait;
+use oi_kit_inference_core::BoundedCompletionWait;
 use std::num::NonZeroUsize;
 
 impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
@@ -78,7 +78,7 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
         N: TextSessionMechanisms<B, Resources = R>,
         R: DerefMut<Target = TextSessionResourcesFor<B, N>>,
         M: SharedBackboneMechanisms<Model = N::Executable> + 'static,
-        B::Error: From<M::Error> + From<eredu_core::BackendFailure>,
+        B::Error: From<M::Error> + From<oi_kit_inference_core::BackendFailure>,
     {
         let invocation = self.begin::<B>(backend, false)?;
         let context = M::reborrow_context(context);
@@ -100,7 +100,9 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
                     wait,
                     context,
                 )
-                .map_err(|error| B::Error::from(eredu_core::BackendFailure::from_error(error)))
+                .map_err(|error| {
+                    B::Error::from(oi_kit_inference_core::BackendFailure::from_error(error))
+                })
             });
         invocation.settle(result)
     }
@@ -117,7 +119,7 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
         N: TextSessionMechanisms<B, Resources = R>,
         R: DerefMut<Target = TextSessionResourcesFor<B, N>>,
         M: SharedBackboneMechanisms<Model = N::Executable> + 'static,
-        B::Error: From<eredu_core::BackendFailure>,
+        B::Error: From<oi_kit_inference_core::BackendFailure>,
     {
         let invocation = self.begin::<B>(backend, false)?;
         let context = M::reborrow_context(context);
@@ -126,9 +128,9 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
             .model
             .as_mut();
         let executor = SharedBackboneExecutor::<M>::new(model, transaction.capacity());
-        let result = transaction
-            .logits(&executor, context)
-            .map_err(|error| B::Error::from(eredu_core::BackendFailure::from_error(error)));
+        let result = transaction.logits(&executor, context).map_err(|error| {
+            B::Error::from(oi_kit_inference_core::BackendFailure::from_error(error))
+        });
         invocation.settle(result)
     }
 
@@ -146,7 +148,7 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
         R: DerefMut<Target = TextSessionResourcesFor<B, N>>,
         M: SharedBackboneMechanisms<Model = N::Executable> + 'static,
         M::Output: Clone,
-        B::Error: From<M::Error> + From<eredu_core::BackendFailure>,
+        B::Error: From<M::Error> + From<oi_kit_inference_core::BackendFailure>,
     {
         let invocation = self.begin::<B>(backend, false)?;
         let context = M::reborrow_context(context);
@@ -158,7 +160,9 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
         let result = transaction.commit_target_token(&mut executor, token, context);
         drop(executor);
         let result = result
-            .map_err(|error| B::Error::from(eredu_core::BackendFailure::from_error(error)))
+            .map_err(|error| {
+                B::Error::from(oi_kit_inference_core::BackendFailure::from_error(error))
+            })
             .and_then(|(matching, mut cache)| {
                 M::publish_committed(model, &mut cache)
                     .map(|()| matching)

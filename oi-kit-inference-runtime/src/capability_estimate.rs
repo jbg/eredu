@@ -1,14 +1,16 @@
 //! Retained model capabilities and state layout after portable selection.
 
 use crate::StateLayout as RuntimeStateLayout;
-use eredu_core::{CapabilityError, ModelCapabilities, SpeculativeDraftSource, StateMemoryLayout};
+use oi_kit_inference_core::{
+    CapabilityError, ModelCapabilities, SpeculativeDraftSource, StateMemoryLayout,
+};
 
 /// Complete portable capability and runtime-state estimate for one architecture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilityEstimate {
     capabilities: ModelCapabilities,
     state_layout: StateMemoryLayout,
-    missing_media_companions: Vec<(eredu_core::InputModality, &'static str)>,
+    missing_media_companions: Vec<(oi_kit_inference_core::InputModality, &'static str)>,
     draft_source: Option<SpeculativeDraftSource>,
     shared_backbone: Option<crate::speculative::shared_backbone::SharedBackboneExecutionPolicy>,
     ordinary_refinement:
@@ -41,7 +43,7 @@ impl CapabilityEstimate {
     /// Records the separately admitted components required by each modality.
     pub fn set_missing_media_companions(
         &mut self,
-        companions: Vec<(eredu_core::InputModality, &'static str)>,
+        companions: Vec<(oi_kit_inference_core::InputModality, &'static str)>,
     ) {
         self.missing_media_companions = companions;
     }
@@ -107,7 +109,7 @@ impl CapabilityEstimate {
         layout: Option<&RuntimeStateLayout>,
     ) -> Result<Self, CapabilityError> {
         self.state_layout = StateMemoryLayout::new(
-            layout.map_or_else(eredu_core::LayerSchedule::empty, |layout| {
+            layout.map_or_else(oi_kit_inference_core::LayerSchedule::empty, |layout| {
                 layout.layers().clone()
             }),
             layout.map_or_else(Vec::new, |layout| layout.layer_prefix_offsets()),
@@ -134,10 +136,10 @@ impl CapabilityEstimate {
     /// Token-only segments require no media components or processor assets.
     pub fn admit_raw_media_request(
         &self,
-        request: &eredu_core::TokenizedMultimodalRequest,
+        request: &oi_kit_inference_core::TokenizedMultimodalRequest,
         processor_available: bool,
     ) -> Result<(), CapabilityError> {
-        use eredu_core::{InputModality, Media, TokenizedMultimodalSegment};
+        use oi_kit_inference_core::{InputModality, Media, TokenizedMultimodalSegment};
         for segment in request.segments() {
             let modality = match segment {
                 TokenizedMultimodalSegment::TokenIds(_) => continue,

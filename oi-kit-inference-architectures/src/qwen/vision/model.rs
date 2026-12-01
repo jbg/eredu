@@ -1,6 +1,6 @@
 //! Shared backend-neutral Qwen vision equations.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     multimodal::{
         multi_axis_rotary_embeddings, project_flattened_patches, FlattenedPatchSpec,
         MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec,
@@ -134,7 +134,7 @@ impl<T> VisionOutput<T> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub(super) struct PatchEmbed<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub(super) struct PatchEmbed<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     weight: Parameter<B::Tensor>,
     bias: Parameter<B::Tensor>,
     #[parameter(skip)]
@@ -143,7 +143,7 @@ pub(super) struct PatchEmbed<B: NeuralBackend + eredu_nn::DistributedNeuralBacke
     split_temporal: bool,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> PatchEmbed<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> PatchEmbed<B> {
     fn new(
         spec: super::specs::PatchSpec,
         context: &<B::Tensor as Tensor>::Context,
@@ -204,7 +204,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> PatchEmbed<B> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub(super) struct Attention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub(super) struct Attention<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     pub(super) qkv: B::Linear,
     pub(super) output: B::Linear,
     rotary: B::Rotary,
@@ -215,10 +215,10 @@ pub(super) struct Attention<B: NeuralBackend + eredu_nn::DistributedNeuralBacken
     #[parameter(skip)]
     scale: f32,
     #[parameter(skip)]
-    layout: eredu_nn::FusedProjectionLayout,
+    layout: oi_kit_inference_nn::FusedProjectionLayout,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Attention<B> {
     fn from_spec(
         spec: super::specs::AttentionSpec,
         context: &<B::Tensor as Tensor>::Context,
@@ -229,12 +229,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
             qkv: B::linear(spec.qkv, context)?,
             output: B::linear(spec.output, context)?,
             rotary: B::rotary(
-                eredu_nn::PreparedRotarySpec {
-                    arithmetic: eredu_nn::RotaryArithmetic::Native,
+                oi_kit_inference_nn::PreparedRotarySpec {
+                    arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
                     dimensions: geometry.key_dimensions(),
                     base: SPATIAL_ROTARY_BASE,
                     traditional: false,
-                    algorithm: eredu_nn::PreparedRotaryAlgorithm::Standard { factor: 1.0 },
+                    algorithm: oi_kit_inference_nn::PreparedRotaryAlgorithm::Standard {
+                        factor: 1.0,
+                    },
                 },
                 context,
             )?,
@@ -276,7 +278,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
             )?
             .squeeze_axes(&[1], context)
         };
-        use eredu_nn::RotaryOperator;
+        use oi_kit_inference_nn::RotaryOperator;
         let mut rotate = |value: &B::Tensor| {
             let heads = value
                 .transpose_axes(&[1, 0, 2], context)?
@@ -284,7 +286,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
             self.rotary
                 .forward(
                     &heads,
-                    eredu_nn::RotaryPosition::Embeddings {
+                    oi_kit_inference_nn::RotaryPosition::Embeddings {
                         cosine: cos,
                         sine: sin,
                     },
@@ -319,17 +321,17 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
 /// One shared, independently streamable vision transformer block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionBlock<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
-    pub(super) norm1: eredu_nn::LayerNorm<B::Tensor>,
+pub struct VisionBlock<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
+    pub(super) norm1: oi_kit_inference_nn::LayerNorm<B::Tensor>,
     pub(super) attention: Attention<B>,
-    pub(super) norm2: eredu_nn::LayerNorm<B::Tensor>,
+    pub(super) norm2: oi_kit_inference_nn::LayerNorm<B::Tensor>,
     pub(super) fc1: B::Linear,
     pub(super) fc2: B::Linear,
     #[parameter(skip)]
-    activation: eredu_nn::UnaryActivation,
+    activation: oi_kit_inference_nn::UnaryActivation,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionBlock<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionBlock<B> {
     /// Binds one retained global block.
     pub fn new(
         declaration: &super::Declaration,
@@ -357,9 +359,9 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionBlock<B> {
     ) -> Result<Self, Error> {
         let [norm1, norm2] = spec.norms;
         Ok(Self {
-            norm1: eredu_nn::LayerNorm::new(norm1, context)?,
+            norm1: oi_kit_inference_nn::LayerNorm::new(norm1, context)?,
             attention: Attention::from_spec(spec.attention, context)?,
-            norm2: eredu_nn::LayerNorm::new(norm2, context)?,
+            norm2: oi_kit_inference_nn::LayerNorm::new(norm2, context)?,
             fc1: B::linear(spec.feed_forward.up, context)?,
             fc2: B::linear(spec.feed_forward.down, context)?,
             activation: spec.feed_forward.activation,
@@ -421,8 +423,8 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionBlock<B> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub(super) struct Merger<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
-    pub(super) norm: eredu_nn::LayerNorm<B::Tensor>,
+pub(super) struct Merger<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
+    pub(super) norm: oi_kit_inference_nn::LayerNorm<B::Tensor>,
     pub(super) fc1: B::Linear,
     pub(super) fc2: B::Linear,
     #[parameter(skip)]
@@ -432,10 +434,10 @@ pub(super) struct Merger<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> 
     #[parameter(skip)]
     postshuffle: bool,
     #[parameter(skip)]
-    activation: eredu_nn::UnaryActivation,
+    activation: oi_kit_inference_nn::UnaryActivation,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Merger<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Merger<B> {
     fn from_declared(
         declaration: &super::Declaration,
         index: usize,
@@ -447,14 +449,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Merger<B> {
         let unit = width / declaration.config().hidden_size;
         let postshuffle = index > 0;
         let activation = if declaration.config().fp16_gelu {
-            eredu_nn::UnaryActivation::GeluApproximateF16
+            oi_kit_inference_nn::UnaryActivation::GeluApproximateF16
         } else if index == 0 && declaration.config().mode == VisionMode::WindowScheduled {
-            eredu_nn::UnaryActivation::GeluApproximate
+            oi_kit_inference_nn::UnaryActivation::GeluApproximate
         } else {
-            eredu_nn::UnaryActivation::Gelu
+            oi_kit_inference_nn::UnaryActivation::Gelu
         };
         Ok(Self {
-            norm: eredu_nn::LayerNorm::new(normalization.clone(), context)?,
+            norm: oi_kit_inference_nn::LayerNorm::new(normalization.clone(), context)?,
             fc1: B::linear(fc1, context)?,
             fc2: B::linear(fc2, context)?,
             unit,
@@ -495,7 +497,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Merger<B> {
 /// Pinned patch/position/merger modules used by resident and bounded execution.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionStatic<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     pub(super) position: Option<B::Embedding>,
     pub(super) patch: Option<PatchEmbed<B>>,
     pub(super) merger: Option<Merger<B>>,
@@ -506,7 +508,7 @@ pub struct VisionStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     root: String,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionStatic<B> {
     /// Binds complete pinned resources from one retained source declaration.
     pub fn new(
         declaration: std::sync::Arc<super::Declaration>,
@@ -905,14 +907,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
 /// Resident tower executing the same streamable block lifecycle.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionTower<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Pinned vision modules.
     pub static_modules: VisionStatic<B>,
     /// Independently streamable blocks.
     pub blocks: Vec<VisionBlock<B>>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionTower<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionTower<B> {
     /// Binds a complete tower from retained parameter declarations.
     pub fn new(
         declaration: std::sync::Arc<super::Declaration>,
@@ -947,7 +949,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionTower<B> {
     }
 }
 
-fn gathered_positions<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
+fn gathered_positions<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
     embedding: &mut B::Embedding,
     grid: &[(i32, i32, i32)],
     count: i32,
@@ -976,7 +978,7 @@ fn gathered_positions<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
     )
 }
 
-fn antialiased_positions<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
+fn antialiased_positions<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
     embedding: &mut B::Embedding,
     grids: &[(i32, i32, i32)],
     config: &VisionConfig,
@@ -995,7 +997,7 @@ fn antialiased_positions<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
         let resized = if height == side && width == side {
             table.clone()
         } else {
-            let table = table.cast_float(eredu_nn::TensorElementType::F32, context)?;
+            let table = table.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?;
             table
                 .reshape(&[side, side, channels], context)?
                 .resize_bilinear_antialiased(height, width, context)?
@@ -1015,7 +1017,7 @@ fn antialiased_positions<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
     B::Tensor::concatenate(&outputs, 0, context)
 }
 
-fn interpolated_positions<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
+fn interpolated_positions<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
     embedding: &mut B::Embedding,
     grid: &[(i32, i32, i32)],
     count: i32,

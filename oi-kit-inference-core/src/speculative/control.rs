@@ -779,7 +779,7 @@ pub struct SpeculativeActivationOrigin {
     /// does not identify every physical row of an internal activation.
     pub prediction: usize,
     /// SHA-256 of the exact generated prefix assumed by this operation, using
-    /// the domain `eredu.speculative.activation-prefix.v1` and little-endian u32
+    /// the domain `oi-kit-inference.speculative.activation-prefix.v1` and little-endian u32
     /// token IDs. The prefix length is `prediction`.
     pub prefix_digest: [u8; 32],
     /// Whether this work assumed a still-unverified previous proposal block.
@@ -832,7 +832,7 @@ impl SpeculativeActivationOrigin {
     fn digest(prefix: &[u32]) -> [u8; 32] {
         use sha2::{Digest, Sha256};
         let mut digest = Sha256::new();
-        digest.update(b"eredu.speculative.activation-prefix.v1");
+        digest.update(b"oi-kit-inference.speculative.activation-prefix.v1");
         for token in prefix {
             digest.update(token.to_le_bytes());
         }

@@ -1,7 +1,7 @@
 //! Completion-safe individual assistant-head operations over ordinary unit policies.
 
-use eredu_nn::{Error, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{Error, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ExecutionUnitLayout, LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward,
 };
 

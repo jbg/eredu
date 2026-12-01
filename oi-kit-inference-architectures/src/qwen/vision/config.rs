@@ -2,14 +2,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use eredu_checkpoint::LinearFormat;
-use eredu_core::attention::LayerSchedule;
-use eredu_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_core::attention::LayerSchedule;
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
 use serde::Deserialize;
 
 /// Stable cache identity for the complete shared vision policy and parameter formats.
 pub fn prompt_cache_architecture_fingerprint(config: &VisionConfig) -> String {
-    eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+    oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
         "qwen_vision",
         [
             ("mode", format!("{:?}", config.mode)),
@@ -132,8 +132,10 @@ pub struct VisionConfig {
 }
 
 impl VisionConfig {
-    pub(crate) fn arithmetic_capabilities(&self) -> eredu_nn::NeuralOperatorCapabilities {
-        use eredu_nn::NeuralOperatorCapabilities as C;
+    pub(crate) fn arithmetic_capabilities(
+        &self,
+    ) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
+        use oi_kit_inference_nn::NeuralOperatorCapabilities as C;
         let mut requirements = C::NONE;
         if self.fp16_gelu {
             requirements = requirements.union(C::GELU_APPROXIMATE_F16);

@@ -1,24 +1,24 @@
 //! Backend-neutral loaded-model ownership and text generation.
 
-use eredu_architectures::ModelKind;
-use eredu_core::generation::{
+use oi_kit_inference_architectures::ModelKind;
+use oi_kit_inference_core::generation::{
     resolve_generation_config, CheckpointGenerationConfig, GenerationConfigOverrides,
     ResolvedGenerationConfig,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     ModelRuntime, TextExecutionSession, TextGenerationBackend, TextGenerationConfig, TokenOutput,
 };
-use eredu_text::tokenizer::{ModelChatTemplate, Tokenizer as ChatTokenizer};
+use oi_kit_inference_text::tokenizer::{ModelChatTemplate, Tokenizer as ChatTokenizer};
 
 /// Backend-independent failure from tokenizer-aware text facade operations.
 #[derive(Debug, thiserror::Error)]
 pub enum TextModelError {
     /// Portable generation configuration was invalid.
     #[error(transparent)]
-    Generation(#[from] eredu_core::generation::GenerationError),
+    Generation(#[from] oi_kit_inference_core::generation::GenerationError),
     /// Chat-template selection, inspection, or rendering failed.
     #[error(transparent)]
-    Template(#[from] eredu_text::error::Error),
+    Template(#[from] oi_kit_inference_text::error::Error),
     /// Tokenizer encoding or decoding failed.
     #[error(transparent)]
     Tokenizer(#[from] Box<dyn std::error::Error + Send + Sync>),
@@ -164,7 +164,7 @@ impl From<crate::runtime::chat::ToolNameNormalizationError> for TextModelError {
 
 /// Asynchronous token generation with backend-independent errors.
 pub struct TextGeneration<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> {
-    pub(super) inner: eredu_core::TextGeneration<'a, B, S>,
+    pub(super) inner: oi_kit_inference_core::TextGeneration<'a, B, S>,
 }
 
 impl<B: TextGenerationBackend, S: TextExecutionSession<B>> TextGeneration<'_, B, S> {
@@ -175,19 +175,19 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> TextGeneration<'_, B,
 
     /// Settles retained submissions without consuming another token. Useful before
     /// observing a continuation forecast; failures close the iterator.
-    pub fn synchronize(&mut self) -> Result<(), eredu_core::BackendFailure> {
+    pub fn synchronize(&mut self) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.inner.synchronize()
     }
 }
 
 impl<B: TextGenerationBackend, S: TextExecutionSession<B>> Iterator for TextGeneration<'_, B, S> {
-    type Item = Result<GeneratedToken<B>, eredu_core::BackendFailure>;
+    type Item = Result<GeneratedToken<B>, oi_kit_inference_core::BackendFailure>;
 
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next().map(|result| {
             result
                 .map(|inner| GeneratedToken { inner })
-                .map_err(eredu_core::BackendFailure::from_error)
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)
         })
     }
 }
@@ -207,15 +207,15 @@ impl<B: TextGenerationBackend> Clone for GeneratedToken<B> {
 
 impl<B: TextGenerationBackend> GeneratedToken<B> {
     /// Observes the generated ID, preserving any backend failure as its source.
-    pub fn token_id(&self) -> Result<u32, eredu_core::BackendFailure> {
+    pub fn token_id(&self) -> Result<u32, oi_kit_inference_core::BackendFailure> {
         self.inner
             .token_id()
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 }
 
 impl<B: TextGenerationBackend> TokenOutput for GeneratedToken<B> {
-    type Error = eredu_core::BackendFailure;
+    type Error = oi_kit_inference_core::BackendFailure;
     fn token_id(&self) -> Result<u32, Self::Error> {
         self.token_id()
     }
@@ -393,7 +393,7 @@ pub struct LoadedModel<B: TextGenerationBackend, S: TextExecutionSession<B>> {
     pub(crate) runtime: ModelRuntime<B, S>,
     pub(crate) tokenizer: ChatTokenizer,
     pub(crate) tokenizer_fingerprint: [u8; 32],
-    pub(crate) token_validity: std::sync::Arc<eredu_core::TokenFilter>,
+    pub(crate) token_validity: std::sync::Arc<oi_kit_inference_core::TokenFilter>,
     pub(crate) chat_template: Option<ModelChatTemplate>,
     pub(crate) model_family: ModelKind,
     pub(crate) effective_model_type: String,
@@ -417,8 +417,8 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
     /// conversions on backends that implement that operation.
     /// Success guarantees fresh-session behavior for the next generation with
     /// the same prompt and configuration. An error does not establish safe reuse.
-    /// Failures use the same [`eredu_core::BackendFailure`] for every backend.
-    pub fn reset(&mut self) -> Result<(), eredu_core::BackendFailure> {
+    /// Failures use the same [`oi_kit_inference_core::BackendFailure`] for every backend.
+    pub fn reset(&mut self) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.runtime.reset()
     }
 
@@ -430,23 +430,29 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
     /// Success means the session is healthy and has no pending submission
     /// authority. Failure leaves unresolved resources under backend ownership.
     /// This does not flush allocator caches or promise process-wide memory release.
-    /// Inspect [`eredu_core::BackendFailure::kind`] for portable error handling;
+    /// Inspect [`oi_kit_inference_core::BackendFailure::kind`] for portable error handling;
     /// the original backend detail remains available through its error source.
-    pub fn synchronize(&self) -> Result<(), eredu_core::BackendFailure> {
+    pub fn synchronize(&self) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.runtime.synchronize()
     }
 
     /// Returns weight-residency telemetry when the loaded session provides it.
     pub fn residency_telemetry(
         &self,
-    ) -> Result<Option<eredu_core::ResidencyTelemetry>, eredu_core::BackendFailure> {
+    ) -> Result<
+        Option<oi_kit_inference_core::ResidencyTelemetry>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         self.runtime.session().residency_telemetry()
     }
 
     /// Returns expert-cache telemetry when the loaded session provides it.
     pub fn expert_cache_telemetry(
         &self,
-    ) -> Result<Option<eredu_core::ExpertCacheTelemetry>, eredu_core::BackendFailure> {
+    ) -> Result<
+        Option<oi_kit_inference_core::ExpertCacheTelemetry>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         self.runtime.session().expert_cache_telemetry()
     }
 
@@ -456,7 +462,8 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         tokenizer: ChatTokenizer,
         config: LoadedTextModelConfig,
     ) -> Self {
-        let tokenizer_fingerprint = eredu_text::tokenizer::vocabulary_fingerprint(&tokenizer);
+        let tokenizer_fingerprint =
+            oi_kit_inference_text::tokenizer::vocabulary_fingerprint(&tokenizer);
         let token_validity =
             std::sync::Arc::new(super::tokenizer::tokenizer_token_filter(&tokenizer));
         Self {
@@ -480,7 +487,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
     }
 
     /// Returns portable metadata for the backend that owns this model.
-    pub fn backend_descriptor(&self) -> eredu_core::BackendDescriptor {
+    pub fn backend_descriptor(&self) -> oi_kit_inference_core::BackendDescriptor {
         self.runtime.backend().descriptor()
     }
 
@@ -540,7 +547,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
     pub fn resolve_generation_config(
         &self,
         overrides: GenerationConfigOverrides,
-    ) -> Result<ResolvedGenerationConfig, eredu_core::generation::GenerationError> {
+    ) -> Result<ResolvedGenerationConfig, oi_kit_inference_core::generation::GenerationError> {
         resolve_generation_config(self.checkpoint_generation_config.as_ref(), overrides)
     }
 
@@ -557,15 +564,15 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         &mut self,
         prompt_token_ids: Vec<u32>,
         config: TextGenerationConfig,
-    ) -> Result<TextGeneration<'_, B, S>, eredu_core::BackendFailure> {
-        eredu_core::TextGeneration::with_token_filter(
+    ) -> Result<TextGeneration<'_, B, S>, oi_kit_inference_core::BackendFailure> {
+        oi_kit_inference_core::TextGeneration::with_token_filter(
             &mut self.runtime,
             prompt_token_ids,
             config,
             (*self.token_validity).clone(),
         )
         .map(|inner| TextGeneration { inner })
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     /// Returns the model id passed to chat-template rendering.
@@ -601,8 +608,9 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
-        S: eredu_core::TextExecutionSession<B> + eredu_core::ModelCapabilitySession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::ModelCapabilitySession<B>,
     > LoadedModel<B, S>
 {
     /// Settles submitted work and releases optional parameter conversions while
@@ -615,12 +623,12 @@ impl<
     /// trimming is idempotent. Read [`Self::parameter_conversion_retention`] for
     /// effective policy and fresh usage, and query forecasts again after trimming
     /// so they project newly uncached casts. Unsupported backends return a typed
-    /// [`eredu_core::residency::ParameterConversionTrimError::Unsupported`].
+    /// [`oi_kit_inference_core::residency::ParameterConversionTrimError::Unsupported`].
     pub fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         self.runtime.trim_parameter_conversions()
     }

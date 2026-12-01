@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use eredu_nn::{Error, Index, Tensor};
+use oi_kit_inference_nn::{Error, Index, Tensor};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Source {

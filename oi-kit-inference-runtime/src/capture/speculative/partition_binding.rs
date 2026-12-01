@@ -10,7 +10,7 @@ use crate::{
     run_preparation::TextPreparationCoordinator,
     speculative::SpeculativeActivationExecution,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::*,
     communication::{
         CommunicationGroupRequirements, CommunicationManifest, CommunicationSessionIdentity,
@@ -116,41 +116,52 @@ where
     /// Agrees the decoding handoff with the selected participants.
     pub fn coordinate_decoding_control(
         &self,
-        local: eredu_core::decoding::DecodingCoordination,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure> {
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    > {
         TextPreparationCoordinator::require(self.preparation.as_deref())
             .and_then(|coordinator| {
                 coordinator.coordinate_decoding_control(&*self.transport, local)
             })
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
     /// Agrees the next scheduled speculative operations.
     pub fn coordinate_speculative_step(
         &self,
-        local: Vec<eredu_core::SpeculativeScheduleState>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure> {
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         self.require_preparation()?
             .coordinate_speculative_step(&*self.transport, local)
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     /// Agrees local request preparation at the retained stage.
     pub fn agree_text_preparation(
         &self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
-    {
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    > {
         self.require_preparation()?
             .agree(&*self.transport, stage, status)
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn require_preparation(
         &self,
-    ) -> Result<&TextPreparationCoordinator, eredu_core::BackendFailure> {
+    ) -> Result<&TextPreparationCoordinator, oi_kit_inference_core::BackendFailure> {
         TextPreparationCoordinator::require(self.preparation.as_deref()).map_err(|error| {
-            eredu_core::BackendFailure::new(eredu_core::BackendFailureKind::Unsupported, error)
+            oi_kit_inference_core::BackendFailure::new(
+                oi_kit_inference_core::BackendFailureKind::Unsupported,
+                error,
+            )
         })
     }
 }
@@ -174,7 +185,7 @@ impl<T: PartitionCaptureHookTransport> SpeculativePartitionBinding<T> {
     pub fn observer<P, E, N, F>(
         &self,
         plan: &AdmittedSpeculativeActivations,
-        request: eredu_core::SpeculativeRequestId,
+        request: oi_kit_inference_core::SpeculativeRequestId,
         mechanisms: &InterventionMechanisms,
         provider: P,
         estimate: N,

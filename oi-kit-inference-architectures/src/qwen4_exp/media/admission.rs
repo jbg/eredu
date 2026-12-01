@@ -10,10 +10,10 @@ use crate::{
     },
     qwen4_exp::config::MediaTokens,
 };
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::{checkpoint::TensorDtype, InputMetadataKey as Key, InputModality};
-use eredu_core::{PreparedInputPayload, PreparedModelInput};
-use eredu_nn::{Error, Tensor};
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::{checkpoint::TensorDtype, InputMetadataKey as Key, InputModality};
+use oi_kit_inference_core::{PreparedInputPayload, PreparedModelInput};
+use oi_kit_inference_nn::{Error, Tensor};
 
 /// Source-independent processor policy. No checkpoint, device or native context is retained.
 #[derive(Clone)]
@@ -81,7 +81,7 @@ impl MediaAdmissionConfig {
                         matches!(part.modality(), InputModality::Image | InputModality::Video)
                     }
                     Key::OriginalTokenIds => {
-                        part.payload_kind() == eredu_core::InputPayloadKind::Embeddings
+                        part.payload_kind() == oi_kit_inference_core::InputPayloadKind::Embeddings
                     }
                     _ => false,
                 };
@@ -168,17 +168,17 @@ impl MediaAdmissionConfig {
             };
             if let Some((ids, identity)) = ids {
                 if identity.shape() != [1, positions] {
-                    return Err(eredu_runtime::TokenInputError::Geometry.into());
+                    return Err(oi_kit_inference_runtime::TokenInputError::Geometry.into());
                 }
                 if !matches!(identity.dtype(), TensorDtype::I32 | TensorDtype::U32) {
-                    return Err(eredu_runtime::TokenInputError::ScalarType.into());
+                    return Err(oi_kit_inference_runtime::TokenInputError::ScalarType.into());
                 }
                 let ids = inspector.i32_values(ids)?;
                 if ids.len() != positions {
-                    return Err(eredu_runtime::TokenInputError::Geometry.into());
+                    return Err(oi_kit_inference_runtime::TokenInputError::Geometry.into());
                 }
                 if ids.iter().any(|id| *id < 0 || *id >= self.vocabulary) {
-                    return Err(eredu_runtime::TokenInputError::Vocabulary.into());
+                    return Err(oi_kit_inference_runtime::TokenInputError::Vocabulary.into());
                 }
                 if part.modality() != InputModality::Text {
                     let expected = if part.modality() == InputModality::Image {
@@ -308,7 +308,7 @@ impl<T> AdmittedMediaInput<'_, T> {
     /// This describes products for the entire admitted request, before chunk assembly.
     pub fn rotary_invocation(
         &self,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismInvocation, MediaInputError> {
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismInvocation, MediaInputError> {
         Ok(vl::mrope_spec(
             self.data.policy.rotary_width,
             self.data.policy.theta,
@@ -316,7 +316,7 @@ impl<T> AdmittedMediaInput<'_, T> {
         )?
         .memory_invocation(
             &[self.data.admitted.decoder_positions(), 3],
-            eredu_nn::TensorElementType::I32,
+            oi_kit_inference_nn::TensorElementType::I32,
         )?)
     }
 

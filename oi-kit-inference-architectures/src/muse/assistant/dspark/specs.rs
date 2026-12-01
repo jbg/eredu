@@ -1,6 +1,6 @@
 //! Construction-owned scoring geometry and independent acquisition boundaries.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, LinearSpec, LogicalParameterDeclaration,
     LogicalParameterRole, ParameterSpec, TensorElementType,
 };
@@ -40,7 +40,7 @@ impl DeclareLogicalParameters for HeadConstruction {
 
 pub(super) fn units(
     geometry: DsparkHeadGeometry,
-    formats: &std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+    formats: &std::collections::HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
 ) -> Result<[HeadUnitConstruction; 5], Error> {
     let format = |name: &str| {
         crate::linear_format::standard_linear_format(
@@ -49,7 +49,7 @@ pub(super) fn units(
                 .get(name)
                 .copied()
                 .map(Into::into)
-                .unwrap_or(eredu_checkpoint::LinearFormat::Dense),
+                .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense),
         )
     };
     let projection = |name: &str, input, output, bias, compute| -> Result<LinearSpec, Error> {

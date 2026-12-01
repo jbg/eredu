@@ -1,7 +1,7 @@
 //! Shared pre-normalized residual block specialized to GPT-OSS routed experts.
 
-use eredu_nn::{AttentionCache, Error, GroupedNeuralBackend, Tensor};
-use eredu_runtime::{ExpertPass, ParameterProvider};
+use oi_kit_inference_nn::{AttentionCache, Error, GroupedNeuralBackend, Tensor};
+use oi_kit_inference_runtime::{ExpertPass, ParameterProvider};
 
 use crate::decoder::{AttentionInput, BlockFactory};
 
@@ -15,16 +15,16 @@ pub struct GptOssBlockFactory;
 
 impl<B> BlockFactory<B, ModelArgs> for GptOssBlockFactory
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
 {
     type FeedForward = RoutedMlp<B>;
 
-    type Parameters = eredu_nn::RoutedGatedProductSpec;
+    type Parameters = oi_kit_inference_nn::RoutedGatedProductSpec;
     fn prepare_parameters(
         _global: &ModelArgs,
         local: &ModelArgs,
         _layer: usize,
-        dense: Option<&eredu_nn::GatedProductSpec>,
+        dense: Option<&oi_kit_inference_nn::GatedProductSpec>,
         retained: Option<&Self::Parameters>,
     ) -> Result<Self::Parameters, Error> {
         if dense.is_some() {
@@ -43,7 +43,7 @@ where
         config: &ModelArgs,
         common: &crate::decoder::DecoderDeclaration,
         projections: Option<&crate::decoder::ProjectionDeclarations<Self::Parameters>>,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, Error> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, Error> {
         let projections = projections
             .ok_or_else(|| Error::backend("GPT-OSS requires retained projection declarations"))?;
         let declaration = super::Declaration::from_scopes(
@@ -69,7 +69,7 @@ where
 }
 
 /// Builds one unloaded global GPT-OSS decoder layer.
-pub fn new_block<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>(
+pub fn new_block<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
     args: &ModelArgs,
     layer: usize,
     context: &<B::Tensor as Tensor>::Context,
@@ -92,7 +92,7 @@ pub fn forward_with_provider<B, C, P>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<B::Tensor, Error>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     C: AttentionCache<B::Tensor>,
     P: ParameterProvider<B>,
     P::Error: std::fmt::Display,
@@ -115,9 +115,9 @@ pub fn forward_parallel_with_provider<B, C, P>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<B::Tensor, Error>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     C: AttentionCache<B::Tensor>,
-    P: eredu_runtime::TensorParallelParameterProvider<B>,
+    P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
     P::Error: std::fmt::Display,
 {
     block.body.forward_tensor_parallel_with_feed_forward(

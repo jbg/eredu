@@ -4,8 +4,8 @@
 //! backing identities establish sharing; shape or source names do not. This
 //! adapter retains lifetime declarations but does not compose a live peak.
 
-use eredu_core::{resources::*, ObservationKind, Observed};
-use eredu_nn::mechanism_memory::*;
+use oi_kit_inference_core::{resources::*, ObservationKind, Observed};
+use oi_kit_inference_nn::mechanism_memory::*;
 use std::collections::BTreeMap;
 
 /// Physical context supplied by the invocation and parameter residency owners.
@@ -206,7 +206,7 @@ fn same_pool(left: &Observed<ResourceIdentity>, right: &Observed<ResourceIdentit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_nn::TensorElementType;
+    use oi_kit_inference_nn::TensorElementType;
 
     fn id(key: &str) -> ResourceIdentity {
         ResourceIdentity {

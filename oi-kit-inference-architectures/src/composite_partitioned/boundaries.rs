@@ -1,6 +1,6 @@
 //! Architecture-authored wire geometry for composite pipeline edges.
-use eredu_core::communication::BoundaryTensorDtype as Dtype;
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+use oi_kit_inference_runtime::{
     BoundaryTensorDimension as Dim, BoundaryTensorSpec, BoundaryWireSchema, PipelineBoundaries,
     PipelineBoundary, PipelineSequenceExtent,
 };

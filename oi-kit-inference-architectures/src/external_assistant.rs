@@ -1,19 +1,21 @@
 //! Architecture-owned inspection and preparation of external draft assistants.
 
-use eredu_core::speculative::assistant::ExternalAssistantBinder;
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder;
 mod parameters;
-use eredu_runtime::speculative::{ConditionedAssistantExecutor, ExternalAssistantTarget};
+use oi_kit_inference_runtime::speculative::{
+    ConditionedAssistantExecutor, ExternalAssistantTarget,
+};
 pub use parameters::AssistantParameterDeclarations;
 mod capture_placement;
 mod construction;
 use construction::NormalizedExternalAssistant;
-use eredu_runtime::speculative::{AssistantDispatch, TypedAssistant};
-use eredu_runtime::speculative::{
+use oi_kit_inference_runtime::speculative::{AssistantDispatch, TypedAssistant};
+use oi_kit_inference_runtime::speculative::{
     ExternalAssistantConstruction, PreparedAssistantBinding, SelectedAssistantExecutor,
 };
 mod static_placement;
 pub use capture_placement::PreparedTargetCapturePlacement;
-pub use eredu_runtime::speculative::{
+pub use oi_kit_inference_runtime::speculative::{
     ExternalAssistantExecutionMechanisms, ExternalAssistantExecutorVisitor, ExternalAssistantModel,
     ExternalAssistantTensorPlacement, ExternalAssistantTransfer, PreparedExternalTargetOperation,
 };
@@ -30,20 +32,20 @@ use std::{
     sync::Arc,
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::RecipeCatalog,
     schema::{SafetensorsCheckpointPlan, TensorRequirement},
     store::{CheckpointSource, StoreError, TensorMetadata, TensorSourceProvenance},
     validation::{resolve_gguf_plan, resolve_safetensors_plan, ResolvedCheckpointPlan},
     LinearFormat, WeightQuantization,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     artifact::{ArtifactError, ArtifactIdentity, DeferredArtifactIdentity},
     checkpoint::TensorCatalog,
     ArtifactFormat, LoadingProtocol, ModelConfiguration, ModelConfigurationResolver,
     ParallelRankTopology, ResolvedModelConfiguration, TokenizerCompatibilityProof,
 };
-use eredu_gguf::{Checkpoint, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataValue};
 use serde_json::Value;
 
 use crate::{gemma4, inkling2_loop, muse};
@@ -53,7 +55,7 @@ use muse::assistant::integration::{
     MuseAssistantParameterDefinition,
 };
 
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     local_parameter_acquisition_units, order_parameter_acquisition_units,
     parameter_acquisition_units, ParameterAcquisitionUnit, ReplicatedTextMaterializationTask,
     ReplicatedTextOutputCompanion, ReplicatedTextParameterRole, ReplicatedTextPhysicalSource,
@@ -64,7 +66,7 @@ use eredu_runtime::{
     WeightLoweringDescriptor, WeightLoweringKind,
 };
 
-pub use eredu_runtime::speculative::{
+pub use oi_kit_inference_runtime::speculative::{
     ExternalAssistantCache, ExternalAssistantCacheCheckpoint, ExternalAssistantObservers,
     EXTERNAL_ASSISTANT_PROPOSAL_LOGITS_OBSERVATION_PATH,
     EXTERNAL_ASSISTANT_VERIFICATION_LOGITS_OBSERVATION_PATH,
@@ -147,7 +149,7 @@ pub enum ExternalAssistantCheckpoint {
         /// Exact architecture layout selected during admission.
         resolution: ResolvedCheckpointPlan,
         /// Canonical physical-to-logical tensor mapping resolved during admission.
-        tensor_mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+        tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
     },
 }
 
@@ -155,7 +157,7 @@ pub enum ExternalAssistantCheckpoint {
 #[derive(Debug, Clone)]
 pub struct AssistantSafetensorsMember {
     role: &'static str,
-    shards: eredu_checkpoint::safetensors::SafetensorsShards,
+    shards: oi_kit_inference_checkpoint::safetensors::SafetensorsShards,
     catalog: TensorCatalog,
     plan: SafetensorsCheckpointPlan,
     resolution: ResolvedCheckpointPlan,
@@ -164,7 +166,7 @@ pub struct AssistantSafetensorsMember {
 impl AssistantSafetensorsMember {
     fn admit(
         role: &'static str,
-        shards: eredu_checkpoint::safetensors::SafetensorsShards,
+        shards: oi_kit_inference_checkpoint::safetensors::SafetensorsShards,
         catalog: TensorCatalog,
         plan: SafetensorsCheckpointPlan,
     ) -> Result<Self, ArtifactError> {
@@ -189,8 +191,8 @@ impl AssistantSafetensorsMember {
     fn open(
         self,
         readers: usize,
-    ) -> Result<eredu_checkpoint::store::SharedCheckpointSource, ArtifactError> {
-        eredu_core::artifact::open_prepared_safetensors_artifact(
+    ) -> Result<oi_kit_inference_checkpoint::store::SharedCheckpointSource, ArtifactError> {
+        oi_kit_inference_core::artifact::open_prepared_safetensors_artifact(
             &self.catalog,
             self.shards,
             self.resolution,
@@ -281,8 +283,8 @@ pub trait ExternalAssistantArchitecture:
     fn memory_topology(
         _config: &Self::ModuleConfig,
     ) -> Result<
-        Option<eredu_runtime::memory_forecast::ConditionedPredictionTopology>,
-        eredu_nn::Error,
+        Option<oi_kit_inference_runtime::memory_forecast::ConditionedPredictionTopology>,
+        oi_kit_inference_nn::Error,
     > {
         Ok(None)
     }
@@ -297,7 +299,7 @@ pub trait ExternalAssistantArchitecture:
     /// Canonical unit construction, or a separately constructed resident module.
     fn execution_unit_layout(
         config: &Self::ModuleConfig,
-    ) -> Result<Option<eredu_runtime::ExecutionUnitLayout>, eredu_nn::Error>;
+    ) -> Result<Option<oi_kit_inference_runtime::ExecutionUnitLayout>, oi_kit_inference_nn::Error>;
 
     /// Architecture identity whose tokenizer contract the assistant shares.
     fn tokenizer_model_type(config: &Self::Config) -> &'static str;
@@ -315,20 +317,22 @@ pub trait ExternalAssistantArchitecture:
     fn configuration_model_type(config: &Self::Config) -> &str;
 
     /// Checkpoint-declared weight encoding before optional load-time conversion.
-    fn quantization(config: &Self::Config) -> Option<eredu_checkpoint::WeightQuantization>;
+    fn quantization(
+        config: &Self::Config,
+    ) -> Option<oi_kit_inference_checkpoint::WeightQuantization>;
 
     /// Derives the module configuration for explicit load-time quantization.
     fn load_time_quantization(
         config: &Self::Config,
         definition: &Self::ParameterDefinition,
-        quantization: eredu_checkpoint::WeightQuantization,
+        quantization: oi_kit_inference_checkpoint::WeightQuantization,
     ) -> Result<Self::Config, String>;
 
     /// Applies exact per-parameter formats discovered in a GGUF container.
     fn with_checkpoint_formats(
         config: &Self::Config,
         definition: &Self::ParameterDefinition,
-        formats: HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self::Config, String>;
 
     /// Retains the family's typed neural construction scopes before payload access.
@@ -348,7 +352,8 @@ pub trait ExternalAssistantArchitecture:
     fn source_recipes(
         _definition: &Self::ParameterDefinition,
         _catalog: &dyn RecipeCatalog,
-    ) -> Result<BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String> {
+    ) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>, String>
+    {
         Ok(BTreeMap::new())
     }
 }
@@ -364,14 +369,20 @@ impl ExternalAssistantModel for Gemma4AssistantArchitecture {
     type Unit<B>
         = gemma4::DenseBlock<B>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
     type Execution<B, P>
         = gemma4::Assistant<B>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
     fn parameter_policy<B, P>(_execution: &Self::Execution<B, P>) -> Option<&P>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         None
     }
@@ -382,33 +393,41 @@ impl ExternalAssistantConstruction for Gemma4AssistantArchitecture {
     type Module<B>
         = gemma4::Assistant<B>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
     fn build_execution_unit<B>(
         construction: &Self::Geometry,
         ordinal: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Unit<B>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Unit<B>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         construction.definition.build_unit::<B>(ordinal, context)
     }
     fn into_execution<B, P>(
         module: Self::Module<B>,
         _policy: impl FnOnce(Vec<Self::Unit<B>>) -> P,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Execution<B, P>, eredu_nn::Error>
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Execution<B, P>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         Ok(module)
     }
     fn module<B>(
         construction: Self::Geometry,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Module<B>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Module<B>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         gemma4::Assistant::new(&construction.definition, context)
     }
@@ -426,7 +445,8 @@ impl ExternalAssistantArchitecture for Gemma4AssistantArchitecture {
     }
     fn execution_unit_layout(
         _config: &Self::ModuleConfig,
-    ) -> Result<Option<eredu_runtime::ExecutionUnitLayout>, eredu_nn::Error> {
+    ) -> Result<Option<oi_kit_inference_runtime::ExecutionUnitLayout>, oi_kit_inference_nn::Error>
+    {
         Ok(None)
     }
 
@@ -442,14 +462,16 @@ impl ExternalAssistantArchitecture for Gemma4AssistantArchitecture {
         &config.model_type
     }
 
-    fn quantization(config: &Self::Config) -> Option<eredu_checkpoint::WeightQuantization> {
+    fn quantization(
+        config: &Self::Config,
+    ) -> Option<oi_kit_inference_checkpoint::WeightQuantization> {
         config.quantization
     }
 
     fn load_time_quantization(
         config: &Self::Config,
         _definition: &Self::ParameterDefinition,
-        quantization: eredu_checkpoint::WeightQuantization,
+        quantization: oi_kit_inference_checkpoint::WeightQuantization,
     ) -> Result<Self::Config, String> {
         config
             .load_time_quantization(quantization)
@@ -459,7 +481,7 @@ impl ExternalAssistantArchitecture for Gemma4AssistantArchitecture {
     fn with_checkpoint_formats(
         _config: &Self::Config,
         definition: &Self::ParameterDefinition,
-        formats: HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self::Config, String> {
         definition
             .with_checkpoint_formats(formats)
@@ -488,7 +510,8 @@ impl ExternalAssistantArchitecture for Gemma4AssistantArchitecture {
     fn source_recipes(
         definition: &Self::ParameterDefinition,
         catalog: &dyn RecipeCatalog,
-    ) -> Result<BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String> {
+    ) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>, String>
+    {
         definition.source_recipes(catalog)
     }
 }
@@ -504,14 +527,20 @@ impl ExternalAssistantModel for MuseAssistantArchitecture {
     type Unit<B>
         = muse::assistant::execution::MuseAssistantUnit<B>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
     type Execution<B, P>
         = MuseAssistantModule<B, P>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
     fn parameter_policy<B, P>(execution: &Self::Execution<B, P>) -> Option<&P>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         Some(execution.policy())
     }
@@ -522,14 +551,18 @@ impl ExternalAssistantConstruction for MuseAssistantArchitecture {
     type Module<B>
         = MuseAssistantModule<B>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
     fn build_execution_unit<B>(
         construction: &Self::Geometry,
         ordinal: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Unit<B>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Unit<B>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         construction
             .config()
@@ -539,10 +572,12 @@ impl ExternalAssistantConstruction for MuseAssistantArchitecture {
     fn into_execution<B, P>(
         module: Self::Module<B>,
         policy: impl FnOnce(Vec<Self::Unit<B>>) -> P,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Execution<B, P>, eredu_nn::Error>
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Execution<B, P>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         let (definition, units) = module.into_parts();
         Ok(MuseAssistantModule::new(
@@ -550,16 +585,18 @@ impl ExternalAssistantConstruction for MuseAssistantArchitecture {
             policy(
                 units
                     .into_units()
-                    .map_err(eredu_nn::Error::backend_source)?,
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?,
             ),
         ))
     }
     fn module<B>(
         construction: Self::Geometry,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Module<B>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Module<B>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         construction.parameter_declarations().validate()?;
         construction.config.module(context)
@@ -570,8 +607,8 @@ impl ExternalAssistantArchitecture for MuseAssistantArchitecture {
     fn memory_topology(
         config: &Self::ModuleConfig,
     ) -> Result<
-        Option<eredu_runtime::memory_forecast::ConditionedPredictionTopology>,
-        eredu_nn::Error,
+        Option<oi_kit_inference_runtime::memory_forecast::ConditionedPredictionTopology>,
+        oi_kit_inference_nn::Error,
     > {
         config.execution_definition().memory_topology().map(Some)
     }
@@ -589,7 +626,8 @@ impl ExternalAssistantArchitecture for MuseAssistantArchitecture {
     }
     fn execution_unit_layout(
         config: &Self::ModuleConfig,
-    ) -> Result<Option<eredu_runtime::ExecutionUnitLayout>, eredu_nn::Error> {
+    ) -> Result<Option<oi_kit_inference_runtime::ExecutionUnitLayout>, oi_kit_inference_nn::Error>
+    {
         Ok(Some(config.execution_definition().unit_layout().clone()))
     }
 
@@ -613,7 +651,9 @@ impl ExternalAssistantArchitecture for MuseAssistantArchitecture {
         config.model_type()
     }
 
-    fn quantization(config: &Self::Config) -> Option<eredu_checkpoint::WeightQuantization> {
+    fn quantization(
+        config: &Self::Config,
+    ) -> Option<oi_kit_inference_checkpoint::WeightQuantization> {
         match config {
             MuseAssistantConfig::Glimmer(c) => c.quantization,
             MuseAssistantConfig::Spark(_) => None,
@@ -623,7 +663,7 @@ impl ExternalAssistantArchitecture for MuseAssistantArchitecture {
     fn load_time_quantization(
         _config: &Self::Config,
         definition: &Self::ParameterDefinition,
-        quantization: eredu_checkpoint::WeightQuantization,
+        quantization: oi_kit_inference_checkpoint::WeightQuantization,
     ) -> Result<Self::Config, String> {
         definition
             .load_time_quantization(quantization)
@@ -633,7 +673,7 @@ impl ExternalAssistantArchitecture for MuseAssistantArchitecture {
     fn with_checkpoint_formats(
         _config: &Self::Config,
         definition: &Self::ParameterDefinition,
-        formats: HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self::Config, String> {
         definition
             .with_checkpoint_formats(formats)
@@ -671,7 +711,7 @@ pub(crate) struct PreparedExternalAssistant<A: ExternalAssistantArchitecture> {
 #[derive(Clone)]
 pub(crate) struct SelectedExternalAssistant<A: ExternalAssistantArchitecture> {
     checkpoint: ExternalAssistantCheckpoint,
-    prepared_source: Option<eredu_checkpoint::store::SharedCheckpointSource>,
+    prepared_source: Option<oi_kit_inference_checkpoint::store::SharedCheckpointSource>,
     source_config: A::Config,
     config: A::Config,
     tasks: Vec<ReplicatedTextMaterializationTask>,
@@ -713,16 +753,17 @@ impl<A: ExternalAssistantArchitecture> PreparedAssistantModule<A> {
 pub struct PreparedExternalAssistantSource<A: ExternalAssistantArchitecture> {
     checkpoint: ExternalAssistantCheckpoint,
     artifact_identity: DeferredArtifactIdentity,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     source_module_config: PreparedAssistantModule<A>,
     module_config: PreparedAssistantModule<A>,
     config: A::Config,
     tasks: Vec<ReplicatedTextMaterializationTask>,
     parameter_units: Vec<ParameterAcquisitionUnit>,
-    residency: eredu_runtime::LayerWeightResidency,
-    execution_layout: Option<eredu_runtime::ExecutionUnitLayout>,
-    parameter_layout: Option<eredu_runtime::LocalModelLayout>,
-    conversion_retention: Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+    residency: oi_kit_inference_runtime::LayerWeightResidency,
+    execution_layout: Option<oi_kit_inference_runtime::ExecutionUnitLayout>,
+    parameter_layout: Option<oi_kit_inference_runtime::LocalModelLayout>,
+    conversion_retention:
+        Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
 }
 
 impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
@@ -730,8 +771,10 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
     /// conversion retention, loading, operator workspace, state and source caches.
     pub fn parameter_residency_requirement(
         &self,
-    ) -> Result<eredu_core::BoundedResidencyRequirement, eredu_runtime::BoundedResidencySizingError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::BoundedResidencyRequirement,
+        oi_kit_inference_runtime::BoundedResidencySizingError,
+    > {
         let bytes = self
             .parameter_units
             .iter()
@@ -739,10 +782,11 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
             .collect::<Vec<_>>();
         let (static_bytes, window_bytes, depth) = match &self.execution_layout {
             Some(layout) => {
-                let invocations = eredu_runtime::ExecutionUnitAddressMap::identity(layout);
+                let invocations =
+                    oi_kit_inference_runtime::ExecutionUnitAddressMap::identity(layout);
                 (
                     0,
-                    eredu_runtime::execution_unit_parameter_window_bytes(
+                    oi_kit_inference_runtime::execution_unit_parameter_window_bytes(
                         &invocations,
                         &bytes,
                         self.residency,
@@ -755,7 +799,7 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
                     .iter()
                     .try_fold(0u64, |total, bytes| total.checked_add(*bytes))
                     .ok_or(
-                        eredu_runtime::BoundedResidencySizingError::ArithmeticOverflow(
+                        oi_kit_inference_runtime::BoundedResidencySizingError::ArithmeticOverflow(
                             "resident assistant parameter bytes",
                         ),
                     )?;
@@ -765,15 +809,15 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
         let static_bytes = A::derived_parameter_bytes(&self.module_config)
             .and_then(|derived| static_bytes.checked_add(derived))
             .ok_or(
-                eredu_runtime::BoundedResidencySizingError::ArithmeticOverflow(
+                oi_kit_inference_runtime::BoundedResidencySizingError::ArithmeticOverflow(
                     "assistant static parameter bytes",
                 ),
             )?;
-        Ok(eredu_core::BoundedResidencyRequirement {
+        Ok(oi_kit_inference_core::BoundedResidencyRequirement {
             static_bytes,
             window_bytes,
             required_bytes: static_bytes.checked_add(window_bytes).ok_or(
-                eredu_runtime::BoundedResidencySizingError::ArithmeticOverflow(
+                oi_kit_inference_runtime::BoundedResidencySizingError::ArithmeticOverflow(
                     "assistant parameter requirement",
                 ),
             )?,
@@ -784,33 +828,33 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
     /// Requested per-execution retention policy; absence selects the managed default.
     pub const fn parameter_conversion_retention(
         &self,
-    ) -> Option<eredu_core::residency::ParameterConversionRetentionPolicy> {
+    ) -> Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy> {
         self.conversion_retention
     }
 
     /// Retains conversion policy without allocating caches or changing source admission.
     pub fn with_parameter_conversion_retention(
         mut self,
-        policy: Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+        policy: Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     ) -> Self {
         self.conversion_retention = policy;
         self
     }
 
     /// Canonical execution addresses frozen together with exact source owners.
-    pub fn execution_unit_layout(&self) -> Option<&eredu_runtime::ExecutionUnitLayout> {
+    pub fn execution_unit_layout(&self) -> Option<&oi_kit_inference_runtime::ExecutionUnitLayout> {
         self.execution_layout.as_ref()
     }
 
     /// Complete assistant policy retained independently of target residency.
-    pub const fn residency(&self) -> eredu_runtime::LayerWeightResidency {
+    pub const fn residency(&self) -> oi_kit_inference_runtime::LayerWeightResidency {
         self.residency
     }
 
     /// Freezes an explicitly selected parameter policy before native construction.
     pub fn with_residency(
         mut self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<Self, ArtifactError> {
         if self.execution_layout.is_none() && !residency.is_fully_resident() {
             return Err(ArtifactError::UnsupportedResidencyPolicy("selected assistant uses resident module construction; a bounded parameter-unit driver is not implemented".into()));
@@ -820,7 +864,7 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
     }
 
     /// Exact rank-local parameter selections retained independently of the source catalog.
-    pub fn parameter_layout(&self) -> Option<&eredu_runtime::LocalModelLayout> {
+    pub fn parameter_layout(&self) -> Option<&oi_kit_inference_runtime::LocalModelLayout> {
         self.parameter_layout.as_ref()
     }
 
@@ -855,7 +899,7 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
     }
 
     /// Projects the selected source into the contract used by parameter binders.
-    fn into_binding(self) -> Result<PreparedAssistantBinding<A>, eredu_nn::Error> {
+    fn into_binding(self) -> Result<PreparedAssistantBinding<A>, oi_kit_inference_nn::Error> {
         let memory_topology = A::memory_topology(self.module_config.config())?;
         Ok(PreparedAssistantBinding {
             source: self.source,
@@ -876,7 +920,7 @@ impl<A: ExternalAssistantArchitecture> PreparedExternalAssistantSource<A> {
     pub fn into_parts(
         self,
     ) -> (
-        eredu_checkpoint::store::SharedCheckpointSource,
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         ExternalAssistantCheckpoint,
         DeferredArtifactIdentity,
         PreparedAssistantModule<A>,
@@ -929,7 +973,7 @@ impl<A: ExternalAssistantArchitecture> SelectedExternalAssistant<A> {
         max_cached_sources: usize,
         source_module_config: A::ModuleConfig,
         module_config: A::ModuleConfig,
-        parameter_layout: Option<eredu_runtime::LocalModelLayout>,
+        parameter_layout: Option<oi_kit_inference_runtime::LocalModelLayout>,
     ) -> Result<PreparedExternalAssistantSource<A>, ArtifactError> {
         let Self {
             checkpoint,
@@ -947,14 +991,14 @@ impl<A: ExternalAssistantArchitecture> SelectedExternalAssistant<A> {
         let artifact_identity = match &checkpoint {
             ExternalAssistantCheckpoint::SafeTensors { members, .. } => {
                 DeferredArtifactIdentity::filesystem(
-                    "eredu.external-assistant.safetensors.v2",
+                    "oi-kit-inference.external-assistant.safetensors.v2",
                     members.iter().flat_map(|member| {
                         member
                             .shards
                             .logical_payload_paths()
                             .iter()
                             .map(|(name, path)| {
-                                eredu_core::artifact::ArtifactFile::new(
+                                oi_kit_inference_core::artifact::ArtifactFile::new(
                                     format!("{}/{name}", member.role),
                                     path,
                                 )
@@ -962,9 +1006,10 @@ impl<A: ExternalAssistantArchitecture> SelectedExternalAssistant<A> {
                     }),
                 )?
             }
-            ExternalAssistantCheckpoint::Gguf { checkpoint, .. } => {
-                DeferredArtifactIdentity::gguf("eredu.external-assistant.gguf.v1", checkpoint)?
-            }
+            ExternalAssistantCheckpoint::Gguf { checkpoint, .. } => DeferredArtifactIdentity::gguf(
+                "oi-kit-inference.external-assistant.gguf.v1",
+                checkpoint,
+            )?,
         };
         let source = match checkpoint {
             ExternalAssistantCheckpoint::SafeTensors { members, .. } => {
@@ -975,9 +1020,11 @@ impl<A: ExternalAssistantArchitecture> SelectedExternalAssistant<A> {
                 if sources.len() == 1 {
                     sources.pop().expect("one assistant source")
                 } else {
-                    Arc::new(eredu_checkpoint::store::CompositeCheckpointSource::new(
-                        sources,
-                    )?)
+                    Arc::new(
+                        oi_kit_inference_checkpoint::store::CompositeCheckpointSource::new(
+                            sources,
+                        )?,
+                    )
                 }
             }
             ExternalAssistantCheckpoint::Gguf {
@@ -1014,7 +1061,7 @@ impl<A: ExternalAssistantArchitecture> SelectedExternalAssistant<A> {
             config,
             tasks,
             parameter_units,
-            residency: eredu_runtime::LayerWeightResidency::FullyResident,
+            residency: oi_kit_inference_runtime::LayerWeightResidency::FullyResident,
             execution_layout,
             parameter_layout,
             conversion_retention: None,
@@ -1066,10 +1113,10 @@ fn bind_prepared_assistant<B: ExternalAssistantBinder, A: ExternalAssistantArchi
 where
     ArchitectureAssistantExecutor<A>: SelectedAssistantExecutor<A>,
 {
-    let assistant = eredu_runtime::speculative::bind_external_assistant(
+    let assistant = oi_kit_inference_runtime::speculative::bind_external_assistant(
         prepared
             .into_binding()
-            .map_err(eredu_core::BackendFailure::from_error)?,
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
         binder,
     )?;
     Ok(TypedAssistant::new(
@@ -1101,7 +1148,7 @@ macro_rules! conditioned_assistant_executor {
             fn execute<M, V>(
                 self,
                 target: &mut ExternalAssistantTarget<M>,
-                assistant: &mut eredu_runtime::speculative::InstalledAssistantFor<M, $architecture>,
+                assistant: &mut oi_kit_inference_runtime::speculative::InstalledAssistantFor<M, $architecture>,
                 capture: crate::composite_execution::ExternalPredictionCaptureRequest,
                 visitor: V,
             ) -> V::Output
@@ -1362,8 +1409,10 @@ impl PreparedCompatibleExternalAssistant {
     /// Exact selected immutable device-parameter payload, excluding other resources.
     pub fn parameter_residency_requirement(
         &self,
-    ) -> Result<eredu_core::BoundedResidencyRequirement, eredu_runtime::BoundedResidencySizingError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::BoundedResidencyRequirement,
+        oi_kit_inference_runtime::BoundedResidencySizingError,
+    > {
         match &self.preparation {
             DispatchedPreparedExternalAssistant::Gemma4(source) => {
                 source.parameter_residency_requirement()
@@ -1380,7 +1429,7 @@ impl PreparedCompatibleExternalAssistant {
     /// Applies the load plan's independent per-execution conversion allowance.
     pub fn with_parameter_conversion_retention(
         mut self,
-        policy: Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+        policy: Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     ) -> Self {
         self.preparation = match self.preparation {
             DispatchedPreparedExternalAssistant::Gemma4(source) => {
@@ -1403,7 +1452,7 @@ impl PreparedCompatibleExternalAssistant {
     }
 
     /// Assistant parameter policy retained on the prepared source.
-    pub fn residency(&self) -> eredu_runtime::LayerWeightResidency {
+    pub fn residency(&self) -> oi_kit_inference_runtime::LayerWeightResidency {
         match &self.preparation {
             DispatchedPreparedExternalAssistant::Gemma4(source) => source.residency(),
             DispatchedPreparedExternalAssistant::Muse(source) => source.residency(),
@@ -1413,7 +1462,7 @@ impl PreparedCompatibleExternalAssistant {
     /// Retains one explicit assistant policy on the exact already-prepared source.
     pub fn with_residency(
         mut self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<Self, ArtifactError> {
         self.preparation = match self.preparation {
             DispatchedPreparedExternalAssistant::Gemma4(source) => {
@@ -1493,7 +1542,9 @@ impl ExternalAssistantPreparation {
 
     pub(crate) fn validate_target_artifact(
         &self,
-        target: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+        target: &oi_kit_inference_core::ArtifactInspection<
+            crate::processor_plan::ArtifactArchitecturePlan,
+        >,
     ) -> Result<(), ArtifactError> {
         if let ExternalAssistantCheckpoint::SafeTensors {
             target_root: Some(root),
@@ -1517,7 +1568,7 @@ impl ExternalAssistantPreparation {
     /// Proves exact target compatibility without opening assistant weight payloads.
     pub fn select_materialization<F>(
         self,
-        quantization: Option<eredu_core::QuantizationRequest>,
+        quantization: Option<oi_kit_inference_core::QuantizationRequest>,
         max_cached_sources: usize,
         lowering: F,
     ) -> Result<SelectedExternalAssistantPreparation, String>
@@ -1661,7 +1712,7 @@ impl SelectedCheckpointCatalog<'_> {
                     physical_tensor: key.to_owned(),
                     output: key.to_owned(),
                     backing_shard: metadata.backing_shard,
-                    source_encoding: eredu_checkpoint::SourceTensorEncoding::Safetensors(
+                    source_encoding: oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(
                         metadata.stored_dtype,
                     ),
                 })
@@ -1684,7 +1735,7 @@ fn selected_checkpoint_catalog(
             resolution,
             tensor_mapping,
         } => Ok(SelectedCheckpointCatalog::Source(Arc::new(
-            eredu_checkpoint::gguf_store::GgufWeightStore::builder()
+            oi_kit_inference_checkpoint::gguf_store::GgufWeightStore::builder()
                 .max_cached_readers(max_cached_sources)
                 .map_err(|error| error.to_string())?
                 .add_resolved_checkpoint(checkpoint.clone(), resolution, tensor_mapping)
@@ -1733,17 +1784,20 @@ fn gguf_checkpoint_formats(
                 let group_size = i32::try_from(group_size)
                     .map_err(|_| "GGUF affine group size exceeds i32".to_owned())?;
                 Some(WeightQuantization::Affine(
-                    eredu_checkpoint::AffineQuantization::new(group_size, i32::from(bits))
-                        .map_err(|error| error.to_string())?,
+                    oi_kit_inference_checkpoint::AffineQuantization::new(
+                        group_size,
+                        i32::from(bits),
+                    )
+                    .map_err(|error| error.to_string())?,
                 ))
             } else if tensor.is_mxfp4() {
                 Some(WeightQuantization::MxFp4)
             } else if !matches!(
                 descriptor.ggml_type,
-                eredu_gguf::GgmlType::F32
-                    | eredu_gguf::GgmlType::F16
-                    | eredu_gguf::GgmlType::Bf16
-                    | eredu_gguf::GgmlType::I32
+                oi_kit_inference_gguf::GgmlType::F32
+                    | oi_kit_inference_gguf::GgmlType::F16
+                    | oi_kit_inference_gguf::GgmlType::Bf16
+                    | oi_kit_inference_gguf::GgmlType::I32
             ) {
                 Some(WeightQuantization::GgufIQuant {
                     ggml_type: descriptor.ggml_type,
@@ -1766,7 +1820,10 @@ fn gguf_checkpoint_formats(
 
 fn selected_source_constraints(
     checkpoint: &ExternalAssistantCheckpoint,
-) -> Result<BTreeMap<String, &eredu_checkpoint::schema::SafetensorsTensorConstraint>, String> {
+) -> Result<
+    BTreeMap<String, &oi_kit_inference_checkpoint::schema::SafetensorsTensorConstraint>,
+    String,
+> {
     let ExternalAssistantCheckpoint::SafeTensors { members, .. } = checkpoint else {
         return Ok(BTreeMap::new());
     };
@@ -1805,7 +1862,8 @@ fn selected_source_constraints(
 struct AdmittedAssistantCatalog<'a> {
     store: &'a SelectedCheckpointCatalog<'a>,
     aliases: Option<BTreeMap<String, String>>,
-    extensions: BTreeMap<String, &'a eredu_checkpoint::schema::SafetensorsTensorConstraint>,
+    extensions:
+        BTreeMap<String, &'a oi_kit_inference_checkpoint::schema::SafetensorsTensorConstraint>,
 }
 impl<'a> AdmittedAssistantCatalog<'a> {
     fn new(
@@ -1914,7 +1972,7 @@ fn exact_physical_source(
 
 fn select_external_materialization<A, F>(
     prepared: PreparedExternalAssistant<A>,
-    quantization: Option<eredu_core::QuantizationRequest>,
+    quantization: Option<oi_kit_inference_core::QuantizationRequest>,
     max_cached_sources: usize,
     lowering: &F,
 ) -> Result<SelectedExternalAssistant<A>, String>
@@ -1950,19 +2008,22 @@ where
         admitted_definition
     };
     let target_config = match quantization {
-        Some(eredu_core::QuantizationRequest::Affine { group_size, bits }) => {
+        Some(oi_kit_inference_core::QuantizationRequest::Affine { group_size, bits }) => {
             let group_size = i32::try_from(group_size)
                 .map_err(|_| "assistant affine group size exceeds i32".to_owned())?;
             A::load_time_quantization(
                 &source_config,
                 &source_definition,
                 WeightQuantization::Affine(
-                    eredu_checkpoint::AffineQuantization::new(group_size, i32::from(bits))
-                        .map_err(|error| error.to_string())?,
+                    oi_kit_inference_checkpoint::AffineQuantization::new(
+                        group_size,
+                        i32::from(bits),
+                    )
+                    .map_err(|error| error.to_string())?,
                 ),
             )?
         }
-        Some(eredu_core::QuantizationRequest::MxFp4) => A::load_time_quantization(
+        Some(oi_kit_inference_core::QuantizationRequest::MxFp4) => A::load_time_quantization(
             &source_config,
             &source_definition,
             WeightQuantization::MxFp4,
@@ -2032,7 +2093,7 @@ where
             (
                 sources,
                 output.shape.clone(),
-                eredu_checkpoint::SourceTensorEncoding::RecipeOutput(dtype),
+                oi_kit_inference_checkpoint::SourceTensorEncoding::RecipeOutput(dtype),
                 Some((recipe.clone(), output)),
             )
         } else if source_extension
@@ -2045,16 +2106,18 @@ where
             ));
         };
         let role = match declared.role {
-            eredu_nn::LogicalParameterRole::LinearWeight => {
+            oi_kit_inference_nn::LogicalParameterRole::LinearWeight => {
                 ReplicatedTextParameterRole::LinearWeight
             }
-            eredu_nn::LogicalParameterRole::LinearBias => ReplicatedTextParameterRole::LinearBias,
-            eredu_nn::LogicalParameterRole::Embedding
-            | eredu_nn::LogicalParameterRole::PositionEmbedding => {
+            oi_kit_inference_nn::LogicalParameterRole::LinearBias => {
+                ReplicatedTextParameterRole::LinearBias
+            }
+            oi_kit_inference_nn::LogicalParameterRole::Embedding
+            | oi_kit_inference_nn::LogicalParameterRole::PositionEmbedding => {
                 ReplicatedTextParameterRole::LookupTable
             }
-            eredu_nn::LogicalParameterRole::Normalization
-            | eredu_nn::LogicalParameterRole::NormalizationBias => {
+            oi_kit_inference_nn::LogicalParameterRole::Normalization
+            | oi_kit_inference_nn::LogicalParameterRole::NormalizationBias => {
                 ReplicatedTextParameterRole::Normalization
             }
             _ => ReplicatedTextParameterRole::Other,
@@ -2144,7 +2207,7 @@ where
                         );
                     }
                     let descriptor = WeightLoweringDescriptor::new(
-                        eredu_checkpoint::SourceTensorEncoding::RecipeOutput(dtype),
+                        oi_kit_inference_checkpoint::SourceTensorEncoding::RecipeOutput(dtype),
                         LinearFormat::Dense,
                         inferred.shape.clone(),
                         inferred.shape.clone(),
@@ -2621,7 +2684,7 @@ pub fn prepare_external_assistant(
         let root = source
             .parent()
             .ok_or_else(|| invalid_assistant("assistant sidecar has no target root"))?;
-        let config = eredu_checkpoint::safetensors::checkpoint_member_path(
+        let config = oi_kit_inference_checkpoint::safetensors::checkpoint_member_path(
             root,
             std::path::Path::new("config.json"),
         )
@@ -2632,7 +2695,7 @@ pub fn prepare_external_assistant(
             return prepare_inkling2_sidecar(root, &config_json);
         }
     }
-    let inspection = eredu_core::inspect_artifact(source, &AssistantConfigurations)?;
+    let inspection = oi_kit_inference_core::inspect_artifact(source, &AssistantConfigurations)?;
     let family = inspection.configuration().family();
     let config_json = inspection.configuration().json();
     let metadata = inspection.gguf_checkpoint().map(gguf_metadata);
@@ -2749,9 +2812,9 @@ pub fn prepare_external_assistant(
 }
 
 fn prepared_checkpoint(
-    inspection: &eredu_core::ArtifactInspection,
+    inspection: &oi_kit_inference_core::ArtifactInspection,
     safetensors_plan: impl FnOnce() -> Result<SafetensorsCheckpointPlan, String>,
-    gguf_plan: impl FnOnce() -> Result<eredu_checkpoint::schema::GgufCheckpointPlan, String>,
+    gguf_plan: impl FnOnce() -> Result<oi_kit_inference_checkpoint::schema::GgufCheckpointPlan, String>,
     gguf_translate: impl FnMut(&str) -> String,
 ) -> Result<ExternalAssistantCheckpoint, ArtifactError> {
     match inspection.format() {
@@ -2801,7 +2864,7 @@ fn prepare_inkling2_sidecar(
     root: &std::path::Path,
     json: &Value,
 ) -> Result<ExternalAssistantPreparation, ArtifactError> {
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         safetensors::{checkpoint_member_path, SafetensorsMetadataCatalog},
         schema::{CatalogPolicy, SafetensorsTensorConstraint, StoredDtypeConstraint},
         StoredDtype,
@@ -2838,9 +2901,10 @@ fn prepare_inkling2_sidecar(
             SafetensorsMetadataCatalog::discover(&path)
         }
         .map_err(invalid_assistant)?;
-        let catalog = eredu_core::artifact::safetensors_tensor_catalog(headers.tensors(), |key| {
-            headers.tensor_offset(key)
-        })?;
+        let catalog = oi_kit_inference_core::artifact::safetensors_tensor_catalog(
+            headers.tensors(),
+            |key| headers.tensor_offset(key),
+        )?;
         AssistantSafetensorsMember::admit(role, headers.into_admitted_shards(), catalog, plan)
     })
     .collect::<Result<Vec<_>, _>>()?;
@@ -2945,7 +3009,7 @@ impl ModelConfigurationResolver for AssistantConfigurations {
         &self,
         _architecture: &str,
         _checkpoint: &Checkpoint,
-    ) -> Result<Vec<eredu_core::GgufCompanionRequirement>, ArtifactError> {
+    ) -> Result<Vec<oi_kit_inference_core::GgufCompanionRequirement>, ArtifactError> {
         Ok(Vec::new())
     }
 }

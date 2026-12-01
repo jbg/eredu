@@ -65,7 +65,7 @@ impl PreparedRowLookups {
     /// Other live owners and transfer buffers remain charged by the shared ledger.
     pub fn validate_pool_budget(
         &self,
-        config: eredu_core::residency::OffloadConfig,
+        config: oi_kit_inference_core::residency::OffloadConfig,
     ) -> Result<(), RowLookupError> {
         self.descriptors.validate_pool_budget(config)
     }
@@ -92,7 +92,7 @@ impl PreparedRowLookups {
         RowLookupError,
     >
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
         K: RowLookupBank<B>,
         G: Clone + std::borrow::Borrow<B::ParallelContext>,
     {

@@ -1,7 +1,7 @@
 //! Explicit replicated scoring-head ownership alongside a sharded DSpark body.
 use super::DsparkHeadDefinition;
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     logical_parameter_group, ArchitectureParameterDescription, ExecutionGraph, ExecutionGroupId,
     MemberSharding, OwnedParameterGroupSpec, ParameterGroupOwner, ParameterRole,
 };

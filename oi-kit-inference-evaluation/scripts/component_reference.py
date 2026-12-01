@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independent CPU reference for pinned dense and mixed-state component fixtures.
 
-This consumer uses Transformers internals only as an independent oracle; Eredu
+This consumer uses Transformers internals only as an independent oracle; oi-kit-inference
 consumers must use public discovery, capture and parameter-operation contracts.
 """
 import argparse

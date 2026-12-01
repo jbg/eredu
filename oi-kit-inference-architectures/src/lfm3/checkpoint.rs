@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint,
     SafetensorsCheckpointPlan, SafetensorsTensorConstraint, StoredDtypeConstraint, TensorOperation,
 };
-use eredu_checkpoint::WeightQuantization;
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
 
 use super::config::ModelArgs;
 use super::{
@@ -20,7 +20,7 @@ use super::{
 /// The published global table keeps the high-frequency pairs and suppresses
 /// the remaining pairs with a large divisor.
 pub(crate) fn validate_gguf_rope(
-    checkpoint: &eredu_gguf::Checkpoint,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
     args: &ModelArgs,
 ) -> Result<(), String> {
     let width = usize::try_from(args.hidden_size / args.num_attention_heads / 2)
@@ -30,7 +30,7 @@ pub(crate) fn validate_gguf_rope(
         .find(|t| t.descriptor().name == "rope_freqs.weight")
         .ok_or("LFM3 GGUF requires rope_freqs.weight")?;
     if tensor.descriptor().row_major_shape() != [width as u64]
-        || tensor.descriptor().ggml_type != eredu_gguf::GgmlType::F32
+        || tensor.descriptor().ggml_type != oi_kit_inference_gguf::GgmlType::F32
         || width > 4096
     {
         return Err("LFM3 GGUF rotary companion has invalid geometry or encoding".into());
@@ -49,8 +49,8 @@ pub(crate) fn validate_gguf_rope(
     for (index, bytes) in payload.data().chunks_exact(4).enumerate() {
         let bytes = <[u8; 4]>::try_from(bytes).map_err(|e| e.to_string())?;
         let factor = match payload.endian() {
-            eredu_gguf::Endian::Little => f32::from_le_bytes(bytes),
-            eredu_gguf::Endian::Big => f32::from_be_bytes(bytes),
+            oi_kit_inference_gguf::Endian::Little => f32::from_le_bytes(bytes),
+            oi_kit_inference_gguf::Endian::Big => f32::from_be_bytes(bytes),
         };
         let expected = if index < active { 1.0 } else { 1e30 };
         if factor != expected {
@@ -93,7 +93,7 @@ pub fn with_checkpoint_formats(
 
 /// Returns the complete derived-weight catalog for one LFM3 execution unit.
 pub fn unit_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &Declaration,
     layer: usize,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
@@ -139,40 +139,43 @@ pub fn unit_recipes(
 /// Keeps Q4_0 blocks in their original byte layout instead of expanding
 /// them into three affine outputs on every GGUF page-in.
 pub(crate) fn packed_gguf_catalog(
-    checkpoint: eredu_gguf::Checkpoint,
-) -> Result<eredu_gguf::Checkpoint, eredu_gguf::Error> {
+    checkpoint: oi_kit_inference_gguf::Checkpoint,
+) -> Result<oi_kit_inference_gguf::Checkpoint, oi_kit_inference_gguf::Error> {
     let q4 = checkpoint
         .tensors()
-        .filter(|tensor| tensor.descriptor().ggml_type == eredu_gguf::GgmlType::Q4_0)
+        .filter(|tensor| tensor.descriptor().ggml_type == oi_kit_inference_gguf::GgmlType::Q4_0)
         .map(|tensor| tensor.descriptor().name.clone())
         .collect::<Vec<_>>();
-    checkpoint.into_tensor_representation(q4, eredu_gguf::QuantizedTensorRepresentation::Encoded)
+    checkpoint.into_tensor_representation(
+        q4,
+        oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded,
+    )
 }
 
 /// Selects the packed formats of an admitted GGUF language backbone and binds
 /// its physical outputs to the resulting parameter declaration.
 pub(super) fn gguf_language_bindings(
-    checkpoint: eredu_gguf::Checkpoint,
+    checkpoint: oi_kit_inference_gguf::Checkpoint,
     plan: &GgufCheckpointPlan,
     declaration: &Declaration,
     max_cached_readers: usize,
 ) -> Result<
     (
         std::sync::Arc<Declaration>,
-        eredu_checkpoint::store::SharedCheckpointSource,
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         BTreeMap<String, DerivedWeightRecipe>,
     ),
-    eredu_nn::Error,
+    oi_kit_inference_nn::Error,
 > {
-    use eredu_nn::Error;
+    use oi_kit_inference_nn::Error;
 
     let checkpoint = packed_gguf_catalog(checkpoint).map_err(Error::backend_source)?;
     let declaration = gguf_language_declaration(&checkpoint, declaration)?;
     let mapping = checkpoint
         .translated_outputs(translate_gguf_weight_name)
         .map_err(Error::backend_source)?;
-    let source: eredu_checkpoint::store::SharedCheckpointSource = std::sync::Arc::new(
-        eredu_checkpoint::gguf_store::GgufWeightStore::builder()
+    let source: oi_kit_inference_checkpoint::store::SharedCheckpointSource = std::sync::Arc::new(
+        oi_kit_inference_checkpoint::gguf_store::GgufWeightStore::builder()
             .max_cached_readers(max_cached_readers)
             .and_then(|builder| builder.add_checkpoint(checkpoint, plan, &mapping))
             .and_then(|builder| builder.build())
@@ -183,10 +186,10 @@ pub(super) fn gguf_language_bindings(
 }
 
 pub(crate) fn gguf_language_declaration(
-    checkpoint: &eredu_gguf::Checkpoint,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
     declaration: &Declaration,
-) -> Result<std::sync::Arc<Declaration>, eredu_nn::Error> {
-    use eredu_nn::Error;
+) -> Result<std::sync::Arc<Declaration>, oi_kit_inference_nn::Error> {
+    use oi_kit_inference_nn::Error;
 
     let formats = checkpoint
         .shards()
@@ -220,10 +223,10 @@ pub(crate) fn gguf_language_declaration(
 }
 
 pub(crate) fn gguf_language_recipes(
-    source: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    source: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &Declaration,
-) -> Result<BTreeMap<String, DerivedWeightRecipe>, eredu_nn::Error> {
-    use eredu_nn::Error;
+) -> Result<BTreeMap<String, DerivedWeightRecipe>, oi_kit_inference_nn::Error> {
+    use oi_kit_inference_nn::Error;
 
     let mut recipes = BTreeMap::new();
     for layer in 0..declaration.blocks.len() {
@@ -235,7 +238,9 @@ pub(crate) fn gguf_language_recipes(
             let recipe = recipes
                 .entry(target.to_owned())
                 .or_insert_with(|| DerivedWeightRecipe::source(target, TensorSelection::Full));
-            if member.linear_companion() == Some(eredu_nn::LinearCompanionRole::GlobalScale) {
+            if member.linear_companion()
+                == Some(oi_kit_inference_nn::LinearCompanionRole::GlobalScale)
+            {
                 *recipe = DerivedWeightRecipe::Reshape {
                     input: Box::new(recipe.clone()),
                     shape: Vec::new(),
@@ -256,14 +261,14 @@ pub(crate) fn gguf_language_recipes(
 
 /// Applies a floating storage policy only to dense neural parameters.
 pub(super) fn language_storage_recipe(
-    member: &eredu_runtime::ParameterMemberSpec,
+    member: &oi_kit_inference_runtime::ParameterMemberSpec,
     recipe: DerivedWeightRecipe,
-    dtype: eredu_checkpoint::recipe::RecipeDtype,
+    dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
 ) -> DerivedWeightRecipe {
     if member.linear_companion().is_some()
-        || member
-            .logical_linear_format()
-            .is_some_and(|format| format.encoding() != eredu_checkpoint::LinearFormat::Dense)
+        || member.logical_linear_format().is_some_and(|format| {
+            format.encoding() != oi_kit_inference_checkpoint::LinearFormat::Dense
+        })
     {
         recipe
     } else {
@@ -406,7 +411,7 @@ fn source_matrix_constraints(
     let Some(quantization) = quantization else {
         return Ok(vec![safe(name, shape)]);
     };
-    eredu_checkpoint::schema::matrix_for_packed_words(
+    oi_kit_inference_checkpoint::schema::matrix_for_packed_words(
         name,
         Vec::<String>::new(),
         shape,
@@ -429,9 +434,9 @@ pub fn gguf_plan(declaration: &Declaration) -> Result<GgufCheckpointPlan, String
         vec![
             (declaration.args().hidden_size / declaration.args().num_attention_heads / 2) as usize,
         ],
-        GgufTypeConstraint::Exact(eredu_gguf::GgmlType::F32),
+        GgufTypeConstraint::Exact(oi_kit_inference_gguf::GgmlType::F32),
     );
-    positional.role = eredu_checkpoint::schema::TensorRole::ArtifactMetadata;
+    positional.role = oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata;
     tensors.push(positional);
     add_gguf_spec(&mut tensors, statics.embedding_spec())?;
     add_gguf_spec(&mut tensors, statics.normalization_spec())?;

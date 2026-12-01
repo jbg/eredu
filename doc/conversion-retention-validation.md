@@ -65,13 +65,13 @@ a matching checkpoint and numerical reference.
 Build and run from the repository root with native device access:
 
 ```sh
-CARGO_INCREMENTAL=0 cargo test -p eredu --release --features mlx,metal \
+CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference --release --features mlx,metal \
   --test native_execution_control --no-run --locked --offline
 python3 validation/conversion_retention_matrix.py \
   --binary target/release/deps/native_execution_control-<hash> \
   --model /path/to/pinned/LFM2.5-1.2B-Instruct-BF16.gguf \
   --reference /path/to/lfm2-reference.json \
-  --output /tmp/eredu-retention-matrix \
+  --output /tmp/oi-kit-inference-retention-matrix \
   --policies disabled 268435456 1073741824 5368709120 unlimited \
   --allocator-caches 0 268435456 --repetitions 3
 ```
@@ -113,10 +113,10 @@ compare replayed output and preserve tokens, RNG and snapshot accounting.
 ```sh
 cargo test -p safemlx --features metal --lib availability_query_does_not_evaluate_lazy_layout \
   --locked -- --test-threads=1
-cargo test -p eredu --features mlx,metal --test native_execution_control \
+cargo test -p oi-kit-inference --features mlx,metal --test native_execution_control \
   native_embedded_continuation_forecasts_preserve_settled_state_and_bound_growth \
   --locked -- --ignored --nocapture --test-threads=1
-cargo test -p eredu --features mlx,metal --test native_execution_control \
+cargo test -p oi-kit-inference --features mlx,metal --test native_execution_control \
   native_speculative_continuation_forecasts_cover_settled_state_without_advancement \
   --locked -- --ignored --nocapture --test-threads=1
 ```
@@ -145,12 +145,12 @@ accounting and forecast-credit removal after trim. Portable crates retain no nat
 dependency. The feature-boundary commands in `AGENTS.md` complement these checks:
 
 ```sh
-cargo test -p eredu-core -p eredu-runtime --locked
-cargo test -p eredu --no-default-features --locked
-cargo check -p eredu-backend-mlx --no-default-features
-cargo clippy -p eredu-core -p eredu-runtime -p eredu-architectures \
-  -p eredu-backend-mlx -p eredu --no-default-features --lib --locked -- -D warnings
-cargo clippy -p eredu --no-default-features --features mlx,metal \
+cargo test -p oi-kit-inference-core -p oi-kit-inference-runtime --locked
+cargo test -p oi-kit-inference --no-default-features --locked
+cargo check -p oi-kit-inference-backend-mlx --no-default-features
+cargo clippy -p oi-kit-inference-core -p oi-kit-inference-runtime -p oi-kit-inference-architectures \
+  -p oi-kit-inference-backend-mlx -p oi-kit-inference --no-default-features --lib --locked -- -D warnings
+cargo clippy -p oi-kit-inference --no-default-features --features mlx,metal \
   --test native_execution_control --locked -- -D warnings
-cargo clippy -p eredu-backend-mlx --features metal --lib --tests --locked -- -D warnings
+cargo clippy -p oi-kit-inference-backend-mlx --features metal --lib --tests --locked -- -D warnings
 ```

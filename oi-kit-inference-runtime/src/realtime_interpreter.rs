@@ -1,11 +1,11 @@
 //! Family-blind interpretation of portable realtime schedule transitions.
 
-use eredu_core::realtime_mechanisms::RealtimeFrameTensorMechanisms;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeFrameTensorMechanisms;
 #[cfg(test)]
-use eredu_core::realtime_mechanisms::RealtimeHostTokenMaterializer;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeHostTokenMaterializer;
 use std::collections::BTreeMap;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     RealtimeChannelId, RealtimeForcedSource, RealtimeFrameForcing, RealtimeFrameScheduleState,
     RealtimeFrameTransition, RealtimeScheduleError, RealtimeSpeechConfig, RealtimeTargetSource,
     RealtimeTemporalSource,
@@ -20,7 +20,7 @@ use crate::{
 /// Fully resolved temporal inputs and ordered target directives for one step.
 pub struct PreparedRealtimeFrame<T> {
     schedule: RealtimeSpeechConfig,
-    channels: eredu_core::RealtimeChannelLayout,
+    channels: oi_kit_inference_core::RealtimeChannelLayout,
     transition: RealtimeFrameTransition,
     temporal: Vec<T>,
     directives: Vec<PredictionDirective<T>>,
@@ -59,7 +59,7 @@ impl<T> PreparedRealtimeFrame<T> {
         self,
     ) -> (
         RealtimeSpeechConfig,
-        eredu_core::RealtimeChannelLayout,
+        oi_kit_inference_core::RealtimeChannelLayout,
         RealtimeFrameTransition,
         Vec<T>,
         Vec<PredictionDirective<T>>,
@@ -454,7 +454,7 @@ pub enum RealtimeFrameInterpretationError<E> {
 mod tests {
     use std::convert::Infallible;
 
-    use eredu_core::{
+    use oi_kit_inference_core::{
         RealtimeFrameConvention, RealtimeInputFrame, RealtimeSlotCoordinate, RealtimeSlotOccupancy,
     };
 
@@ -462,7 +462,7 @@ mod tests {
         RealtimeIngressContract, RealtimePayloadContract, RealtimePayloadGeneration,
         RealtimePayloadOwnerIdentity,
     };
-    use eredu_core::sampling::TokenDomain;
+    use oi_kit_inference_core::sampling::TokenDomain;
 
     use super::*;
 

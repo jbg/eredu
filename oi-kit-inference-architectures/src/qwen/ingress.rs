@@ -1,7 +1,7 @@
 //! Shared prepared token/media assembly; family policy supplies projected token identity.
 use super::vl::InputPart;
 use crate::{composite_execution::PreparedCompositeInput, media_plan::QwenInputPartPlan};
-use eredu_nn::{Error, Tensor};
+use oi_kit_inference_nn::{Error, Tensor};
 
 #[derive(Clone)]
 enum PreparedInputKind {
@@ -123,26 +123,27 @@ pub fn prepared_semantic_tokens<T: Tensor>(
             };
             match plan {
                 QwenInputPartPlan::TextTokens { .. } => match part.payload() {
-                    eredu_core::PreparedInputPayload::TokenIds(ids) => Ok(ids.clone()),
+                    oi_kit_inference_core::PreparedInputPayload::TokenIds(ids) => Ok(ids.clone()),
                     _ => Err(Error::backend("admitted text part lost token IDs")),
                 },
                 QwenInputPartPlan::Projected { positions, .. } => {
-                    if let Some(ids) =
-                        part.metadata_value(eredu_core::InputMetadataKey::OriginalTokenIds)
+                    if let Some(ids) = part
+                        .metadata_value(oi_kit_inference_core::InputMetadataKey::OriginalTokenIds)
                     {
                         if ids.shape() != [1, i32::try_from(*positions).map_err(Error::backend)?] {
                             return Err(Error::backend_source(
-                                eredu_runtime::TokenInputError::Geometry,
+                                oi_kit_inference_runtime::TokenInputError::Geometry,
                             ));
                         }
                         if !matches!(
                             ids.element_type(),
                             Some(
-                                eredu_nn::TensorElementType::I32 | eredu_nn::TensorElementType::U32
+                                oi_kit_inference_nn::TensorElementType::I32
+                                    | oi_kit_inference_nn::TensorElementType::U32
                             )
                         ) {
                             return Err(Error::backend_source(
-                                eredu_runtime::TokenInputError::ScalarType,
+                                oi_kit_inference_runtime::TokenInputError::ScalarType,
                             ));
                         }
                         return Ok(ids.clone());
@@ -150,10 +151,10 @@ pub fn prepared_semantic_tokens<T: Tensor>(
                     match policy {
                         ProjectedTokenPolicy::Placeholder(id) => placeholder(id, *positions),
                         ProjectedTokenPolicy::Required => Err(Error::backend_source(
-                            eredu_core::PreparedInputError::MissingMetadata {
+                            oi_kit_inference_core::PreparedInputError::MissingMetadata {
                                 part: index,
                                 modality: part.modality(),
-                                key: eredu_core::InputMetadataKey::OriginalTokenIds,
+                                key: oi_kit_inference_core::InputMetadataKey::OriginalTokenIds,
                             },
                         )),
                     }
@@ -192,7 +193,8 @@ pub fn prepare_input<T: Tensor>(
                 projected.push(None);
             }
             QwenInputPartPlan::Projected { .. } => {
-                let eredu_core::PreparedInputPayload::Embeddings(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Embeddings(value) = part.payload()
+                else {
                     return Err(Error::backend("Qwen projected part lost its embeddings"));
                 };
 
@@ -200,7 +202,8 @@ pub fn prepare_input<T: Tensor>(
                 projected.push(Some(value.clone()));
             }
             QwenInputPartPlan::Media { ingress, .. } => {
-                let eredu_core::PreparedInputPayload::Tensor(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Tensor(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Qwen admitted media lost its tensor payload",
                     ));
@@ -211,10 +214,10 @@ pub fn prepare_input<T: Tensor>(
                 let token_index = original;
                 let grid_index = grids.len() - 1;
                 kinds.push(match part.modality() {
-                    eredu_core::InputModality::Image => {
+                    oi_kit_inference_core::InputModality::Image => {
                         PreparedInputKind::Image(token_index, grid_index)
                     }
-                    eredu_core::InputModality::Video => {
+                    oi_kit_inference_core::InputModality::Video => {
                         PreparedInputKind::Video(token_index, grid_index)
                     }
                     _ => {

@@ -2,12 +2,12 @@
 
 use std::{cell::RefCell, convert::Infallible, time::Duration};
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     channel_decision::ChannelDecisionPolicy,
     input::PcmInputState,
     schedule::{AudioSource, Step},
 };
-use eredu_core::scheduler::WorkDescriptor;
+use oi_kit_inference_core::scheduler::WorkDescriptor;
 
 use super::{
     conversation::VoiceChatConversationTransition, VoiceChatInputPermit,

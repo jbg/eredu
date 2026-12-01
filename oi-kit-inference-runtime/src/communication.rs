@@ -5,7 +5,7 @@
 //! axes, but the descriptors handed to a backend contain only ordered world
 //! ranks, opaque identities, operations, and mechanical limits.
 
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     validate_compatible_communication_manifests, CommunicationBindingError,
     CommunicationBindingGeometryError, CommunicationBindings, CommunicationCapabilities,
     CommunicationCapabilityError, CommunicationCompletionPolicy, CommunicationGroupDescriptor,
@@ -15,15 +15,17 @@ use eredu_core::communication::{
     WorldCommunicationBinding,
 };
 #[cfg(test)]
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     BoundaryDimensionContract, BoundaryFramingProtocol, BoundaryRoleContract,
     CommunicationCompletionCapabilities, CommunicationTensorLimits, RoleExactBoundaryContract,
 };
 use std::{collections::BTreeSet, ops::Range};
 
 #[cfg(test)]
-use eredu_core::{checkpoint::TensorDtype, CollectiveGroupDescriptor, CompletionCancellationMode};
-use eredu_core::{
+use oi_kit_inference_core::{
+    checkpoint::TensorDtype, CollectiveGroupDescriptor, CompletionCancellationMode,
+};
+use oi_kit_inference_core::{
     consensus::ConsensusTransport, CollectiveGroupId, ParallelAxis, ParallelRankTopology,
     ParallelTopology,
 };
@@ -1078,7 +1080,7 @@ mod tests {
             }),
             Some(selected_id),
             crate::PipelineWireContract::new(
-                eredu_core::communication::PipelineActivationDtype::Float32,
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
             ),
         )
         .unwrap();
@@ -1390,7 +1392,7 @@ mod tests {
 
     #[test]
     fn variable_peer_counts_preserve_zeroes_and_exact_member_order() {
-        let counts = eredu_core::communication::CommunicationPeerCounts::new(
+        let counts = oi_kit_inference_core::communication::CommunicationPeerCounts::new(
             vec![0, 3, 1],
             vec![2, 0, 2],
             3,
@@ -1400,12 +1402,18 @@ mod tests {
         assert_eq!(counts.receive(), [2, 0, 2]);
         assert_eq!(counts.group_size(), 3);
         assert_eq!(
-            eredu_core::communication::CommunicationPeerCounts::new(vec![1], vec![1, 0], 2),
-            Err(eredu_core::communication::CommunicationPeerCountsError {
-                group_size: 2,
-                send: 1,
-                receive: 2,
-            })
+            oi_kit_inference_core::communication::CommunicationPeerCounts::new(
+                vec![1],
+                vec![1, 0],
+                2
+            ),
+            Err(
+                oi_kit_inference_core::communication::CommunicationPeerCountsError {
+                    group_size: 2,
+                    send: 1,
+                    receive: 2,
+                }
+            )
         );
     }
 

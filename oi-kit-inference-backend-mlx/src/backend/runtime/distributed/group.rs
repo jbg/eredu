@@ -1,11 +1,11 @@
 //! Backend-owned logical groups layered over native MLX communication groups.
 
-use eredu_core::communication::CommunicationOperation;
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::CommunicationOperation;
+use oi_kit_inference_core::communication::{
     CommunicationCompletionPolicy, CommunicationGroupDescriptor, CommunicationGroupRequirements,
     CommunicationOperationRequirement,
 };
-use eredu_core::{checkpoint::TensorDtype, CollectiveGroupId};
+use oi_kit_inference_core::{checkpoint::TensorDtype, CollectiveGroupId};
 use safemlx::{
     distributed as native,
     error::{Exception, Result},

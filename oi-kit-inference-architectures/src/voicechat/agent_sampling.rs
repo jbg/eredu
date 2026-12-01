@@ -5,10 +5,10 @@
 //! does not enter repetition history on its own. Randomness belongs to the shared
 //! decision driver and its unpublished generation branch.
 
-use eredu_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{SnapshotRetention, SnapshotValue};
-use eredu_runtime::Sampler;
+use oi_kit_inference_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{SnapshotRetention, SnapshotValue};
+use oi_kit_inference_runtime::Sampler;
 
 use super::channels::{TEXT_BOS_ID, TEXT_EOS_ID, TEXT_PAD_ID, TEXT_VOCABULARY_SIZE as VOCABULARY};
 

@@ -5,15 +5,15 @@
 //! Input, speech and retained audio use the component APIs' immutable tensor
 //! predecessors; component execution replaces them with candidate successors.
 
-use eredu_codec::ear_decoder::DecoderState;
-use eredu_core::scheduler::SemanticStateTransaction;
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_nn::{RetainedTensorRoots, Tensor};
-use eredu_runtime::execution_control::{
+use oi_kit_inference_codec::ear_decoder::DecoderState;
+use oi_kit_inference_core::scheduler::SemanticStateTransaction;
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_nn::{RetainedTensorRoots, Tensor};
+use oi_kit_inference_runtime::execution_control::{
     snapshot_value_estimate, ForkStateEstimate, IsolatedStateCopy, IsolatedStateFork,
     SnapshotReservation, SnapshotValue,
 };
-use eredu_runtime::StateLayout;
+use oi_kit_inference_runtime::StateLayout;
 
 use super::{
     channel_decision::FeedbackTokens, input::InputState, perception::PerceptionState,
@@ -40,10 +40,17 @@ impl<T: Tensor, N, C, K> InterruptionFeedback for StateBranch<T, N, C, K> {
 }
 
 impl<M, Q, P, R, C> InterruptionFeedback
-    for eredu_runtime::RealtimeGenerationBranch<M, Q, P, super::agent_sampling::AgentSampler, R, C>
+    for oi_kit_inference_runtime::RealtimeGenerationBranch<
+        M,
+        Q,
+        P,
+        super::agent_sampling::AgentSampler,
+        R,
+        C,
+    >
 where
     M: InterruptionFeedback,
-    Q: eredu_runtime::RealtimeScheduleState,
+    Q: oi_kit_inference_runtime::RealtimeScheduleState,
 {
     fn reset_interruption_feedback(&mut self) {
         self.model_state_mut().reset_interruption_feedback();
@@ -91,10 +98,10 @@ pub enum NeuralStateGeometryError {
 pub enum VoiceChatStateSelectionError {
     /// The architecture's state profile is invalid.
     #[error(transparent)]
-    Contract(#[from] eredu_runtime::ReplicatedTextContractError),
+    Contract(#[from] oi_kit_inference_runtime::ReplicatedTextContractError),
     /// Native support facts cannot realize the profile.
     #[error(transparent)]
-    Selection(#[from] eredu_runtime::ReplicatedTextSelectionError),
+    Selection(#[from] oi_kit_inference_runtime::ReplicatedTextSelectionError),
 }
 
 /// Architecture-owned neural state geometry, independent of storage policy.
@@ -136,11 +143,11 @@ impl NeuralStateGeometry {
     fn state_requirements(
         &self,
     ) -> Result<
-        [eredu_runtime::StateRealizationRequirements; 2],
-        eredu_runtime::ReplicatedTextContractError,
+        [oi_kit_inference_runtime::StateRealizationRequirements; 2],
+        oi_kit_inference_runtime::ReplicatedTextContractError,
     > {
-        use eredu_core::checkpoint::TensorDtype;
-        use eredu_runtime::{ReplicatedTextStateAccess, StateRealizationRequirements};
+        use oi_kit_inference_core::checkpoint::TensorDtype;
+        use oi_kit_inference_runtime::{ReplicatedTextStateAccess, StateRealizationRequirements};
         Ok([
             StateRealizationRequirements::new(
                 self.backbone.clone(),
@@ -160,10 +167,11 @@ impl NeuralStateGeometry {
     /// Selects the backbone and TTS state from exact backend facts before binding.
     pub fn select_state_realizations(
         &self,
-        policy: &eredu_runtime::CacheResidencyPolicy,
-        support: &impl eredu_runtime::ReplicatedTextMechanismSupport,
-    ) -> Result<[eredu_runtime::SelectedStateRealization; 2], VoiceChatStateSelectionError> {
-        use eredu_runtime::{
+        policy: &oi_kit_inference_runtime::CacheResidencyPolicy,
+        support: &impl oi_kit_inference_runtime::ReplicatedTextMechanismSupport,
+    ) -> Result<[oi_kit_inference_runtime::SelectedStateRealization; 2], VoiceChatStateSelectionError>
+    {
+        use oi_kit_inference_runtime::{
             select_state_realization, synthesize_state_capabilities, LayerWeightResidency,
             ReplicatedTextSelectionRequest,
         };
@@ -172,9 +180,11 @@ impl NeuralStateGeometry {
             LayerWeightResidency::FullyResident,
             policy.clone(),
         )
-        .with_session(eredu_core::SessionCapabilities::new(true, true, true))
+        .with_session(oi_kit_inference_core::SessionCapabilities::new(
+            true, true, true,
+        ))
         .with_exact_completion(true);
-        let select = |requirements: &eredu_runtime::StateRealizationRequirements| {
+        let select = |requirements: &oi_kit_inference_runtime::StateRealizationRequirements| {
             let capabilities =
                 synthesize_state_capabilities(requirements, request.state(), support);
             select_state_realization(requirements, &request, &capabilities)

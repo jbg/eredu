@@ -9,7 +9,7 @@
 //! model has no delayed context-embedding branch (`context_hidden_size=None`).
 
 use super::tts_mog::TtsError;
-use eredu_nn::{Tensor, TensorElementType};
+use oi_kit_inference_nn::{Tensor, TensorElementType};
 
 /// Whether an explicit output silence decision also changes rendered audio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

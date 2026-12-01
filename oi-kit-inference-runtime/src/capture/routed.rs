@@ -4,7 +4,7 @@ use super::*;
 impl CaptureSession {
     pub(crate) fn wants_routed_units(&self, routing: &str) -> bool {
         self.plan.points().iter().zip(self.records.iter().flatten()).any(|(point, record)| {
-            matches!(&point.value_type, eredu_core::ObservationValueType::RoutedUnits { routing: path, .. } if path == routing)
+            matches!(&point.value_type, oi_kit_inference_core::ObservationValueType::RoutedUnits { routing: path, .. } if path == routing)
                 && !matches!(record.outcome, CaptureOutcome::Skipped { .. })
         })
     }
@@ -35,7 +35,7 @@ impl CaptureSession {
             .zip(self.plan.points())
             .zip(records)
         {
-            let eredu_core::ObservationValueType::RoutedUnits {
+            let oi_kit_inference_core::ObservationValueType::RoutedUnits {
                 routing: path,
                 geometry,
             } = &point.value_type
@@ -44,7 +44,8 @@ impl CaptureSession {
             };
             if path != routing
                 || effective
-                    != (point.position == eredu_core::ObservationPosition::AfterIntervention)
+                    != (point.position
+                        == oi_kit_inference_core::ObservationPosition::AfterIntervention)
                 || matches!(record.outcome, CaptureOutcome::Skipped { .. })
             {
                 continue;

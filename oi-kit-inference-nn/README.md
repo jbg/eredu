@@ -1,6 +1,6 @@
-# eredu-nn
+# oi-kit-inference-nn
 
-`eredu-nn` is Eredu's backend-neutral neural-compute boundary. Architecture
+`oi-kit-inference-nn` is oi-kit-inference's backend-neutral neural-compute boundary. Architecture
 crates are generic over the `NeuralBackend` trait. Each backend supplies its
 opaque tensor handle as the trait's associated `Tensor` type; that handle
 implements `Tensor` and identifies its execution context.
@@ -15,7 +15,7 @@ Shared tensor-independent geometry validates normalization, grouped gates and
 causal-mask positions before backend work. Native and scalar implementations
 use these contracts without sharing layout, dtype or kernel policy.
 
-`eredu-nn` has no concrete-backend features or accelerator dependencies. Each
+`oi-kit-inference-nn` has no concrete-backend features or accelerator dependencies. Each
 backend implements `NeuralBackend` for a local backend type and `Tensor` for a
 local tensor newtype, which keeps the neutral contracts independent while
 satisfying Rust's orphan rules. A new backend implements these contracts once;

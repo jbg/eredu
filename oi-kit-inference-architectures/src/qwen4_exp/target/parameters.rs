@@ -1,6 +1,6 @@
 //! Parameter ownership projected from the complete target construction declaration.
 use super::*;
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ExecutionGraph, ExecutionUnitLayout, MemberSharding,
     OwnedParameterGroupSpec, ParameterGroupOwner, ParameterRole,
 };
@@ -12,21 +12,21 @@ impl TargetSpec {
     }
 
     /// Validates target invocations, storage, state and transport without native resources.
-    pub fn definition(&self) -> Result<eredu_runtime::ComponentDefinition, Error> {
+    pub fn definition(&self) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
         self.definition_with_parameters(self.declare_parameters()?)
     }
 
     fn definition_with_parameters(
         &self,
         parameters: ArchitectureParameterDescription,
-    ) -> Result<eredu_runtime::ComponentDefinition, Error> {
-        eredu_runtime::ComponentDefinition::new(
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
+        oi_kit_inference_runtime::ComponentDefinition::new(
             "qwen4_exp_target",
             parameters,
             self.units
                 .iter()
                 .enumerate()
-                .map(|(index, unit)| eredu_runtime::ComponentUnit {
+                .map(|(index, unit)| oi_kit_inference_runtime::ComponentUnit {
                     path: unit.path(),
                     state: index..index + 1,
                 })
@@ -35,8 +35,11 @@ impl TargetSpec {
             crate::decoder::TARGET_EXECUTION_GROUP,
             vec![],
             self.state_layout()?,
-            eredu_runtime::ArchitectureStatePartitionPlan::new([
-                eredu_runtime::ArchitectureStatePartitionRule::group_units(0, 0..self.units.len()),
+            oi_kit_inference_runtime::ArchitectureStatePartitionPlan::new([
+                oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(
+                    0,
+                    0..self.units.len(),
+                ),
             ]),
         )
         .map_err(Error::from)
@@ -50,7 +53,7 @@ impl TargetSpec {
         let layout =
             ExecutionUnitLayout::new(&graph, [self.units.len()]).map_err(Error::backend_source)?;
         let group = |name: &str, role, spec: &dyn DeclareLogicalParameters| {
-            eredu_runtime::logical_parameter_group(name, role, None, spec, |_| {
+            oi_kit_inference_runtime::logical_parameter_group(name, role, None, spec, |_| {
                 MemberSharding::Replicated
             })
             .map_err(Error::backend_source)
@@ -84,11 +87,13 @@ impl TargetSpec {
         for (index, unit) in self.units.iter().enumerate() {
             if let UnitSpec::Decoder { feed_forward, .. } = unit {
                 if feed_forward.feed_forward.layer != index {
-                    return Err(eredu_runtime::ComponentDefinitionError::Invalid {
-                        component: "qwen4_exp_target".into(),
-                        resource: format!("expert owner for {}", unit.path()),
-                    }
-                    .into());
+                    return Err(
+                        oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
+                            component: "qwen4_exp_target".into(),
+                            resource: format!("expert owner for {}", unit.path()),
+                        }
+                        .into(),
+                    );
                 }
             }
             groups.push(OwnedParameterGroupSpec::new(

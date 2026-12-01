@@ -5,9 +5,9 @@ use crate::{
     ExpertParameterRecipe, ExpertParameterRole, ExpertRealizationPlan, ExpertResidencyCatalog,
     ExpertResidencyDistribution, ExpertResidencyUnit,
 };
-use eredu_checkpoint::store::TensorSelection;
-use eredu_core::cache::append_stream::AppendStreamBinding;
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::store::TensorSelection;
+use oi_kit_inference_core::cache::append_stream::AppendStreamBinding;
+use oi_kit_inference_runtime::{
     ExecutionGraph, ExecutionGroupId, ExecutionUnitLayout, ParameterBankKey,
     ParameterTransformConstraint, ReplicatedTextParameterOwner as Owner,
     ReplicatedTextParameterPresence as Presence, ReplicatedTextParameterRequirement as Parameter,
@@ -70,8 +70,11 @@ impl PreparedTarget {
 /// Reads exact metadata/provenance only. Payload acquisition is never needed to
 /// declare ordinary or expert requirements.
 pub(super) fn physical_sources(
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
-) -> Result<BTreeMap<String, eredu_runtime::ReplicatedTextPhysicalSource>, PreparationError> {
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+) -> Result<
+    BTreeMap<String, oi_kit_inference_runtime::ReplicatedTextPhysicalSource>,
+    PreparationError,
+> {
     source
         .source_keys()
         .into_iter()
@@ -87,7 +90,7 @@ impl PreparedTarget {
     pub(super) fn bind_rows(
         &self,
         admission: &SelectedRowLookupPlans,
-    ) -> Result<eredu_runtime::PreparedRowLookups, PreparationError> {
+    ) -> Result<oi_kit_inference_runtime::PreparedRowLookups, PreparationError> {
         let entries = self
             .tables
             .iter()
@@ -97,26 +100,31 @@ impl PreparedTarget {
                     .entries()
                     .get(&table.lookup.parameter)
                     .ok_or_else(|| {
-                        eredu_runtime::RowLookupError::Specification(table.lookup.parameter.clone())
+                        oi_kit_inference_runtime::RowLookupError::Specification(
+                            table.lookup.parameter.clone(),
+                        )
                     })?;
                 self.row_lookup(layer, descriptor.limits(), descriptor.range().policy())
             })
             .collect::<Result<Vec<_>, PreparationError>>()?;
-        let rows = eredu_runtime::PreparedRowLookups::new(entries, self.spec.units.len())?;
+        let rows =
+            oi_kit_inference_runtime::PreparedRowLookups::new(entries, self.spec.units.len())?;
         rows.validate_other_banks([0])?;
         // Prove exact descriptor equality here. Retain the unbound source set for
         // the common prepared handoff, where completion-owned row providers bind.
         if admission.descriptors() != rows.descriptors() {
-            return Err(eredu_runtime::RowLookupSelectionError::DescriptorMismatch.into());
+            return Err(
+                oi_kit_inference_runtime::RowLookupSelectionError::DescriptorMismatch.into(),
+            );
         }
         Ok(rows)
     }
 }
 
-pub(super) fn target_parameters<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub(super) fn target_parameters<C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized>(
     declaration: &TargetParameters,
     source: &C,
-    physical: &BTreeMap<String, eredu_runtime::ReplicatedTextPhysicalSource>,
+    physical: &BTreeMap<String, oi_kit_inference_runtime::ReplicatedTextPhysicalSource>,
     static_recipes: &BTreeMap<String, DerivedWeightRecipe>,
     unit_recipes: &[BTreeMap<String, DerivedWeightRecipe>],
     banks: &BTreeMap<String, Arc<ParameterBankRecipes>>,
@@ -124,7 +132,7 @@ pub(super) fn target_parameters<C: eredu_checkpoint::recipe::RecipeCatalog + ?Si
     (
         Vec<Parameter>,
         BTreeMap<String, DerivedWeightRecipe>,
-        BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+        BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
     ),
     PreparationError,
 > {
@@ -184,14 +192,16 @@ pub(super) fn target_parameters<C: eredu_checkpoint::recipe::RecipeCatalog + ?Si
 }
 
 /// One family authoring algorithm shared by header admission and bound artifacts.
-pub(super) fn target_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub(super) fn target_requirements<
+    C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+>(
     spec: &TargetSpec,
     formats: &ParameterFormats,
     source: &C,
     parameters: &(
         Vec<Parameter>,
         BTreeMap<String, DerivedWeightRecipe>,
-        BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+        BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
     ),
     static_recipes: &BTreeMap<String, DerivedWeightRecipe>,
     expert_banks: &BTreeMap<String, Arc<ParameterBankRecipes>>,
@@ -199,14 +209,16 @@ pub(super) fn target_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?
     row_admission: SelectedRowLookupPlans,
 ) -> Result<RoutedTextRequirements, PreparationError> {
     let state_layout = spec.state_layout()?;
-    eredu_runtime::validate_append_stream_layout(&state_layout, &streams)?;
+    oi_kit_inference_runtime::validate_append_stream_layout(&state_layout, &streams)?;
     for binding in &streams {
         if binding.lanes != spec.limits.qsa.batch as u32 {
-            return Err(eredu_core::cache::append_stream::AppendStreamError::Geometry.into());
+            return Err(
+                oi_kit_inference_core::cache::append_stream::AppendStreamError::Geometry.into(),
+            );
         }
         if binding.limits.read_entries < spec.limits.tile_blocks as usize {
             return Err(
-                eredu_core::cache::append_stream::AppendStreamError::Budget {
+                oi_kit_inference_core::cache::append_stream::AppendStreamError::Budget {
                     resource: "summary tile entries",
                     required: spec.limits.tile_blocks as u64,
                     limit: binding.limits.read_entries as u64,
@@ -287,22 +299,28 @@ pub(super) fn target_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?
         .infer(source)
         .map_err(invalid)?;
     let dtype = match (formats.get("model.embed_tokens.weight")?, embedding.dtype) {
-        (LinearFormat::Dense, eredu_checkpoint::recipe::RecipeDtype::F32) => {
-            eredu_core::checkpoint::TensorDtype::F32
+        (LinearFormat::Dense, oi_kit_inference_checkpoint::recipe::RecipeDtype::F32) => {
+            oi_kit_inference_core::checkpoint::TensorDtype::F32
         }
-        (LinearFormat::Dense, eredu_checkpoint::recipe::RecipeDtype::F16) => {
-            eredu_core::checkpoint::TensorDtype::F16
+        (LinearFormat::Dense, oi_kit_inference_checkpoint::recipe::RecipeDtype::F16) => {
+            oi_kit_inference_core::checkpoint::TensorDtype::F16
         }
-        (LinearFormat::Dense, eredu_checkpoint::recipe::RecipeDtype::BF16) => {
-            eredu_core::checkpoint::TensorDtype::Bf16
+        (LinearFormat::Dense, oi_kit_inference_checkpoint::recipe::RecipeDtype::BF16) => {
+            oi_kit_inference_core::checkpoint::TensorDtype::Bf16
         }
         (LinearFormat::Dense, _) => {
             return Err(invalid("target embedding must supply floating values"));
         }
         _ => match spec.limits.element {
-            eredu_nn::TensorElementType::F32 => eredu_core::checkpoint::TensorDtype::F32,
-            eredu_nn::TensorElementType::F16 => eredu_core::checkpoint::TensorDtype::F16,
-            eredu_nn::TensorElementType::Bf16 => eredu_core::checkpoint::TensorDtype::Bf16,
+            oi_kit_inference_nn::TensorElementType::F32 => {
+                oi_kit_inference_core::checkpoint::TensorDtype::F32
+            }
+            oi_kit_inference_nn::TensorElementType::F16 => {
+                oi_kit_inference_core::checkpoint::TensorDtype::F16
+            }
+            oi_kit_inference_nn::TensorElementType::Bf16 => {
+                oi_kit_inference_core::checkpoint::TensorDtype::Bf16
+            }
             _ => return Err(invalid("target state requires F16, BF16 or F32")),
         },
     };
@@ -329,8 +347,8 @@ pub(super) fn target_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?
         .map_err(invalid)?;
     let plan = ExpertRealizationPlan::balanced(
         global_experts.ok_or_else(|| invalid("target declares no routed bank"))?,
-        eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(invalid)?,
+        oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1).map_err(invalid)?,
             0,
         )
         .map_err(invalid)?,
@@ -352,24 +370,29 @@ struct DeclaredSlot {
     role: Role,
     format: LinearFormat,
     owner: Owner,
-    companion: Option<(eredu_nn::LinearCompanionRole, String)>,
+    companion: Option<(oi_kit_inference_nn::LinearCompanionRole, String)>,
     transform_companions: Option<(String, String)>,
     transformable: bool,
 }
 
 /// Shared architecture-authored projection of exact recipes, used by target and MTP.
-pub(super) struct ParameterRequirements<'a, C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized> {
+pub(super) struct ParameterRequirements<
+    'a,
+    C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+> {
     source: &'a C,
-    physical: &'a BTreeMap<String, eredu_runtime::ReplicatedTextPhysicalSource>,
+    physical: &'a BTreeMap<String, oi_kit_inference_runtime::ReplicatedTextPhysicalSource>,
     slots: BTreeMap<String, DeclaredSlot>,
     pub(super) parameters: Vec<Parameter>,
     pub(super) derived: BTreeMap<String, DerivedWeightRecipe>,
-    pub(super) outputs: BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+    pub(super) outputs: BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
 }
-impl<'a, C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized> ParameterRequirements<'a, C> {
+impl<'a, C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized>
+    ParameterRequirements<'a, C>
+{
     pub(super) fn new(
         source: &'a C,
-        physical: &'a BTreeMap<String, eredu_runtime::ReplicatedTextPhysicalSource>,
+        physical: &'a BTreeMap<String, oi_kit_inference_runtime::ReplicatedTextPhysicalSource>,
     ) -> Self {
         Self {
             source,
@@ -383,15 +406,15 @@ impl<'a, C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized> ParameterRequireme
     /// Registers primary and companion facts from typed construction, before recipes.
     pub(super) fn declare(
         &mut self,
-        spec: &(impl eredu_nn::DeclareLogicalParameters + ?Sized),
-        bank: Option<&eredu_nn::GroupedGatedProductSpec>,
+        spec: &(impl oi_kit_inference_nn::DeclareLogicalParameters + ?Sized),
+        bank: Option<&oi_kit_inference_nn::GroupedGatedProductSpec>,
         mut owner: impl FnMut(&str) -> Result<Owner, PreparationError>,
     ) -> Result<(), PreparationError> {
-        use eredu_nn::LogicalParameterRole as Logical;
+        use oi_kit_inference_nn::LogicalParameterRole as Logical;
         let logical = spec.logical_parameters()?;
         let bank_weights = bank
             .map(|bank| {
-                use eredu_nn::DeclareLogicalParameters;
+                use oi_kit_inference_nn::DeclareLogicalParameters;
                 bank.logical_parameters().map(|parameters| {
                     parameters
                         .into_iter()
@@ -413,12 +436,12 @@ impl<'a, C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized> ParameterRequireme
             }
         }
 
-        let group = eredu_runtime::logical_parameter_group(
+        let group = oi_kit_inference_runtime::logical_parameter_group(
             "prepared",
-            eredu_runtime::ParameterRole::Replicated,
+            oi_kit_inference_runtime::ParameterRole::Replicated,
             None,
             spec,
-            |_| eredu_runtime::MemberSharding::Replicated,
+            |_| oi_kit_inference_runtime::MemberSharding::Replicated,
         )
         .map_err(invalid)?;
         let primary: BTreeMap<_, _> = logical
@@ -549,7 +572,7 @@ impl<'a, C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized> ParameterRequireme
                 self.derived.insert(name.to_owned(), recipe.clone());
                 self.outputs.insert(name.to_owned(), output.clone());
                 (
-                    eredu_checkpoint::SourceTensorEncoding::RecipeOutput(
+                    oi_kit_inference_checkpoint::SourceTensorEncoding::RecipeOutput(
                         crate::replicated_text::recipe_stored_dtype(&output.dtype)
                             .map_err(invalid)?,
                     ),

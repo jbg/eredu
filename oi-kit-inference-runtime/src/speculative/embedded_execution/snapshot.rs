@@ -2,7 +2,7 @@ use super::{
     EmbeddedPredictionStrategy, EmbeddedPredictionTargetState, SpeculativeControlError,
     SpeculativeTensorMechanisms,
 };
-use eredu_core::execution_control::SnapshotEstimate;
+use oi_kit_inference_core::execution_control::SnapshotEstimate;
 
 pub(super) fn copy<'a, S, M>(
     strategy: &S,

@@ -77,7 +77,7 @@ pub fn prepared_checkpoint_recipe_key(
     max_read_bytes: u64,
 ) -> Result<String, StoreError> {
     let mut hash = Sha256::new();
-    hash.update(b"eredu-prepared-checkpoint-v1\0");
+    hash.update(b"oi-kit-inference-prepared-checkpoint-v1\0");
     hash_part(&mut hash, producer_identity);
     // The tiling is part of the versioned fingerprint, so bounded leaf ordering
     // cannot alias a different recipe or read segmentation.
@@ -187,7 +187,9 @@ fn hash_recipe_leaves(
                     crate::store::CheckpointLease::Gguf(lease) => {
                         converted = lease.materialize_portable()?.into_converted();
                         match &converted {
-                            eredu_gguf::ConvertedTensor::Dense(tensor) => tensor.data.as_slice(),
+                            oi_kit_inference_gguf::ConvertedTensor::Dense(tensor) => {
+                                tensor.data.as_slice()
+                            }
                             _ => {
                                 return Err(invalid(
                                     "prepared fingerprint requires dense GGUF source storage",

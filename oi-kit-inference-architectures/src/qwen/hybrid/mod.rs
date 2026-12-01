@@ -84,21 +84,25 @@ pub(crate) use parameters::{select_conditional_definition, select_definition};
 pub fn conditional_expert_realization_plan(
     parsed: &ParsedHybridConfig,
     geometry: Option<&ConditionalLocalGeometry>,
-    topology: eredu_core::ParallelRankTopology,
-) -> Result<Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>, eredu_nn::Error>
-{
+    topology: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<
+    Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
+    oi_kit_inference_nn::Error,
+> {
     parsed
         .vision
         .as_ref()
         .ok_or_else(|| {
-            eredu_nn::Error::backend("conditional Qwen expert planning requires vision config")
+            oi_kit_inference_nn::Error::backend(
+                "conditional Qwen expert planning requires vision config",
+            )
         })?
         .validate_for(crate::qwen::vision::VisionMode::WindowScheduled)
-        .map_err(eredu_nn::Error::backend)?;
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(parsed)
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
     }
     expert_realization_plan(
         &parsed.text,
@@ -111,14 +115,18 @@ pub fn conditional_expert_realization_plan(
 pub fn expert_realization_plan(
     config: &HybridConfig,
     geometry: Option<&LocalGeometry>,
-    topology: eredu_core::ParallelRankTopology,
-) -> Result<Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>, eredu_nn::Error>
-{
-    config.validate().map_err(eredu_nn::Error::backend)?;
+    topology: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<
+    Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
+    oi_kit_inference_nn::Error,
+> {
+    config
+        .validate()
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(config)
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
     }
     if !config.is_moe() {
         return Ok(None);
@@ -127,26 +135,28 @@ pub fn expert_realization_plan(
     let global_experts = banks
         .values()
         .next()
-        .ok_or_else(|| eredu_nn::Error::backend("Qwen hybrid has no declared expert banks"))?
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Qwen hybrid has no declared expert banks")
+        })?
         .group_count() as usize;
     let local_experts = i32::try_from(
-        eredu_core::balanced_contiguous_range(
+        oi_kit_inference_core::balanced_contiguous_range(
             global_experts,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
             false,
         )
-        .map_err(eredu_nn::Error::backend)?
+        .map_err(oi_kit_inference_nn::Error::backend)?
         .len(),
     )
-    .map_err(eredu_nn::Error::backend)?;
+    .map_err(oi_kit_inference_nn::Error::backend)?;
     let (schedule, _, layout) = parameters::execution_schedule(config)?;
     let targets = schedule.unit_count(0)?;
     let mut unit_specs = std::collections::BTreeMap::new();
     for (layer, bank) in banks {
-        let address = layout
-            .address(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("unresolved Qwen hybrid bank invocation"))?;
+        let address = layout.address(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("unresolved Qwen hybrid bank invocation")
+        })?;
         let local = if address.group() == 0 {
             geometry.and_then(|geometry| geometry.target(layer))
         } else {
@@ -159,7 +169,9 @@ pub fn expert_realization_plan(
             (
                 layout
                     .group_id(address.group())
-                    .ok_or_else(|| eredu_nn::Error::backend("unresolved Qwen hybrid bank owner"))?
+                    .ok_or_else(|| {
+                        oi_kit_inference_nn::Error::backend("unresolved Qwen hybrid bank owner")
+                    })?
                     .clone(),
                 address.index(),
             ),
@@ -168,7 +180,7 @@ pub fn expert_realization_plan(
     }
     crate::ExpertRealizationPlan::balanced(global_experts, topology, unit_specs)
         .map(Some)
-        .map_err(eredu_nn::Error::backend)
+        .map_err(oi_kit_inference_nn::Error::backend)
 }
 
 /// Shared static construction consumed by ordinary execution and cold topology.

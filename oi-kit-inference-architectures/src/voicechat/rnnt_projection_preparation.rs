@@ -7,12 +7,14 @@ use super::{
     rnnt_projection_layered::RnntProjection,
     rnnt_specs::RnntDeclaration,
 };
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::SubmissionBackend;
-use eredu_core::{BackendFailure, CollectiveGroupId, ParallelRankTopology, ParallelTopology};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_core::{
+    BackendFailure, CollectiveGroupId, ParallelRankTopology, ParallelTopology,
+};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentAdapter, LayerWeightResidency, LayeredTensorCohort, LayerwiseModelMetadata,
     LocalModelLayout, ParameterUnitMechanisms, PreparedComponent,
 };

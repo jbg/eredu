@@ -4,10 +4,10 @@ use super::{
     finalization::{finalize_refinement_position, FinalizationError, FinalizedPosition},
     RefinementError, RefinementState,
 };
-use eredu_core::refinement::RefinementBackend;
-use eredu_core::refinement::RefinementFinalizationBackend;
-use eredu_core::sampling::TokenDomain;
-use eredu_core::{
+use oi_kit_inference_core::refinement::RefinementBackend;
+use oi_kit_inference_core::refinement::RefinementFinalizationBackend;
+use oi_kit_inference_core::sampling::TokenDomain;
+use oi_kit_inference_core::{
     refinement::{GenerationPhase, RefinementCanvas, RefinementPolicy},
     TextProgress, TokenFilter,
 };
@@ -39,7 +39,7 @@ pub enum BlockRefinementError<E> {
 /// architecture's retained context and completion resources.
 pub struct BlockRefinementState<B: RefinementBackend> {
     config: RefinementPolicy,
-    canvas_layout: Option<std::sync::Arc<eredu_core::refinement::RefinementCanvas>>,
+    canvas_layout: Option<std::sync::Arc<oi_kit_inference_core::refinement::RefinementCanvas>>,
     canvas_length: NonZeroU32,
     domain: TokenDomain,
     conditioning_format: B::ConditioningFormat,
@@ -147,7 +147,7 @@ where
         domain: TokenDomain,
         conditioning_format: B::ConditioningFormat,
         random: B::RandomState,
-        canvas_layout: Option<std::sync::Arc<eredu_core::refinement::RefinementCanvas>>,
+        canvas_layout: Option<std::sync::Arc<oi_kit_inference_core::refinement::RefinementCanvas>>,
     ) -> Self {
         Self {
             config,
@@ -194,7 +194,7 @@ where
     pub fn context_encoded(
         &mut self,
         context: &B::Context,
-        seeds: Option<&eredu_core::refinement::RefinementCanvas>,
+        seeds: Option<&oi_kit_inference_core::refinement::RefinementCanvas>,
     ) -> Result<(), BlockRefinementError<B::Error>> {
         self.initialize_context(self.random.clone(), seeds, context)
     }

@@ -1,8 +1,8 @@
 //! Linear layers, embeddings, and language-model output heads.
 
-use eredu_checkpoint::{BlockFp8ScaleEncoding, LinearFormat, WeightQuantization};
+use oi_kit_inference_checkpoint::{BlockFp8ScaleEncoding, LinearFormat, WeightQuantization};
 
-use eredu_backend_mlx_macros::PhysicalParameters;
+use oi_kit_inference_backend_mlx_macros::PhysicalParameters;
 use safemlx::{
     error::Exception,
     ops::{matmul, quantized_matmul_with_mode, quantized_packed_dimension, QuantizationMode},
@@ -91,18 +91,18 @@ impl PhysicalEmbedding {
                 stream,
             );
         }
-        eredu_nn::weighted_embedding::weighted_embedding_rows(
+        oi_kit_inference_nn::weighted_embedding::weighted_embedding_rows(
             &crate::MlxTensor::from_array(coefficients.clone()),
             vocabulary,
             stream,
             |ids| {
                 self.forward(ids.as_array(), stream)
                     .map(crate::MlxTensor::from_array)
-                    .map_err(eredu_nn::Error::backend_source)
+                    .map_err(oi_kit_inference_nn::Error::backend_source)
             },
             |value| {
                 safemlx::transforms::eval([value.as_array()])
-                    .map_err(eredu_nn::Error::backend_source)
+                    .map_err(oi_kit_inference_nn::Error::backend_source)
             },
         )
         .map(|value| value.as_array().clone())
@@ -172,7 +172,7 @@ pub(crate) trait NativeProjectionInputObserver {
     fn observe_generated(
         &mut self,
         prototype: &Array,
-        source: &eredu_nn::GeneratedTensorSource,
+        source: &oi_kit_inference_nn::GeneratedTensorSource,
         generate: &mut dyn FnMut() -> Result<Array, Exception>,
     ) -> Result<(), Exception>;
 }
@@ -216,7 +216,7 @@ pub struct PhysicalLinear {
     /// Applies the NVFP4 global factor after block dequantization.
     pub(crate) nvfp4_outer_factor: bool,
     /// Retains the selected Q8_0 block reduction when the weight is packed.
-    pub(crate) q8_reduction: Option<eredu_nn::Q8BlockReduction>,
+    pub(crate) q8_reduction: Option<oi_kit_inference_nn::Q8BlockReduction>,
 }
 
 impl PhysicalLinear {
@@ -460,7 +460,7 @@ impl PhysicalLinear {
                     .as_ref()
                     .ok_or_else(|| Exception::custom("NVFP4 block scales are absent"))?,
                 global,
-                eredu_nn::LinearRowLayout::Contiguous,
+                oi_kit_inference_nn::LinearRowLayout::Contiguous,
                 self.nvfp4_outer_factor,
                 stream,
             )?

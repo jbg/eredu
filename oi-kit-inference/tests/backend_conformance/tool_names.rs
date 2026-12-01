@@ -1,9 +1,9 @@
 use super::*;
-use eredu::api::{
+use oi_kit_inference::api::{
     ChatInputRequest, ChatMessage, ChatPart, ChatPreparationOptions, ChatToolCall,
     ChatToolDefinition, TextModelError,
 };
-use eredu::runtime::chat::ToolChoice;
+use oi_kit_inference::runtime::chat::ToolChoice;
 use serde_json::{json, Value};
 
 fn request(names: &[&str]) -> ChatTemplateRequest {
@@ -188,7 +188,7 @@ fn tool_names_reject_ambiguous_or_malformed_identity_and_unknown_rules() {
     assert!(matches!(
         model.prepare_chat(request(&["extension.lookup", "extension.lookup"])),
         Err(TextModelError::InvalidRequest(
-            eredu::api::ChatRequestError::DuplicateToolName { .. }
+            oi_kit_inference::api::ChatRequestError::DuplicateToolName { .. }
         ))
     ));
     for name in [Value::Null, json!(3), json!("")] {
@@ -197,7 +197,7 @@ fn tool_names_reject_ambiguous_or_malformed_identity_and_unknown_rules() {
         assert!(matches!(
             model.prepare_chat(invalid),
             Err(TextModelError::InvalidRequest(
-                eredu::api::ChatRequestError::InvalidToolName { .. }
+                oi_kit_inference::api::ChatRequestError::InvalidToolName { .. }
             ))
         ));
     }
@@ -206,15 +206,15 @@ fn tool_names_reject_ambiguous_or_malformed_identity_and_unknown_rules() {
     assert!(matches!(
         model.prepare_chat(invalid),
         Err(TextModelError::InvalidRequest(
-            eredu::api::ChatRequestError::ToolDefinition { .. }
+            oi_kit_inference::api::ChatRequestError::ToolDefinition { .. }
         ))
     ));
     let mut unknown = unicode_model_with_template(None, 64, "{{ messages[0].content }}");
     assert!(matches!(
         unknown.prepare_chat(request(&["extension.lookup"])),
         Err(TextModelError::UnsupportedCapability(
-            eredu::api::ChatCapabilityRejection::NativeTools(
-                eredu::runtime::chat::NativeToolRejection::ToolNameRulesUnavailable { .. }
+            oi_kit_inference::api::ChatCapabilityRejection::NativeTools(
+                oi_kit_inference::runtime::chat::NativeToolRejection::ToolNameRulesUnavailable { .. }
             )
         ))
     ));

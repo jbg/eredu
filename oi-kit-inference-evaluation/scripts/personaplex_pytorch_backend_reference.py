@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate an upstream PyTorch PersonaPlex reference from eredu token fixtures.
+"""Generate an upstream PyTorch PersonaPlex reference from oi-kit-inference token fixtures.
 
-The input JSON is produced by the eredu-backend-mlx
+The input JSON is produced by the oi-kit-inference-backend-mlx
 `personaplex_quantization_eval` example. Voice, text, and user-audio codec
 tokens are consumed directly so the backend comparison does not depend on
 separate tokenizer or Mimi encoder numerics.
@@ -32,13 +32,13 @@ TAIL_ACTIVITY_FRAMES = 3
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Compare dense eredu PersonaPlex with upstream PyTorch."
+        description="Compare dense oi-kit-inference PersonaPlex with upstream PyTorch."
     )
     parser.add_argument("--moshi-source", required=True, type=Path)
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--mimi", required=True, type=Path)
     parser.add_argument("--tokenizer", required=True, type=Path)
-    parser.add_argument("--eredu-eval-dir", required=True, type=Path)
+    parser.add_argument("--oi-kit-inference-eval-dir", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--device", default="mps")
     parser.add_argument(
@@ -273,7 +273,7 @@ def best_sequence_alignment(left: list[int], right: list[int]) -> dict[str, Any]
     return {
         "agreement": agreement,
         "compared_tokens": count,
-        "pytorch_frame_offset_relative_to_eredu": right_offset,
+        "pytorch_frame_offset_relative_to_oi_kit_inference": right_offset,
     }
 
 
@@ -282,7 +282,7 @@ def dense_wav(eval_dir: Path) -> Path:
     for sample in ("sample_a", "sample_b"):
         if key[sample] == "dense":
             return eval_dir / f"{sample}.wav"
-    raise ValueError("eredu answer key does not contain a dense sample")
+    raise ValueError("oi-kit-inference answer key does not contain a dense sample")
 
 
 def main() -> None:
@@ -292,7 +292,7 @@ def main() -> None:
     sys.path.insert(0, str(args.moshi_source))
     from moshi.models import LMGen, loaders  # pylint: disable=import-outside-toplevel
 
-    eval_dir = args.eredu_eval_dir
+    eval_dir = args.oi_kit_inference_eval_dir
     fixture = json.loads((eval_dir / "token_diagnostics.json").read_text())
     validate_frames("input", fixture["input"], 8)
     validate_frames("voice_prompt", fixture["conditioning"]["voice_prompt"], 8)
@@ -344,14 +344,14 @@ def main() -> None:
     args.output_dir.mkdir()
     pytorch_wav = args.output_dir / "pytorch_unblinded.tmp.wav"
     write_wav(pytorch_wav, pytorch_pcm)
-    eredu_wav = dense_wav(eval_dir)
+    oi_kit_inference_wav = dense_wav(eval_dir)
     assignment_hash = hashlib.sha256(str(args.output_dir).encode()).digest()[0]
     if assignment_hash & 1:
-        assignment = {"sample_a": "pytorch", "sample_b": "eredu"}
-        source_a, source_b = pytorch_wav, eredu_wav
+        assignment = {"sample_a": "pytorch", "sample_b": "oi-kit-inference"}
+        source_a, source_b = pytorch_wav, oi_kit_inference_wav
     else:
-        assignment = {"sample_a": "eredu", "sample_b": "pytorch"}
-        source_a, source_b = eredu_wav, pytorch_wav
+        assignment = {"sample_a": "oi-kit-inference", "sample_b": "pytorch"}
+        source_a, source_b = oi_kit_inference_wav, pytorch_wav
     shutil.copyfile(source_a, args.output_dir / "sample_a.wav")
     shutil.copyfile(source_b, args.output_dir / "sample_b.wav")
     pytorch_wav.unlink()
@@ -377,7 +377,7 @@ def main() -> None:
     }
     metrics = {
         "format_version": 1,
-        "comparison": "dense eredu versus upstream PyTorch PersonaPlex",
+        "comparison": "dense oi-kit-inference versus upstream PyTorch PersonaPlex",
         "conditioning": {
             "source": str(eval_dir / "token_diagnostics.json"),
             "voice_frames": len(fixture["conditioning"]["voice_prompt"]),
@@ -397,7 +397,7 @@ def main() -> None:
         },
         "greedy_token_parity": greedy_parity,
         "greedy_text_parity": greedy_text_parity,
-        "codec_note": "The Eredu MLX sample and the PyTorch sample use the shared Mimi architecture contract. Independent codec parity was previously measured at 0.999994 waveform correlation on the same token stream.",
+        "codec_note": "The oi-kit-inference MLX sample and the PyTorch sample use the shared Mimi architecture contract. Independent codec parity was previously measured at 0.999994 waveform correlation on the same token stream.",
     }
     (args.output_dir / "metrics.json").write_text(json.dumps(metrics, indent=2))
     (args.output_dir / "answer_key.json").write_text(json.dumps(assignment, indent=2))

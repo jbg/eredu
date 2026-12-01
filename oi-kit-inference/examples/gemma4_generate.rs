@@ -2,11 +2,11 @@ mod device_selection;
 
 use std::path::PathBuf;
 
-use eredu::{api::LoadedModel, runtime::chat::ChatTemplateRequest};
-use eredu_architectures::ModelKind;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::TokenOutput as _;
-use eredu_core::{ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig};
+use oi_kit_inference::{api::LoadedModel, runtime::chat::ChatTemplateRequest};
+use oi_kit_inference_architectures::ModelKind;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::TokenOutput as _;
+use oi_kit_inference_core::{ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig};
 
 fn main() -> anyhow::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
         .first()
         .map(PathBuf::from)
         .or_else(default_e4b_snapshot)
-        .expect("usage: cargo run -p eredu --example gemma4_generate -- <model-dir> [prompt]");
+        .expect("usage: cargo run -p oi-kit-inference --example gemma4_generate -- <model-dir> [prompt]");
     let prompt = args
         .get(1)
         .cloned()
@@ -83,8 +83,9 @@ fn gemma4_message(prompt: &str, model_family: ModelKind) -> serde_json::Value {
 }
 
 fn print_first_token_distribution<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     tokens: Vec<u32>,

@@ -1,6 +1,6 @@
 //! Prompt-cache identity for prepared multimodal input.
 
-use eredu_core::{PreparedInputError, PreparedInputIdentity};
+use oi_kit_inference_core::{PreparedInputError, PreparedInputIdentity};
 use sha2::{Digest, Sha256};
 
 /// Cache identity coupling an ordered prepared-input description to caller-owned content.
@@ -29,7 +29,7 @@ impl PreparedInputCacheIdentity {
             .encode_words()
             .map_err(PreparedInputCacheIdentityError::Prepared)?;
         let mut digest = Sha256::new();
-        digest.update(b"eredu-prepared-input-cache-v1\0");
+        digest.update(b"oi-kit-inference-prepared-input-cache-v1\0");
         digest.update((words.len() as u64).to_le_bytes());
         for word in words {
             digest.update(word.to_le_bytes());
@@ -58,7 +58,7 @@ impl PreparedInputCacheIdentity {
         &self.semantic_content_fingerprint
     }
 
-    /// Canonical fingerprint stored in [`eredu_core::cache::PromptCacheDescriptor`].
+    /// Canonical fingerprint stored in [`oi_kit_inference_core::cache::PromptCacheDescriptor`].
     pub fn prefix_content_fingerprint(&self) -> &str {
         &self.prefix_content_fingerprint
     }
@@ -87,7 +87,7 @@ pub enum PreparedInputCacheIdentityError {
 
 #[cfg(test)]
 mod tests {
-    use eredu_core::{
+    use oi_kit_inference_core::{
         checkpoint::TensorDtype, input::PreparedInputTensorRole, InputExtent, InputMetadataKey,
         InputModality, InputPayloadKind, InputTensorIdentity, PreparedInputPart,
         PreparedInputPayload, PreparedModelInput,

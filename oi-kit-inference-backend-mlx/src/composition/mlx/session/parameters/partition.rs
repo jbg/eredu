@@ -1,6 +1,6 @@
 //! Native partitioned parameter slots, tensor loans and overlay publication.
 use super::*;
-use eredu_core::parameters::native::{ParameterNative, ParameterReadFragment};
+use oi_kit_inference_core::parameters::native::{ParameterNative, ParameterReadFragment};
 
 #[path = "partition/overlay.rs"]
 mod overlay;
@@ -8,13 +8,13 @@ mod overlay;
 mod read;
 
 impl<Dispatch> ParameterNative<MlxBackend<'_, Dispatch>> for MlxSessionMechanisms {
-    fn parameter_dtype(value: &MlxTensor) -> eredu_checkpoint::recipe::RecipeDtype {
+    fn parameter_dtype(value: &MlxTensor) -> oi_kit_inference_checkpoint::recipe::RecipeDtype {
         crate::backend::runtime::checkpoint::recipe::recipe_dtype_from_mlx(value.as_array().dtype())
     }
 
     fn prepared_parameter_dtype(
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
-    ) -> Result<eredu_checkpoint::recipe::RecipeDtype, ParameterError> {
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
+    ) -> Result<oi_kit_inference_checkpoint::recipe::RecipeDtype, ParameterError> {
         use crate::backend::runtime::checkpoint::recipe::{mlx_dtype, recipe_dtype_from_mlx};
         mlx_dtype(dtype)
             .map(recipe_dtype_from_mlx)
@@ -24,7 +24,7 @@ impl<Dispatch> ParameterNative<MlxBackend<'_, Dispatch>> for MlxSessionMechanism
     fn effective_parameter_supported(
         layout: &EffectiveParameterLayout,
         shape: &[u64],
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> bool {
         crate::backend::runtime::checkpoint::recipe::mlx_dtype(dtype)
             .is_ok_and(|dtype| encoding::supported(layout, shape, dtype))
@@ -32,7 +32,7 @@ impl<Dispatch> ParameterNative<MlxBackend<'_, Dispatch>> for MlxSessionMechanism
 
     fn parameter_input_transform(
         layout: &EffectiveParameterLayout,
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> ProjectionInputTransform {
         crate::backend::runtime::checkpoint::recipe::mlx_dtype(dtype)
             .map_or(ProjectionInputTransform::Unspecified, |dtype| {

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     schema::SafetensorsCheckpointPlan,
     store::{TensorSelection, WeightStoreBackend},
@@ -99,7 +99,7 @@ fn canonical_name(physical: &str) -> Option<String> {
 /// These recipes consume exact admitted sources; they never reinterpret GGUF.
 /// Filtering by logical owner keeps layerwise and partitioned loads bounded.
 pub(super) fn recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     owns: impl Fn(&str) -> bool,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
     let mut recipes = BTreeMap::new();

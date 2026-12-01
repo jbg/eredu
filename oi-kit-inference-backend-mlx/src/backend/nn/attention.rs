@@ -27,15 +27,16 @@ pub(crate) enum AttentionMemoryPath {
 pub(crate) fn memory_path(
     queries: u64,
     keys: u64,
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     softcap: bool,
 ) -> AttentionMemoryPath {
-    if !softcap && arithmetic == eredu_nn::AttentionArithmetic::Fused {
+    if !softcap && arithmetic == oi_kit_inference_nn::AttentionArithmetic::Fused {
         return AttentionMemoryPath::Fused;
     }
     if matches!(
         arithmetic,
-        eredu_nn::AttentionArithmetic::InputScores | eredu_nn::AttentionArithmetic::Float32
+        oi_kit_inference_nn::AttentionArithmetic::InputScores
+            | oi_kit_inference_nn::AttentionArithmetic::Float32
     ) && queries.saturating_mul(keys) > INPUT_SCORE_WORKSPACE.score_tile_elements
     {
         if keys > INPUT_SCORE_WORKSPACE.score_tile_elements {
@@ -82,7 +83,7 @@ pub fn apply_rotary_embeddings(
         sin,
         dimensions,
         traditional,
-        eredu_nn::RotaryArithmetic::InputProducts,
+        oi_kit_inference_nn::RotaryArithmetic::InputProducts,
         stream,
     )
 }
@@ -95,7 +96,7 @@ pub fn apply_rotary_embeddings_with_arithmetic(
     sin: &Array,
     dimensions: i32,
     traditional: bool,
-    arithmetic: eredu_nn::RotaryArithmetic,
+    arithmetic: oi_kit_inference_nn::RotaryArithmetic,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     if value.shape().len() != 4
@@ -135,7 +136,7 @@ pub fn apply_rotary_embeddings_with_arithmetic(
             }
         }
         .as_dtype(
-            if arithmetic == eredu_nn::RotaryArithmetic::Float32Products {
+            if arithmetic == oi_kit_inference_nn::RotaryArithmetic::Float32Products {
                 Dtype::Float32
             } else {
                 value.dtype()
@@ -161,8 +162,8 @@ pub fn apply_rotary_embeddings_with_arithmetic(
     };
     let work_type = if matches!(
         arithmetic,
-        eredu_nn::RotaryArithmetic::InputTableFloat32Products
-            | eredu_nn::RotaryArithmetic::Float32Products
+        oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products
+            | oi_kit_inference_nn::RotaryArithmetic::Float32Products
     ) {
         Dtype::Float32
     } else {
@@ -234,7 +235,7 @@ pub fn sliding_window_prefill_attention(
         seq_len,
         sinks,
         None,
-        eredu_nn::AttentionArithmetic::Fused,
+        oi_kit_inference_nn::AttentionArithmetic::Fused,
         stream,
     )
 }
@@ -252,7 +253,7 @@ pub fn sliding_window_prefill_attention_with_softcap(
     seq_len: i32,
     sinks: Option<&Array>,
     softcap: Option<f32>,
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     if window_size <= 0 {
@@ -280,7 +281,7 @@ pub fn sliding_window_prefill_attention_with_softcap(
         ));
     }
 
-    if arithmetic == eredu_nn::AttentionArithmetic::Fused
+    if arithmetic == oi_kit_inference_nn::AttentionArithmetic::Fused
         && softcap.is_none()
         && query_position_offset == 0
         && seq_len <= window_size
@@ -343,14 +344,15 @@ const INPUT_SCORE_TILE_ELEMENTS: u64 = 8192;
 const WIDE_SCORE_TILE_ELEMENTS: u64 = 32768;
 
 /// Conservative native live-buffer facts shared with cold memory selection.
-pub(crate) const INPUT_SCORE_WORKSPACE: eredu_core::attention::InputScoreAttentionMechanism =
-    eredu_core::attention::InputScoreAttentionMechanism {
+pub(crate) const INPUT_SCORE_WORKSPACE:
+    oi_kit_inference_core::attention::InputScoreAttentionMechanism =
+    oi_kit_inference_core::attention::InputScoreAttentionMechanism {
         score_tile_elements: INPUT_SCORE_TILE_ELEMENTS,
         max_query_rows: 32,
         key_value_copies: 4,
         // Calibrated with masks, sink logits, softcap and BF16/FP32 conversions.
         score_bytes: 32,
-        full_key_tiles: Some(eredu_core::attention::FullKeyAttentionTiles {
+        full_key_tiles: Some(oi_kit_inference_core::attention::FullKeyAttentionTiles {
             max_key_positions: INPUT_SCORE_TILE_ELEMENTS,
             wider_score_tile_elements: if cfg!(all(feature = "metal", not(feature = "cuda"))) {
                 Some(WIDE_SCORE_TILE_ELEMENTS)
@@ -421,10 +423,10 @@ pub fn attention_with_softcap(
     mask: Option<&Array>,
     sinks: Option<&Array>,
     softcap: Option<f32>,
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    if arithmetic == eredu_nn::AttentionArithmetic::Float32 {
+    if arithmetic == oi_kit_inference_nn::AttentionArithmetic::Float32 {
         let output_type = Dtype::from_promoting_types(
             Dtype::from_promoting_types(queries.dtype(), keys.dtype()),
             values.dtype(),
@@ -444,7 +446,7 @@ pub fn attention_with_softcap(
             // mechanism preserves post-product scaling and bounds large QK
             // matrices through its ordinary query/key tiles. F32 inputs make
             // InputScores' intermediate stores F32 throughout.
-            eredu_nn::AttentionArithmetic::InputScores,
+            oi_kit_inference_nn::AttentionArithmetic::InputScores,
             stream,
         )?
         .as_dtype(output_type, stream);
@@ -538,11 +540,11 @@ impl PreparedAttentionKeyValues {
         queries: &Array,
         keys: &Array,
         values: &Array,
-        arithmetic: eredu_nn::AttentionArithmetic,
+        arithmetic: oi_kit_inference_nn::AttentionArithmetic,
         share_ordered_layouts: bool,
         stream: &Stream,
     ) -> Result<Self, Exception> {
-        let score_dtype = if arithmetic == eredu_nn::AttentionArithmetic::InputScores {
+        let score_dtype = if arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores {
             queries.dtype()
         } else {
             Dtype::Float32
@@ -572,7 +574,7 @@ impl PreparedAttentionKeyValues {
             None
         };
         use super::matrix::BatchedDotReduction;
-        use eredu_nn::arithmetic::Bf16DotGeometry;
+        use oi_kit_inference_nn::arithmetic::Bf16DotGeometry;
 
         let score_reduction = BatchedDotReduction::for_scores(Bf16DotGeometry {
             rows: queries.dim(2) as u64,
@@ -712,7 +714,8 @@ fn attention_with_prepared_key_values(
             &probabilities,
             &ordered.transposed_values,
             true,
-            eredu_nn::arithmetic::ordered_f32::attention_value_lanes(prepared.query_rows) as i32,
+            oi_kit_inference_nn::arithmetic::ordered_f32::attention_value_lanes(prepared.query_rows)
+                as i32,
             stream,
         );
     }
@@ -881,7 +884,7 @@ fn input_score_attention_with_tile_batches(
         queries,
         keys,
         values,
-        eredu_nn::AttentionArithmetic::InputScores,
+        oi_kit_inference_nn::AttentionArithmetic::InputScores,
         true,
         stream,
     )?;
@@ -1005,7 +1008,10 @@ fn key_tiled_input_score_attention(
             i64::from(positions),
             stream,
         )?;
-        accumulator.set_arithmetic(eredu_nn::AttentionArithmetic::InputScores, stream)?;
+        accumulator.set_arithmetic(
+            oi_kit_inference_nn::AttentionArithmetic::InputScores,
+            stream,
+        )?;
         accumulator.set_softcap(softcap)?;
         accumulator.use_explicit_mask_only()?;
         for pass in 0..accumulator.scan().passes() {

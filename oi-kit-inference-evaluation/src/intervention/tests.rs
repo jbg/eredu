@@ -1,5 +1,5 @@
 use super::*;
-use eredu_nn::{GroupScoring, GroupSelection, TopKGroupSelectionSpec};
+use oi_kit_inference_nn::{GroupScoring, GroupSelection, TopKGroupSelectionSpec};
 use std::io::{Error, Result};
 
 #[derive(Clone, Debug)]
@@ -562,7 +562,7 @@ fn activation_half_payloads_preserve_bits_and_invalid_inputs_do_no_native_work()
             values: values.clone(),
         };
         let source = native.realize_tensor(&tensor).unwrap();
-        let output = eredu_runtime::intervention::apply_activation(
+        let output = oi_kit_inference_runtime::intervention::apply_activation(
             &mut native,
             &source,
             &InterventionAction::Replace { tensor },
@@ -589,7 +589,7 @@ fn activation_half_payloads_preserve_bits_and_invalid_inputs_do_no_native_work()
             _ => unreachable!(),
         }
         let before = native.primitives;
-        assert!(eredu_runtime::intervention::apply_activation(
+        assert!(oi_kit_inference_runtime::intervention::apply_activation(
             &mut native,
             &source,
             &InterventionAction::Scale {

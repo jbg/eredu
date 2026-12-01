@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Deref;
 
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_nn::{GroupScoring, RotarySpec, TopKGroupSelectionSpec};
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_nn::{GroupScoring, RotarySpec, TopKGroupSelectionSpec};
 use serde::Deserialize;
 
 use crate::decoder::{AttentionProjection, Config, OutputGateActivation};
@@ -141,9 +141,9 @@ pub struct ModelArgs {
     pub(crate) fields: Configuration,
     pub(crate) schedule: LayerSchedule<AttentionPolicy>,
     pub(crate) dense_layers: BTreeSet<usize>,
-    pub(crate) rotary: eredu_nn::RotaryAlgorithm,
+    pub(crate) rotary: oi_kit_inference_nn::RotaryAlgorithm,
     pub(crate) formats: BTreeMap<String, LinearFormat>,
-    pub(crate) fp8: Option<eredu_checkpoint::fp8::BlockFp8Metadata>,
+    pub(crate) fp8: Option<oi_kit_inference_checkpoint::fp8::BlockFp8Metadata>,
     // Initial source construction and transient local policies may omit this authority.
     // Parsed sources and format projections retain it; scopes contain no ModelArgs cycle.
     pub(crate) retained_scopes: Option<std::sync::Arc<super::declarations::ParameterScopes>>,
@@ -188,7 +188,7 @@ impl ModelArgs {
     pub fn routing_spec(
         &self,
         bank: ExpertBank,
-    ) -> Result<TopKGroupSelectionSpec, eredu_nn::Error> {
+    ) -> Result<TopKGroupSelectionSpec, oi_kit_inference_nn::Error> {
         let (count, top_k, normalize) = match bank {
             ExpertBank::AttentionValue => (
                 self.mova_num_experts,
@@ -225,7 +225,7 @@ impl ModelArgs {
             .unwrap_or(LinearFormat::Dense)
     }
     /// Exact publisher FP8 companion policy, if present.
-    pub fn fp8_metadata(&self) -> Option<&eredu_checkpoint::fp8::BlockFp8Metadata> {
+    pub fn fp8_metadata(&self) -> Option<&oi_kit_inference_checkpoint::fp8::BlockFp8Metadata> {
         self.fp8.as_ref()
     }
     /// Validates all construction geometry before allocating backend values.
@@ -389,7 +389,7 @@ pub fn model_args_from_config_value(value: &serde_json::Value) -> Result<ModelAr
         fp8: value
             .get("quantization_config")
             .filter(|v| !v.is_null())
-            .map(eredu_checkpoint::fp8::BlockFp8Metadata::parse)
+            .map(oi_kit_inference_checkpoint::fp8::BlockFp8Metadata::parse)
             .transpose()
             .map_err(ConfigError::Invalid)?,
     };
@@ -409,7 +409,7 @@ pub fn prompt_cache_architecture_fingerprint(args: &ModelArgs) -> String {
     let mut fields = args.fields.clone();
     fields.rope_parameters = None;
     fields.rope_scaling = None;
-    eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+    oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
         "k2_horizon",
         [(
             "equation",
@@ -422,8 +422,8 @@ pub fn prompt_cache_architecture_fingerprint(args: &ModelArgs) -> String {
 }
 
 impl Config for ModelArgs {
-    fn attention_arithmetic(&self) -> eredu_nn::AttentionArithmetic {
-        eredu_nn::AttentionArithmetic::InputScores
+    fn attention_arithmetic(&self) -> oi_kit_inference_nn::AttentionArithmetic {
+        oi_kit_inference_nn::AttentionArithmetic::InputScores
     }
     fn model_family(&self) -> &'static str {
         "k2_horizon"
@@ -434,18 +434,18 @@ impl Config for ModelArgs {
     fn architecture_fingerprint(&self) -> String {
         prompt_cache_architecture_fingerprint(self)
     }
-    fn validate_config(&self) -> Result<(), eredu_nn::Error> {
-        self.validate().map_err(eredu_nn::Error::backend)
+    fn validate_config(&self) -> Result<(), oi_kit_inference_nn::Error> {
+        self.validate().map_err(oi_kit_inference_nn::Error::backend)
     }
     fn routed_observation_points(
         &self,
         unit: &str,
         layer: usize,
-    ) -> Option<eredu_runtime::RoutedObservationPoints> {
+    ) -> Option<oi_kit_inference_runtime::RoutedObservationPoints> {
         if !self.is_sparse_layer(layer) {
             return None;
         }
-        let points = eredu_runtime::RoutedObservationPoints::new(
+        let points = oi_kit_inference_runtime::RoutedObservationPoints::new(
             ExpertBank::FeedForward.id(),
             format!("{unit}.mlp"),
             self.num_experts,
@@ -515,7 +515,7 @@ impl Config for ModelArgs {
     }
     fn rotary_spec(&self, _: i32) -> RotarySpec {
         RotarySpec {
-            arithmetic: eredu_nn::RotaryArithmetic::InputProducts,
+            arithmetic: oi_kit_inference_nn::RotaryArithmetic::InputProducts,
             dimensions: self.rope_head_dim.unwrap_or(self.head_dim),
             base: self.rope_theta,
             traditional: false,

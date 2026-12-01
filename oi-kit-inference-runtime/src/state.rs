@@ -6,14 +6,14 @@
 
 use std::{marker::PhantomData, ops::Range};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         LayerCachePolicy, PromptCacheError, PromptCacheModelIdentity, PromptCacheStateSegment,
         PromptCacheTopology, StateComponentPolicy, StateTensorRole,
     },
     LayerSchedule,
 };
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 
 pub(crate) mod pooling;
 pub use pooling::{PoolingAttentionLayer, PoolingAttentionState, PoolingStateError};
@@ -438,7 +438,7 @@ impl StateLayout {
     /// component shapes and segment names. Allocator capacity/overhead is excluded.
     /// None means checked size arithmetic overflowed, never zero storage.
     pub fn logical_metadata_bytes(&self) -> Option<u64> {
-        use eredu_core::cache::{StateTensorDimension, StateTensorPolicy};
+        use oi_kit_inference_core::cache::{StateTensorDimension, StateTensorPolicy};
         fn bytes<T>(count: usize) -> Option<u64> {
             u64::try_from(std::mem::size_of::<T>().checked_mul(count)?).ok()
         }
@@ -447,9 +447,10 @@ impl StateLayout {
             .checked_add(bytes::<Vec<StateComponentPolicy>>(self.components.len())?)?
             .checked_add(bytes::<StateSegmentSpec>(self.segments.len())?)?;
         for layer in self.layers.iter() {
-            total = total.checked_add(bytes::<eredu_core::cache::AppendStreamPolicy>(
-                layer.append_streams().len(),
-            )?)?;
+            total =
+                total.checked_add(bytes::<oi_kit_inference_core::cache::AppendStreamPolicy>(
+                    layer.append_streams().len(),
+                )?)?;
             total = total.checked_add(bytes::<StateTensorPolicy>(layer.fixed_state().len())?)?;
             for tensor in layer.fixed_state() {
                 total = total.checked_add(bytes::<StateTensorDimension>(tensor.shape.len())?)?;
@@ -1123,7 +1124,7 @@ pub enum StateError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::{AttentionPolicy, LayerSchedule};
+    use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
 
     #[test]
     fn component_publication_validates_all_roles_before_changing_any_value() {

@@ -1,7 +1,7 @@
 //! Retained admission for the Audio checkpoint and its LiquidCodec companion.
 
 use super::{AdmittedAudioGguf, AudioGgufError, DepthDeclaration, ProcessorConfig};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     safetensors::SafetensorsMetadataCatalog,
     schema::{CatalogPolicy, SafetensorsCheckpointPlan},
@@ -34,10 +34,10 @@ pub enum ArtifactError {
     Json(#[from] serde_json::Error),
     /// Neural configuration or parameter topology is invalid.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
     /// The LiquidCodec companion is invalid.
     #[error(transparent)]
-    Codec(#[from] eredu_codec::Error),
+    Codec(#[from] oi_kit_inference_codec::Error),
     /// Published GGUF pair or canonical binding is invalid.
     #[error(transparent)]
     Gguf(#[from] AudioGgufError),
@@ -110,7 +110,7 @@ impl BindingSource {
         source: SharedCheckpointSource,
         scope: &str,
         recipes: BTreeMap<String, DerivedWeightRecipe>,
-    ) -> Result<Self, eredu_checkpoint::store::StoreError> {
+    ) -> Result<Self, oi_kit_inference_checkpoint::store::StoreError> {
         let keys = recipes
             .values()
             .flat_map(|recipe| recipe.source_keys().into_iter().map(str::to_owned))
@@ -174,14 +174,14 @@ pub struct PreparedAudio {
     /// Speech output depth decoder and feedback declaration.
     pub depth: DepthDeclaration,
     /// LiquidCodec geometry for speech synthesis.
-    pub codec: eredu_codec::liquid::Declaration,
+    pub codec: oi_kit_inference_codec::liquid::Declaration,
     /// Released host PCM processor policy.
     pub processor: ProcessorConfig,
     /// Special token identities in the language vocabulary.
     pub tokens: AudioTokens,
     interleaved_text_slots: usize,
     interleaved_speech_slots: usize,
-    pub(super) neural_weight_dtype: eredu_checkpoint::recipe::RecipeDtype,
+    pub(super) neural_weight_dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
     /// Retained tokenizer, template and generation configuration.
     pub text_assets: TextAssets,
     /// Restricted language checkpoint binding.
@@ -297,7 +297,7 @@ impl PreparedAudio {
     /// Selects BF16 storage for dense language, encoder, and speech depth weights.
     /// Packed weights retain their encodings and LiquidCodec uses F32.
     pub fn with_bf16_weights(mut self) -> Self {
-        self.neural_weight_dtype = eredu_checkpoint::recipe::RecipeDtype::BF16;
+        self.neural_weight_dtype = oi_kit_inference_checkpoint::recipe::RecipeDtype::BF16;
         self
     }
 
@@ -325,7 +325,9 @@ impl PreparedAudio {
         projector: &Path,
         root: &Path,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<Self, ArtifactError> {
         let config = serde_json::from_slice(&read(root, "config.json")?)?;
         Self::open_gguf_source(
@@ -344,7 +346,9 @@ impl PreparedAudio {
         root: &Path,
         config: &Value,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<Self, ArtifactError> {
         Self::prepare_gguf(
             AdmittedAudioGguf::open(backbone, projector)?,
@@ -362,7 +366,9 @@ impl PreparedAudio {
         root: &Path,
         config: &Value,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
         omni: Option<(&super::super::vision::Declaration, ProcessorConfig)>,
     ) -> Result<(Self, Option<BindingSource>), ArtifactError> {
         let (encoder, depth) = if omni.is_some() {
@@ -392,9 +398,12 @@ impl PreparedAudio {
             None => (processor(root)?, text_assets(root, template)?),
         };
         admitted.bind_text_assets(&mut text_assets, tokens, omni.is_some())?;
-        let codec = eredu_codec::liquid::Declaration::new(eredu_codec::liquid::Config::from_json(
-            &read(&root.join("audio_tokenizer"), "config.json")?,
-        )?)?;
+        let codec = oi_kit_inference_codec::liquid::Declaration::new(
+            oi_kit_inference_codec::liquid::Config::from_json(&read(
+                &root.join("audio_tokenizer"),
+                "config.json",
+            )?)?,
+        )?;
         let bindings = admitted.speech_bindings(&encoder, &depth)?;
         let encoder = bindings.input_declaration.clone();
         let depth = bindings.depth_declaration.clone();
@@ -420,7 +429,7 @@ impl PreparedAudio {
                 tokens,
                 interleaved_text_slots,
                 interleaved_speech_slots,
-                neural_weight_dtype: eredu_checkpoint::recipe::RecipeDtype::F32,
+                neural_weight_dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype::F32,
                 text_assets,
                 language_weights,
                 encoder_weights: speech.input,
@@ -589,7 +598,7 @@ impl PreparedAudio {
 
         let codec_root = root.join("audio_tokenizer");
         let codec_config =
-            eredu_codec::liquid::Config::from_json(&read(&codec_root, "config.json")?)?;
+            oi_kit_inference_codec::liquid::Config::from_json(&read(&codec_root, "config.json")?)?;
         if codec_config.codebook_size()? != depth.eos_code()
             || usize::try_from(codec_config.n_q).ok() != Some(depth.schedule().iter().sum())
             || codec_config.sampling_rate != 24000
@@ -598,7 +607,7 @@ impl PreparedAudio {
                 "LiquidCodec companion does not match the speech output vocabulary or sample rate",
             ));
         }
-        let codec = eredu_codec::liquid::Declaration::new(codec_config)?;
+        let codec = oi_kit_inference_codec::liquid::Declaration::new(codec_config)?;
         let codec_plan = codec.safetensors_plan()?;
         let catalog = discover(&codec_root)?;
         let resolution = resolve(&catalog, &codec_plan)?;
@@ -634,7 +643,7 @@ impl PreparedAudio {
                 tokens,
                 interleaved_text_slots,
                 interleaved_speech_slots,
-                neural_weight_dtype: eredu_checkpoint::recipe::RecipeDtype::F32,
+                neural_weight_dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype::F32,
                 text_assets,
                 language_weights,
                 encoder_weights,

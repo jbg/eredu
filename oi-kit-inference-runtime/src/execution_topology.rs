@@ -4,8 +4,8 @@
 //! backend storage refinements attach only to loaded observations; allocator
 //! policy and native hardware selection remain outside this topology.
 
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::{Error, LinearSpec};
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::{Error, LinearSpec};
 use serde::{Deserialize, Serialize};
 
 /// Selected projection geometry and authoritative parameter owner.
@@ -20,7 +20,7 @@ pub struct ProjectionTopology {
     pub format: LinearFormat,
     /// Retained affine reduction and rounding equation.
     #[serde(default, with = "linear_arithmetic")]
-    pub arithmetic: eredu_nn::LinearArithmetic,
+    pub arithmetic: oi_kit_inference_nn::LinearArithmetic,
     /// Whether an output bias is applied.
     pub bias: bool,
     /// Canonical parameter identity, preserving explicit aliases.
@@ -186,32 +186,34 @@ impl FeedForwardTopology {
     }
     /// Derives invocation geometry from the exact selector and expert construction specs.
     pub fn from_grouped_specs(
-        selector: &eredu_nn::TopKGroupSelectorSpec,
-        bank: &eredu_nn::GroupedGatedProductSpec,
+        selector: &oi_kit_inference_nn::TopKGroupSelectorSpec,
+        bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
     ) -> Result<Self, Error> {
         bank.validate()?;
         selector.validate()?;
         if selector.selection().group_count() != bank.group_count() {
             return Err(Error::backend("selector and bank group counts disagree"));
         }
-        let eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } = bank.layout() else {
+        let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } = bank.layout()
+        else {
             return Ok(Self::Unknown { reason: "independently materialized grouped parameters need invocation and reduction topology".into() });
         };
-        let projection =
-            |spec: &eredu_nn::GroupedProjectionSpec, input: i32, output: i32| ProjectionTopology {
-                arithmetic: eredu_nn::LinearArithmetic::Native,
-                input: input as u64,
-                output: output as u64,
-                format: spec.format().encoding(),
-                bias: spec.bias().is_some(),
-                parameter: spec
-                    .weight()
-                    .alias_of
-                    .as_ref()
-                    .unwrap_or(&spec.weight().id)
-                    .as_str()
-                    .into(),
-            };
+        let projection = |spec: &oi_kit_inference_nn::GroupedProjectionSpec,
+                          input: i32,
+                          output: i32| ProjectionTopology {
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
+            input: input as u64,
+            output: output as u64,
+            format: spec.format().encoding(),
+            bias: spec.bias().is_some(),
+            parameter: spec
+                .weight()
+                .alias_of
+                .as_ref()
+                .unwrap_or(&spec.weight().id)
+                .as_str()
+                .into(),
+        };
         let doubled = bank
             .intermediate_dimensions()
             .checked_mul(2)
@@ -221,7 +223,7 @@ impl FeedForwardTopology {
             selected: selector.selection().top_k() as u64,
             intermediate_size: bank.intermediate_dimensions() as u64,
             router: ProjectionTopology {
-                arithmetic: eredu_nn::LinearArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
                 input: selector.input_dimensions() as u64,
                 output: selector.selection().group_count() as u64,
                 format: selector.format().encoding(),
@@ -315,7 +317,7 @@ pub struct TextExecutionTopology {
     #[serde(default)]
     pub projection_storage: std::collections::BTreeMap<
         String,
-        eredu_core::residency::projection::ProjectionStorageFacts,
+        oi_kit_inference_core::residency::projection::ProjectionStorageFacts,
     >,
     /// Additional unsupported module equations or invocation facts.
     pub missing: Vec<String>,
@@ -351,7 +353,7 @@ impl TextExecutionTopology {
 // full encoding here using the GGML wire code rather than a lossy debug string.
 mod linear_format {
     use super::*;
-    use eredu_checkpoint::{BlockFp8Format, BlockFp8ScaleEncoding, WeightQuantization};
+    use oi_kit_inference_checkpoint::{BlockFp8Format, BlockFp8ScaleEncoding, WeightQuantization};
     #[derive(Serialize, Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     enum Wire {
@@ -415,7 +417,7 @@ mod linear_format {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_nn::*;
+    use oi_kit_inference_nn::*;
 
     #[test]
     fn grouped_provider_preserves_routed_geometry_with_selector_modules() {
@@ -463,7 +465,7 @@ mod tests {
 }
 
 mod linear_arithmetic {
-    use eredu_nn::{LinearArithmetic, TensorElementType};
+    use oi_kit_inference_nn::{LinearArithmetic, TensorElementType};
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(
         value: &LinearArithmetic,
@@ -481,8 +483,12 @@ mod linear_arithmetic {
             }
             LinearArithmetic::RowMajorAffine => "row_major_affine",
             LinearArithmetic::ChannelMajorAffine => "channel_major_affine",
-            LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Serial) => "q8_block_serial",
-            LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Pairs) => "q8_block_pairs",
+            LinearArithmetic::Q8Blocks(oi_kit_inference_nn::Q8BlockReduction::Serial) => {
+                "q8_block_serial"
+            }
+            LinearArithmetic::Q8Blocks(oi_kit_inference_nn::Q8BlockReduction::Pairs) => {
+                "q8_block_pairs"
+            }
         })
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(
@@ -494,10 +500,10 @@ mod linear_arithmetic {
             "float16" => Ok(LinearArithmetic::Compute(TensorElementType::F16)),
             "bfloat16" => Ok(LinearArithmetic::Compute(TensorElementType::Bf16)),
             "q8_block_serial" => Ok(LinearArithmetic::Q8Blocks(
-                eredu_nn::Q8BlockReduction::Serial,
+                oi_kit_inference_nn::Q8BlockReduction::Serial,
             )),
             "q8_block_pairs" => Ok(LinearArithmetic::Q8Blocks(
-                eredu_nn::Q8BlockReduction::Pairs,
+                oi_kit_inference_nn::Q8BlockReduction::Pairs,
             )),
             "row_major_affine" => Ok(LinearArithmetic::RowMajorAffine),
             "channel_major_affine" => Ok(LinearArithmetic::ChannelMajorAffine),

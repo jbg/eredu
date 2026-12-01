@@ -1,11 +1,11 @@
 //! Portable construction of the executor selected for an admitted routed rank.
 
-use eredu_core::communication::RankCommunication;
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::RankCommunication;
+use oi_kit_inference_core::communication::{
     BroadcastBackend, EvenGatherBackend, FailureAgreementBackend, PartitionTensorAllocator,
     PointToPointBackend, SumReductionBackend, UnevenGatherBackend, VariableAllToAllBackend,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, NeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
 };
 
@@ -23,7 +23,7 @@ use crate::{
     PartitionedTextExecution, PartitionedTextRuntime, PipelinePartitionArchitecture,
     PipelinePartitionExecutor, ReplicatedTextSessionMechanisms, TensorParallelParameterProvider,
 };
-use eredu_nn::tensor_movement::ExpertRouteTensorMovement;
+use oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement;
 
 pub(super) type LocalExecution<A, B, S, P, C, Provider, Movement> = PartitionedTextExecution<
     RoutedPartitionExecutor<A, B, S, P, Provider, Movement>,
@@ -66,7 +66,7 @@ where
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     M: ReplicatedTextSessionMechanisms<A, B, State = S, ResidentPolicy = P, BoundedPolicy = P>,
@@ -145,7 +145,7 @@ where
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     Bank: PartitionBankPlan,
@@ -159,13 +159,13 @@ where
     Provider::Error: std::fmt::Display,
     Rows: BindPartitionRows<B, C, Error = E>,
     Movement: ExpertRouteTensorMovement<B::Tensor>,
-    E: std::error::Error + Send + Sync + 'static + From<eredu_core::BackendFailure>,
+    E: std::error::Error + Send + Sync + 'static + From<oi_kit_inference_core::BackendFailure>,
 {
     let pipeline = prepared.execution.is_pipeline();
     let facts = prepared
         .session_facts()
         .map_err(PartitionedSessionPreparationError::<E>::Contract)
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let activation_dtype = facts.activation_dtype();
     let mut rank = PartitionRankPreparation::new(facts, mechanisms, communication);
     let addressable = prepared
@@ -196,7 +196,7 @@ where
                 },
                 context,
             )
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let rows = row_binding
             .map(|rows| rows.bind_rows(bound.parallel.as_ref(), bound.row_status.as_ref()))
             .transpose()?;
@@ -220,11 +220,11 @@ where
                     let parallel = execution
                         .select_parallel(bound.parallel)
                         .map_err(PartitionedSessionPreparationError::<E>::Contract)
-                        .map_err(eredu_core::BackendFailure::from_error)?;
+                        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                     let strategy = execution
                         .pipeline_unit_strategy(provider, movement)
                         .map_err(PartitionedSessionPreparationError::<E>::Contract)
-                        .map_err(eredu_core::BackendFailure::from_error)?;
+                        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                     let executor = PipelinePartitionExecutor::new_with_unit_strategy(
                         bound.architecture,
                         bound.policy,
@@ -234,7 +234,7 @@ where
                         activation_dtype,
                         strategy,
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                     let runtime = PartitionedTextRuntime::new(
                         plan,
                         executor,
@@ -246,14 +246,14 @@ where
                         residency,
                         bound.bounded,
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                     Ok::<_, E>((runtime, bound.state))
                 },
             )
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         return Ok(BoundRoutedPartition::Pipeline(
             rank.finish(binding, PartitionedTextExecution::new())
-                .map_err(eredu_core::BackendFailure::from_error)?,
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
         ));
     }
 
@@ -272,7 +272,7 @@ where
                         movement,
                     )
                     .map_err(PartitionedSessionPreparationError::<E>::Contract)
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 let runtime = PartitionedTextRuntime::new(
                     plan,
                     executor,
@@ -284,13 +284,13 @@ where
                     residency,
                     bound.bounded,
                 )
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 Ok::<_, E>((runtime, bound.state))
             },
         )
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     Ok(BoundRoutedPartition::Local(
         rank.finish(binding, PartitionedTextExecution::new())
-            .map_err(eredu_core::BackendFailure::from_error)?,
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
     ))
 }

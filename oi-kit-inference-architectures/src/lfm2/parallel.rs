@@ -1,7 +1,7 @@
 //! Semantic tensor-parallel placement for LFM2 physical blocks.
 
-use eredu_nn::{LogicalParameterRole, VocabularyParallelRange};
-use eredu_runtime::{
+use oi_kit_inference_nn::{LogicalParameterRole, VocabularyParallelRange};
+use oi_kit_inference_runtime::{
     aligned_partition_units, ArchitectureParameterDescription, ExecutionGraph, ExecutionUnitLayout,
     LocalModelLayout, MemberSharding, OwnedParameterGroupSpec, ParallelPlanError,
     ParameterGroupOwner, ParameterRole, StateLayout,
@@ -21,7 +21,7 @@ pub struct LocalGeometry {
     output_range: Option<VocabularyParallelRange>,
     state_layout: StateLayout,
     architecture_fingerprint: String,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     tied_head: bool,
 }
 
@@ -29,7 +29,7 @@ pub struct LocalGeometry {
 ///
 /// Block geometry is stored only for the architecture-global units owned by
 /// this pipeline partition. The complete state layout remains available so
-/// [`eredu_runtime::ArchitecturePartition`] can derive the exact local slice
+/// [`oi_kit_inference_runtime::ArchitecturePartition`] can derive the exact local slice
 /// while preserving its architecture-global offset.
 #[derive(Debug, Clone)]
 pub struct PartitionLocalGeometry {
@@ -39,11 +39,12 @@ pub struct PartitionLocalGeometry {
     output_range: Option<VocabularyParallelRange>,
     complete_state_layout: StateLayout,
     architecture_fingerprint: String,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     tied_head: bool,
     static_roles: Vec<String>,
-    boundary_schema: eredu_runtime::NoAuxiliaryBoundarySchema,
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>,
+    boundary_schema: oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
+    expert_realization:
+        Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
     expert_intermediate_range: Option<Range<usize>>,
     expert_banks: Vec<PartitionExpertBankOwnership>,
 }
@@ -75,8 +76,8 @@ impl PartitionExpertBankOwnership {
         self.intermediate_range.clone()
     }
     /// Returns the stable architecture-global parameter-bank key.
-    pub const fn bank_key(&self) -> eredu_runtime::ParameterBankKey {
-        eredu_runtime::ParameterBankKey::new(0, self.global_unit, self.global_expert)
+    pub const fn bank_key(&self) -> oi_kit_inference_runtime::ParameterBankKey {
+        oi_kit_inference_runtime::ParameterBankKey::new(0, self.global_unit, self.global_expert)
     }
 }
 
@@ -119,7 +120,7 @@ impl PartitionLocalGeometry {
     }
 
     /// Exact no-auxiliary hidden-state boundary for this family.
-    pub const fn boundary_schema(&self) -> &eredu_runtime::NoAuxiliaryBoundarySchema {
+    pub const fn boundary_schema(&self) -> &oi_kit_inference_runtime::NoAuxiliaryBoundarySchema {
         &self.boundary_schema
     }
 
@@ -138,8 +139,8 @@ impl PartitionLocalGeometry {
     /// Validates selected static ownership and role-exact boundary before construction.
     pub fn validate_partition_contract(
         &self,
-        ownership: &eredu_runtime::PartitionOwnership,
-        boundary: &eredu_runtime::NoAuxiliaryBoundarySchema,
+        ownership: &oi_kit_inference_runtime::PartitionOwnership,
+        boundary: &oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
     ) -> Result<(), ParallelPlanError> {
         let owns_input = self.owned_units.start == 0;
         let owns_output = self.static_roles.iter().any(|role| role == "output");
@@ -158,7 +159,7 @@ impl PartitionLocalGeometry {
     /// Selected expert authority for routed partitions.
     pub const fn expert_realization(
         &self,
-    ) -> Option<&crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>> {
+    ) -> Option<&crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>> {
         self.expert_realization.as_ref()
     }
 
@@ -188,7 +189,7 @@ impl PartitionLocalGeometry {
             || self.tied_head != declaration.statics.head_spec().is_none()
             || self.static_roles != expected_static_roles(&self.owned_units, count)
             || self.boundary_schema
-                != eredu_runtime::NoAuxiliaryBoundarySchema::new(
+                != oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
                     declaration.statics.embedding_spec().dimensions,
                 )
         {
@@ -401,9 +402,14 @@ pub fn partitioned_state_layout(
     let select = |value: i32, role: &str| {
         let global = usize::try_from(value)
             .map_err(|_| ParallelPlanError::InvalidGroup(format!("LFM2 {role} is not positive")))?;
-        let local = eredu_core::balanced_contiguous_range(global, tensor_size, tensor_rank, false)
-            .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
-            .len();
+        let local = oi_kit_inference_core::balanced_contiguous_range(
+            global,
+            tensor_size,
+            tensor_rank,
+            false,
+        )
+        .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
+        .len();
         i32::try_from(local)
             .map_err(|_| ParallelPlanError::InvalidGroup(format!("LFM2 local {role} exceeds i32")))
     };
@@ -502,7 +508,7 @@ pub fn partition_local_geometry(
         definition: std::sync::Arc::clone(&complete.definition),
         tied_head: complete.tied_head,
         static_roles: expected_static_roles(&owned_units, count),
-        boundary_schema: eredu_runtime::NoAuxiliaryBoundarySchema::new(
+        boundary_schema: oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
             declaration.statics.embedding_spec().dimensions,
         ),
         expert_realization: None,
@@ -518,8 +524,8 @@ pub fn partition_local_routed_geometry(
     declaration: &Declaration,
     layout: &LocalModelLayout,
     owned_units: Range<usize>,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<PartitionLocalGeometry, ParallelPlanError> {
     if declaration.expert_banks().is_empty() {
         return Err(ParallelPlanError::InvalidGroup(
@@ -527,7 +533,7 @@ pub fn partition_local_routed_geometry(
         ));
     }
     let count = declaration.blocks.len();
-    let expected_units = eredu_core::balanced_contiguous_range(
+    let expected_units = oi_kit_inference_core::balanced_contiguous_range(
         count,
         topology.pipeline_parallel_size(),
         topology.pipeline_parallel_rank(),
@@ -625,7 +631,7 @@ pub fn partition_local_routed_geometry(
         definition: std::sync::Arc::clone(&complete.definition),
         tied_head: complete.tied_head,
         static_roles: expected_static_roles(&owned_units, count),
-        boundary_schema: eredu_runtime::NoAuxiliaryBoundarySchema::new(
+        boundary_schema: oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
             declaration.statics.embedding_spec().dimensions,
         ),
         expert_realization: Some(realization.clone()),
@@ -661,11 +667,11 @@ fn exact_logical_range(
 }
 
 fn validate_realization(
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
     global: usize,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<Vec<usize>, ParallelPlanError> {
-    let local = eredu_core::balanced_contiguous_range(
+    let local = oi_kit_inference_core::balanced_contiguous_range(
         global,
         topology.expert_parallel_size(),
         topology.expert_parallel_rank(),
@@ -674,10 +680,10 @@ fn validate_realization(
     .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
     .collect::<Vec<_>>();
     let expected_group = topology
-        .subgroup(eredu_core::ParallelAxis::Expert)
+        .subgroup(oi_kit_inference_core::ParallelAxis::Expert)
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     let selected_group = realization
-        .collective_group(eredu_core::CollectiveGroupId::new(0))
+        .collective_group(oi_kit_inference_core::CollectiveGroupId::new(0))
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     if realization.global_expert_count() != global
         || realization.expert_parallel_size() != topology.expert_parallel_size()
@@ -701,7 +707,7 @@ pub(super) fn parameter_description_from_scopes(
     args.validate().map_err(invalid)?;
     let layers = blocks.len();
     let graph = ExecutionGraph::new(
-        vec![eredu_runtime::ExecutionGroupSpec::root(
+        vec![oi_kit_inference_runtime::ExecutionGroupSpec::root(
             crate::decoder::TARGET_EXECUTION_GROUP,
         )],
         crate::decoder::TARGET_EXECUTION_GROUP,
@@ -733,7 +739,7 @@ pub(super) fn parameter_description_from_scopes(
         match &scope.mixer {
             super::declarations::MixerParameters::Attention(spec, _) => {
                 let output = &spec.projection.output;
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.self_attn.heads"),
                     ParameterRole::AttentionHeads,
                     Some(spec.projection.geometry.key_value_heads() as usize),
@@ -751,12 +757,13 @@ pub(super) fn parameter_description_from_scopes(
             }
             super::declarations::MixerParameters::Convolution(spec) => {
                 let channels = spec.channels as usize;
-                let segments = eredu_nn::GatedShortConvolutionSpec::input_layout(spec.channels)
-                    .map_err(invalid)?
-                    .ranges()
-                    .map(|range| range.start as usize..range.end as usize)
-                    .collect::<Vec<_>>();
-                groups.push(eredu_runtime::logical_parameter_group(
+                let segments =
+                    oi_kit_inference_nn::GatedShortConvolutionSpec::input_layout(spec.channels)
+                        .map_err(invalid)?
+                        .ranges()
+                        .map(|range| range.start as usize..range.end as usize)
+                        .collect::<Vec<_>>();
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.conv.channels"),
                     ParameterRole::Channels,
                     Some(channels),
@@ -794,7 +801,7 @@ pub(super) fn parameter_description_from_scopes(
             ("operator_norm", &scope.operator_norm),
             ("ffn_norm", &scope.feed_forward_norm),
         ] {
-            groups.push(eredu_runtime::logical_parameter_group(
+            groups.push(oi_kit_inference_runtime::logical_parameter_group(
                 format!("{root}.{name}"),
                 ParameterRole::Replicated,
                 None,
@@ -812,7 +819,7 @@ pub(super) fn parameter_description_from_scopes(
                     crate::linear_format::input_partition_alignment(down.format.encoding())
                         as usize,
                 )?;
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.feed_forward.intermediate"),
                     ParameterRole::FeedForwardIntermediate,
                     Some(units),
@@ -828,7 +835,8 @@ pub(super) fn parameter_description_from_scopes(
             }
             super::declarations::FeedForwardParameters::Routed(spec) => {
                 let bank = &spec.experts;
-                let eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } = bank.layout()
+                let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } =
+                    bank.layout()
                 else {
                     return Err(invalid("LFM2 requires packed expert projections"));
                 };
@@ -841,14 +849,14 @@ pub(super) fn parameter_description_from_scopes(
                     crate::linear_format::input_partition_alignment(down.format().encoding())
                         as usize,
                 )?;
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.feed_forward.gate"),
                     ParameterRole::Replicated,
                     None,
                     &spec.selector,
                     |_| MemberSharding::Replicated,
                 )?);
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     name,
                     ParameterRole::ExpertIntermediate,
                     Some(units),

@@ -1,7 +1,7 @@
 //! Checkpoint-native protocol through the real shared facade drivers. The small
 //! sequential mock chooses tokens; the pinned template and tool parser are real.
 use super::*;
-use eredu::runtime::chat::{SemanticSupport, ToolChoice};
+use oi_kit_inference::runtime::chat::{SemanticSupport, ToolChoice};
 use serde_json::{json, Value};
 
 const TEMPLATE: &str =
@@ -160,7 +160,7 @@ fn flash_next_tagged_tools_pause_partial_arguments_and_replay_tool_results() {
         let ordinary = model
             .session()
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&chat),
                 settings: settings(),
@@ -213,7 +213,7 @@ fn flash_next_tagged_tools_pause_partial_arguments_and_replay_tool_results() {
                     records.push(record);
                     ControlFlow::Continue(())
                 },
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         for _ in 0..partial_steps {
@@ -247,8 +247,8 @@ fn flash_next_tagged_tools_pause_partial_arguments_and_replay_tool_results() {
             })
             .unwrap_err();
         assert!(
-            matches!(error, eredu::api::ControlledGenerationError::Capture(
-            eredu_core::capture::CaptureError::Unsupported(reason)
+            matches!(error, oi_kit_inference::api::ControlledGenerationError::Capture(
+            oi_kit_inference_core::capture::CaptureError::Unsupported(reason)
         ) if reason == "complete active grammar storage estimate is unavailable")
         );
         assert!(matches!(
@@ -301,7 +301,7 @@ fn flash_next_tagged_tools_pause_partial_arguments_and_replay_tool_results() {
         let ordinary = model
             .session()
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&chat),
                 settings: settings(),
@@ -340,7 +340,7 @@ fn flash_next_tagged_tools_pause_partial_arguments_and_replay_tool_results() {
                     records.push(record);
                     ControlFlow::Continue(())
                 },
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         controlled
@@ -375,7 +375,7 @@ fn tool_names_restore_through_ordinary_and_controlled_speculative_visitors() {
         let request = (
             SpeculativeDraft::Embedded,
             GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 input: PreparedChatInput::rendered_prompt(&chat),
                 settings: PreparedChatGenerationSettings {
                     overrides: GenerationConfigOverrides {
@@ -420,7 +420,7 @@ fn tool_names_restore_through_ordinary_and_controlled_speculative_visitors() {
         } else {
             {
                 let (drafting, mut request) = request;
-                request.output_mode = eredu::api::OutputMode::Semantic;
+                request.output_mode = oi_kit_inference::api::OutputMode::Semantic;
                 model.drafting_session(drafting, None).generate(request)
             }
             .unwrap()

@@ -3,13 +3,13 @@ use crate::api::forecast::{
     add_retention, continuation_forecast, ContinuationForecast, ContinuationForecastSession,
     GenerationForecastError, GenerationForecastOptions,
 };
-use eredu_runtime::execution_control::{SnapshotTokenController, TextSnapshotBackend};
+use oi_kit_inference_runtime::execution_control::{SnapshotTokenController, TextSnapshotBackend};
 
 impl<
         B: TextSnapshotBackend<S>,
         S: ContinuationForecastSession<B>
-            + eredu_core::TextExecutionSession<B>
-            + eredu_core::execution_control::NativeTextStateSession<B>,
+            + oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
     > ControlledGenerationSession<'_, B, S>
 {
     /// Forecasts further ordinary predictions at a settled decode boundary. This
@@ -31,7 +31,7 @@ impl<
         let predictions = self
             .next_prediction()
             .checked_add(additional_tokens)
-            .ok_or(eredu_core::CapabilityError::ArithmeticOverflow {
+            .ok_or(oi_kit_inference_core::CapabilityError::ArithmeticOverflow {
                 operation: "continuation prediction horizon",
             })?;
         let host = self

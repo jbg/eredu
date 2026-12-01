@@ -3,16 +3,16 @@
 use super::*;
 use crate::lfm3::audio::encoder::STRIDE;
 use crate::lfm3::audio::AudioSnapshotError;
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{
         ExecutionControlError, SnapshotLimits, SnapshotResourceKind, SnapshotUsage,
     },
     TokenFilter,
 };
-use eredu_runtime::execution_control::{
+use oi_kit_inference_runtime::execution_control::{
     IsolatedStateError, IsolatedStateSnapshot, SnapshotBudget, SnapshotRetainedGrowth,
 };
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use std::{cell::RefCell, rc::Rc};
 
 #[cfg(feature = "audio")]
@@ -46,7 +46,7 @@ pub enum AudioTranscriptionError {
     /// Host PCM processing rejected the input.
     #[cfg(feature = "audio")]
     #[error(transparent)]
-    Media(#[from] eredu_media::MediaError),
+    Media(#[from] oi_kit_inference_media::MediaError),
     /// The caller can drain a ready block before retrying the chunk.
     #[cfg(feature = "audio")]
     #[error("LiveASR input has {incoming} samples but only {available} fit before advancing")]

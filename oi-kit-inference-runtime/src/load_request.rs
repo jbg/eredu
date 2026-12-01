@@ -2,14 +2,14 @@
 
 use std::num::NonZeroUsize;
 
-use eredu_checkpoint::{AffineQuantization, WeightQuantization};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{AffineQuantization, WeightQuantization};
+use oi_kit_inference_core::{
     CompletionCancellationMode, DraftingPlan, ParallelRankTopology, PreparationPolicy,
     QuantizationRequest, ResidencyRequest, SessionCapabilities,
 };
 
 use crate::{CacheResidencyPolicy, LayerWeightResidency, PipelineWireContract, WeightResidency};
-use eredu_core::communication::CommunicationCompletionPolicy;
+use oi_kit_inference_core::communication::CommunicationCompletionPolicy;
 
 /// Portable drafting intent resolved before checkpoint payload selection.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
@@ -170,16 +170,16 @@ pub struct NormalizedLoadRequest {
     communication_completion: Option<CommunicationCompletionPolicy>,
     weight_residency: WeightResidency,
     parameter_conversion_retention:
-        Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+        Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     prepared_checkpoint_cache:
-        Option<eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     state_residency: CacheResidencyPolicy,
     required_session_capabilities: SessionCapabilities,
     prompt_cache_persistence: bool,
     drafting: DraftingLoadRequest,
     prediction_source: Option<std::path::PathBuf>,
-    draft_adapter: Option<eredu_core::DraftAdapterSource>,
-    media_companions: eredu_core::MediaCompanionSources,
+    draft_adapter: Option<oi_kit_inference_core::DraftAdapterSource>,
+    media_companions: oi_kit_inference_core::MediaCompanionSources,
     media_execution: crate::MediaLoadRequest,
     bounded_execution: Option<crate::BoundedExecutionPolicy>,
 }
@@ -339,14 +339,14 @@ impl NormalizedLoadRequest {
     /// Application-provided directory and byte budget for prepared checkpoint files.
     pub const fn prepared_checkpoint_cache(
         &self,
-    ) -> Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy> {
+    ) -> Option<&oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy> {
         self.prepared_checkpoint_cache.as_ref()
     }
 
     /// Enables persistent prepared weights using the supplied directory and byte budget.
     pub fn with_prepared_checkpoint_cache(
         mut self,
-        policy: eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        policy: oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
     ) -> Self {
         self.prepared_checkpoint_cache = Some(policy);
         self
@@ -355,7 +355,7 @@ impl NormalizedLoadRequest {
     /// Requested conversion-retention policy. `None` selects the finite managed default.
     pub const fn parameter_conversion_retention(
         &self,
-    ) -> Option<eredu_core::residency::ParameterConversionRetentionPolicy> {
+    ) -> Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy> {
         self.parameter_conversion_retention
     }
 
@@ -372,7 +372,7 @@ impl NormalizedLoadRequest {
     /// claims and preserves this immutable policy and future admission eligibility.
     pub fn with_parameter_conversion_retention(
         mut self,
-        policy: Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+        policy: Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     ) -> Self {
         self.parameter_conversion_retention = policy;
         self
@@ -401,22 +401,25 @@ impl NormalizedLoadRequest {
 
     /// Supplies the separate artifact for an embedded prediction extension.
     /// Retains separately stored shared-backbone draft parameters for cold admission.
-    pub fn with_draft_adapter(mut self, source: eredu_core::DraftAdapterSource) -> Self {
+    pub fn with_draft_adapter(mut self, source: oi_kit_inference_core::DraftAdapterSource) -> Self {
         self.draft_adapter = Some(source);
         self
     }
     /// Optional draft-only adapter source, distinct from prediction heads.
-    pub fn draft_adapter(&self) -> Option<&eredu_core::DraftAdapterSource> {
+    pub fn draft_adapter(&self) -> Option<&oi_kit_inference_core::DraftAdapterSource> {
         self.draft_adapter.as_ref()
     }
 
     /// Selects independent media artifacts before architecture and processor admission.
-    pub fn with_media_companions(mut self, sources: eredu_core::MediaCompanionSources) -> Self {
+    pub fn with_media_companions(
+        mut self,
+        sources: oi_kit_inference_core::MediaCompanionSources,
+    ) -> Self {
         self.media_companions = sources;
         self
     }
     /// Exact explicit source selection retained through cold preparation.
-    pub fn media_companions(&self) -> &eredu_core::MediaCompanionSources {
+    pub fn media_companions(&self) -> &oi_kit_inference_core::MediaCompanionSources {
         &self.media_companions
     }
 
@@ -626,7 +629,7 @@ impl NormalizedLoadRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::{ParallelTopology, QuantizationRequest};
+    use oi_kit_inference_core::{ParallelTopology, QuantizationRequest};
 
     fn completion() -> CommunicationCompletionPolicy {
         CommunicationCompletionPolicy::new(
@@ -642,7 +645,9 @@ mod tests {
             ParallelRankTopology::new(ParallelTopology::new(2, 1, 1, 1).unwrap(), 1).unwrap();
         let parallel = ParallelLoadRequest::new(
             rank,
-            PipelineWireContract::new(eredu_core::communication::PipelineActivationDtype::Float32),
+            PipelineWireContract::new(
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
+            ),
             2,
             128,
             completion(),
@@ -673,7 +678,9 @@ mod tests {
             ParallelRankTopology::new(ParallelTopology::new(2, 1, 1, 1).unwrap(), 0).unwrap();
         let parallel = ParallelLoadRequest::new(
             rank,
-            PipelineWireContract::new(eredu_core::communication::PipelineActivationDtype::Float32),
+            PipelineWireContract::new(
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
+            ),
             2,
             128,
             completion(),
@@ -710,7 +717,9 @@ mod tests {
             ParallelRankTopology::new(ParallelTopology::new(2, 1, 1, 1).unwrap(), 0).unwrap();
         let request = ParallelLoadRequest::new(
             rank,
-            PipelineWireContract::new(eredu_core::communication::PipelineActivationDtype::Float32),
+            PipelineWireContract::new(
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
+            ),
             0,
             128,
             completion(),
@@ -722,7 +731,9 @@ mod tests {
 
         let request = ParallelLoadRequest::new(
             rank,
-            PipelineWireContract::new(eredu_core::communication::PipelineActivationDtype::Float32),
+            PipelineWireContract::new(
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
+            ),
             1,
             -1,
             completion(),
@@ -741,7 +752,7 @@ mod tests {
             ParallelLoadRequest::new(
                 rank,
                 PipelineWireContract::new(
-                    eredu_core::communication::PipelineActivationDtype::Float32
+                    oi_kit_inference_core::communication::PipelineActivationDtype::Float32
                 ),
                 1,
                 128,
@@ -757,7 +768,9 @@ mod tests {
             ParallelRankTopology::new(ParallelTopology::new(2, 1, 1, 1).unwrap(), 0).unwrap();
         let parallel = ParallelLoadRequest::new(
             rank,
-            PipelineWireContract::new(eredu_core::communication::PipelineActivationDtype::Float32),
+            PipelineWireContract::new(
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
+            ),
             1,
             128,
             completion(),

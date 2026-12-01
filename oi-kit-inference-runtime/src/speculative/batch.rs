@@ -1,6 +1,6 @@
 //! Portable assembly and delivery of admitted speculative lanes.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::GenerationControlHandle,
     generation::{
         GenerationCancellationToken, GenerationError, GenerationRequestConfig, SemanticEvent,

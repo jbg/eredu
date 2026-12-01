@@ -2,11 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use eredu_checkpoint::composite::{
+use oi_kit_inference_checkpoint::composite::{
     ArtifactComponentSchema, ArtifactRole, ComponentId, ComponentParameterCatalog,
     CompositeArtifactError, CompositeArtifactSchema, ProjectorCompatibility,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     expert::{
         resolve_gated_product_expert_recipes, GatedProductExpertLayoutNames,
         GatedProductExpertRecipes,
@@ -67,7 +67,7 @@ pub fn with_checkpoint_formats(
 
 pub(crate) fn with_matrix_formats(
     config: &FamilyConfig,
-    formats: HashMap<String, eredu_checkpoint::LinearFormat>,
+    formats: HashMap<String, oi_kit_inference_checkpoint::LinearFormat>,
 ) -> Result<FamilyConfig, String> {
     let mut target = config.policy().clone();
     let mut text = HashMap::new();
@@ -76,7 +76,10 @@ pub(crate) fn with_matrix_formats(
     let mut packed = HashMap::new();
     for (name, encoding) in formats {
         let Some(format) = encoding.weight_quantization() else {
-            if matches!(encoding, eredu_checkpoint::LinearFormat::GgufIQuant { .. }) {
+            if matches!(
+                encoding,
+                oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { .. }
+            ) {
                 packed.insert(name, encoding);
             }
             continue;
@@ -304,7 +307,9 @@ fn source_matrix_shape(
     logical: &BTreeMap<&str, &[usize]>,
     embedding: &str,
 ) -> Result<Option<Vec<usize>>, String> {
-    if source.role != eredu_checkpoint::schema::TensorRole::Tensor || source.shape.len() != 2 {
+    if source.role != oi_kit_inference_checkpoint::schema::TensorRole::Tensor
+        || source.shape.len() != 2
+    {
         return Ok(None);
     }
     let names =
@@ -344,7 +349,7 @@ pub(crate) fn shared_safetensors_plan(
     let layers = args.num_hidden_layers();
     let mut common = Vec::new();
     let mut groups = Vec::new();
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     for parameter in declaration
         .logical_parameters()
         .map_err(|e| e.to_string())?
@@ -482,18 +487,18 @@ fn mlx_vlm_physical_name(name: &str) -> Option<String> {
 
 /// Exact optional audio bias presence across admitted primary and companion sources.
 pub(crate) fn audio_output_projection_bias<P>(
-    inspection: &eredu_core::artifact::ArtifactInspection<P>,
+    inspection: &oi_kit_inference_core::artifact::ArtifactInspection<P>,
 ) -> bool {
     let projector = inspection.validated_gguf().and_then(|gguf| {
-        gguf.companion(&eredu_core::artifact::ArtifactCompanionRole::MediaProjector)
+        gguf.companion(&oi_kit_inference_core::artifact::ArtifactCompanionRole::MediaProjector)
             .map(|companion| companion.checkpoint())
     });
     audio_output_projection_bias_in(inspection.tensors(), projector)
 }
 
 fn audio_output_projection_bias_in(
-    tensors: &eredu_core::checkpoint::TensorCatalog,
-    projector: Option<&eredu_gguf::Checkpoint>,
+    tensors: &oi_kit_inference_core::checkpoint::TensorCatalog,
+    projector: Option<&oi_kit_inference_gguf::Checkpoint>,
 ) -> bool {
     let canonical = "model.audio_tower.output_proj.bias";
     tensors.get(canonical).is_some()
@@ -544,7 +549,7 @@ pub(crate) fn mmproj_gguf_layout(
         let Some(mut key) = projector_physical_name(&tensor.key) else {
             continue;
         };
-        if tensor.role != eredu_checkpoint::schema::TensorRole::Tensor {
+        if tensor.role != oi_kit_inference_checkpoint::schema::TensorRole::Tensor {
             return Err(format!(
                 "Gemma 4 projector GGUF does not admit companion tensor {:?}",
                 tensor.key
@@ -760,7 +765,7 @@ pub(crate) fn add_safetensors_block(
     common: &mut Vec<SafetensorsTensorConstraint>,
     groups: &mut Vec<AlternativeLayoutGroup<SafetensorsTensorConstraint>>,
 ) -> Result<(), String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let canonical = format!("model.layers.{layer}");
     let attention = &spec.attention;
     let dense = &spec.dense;
@@ -777,7 +782,7 @@ pub(crate) fn add_safetensors_block(
             .strip_prefix(&format!("{canonical}."))
             .ok_or("Gemma ordinary extension references another invocation")?;
         let source = format!("{released}.{local}");
-        if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+        if parameter.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
             add_text_matrix(
                 parameter
                     .linear_format
@@ -805,7 +810,7 @@ fn add_safetensors_experts(
     common: &mut Vec<SafetensorsTensorConstraint>,
     groups: &mut Vec<AlternativeLayoutGroup<SafetensorsTensorConstraint>>,
 ) -> Result<(), String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let source = declaration
         .routed
         .experts
@@ -906,7 +911,7 @@ fn add_safetensors_experts(
 }
 
 fn add_text_matrix(
-    format: eredu_checkpoint::LinearFormat,
+    format: oi_kit_inference_checkpoint::LinearFormat,
     output: &mut Vec<SafetensorsTensorConstraint>,
     source: &str,
     canonical: &str,
@@ -930,7 +935,7 @@ fn add_safetensors_vision(
     vision_root: &str,
     output: &mut Vec<SafetensorsTensorConstraint>,
 ) -> Result<(), String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let spec = config.pinned(vision_root).map_err(|e| e.to_string())?;
     add_vision_parameters(
         output,
@@ -953,7 +958,7 @@ fn add_safetensors_vision(
 fn add_vision_parameters(
     output: &mut Vec<SafetensorsTensorConstraint>,
     vision_root: &str,
-    parameters: Vec<eredu_nn::LogicalParameterDeclaration<'_>>,
+    parameters: Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>,
 ) -> Result<(), String> {
     for parameter in parameters {
         let id = parameter.parameter.id.as_str();
@@ -973,7 +978,7 @@ fn add_safetensors_audio(
     config: &super::AudioConfig,
     output: &mut Vec<SafetensorsTensorConstraint>,
 ) -> Result<(), String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let pinned = config.pinned();
     add_audio_parameters(
         output,
@@ -1042,7 +1047,7 @@ pub(crate) fn audio_convolution_recipes<C: RecipeCatalog + ?Sized>(
     config: &super::AudioConfig,
     catalog: &C,
 ) -> BTreeMap<String, DerivedWeightRecipe> {
-    use eredu_checkpoint::store::TensorSelection;
+    use oi_kit_inference_checkpoint::store::TensorSelection;
     audio_convolution_layouts(config)
         .filter_map(|(name, shape, axes)| {
             if axes.len() == 3
@@ -1085,7 +1090,7 @@ pub(crate) fn projector_shape_recipes<C: RecipeCatalog + ?Sized>(
     family: &FamilyConfig,
     catalog: &C,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
-    use eredu_checkpoint::store::TensorSelection;
+    use oi_kit_inference_checkpoint::store::TensorSelection;
     let mut recipes = BTreeMap::new();
     if family.vision.is_none() && family.audio.is_none() {
         return Ok(recipes);
@@ -1136,15 +1141,15 @@ pub(crate) fn projector_shape_recipes<C: RecipeCatalog + ?Sized>(
 
 fn add_audio_parameters(
     output: &mut Vec<SafetensorsTensorConstraint>,
-    parameters: Vec<eredu_nn::LogicalParameterDeclaration<'_>>,
-    optional: Option<&eredu_nn::ParameterId>,
-    floating_source: Option<&eredu_nn::ParameterId>,
+    parameters: Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>,
+    optional: Option<&oi_kit_inference_nn::ParameterId>,
+    floating_source: Option<&oi_kit_inference_nn::ParameterId>,
 ) -> Result<(), String> {
     for parameter in parameters {
         let name = parameter.parameter.id.as_str();
         if let Some(format) = parameter.linear_format {
             let encoding = if floating_source == Some(&parameter.parameter.id) {
-                eredu_checkpoint::LinearFormat::Dense
+                oi_kit_inference_checkpoint::LinearFormat::Dense
             } else {
                 format.encoding()
             };
@@ -1164,7 +1169,7 @@ fn add_matrix(
     output: &mut Vec<SafetensorsTensorConstraint>,
     name: &str,
     shape: Vec<usize>,
-    format: eredu_checkpoint::LinearFormat,
+    format: oi_kit_inference_checkpoint::LinearFormat,
 ) -> Result<(), String> {
     output.extend(
         matrix_for_linear_format(name, std::iter::empty::<String>(), shape, format, None)
@@ -1210,7 +1215,7 @@ pub fn gguf_plan(family: &FamilyConfig) -> Result<GgufCheckpointPlan, String> {
 }
 
 fn validate_gguf_rotary_factors(
-    checkpoint: &eredu_gguf::Checkpoint,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
     args: &ModelArgs,
 ) -> Result<(), String> {
     const NAME: &str = "rope_freqs.weight";
@@ -1222,9 +1227,9 @@ fn validate_gguf_rotary_factors(
         return Ok(());
     }
     let algorithm = crate::rotary::normalize_algorithm(
-        args.rope_scaling_for(eredu_core::AttentionPolicy::Full),
+        args.rope_scaling_for(oi_kit_inference_core::AttentionPolicy::Full),
     )?;
-    let eredu_nn::RotaryAlgorithm::Proportional {
+    let oi_kit_inference_nn::RotaryAlgorithm::Proportional {
         rotary_fraction, ..
     } = algorithm
     else {
@@ -1237,8 +1242,8 @@ fn validate_gguf_rotary_factors(
     let active = (payload.data().len() as f32 / 4.0 * rotary_fraction) as usize;
     for (index, bytes) in payload.data().as_chunks::<4>().0.iter().enumerate() {
         let factor = match payload.endian() {
-            eredu_gguf::Endian::Little => f32::from_le_bytes(*bytes),
-            eredu_gguf::Endian::Big => f32::from_be_bytes(*bytes),
+            oi_kit_inference_gguf::Endian::Little => f32::from_le_bytes(*bytes),
+            oi_kit_inference_gguf::Endian::Big => f32::from_be_bytes(*bytes),
         };
         let expected = if index < active { 1.0 } else { 1e30 };
         if factor != expected {
@@ -1251,11 +1256,11 @@ fn validate_gguf_rotary_factors(
 }
 
 pub(crate) fn prepared_gguf_payload(
-    checkpoint: &eredu_gguf::Checkpoint,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
     args: &ModelArgs,
-) -> Result<eredu_gguf::Checkpoint, String> {
+) -> Result<oi_kit_inference_gguf::Checkpoint, String> {
     validate_gguf_rotary_factors(checkpoint, args)?;
-    let default = eredu_gguf::Limits::default().max_allocation_bytes;
+    let default = oi_kit_inference_gguf::Limits::default().max_allocation_bytes;
     // The admitted per-layer vocabulary is one physical table. Resident
     // materialization reads that exact table instead of splitting its rows.
     let bytes = checkpoint
@@ -1289,8 +1294,8 @@ pub(crate) fn shared_gguf_plan(
                 parameter.shape,
                 if matches!(
                     parameter.role,
-                    eredu_nn::LogicalParameterRole::Embedding
-                        | eredu_nn::LogicalParameterRole::LinearWeight
+                    oi_kit_inference_nn::LogicalParameterRole::Embedding
+                        | oi_kit_inference_nn::LogicalParameterRole::LinearWeight
                 ) {
                     TensorOperation::Matrix
                 } else {
@@ -1303,16 +1308,21 @@ pub(crate) fn shared_gguf_plan(
     let catalog = CatalogPolicy::strict();
     if let Some(width) = (0..layers)
         .filter_map(|layer| args.layer_policy(layer))
-        .find(|layer| matches!(layer.attention, eredu_core::AttentionPolicy::Full))
+        .find(|layer| {
+            matches!(
+                layer.attention,
+                oi_kit_inference_core::AttentionPolicy::Full
+            )
+        })
         .map(|layer| layer.head_dim.get() as usize / 2)
     {
         let mut rotary = GgufTensorConstraint::required(
             "rope_freqs.weight",
             vec![width],
-            GgufTypeConstraint::Exact(eredu_gguf::GgmlType::F32),
+            GgufTypeConstraint::Exact(oi_kit_inference_gguf::GgmlType::F32),
         );
         rotary.requirement = TensorRequirement::Optional;
-        rotary.role = eredu_checkpoint::schema::TensorRole::ArtifactMetadata;
+        rotary.role = oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata;
         common.push(rotary);
     }
     let blocks = (0..layers)
@@ -1322,19 +1332,27 @@ pub(crate) fn shared_gguf_plan(
                 layer,
                 block_scopes
                     .get(layer)
-                    .ok_or_else(|| eredu_nn::Error::backend("missing Gemma block owner"))?
+                    .ok_or_else(|| {
+                        oi_kit_inference_nn::Error::backend("missing Gemma block owner")
+                    })?
                     .in_namespace(layer, "model.layers")?,
                 dense_scopes
                     .get(layer)
-                    .ok_or_else(|| eredu_nn::Error::backend("missing Gemma dense owner"))?
+                    .ok_or_else(|| {
+                        oi_kit_inference_nn::Error::backend("missing Gemma dense owner")
+                    })?
                     .in_namespace(layer, "model.layers")?,
                 attention_scopes
                     .get(layer)
-                    .ok_or_else(|| eredu_nn::Error::backend("missing Gemma attention owner"))?
+                    .ok_or_else(|| {
+                        oi_kit_inference_nn::Error::backend("missing Gemma attention owner")
+                    })?
                     .in_namespace(layer, "model.layers")?,
                 routed_scopes
                     .get(layer)
-                    .ok_or_else(|| eredu_nn::Error::backend("missing Gemma routed scope"))?
+                    .ok_or_else(|| {
+                        oi_kit_inference_nn::Error::backend("missing Gemma routed scope")
+                    })?
                     .as_ref()
                     .map(|s| s.in_namespace(args, layer, "model.layers"))
                     .transpose()?,
@@ -1360,7 +1378,7 @@ pub(crate) fn add_gguf_blocks(
             common.push(gguf(
                 format!("{root}.{source}"),
                 parameter.shape,
-                if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+                if parameter.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
                     TensorOperation::Matrix
                 } else {
                     TensorOperation::Vector
@@ -1372,7 +1390,7 @@ pub(crate) fn add_gguf_blocks(
             common.push(gguf(
                 format!("{root}.{source}"),
                 parameter.shape,
-                if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+                if parameter.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
                     TensorOperation::Matrix
                 } else {
                     TensorOperation::Vector
@@ -1397,7 +1415,7 @@ pub(crate) fn add_gguf_blocks(
             for (name, shape, operation) in slots {
                 let mut tensor = gguf(format!("{root}.{name}"), shape, operation);
                 tensor.requirement = TensorRequirement::Optional;
-                tensor.role = eredu_checkpoint::schema::TensorRole::ArtifactMetadata;
+                tensor.role = oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata;
                 common.push(tensor);
             }
         }
@@ -1461,8 +1479,8 @@ fn gguf(
 
 fn static_gguf_slots(
     declaration: &super::text::pinned::Declaration,
-) -> Result<Vec<(eredu_nn::LogicalParameterDeclaration<'_>, String)>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+) -> Result<Vec<(oi_kit_inference_nn::LogicalParameterDeclaration<'_>, String)>, String> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let mut slots = Vec::new();
     for parameter in declaration
         .embedding()
@@ -1491,8 +1509,8 @@ fn static_gguf_slots(
 
 pub(crate) fn per_layer_gguf_slots(
     spec: &super::text::pinned::PerLayerSpec,
-) -> Result<Vec<(eredu_nn::LogicalParameterDeclaration<'_>, String)>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+) -> Result<Vec<(oi_kit_inference_nn::LogicalParameterDeclaration<'_>, String)>, String> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let mut slots = Vec::new();
     for parameter in spec
         .embedding
@@ -1516,8 +1534,8 @@ pub(crate) fn per_layer_gguf_slots(
 
 fn block_gguf_slots(
     block: &super::text::specs::BlockSpec,
-) -> Result<Vec<(eredu_nn::LogicalParameterDeclaration<'_>, String)>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+) -> Result<Vec<(oi_kit_inference_nn::LogicalParameterDeclaration<'_>, String)>, String> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let mut slots = Vec::new();
     for (spec, source) in [
         (&block.input, "attn_norm.weight"),
@@ -1540,8 +1558,8 @@ fn block_gguf_slots(
         for (slot, source) in [(&spec.gate, "inp_gate"), (&spec.projection, "proj")] {
             for parameter in slot.logical_parameters().map_err(|e| e.to_string())? {
                 let suffix = match parameter.role {
-                    eredu_nn::LogicalParameterRole::LinearWeight => "weight",
-                    eredu_nn::LogicalParameterRole::LinearBias => "bias",
+                    oi_kit_inference_nn::LogicalParameterRole::LinearWeight => "weight",
+                    oi_kit_inference_nn::LogicalParameterRole::LinearBias => "bias",
                     _ => return Err("unresolved per-layer GGUF slot".into()),
                 };
                 slots.push((parameter, format!("{source}.{suffix}")));
@@ -1573,8 +1591,8 @@ fn shared_kv_gguf_exclusions(layer: usize) -> [(String, String); 3] {
 fn ordinary_gguf_slots<'a>(
     attention: &'a super::text::specs::AttentionSpec,
     dense: &'a super::text::specs::DenseSpec,
-) -> Result<Vec<(eredu_nn::LogicalParameterDeclaration<'a>, String)>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+) -> Result<Vec<(oi_kit_inference_nn::LogicalParameterDeclaration<'a>, String)>, String> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let mut slots = Vec::new();
     for (spec, source) in [
         (Some(&attention.query), "attn_q"),
@@ -1588,8 +1606,8 @@ fn ordinary_gguf_slots<'a>(
         if let Some(spec) = spec {
             for parameter in spec.logical_parameters().map_err(|e| e.to_string())? {
                 let suffix = match parameter.role {
-                    eredu_nn::LogicalParameterRole::LinearWeight => "weight",
-                    eredu_nn::LogicalParameterRole::LinearBias => "bias",
+                    oi_kit_inference_nn::LogicalParameterRole::LinearWeight => "weight",
+                    oi_kit_inference_nn::LogicalParameterRole::LinearBias => "bias",
                     _ => return Err("unresolved ordinary GGUF projection slot".into()),
                 };
                 slots.push((parameter, format!("{source}.{suffix}")));
@@ -1611,8 +1629,14 @@ fn ordinary_gguf_slots<'a>(
 
 fn routed_gguf_common(
     declaration: &super::text::routed::Declaration,
-) -> Result<Vec<(eredu_nn::LogicalParameterDeclaration<'_>, &'static str)>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+) -> Result<
+    Vec<(
+        oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+        &'static str,
+    )>,
+    String,
+> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let mut parameters = declaration.router_parameters().map_err(|e| e.to_string())?;
     parameters.extend(
         declaration.norms[..]
@@ -1640,8 +1664,11 @@ fn insert_gguf_bank_bindings(
 ) -> Result<(), String> {
     let mut entries = vec![(format!("{source}.weight"), target.to_owned())];
     for (suffix, role) in [
-        ("scales", eredu_nn::LinearCompanionRole::Scale),
-        ("biases", eredu_nn::LinearCompanionRole::AffineBias),
+        ("scales", oi_kit_inference_nn::LinearCompanionRole::Scale),
+        (
+            "biases",
+            oi_kit_inference_nn::LinearCompanionRole::AffineBias,
+        ),
     ] {
         entries.push((
             format!("{source}.{suffix}"),
@@ -1714,8 +1741,8 @@ impl TextGgufNames {
                     target,
                     matches!(
                         parameter.role,
-                        eredu_nn::LogicalParameterRole::Embedding
-                            | eredu_nn::LogicalParameterRole::LinearWeight
+                        oi_kit_inference_nn::LogicalParameterRole::Embedding
+                            | oi_kit_inference_nn::LogicalParameterRole::LinearWeight
                     ),
                 )
             });
@@ -1728,19 +1755,27 @@ impl TextGgufNames {
                     layer,
                     block_scopes
                         .get(layer)
-                        .ok_or_else(|| eredu_nn::Error::backend("missing Gemma block owner"))?
+                        .ok_or_else(|| {
+                            oi_kit_inference_nn::Error::backend("missing Gemma block owner")
+                        })?
                         .in_namespace(layer, "model.layers")?,
                     dense_scopes
                         .get(layer)
-                        .ok_or_else(|| eredu_nn::Error::backend("missing Gemma dense owner"))?
+                        .ok_or_else(|| {
+                            oi_kit_inference_nn::Error::backend("missing Gemma dense owner")
+                        })?
                         .in_namespace(layer, "model.layers")?,
                     attention_scopes
                         .get(layer)
-                        .ok_or_else(|| eredu_nn::Error::backend("missing Gemma attention owner"))?
+                        .ok_or_else(|| {
+                            oi_kit_inference_nn::Error::backend("missing Gemma attention owner")
+                        })?
                         .in_namespace(layer, "model.layers")?,
                     routed_scopes
                         .get(layer)
-                        .ok_or_else(|| eredu_nn::Error::backend("missing Gemma routed scope"))?
+                        .ok_or_else(|| {
+                            oi_kit_inference_nn::Error::backend("missing Gemma routed scope")
+                        })?
                         .as_ref()
                         .map(|s| s.in_namespace(args, layer, "model.layers"))
                         .transpose()?,
@@ -1771,7 +1806,7 @@ impl TextGgufNames {
                     (
                         format!("blk.{layer}.{source}"),
                         p.parameter.id.as_str().to_owned(),
-                        p.role == eredu_nn::LogicalParameterRole::LinearWeight,
+                        p.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight,
                     )
                 })
                 .collect::<Vec<_>>();
@@ -1938,7 +1973,7 @@ pub fn unit_recipes<C: RecipeCatalog + ?Sized>(
         return Ok(BTreeMap::new());
     }
     let resolved = expert_recipes(catalog, family, layer)?;
-    eredu_checkpoint::expert::gated_product_materialization_recipes(catalog, &resolved)
+    oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(catalog, &resolved)
 }
 
 /// Builds the complete architecture-owned schedule for independently resident experts.
@@ -1954,7 +1989,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
         .routed
         .experts
         .group_count() as usize;
-    let owner_group = eredu_runtime::ExecutionGroupId::new(super::TEXT_EXECUTION_GROUP)
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(super::TEXT_EXECUTION_GROUP)
         .map_err(|error| error.to_string())?;
     let banks = config.routed_layers().map(|(layer, declaration)| {
         expert_recipes_for_declaration(catalog, declaration)

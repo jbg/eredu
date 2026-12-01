@@ -1,11 +1,11 @@
 //! Released Candle acceptance for one tokenizer-compatible target and draft.
-use eredu::api::{
+use oi_kit_inference::api::{
     inspect_artifact, ArtifactSource, GenerationControlOptions, GenerationRequest, OutputMode,
     PreparedChatGenerationSettings, PreparedChatInput, PreparedTextModel, TextModelOptions,
 };
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_candle::CandleBackendFactory;
-use eredu_core::{
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_candle::CandleBackendFactory;
+use oi_kit_inference_core::{
     capture::{
         CaptureLimitPolicy, CaptureLimits, CaptureOutcome, CapturePlan, CaptureProvenance,
         CaptureSelection, CaptureTransform, CaptureUsage, CAPTURE_SCHEMA_VERSION,
@@ -30,14 +30,14 @@ fn capture_plan() -> CapturePlan {
         selections: vec![
             CaptureSelection {
                 id: "logits".into(),
-                path: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+                path: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
                 schedule: Default::default(),
                 slices: vec![],
                 transform: CaptureTransform::TopCandidates { count: 8 },
             },
             CaptureSelection {
                 id: "token".into(),
-                path: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+                path: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
                 schedule: Default::default(),
                 slices: vec![],
                 transform: CaptureTransform::TokenScores {
@@ -90,7 +90,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .select_execution_plan(&factory, &plan, None)?
         .load()?;
     let (target, drafting) = model.parts_mut();
-    let eredu_core::RealizedDrafting::External(draft) = drafting else {
+    let oi_kit_inference_core::RealizedDrafting::External(draft) = drafting else {
         return Err("planned draft was not installed".into());
     };
     let chat = target.prepare_chat(ChatTemplateRequest {
@@ -124,7 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             caller_stop_sequences: &[],
             cancellation: Default::default(),
             control_handle: None,
-            on_event: |_: eredu_core::SemanticEvent| {},
+            on_event: |_: oi_kit_inference_core::SemanticEvent| {},
         };
         target.reset()?;
         let baseline = target.session().generate(request(settings))?;
@@ -138,7 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .generate(request(settings))?;
         let mut captures = 0;
         let charge = std::cell::Cell::new(0);
-        let record = |step: eredu::api::ControlledSpeculativeStep| {
+        let record = |step: oi_kit_inference::api::ControlledSpeculativeStep| {
             for capture in step.captures {
                 assert!(capture.capture.cumulative_usage.captures >= charge.get());
                 charge.set(capture.capture.cumulative_usage.captures);
@@ -238,7 +238,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )?;
             assert_eq!(
                 cancelled.finish_reason(),
-                eredu_core::FinishReason::Cancelled
+                oi_kit_inference_core::FinishReason::Cancelled
             );
             assert_eq!(cancelled.token_ids, committed);
         }

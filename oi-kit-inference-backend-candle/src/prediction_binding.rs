@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::local_text::NoTextTransport,
     checkpoint_mechanisms::{
         CheckpointEncodingMaterializer, ModelBindingResources, TextBindingContext,
@@ -11,7 +11,7 @@ use eredu_core::{
     preparation::{rows::*, NativePreparation},
     BackendFailure, BackendFailureKind, ObservationMechanisms,
 };
-use eredu_nn::{tensor_movement::IndexedMovement, Tensor, TensorElementType};
+use oi_kit_inference_nn::{tensor_movement::IndexedMovement, Tensor, TensorElementType};
 
 use crate::{
     prediction::CandlePredictionMaterializer,
@@ -50,7 +50,7 @@ impl ModelBindingResources for CandleContext {
 
     fn realize_model_communication<'a>(
         &'a self,
-        _: eredu_core::communication::WorldCommunicationBinding<NoTextTransport>,
+        _: oi_kit_inference_core::communication::WorldCommunicationBinding<NoTextTransport>,
     ) -> Result<NoTextTransport, BackendFailure> {
         Err(unsupported(
             "local text placement has no communication world",
@@ -59,7 +59,7 @@ impl ModelBindingResources for CandleContext {
 
     fn bound_communication_manifest(
         value: &NoTextTransport,
-    ) -> &eredu_core::communication::CommunicationManifest {
+    ) -> &oi_kit_inference_core::communication::CommunicationManifest {
         match *value {}
     }
 
@@ -83,18 +83,18 @@ impl ModelBindingResources for CandleContext {
 
     fn floating_state_element(
         &self,
-        source: &eredu_core::checkpoint::TensorDtype,
+        source: &oi_kit_inference_core::checkpoint::TensorDtype,
     ) -> Option<TensorElementType> {
         crate::CandlePreparation::new(self.placement())
             .floating_state_dtype(source)
-            .map(eredu_core::preparation::StateStorageDtype::element_type)
+            .map(oi_kit_inference_core::preparation::StateStorageDtype::element_type)
     }
 
     fn observation_mechanisms(&self) -> ObservationMechanisms {
         crate::CandlePreparation::new(self.placement()).observation_mechanisms()
     }
 
-    fn capture_capabilities(&self) -> eredu_core::capture::CaptureCapabilities {
+    fn capture_capabilities(&self) -> oi_kit_inference_core::capture::CaptureCapabilities {
         crate::CandlePreparation::new(self.placement()).capture_capabilities()
     }
 
@@ -107,7 +107,7 @@ impl TextBindingResources for CandleContext {
     type Neural = CandleNeuralBackend;
     type CacheStorage = CandleCacheStorage;
     type PredictionMaterializer = CandlePredictionMaterializer;
-    type RankPlacement = eredu_core::checkpoint_mechanisms::LocalTextPlacement;
+    type RankPlacement = oi_kit_inference_core::checkpoint_mechanisms::LocalTextPlacement;
 }
 
 impl<'a> TextBindingContext<'a> for CandleContext {
@@ -129,10 +129,10 @@ impl CheckpointEncodingMaterializer for CandleContext {
 
     fn lower_mxfp4(
         &self,
-        recipe: eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
-    ) -> Result<eredu_checkpoint::recipe::DerivedWeightRecipe, BackendFailure> {
-        use eredu_core::checkpoint_mechanisms::ExactParameterMaterializer;
+        recipe: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+    ) -> Result<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe, BackendFailure> {
+        use oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer;
         CandleNeuralBackend::lower_mxfp4(recipe, source)
     }
 
@@ -140,12 +140,12 @@ impl CheckpointEncodingMaterializer for CandleContext {
         &self,
     ) -> Result<
         Box<
-            dyn eredu_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend
+            dyn oi_kit_inference_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend
                 + '_,
         >,
         BackendFailure,
-    > {
-        use eredu_core::checkpoint_mechanisms::ExactParameterMaterializer;
+    >{
+        use oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer;
         CandleNeuralBackend::quantizer(self)
     }
 }
@@ -165,7 +165,10 @@ impl RowDecodeBinding<CandleNeuralBackend, CandleWeightResidency, CandleRowDecod
 
     fn decoder(
         &self,
-        scale: Option<(eredu_checkpoint::recipe::RecipeDtype, CandleTensor)>,
+        scale: Option<(
+            oi_kit_inference_checkpoint::recipe::RecipeDtype,
+            CandleTensor,
+        )>,
     ) -> Result<CandleRowDecoder, BackendFailure> {
         CandleRowDecoder::new(scale)
     }
@@ -233,7 +236,7 @@ impl IndexedMovement<CandleNeuralBackend> for CandleIndexedMovement {
         let start = i32::try_from(start).map_err(BackendFailure::from_error)?;
         let end = i32::try_from(end).map_err(BackendFailure::from_error)?;
         value
-            .index(&[eredu_nn::Index::Range(start, end)], context)
+            .index(&[oi_kit_inference_nn::Index::Range(start, end)], context)
             .map_err(BackendFailure::from_error)
     }
 

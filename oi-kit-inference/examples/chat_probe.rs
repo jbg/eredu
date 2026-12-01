@@ -1,14 +1,14 @@
 //! Compare semantic constraints with ordinary generation on the same chat prompt.
 //! Usage: chat_probe CHECKPOINT OUTPUT_PREFIX [MAX_TOKENS] [TEMPERATURE] [cpu|metal]
-use eredu::{
+use oi_kit_inference::{
     api::{
         ControlledGenerationRecord, GenerationRequest, LoadedModel, ObservedGenerationEvent,
         PreparedChatGenerationSettings, PreparedChatInput, TraceLimits,
     },
     runtime::chat::ChatTemplateRequest,
 };
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{ExecutionPlan, GenerationConfigOverrides, SemanticEvent};
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{ExecutionPlan, GenerationConfigOverrides, SemanticEvent};
 use serde_json::json;
 use std::ops::ControlFlow;
 
@@ -25,7 +25,8 @@ fn main() -> anyhow::Result<()> {
         "metal" => "metal:0",
         other => anyhow::bail!("unknown device {other}"),
     };
-    let plan = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", device)?);
+    let plan =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", device)?);
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &args[0], &plan, None)?
             .into_parts();
@@ -62,7 +63,7 @@ fn main() -> anyhow::Result<()> {
             let observed = model.prepare_observed_chat(
                 &prepared,
                 settings,
-                eredu_core::capture::CapturePlan::none(),
+                oi_kit_inference_core::capture::CapturePlan::none(),
                 TraceLimits {
                     per_record_bytes: 65536,
                     total_bytes: 16 << 20,
@@ -79,7 +80,7 @@ fn main() -> anyhow::Result<()> {
                 &[],
                 Default::default(),
                 &mut collect,
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )?;
             while session.finish_reason().is_none() {
                 session.step(&mut collect)?;
@@ -90,7 +91,7 @@ fn main() -> anyhow::Result<()> {
             )
         } else {
             let request = GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&prepared),
                 settings,
@@ -101,13 +102,13 @@ fn main() -> anyhow::Result<()> {
             let output = if mode == "semantic" {
                 {
                     let mut request = request;
-                    request.output_mode = eredu::api::OutputMode::Semantic;
+                    request.output_mode = oi_kit_inference::api::OutputMode::Semantic;
                     model.session().generate(request)
                 }?
             } else {
                 {
                     let mut request = request;
-                    request.output_mode = eredu::api::OutputMode::Text;
+                    request.output_mode = oi_kit_inference::api::OutputMode::Text;
                     model.session().generate(request)
                 }?
             };

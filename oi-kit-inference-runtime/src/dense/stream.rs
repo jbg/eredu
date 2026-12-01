@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-pub use eredu_core::residency::observations::{
+pub use oi_kit_inference_core::residency::observations::{
     DenseResidencyMechanisms, NativeResidencyObservations,
 };
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::{
     BackgroundPrefetchReport, MemoryTier, OffloadUnitId, PrefetchDemandResolution,
 };
 
@@ -21,8 +21,8 @@ use crate::{
 fn residency_capacity_exhausted(mut error: &(dyn std::error::Error + 'static)) -> bool {
     loop {
         if matches!(
-            error.downcast_ref::<eredu_core::residency::ResidencyLedgerError>(),
-            Some(eredu_core::residency::ResidencyLedgerError::BudgetExhausted { .. })
+            error.downcast_ref::<oi_kit_inference_core::residency::ResidencyLedgerError>(),
+            Some(oi_kit_inference_core::residency::ResidencyLedgerError::BudgetExhausted { .. })
         ) {
             return true;
         }
@@ -45,7 +45,7 @@ pub trait DenseStreamMechanisms: ResidencyAccess + Clone + Send + Sync + 'static
     fn allocator_memory(
         &self,
         state: &crate::residency::ResidencyState<Self::Storage>,
-    ) -> Result<eredu_core::AllocatorTelemetry, Self::Error>;
+    ) -> Result<oi_kit_inference_core::AllocatorTelemetry, Self::Error>;
 
     /// Logical residency report augmented with backend physical observations.
     fn report_residency(&self) -> Result<ResidencyReport, Self::Error>;
@@ -94,7 +94,7 @@ where
     fn allocator_memory(
         &self,
         state: &crate::residency::ResidencyState<Self::Storage>,
-    ) -> Result<eredu_core::AllocatorTelemetry, Self::Error> {
+    ) -> Result<oi_kit_inference_core::AllocatorTelemetry, Self::Error> {
         self.native_resources().allocator_memory(state.native())
     }
 
@@ -177,13 +177,16 @@ where
     /// Starts a bounded worker over the same portable residency owner as demand.
     pub fn new(manager: M, capacity: usize) -> Result<Self, DenseStreamError<M::Error>> {
         let prefetch = manager.clone();
-        let worker =
-            BackgroundPrefetchWorker::new(capacity, "eredu-dense-layer-prefetch", move |id| {
+        let worker = BackgroundPrefetchWorker::new(
+            capacity,
+            "oi-kit-inference-dense-layer-prefetch",
+            move |id| {
                 prefetch
                     .prefetch(id, MemoryTier::Host)
                     .map(|_| ())
                     .map_err(|error| error.to_string())
-            })?;
+            },
+        )?;
         Ok(Self {
             manager,
             worker: worker.with_nonblocking_drop(),

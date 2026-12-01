@@ -24,8 +24,8 @@ pub(super) fn recognize(
     resolve_structural_tokens(tokenizer, &tokens).ok()?;
     let history = render_reasoning_protocol_probe(tokenizer, template, model_id)?;
     if !history.contains(concat!(
-        "<|start|>assistant<|channel|>analysis<|message|>__eredu_reasoning_probe__<|end|>",
-        "<|start|>assistant<|channel|>final<|message|>__eredu_visible_probe__<|return|>"
+        "<|start|>assistant<|channel|>analysis<|message|>__oi_kit_inference_reasoning_probe__<|end|>",
+        "<|start|>assistant<|channel|>final<|message|>__oi_kit_inference_visible_probe__<|return|>"
     )) {
         return None;
     }
@@ -33,7 +33,7 @@ pub(super) fn recognize(
         .apply_chat_template_json(
             template.clone(),
             [vec![
-                serde_json::json!({"role":"user", "content":"__eredu_user_probe__"}),
+                serde_json::json!({"role":"user", "content":"__oi_kit_inference_user_probe__"}),
             ]],
             Some(&[]),
             model_id,
@@ -68,7 +68,7 @@ pub(super) fn recognize(
             .apply_chat_template_json(
                 template.clone(),
                 [vec![
-                    serde_json::json!({"role":"user", "content":"__eredu_effort_probe__"}),
+                    serde_json::json!({"role":"user", "content":"__oi_kit_inference_effort_probe__"}),
                 ]],
                 Some(&[]),
                 model_id,
@@ -89,11 +89,11 @@ pub(super) fn recognize(
     let supports = |rendered: Option<String>| {
         rendered.is_some_and(|rendered| {
             [
-                "assistant to=functions.eredu_probe_7c91",
+                "assistant to=functions.oi_kit_inference_probe_7c91",
                 "<|message|>",
                 "<|call|>",
-                "functions.eredu_probe_7c91 to=assistant",
-                "__eredu_tool_result_probe__",
+                "functions.oi_kit_inference_probe_7c91 to=assistant",
+                "__oi_kit_inference_tool_result_probe__",
             ]
             .iter()
             .all(|marker| rendered.contains(marker))
@@ -103,13 +103,13 @@ pub(super) fn recognize(
         tokenizer,
         template,
         model_id,
-        serde_json::json!({"value":"__eredu_mapping_argument_probe__"}),
+        serde_json::json!({"value":"__oi_kit_inference_mapping_argument_probe__"}),
     ));
     let string = supports(render_protocol_probe(
         tokenizer,
         template,
         model_id,
-        serde_json::json!(r#"{"value":"__eredu_string_argument_probe__"}"#),
+        serde_json::json!(r#"{"value":"__oi_kit_inference_string_argument_probe__"}"#),
     ));
     if mapping || string {
         if let Some(tools) = recognized_tool_profile(

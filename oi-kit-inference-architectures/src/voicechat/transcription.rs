@@ -8,11 +8,11 @@
 
 use std::sync::Arc;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate},
     BackendFailure,
 };
-use eredu_runtime::execution_control::{SnapshotRetention, SnapshotValue};
+use oi_kit_inference_runtime::execution_control::{SnapshotRetention, SnapshotValue};
 
 use super::assets::PreparedVoiceChatAssets;
 

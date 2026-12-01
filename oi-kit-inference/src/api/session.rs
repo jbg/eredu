@@ -7,8 +7,8 @@ use super::{
     PreparedChatGenerationSettings, SpeculativeForecastSession,
 };
 use crate::runtime::speculative::SpeculativeBatchBackend;
-use eredu_core::decoding::{DecodingMode, SpeculationOptions};
-use eredu_core::{
+use oi_kit_inference_core::decoding::{DecodingMode, SpeculationOptions};
+use oi_kit_inference_core::{
     DraftingPlan, GenerationOutput, RealizedDrafting, SemanticEvent, SpeculativeDraft,
     SpeculativeStats,
 };
@@ -37,8 +37,8 @@ pub struct NoDrafting;
 /// `LoadedModel::drafting_session` lend the same interface for explicitly assembled
 /// models. The request never borrows drafting resources.
 pub struct PlannedModel<
-    B: eredu_core::TextGenerationBackend,
-    I: eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>,
     S = NoDrafting,
     M = LoadedModel<B, I>,
 > {
@@ -49,8 +49,11 @@ pub struct PlannedModel<
     backend: PhantomData<fn() -> (B, I)>,
 }
 
-impl<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B>, D>
-    PlannedModel<B, I, RealizedDrafting<D>>
+impl<
+        B: oi_kit_inference_core::TextGenerationBackend,
+        I: oi_kit_inference_core::TextExecutionSession<B>,
+        D,
+    > PlannedModel<B, I, RealizedDrafting<D>>
 {
     pub(crate) fn new(
         model: LoadedModel<B, I>,
@@ -68,8 +71,8 @@ impl<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
-        I: eredu_core::TextExecutionSession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        I: oi_kit_inference_core::TextExecutionSession<B>,
         S,
         M: Borrow<LoadedModel<B, I>>,
     > PlannedModel<B, I, S, M>
@@ -90,7 +93,7 @@ impl<
     /// Default drafting controls retained by this session.
     pub fn drafting_options(
         &self,
-    ) -> Result<Option<SpeculationOptions>, eredu_core::GenerationError> {
+    ) -> Result<Option<SpeculationOptions>, oi_kit_inference_core::GenerationError> {
         let Some(plan) = &self.drafting_plan else {
             return Ok(self.options);
         };
@@ -98,12 +101,12 @@ impl<
             return Ok(None);
         };
         let maximum = std::num::NonZeroUsize::new(maximum)
-            .ok_or(eredu_core::GenerationError::ZeroDraftTokens)?;
-        let mut scheduler =
-            eredu_core::SpeculativeSchedulerOptions::default().with_lookahead(plan.lookahead());
+            .ok_or(oi_kit_inference_core::GenerationError::ZeroDraftTokens)?;
+        let mut scheduler = oi_kit_inference_core::SpeculativeSchedulerOptions::default()
+            .with_lookahead(plan.lookahead());
         scheduler.adaptive_lookahead = plan.adaptive_lookahead();
         Ok(Some(
-            eredu_core::decoding::SpeculationOptionsRequest {
+            oi_kit_inference_core::decoding::SpeculationOptionsRequest {
                 max_draft_tokens: maximum,
                 scheduler,
                 ..Default::default()
@@ -115,19 +118,22 @@ impl<
     fn resolve_settings(
         &self,
         mut settings: PreparedChatGenerationSettings,
-    ) -> Result<PreparedChatGenerationSettings, eredu_core::GenerationError> {
+    ) -> Result<PreparedChatGenerationSettings, oi_kit_inference_core::GenerationError> {
         let options = self.drafting_options()?;
         if settings.decoding_mode.is_none() {
             settings.decoding_mode = options.map(DecodingMode::SelfSpeculation);
         }
         if let Some(DecodingMode::SelfSpeculation(requested)) = settings.decoding_mode {
             if let Some(ceiling) = options {
-                eredu_core::decoding::SpeculationLimits::from(ceiling).validate(requested)?;
+                oi_kit_inference_core::decoding::SpeculationLimits::from(ceiling)
+                    .validate(requested)?;
             } else if self.drafting_plan.is_some() {
-                return Err(eredu_core::decoding::DecodingModeError::Unsupported(
-                    "the selected plan has no drafting resources",
-                )
-                .into());
+                return Err(
+                    oi_kit_inference_core::decoding::DecodingModeError::Unsupported(
+                        "the selected plan has no drafting resources",
+                    )
+                    .into(),
+                );
             }
         }
         Ok(settings)
@@ -135,8 +141,8 @@ impl<
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
-        I: eredu_core::TextExecutionSession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        I: oi_kit_inference_core::TextExecutionSession<B>,
         S,
         M: BorrowMut<LoadedModel<B, I>>,
     > PlannedModel<B, I, S, M>
@@ -172,8 +178,8 @@ impl<
 #[allow(private_bounds)]
 impl<B, I, S, M> PlannedModel<B, I, S, M>
 where
-    B: eredu_core::TextGenerationBackend,
-    I: eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>,
     S: Source<B, I>,
     M: BorrowMut<LoadedModel<B, I>>,
 {
@@ -190,7 +196,7 @@ where
             Ok(settings) => settings,
             Err(error) => {
                 return self.model.borrow_mut().runtime.finish_text_preparation(
-                    eredu_core::run_preparation::TextPreparationStage::Request,
+                    oi_kit_inference_core::run_preparation::TextPreparationStage::Request,
                     Err(PreparedChatError::Generation(error)),
                     PreparedChatError::Backend,
                 )
@@ -205,8 +211,8 @@ where
 #[allow(private_bounds)]
 impl<B, I, S, M> PlannedModel<B, I, S, M>
 where
-    B: eredu_core::TextGenerationBackend,
-    I: GenerationForecastSession<B> + eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: GenerationForecastSession<B> + oi_kit_inference_core::TextExecutionSession<B>,
     S: ForecastSource<B, I>,
     M: BorrowMut<LoadedModel<B, I>>,
 {
@@ -224,8 +230,10 @@ where
     }
 }
 
-impl<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B>>
-    LoadedModel<B, I>
+impl<
+        B: oi_kit_inference_core::TextGenerationBackend,
+        I: oi_kit_inference_core::TextExecutionSession<B>,
+    > LoadedModel<B, I>
 {
     /// Lends a target-only generation owner with no speculative backend bound.
     pub fn session(&mut self) -> PlannedModel<B, I, NoDrafting, &mut Self> {
@@ -249,8 +257,10 @@ impl<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B
     }
 }
 
-impl<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B>>
-    LoadedModel<B, I>
+impl<
+        B: oi_kit_inference_core::TextGenerationBackend,
+        I: oi_kit_inference_core::TextExecutionSession<B>,
+    > LoadedModel<B, I>
 {
     /// Lends an explicitly paired source and its default speculative policy.
     /// `None` starts the source in causal mode unless the request selects another
@@ -276,7 +286,7 @@ impl<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B
 }
 
 fn speculative_output(
-    output: eredu_core::SpeculativeGenerationOutput,
+    output: oi_kit_inference_core::SpeculativeGenerationOutput,
 ) -> GenerationOutput<GenerationStats> {
     output.map_stats(|stats| GenerationStats {
         drafting: Some(stats),
@@ -298,7 +308,11 @@ fn with_source<'a, P, D, F>(
     }
 }
 
-trait Source<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B>> {
+trait Source<
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>,
+>
+{
     fn generate<F: FnMut(SemanticEvent)>(
         &mut self,
         model: &mut LoadedModel<B, I>,
@@ -309,8 +323,9 @@ trait Source<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionS
 }
 impl<B, I> Source<B, I> for NoDrafting
 where
-    B: eredu_core::TextGenerationBackend,
-    I: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 {
     fn generate<F: FnMut(SemanticEvent)>(
         &mut self,
@@ -325,7 +340,7 @@ where
 impl<B, I> Source<B, I> for SpeculativeDraft<'_, B::Drafter>
 where
     B: SpeculativeBatchBackend<I>,
-    I: eredu_core::TextExecutionSession<B>,
+    I: oi_kit_inference_core::TextExecutionSession<B>,
 {
     fn generate<F: FnMut(SemanticEvent)>(
         &mut self,
@@ -342,7 +357,8 @@ where
 impl<B, I> Source<B, I> for RealizedDrafting<B::Drafter>
 where
     B: SpeculativeBatchBackend<I>,
-    I: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    I: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 {
     fn generate<F: FnMut(SemanticEvent)>(
         &mut self,
@@ -361,8 +377,8 @@ where
 }
 
 trait ForecastSource<
-    B: eredu_core::TextGenerationBackend,
-    I: GenerationForecastSession<B> + eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: GenerationForecastSession<B> + oi_kit_inference_core::TextExecutionSession<B>,
 >
 {
     fn forecast<F>(
@@ -375,8 +391,8 @@ trait ForecastSource<
     ) -> Result<GenerationForecast, GenerationForecastError>;
 }
 impl<
-        B: eredu_core::TextGenerationBackend,
-        I: GenerationForecastSession<B> + eredu_core::TextExecutionSession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        I: GenerationForecastSession<B> + oi_kit_inference_core::TextExecutionSession<B>,
     > ForecastSource<B, I> for NoDrafting
 {
     fn forecast<F>(
@@ -392,8 +408,8 @@ impl<
 }
 impl<B, I, D> ForecastSource<B, I> for SpeculativeDraft<'_, D>
 where
-    B: eredu_core::TextGenerationBackend,
-    I: SpeculativeForecastSession<B, D> + eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: SpeculativeForecastSession<B, D> + oi_kit_inference_core::TextExecutionSession<B>,
 {
     fn forecast<F>(
         &mut self,
@@ -411,8 +427,8 @@ where
 }
 impl<B, I, D> ForecastSource<B, I> for RealizedDrafting<D>
 where
-    B: eredu_core::TextGenerationBackend,
-    I: SpeculativeForecastSession<B, D> + eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: SpeculativeForecastSession<B, D> + oi_kit_inference_core::TextExecutionSession<B>,
 {
     fn forecast<F>(
         &mut self,
@@ -434,24 +450,25 @@ where
 pub struct GenerationControlOptions {
     /// Ordinary forward capture, or a plan to admit for speculative prediction rows.
     #[cfg(feature = "tensor-capture")]
-    pub capture: eredu_core::capture::CapturePlan,
+    pub capture: oi_kit_inference_core::capture::CapturePlan,
     /// Record transport bounds shared by ordinary and speculative delivery.
     pub trace_limits: super::TraceLimits,
     /// Already admitted target/draft prediction capture, excluding `capture` above.
     #[cfg(feature = "tensor-capture")]
-    pub speculative_capture: Option<eredu_core::capture::AdmittedCapturePlan>,
+    pub speculative_capture: Option<oi_kit_inference_core::capture::AdmittedCapturePlan>,
     /// Phase-aware internal forward capture and interventions.
     #[cfg(feature = "tensor-capture")]
-    pub speculative_activations: Option<eredu_core::speculative::AdmittedSpeculativeActivations>,
+    pub speculative_activations:
+        Option<oi_kit_inference_core::speculative::AdmittedSpeculativeActivations>,
     /// Speculative snapshot retention and copy bounds. Ordinary snapshots use
     /// the typed controller's `enable_snapshots` after startup.
-    pub speculative_snapshots: Option<eredu_core::execution_control::SnapshotLimits>,
+    pub speculative_snapshots: Option<oi_kit_inference_core::execution_control::SnapshotLimits>,
 }
 impl Default for GenerationControlOptions {
     fn default() -> Self {
         Self {
             #[cfg(feature = "tensor-capture")]
-            capture: eredu_core::capture::CapturePlan::none(),
+            capture: oi_kit_inference_core::capture::CapturePlan::none(),
             trace_limits: super::TraceLimits {
                 per_record_bytes: 1 << 20,
                 total_bytes: 64 << 20,
@@ -476,10 +493,10 @@ pub enum SessionControlError {
     Ordinary(#[from] super::ControlledGenerationError),
     /// Speculative controlled execution or observation failed.
     #[error(transparent)]
-    Speculative(#[from] eredu_core::speculative::SpeculativeControlError),
+    Speculative(#[from] oi_kit_inference_core::speculative::SpeculativeControlError),
 }
-impl From<eredu_core::decoding::DecodingModeError> for SessionControlError {
-    fn from(error: eredu_core::decoding::DecodingModeError) -> Self {
+impl From<oi_kit_inference_core::decoding::DecodingModeError> for SessionControlError {
+    fn from(error: oi_kit_inference_core::decoding::DecodingModeError) -> Self {
         Self::Generation(error.into())
     }
 }
@@ -507,8 +524,8 @@ pub enum GenerationStep {
 pub enum GenerationControl<
     'a,
     'm,
-    B: eredu_core::TextGenerationBackend,
-    I: eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>,
 > {
     /// Ordinary target driver and synchronous committed-event delivery.
     Ordinary {
@@ -520,8 +537,12 @@ pub enum GenerationControl<
     /// Retained speculative source and its existing scheduler.
     Speculative(&'a mut dyn super::ControlledSpeculativeSession),
 }
-impl<'a, 'm, B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B>>
-    GenerationControl<'a, 'm, B, I>
+impl<
+        'a,
+        'm,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        I: oi_kit_inference_core::TextExecutionSession<B>,
+    > GenerationControl<'a, 'm, B, I>
 {
     /// Canonical committed output, excluding draft proposals.
     pub fn token_ids(&self) -> &[u32] {
@@ -531,7 +552,7 @@ impl<'a, 'm, B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionS
         }
     }
     /// Timing under the common active-time contract.
-    pub fn timing(&self) -> eredu_core::GenerationTiming {
+    pub fn timing(&self) -> oi_kit_inference_core::GenerationTiming {
         match self {
             Self::Ordinary { session, .. } => session.timing(),
             Self::Speculative(session) => session.timing(),
@@ -593,8 +614,8 @@ impl<'a, 'm, B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionS
 #[allow(private_bounds)]
 impl<B, I, S, M> PlannedModel<B, I, S, M>
 where
-    B: eredu_core::TextGenerationBackend,
-    I: eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>,
     S: ControlSource<B, I>,
     M: BorrowMut<LoadedModel<B, I>>,
 {
@@ -670,9 +691,13 @@ where
     }
 }
 
-trait ControlSource<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExecutionSession<B>> {
-    fn admission_stage(&self) -> eredu_core::run_preparation::TextPreparationStage {
-        eredu_core::run_preparation::TextPreparationStage::Instrumentation
+trait ControlSource<
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>,
+>
+{
+    fn admission_stage(&self) -> oi_kit_inference_core::run_preparation::TextPreparationStage {
+        oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation
     }
     fn controlled<F, D>(
         &mut self,
@@ -689,11 +714,12 @@ trait ControlSource<B: eredu_core::TextGenerationBackend, I: eredu_core::TextExe
 }
 impl<B, I> ControlSource<B, I> for NoDrafting
 where
-    B: eredu_core::TextGenerationBackend,
-    I: eredu_core::TextExecutionSession<B> + eredu_core::ModelCapabilitySession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    I: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::ModelCapabilitySession<B>,
 {
-    fn admission_stage(&self) -> eredu_core::run_preparation::TextPreparationStage {
-        eredu_core::run_preparation::TextPreparationStage::Request
+    fn admission_stage(&self) -> oi_kit_inference_core::run_preparation::TextPreparationStage {
+        oi_kit_inference_core::run_preparation::TextPreparationStage::Request
     }
     fn controlled<F, D>(
         &mut self,
@@ -719,10 +745,12 @@ where
             #[cfg(not(feature = "tensor-capture"))]
             let speculative_capture = false;
             if speculative_capture || options.speculative_snapshots.is_some() {
-                return Err(eredu_core::decoding::DecodingModeError::Unsupported(
-                    "draft-phase inspection requires a speculative executor",
-                )
-                .into());
+                return Err(
+                    oi_kit_inference_core::decoding::DecodingModeError::Unsupported(
+                        "draft-phase inspection requires a speculative executor",
+                    )
+                    .into(),
+                );
             }
             request
                 .input
@@ -784,24 +812,24 @@ where
             Ok(Some(prepared))
         })();
         let prepared = model.runtime.finish_text_preparation_cancellable(
-            eredu_core::run_preparation::TextPreparationStage::Request,
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Request,
             prepared,
             PreparedChatError::Backend,
         )?;
         let mut on_event = request.on_event;
         let Some(mut prepared) = prepared else {
             on_event(SemanticEvent::Finished {
-                reason: eredu_core::FinishReason::Cancelled,
+                reason: oi_kit_inference_core::FinishReason::Cancelled,
             });
             return Ok(GenerationOutput::new(
                 Vec::new(),
-                eredu_core::FinishReason::Cancelled,
-                eredu_core::GenerationTiming::default(),
+                oi_kit_inference_core::FinishReason::Cancelled,
+                oi_kit_inference_core::GenerationTiming::default(),
                 GenerationStats::default(),
             ));
         };
         let control = request.control_handle.cloned().unwrap_or_else(|| {
-            eredu_core::execution_control::GenerationControlHandle::new(
+            oi_kit_inference_core::execution_control::GenerationControlHandle::new(
                 request.cancellation.clone(),
             )
         });
@@ -845,7 +873,7 @@ where
 impl<B, I> ControlSource<B, I> for SpeculativeDraft<'_, B::Drafter>
 where
     B: SpeculativeBatchBackend<I>,
-    I: SpeculativeForecastSession<B, B::Drafter> + eredu_core::TextExecutionSession<B>,
+    I: SpeculativeForecastSession<B, B::Drafter> + oi_kit_inference_core::TextExecutionSession<B>,
 {
     fn controlled<F, D>(
         &mut self,
@@ -867,7 +895,7 @@ where
         let admission = (|| -> Result<(), PreparedChatError> {
             if !options.capture.selections.is_empty() {
                 if options.speculative_capture.is_some() {
-                    return Err(PreparedChatError::Capture(eredu_core::capture::CaptureError::Invalid(
+                    return Err(PreparedChatError::Capture(oi_kit_inference_core::capture::CaptureError::Invalid(
                         "capture is supplied both as a plan and as an admitted speculative selection".into())));
                 }
                 let mut settings = request.settings;
@@ -881,7 +909,7 @@ where
         #[cfg(feature = "tensor-capture")]
         if let Err(error) = admission {
             return model.runtime.finish_text_preparation(
-                eredu_core::run_preparation::TextPreparationStage::Instrumentation,
+                oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation,
                 Err(SessionControlError::Generation(error)),
                 |error| SessionControlError::Generation(PreparedChatError::Backend(error)),
             );
@@ -889,7 +917,7 @@ where
         let mut caller_failure = None;
         let result = model.with_controlled_speculative(
             with_source(request, self.reborrow(), limits, started),
-            eredu_runtime::speculative::ControlledSpeculativeOptions {
+            oi_kit_inference_runtime::speculative::ControlledSpeculativeOptions {
                 trace_limits: options.trace_limits,
                 #[cfg(feature = "tensor-capture")]
                 capture: options.speculative_capture,
@@ -902,7 +930,7 @@ where
                 Err(error) => {
                     caller_failure = Some(error);
                     Err(
-                        eredu_core::speculative::SpeculativeControlError::Unsupported(
+                        oi_kit_inference_core::speculative::SpeculativeControlError::Unsupported(
                             "generation control callback failed",
                         ),
                     )
@@ -919,13 +947,13 @@ where
 impl<B, I> ControlSource<B, I> for RealizedDrafting<B::Drafter>
 where
     B: SpeculativeBatchBackend<I>,
-    I: SpeculativeForecastSession<B, B::Drafter> + eredu_core::TextExecutionSession<B>,
+    I: SpeculativeForecastSession<B, B::Drafter> + oi_kit_inference_core::TextExecutionSession<B>,
 {
-    fn admission_stage(&self) -> eredu_core::run_preparation::TextPreparationStage {
+    fn admission_stage(&self) -> oi_kit_inference_core::run_preparation::TextPreparationStage {
         if self.is_enabled() {
-            eredu_core::run_preparation::TextPreparationStage::Instrumentation
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation
         } else {
-            eredu_core::run_preparation::TextPreparationStage::Request
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Request
         }
     }
     fn controlled<F, D>(

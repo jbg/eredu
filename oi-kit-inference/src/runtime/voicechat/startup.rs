@@ -1,6 +1,6 @@
 //! Portable construction of an admitted VoiceChat session.
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     component_residency::VoiceChatResidencyPolicy,
     components::{
         PreparedVoiceChatConstruction, VoiceChatConstructionError, VoiceChatStartupComponents,
@@ -12,12 +12,12 @@ use eredu_architectures::voicechat::{
     state::NeuralStateGeometryError,
     tts_prompt::PreparedTtsPrompt,
 };
-use eredu_core::realtime_mechanisms::{RealtimeQueue, SpeechRealtimeNative};
-use eredu_core::{
+use oi_kit_inference_core::realtime_mechanisms::{RealtimeQueue, SpeechRealtimeNative};
+use oi_kit_inference_core::{
     sampling::host_random::HostRandomState, BackendFailure, RealtimeDecisionDiagnostics,
 };
-use eredu_nn::{RetainedTensorRoots, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_nn::{RetainedTensorRoots, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     JointRealtimeState, JointStateError, RealtimeCopyLimits, SelectedStateRealization,
     SharedRealtimeExecution, SpeechRealtimeMechanisms, SpeechRealtimeState,
 };
@@ -155,7 +155,7 @@ impl PreparedVoiceChatSession<'_> {
             .backbone
             .create_live_cache::<M::CacheBackend>()
             .map_err(VoiceChatStartError::Backend)?;
-        let backbone = eredu_runtime::state::HybridState::allocate_layers(
+        let backbone = oi_kit_inference_runtime::state::HybridState::allocate_layers(
             &backbone_plan,
             backbone_cache,
             None,
@@ -167,10 +167,11 @@ impl PreparedVoiceChatSession<'_> {
             .tts
             .create_live_cache::<M::CacheBackend>()
             .map_err(VoiceChatStartError::Backend)?;
-        let tts =
-            eredu_runtime::state::KeyValueState::allocate_layers(&tts_plan, tts_cache, None, 0)
-                .map_err(BackendFailure::from_error)
-                .map_err(VoiceChatStartError::Backend)?;
+        let tts = oi_kit_inference_runtime::state::KeyValueState::allocate_layers(
+            &tts_plan, tts_cache, None, 0,
+        )
+        .map_err(BackendFailure::from_error)
+        .map_err(VoiceChatStartError::Backend)?;
         let neural = JointRealtimeState::new(
             backbone,
             tts,

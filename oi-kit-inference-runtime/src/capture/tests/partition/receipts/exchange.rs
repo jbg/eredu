@@ -1,7 +1,7 @@
 use super::*;
 mod routed;
 mod session;
-use eredu_core::{
+use oi_kit_inference_core::{
     consensus::{BoundedConsensusTransport, ConsensusTransport},
     BackendFailure, BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait, Completion,
     CompletionCancellationMode, Submission,

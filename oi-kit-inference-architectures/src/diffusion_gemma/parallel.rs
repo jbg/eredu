@@ -2,8 +2,8 @@
 
 use super::FamilyConfig;
 use crate::gemma4::ModelArgs;
-use eredu_nn::VocabularyParallelRange;
-use eredu_runtime::{
+use oi_kit_inference_nn::VocabularyParallelRange;
+use oi_kit_inference_runtime::{
     LocalModelLayout, MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole,
     StateLayout,
 };
@@ -59,7 +59,7 @@ pub fn layer_parameter_groups(
     groups.push(ParameterGroupSpec::new(
         spec.weight.id.as_str(),
         ParameterRole::Replicated,
-        eredu_runtime::logical_parameter_members(spec, |_| MemberSharding::Replicated)?,
+        oi_kit_inference_runtime::logical_parameter_members(spec, |_| MemberSharding::Replicated)?,
     )?);
     Ok(groups)
 }
@@ -106,7 +106,7 @@ impl LocalGeometry {
             schedule[global] = policy.clone();
         }
         StateLayout::new(
-            eredu_core::LayerSchedule::new(schedule.len(), schedule)
+            oi_kit_inference_core::LayerSchedule::new(schedule.len(), schedule)
                 .map_err(|error| invalid(error.to_string()))?,
         )
         .map_err(|error| invalid(error.to_string()))
@@ -137,11 +137,11 @@ impl LocalGeometry {
     pub(super) fn select_pinned_resources(
         &self,
         config: &FamilyConfig,
-        definition: &eredu_runtime::ComponentDefinition,
-        bindings: &[eredu_runtime::OwnedParameterGroupSpec],
-    ) -> Result<Self, eredu_nn::Error> {
+        definition: &oi_kit_inference_runtime::ComponentDefinition,
+        bindings: &[oi_kit_inference_runtime::OwnedParameterGroupSpec],
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         self.validate_for(config)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let roles = definition.select_complete_pinned_roles(
             bindings,
             &["embedding", "norm", "output", "conditioning"],
@@ -155,7 +155,7 @@ impl LocalGeometry {
             || (roles.contains("norm") && !self.norm)
             || (roles.contains("conditioning") && self.conditioning_width.is_none())
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "diffusion selected pinned resource has no retained placement",
             ));
         }
@@ -254,7 +254,7 @@ pub fn local_geometry(
     } else {
         Some(
             StateLayout::new(
-                eredu_core::LayerSchedule::new(policies.len(), policies)
+                oi_kit_inference_core::LayerSchedule::new(policies.len(), policies)
                     .map_err(|error| invalid(error.to_string()))?,
             )
             .map_err(|error| invalid(error.to_string()))?,
@@ -297,18 +297,21 @@ pub fn local_geometry(
 /// interval is materialized or used for admission on this rank.
 pub fn partition(
     config: &FamilyConfig,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     layout: &LocalModelLayout,
     units: std::ops::Range<usize>,
-    ownership: eredu_runtime::PartitionOwnership,
+    ownership: oi_kit_inference_runtime::PartitionOwnership,
 ) -> Result<
-    eredu_runtime::ArchitecturePartition<LocalGeometry, super::boundary::TextBoundarySchema>,
+    oi_kit_inference_runtime::ArchitecturePartition<
+        LocalGeometry,
+        super::boundary::TextBoundarySchema,
+    >,
     ParallelPlanError,
 > {
     let geometry = local_geometry(config, layout, units.clone())?;
     let definition = super::model::select_definition(config, definition, Some(&geometry))
         .map_err(|error| invalid(error.to_string()))?;
-    eredu_runtime::ArchitecturePartition::from_description(
+    oi_kit_inference_runtime::ArchitecturePartition::from_description(
         definition.parameters(),
         [(super::model::TEXT_EXECUTION_GROUP, units)],
         ownership,
@@ -323,14 +326,14 @@ pub fn partition(
 /// Preserves the family's authoritative K/V representation while localizing heads.
 pub fn tensor_state_layout(
     config: &FamilyConfig,
-    rank: eredu_core::ParallelRankTopology,
+    rank: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<StateLayout, ParallelPlanError> {
     let policies = (0..config.text.num_hidden_layers())
         .map(|layer| {
             let spec = config
                 .attention(layer)
                 .map_err(|e| invalid(e.to_string()))?;
-            let range = eredu_core::balanced_contiguous_range(
+            let range = oi_kit_inference_core::balanced_contiguous_range(
                 spec.geometry.key_value_heads() as usize,
                 rank.tensor_parallel_size(),
                 rank.tensor_parallel_rank(),
@@ -342,7 +345,7 @@ pub fn tensor_state_layout(
         })
         .collect::<Result<Vec<_>, _>>()?;
     StateLayout::new(
-        eredu_core::LayerSchedule::new(policies.len(), policies)
+        oi_kit_inference_core::LayerSchedule::new(policies.len(), policies)
             .map_err(|error| invalid(error.to_string()))?,
     )
     .map_err(|error| invalid(error.to_string()))
@@ -351,34 +354,43 @@ pub fn tensor_state_layout(
 /// Declares global shared parameters and their semantic owners without a backend.
 pub fn parameter_description(
     config: &FamilyConfig,
-) -> Result<eredu_runtime::ArchitectureParameterDescription, ParallelPlanError> {
-    let graph = eredu_runtime::ExecutionGraph::chain([super::model::TEXT_EXECUTION_GROUP])
-        .map_err(|error| invalid(error.to_string()))?;
-    let layout = eredu_runtime::ExecutionUnitLayout::new(&graph, [config.text.num_hidden_layers()])
-        .map_err(|error| invalid(error.to_string()))?;
+) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, ParallelPlanError> {
+    let graph =
+        oi_kit_inference_runtime::ExecutionGraph::chain([super::model::TEXT_EXECUTION_GROUP])
+            .map_err(|error| invalid(error.to_string()))?;
+    let layout = oi_kit_inference_runtime::ExecutionUnitLayout::new(
+        &graph,
+        [config.text.num_hidden_layers()],
+    )
+    .map_err(|error| invalid(error.to_string()))?;
     let mut owned = Vec::new();
     for group in static_parameter_groups(config).map_err(|error| invalid(error.to_string()))? {
         let owner = if group.logical_name().ends_with("embed_tokens") {
             if config.text.tie_word_embeddings {
-                eredu_runtime::ParameterGroupOwner::static_any_of(["embedding", "output"])
+                oi_kit_inference_runtime::ParameterGroupOwner::static_any_of([
+                    "embedding",
+                    "output",
+                ])
             } else {
-                eredu_runtime::ParameterGroupOwner::static_role("embedding")
+                oi_kit_inference_runtime::ParameterGroupOwner::static_role("embedding")
             }
         } else if group.logical_name() == "model.decoder.norm" {
-            eredu_runtime::ParameterGroupOwner::static_role("norm")
+            oi_kit_inference_runtime::ParameterGroupOwner::static_role("norm")
         } else if group.logical_name() == "lm_head" {
-            eredu_runtime::ParameterGroupOwner::static_role("output")
+            oi_kit_inference_runtime::ParameterGroupOwner::static_role("output")
         } else {
-            eredu_runtime::ParameterGroupOwner::static_role("conditioning")
+            oi_kit_inference_runtime::ParameterGroupOwner::static_role("conditioning")
         };
-        owned.push(eredu_runtime::OwnedParameterGroupSpec::new(owner, group));
+        owned.push(oi_kit_inference_runtime::OwnedParameterGroupSpec::new(
+            owner, group,
+        ));
     }
     for index in 0..config.text.num_hidden_layers() {
         for group in
             layer_parameter_groups(config, index).map_err(|error| invalid(error.to_string()))?
         {
-            owned.push(eredu_runtime::OwnedParameterGroupSpec::new(
-                eredu_runtime::ParameterGroupOwner::execution_unit(
+            owned.push(oi_kit_inference_runtime::OwnedParameterGroupSpec::new(
+                oi_kit_inference_runtime::ParameterGroupOwner::execution_unit(
                     layout.group_id(0).unwrap().clone(),
                     index,
                 ),
@@ -386,7 +398,7 @@ pub fn parameter_description(
             ));
         }
     }
-    eredu_runtime::ArchitectureParameterDescription::from_owned(&graph, &layout, owned)
+    oi_kit_inference_runtime::ArchitectureParameterDescription::from_owned(&graph, &layout, owned)
         .map_err(|error| invalid(error.to_string()))
 }
 

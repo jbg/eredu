@@ -1,5 +1,5 @@
 //! Typed prediction owners whose routed providers are shared with target preparation.
-use eredu_nn::{
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
 };
 
@@ -25,7 +25,7 @@ where
         P::Error: std::fmt::Display;
 
     /// Exact retained source for prediction module materialization.
-    fn source(&self) -> &eredu_checkpoint::store::SharedCheckpointSource;
+    fn source(&self) -> &oi_kit_inference_checkpoint::store::SharedCheckpointSource;
     /// Bank identities to move out of the joint provider collection.
     fn banks(&self) -> Vec<crate::RoutedBankId>;
     /// Binds immutable owners and their independently selected mutable state.
@@ -41,7 +41,7 @@ where
         PredictionConstructionError<M::Error>,
     >
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
         M: PredictionExtensionMaterializer<B> + 'static,
         <M::ModelState as PredictionModelState<B>>::LayerState: crate::RuntimeAppendStreams<B>;
 
@@ -51,7 +51,7 @@ where
         provider: P,
     ) -> Self::Executor<M, P>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
         M: PredictionExtensionMaterializer<B> + 'static,
         <M::ModelState as PredictionModelState<B>>::LayerState: crate::RuntimeAppendStreams<B>,
         P: crate::TensorParallelParameterProvider<B> + 'static,
@@ -69,5 +69,5 @@ pub enum PredictionConstructionError<E> {
     Weights(#[source] E),
     /// Constructed state or parameter geometry violated the retained contract.
     #[error(transparent)]
-    Contract(#[from] eredu_nn::Error),
+    Contract(#[from] oi_kit_inference_nn::Error),
 }

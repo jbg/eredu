@@ -5,9 +5,9 @@ use std::{
     time::Instant,
 };
 
-use eredu_core::residency::{CompactGroupBindings, NativeBankMechanisms, ParameterLoan};
-use eredu_core::{residency::ResidencyTransferOrdering, BackendFailure};
-use eredu_nn::{GroupedNeuralBackend, Tensor};
+use oi_kit_inference_core::residency::{CompactGroupBindings, NativeBankMechanisms, ParameterLoan};
+use oi_kit_inference_core::{residency::ResidencyTransferOrdering, BackendFailure};
+use oi_kit_inference_nn::{GroupedNeuralBackend, Tensor};
 
 use super::{
     AddressableParameterBank, BankAcquisitionResources, BankTransfer, GroupedBankAcquisitionGuard,
@@ -18,7 +18,7 @@ use crate::{
     residency::ResidencyDriver, AddressableGroupedBank, ParameterBank, ParameterBankKey,
 };
 
-type Context<B> = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context;
+type Context<B> = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context;
 
 struct AcquisitionGuard<B, N: DenseResidencyMechanisms, G> {
     pool: G,
@@ -93,7 +93,9 @@ where
     let bank_id = keys
         .first()
         .ok_or_else(|| {
-            eredu_nn::Error::backend("compact grouped binding requires a selected member")
+            oi_kit_inference_nn::Error::backend(
+                "compact grouped binding requires a selected member",
+            )
         })?
         .bank();
     let mut bindings = BTreeMap::new();
@@ -184,7 +186,7 @@ where
     fn gated_product_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedGatedProductSpec,
+        spec: &oi_kit_inference_nn::GroupedGatedProductSpec,
         context: &Context<B>,
     ) -> Result<B::GatedProductGroups, Self::Error> {
         let started = Instant::now();
@@ -196,7 +198,7 @@ where
     fn linear_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedLinearSpec,
+        spec: &oi_kit_inference_nn::GroupedLinearSpec,
         context: &Context<B>,
     ) -> Result<B::LinearGroups, Self::Error> {
         let started = Instant::now();
@@ -208,7 +210,7 @@ where
     fn relu2_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedRelu2Spec,
+        spec: &oi_kit_inference_nn::GroupedRelu2Spec,
         context: &Context<B>,
     ) -> Result<B::Relu2Groups, Self::Error> {
         let started = Instant::now();
@@ -284,7 +286,7 @@ where
     fn gated_product_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedGatedProductSpec,
+        spec: &oi_kit_inference_nn::GroupedGatedProductSpec,
         context: &Context<B>,
     ) -> Result<B::GatedProductGroups, Self::Error> {
         let started = Instant::now();
@@ -296,7 +298,7 @@ where
     fn linear_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedLinearSpec,
+        spec: &oi_kit_inference_nn::GroupedLinearSpec,
         context: &Context<B>,
     ) -> Result<B::LinearGroups, Self::Error> {
         let started = Instant::now();
@@ -308,7 +310,7 @@ where
     fn relu2_groups(
         &mut self,
         acquisition: &mut Self::Acquisition,
-        spec: &eredu_nn::GroupedRelu2Spec,
+        spec: &oi_kit_inference_nn::GroupedRelu2Spec,
         context: &Context<B>,
     ) -> Result<B::Relu2Groups, Self::Error> {
         let started = Instant::now();

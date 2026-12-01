@@ -30,12 +30,12 @@ fn acceptance(
     gguf_image_tiles: Option<i32>,
 ) {
     let (stream, weights) = super::execution_streams();
-    let backend = eredu_backend_mlx::native::backend(&stream, &weights);
+    let backend = oi_kit_inference_backend_mlx::native::backend(&stream, &weights);
     super::inkling2_vision_case::acceptance(
         backend,
         &stream,
-        eredu_core::ModelLoadOptions::new(super::inkling2_vision_case::load_request(
-            std::env::var_os("EREDU_MINI_VISION_STREAMED").is_some(),
+        oi_kit_inference_core::ModelLoadOptions::new(super::inkling2_vision_case::load_request(
+            std::env::var_os("OI_KIT_INFERENCE_MINI_VISION_STREAMED").is_some(),
         )),
         true,
         layout,

@@ -1,6 +1,6 @@
 use super::*;
-use eredu_core::{residency::*, resources::*};
-use eredu_runtime::execution_topology::{
+use oi_kit_inference_core::{residency::*, resources::*};
+use oi_kit_inference_runtime::execution_topology::{
     FeedForwardTopology, ProjectionTopology, TextExecutionTopology, TextLayerTopology,
     TokenMixerTopology,
 };
@@ -21,7 +21,7 @@ pub(super) fn profile(runtime: &ModelRuntime<MockBackend, MockSession>) -> Loade
         .iter()
         .filter(|claim| claim.is_active())
         .map(|claim| ResidentParameterConversion {
-            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
+            kind: oi_kit_inference_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: claim.allocation().clone(),
                 uses: vec![ResourceUse {
@@ -55,8 +55,8 @@ pub(super) fn profile(runtime: &ModelRuntime<MockBackend, MockSession>) -> Loade
     let projection = |name: &str| ProjectionTopology {
         input: 2,
         output: 2,
-        format: eredu_checkpoint::LinearFormat::Dense,
-        arithmetic: eredu_nn::LinearArithmetic::Native,
+        format: oi_kit_inference_checkpoint::LinearFormat::Dense,
+        arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
         bias: false,
         parameter: name.into(),
     };
@@ -91,8 +91,8 @@ pub(super) fn profile(runtime: &ModelRuntime<MockBackend, MockSession>) -> Loade
         output: ProjectionTopology {
             input: 2,
             output: 2,
-            format: eredu_checkpoint::LinearFormat::Dense,
-            arithmetic: eredu_nn::LinearArithmetic::Native,
+            format: oi_kit_inference_checkpoint::LinearFormat::Dense,
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
             bias: false,
             parameter: "output.weight".into(),
         },
@@ -108,7 +108,7 @@ pub(super) fn profile(runtime: &ModelRuntime<MockBackend, MockSession>) -> Loade
     profile
 }
 
-fn pending(request: &eredu::api::GenerationMemoryRequest) -> u64 {
+fn pending(request: &oi_kit_inference::api::GenerationMemoryRequest) -> u64 {
     request.domains[0].executions[0]
         .execution_topology
         .as_ref()
@@ -119,7 +119,7 @@ fn pending(request: &eredu::api::GenerationMemoryRequest) -> u64 {
 
 #[test]
 fn controlled_forecasts_refresh_trimmed_claims_without_changing_request_or_budgets() {
-    use eredu_core::execution_control::SnapshotLimits;
+    use oi_kit_inference_core::execution_control::SnapshotLimits;
     use std::ops::ControlFlow;
 
     let mut runtime = ModelRuntime::<_, _>::install::<MockSession>(
@@ -137,7 +137,7 @@ fn controlled_forecasts_refresh_trimmed_claims_without_changing_request_or_budge
                 "name":"weather", "description":"Weather",
                 "parameters":{"type":"object", "properties":{}}
             }})],
-            tool_choice: eredu::runtime::chat::ToolChoice::None,
+            tool_choice: oi_kit_inference::runtime::chat::ToolChoice::None,
             add_generation_prompt: true,
             ..Default::default()
         })
@@ -164,7 +164,7 @@ fn controlled_forecasts_refresh_trimmed_claims_without_changing_request_or_budge
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {

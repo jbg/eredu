@@ -1,7 +1,7 @@
 //! Typed attention, residual-stream and prediction declarations for V4 invocations.
 
 use super::{V4Args, V4AttentionPolicy};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionHeadGeometry, DeclareLogicalParameters, EmbeddingSpec, Error, HyperConnectionSpec,
     HyperHeadSpec, LinearSpec, LogicalParameterDeclaration, LogicalParameterRole,
     LowRankProjectionSpec, NormalizationConstructionSpec, ParameterSpec,
@@ -31,7 +31,7 @@ impl DeclareLogicalParameters for HyperBlockSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.attention.logical_parameters()?;
         parameters.extend(self.feed_forward.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -104,7 +104,7 @@ impl DeclareLogicalParameters for PredictionSpec {
         parameters.extend(self.hidden_norm.logical_parameters()?);
         parameters.extend(self.output_norm.logical_parameters()?);
         parameters.extend(self.hyper_head.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -153,7 +153,7 @@ impl DeclareLogicalParameters for DsparkSpec {
         parameters.extend(self.markov_embedding.logical_parameters()?);
         parameters.extend(self.markov_output.logical_parameters()?);
         parameters.extend(self.confidence_head.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -259,7 +259,7 @@ impl DeclareLogicalParameters for CompressorSpec {
             LogicalParameterRole::PositionBias,
         )?);
         parameters.extend(self.normalization.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -312,7 +312,7 @@ impl DeclareLogicalParameters for IndexerSpec {
         let mut parameters = self.query.logical_parameters()?;
         parameters.extend(self.weights.logical_parameters()?);
         parameters.extend(self.compressor.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -410,7 +410,7 @@ impl DeclareLogicalParameters for AttentionSpec {
         if let Some(indexer) = &self.indexer {
             parameters.extend(indexer.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -536,7 +536,8 @@ pub(super) fn declare_block_normalizations(
     ];
     let mut parameters = specs[0].logical_parameters()?;
     parameters.extend(specs[1].logical_parameters()?);
-    eredu_nn::validate_logical_parameter_topology(&parameters).map_err(Error::backend_source)?;
+    oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
+        .map_err(Error::backend_source)?;
     Ok(specs)
 }
 
@@ -572,7 +573,7 @@ impl DeclareLogicalParameters for MoeSpec {
         if let Some(table) = &self.token_table {
             parameters.extend(table.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -639,7 +640,7 @@ pub(crate) fn moe_spec(
     args: &V4Args,
     layer: usize,
     root: &str,
-    experts: Option<eredu_nn::GroupedGatedProductSpec>,
+    experts: Option<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<MoeSpec, Error> {
     let mut spec = args
         .parameters()

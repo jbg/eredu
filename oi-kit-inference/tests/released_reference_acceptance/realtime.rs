@@ -1,20 +1,20 @@
-use eredu_architectures::moshi::{
+use oi_kit_inference_architectures::moshi::{
     prepare_moshi_realtime_with_support, EffectiveModelType, MoshiPreparationPlan,
     MoshiRealtimeExecution,
 };
-use eredu_backend_mlx::backend::random::RandomState;
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::backend::random::RandomState;
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_backend_mlx::{
     backend::error::Error,
     native::{MlxRealtimeCompletion, MlxRealtimeExecutionContext, MlxRealtimeSupport},
     MlxTensor,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::{RequestId, SchedulerLimits},
     RealtimeInputFrame, RealtimeOutputFrame, RealtimeSampling,
 };
-use eredu_runtime::state::KeyValueState;
-use eredu_runtime::{
+use oi_kit_inference_runtime::state::KeyValueState;
+use oi_kit_inference_runtime::{
     DenseDiskStreamLoadOptions, GenerationSampler, LayerwiseLoadOptions,
     RealtimeModelSessionIdentity, RealtimePayloadState, RealtimeSessionScheduler, WeightResidency,
 };
@@ -26,11 +26,13 @@ use safemlx::{
 use std::path::Path;
 
 fn prepare(path: &Path) -> MoshiPreparationPlan {
-    eredu_architectures::realtime::prepare_realtime_model(
-        &eredu_architectures::realtime::RealtimeArtifactRequest::safetensors(path),
+    oi_kit_inference_architectures::realtime::prepare_realtime_model(
+        &oi_kit_inference_architectures::realtime::RealtimeArtifactRequest::safetensors(path),
     )
     .map(|artifact| match artifact {
-        eredu_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => preparation,
+        oi_kit_inference_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => {
+            preparation
+        }
         _ => panic!("fixture must be a Moshi-family realtime artifact"),
     })
     .unwrap_or_else(|error| panic!("prepare realtime artifact {}: {error}", path.display()))
@@ -39,30 +41,30 @@ fn prepare(path: &Path) -> MoshiPreparationPlan {
 struct SelectedTestModel {
     backend: MlxRealtimeExecutionContext,
     model: MoshiRealtimeExecution<
-        eredu_runtime::CategoricalRealtimeExecution<MlxRealtimeExecutionContext>,
+        oi_kit_inference_runtime::CategoricalRealtimeExecution<MlxRealtimeExecutionContext>,
     >,
 }
 
 type TestScheduler = RealtimeSessionScheduler<
     RealtimeInputFrame,
     RealtimePayloadState<KeyValueState<MlxCacheBackend>, MlxTensor>,
-    eredu_core::RealtimeFrameScheduleState,
+    oi_kit_inference_core::RealtimeFrameScheduleState,
     RealtimeSampling,
     GenerationSampler,
     RandomState,
     MlxRealtimeCompletion,
-    eredu_runtime::CategoricalRealtimeFrame<
+    oi_kit_inference_runtime::CategoricalRealtimeFrame<
         MlxRealtimeExecutionContext,
-        eredu_architectures::moshi::MoshiRealtimeOutputProjection,
+        oi_kit_inference_architectures::moshi::MoshiRealtimeOutputProjection,
     >,
 >;
 
 fn load_selected_test_model(
     backend: MlxRealtimeExecutionContext,
     preparation: MoshiPreparationPlan,
-    options: eredu_core::ModelLoadOptions<
-        eredu_runtime::NormalizedLoadRequest,
-        eredu_backend_mlx::backend::DeviceAssignment,
+    options: oi_kit_inference_core::ModelLoadOptions<
+        oi_kit_inference_runtime::NormalizedLoadRequest,
+        oi_kit_inference_backend_mlx::backend::DeviceAssignment,
     >,
 ) -> SelectedTestModel {
     let request = options.request();
@@ -70,7 +72,7 @@ fn load_selected_test_model(
     let selected =
         prepare_moshi_realtime_with_support(preparation, request, &MlxRealtimeSupport::new(false))
             .expect("select realtime model");
-    let model = eredu_runtime::bind_prepared_realtime(&backend, selected, rank)
+    let model = oi_kit_inference_runtime::bind_prepared_realtime(&backend, selected, rank)
         .expect("load selected realtime model");
     SelectedTestModel { backend, model }
 }
@@ -112,7 +114,7 @@ fn drive_selected_frame(
                     .model
                     .prepare_frame()
                     .map_err(Error::ArchitectureModel)?;
-                eredu_runtime::submit_categorical_realtime_frame(
+                oi_kit_inference_runtime::submit_categorical_realtime_frame(
                     &model.backend,
                     model.model.executor(),
                     plan,
@@ -343,15 +345,14 @@ fn run_native_seeded_fixture(
 #[test]
 #[ignore = "requires released PersonaPlex artifact and PyTorch realtime fixture"]
 fn moshi_personaplex_prompt_realtime_and_residency_parity() {
-    let model_path = std::env::var_os("EREDU_PERSONAPLEX_FIXTURE").expect(
-        "EREDU_PERSONAPLEX_FIXTURE must point at a released artifact when this ignored fixture test is explicitly enabled",
+    let model_path = std::env::var_os("OI_KIT_INFERENCE_PERSONAPLEX_FIXTURE").expect(
+        "OI_KIT_INFERENCE_PERSONAPLEX_FIXTURE must point at a released artifact when this ignored fixture test is explicitly enabled",
     );
-    let fixture_path = std::env::var_os("EREDU_PERSONAPLEX_TEACHER_FIXTURE")
-        .expect("EREDU_PERSONAPLEX_TEACHER_FIXTURE must accompany the model fixture");
-    let execution = eredu_backend_mlx::backend::ExecutionContext::new(safemlx::Device::new(
-        safemlx::DeviceType::Gpu,
-        0,
-    ));
+    let fixture_path = std::env::var_os("OI_KIT_INFERENCE_PERSONAPLEX_TEACHER_FIXTURE")
+        .expect("OI_KIT_INFERENCE_PERSONAPLEX_TEACHER_FIXTURE must accompany the model fixture");
+    let execution = oi_kit_inference_backend_mlx::backend::ExecutionContext::new(
+        safemlx::Device::new(safemlx::DeviceType::Gpu, 0),
+    );
     let weights = Stream::new_with_device(&safemlx::Device::new(safemlx::DeviceType::Cpu, 0));
     let fixture = Array::load_safetensors(Path::new(&fixture_path), execution.stream())
         .expect("load PersonaPlex parity fixture");
@@ -366,8 +367,9 @@ fn moshi_personaplex_prompt_realtime_and_residency_parity() {
         let mut model = load_selected_test_model(
             backend,
             prepare(Path::new(&model_path)),
-            eredu_core::ModelLoadOptions::new(
-                eredu_runtime::NormalizedLoadRequest::default().with_weight_residency(residency),
+            oi_kit_inference_core::ModelLoadOptions::new(
+                oi_kit_inference_runtime::NormalizedLoadRequest::default()
+                    .with_weight_residency(residency),
             ),
         );
         assert_eq!(
@@ -382,21 +384,20 @@ fn moshi_personaplex_prompt_realtime_and_residency_parity() {
 #[test]
 #[ignore = "requires released native Moshi artifact and seeded MLX fixture"]
 fn moshi_native_multiframe_seeded_realtime_parity() {
-    let model_path = std::env::var_os("EREDU_MOSHI_FIXTURE").expect(
-        "EREDU_MOSHI_FIXTURE must point at a released artifact when this ignored fixture test is explicitly enabled",
+    let model_path = std::env::var_os("OI_KIT_INFERENCE_MOSHI_FIXTURE").expect(
+        "OI_KIT_INFERENCE_MOSHI_FIXTURE must point at a released artifact when this ignored fixture test is explicitly enabled",
     );
-    let fixture_path = std::env::var_os("EREDU_MOSHI_TEACHER_FIXTURE")
-        .expect("EREDU_MOSHI_TEACHER_FIXTURE must accompany the model fixture");
-    let execution = eredu_backend_mlx::backend::ExecutionContext::new(safemlx::Device::new(
-        safemlx::DeviceType::Gpu,
-        0,
-    ));
+    let fixture_path = std::env::var_os("OI_KIT_INFERENCE_MOSHI_TEACHER_FIXTURE")
+        .expect("OI_KIT_INFERENCE_MOSHI_TEACHER_FIXTURE must accompany the model fixture");
+    let execution = oi_kit_inference_backend_mlx::backend::ExecutionContext::new(
+        safemlx::Device::new(safemlx::DeviceType::Gpu, 0),
+    );
     let weights = Stream::new_with_device(&safemlx::Device::new(safemlx::DeviceType::Cpu, 0));
     let backend = MlxRealtimeExecutionContext::new(execution.stream(), &weights);
     let mut model = load_selected_test_model(
         backend,
         prepare(Path::new(&model_path)),
-        eredu_core::ModelLoadOptions::default(),
+        oi_kit_inference_core::ModelLoadOptions::default(),
     );
     let fixture = Array::load_safetensors(Path::new(&fixture_path), execution.stream())
         .expect("load native seeded fixture");

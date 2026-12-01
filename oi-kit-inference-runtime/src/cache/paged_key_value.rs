@@ -1,6 +1,6 @@
 //! Portable paged key/value history and attention scheduling.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{
             LiveCacheBackend, PagedAttentionGeometry, PagedAttentionOperands, PagedKeyValueStorage,
@@ -9,7 +9,9 @@ use eredu_core::{
     },
     BackendFailure,
 };
-use eredu_nn::{AttentionRequest, IndexedAttentionInput, RelativeAttentionInput, Tensor};
+use oi_kit_inference_nn::{
+    AttentionRequest, IndexedAttentionInput, RelativeAttentionInput, Tensor,
+};
 
 use super::live::{
     CacheBlockArrays, CacheResidencyError, CacheResidencyManager, CacheStreamCheckpoint,
@@ -599,7 +601,7 @@ impl<M: PagedKeyValueStorage> PagedKeyValueCache<M> {
             let mut rows = Vec::new();
             for query in 0..input.queries.dim(2) {
                 let positions = M::indexed_positions(input, batch, query, queue)?;
-                let (unique, slots) = eredu_nn::compact_indexed_positions(&positions);
+                let (unique, slots) = oi_kit_inference_nn::compact_indexed_positions(&positions);
                 let gathered = if unique.is_empty() {
                     None
                 } else {
@@ -643,7 +645,7 @@ impl<M: PagedKeyValueStorage> PagedKeyValueCache<M> {
 
 impl<B, M> crate::RuntimeLayerState<B> for PagedKeyValueCache<M>
 where
-    B: eredu_nn::NeuralBackend<Tensor = M::Value>,
+    B: oi_kit_inference_nn::NeuralBackend<Tensor = M::Value>,
     M: PagedKeyValueStorage,
 {
     type RetainedValues<'a> = std::iter::Flatten<std::array::IntoIter<Option<&'a M::Value>, 2>>;
@@ -660,11 +662,16 @@ where
     }
 }
 
-impl<M: PagedKeyValueStorage> eredu_nn::AttentionCache<M::Value> for PagedKeyValueCache<M> {
+impl<M: PagedKeyValueStorage> oi_kit_inference_nn::AttentionCache<M::Value>
+    for PagedKeyValueCache<M>
+{
     fn update_memory_contract(
         &self,
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error> {
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    > {
         M::describe_paged_append(invocation)
     }
 
@@ -685,10 +692,10 @@ impl<M: PagedKeyValueStorage> eredu_nn::AttentionCache<M::Value> for PagedKeyVal
         keys: M::Value,
         values: M::Value,
         queue: &Queue<M>,
-    ) -> Result<(M::Value, M::Value), eredu_nn::Error> {
+    ) -> Result<(M::Value, M::Value), oi_kit_inference_nn::Error> {
         let (keys, values) = self
             .update_for_attention(M::into_storage(keys), M::into_storage(values), queue)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         Ok((M::into_value(keys), M::into_value(values)))
     }
 
@@ -696,42 +703,44 @@ impl<M: PagedKeyValueStorage> eredu_nn::AttentionCache<M::Value> for PagedKeyVal
         &mut self,
         request: AttentionRequest<'_, M::Value>,
         queue: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         request.validate()?;
         self.attend(Self::operands(&request), None, queue)
             .map(M::into_value)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
-    fn indexed_attention<B: eredu_nn::NeuralBackend<Tensor = M::Value>>(
+    fn indexed_attention<B: oi_kit_inference_nn::NeuralBackend<Tensor = M::Value>>(
         &mut self,
         request: IndexedAttentionInput<'_, M::Value>,
         queue: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         self.attend_indexed(&request, queue)
             .map(M::into_value)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
-    fn relative_attention<B: eredu_nn::NeuralBackend<Tensor = M::Value>>(
+    fn relative_attention<B: oi_kit_inference_nn::NeuralBackend<Tensor = M::Value>>(
         &mut self,
         request: RelativeAttentionInput<'_, M::Value>,
         queue: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         self.attend_relative(&request, queue)
             .map(M::into_value)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 
-impl<M: PagedKeyValueStorage> eredu_nn::ReadOnlyAttentionCache<M::Value> for PagedKeyValueCache<M> {
+impl<M: PagedKeyValueStorage> oi_kit_inference_nn::ReadOnlyAttentionCache<M::Value>
+    for PagedKeyValueCache<M>
+{
     fn attention_with_transient(
         &mut self,
         request: AttentionRequest<'_, M::Value>,
         queue: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         self.read_transient(request, queue)
             .map(M::into_value)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }

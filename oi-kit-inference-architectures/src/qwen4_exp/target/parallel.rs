@@ -1,6 +1,6 @@
 //! Rank-local target equations using the ordinary residual, request and state lifecycle.
 use super::*;
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentEquations, ExpertPass, LayerRuntimeState, LayeredForwardState,
     ParallelComponentKernel, ParallelRoutedComponentKernel, ResidentExpertProvider,
     TensorParallelParameterProvider,
@@ -64,12 +64,14 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
 
 impl<B, S> ParallelComponentKernel<B, S> for TargetKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
     }
     fn begin_parallel<'a>(
         &mut self,
@@ -91,14 +93,14 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.validate_parallel(parallel)?;
         self.begin_observed(input, state, context, observer)
     }
     fn execute_parallel(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -120,7 +122,7 @@ where
     }
     fn execute_parallel_observed<O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -130,7 +132,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.execute_parallel_routed_observed(
             address,
@@ -166,7 +168,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.validate_parallel(parallel)?;
         self.finish_observed(hidden, state, forward, context, observer)
@@ -174,7 +176,7 @@ where
 }
 impl<B, S> ParallelRoutedComponentKernel<B, S> for TargetKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
 {
@@ -186,7 +188,7 @@ where
     }
     fn execute_parallel_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -217,7 +219,7 @@ where
     }
     fn execute_parallel_routed_observed<P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -231,10 +233,10 @@ where
     where
         P: TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let index = address.index();
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let path = format!("model.layers.{}", self.spec.units[index].layer());
         self.run_parallel_equation(
             index,

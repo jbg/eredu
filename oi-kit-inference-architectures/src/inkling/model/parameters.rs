@@ -7,8 +7,8 @@ use crate::inkling::{
     layer_parameter_groups, mtp_parameter_groups, mtp_state_layout, state_layout,
     vision_layer_parameter_groups, LocalGeometry, ModelArgs,
 };
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ExecutionGraph, ExecutionUnitLayout, OwnedParameterGroupSpec,
     ParameterGroupOwner, PartitionState,
 };
@@ -16,9 +16,9 @@ use eredu_runtime::{
 fn declare_parameters(args: &ModelArgs) -> Result<ArchitectureParameterDescription, Error> {
     let graph = ExecutionGraph::new(
         vec![
-            eredu_runtime::ExecutionGroupSpec::root(VISION_EXECUTION_GROUP),
-            eredu_runtime::ExecutionGroupSpec::root(AUDIO_EXECUTION_GROUP),
-            eredu_runtime::ExecutionGroupSpec::with_dependencies(
+            oi_kit_inference_runtime::ExecutionGroupSpec::root(VISION_EXECUTION_GROUP),
+            oi_kit_inference_runtime::ExecutionGroupSpec::root(AUDIO_EXECUTION_GROUP),
+            oi_kit_inference_runtime::ExecutionGroupSpec::with_dependencies(
                 TEXT_EXECUTION_GROUP,
                 [VISION_EXECUTION_GROUP, AUDIO_EXECUTION_GROUP],
             ),
@@ -78,41 +78,49 @@ fn declare_parameters(args: &ModelArgs) -> Result<ArchitectureParameterDescripti
     ArchitectureParameterDescription::from_owned(&graph, &layout, owned).map_err(Error::backend)
 }
 
-pub(super) fn group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTransport {
+pub(super) fn group_transport(
+    group: usize,
+) -> oi_kit_inference_runtime::ArchitectureGroupTransport {
     match group {
-        0 => eredu_runtime::ArchitectureGroupTransport {
-            placement: eredu_runtime::ArchitectureGroupPlacement::Pipeline,
-            kind: eredu_runtime::ArchitectureGroupKind::VisionEncoder,
+        0 => oi_kit_inference_runtime::ArchitectureGroupTransport {
+            placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::Pipeline,
+            kind: oi_kit_inference_runtime::ArchitectureGroupKind::VisionEncoder,
             first_owner_static_roles: Vec::new(),
             last_owner_static_roles: vec!["vision".into()],
-            merge_destination: eredu_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
-            parallel_subgroup: Some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded),
+            merge_destination:
+                oi_kit_inference_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
+            parallel_subgroup: Some(
+                oi_kit_inference_runtime::ArchitectureParallelSubgroup::TensorSharded,
+            ),
             request_optional: true,
         },
-        1 => eredu_runtime::ArchitectureGroupTransport {
-            placement: eredu_runtime::ArchitectureGroupPlacement::Pipeline,
-            kind: eredu_runtime::ArchitectureGroupKind::AudioEncoder,
+        1 => oi_kit_inference_runtime::ArchitectureGroupTransport {
+            placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::Pipeline,
+            kind: oi_kit_inference_runtime::ArchitectureGroupKind::AudioEncoder,
             first_owner_static_roles: vec!["audio".into()],
             last_owner_static_roles: Vec::new(),
-            merge_destination: eredu_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
+            merge_destination:
+                oi_kit_inference_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
             parallel_subgroup: None,
             request_optional: true,
         },
-        _ => eredu_runtime::ArchitectureGroupTransport {
-            placement: eredu_runtime::ArchitectureGroupPlacement::Pipeline,
-            kind: eredu_runtime::ArchitectureGroupKind::Decoder,
+        _ => oi_kit_inference_runtime::ArchitectureGroupTransport {
+            placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::Pipeline,
+            kind: oi_kit_inference_runtime::ArchitectureGroupKind::Decoder,
             first_owner_static_roles: vec!["embedding".into(), "embedding_norm".into()],
             last_owner_static_roles: vec!["norm".into(), "output".into(), MTP_STATIC_ROLE.into()],
-            merge_destination: eredu_runtime::ArchitectureMergeDestination::LastOwner,
-            parallel_subgroup: Some(eredu_runtime::ArchitectureParallelSubgroup::Decoder),
+            merge_destination: oi_kit_inference_runtime::ArchitectureMergeDestination::LastOwner,
+            parallel_subgroup: Some(
+                oi_kit_inference_runtime::ArchitectureParallelSubgroup::Decoder,
+            ),
             request_optional: false,
         },
     }
 }
 
 pub(super) fn state_partition_plan(
-    layout: &eredu_runtime::StateLayout,
-) -> eredu_runtime::ArchitectureStatePartitionPlan {
+    layout: &oi_kit_inference_runtime::StateLayout,
+) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
     let target_layers = layout
         .segments()
         .iter()
@@ -126,13 +134,13 @@ pub(super) fn state_partition_plan(
 pub fn component_definition(
     args: &ModelArgs,
     geometry: Option<&LocalGeometry>,
-) -> Result<eredu_runtime::ComponentDefinition, Error> {
+) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
     args.validate().map_err(Error::backend_source)?;
     let parameters = declare_parameters(args)?;
     let state = component_state(args, geometry)?;
     let units = component_units(&parameters);
     let ownership = state_partition_plan(&state);
-    eredu_runtime::ComponentDefinition::new(
+    oi_kit_inference_runtime::ComponentDefinition::new(
         "inkling",
         parameters,
         units,
@@ -155,7 +163,7 @@ pub fn parameter_description(args: &ModelArgs) -> Result<ArchitectureParameterDe
 fn component_state(
     args: &ModelArgs,
     geometry: Option<&LocalGeometry>,
-) -> Result<eredu_runtime::StateLayout, Error> {
+) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
     let target = match geometry {
         Some(geometry) => {
             geometry.validate_for(args).map_err(Error::backend_source)?;
@@ -176,7 +184,7 @@ fn component_state(
 
 fn component_units(
     parameters: &ArchitectureParameterDescription,
-) -> Vec<eredu_runtime::ComponentUnit> {
+) -> Vec<oi_kit_inference_runtime::ComponentUnit> {
     (0..parameters.unit_layout().len())
         .map(|ordinal| {
             let address = parameters
@@ -185,11 +193,11 @@ fn component_units(
                 .expect("declared Inkling unit");
             let index = address.index();
             match address.group() {
-                0 => eredu_runtime::ComponentUnit {
+                0 => oi_kit_inference_runtime::ComponentUnit {
                     path: format!("visual.layers.{index}"),
                     state: 0..0,
                 },
-                2 => eredu_runtime::ComponentUnit {
+                2 => oi_kit_inference_runtime::ComponentUnit {
                     path: format!("model.layers.{index}"),
                     state: index..index + 1,
                 },
@@ -199,15 +207,20 @@ fn component_units(
         .collect()
 }
 
-fn invalid(definition: &eredu_runtime::ComponentDefinition, resource: impl Into<String>) -> Error {
-    eredu_runtime::ComponentDefinitionError::Invalid {
+fn invalid(
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+    resource: impl Into<String>,
+) -> Error {
+    oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: definition.id().into(),
         resource: resource.into(),
     }
     .into()
 }
 
-fn validate_identity(definition: &eredu_runtime::ComponentDefinition) -> Result<(), Error> {
+fn validate_identity(
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+) -> Result<(), Error> {
     if definition.id() != "inkling" {
         return Err(invalid(definition, "Inkling component identity"));
     }
@@ -217,8 +230,8 @@ fn validate_identity(definition: &eredu_runtime::ComponentDefinition) -> Result<
 /// Selects physical parameter formats while retaining logical consumers and state identities.
 pub fn project_parameters(
     args: &ModelArgs,
-    definition: &std::sync::Arc<eredu_runtime::ComponentDefinition>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, Error> {
+    definition: &std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     validate_identity(definition)?;
     let parameters = parameter_description(args)?;
     definition
@@ -228,9 +241,9 @@ pub fn project_parameters(
 
 pub(crate) fn select_definition(
     args: &ModelArgs,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&LocalGeometry>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, Error> {
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     args.validate().map_err(Error::backend_source)?;
     validate_identity(&definition)?;
     definition.validate_parameter_topology(&declare_parameters(args)?)?;
@@ -245,7 +258,7 @@ pub(crate) fn select_definition(
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained =
             crate::inkling::local_geometry(args, layout).map_err(Error::backend_source)?;
-        let full = eredu_nn::VocabularyParallelRange {
+        let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.text_config.vocab_size as usize,
             local: 0..args.text_config.vocab_size as usize,
         };

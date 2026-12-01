@@ -2,9 +2,9 @@
 
 use std::{collections::BTreeSet, sync::Arc};
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::{ArtifactInspection, ParallelRankTopology, ParallelTopology};
-use eredu_runtime::executable_binding::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::{ArtifactInspection, ParallelRankTopology, ParallelTopology};
+use oi_kit_inference_runtime::executable_binding::{
     KeyValueRoute, PreparedExecutableConstruction, PreparedExecutableDiscovery,
     PreparedExecutablePlan,
 };
@@ -27,7 +27,7 @@ mod routed_partition;
 pub use retained_session::{PreparedRetainedTextSession, RealizedRank};
 
 pub use direct_session::{construct_selected_composite_session, construct_selected_text_session};
-pub use eredu_runtime::executable_binding::{
+pub use oi_kit_inference_runtime::executable_binding::{
     routed_session::construct_selected_routed_composite_session, PreparedCompositeSessionFacts,
     PreparedTextSessionFacts,
 };
@@ -43,11 +43,11 @@ pub(crate) mod sealed {
     pub trait Sealed {}
 }
 
-pub use eredu_runtime::executable_binding::{
+pub use oi_kit_inference_runtime::executable_binding::{
     CompositeRoute, PartitionedCompositeRoute, PartitionedDenseRoute, PartitionedRoutedRoute,
     PredictionMechanisms, ReplicatedRoute, RoutedRoute, WithoutPrediction,
 };
-pub use eredu_runtime::executable_binding::{
+pub use oi_kit_inference_runtime::executable_binding::{
     PredictionBinding, PreparedExecutionError, PreparedExecutionRoutes,
     PreparedPartitionPredictionResources, PreparedPartitionResources, Unavailable,
 };
@@ -60,10 +60,10 @@ pub struct PreparedPredictionSelection {
     placement: crate::prediction_extension::PredictionPlacementSlot,
     parameters: Arc<crate::prediction_extension::SelectedPredictionParameters>,
     source: SharedCheckpointSource,
-    realization: eredu_runtime::SelectedSpeculativeRealization,
+    realization: oi_kit_inference_runtime::SelectedSpeculativeRealization,
     capability: CapabilityEstimate,
     topology: ParallelRankTopology,
-    residency: eredu_runtime::LayerWeightResidency,
+    residency: oi_kit_inference_runtime::LayerWeightResidency,
 }
 
 /// Opaque branch input created only by the total construction driver.
@@ -119,9 +119,9 @@ impl<S, C, E, F> PreparedExecutionRoute<S, C, E, F> for Unavailable {
 impl PreparedExecutableDiscovery for PreparedModelDiscovery {
     fn bind_executable(
         self,
-        parameters: Option<Arc<eredu_runtime::ArchitectureParameterDescription>>,
-        hooks: Option<eredu_runtime::inspection::ObservationHookSupport>,
-    ) -> Result<Self, eredu_core::capture::CaptureError> {
+        parameters: Option<Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>>,
+        hooks: Option<oi_kit_inference_runtime::inspection::ObservationHookSupport>,
+    ) -> Result<Self, oi_kit_inference_core::capture::CaptureError> {
         self.bind_partition_parameters(parameters)?
             .bind_partition_observation_hooks(hooks)
     }
@@ -131,7 +131,7 @@ impl<C, R, T, X, PD, PT, PX, RX, E, F>
     PreparedExecutableConstruction<C, E, F, PreparedExecutionRoutes<R, T, X, PD, PT, PX, RX>>
     for PreparedModelSources
 where
-    R: PreparedExecutionRoute<eredu_runtime::SelectedReplicatedTextRealization, C, E, F>,
+    R: PreparedExecutionRoute<oi_kit_inference_runtime::SelectedReplicatedTextRealization, C, E, F>,
     T: PreparedExecutionRoute<crate::SelectedRoutedTextRealization, C, E, F>,
     X: PreparedExecutionRoute<crate::replicated_text::SelectedCompositeTextRealization, C, E, F>,
     PD: PreparedExecutionRoute<SelectedDensePartitionedExecution, C, E, F>,
@@ -145,8 +145,8 @@ where
     fn prepare(
         self,
         routes: PreparedExecutionRoutes<R, T, X, PD, PT, PX, RX>,
-        observation: eredu_core::ObservationMechanisms,
-        capture: eredu_core::capture::CaptureCapabilities,
+        observation: oi_kit_inference_core::ObservationMechanisms,
+        capture: oi_kit_inference_core::capture::CaptureCapabilities,
     ) -> Result<
         PreparedExecutablePlan<
             Self::Processor,
@@ -382,7 +382,7 @@ struct ConstructionDispatcher<R, T, X, PD, PT, PX, RX, C, E, F> {
 impl<R, T, X, PD, PT, PX, RX, C, E, F> SelectedExecutionDispatcher
     for ConstructionDispatcher<R, T, X, PD, PT, PX, RX, C, E, F>
 where
-    R: PreparedExecutionRoute<eredu_runtime::SelectedReplicatedTextRealization, C, E, F>,
+    R: PreparedExecutionRoute<oi_kit_inference_runtime::SelectedReplicatedTextRealization, C, E, F>,
     T: PreparedExecutionRoute<crate::SelectedRoutedTextRealization, C, E, F>,
     X: PreparedExecutionRoute<crate::replicated_text::SelectedCompositeTextRealization, C, E, F>,
     PD: PreparedExecutionRoute<SelectedDensePartitionedExecution, C, E, F>,
@@ -394,7 +394,7 @@ where
     type Error = PreparedExecutionError<F>;
     fn replicated(
         self,
-        selected: eredu_runtime::SelectedReplicatedTextRealization,
+        selected: oi_kit_inference_runtime::SelectedReplicatedTextRealization,
     ) -> Result<E, Self::Error> {
         self.routes
             .replicated

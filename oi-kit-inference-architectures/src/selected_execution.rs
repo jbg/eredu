@@ -1,14 +1,14 @@
 //! Total backend-neutral selections retained between cold admission and materialization.
 
-use eredu_core::communication::PipelineActivationDtype;
+use oi_kit_inference_core::communication::PipelineActivationDtype;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::{
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::{
     artifact::ArtifactAdmissionToken, CollectiveGroupId, PreparationAdmission, SessionCapabilities,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ParameterBankResidency, ReplicatedTextRequirements, SelectedReplicatedTextRealization,
     SelectedSpeculativeRealization,
 };
@@ -56,9 +56,9 @@ impl std::fmt::Debug for SelectedQwen4Construction {
 impl SelectedQwen4Construction {
     fn projected_parameter_layout(
         &self,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
-        rank: eredu_core::ParallelRankTopology,
-    ) -> Result<eredu_runtime::LocalModelLayout, String> {
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
+        rank: oi_kit_inference_core::ParallelRankTopology,
+    ) -> Result<oi_kit_inference_runtime::LocalModelLayout, String> {
         let spec = self.selected_target_spec()?;
         let conditional = matches!(self, Self::ConditionalPartitioned { .. });
         let tensor = spec
@@ -70,7 +70,7 @@ impl SelectedQwen4Construction {
         if conditional {
             // Vision follows the shared head/merger partition rules. Target physical
             // ranges above retain GQA replicas, fused recurrent order and companions.
-            let vision = eredu_runtime::derive_partitioned_group_layout(
+            let vision = oi_kit_inference_runtime::derive_partitioned_group_layout(
                 parameters
                     .groups()
                     .iter()
@@ -107,7 +107,7 @@ impl SelectedQwen4Construction {
 
     fn unit_observations(
         &self,
-        descriptor: &eredu_core::ArchitectureDescriptor,
+        descriptor: &oi_kit_inference_core::ArchitectureDescriptor,
     ) -> Result<Vec<crate::partitioned_execution::PartitionedUnitObservation>, String> {
         let spec = self.selected_target_spec()?;
         crate::qwen4_exp::target::partition_unit_observations(&spec, descriptor)
@@ -162,8 +162,8 @@ impl SelectedQwen4Construction {
         &self,
     ) -> Result<
         Option<(
-            eredu_core::ArchitectureDescriptor,
-            &eredu_runtime::SelectedStateRealization,
+            oi_kit_inference_core::ArchitectureDescriptor,
+            &oi_kit_inference_runtime::SelectedStateRealization,
         )>,
         crate::qwen4_exp::prepared::PreparationError,
     > {
@@ -206,7 +206,7 @@ impl SelectedQwen4Construction {
     pub(crate) fn parameter_materialization_workspace(
         &self,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         match self {
             Self::Partitioned { selected, .. } => {
                 selected.parameter_materialization_workspace(mechanisms)
@@ -310,7 +310,7 @@ pub struct SelectedExecution {
     pub(crate) prediction_parameters:
         Option<Arc<crate::prediction_extension::SelectedPredictionParameters>>,
     pub(crate) input_score_attention_workspace:
-        Option<eredu_runtime::memory_estimation::InputScoreAttentionMechanism>,
+        Option<oi_kit_inference_runtime::memory_estimation::InputScoreAttentionMechanism>,
 }
 
 impl SelectedExecution {
@@ -323,17 +323,18 @@ impl SelectedExecution {
 
     fn authored_layout(
         &self,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
         global_rank: usize,
-    ) -> Result<Option<eredu_runtime::LocalModelLayout>, String> {
+    ) -> Result<Option<oi_kit_inference_runtime::LocalModelLayout>, String> {
         let Some(authority) = &self.authored_projection else {
             return Ok(None);
         };
         let topology = self
             .parallel_topology()
             .ok_or("projection has no retained topology")?;
-        let rank = eredu_core::ParallelRankTopology::new(topology.topology(), global_rank)
-            .map_err(|error| error.to_string())?;
+        let rank =
+            oi_kit_inference_core::ParallelRankTopology::new(topology.topology(), global_rank)
+                .map_err(|error| error.to_string())?;
         authority
             .projected_parameter_layout(parameters, rank)
             .map(Some)
@@ -342,7 +343,7 @@ impl SelectedExecution {
     /// Retained native workspace facts; no device or tensor observation.
     pub fn input_score_attention_workspace(
         &self,
-    ) -> Option<eredu_runtime::memory_estimation::InputScoreAttentionMechanism> {
+    ) -> Option<oi_kit_inference_runtime::memory_estimation::InputScoreAttentionMechanism> {
         self.input_score_attention_workspace
     }
 
@@ -350,13 +351,13 @@ impl SelectedExecution {
     /// execution. This is bounded descriptive geometry, not loaded authority.
     pub fn parameter_partition_layout_for_rank(
         &self,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
         parameter: &str,
         global_rank: usize,
-        reservation: &mut (impl eredu_core::capture::CaptureReservation + ?Sized),
+        reservation: &mut (impl oi_kit_inference_core::capture::CaptureReservation + ?Sized),
     ) -> Result<
-        Option<eredu_runtime::ParameterPartitionLayout>,
-        eredu_core::parameters::ParameterError,
+        Option<oi_kit_inference_runtime::ParameterPartitionLayout>,
+        oi_kit_inference_core::parameters::ParameterError,
     > {
         self.parameter_partition_layout_with_index(
             parameters,
@@ -371,7 +372,7 @@ impl SelectedExecution {
         &self,
     ) -> Option<(
         &ReplicatedTextRequirements,
-        &eredu_runtime::PipelineRankProjection,
+        &oi_kit_inference_runtime::PipelineRankProjection,
     )> {
         Some(match self.kind.as_ref() {
             SelectedExecutionKind::PartitionedDense(selected) => {
@@ -389,28 +390,30 @@ impl SelectedExecution {
 
     pub(crate) fn parameter_partition_layout_with_index(
         &self,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
         parameter: &str,
         global_rank: usize,
-        index: Option<&eredu_runtime::ParameterMemberIndex>,
-        reservation: &mut (impl eredu_core::capture::CaptureReservation + ?Sized),
+        index: Option<&oi_kit_inference_runtime::ParameterMemberIndex>,
+        reservation: &mut (impl oi_kit_inference_core::capture::CaptureReservation + ?Sized),
     ) -> Result<
-        Option<eredu_runtime::ParameterPartitionLayout>,
-        eredu_core::parameters::ParameterError,
+        Option<oi_kit_inference_runtime::ParameterPartitionLayout>,
+        oi_kit_inference_core::parameters::ParameterError,
     > {
         let tasks = self.text_realization().materialization_tasks();
         let authored = self
             .authored_layout(parameters, global_rank)
-            .map_err(eredu_core::parameters::ParameterError::Unsupported)?;
+            .map_err(oi_kit_inference_core::parameters::ParameterError::Unsupported)?;
         let Some((execution, rank)) = self.partitioned_ownership() else {
             return Ok(None);
         };
-        let topology =
-            eredu_core::ParallelRankTopology::new(rank.topology().topology(), global_rank)
-                .map_err(|error| {
-                    eredu_core::parameters::ParameterError::Invalid(error.to_string())
-                })?;
-        eredu_runtime::derive_rank_parameter_member_layout(
+        let topology = oi_kit_inference_core::ParallelRankTopology::new(
+            rank.topology().topology(),
+            global_rank,
+        )
+        .map_err(|error| {
+            oi_kit_inference_core::parameters::ParameterError::Invalid(error.to_string())
+        })?;
+        oi_kit_inference_runtime::derive_rank_parameter_member_layout(
             execution,
             topology,
             tasks,
@@ -428,8 +431,8 @@ impl SelectedExecution {
     /// interventions: those require their own admitted budgets and delivery policy.
     pub fn component_partition_layout(
         &self,
-        descriptor: &eredu_core::ArchitectureDescriptor,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
+        descriptor: &oi_kit_inference_core::ArchitectureDescriptor,
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
     ) -> Result<
         Option<crate::component_partition::ComponentPartitionLayout>,
         crate::component_partition::ComponentPartitionError,
@@ -446,8 +449,8 @@ impl SelectedExecution {
     /// The supplied descriptor/parameters must be those retained with this model.
     pub fn component_partition_layout_for_rank(
         &self,
-        descriptor: &eredu_core::ArchitectureDescriptor,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
+        descriptor: &oi_kit_inference_core::ArchitectureDescriptor,
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
         global_rank: usize,
     ) -> Result<
         Option<crate::component_partition::ComponentPartitionLayout>,
@@ -484,8 +487,8 @@ impl SelectedExecution {
     /// Reuse the result across selections and forwards; it contains no native state.
     pub fn component_partition_layouts(
         &self,
-        descriptor: &eredu_core::ArchitectureDescriptor,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
+        descriptor: &oi_kit_inference_core::ArchitectureDescriptor,
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
         max_ranks: usize,
     ) -> Result<
         Option<crate::component_partition::ComponentPartitionLayouts>,
@@ -495,7 +498,7 @@ impl SelectedExecution {
             return Ok(None);
         };
         if topology.world_size() > max_ranks {
-            return Err(eredu_core::capture::CaptureError::Invalid(
+            return Err(oi_kit_inference_core::capture::CaptureError::Invalid(
                 "component rank count exceeds its bound".into(),
             )
             .into());
@@ -510,7 +513,9 @@ impl SelectedExecution {
             .map(Some)
     }
 
-    pub(crate) fn partition_groups(&self) -> Option<&[eredu_runtime::PipelineGroupOwnership]> {
+    pub(crate) fn partition_groups(
+        &self,
+    ) -> Option<&[oi_kit_inference_runtime::PipelineGroupOwnership]> {
         match self.kind.as_ref() {
             SelectedExecutionKind::PartitionedDense(selected) => {
                 Some(selected.requirements().groups())
@@ -525,7 +530,7 @@ impl SelectedExecution {
         }
     }
     /// Exact portable rank topology of a selected partition, when present.
-    pub fn parallel_topology(&self) -> Option<eredu_core::ParallelRankTopology> {
+    pub fn parallel_topology(&self) -> Option<oi_kit_inference_core::ParallelRankTopology> {
         if let Some(rank) = &self.vl_rank {
             return Some(rank.rank());
         }
@@ -564,7 +569,7 @@ impl SelectedExecution {
     }
 
     /// Exact selected processor policy for composite execution.
-    pub fn processor(&self) -> Option<&eredu_runtime::SelectedProcessorExecution> {
+    pub fn processor(&self) -> Option<&oi_kit_inference_runtime::SelectedProcessorExecution> {
         match self.kind.as_ref() {
             SelectedExecutionKind::Composite(selected) => Some(selected.processor()),
             SelectedExecutionKind::PartitionedRouted(selected) => selected.ingress(),
@@ -740,8 +745,10 @@ impl SelectedExecution {
     /// native session reports separately account for the selected local placement.
     pub fn parameter_resources(
         &self,
-    ) -> Result<eredu_runtime::SelectedParameterResources, eredu_runtime::BoundedResidencySizingError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::SelectedParameterResources,
+        oi_kit_inference_runtime::BoundedResidencySizingError,
+    > {
         let (bank_targets, excluded) = self.bank_parameter_targets();
         let text = self.text_realization();
         let tasks = text
@@ -750,7 +757,7 @@ impl SelectedExecution {
             .chain(text.auxiliary_materialization_tasks())
             .cloned()
             .collect::<Vec<_>>();
-        eredu_runtime::selected_parameter_resources(&tasks, &bank_targets, &excluded)
+        oi_kit_inference_runtime::selected_parameter_resources(&tasks, &bank_targets, &excluded)
     }
 
     fn bank_parameter_targets(&self) -> (BTreeSet<String>, BTreeSet<String>) {
@@ -796,19 +803,22 @@ impl SelectedExecution {
 
     /// Source-recipe and compact-bank workspace of the retained rank selection.
     pub fn parameter_materialization_workspace<
-        C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized,
+        C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
     >(
         &self,
         source: &C,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         // Component routes retain global parameters and project their rank here.
         // Prepared-source routes already retain rank cuts in their exact recipes.
         let local_layout = self
             .parallel_topology()
             .zip(self.text_realization().executable_component())
             .map(|(rank, definition)| {
-                eredu_runtime::derive_partitioned_local_layout(definition.parameters(), rank)
+                oi_kit_inference_runtime::derive_partitioned_local_layout(
+                    definition.parameters(),
+                    rank,
+                )
             })
             .transpose()?;
         let layout = local_layout.as_ref();
@@ -821,7 +831,7 @@ impl SelectedExecution {
             }
             _ => self.text_realization().materialization_tasks(),
         };
-        let mut result = eredu_core::ParameterMaterializationWorkspace {
+        let mut result = oi_kit_inference_core::ParameterMaterializationWorkspace {
             ordinary_recipe_peak_bytes: 0,
             expert_member_recipe_peak_bytes: 0,
             compact_bank_bytes: 0,
@@ -829,7 +839,7 @@ impl SelectedExecution {
             expert_member_native_peak_bytes: 0,
             conversion_workspace_bytes: 0,
             ordinary_materializations: match self.text_realization().residency() {
-                eredu_runtime::LayerWeightResidency::DenseDiskStream(options) => options
+                oi_kit_inference_runtime::LayerWeightResidency::DenseDiskStream(options) => options
                     .background_queue_capacity()
                     .checked_add(1)
                     .ok_or("materialization concurrency overflow")?,
@@ -840,31 +850,32 @@ impl SelectedExecution {
         let mut conversion_source_peak = 0u64;
         #[derive(PartialEq, Eq)]
         enum WorkspaceOwner {
-            Primary(eredu_runtime::ReplicatedTextParameterOwner),
-            Auxiliary(eredu_runtime::AuxiliaryModuleResidency),
+            Primary(oi_kit_inference_runtime::ReplicatedTextParameterOwner),
+            Auxiliary(oi_kit_inference_runtime::AuxiliaryModuleResidency),
         }
         let mut ordinary_groups = Vec::<(WorkspaceOwner, u64)>::new();
-        let mut record_group = |task: &eredu_runtime::ReplicatedTextMaterializationTask,
-                                bytes: u64|
-         -> Result<(), String> {
-            let owner = match task.auxiliary_residency() {
-                Some(owner) => WorkspaceOwner::Auxiliary(owner.clone()),
-                None => WorkspaceOwner::Primary(task.owner().clone()),
+        let mut record_group =
+            |task: &oi_kit_inference_runtime::ReplicatedTextMaterializationTask,
+             bytes: u64|
+             -> Result<(), String> {
+                let owner = match task.auxiliary_residency() {
+                    Some(owner) => WorkspaceOwner::Auxiliary(owner.clone()),
+                    None => WorkspaceOwner::Primary(task.owner().clone()),
+                };
+                if let Some((_, total)) = ordinary_groups
+                    .iter_mut()
+                    .find(|(previous, _)| previous == &owner)
+                {
+                    *total = total
+                        .checked_add(bytes)
+                        .ok_or("native group workspace overflow")?;
+                } else {
+                    ordinary_groups.push((owner, bytes));
+                }
+                Ok(())
             };
-            if let Some((_, total)) = ordinary_groups
-                .iter_mut()
-                .find(|(previous, _)| previous == &owner)
-            {
-                *total = total
-                    .checked_add(bytes)
-                    .ok_or("native group workspace overflow")?;
-            } else {
-                ordinary_groups.push((owner, bytes));
-            }
-            Ok(())
-        };
-        let target = |task: &eredu_runtime::ReplicatedTextMaterializationTask,
-                      task_layout: Option<&eredu_runtime::LocalModelLayout>|
+        let target = |task: &oi_kit_inference_runtime::ReplicatedTextMaterializationTask,
+                      task_layout: Option<&oi_kit_inference_runtime::LocalModelLayout>|
          -> Result<String, String> {
             std::iter::once(task.name())
                 .chain(task.aliases().iter().map(String::as_str))
@@ -895,7 +906,7 @@ impl SelectedExecution {
             .chain(prediction_tasks)
             .filter(|(task, _)| !independent.contains(task.name()))
         {
-            let recipe = eredu_runtime::placed_source_recipe(
+            let recipe = oi_kit_inference_runtime::placed_source_recipe(
                 &task.source_recipe().map_err(|error| error.to_string())?,
                 &target(task, task_layout)?,
                 source,
@@ -908,8 +919,10 @@ impl SelectedExecution {
                 let output = recipe.infer(source).map_err(|error| error.to_string())?;
                 conversion_outputs = conversion_outputs
                     .checked_add(
-                        eredu_runtime::selected_addressable_parameter_bytes(task, &output)
-                            .map_err(|error| error.to_string())?,
+                        oi_kit_inference_runtime::selected_addressable_parameter_bytes(
+                            task, &output,
+                        )
+                        .map_err(|error| error.to_string())?,
                     )
                     .ok_or("conversion output size overflow")?;
                 conversion_source_peak = conversion_source_peak.max(native_peak);
@@ -921,7 +934,7 @@ impl SelectedExecution {
             );
             for companion in task.output_companions() {
                 if let Some(task) = companion.materialization_task() {
-                    let recipe = eredu_runtime::placed_source_recipe(
+                    let recipe = oi_kit_inference_runtime::placed_source_recipe(
                         &task.source_recipe().map_err(|error| error.to_string())?,
                         &target(task, task_layout)?,
                         source,
@@ -971,9 +984,9 @@ impl SelectedExecution {
                             let task = parameter.task();
                             let name = target(task, layout)?;
                             if let Some(tensor) = layout.and_then(|layout| layout.tensor(&name)) {
-                                if tensor.additional_placements().iter().chain(std::iter::once(tensor.placement())).any(|p| matches!(p, eredu_runtime::TensorPlacement::Range { axis: 0, start, end } if !( *start..*end).contains(&member.key().member()))) { continue; }
+                                if tensor.additional_placements().iter().chain(std::iter::once(tensor.placement())).any(|p| matches!(p, oi_kit_inference_runtime::TensorPlacement::Range { axis: 0, start, end } if !( *start..*end).contains(&member.key().member()))) { continue; }
                             }
-                            let recipe = eredu_runtime::placed_source_recipe(
+                            let recipe = oi_kit_inference_runtime::placed_source_recipe(
                                 parameter.recipe(),
                                 &name,
                                 source,
@@ -996,8 +1009,10 @@ impl SelectedExecution {
                                 );
                             let output = recipe.infer(source).map_err(|e| e.to_string())?;
                             let selected_bytes =
-                                eredu_runtime::selected_addressable_parameter_bytes(task, &output)
-                                    .map_err(|error| error.to_string())?;
+                                oi_kit_inference_runtime::selected_addressable_parameter_bytes(
+                                    task, &output,
+                                )
+                                .map_err(|error| error.to_string())?;
                             if task.lowering().transforms_payload() {
                                 native_retained = native_retained
                                     .checked_add(selected_bytes)
@@ -1043,8 +1058,8 @@ impl SelectedExecution {
         &self,
     ) -> Result<
         Option<(
-            eredu_runtime::SelectedParameterResources,
-            eredu_runtime::LocalModelLayout,
+            oi_kit_inference_runtime::SelectedParameterResources,
+            oi_kit_inference_runtime::LocalModelLayout,
         )>,
         String,
     > {
@@ -1053,15 +1068,15 @@ impl SelectedExecution {
         };
         let definition = crate::replicated_text::executable_component(self.text_realization())?;
         let parameters = definition.parameters();
-        let layout = eredu_runtime::derive_partitioned_local_layout(parameters, rank)?;
+        let layout = oi_kit_inference_runtime::derive_partitioned_local_layout(parameters, rank)?;
         let (routed, independent) = self.bank_parameter_targets();
         fn size<R, Q>(
             selected: &SelectedPartitionedAdmission<R, Q>,
-            parameters: &eredu_runtime::ArchitectureParameterDescription,
-            layout: &eredu_runtime::LocalModelLayout,
+            parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
+            layout: &oi_kit_inference_runtime::LocalModelLayout,
             routed: &BTreeSet<String>,
             independent: &BTreeSet<String>,
-        ) -> Result<eredu_runtime::SelectedParameterResources, String> {
+        ) -> Result<oi_kit_inference_runtime::SelectedParameterResources, String> {
             let requirements = selected.requirements();
             let owned = parameters
                 .stored_groups(requirements.ownership(), |group, unit| {
@@ -1073,7 +1088,7 @@ impl SelectedExecution {
                 .flat_map(|group| group.members())
                 .map(|member| member.target().to_owned())
                 .collect();
-            eredu_runtime::selected_parameter_resources_for_layout(
+            oi_kit_inference_runtime::selected_parameter_resources_for_layout(
                 selected.materialization_tasks(),
                 layout,
                 &owned,
@@ -1107,7 +1122,7 @@ impl SelectedExecution {
                 .flat_map(|group| group.members())
                 .map(|member| member.target().to_owned())
                 .collect();
-            let auxiliary = eredu_runtime::selected_parameter_resources_for_layout(
+            let auxiliary = oi_kit_inference_runtime::selected_parameter_resources_for_layout(
                 prediction.tasks(),
                 prediction.layout(),
                 &owned,
@@ -1257,7 +1272,7 @@ impl SelectedExecution {
         ) || self.processor().is_some_and(|processor| {
             processor
                 .modalities()
-                .contains(&eredu_core::InputModality::Image)
+                .contains(&oi_kit_inference_core::InputModality::Image)
         })
     }
 }
@@ -1269,7 +1284,7 @@ impl SelectedExecution {
 #[derive(Debug, Clone)]
 pub struct SelectedPreparation {
     pub(crate) prepared_checkpoint_cache:
-        Option<eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     qwen4_construction: Option<Arc<SelectedQwen4Construction>>,
     retained_architecture: Option<crate::processor_plan::ArtifactArchitecturePlan>,
     admission_token: ArtifactAdmissionToken,
@@ -1304,7 +1319,7 @@ impl SelectedPreparation {
         target: SelectedQwen4Construction,
         admission: PreparationAdmission,
         input_score_attention_workspace: Option<
-            eredu_runtime::memory_estimation::InputScoreAttentionMechanism,
+            oi_kit_inference_runtime::memory_estimation::InputScoreAttentionMechanism,
         >,
     ) -> Self {
         let mut execution = match &target {

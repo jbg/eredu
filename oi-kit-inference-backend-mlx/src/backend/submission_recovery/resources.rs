@@ -1,6 +1,6 @@
 //! A bounded, non-progressing observation of the current thread's recovery list.
 use super::*;
-use eredu_core::resources::detached::{
+use oi_kit_inference_core::resources::detached::{
     DetachedResourceLimits, DetachedResourceObservation, DetachedResourceScan,
 };
 

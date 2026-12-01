@@ -9,13 +9,13 @@ mod waveform;
 use prefill::DecoderPrefill;
 
 use crate::decoder::DecoderStaticResources;
-use eredu_runtime::{ComponentEquations as _, ParallelComponentKernel as _};
+use oi_kit_inference_runtime::{ComponentEquations as _, ParallelComponentKernel as _};
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, EmbeddingLookupPolicy, EmbeddingOperator, Error, GroupedNeuralBackend,
     Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ExecutionUnitLayout, ExpertPass, LayerRuntimeState,
     LayeredForwardState, LayeredPartitionInput, LayeredPartitionOutput, OwnedParameterGroupSpec,
     ParameterGroupOwner, ParameterProvider, RuntimeStateComponents, StateLayout,
@@ -42,14 +42,17 @@ pub const RETAINED_PREFILL: bool = true;
 pub(crate) fn state_partition_plan(
     args: &DecoderConfig,
     layout: &StateLayout,
-) -> eredu_runtime::ArchitectureStatePartitionPlan {
+) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
     if args.audio_config.is_some() {
         let decoder = args.num_hidden_layers as usize;
-        eredu_runtime::ArchitectureStatePartitionPlan::new([
-            eredu_runtime::ArchitectureStatePartitionRule::group_units(1, 0..decoder),
-            eredu_runtime::ArchitectureStatePartitionRule::group_units(2, decoder..layout.len()),
+        oi_kit_inference_runtime::ArchitectureStatePartitionPlan::new([
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(1, 0..decoder),
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(
+                2,
+                decoder..layout.len(),
+            ),
         ])
-        .with_packing(eredu_runtime::StatePartitionPacking::PreserveGlobalOrdinals)
+        .with_packing(oi_kit_inference_runtime::StatePartitionPacking::PreserveGlobalOrdinals)
     } else {
         crate::transport::pipeline_state(1, layout)
     }
@@ -63,30 +66,36 @@ pub const TEXT_EXECUTION_GROUP: &str = "text_decoder";
 /// Shared cold and loaded transport ownership for an optional Muse vision root.
 pub(crate) fn vision_group_transport(
     args: &DecoderConfig,
-) -> eredu_runtime::ArchitectureGroupTransport {
-    eredu_runtime::ArchitectureGroupTransport {
-        placement: eredu_runtime::ArchitectureGroupPlacement::Pipeline,
-        kind: eredu_runtime::ArchitectureGroupKind::VisionEncoder,
+) -> oi_kit_inference_runtime::ArchitectureGroupTransport {
+    oi_kit_inference_runtime::ArchitectureGroupTransport {
+        placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::Pipeline,
+        kind: oi_kit_inference_runtime::ArchitectureGroupKind::VisionEncoder,
         first_owner_static_roles: args
             .vision_config
             .as_ref()
             .map_or_else(Vec::new, |_| vec!["vision".into()]),
         last_owner_static_roles: Vec::new(),
-        merge_destination: eredu_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
-        parallel_subgroup: Some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded),
+        merge_destination:
+            oi_kit_inference_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
+        parallel_subgroup: Some(
+            oi_kit_inference_runtime::ArchitectureParallelSubgroup::TensorSharded,
+        ),
         request_optional: true,
     }
 }
 
 /// Shared cold and loaded ownership for small replicated waveform units.
-pub(crate) fn audio_group_transport() -> eredu_runtime::ArchitectureGroupTransport {
-    eredu_runtime::ArchitectureGroupTransport {
-        placement: eredu_runtime::ArchitectureGroupPlacement::Pipeline,
-        kind: eredu_runtime::ArchitectureGroupKind::AudioEncoder,
+pub(crate) fn audio_group_transport() -> oi_kit_inference_runtime::ArchitectureGroupTransport {
+    oi_kit_inference_runtime::ArchitectureGroupTransport {
+        placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::Pipeline,
+        kind: oi_kit_inference_runtime::ArchitectureGroupKind::AudioEncoder,
         first_owner_static_roles: vec![],
         last_owner_static_roles: vec![],
-        merge_destination: eredu_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
-        parallel_subgroup: Some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded),
+        merge_destination:
+            oi_kit_inference_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
+        parallel_subgroup: Some(
+            oi_kit_inference_runtime::ArchitectureParallelSubgroup::TensorSharded,
+        ),
         request_optional: true,
     }
 }
@@ -95,20 +104,20 @@ pub(crate) fn audio_group_transport() -> eredu_runtime::ArchitectureGroupTranspo
 pub(crate) fn vision_partition_boundary_schema(
     args: &DecoderConfig,
     continuation: bool,
-) -> Result<eredu_runtime::BoundaryWireSchema, Error> {
-    use eredu_core::communication::BoundaryTensorDtype as Dtype;
-    use eredu_runtime::BoundaryTensorDimension as Dim;
+) -> Result<oi_kit_inference_runtime::BoundaryWireSchema, Error> {
+    use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+    use oi_kit_inference_runtime::BoundaryTensorDimension as Dim;
     let vision = args
         .vision_config
         .as_ref()
         .ok_or_else(|| Error::backend("Muse vision boundary has no vision configuration"))?;
-    eredu_runtime::BoundaryWireSchema::new(
+    oi_kit_inference_runtime::BoundaryWireSchema::new(
         if continuation {
             "muse.vision_continuation"
         } else {
             "muse.vision_to_decoder"
         },
-        eredu_runtime::BoundaryTensorSpec::new(
+        oi_kit_inference_runtime::BoundaryTensorSpec::new(
             "hidden",
             [
                 Dim::Sequence,
@@ -224,7 +233,7 @@ pub fn prepare_composite_ingress<B>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<PreparedCompositeIngress<B::Tensor>, Error>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
 {
     let prepared = input.prepared();
     let admitted = input.admitted();
@@ -243,7 +252,8 @@ where
     for (part, plan) in prepared.parts().iter().zip(admitted.parts()) {
         match plan {
             MuseInputPartPlan::TextTokens { .. } => {
-                let eredu_core::PreparedInputPayload::TokenIds(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::TokenIds(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Muse-Glimmer admitted text part lost its token payload",
                     ));
@@ -252,7 +262,8 @@ where
                 media.push(IngressKind::Text);
             }
             MuseInputPartPlan::Audio { ingress, .. } => {
-                let eredu_core::PreparedInputPayload::Tensor(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Tensor(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Muse admitted waveform lost its tensor payload",
                     ));
@@ -268,7 +279,8 @@ where
                 });
             }
             MuseInputPartPlan::Vision { ingress, .. } => {
-                let eredu_core::PreparedInputPayload::Tensor(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Tensor(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Muse-Glimmer admitted media part lost its tensor payload",
                     ));
@@ -304,18 +316,20 @@ where
     })
 }
 
-impl<B, S> eredu_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
     for MuseKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
 }
 
-impl<B, S> eredu_runtime::composite_execution::CompositeComponentKernel<B, S> for MuseKernel<B>
+impl<B, S> oi_kit_inference_runtime::composite_execution::CompositeComponentKernel<B, S>
+    for MuseKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -351,7 +365,7 @@ where
         crate::composite_execution::DecoderPrefillRequest<B::Tensor, Self::InputPartPlan>;
 
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: crate::media_plan::AdmittedCompositeInput<Self::InputPartPlan>,
         _context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Self::Error> {
@@ -370,11 +384,11 @@ where
 
     fn admit_prepared_input(
         config: &Self::AdmissionConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
     ) -> Result<
         crate::media_plan::AdmittedCompositeInput<Self::InputPartPlan>,
-        eredu_core::CapabilityError,
+        oi_kit_inference_core::CapabilityError,
     > {
         crate::media_plan::admit_muse_input(config, input, inspector)
     }
@@ -511,25 +525,25 @@ where
         &self,
         source_group: usize,
         destination_group: usize,
-        _selected: &eredu_runtime::ResolvedBoundaryWireSchema,
+        _selected: &oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
         batch: i32,
         source_sequence: i32,
         _groups: &[crate::composite_execution::CompositeGroupInvocation],
         continuation: Option<(i32, i32)>,
-    ) -> Result<Option<eredu_runtime::ResolvedBoundaryWireSchema>, Error> {
+    ) -> Result<Option<oi_kit_inference_runtime::ResolvedBoundaryWireSchema>, Error> {
         let model = self;
         if source_group == 2 && matches!(destination_group, 1 | 2) {
-            use eredu_core::communication::BoundaryTensorDtype as Dtype;
-            use eredu_runtime::BoundaryTensorDimension as Dim;
+            use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+            use oi_kit_inference_runtime::BoundaryTensorDimension as Dim;
             let (sequence, width) =
                 continuation.unwrap_or((source_sequence, model.args.hidden_size));
-            return eredu_runtime::BoundaryWireSchema::new(
+            return oi_kit_inference_runtime::BoundaryWireSchema::new(
                 if destination_group == 2 {
                     "muse.audio_continuation"
                 } else {
                     "muse.audio_to_decoder"
                 },
-                eredu_runtime::BoundaryTensorSpec::new(
+                oi_kit_inference_runtime::BoundaryTensorSpec::new(
                     "hidden",
                     [Dim::Batch, Dim::Sequence, Dim::Fixed(width)],
                     Dtype::Activation,
@@ -554,7 +568,7 @@ where
         &self,
         _unit: usize,
         routed: bool,
-    ) -> Result<eredu_runtime::RoutedTensorReductions, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedTensorReductions, Self::Error> {
         let model = self;
         Ok(super::parallel::routed_tensor_reductions(
             &model.args,
@@ -716,7 +730,7 @@ pub struct ForwardContext<T> {
 /// Pinned text and media modules shared by every storage policy.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct StaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct StaticModules<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Text embedding, final norm, and output head.
     pub text: TextStaticModules<B>,
     /// Optional patch/position modules, merge adapter, and language projection.
@@ -726,7 +740,7 @@ pub struct StaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBa
 /// A streamable native-vision block or decoder block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum Unit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum Unit<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Vision encoder block.
     Vision(VisionBlock<B>),
     /// Text decoder block.
@@ -735,9 +749,9 @@ pub enum Unit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
     Audio(super::AudioUnit<B>),
 }
 
-impl<B, S> eredu_runtime::RoutedComponentKernel<B, S> for MuseKernel<B>
+impl<B, S> oi_kit_inference_runtime::RoutedComponentKernel<B, S> for MuseKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -750,24 +764,26 @@ where
 
     fn routing_points(
         &self,
-        address: eredu_runtime::ExecutionUnitAddress,
-    ) -> Result<Option<eredu_runtime::RoutedObservationPoints>, Error> {
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
+    ) -> Result<Option<oi_kit_inference_runtime::RoutedObservationPoints>, Error> {
         let (group, index) = (address.group(), address.index());
         let path = &self.definition.unit(group, index)?.path;
         if group != 1 || !self.args.is_moe() {
             return Ok(None);
         }
         self.local_state_ordinal(index)?;
-        Ok(Some(eredu_runtime::RoutedObservationPoints::new(
-            eredu_runtime::RoutedBankId::new(0),
-            format!("{path}.routing"),
-            self.args.num_experts,
-        )))
+        Ok(Some(
+            oi_kit_inference_runtime::RoutedObservationPoints::new(
+                oi_kit_inference_runtime::RoutedBankId::new(0),
+                format!("{path}.routing"),
+                self.args.num_experts,
+            ),
+        ))
     }
 
     fn execute_routed_observed<P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -780,7 +796,7 @@ where
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.forward_text_observed(
             address, unit, hidden, state, forward, pass, provider, context, observer,
@@ -789,7 +805,7 @@ where
 
     fn execute_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -807,16 +823,17 @@ where
             (1, Unit::Text(unit)) => self.forward_text_unit_with_provider(
                 index, unit, hidden, state, forward, pass, provider, context,
             ),
-            (_, unit) => <Self as eredu_runtime::ComponentEquations<B, S>>::execute(
+            (_, unit) => <Self as oi_kit_inference_runtime::ComponentEquations<B, S>>::execute(
                 self, address, unit, hidden, state, forward, context,
             ),
         }
     }
 }
 
-impl<B, S> eredu_runtime::ParallelRoutedComponentKernel<B, S> for MuseKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelRoutedComponentKernel<B, S> for MuseKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -829,7 +846,7 @@ where
 
     fn execute_parallel_routed_observed<P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -841,9 +858,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.forward_text_parallel_observed(
             address, unit, hidden, state, forward, pass, provider, parallel, context, observer,
@@ -852,7 +869,7 @@ where
 
     fn execute_parallel_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -863,7 +880,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let (group, index) = (address.group(), address.index());
@@ -871,35 +888,38 @@ where
             (1, Unit::Text(unit)) => self.forward_text_unit_parallel_with_provider(
                 index, unit, hidden, state, forward, pass, provider, parallel, context,
             ),
-            (_, unit) => <Self as eredu_runtime::ParallelComponentKernel<B, S>>::execute_parallel(
-                self, address, unit, hidden, state, forward, parallel, context,
-            ),
+            (_, unit) => {
+                <Self as oi_kit_inference_runtime::ParallelComponentKernel<B, S>>::execute_parallel(
+                    self, address, unit, hidden, state, forward, parallel, context,
+                )
+            }
         }
     }
 }
 
 /// Shared execution contracts over Muse's typed equations and exact pinned resources.
-pub type LayeredModel<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type LayeredModel<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     MuseKernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 
 /// Muse equations, selected geometry, and native-independent resource construction.
-pub struct MuseKernel<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct MuseKernel<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     args: DecoderConfig,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     static_modules: StaticModules<B>,
     parallel_geometry: Option<std::sync::Arc<LocalGeometry>>,
-    selection: Option<eredu_runtime::ComponentSelection>,
+    selection: Option<oi_kit_inference_runtime::ComponentSelection>,
     owns_input: bool,
-    expert_realization:
-        Option<std::sync::Arc<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>>,
+    expert_realization: Option<
+        std::sync::Arc<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
+    >,
 }
 
-impl<B> eredu_runtime::ComponentKernel<B> for MuseKernel<B>
+impl<B> oi_kit_inference_runtime::ComponentKernel<B> for MuseKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
 {
     type Input<'a> = crate::composite_execution::CompositeModelInput<
         'a,
@@ -916,9 +936,9 @@ where
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::Error> {
         if state
             .selected_layout(&self.state_layout_impl()?)
             .map_err(Error::backend)?
@@ -938,16 +958,19 @@ where
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         super::static_safetensors_recipes(&self.args, source)
     }
     fn build_unit(
         &self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::Unit, Self::Error> {
         let (group, index) = (address.group(), address.index());
@@ -1018,7 +1041,7 @@ where
     fn retained_values<'a>(
         &'a self,
         forward: &'a Self::ForwardContext,
-        _address: eredu_runtime::ExecutionUnitAddress,
+        _address: oi_kit_inference_runtime::ExecutionUnitAddress,
     ) -> Self::RetainedContextValues<'a> {
         let mut values = Vec::new();
         values.extend(forward.mask.iter());
@@ -1046,7 +1069,7 @@ where
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MuseKernel<B> {
     #[allow(clippy::too_many_arguments)]
     fn begin_text_partition<S>(
         &mut self,
@@ -1098,7 +1121,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     /// Builds unloaded pinned modules.
     pub fn from_definition(
         args: DecoderConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
         Self::materialize(args, definition, None, None, context)
@@ -1107,7 +1130,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     /// Builds the canonical graph with planner-derived tensor-local geometry.
     pub fn from_parallel_definition(
         args: DecoderConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: LocalGeometry,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
@@ -1117,11 +1140,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     /// Builds exactly the resources and global unit view retained by an authoritative partition.
     pub fn from_partition(
         args: DecoderConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: LocalGeometry,
-        partition: &eredu_runtime::ArchitecturePartition<
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             super::PartitionLocalGeometry,
-            eredu_runtime::NoAuxiliaryBoundarySchema,
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
         >,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
@@ -1130,12 +1153,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
 
     fn materialize(
         args: DecoderConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Option<LocalGeometry>,
         partition: Option<
-            &eredu_runtime::ArchitecturePartition<
+            &oi_kit_inference_runtime::ArchitecturePartition<
                 super::PartitionLocalGeometry,
-                eredu_runtime::NoAuxiliaryBoundarySchema,
+                oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
             >,
         >,
         context: &<B::Tensor as Tensor>::Context,
@@ -1200,16 +1223,18 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
         };
         match partition {
             Some(partition) => {
-                eredu_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
+                oi_kit_inference_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
                     definition, kernel, partition,
                 )
             }
-            None => eredu_runtime::ComponentAdapter::with_pinned_resources::<B>(definition, kernel),
+            None => oi_kit_inference_runtime::ComponentAdapter::with_pinned_resources::<B>(
+                definition, kernel,
+            ),
         }
         .map_err(Error::from)
     }
 
-    fn selected_state(&self) -> Option<&eredu_runtime::PartitionState> {
+    fn selected_state(&self) -> Option<&oi_kit_inference_runtime::PartitionState> {
         self.selection
             .as_ref()
             .and_then(|selection| selection.state())
@@ -1219,7 +1244,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
         &self,
         group: usize,
         index: usize,
-    ) -> Result<eredu_runtime::ExecutionUnitAddress, Error> {
+    ) -> Result<oi_kit_inference_runtime::ExecutionUnitAddress, Error> {
         match &self.selection {
             Some(selection) => selection.address(group, index),
             None => self.definition.unit_address(group, index),
@@ -1255,7 +1280,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     /// Binds the exact selected compact expert banks used by partition-local units.
     pub fn set_expert_realization(
         &mut self,
-        realization: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        realization: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     ) -> Result<(), Error> {
         if !self.args.is_moe() {
             return Err(Error::backend(
@@ -1419,7 +1444,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     ) -> Result<B::Tensor, Error>
     where
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         self.execution_address(1, index)?;
         unit.forward_parallel(
@@ -1452,7 +1478,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.execution_address(1, index)?;
@@ -1731,9 +1757,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
                     owned_embeddings.push(cast_media(
                         audio.expect("validated waveform exists").index(
                             &[
-                                eredu_nn::Index::Full,
-                                eredu_nn::Index::Range(audio_offset, end),
-                                eredu_nn::Index::Full,
+                                oi_kit_inference_nn::Index::Full,
+                                oi_kit_inference_nn::Index::Range(audio_offset, end),
+                                oi_kit_inference_nn::Index::Full,
                             ],
                             context,
                         )?,
@@ -1746,8 +1772,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
                         .expect("validated media exists")
                         .index(
                             &[
-                                eredu_nn::Index::Range(offset, offset + length),
-                                eredu_nn::Index::Full,
+                                oi_kit_inference_nn::Index::Range(offset, offset + length),
+                                oi_kit_inference_nn::Index::Full,
                             ],
                             context,
                         )?
@@ -1791,19 +1817,19 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     }
 }
 
-impl<B, S> eredu_runtime::ComponentEquations<B, S> for MuseKernel<B>
+impl<B, S> oi_kit_inference_runtime::ComponentEquations<B, S> for MuseKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn execute_observed<O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -1812,9 +1838,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let pass = <Self as eredu_runtime::RoutedComponentKernel<B, S>>::expert_pass(
+        let pass = <Self as oi_kit_inference_runtime::RoutedComponentKernel<B, S>>::expert_pass(
             self, address, hidden, forward,
         );
         self.forward_text_observed(
@@ -1824,7 +1850,7 @@ where
             state,
             forward,
             pass,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
             observer,
         )
@@ -1838,15 +1864,17 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.finish_text_observed(hidden, None, context, observer)
     }
     fn group_output_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
-        Ok((group == 0).then(|| eredu_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()))
+        Ok((group == 0)
+            .then(|| oi_kit_inference_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()))
     }
     fn group_input_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
-        Ok((group == 1).then(|| eredu_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
+        Ok((group == 1)
+            .then(|| oi_kit_inference_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
     }
     fn begin<'a>(
         &mut self,
@@ -1867,7 +1895,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         forward: &mut Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,
@@ -1904,7 +1932,7 @@ where
     }
     fn execute(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -1952,9 +1980,10 @@ where
                 context,
             ),
             (1, Unit::Text(unit)) => {
-                let pass = <Self as eredu_runtime::RoutedComponentKernel<B, S>>::expert_pass(
-                    self, address, hidden, forward,
-                );
+                let pass =
+                    <Self as oi_kit_inference_runtime::RoutedComponentKernel<B, S>>::expert_pass(
+                        self, address, hidden, forward,
+                    );
                 self.forward_text_unit_with_provider(
                     index,
                     unit,
@@ -1962,7 +1991,7 @@ where
                     state,
                     forward,
                     pass,
-                    &mut eredu_runtime::ResidentExpertProvider,
+                    &mut oi_kit_inference_runtime::ResidentExpertProvider,
                     context,
                 )
             }
@@ -2019,19 +2048,22 @@ where
     }
 }
 
-impl<B, S> eredu_runtime::ParallelComponentKernel<B, S> for MuseKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelComponentKernel<B, S> for MuseKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn execute_parallel_observed<O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -2041,9 +2073,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let pass = <Self as eredu_runtime::RoutedComponentKernel<B, S>>::expert_pass(
+        let pass = <Self as oi_kit_inference_runtime::RoutedComponentKernel<B, S>>::expert_pass(
             self, address, hidden, forward,
         );
         self.forward_text_parallel_observed(
@@ -2053,7 +2085,7 @@ where
             state,
             forward,
             pass,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             parallel,
             context,
             observer,
@@ -2069,7 +2101,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.finish_text_observed(hidden, Some(parallel), context, observer)
     }
@@ -2077,7 +2109,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         state: &mut S,
         forward: &mut Self::ForwardContext,
         parallel: &B::ParallelContext,
@@ -2123,7 +2155,7 @@ where
     }
     fn execute_parallel(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -2134,9 +2166,10 @@ where
         let (group, index) = (address.group(), address.index());
         match (group, unit) {
             (1, Unit::Text(unit)) => {
-                let pass = <Self as eredu_runtime::RoutedComponentKernel<B, S>>::expert_pass(
-                    self, address, hidden, forward,
-                );
+                let pass =
+                    <Self as oi_kit_inference_runtime::RoutedComponentKernel<B, S>>::expert_pass(
+                        self, address, hidden, forward,
+                    );
                 self.forward_text_unit_parallel_with_provider(
                     index,
                     unit,
@@ -2144,7 +2177,7 @@ where
                     state,
                     forward,
                     pass,
-                    &mut eredu_runtime::ResidentExpertProvider,
+                    &mut oi_kit_inference_runtime::ResidentExpertProvider,
                     parallel,
                     context,
                 )
@@ -2174,17 +2207,18 @@ where
     }
 }
 
-impl<B, S> eredu_runtime::PartitionComponentKernel<B, S> for MuseKernel<B>
+impl<B, S> oi_kit_inference_runtime::PartitionComponentKernel<B, S> for MuseKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
     fn partition_observation_hooks(
         &self,
         _tensor_parallel: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
 
@@ -2199,7 +2233,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredPartitionOutput<B::Tensor>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if !owns_output {
             return self.finish_partition(hidden, state, forward, false, parallel, context);
@@ -2210,10 +2244,10 @@ where
         })
     }
 
-    type Boundary = eredu_runtime::NoAuxiliaryBoundarySchema;
+    type Boundary = oi_kit_inference_runtime::NoAuxiliaryBoundarySchema;
 
     fn boundary_schema(&self) -> Result<Self::Boundary, Self::Error> {
-        Ok(eredu_runtime::NoAuxiliaryBoundarySchema::new(
+        Ok(oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
             self.args().hidden_size,
         ))
     }
@@ -2223,7 +2257,7 @@ where
         input: LayeredPartitionInput<'a, B::Tensor>,
         mask: Option<&B::Tensor>,
         state: &mut S,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error> {
         let expected = selected
             .expected
@@ -2274,15 +2308,15 @@ where
         } else {
             Ok(LayeredPartitionOutput::Boundary {
                 hidden: hidden.clone(),
-                auxiliary: eredu_runtime::NoAuxiliaryBoundary,
+                auxiliary: oi_kit_inference_runtime::NoAuxiliaryBoundary,
             })
         }
     }
 }
 
-impl<B> eredu_runtime::ComponentPinnedResources<B> for MuseKernel<B>
+impl<B> oi_kit_inference_runtime::ComponentPinnedResources<B> for MuseKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
 {
     type Modules = StaticModules<B>;
     fn pinned_modules(&self) -> &Self::Modules {
@@ -2293,7 +2327,7 @@ where
     }
     fn visit_pinned<V>(&self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitor<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitor<B>,
     {
         if let Some(vision) = self
             .static_modules
@@ -2307,7 +2341,7 @@ where
     }
     fn visit_pinned_mut<V>(&mut self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitorMut<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>,
     {
         if let Some(vision) = self
             .static_modules
@@ -2324,7 +2358,7 @@ where
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MuseKernel<B> {
     fn begin_prepared<'a, S>(
         &mut self,
         input: PreparedCompositeInput<'a, B::Tensor, MuseInputPartPlan>,
@@ -2373,7 +2407,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         let model = self;
         if let Some(resumed) = model.resume_prefill(input.decoder_chunk(), state, context)? {
@@ -2443,7 +2477,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         if self.parallel_geometry.is_none() {
             return Err(Error::backend(

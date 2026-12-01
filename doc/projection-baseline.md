@@ -17,13 +17,13 @@ the tracked tree. The checkpoint contains mixed F32/BF16 tensors and tokenizer
 metadata.
 
 ```sh
-CARGO_INCREMENTAL=0 cargo build -p eredu --release \
+CARGO_INCREMENTAL=0 cargo build -p oi-kit-inference --release \
   --example projection_baseline --no-default-features \
   --features mlx,metal,projection-profiling --locked --offline
 python3 validation/projection_baseline.py \
   --binary target/release/examples/projection_baseline \
   --model /path/to/pinned/LFM2.5-1.2B-Instruct-BF16.gguf \
-  --output /tmp/eredu-projection-profile --samples 5 --disable-tf32
+  --output /tmp/oi-kit-inference-projection-profile --samples 5 --disable-tf32
 ```
 
 Native Metal access is required. The runner sanitizes MLX environment overrides,
@@ -61,7 +61,7 @@ Each policy/length pair uses three fresh processes:
    timing runs.
 
 The named replay operations are an explicit F32 cast, GEMM with an evaluated F32
-weight, native mixed matmul, and the shared Eredu projection dispatch. The latter
+weight, native mixed matmul, and the shared oi-kit-inference projection dispatch. The latter
 inherits conversion ownership from capture and previous replays; the other three
 operations isolate defined conversion states. The preconverted GEMM's resident F32
 weight is charged in its baseline, not its incremental peak; its byte count is

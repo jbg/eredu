@@ -14,7 +14,7 @@ opaque prepared prompt to use automatic sizing.
 An unknown effective context or an initial diffusion mode uses 256 output
 tokens. Diffusion has its own refinement canvas and iteration policy.
 
-Pico can remove its remaining-context calculation when it pins an Eredu
+Pico can remove its remaining-context calculation when it pins an oi-kit-inference
 revision with this behavior. Leave `settings.overrides.max_new_tokens` as
 `None` on the prepared-chat request, including requests with media. Reasoning
 and visible reply tokens share the allowance. EOS and stop sequences can
@@ -243,7 +243,7 @@ finalization applies the evolving canonical constraints independently to each
 position. Explicit reseeding remains a prospective change to the retained stream.
 
 See the [LM Inspector integration guide](lm-inspector-execution-control.md) and
-the runnable [controlled generation example](../eredu/examples/controlled_generate.rs).
+the runnable [controlled generation example](../oi-kit-inference/examples/controlled_generate.rs).
 
 Sparse expert-unit capture uses the same capture owner in ordinary and controlled
 text execution. Plan `CaptureTransform::RoutedUnits` from run creation using the
@@ -404,7 +404,7 @@ backbone/projector sources. Both use the same driver for batch-one token prompts
 mel features and replayed speech codes. Each advance settles one text decision
 or one depth pass. The shared realtime transaction publishes the resulting
 language and codec state, schedule, sampler histories and RNG together.
-The turn-based `eredu audio` command drains these controlled advances.
+The turn-based `oi-kit-inference audio` command drains these controlled advances.
 Spoken requests close PCM ingress before response generation. Transcription
 advances the LiveASR session while the input remains open.
 Intermediate depth advances expose progress while retaining tentative codes in
@@ -570,7 +570,7 @@ geometry and history limits apply independently. See [LFM2 prefill validation](l
 The focused native regression runs outside the sandbox:
 
 ```sh
-cargo test -p eredu --no-default-features --features mlx,metal --test chunked_prefill --locked -- --test-threads=1
+cargo test -p oi-kit-inference --no-default-features --features mlx,metal --test chunked_prefill --locked -- --test-threads=1
 ```
 
 Its nonzero two-layer Llama/Mistral fixtures cover CPU and Metal, grouped-query
@@ -836,7 +836,7 @@ states with exact logit agreement. It distinguishes alternative input tokens and
 checks counters for no extra forward execution, state reset, artifact reopening or
 weight materialization during copy/exchange. Separate native storage fixtures cover
 KV sliding windows/capacity and recurrent/convolution arrays.
-`eredu-evaluation::execution_control::continuation_conformance` runs against
+`oi-kit-inference-evaluation::execution_control::continuation_conformance` runs against
 host and loaded native dense, LFM2 convolution/attention, and Qwen3.5 MoE
 recurrent/convolution/attention fixtures. It checks reusable initial and decode
 snapshots, sibling interleaving, fresh admissions, controller state and cumulative
@@ -1680,7 +1680,7 @@ sharing backing each admit their own claim. Do not sum these claims as physical
 residency or add retained payload to resident parameters a second time.
 
 The [consumer workflow](generation-memory.md#controlling-parameter-conversion-retention)
-and [facade example](../eredu/examples/conversion_retention.rs) show configuration,
+and [facade example](../oi-kit-inference/examples/conversion_retention.rs) show configuration,
 live reports and fresh-request forecasting. A finite conversion allowance and
 the independent allocator-cache allowance are not a combined memory limit;
 request state/workspace, original weights, graph/driver storage and padding remain.
@@ -2103,7 +2103,7 @@ bound session loader remain single-device compositions; distributed conversation
 commit, snapshots and externally delivered speech are not established by the
 component's commit agreement.
 
-The `eredu audio realtime` command advances this bound session with wall-clock or recorded timestamps,
+The `oi-kit-inference audio realtime` command advances this bound session with wall-clock or recorded timestamps,
 retries bounded PCM submission and drains committed publications to speakers,
 WAV and JSONL. Pending microphone input is distinct from EOF. In offline mode,
 pending native completion holds recorded time fixed. System playback receipts
@@ -2172,7 +2172,7 @@ construction path.
 For example, two seconds of continuation at the declared 80 ms cadence uses:
 
 ```rust,ignore
-use eredu::api::realtime::{FinalPcmFrame, PcmFinishPolicy};
+use oi_kit_inference::api::realtime::{FinalPcmFrame, PcmFinishPolicy};
 
 input.finish(PcmFinishPolicy {
     final_frame: FinalPcmFrame::ZeroPad,

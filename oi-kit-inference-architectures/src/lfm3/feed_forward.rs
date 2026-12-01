@@ -1,10 +1,10 @@
 //! Dense SwiGLU execution over the shared parameter-provider protocol.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     Error, GroupedNeuralBackend, LinearOperator, LinearSpec, NeuralBackend, ParameterSpec,
     Parameterized, Tensor,
 };
-use eredu_runtime::{ParameterProvider, TensorParallelParameterProvider};
+use oi_kit_inference_runtime::{ParameterProvider, TensorParallelParameterProvider};
 
 use crate::decoder::{DecoderProjectionOperator, TensorParallelProjectionOperator};
 
@@ -21,7 +21,7 @@ pub struct DenseSwiGlu<B: NeuralBackend> {
     /// Up projection (`w3`).
     pub up: B::Linear,
     #[parameter(skip)]
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
 }
 
 /// Declares one dense SwiGLU branch at global or rank-local intermediate width.
@@ -29,7 +29,7 @@ pub(crate) fn dense_parameters(
     args: &ModelArgs,
     root: &str,
     intermediate: i32,
-) -> Result<eredu_nn::SplitGatedProductSpec, Error> {
+) -> Result<oi_kit_inference_nn::SplitGatedProductSpec, Error> {
     let prefix = format!("{root}.feed_forward");
     let linear = |field: &str, input, output| -> Result<LinearSpec, Error> {
         let name = format!("{prefix}.{field}.weight");
@@ -44,20 +44,20 @@ pub(crate) fn dense_parameters(
             )?,
         })
     };
-    eredu_nn::SplitGatedProductSpec::new(
+    oi_kit_inference_nn::SplitGatedProductSpec::new(
         linear("w1", args.hidden_size, intermediate)?,
         linear("w3", args.hidden_size, intermediate)?,
         linear("w2", intermediate, args.hidden_size)?,
-        eredu_nn::GatedProductPolicy::default(),
+        oi_kit_inference_nn::GatedProductPolicy::default(),
     )
 }
 
 impl<B: NeuralBackend> DenseSwiGlu<B> {
     pub(crate) fn from_parameters(
-        parameters: eredu_nn::SplitGatedProductSpec,
+        parameters: oi_kit_inference_nn::SplitGatedProductSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        eredu_nn::DeclareLogicalParameters::logical_parameters(&parameters)?;
+        oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&parameters)?;
         Ok(Self {
             gate: B::linear(parameters.gate, context)?,
             down: B::linear(parameters.down, context)?,
@@ -96,12 +96,12 @@ impl<B: NeuralBackend> DenseSwiGlu<B> {
 /// Dense feed-forward branch.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum FeedForward<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum FeedForward<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Dense SwiGLU.
     Dense(DenseSwiGlu<B>),
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> FeedForward<B> {
     pub(crate) fn from_parameters(
         _layer: usize,
         parameters: super::declarations::FeedForwardParameters,
@@ -118,7 +118,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
     pub fn forward_with_provider<P>(
         &mut self,
         input: &B::Tensor,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         context: &<B::Tensor as Tensor>::Context,
         _provider: &mut P,
     ) -> Result<B::Tensor, Error>
@@ -138,11 +138,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
     pub fn forward_observed_with_provider<P>(
         &mut self,
         input: &B::Tensor,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         context: &<B::Tensor as Tensor>::Context,
         _provider: &mut P,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-        _points: Option<eredu_runtime::RoutedObservationPoints>,
+        _points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
     ) -> Result<B::Tensor, Error>
     where
         P: ParameterProvider<B>,
@@ -157,12 +157,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
     pub fn forward_parallel_observed_with_provider<P>(
         &mut self,
         input: &B::Tensor,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
         _provider: &mut P,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-        _points: Option<eredu_runtime::RoutedObservationPoints>,
+        _points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
     ) -> Result<B::Tensor, Error>
     where
         P: TensorParallelParameterProvider<B>,
@@ -181,7 +181,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
     pub fn forward_parallel_with_provider<P>(
         &mut self,
         input: &B::Tensor,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
         _provider: &mut P,
@@ -199,8 +199,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DecoderProjectionOperator<B>
-    for FeedForward<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    DecoderProjectionOperator<B> for FeedForward<B>
 {
     fn forward_feed_forward_observed(
         &mut self,
@@ -227,8 +227,10 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DecoderProjec
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    TensorParallelProjectionOperator<B> for FeedForward<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > TensorParallelProjectionOperator<B> for FeedForward<B>
 {
     fn forward_feed_forward_parallel_observed(
         &mut self,

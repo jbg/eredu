@@ -2,11 +2,11 @@
 
 use std::convert::Infallible;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextSamplingNative, eager_completion::EagerCompletion, BackendFailure, Submission,
     SubmissionLease,
 };
-use eredu_nn::{Index, Tensor};
+use oi_kit_inference_nn::{Index, Tensor};
 
 use crate::{CandleContext, CandleTensor, CandleToken};
 
@@ -17,7 +17,7 @@ impl TextSamplingNative<CandleContext> for CandleContext {
     type SamplingScope = ();
     type Token = CandleToken;
 
-    fn completion_cancellation_mode() -> Option<eredu_core::CompletionCancellationMode> {
+    fn completion_cancellation_mode() -> Option<oi_kit_inference_core::CompletionCancellationMode> {
         None
     }
     fn begin_sampling(_: &Self::SamplingCompletion) -> Result<(), BackendFailure> {
@@ -39,7 +39,7 @@ impl TextSamplingNative<CandleContext> for CandleContext {
         _: Option<u32>,
         _: usize,
         group: &Infallible,
-        _: &eredu_core::communication::CommunicationAuthority,
+        _: &oi_kit_inference_core::communication::CommunicationAuthority,
         _: &Self,
     ) -> Result<u32, BackendFailure> {
         match *group {}
@@ -76,21 +76,21 @@ impl TextSamplingNative<CandleContext> for CandleContext {
     }
 }
 
-impl eredu_core::backend::local_text::HostCausalVerification for CandleContext {
+impl oi_kit_inference_core::backend::local_text::HostCausalVerification for CandleContext {
     type Values = crate::text_native::CandleTextValues;
     type Queues = Self;
     type Assistant = crate::prediction::CandleAssistantOperators;
     type Embedded = crate::prediction::CandlePredictionOperators;
     type ContextBinding = Self::Values;
 
-    fn execution_device(&self) -> Result<eredu_core::DevicePlan, BackendFailure> {
+    fn execution_device(&self) -> Result<oi_kit_inference_core::DevicePlan, BackendFailure> {
         Ok(self.placement().device_plan())
     }
 
     fn verification_memory(
         context: &Self,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, BackendFailure> {
-        eredu_core::capability::NativePlacementMemory::placement_memory(context)
+    ) -> Result<oi_kit_inference_core::capability::ParameterMemoryFacts, BackendFailure> {
+        oi_kit_inference_core::capability::NativePlacementMemory::placement_memory(context)
     }
 
     type InputTransfer = crate::input_transfer::CandlePromptTransfer;
@@ -100,7 +100,7 @@ impl eredu_core::backend::local_text::HostCausalVerification for CandleContext {
     }
 
     fn verification_tokens(tokens: &[u32], context: &Self) -> Result<CandleTensor, BackendFailure> {
-        eredu_core::input::PlainTextTokens::materialize_tokens(context, tokens)
+        oi_kit_inference_core::input::PlainTextTokens::materialize_tokens(context, tokens)
     }
 
     fn verification_score(

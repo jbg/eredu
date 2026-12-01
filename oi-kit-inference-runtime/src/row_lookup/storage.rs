@@ -2,7 +2,7 @@
 
 use std::{borrow::Borrow, collections::BTreeMap};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::CheckpointParameterBackend,
     residency::{
         parameter_binding::{preflight_bindings, WeightBinding},
@@ -10,7 +10,7 @@ use eredu_core::{
     },
     BackendFailure,
 };
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, ParameterId, Tensor};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, ParameterId, Tensor};
 
 use crate::{
     dense::DenseResidencyMechanisms,
@@ -26,7 +26,7 @@ use super::{
     SelectedRowLookups, TensorParallelRowLookup,
 };
 
-pub use eredu_core::preparation::rows::RowDecode;
+pub use oi_kit_inference_core::preparation::rows::RowDecode;
 
 /// Installed portable row residency and its native decoder.
 pub struct BoundRowBank<N: DenseResidencyMechanisms, D> {
@@ -185,7 +185,7 @@ where
     }
 }
 
-pub use eredu_core::preparation::rows::RowDecodeBinding;
+pub use oi_kit_inference_core::preparation::rows::RowDecodeBinding;
 
 type LocalRowProviders<N, D> = RowLookupProviders<BoundedRowLookup<BoundRowBank<N, D>>>;
 type ParallelRowProviders<B, N, D, G> =
@@ -431,7 +431,7 @@ impl<B, N, D, G, Binding>
 where
     B: DistributedNeuralBackend + CheckpointParameterBackend,
     N: DenseResidencyMechanisms + Clone,
-    D: RowDecode<B, N, Error: From<eredu_core::parameters::ParameterError>>,
+    D: RowDecode<B, N, Error: From<oi_kit_inference_core::parameters::ParameterError>>,
     Binding: RowDecodeBinding<B, N, D>,
     G: Clone + Borrow<B::ParallelContext>,
     N::Transfer: ResidencyTransferOrdering<<B::Tensor as Tensor>::Context, Error = N::Error>,
@@ -456,7 +456,7 @@ impl<B, N, D, G, Binding>
 where
     B: DistributedNeuralBackend + CheckpointParameterBackend,
     N: DenseResidencyMechanisms + Clone,
-    D: RowDecode<B, N, Error: From<eredu_core::parameters::ParameterError>>,
+    D: RowDecode<B, N, Error: From<oi_kit_inference_core::parameters::ParameterError>>,
     Binding: RowDecodeBinding<B, N, D>,
     G: Clone + Borrow<B::ParallelContext>,
     N::Transfer: ResidencyTransferOrdering<<B::Tensor as Tensor>::Context, Error = N::Error>,

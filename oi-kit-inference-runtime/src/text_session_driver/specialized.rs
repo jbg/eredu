@@ -1,7 +1,7 @@
 //! Portable dispatch of admitted specialized text operations.
 
 use crate::text_session_driver::TextSessionResourcesFor;
-use eredu_core::refinement::RefinementBackend;
+use oi_kit_inference_core::refinement::RefinementBackend;
 
 use std::num::{NonZeroU32, NonZeroUsize};
 #[cfg(feature = "tensor-capture")]
@@ -12,7 +12,7 @@ use block::BlockTextDriver;
 mod shared;
 use shared::{SharedTextDriver, SharedTextProposal};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     BackendSession, ModelRuntime, PendingTextInput, Submission, TextGenerationBackend,
     TextOperationError, TextOperationOutput, TextOperationPolicyError, TokenSamplingDecision,
 };
@@ -24,13 +24,13 @@ use super::{
 #[cfg(feature = "tensor-capture")]
 use crate::capture::CaptureSession;
 use crate::speculative::shared_backbone::SharedBackboneMechanisms;
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextOperationDriver,
     decoding::{DecodingCoordination, DecodingMode, DecodingModeError},
     BackendFailure, ExpertCacheTelemetry, GenerationError, ResidencyTelemetry, TextOperationKind,
 };
 #[cfg(feature = "tensor-capture")]
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{
         AdmittedCapturePlan, CaptureDeclarations, CaptureDiscovery, CaptureError,
         CaptureInvocationBounds, CaptureRequestShape, CapturedStep,
@@ -55,7 +55,7 @@ pub type SpecializedTextSubmission<B> = Submission<
 /// Exposes the retained mode state to portable operation selection.
 pub trait TextModeBinding:
     TextGenerationBackend
-    + eredu_core::sampling::SeededRandomKey<
+    + oi_kit_inference_core::sampling::SeededRandomKey<
         Key = <<Self as TextModeBinding>::Refinement as RefinementBackend>::RandomState,
     >
 {
@@ -69,13 +69,13 @@ pub trait TextModeBinding:
 
 impl<B> TextModeBinding for B
 where
-    B: eredu_core::refinement::TextRefinementNative<
+    B: oi_kit_inference_core::refinement::TextRefinementNative<
             BlockSampling: RefinementBackend<RandomState: Clone>,
-        > + eredu_core::session_authority::SpeculativeTargetNative<
+        > + oi_kit_inference_core::session_authority::SpeculativeTargetNative<
             TargetOperators: SharedBackboneMechanisms<
                 ProposalRandomness = <B::BlockSampling as RefinementBackend>::RandomState,
             > + 'static,
-        > + eredu_core::sampling::SeededRandomKey<
+        > + oi_kit_inference_core::sampling::SeededRandomKey<
             Key = <B::BlockSampling as RefinementBackend>::RandomState,
         >,
 {
@@ -85,13 +85,14 @@ where
 
 impl<B, R: 'static, N, T> TextOperationDriver<B> for TextSessionDriver<R, N>
 where
-    B: TextModeBinding<InputTensor = T> + eredu_core::input::PlainTextTokens<T>,
+    B: TextModeBinding<InputTensor = T> + oi_kit_inference_core::input::PlainTextTokens<T>,
     T: Clone + 'static,
     Self: SharedTextDriver<B>
         + BlockTextDriver<B>
         + CausalPrefillDriver<B>
         + BackendSession<B, Output = N::Output, Completion = N::Completion>,
-    B::Error: From<GenerationError> + From<eredu_core::BackendError> + From<BackendFailure>,
+    B::Error:
+        From<GenerationError> + From<oi_kit_inference_core::BackendError> + From<BackendFailure>,
     N: CausalTextMechanisms<
             B,
             Resources = R,
@@ -99,7 +100,7 @@ where
             Token = B::Token,
             SamplingCompletion = B::TextCompletion,
             Model: super::InstalledTextState,
-        > + eredu_core::capability::NativeExecutionMemory<B>
+        > + oi_kit_inference_core::capability::NativeExecutionMemory<B>
         + super::TextTransactionMechanisms,
     R: std::ops::Deref<Target = TextSessionResourcesFor<B, N>>,
 {
@@ -125,7 +126,7 @@ where
         reserve_bytes: u64,
     ) -> NonZeroUsize {
         if runtime.session().prefill_chunking_support::<B>().is_err() {
-            return eredu_core::PrefillChunkPolicy::AUTOMATIC_FALLBACK;
+            return oi_kit_inference_core::PrefillChunkPolicy::AUTOMATIC_FALLBACK;
         }
         super::forecast::automatic_prefill_chunk::<B, N>(
             runtime,
@@ -145,12 +146,12 @@ where
     fn start_text_generation(
         &self,
         _: &B,
-        config: eredu_core::TextGenerationConfig,
+        config: oi_kit_inference_core::TextGenerationConfig,
     ) -> Result<super::TextRequestFor<B>, B::Error> {
         let seed = (config.sampling().temperature != 0.0).then(|| config.seed());
         let prng = seed.map(B::seeded_random).transpose()?;
         let sampler = crate::generation::TextSampler::from_config(&config).map_err(|error| {
-            eredu_core::BackendError::Execution {
+            oi_kit_inference_core::BackendError::Execution {
                 session: "text-generation".into(),
                 operation: "configure Mirostat V2".into(),
                 message: error.to_string(),
@@ -162,8 +163,8 @@ where
     fn sample_causal_submission(
         &self,
         backend: &B,
-        submission: eredu_core::backend::SessionSubmission<B, Self>,
-        filter: &eredu_core::TokenFilter,
+        submission: oi_kit_inference_core::backend::SessionSubmission<B, Self>,
+        filter: &oi_kit_inference_core::TokenFilter,
         state: &mut super::TextRequestFor<B>,
     ) -> Result<Submission<B::Token, B::TextCompletion>, TextOperationError<B::Error>> {
         let sampled = super::causal::sample_causal_scores::<B, N>(
@@ -187,12 +188,12 @@ where
     fn text_execution_control_support(
         &self,
         backend: &B,
-    ) -> eredu_core::execution_control::ControlSupport {
+    ) -> oi_kit_inference_core::execution_control::ControlSupport {
         if let Err(error) = self
             .native()
             .validate_native_target(&self.resources().retained, backend)
         {
-            return eredu_core::execution_control::ControlSupport::Unsupported {
+            return oi_kit_inference_core::execution_control::ControlSupport::Unsupported {
                 reason: error.to_string(),
             };
         }
@@ -202,7 +203,7 @@ where
     fn text_sampling_control_support(
         &self,
         backend: &B,
-    ) -> eredu_core::execution_control::ControlSupport {
+    ) -> oi_kit_inference_core::execution_control::ControlSupport {
         self.text_execution_control_support(backend)
     }
 
@@ -213,9 +214,9 @@ where
     fn configure_refinement_readout(
         &self,
         state: &mut Self::TextGenerationState,
-        selections: Vec<eredu_core::refinement::RefinementScoreSelection>,
-    ) -> Result<(), eredu_core::refinement::RefinementReadoutError> {
-        use eredu_core::refinement::RefinementReadoutError;
+        selections: Vec<oi_kit_inference_core::refinement::RefinementScoreSelection>,
+    ) -> Result<(), oi_kit_inference_core::refinement::RefinementReadoutError> {
+        use oi_kit_inference_core::refinement::RefinementReadoutError;
         let geometry = self
             .resources()
             .model
@@ -230,7 +231,7 @@ where
 
     fn take_refinement_readout(
         state: &mut Self::TextGenerationState,
-    ) -> Option<eredu_core::refinement::RefinementScoreRows> {
+    ) -> Option<oi_kit_inference_core::refinement::RefinementScoreRows> {
         state.readout_selection = None;
         state.readout_rows.take()
     }
@@ -259,14 +260,14 @@ where
             .is_some()
     }
 
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
-        use eredu_core::refinement::RefinementPolicy;
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
+        use oi_kit_inference_core::refinement::RefinementPolicy;
         let estimate = self.resources().model.as_ref().capability_estimate();
         let shared = estimate.shared_backbone_draft();
         let ordinary = estimate
             .ordinary_refinement()
             .filter(|_| self.supports_block_refinement());
-        eredu_core::decoding::DecodingCapabilities {
+        oi_kit_inference_core::decoding::DecodingCapabilities {
             speculation_limits: None,
             autoregressive: ordinary.is_none_or(|policy| policy.causal_sampling),
             diffusion: ordinary.is_some(),
@@ -288,8 +289,11 @@ where
         }
     }
 
-    fn supports_refinement_policy(&self, policy: eredu_core::refinement::RefinementPolicy) -> bool {
-        use eredu_core::refinement::RefinementPolicy;
+    fn supports_refinement_policy(
+        &self,
+        policy: oi_kit_inference_core::refinement::RefinementPolicy,
+    ) -> bool {
+        use oi_kit_inference_core::refinement::RefinementPolicy;
         let capability = self.decoding_capabilities();
         match policy {
             RefinementPolicy::EntropyFeedback(_) => capability.entropy_feedback,
@@ -299,8 +303,8 @@ where
         }
     }
 
-    fn generation_score_kind(&self) -> eredu_core::refinement::PredictionScoreKind {
-        use eredu_core::refinement::PredictionScoreKind;
+    fn generation_score_kind(&self) -> oi_kit_inference_core::refinement::PredictionScoreKind {
+        use oi_kit_inference_core::refinement::PredictionScoreKind;
         let estimate = self.resources().model.as_ref().capability_estimate();
         if estimate.shared_backbone_draft().is_some() || !self.supports_block_refinement() {
             PredictionScoreKind::CausalConditional
@@ -447,7 +451,7 @@ where
     fn commit_text_token(
         runtime: &mut ModelRuntime<B, Self>,
         token: u32,
-        _: eredu_core::refinement::GenerationPosition,
+        _: oi_kit_inference_core::refinement::GenerationPosition,
         state: &mut State<B>,
     ) -> Result<(), B::Error> {
         Self::commit(runtime, token, state)

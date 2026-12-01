@@ -4,7 +4,7 @@
 //! machinery deliberately knows nothing about a model family: format profiles
 //! supply parsers and ordinary generation supplies committed tokenizer ids.
 
-use eredu_core::generation::{
+use oi_kit_inference_core::generation::{
     FinishReason, GenerationCancellationToken, GenerationSequence, SemanticEvent,
     TokenTerminalSignals,
 };
@@ -1194,7 +1194,7 @@ pub(crate) trait CommittedTokenSource {
     }
 
     /// A callback may retain a typed delivery failure while cancelling the run.
-    fn delivery_failure(&self) -> Option<eredu_core::capture::CaptureError> {
+    fn delivery_failure(&self) -> Option<oi_kit_inference_core::capture::CaptureError> {
         None
     }
 }
@@ -1210,9 +1210,9 @@ pub(crate) enum CommittedGenerationError<S, D> {
     /// Token decoding or semantic event construction failed.
     Pipeline(CommittedTokenPipelineError<D>),
     /// Portable generation lifecycle state was invalid.
-    Lifecycle(eredu_core::generation::GenerationError),
+    Lifecycle(oi_kit_inference_core::generation::GenerationError),
     /// Bounded host-record delivery failed after native computation completed.
-    Delivery(eredu_core::capture::CaptureError),
+    Delivery(oi_kit_inference_core::capture::CaptureError),
     /// The backend stopped without producing a terminal token.
     MissingTerminalToken,
 }
@@ -1261,12 +1261,12 @@ impl CommittedGenerationCursor {
     {
         if self.failed {
             return Err(CommittedGenerationError::Lifecycle(
-                eredu_core::generation::GenerationError::FailedGeneration,
+                oi_kit_inference_core::generation::GenerationError::FailedGeneration,
             ));
         }
         if self.finish_reason.is_some() {
             return Err(CommittedGenerationError::Lifecycle(
-                eredu_core::generation::GenerationError::AlreadyFinished,
+                oi_kit_inference_core::generation::GenerationError::AlreadyFinished,
             ));
         }
         let result = (|| {

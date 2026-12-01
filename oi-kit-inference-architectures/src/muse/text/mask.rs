@@ -24,8 +24,8 @@ pub(super) fn attention_mask<B: GroupedNeuralBackend>(
             if width < keys {
                 return Err(Error::backend("Muse attention mask omits retained keys"));
             }
-            let mut indexes = vec![eredu_nn::Index::Full; mask.shape().len()];
-            *indexes.last_mut().unwrap() = eredu_nn::Index::Range(width - keys, width);
+            let mut indexes = vec![oi_kit_inference_nn::Index::Full; mask.shape().len()];
+            *indexes.last_mut().unwrap() = oi_kit_inference_nn::Index::Range(width - keys, width);
             mask.index(&indexes, context)
         })
         .transpose()?;
@@ -39,16 +39,16 @@ pub(super) fn attention_mask<B: GroupedNeuralBackend>(
         return Ok(Some(causal));
     };
     let additive = |mask: B::Tensor| match mask.element_type() {
-        Some(eredu_nn::TensorElementType::Bool) => {
+        Some(oi_kit_inference_nn::TensorElementType::Bool) => {
             let zero = B::Tensor::full_f32(0.0, &[], context)?;
             let excluded = B::Tensor::full_f32(f32::NEG_INFINITY, &[], context)?;
             B::Tensor::where_condition(&mask, &zero, &excluded, context)
         }
         Some(
-            eredu_nn::TensorElementType::F16
-            | eredu_nn::TensorElementType::Bf16
-            | eredu_nn::TensorElementType::F32
-            | eredu_nn::TensorElementType::F64,
+            oi_kit_inference_nn::TensorElementType::F16
+            | oi_kit_inference_nn::TensorElementType::Bf16
+            | oi_kit_inference_nn::TensorElementType::F32
+            | oi_kit_inference_nn::TensorElementType::F64,
         ) => Ok(mask),
         _ => Err(Error::backend(
             "Muse attention mask must declare boolean or floating storage",

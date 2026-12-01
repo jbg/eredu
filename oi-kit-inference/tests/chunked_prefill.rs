@@ -1,17 +1,17 @@
 //! Small native harness for causal prefill boundaries and the ordinary shared driver.
-use eredu_backend_mlx::{backend::MlxBackend, native, MlxTensor};
-use eredu_core::{
+use oi_kit_inference_backend_mlx::{backend::MlxBackend, native, MlxTensor};
+use oi_kit_inference_core::{
     backend::TextOperationDriver, Completion, ControlledTextGeneration, GenerationConfigOverrides,
     ModelRuntime, PrefillChunkPolicy, TextGeneration, TextGenerationConfig, TokenFilter,
     TokenFilterController, TokenOutput,
 };
-use eredu_runtime::{NormalizedLoadRequest, WeightResidency};
+use oi_kit_inference_runtime::{NormalizedLoadRequest, WeightResidency};
 use safemlx::{Array, Device, DeviceType, Stream};
 use std::{convert::Infallible, num::NonZeroUsize};
 
-type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
+type LoadedSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
     MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
 
 fn fixture(sliding: bool) -> tempfile::TempDir {
@@ -50,7 +50,7 @@ fn fixture(sliding: bool) -> tempfile::TempDir {
 }
 
 fn lfm3_fixture() -> tempfile::TempDir {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let config = serde_json::json!({
         "model_type": "lfm3", "architectures": ["Lfm3ForCausalLM"],
         "hidden_size": 32, "intermediate_size": 64, "num_hidden_layers": 3,
@@ -65,8 +65,8 @@ fn lfm3_fixture() -> tempfile::TempDir {
             "sliding_attention": {"rope_type": "default", "rope_theta": 10000.0}
         }
     });
-    let args = eredu_architectures::lfm3::model_args_from_config_value(&config).unwrap();
-    let declaration = eredu_architectures::lfm3::Declaration::new(args).unwrap();
+    let args = oi_kit_inference_architectures::lfm3::model_args_from_config_value(&config).unwrap();
+    let declaration = oi_kit_inference_architectures::lfm3::Declaration::new(args).unwrap();
     let shapes = declaration
         .logical_parameters()
         .unwrap()
@@ -152,7 +152,7 @@ fn run_cases(device: DeviceType, families: Vec<(&str, tempfile::TempDir)>) {
     let stream = Stream::new_with_device(&Device::new(device, 0));
     let weights_stream = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
     let config = TextGenerationConfig::new(
-        eredu_core::resolve_generation_config(
+        oi_kit_inference_core::resolve_generation_config(
             None,
             GenerationConfigOverrides {
                 temperature: Some(0.0),
@@ -180,22 +180,22 @@ fn run_cases(device: DeviceType, families: Vec<(&str, tempfile::TempDir)>) {
                 2 => NormalizedLoadRequest::default()
                     .with_weight_residency(WeightResidency::dense_disk_stream(Default::default())),
                 _ => NormalizedLoadRequest::with_quantization(
-                    eredu_core::QuantizationRequest::Affine {
+                    oi_kit_inference_core::QuantizationRequest::Affine {
                         group_size: 32,
                         bits: 4,
                     },
                 )
                 .with_prepared_checkpoint_cache(
-                    eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
+                    oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
                         directory: root.path().join("prepared"),
                         max_bytes: 64 * 1024 * 1024,
                     },
                 ),
             };
-            let inspected = eredu_architectures::inspect_model(
+            let inspected = oi_kit_inference_architectures::inspect_model(
                 path,
                 &request,
-                &eredu_backend_mlx::inspection_mechanisms(),
+                &oi_kit_inference_backend_mlx::inspection_mechanisms(),
                 native::inspection_media_features(),
             );
             let cold_chunking = inspected
@@ -205,15 +205,15 @@ fn run_cases(device: DeviceType, families: Vec<(&str, tempfile::TempDir)>) {
                 .prefill_chunking_support();
             assert_eq!(cold_chunking, Ok(()));
             let backend = native::backend(&stream, &weights_stream);
-            let model = eredu_core::load_model::<
-                eredu_backend_mlx::backend::MlxBackend<'_>,
+            let model = oi_kit_inference_core::load_model::<
+                oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
                 _,
-                eredu_runtime::ModelLoadFacts<_>,
+                oi_kit_inference_runtime::ModelLoadFacts<_>,
             >(
                 &backend,
                 path,
-                &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
-                eredu_core::ModelLoadOptions::new(request),
+                &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
+                oi_kit_inference_core::ModelLoadOptions::new(request),
             )
             .unwrap_or_else(|error| panic!("{family}, case={case}: {error}"));
             let mut runtime =
@@ -222,8 +222,8 @@ fn run_cases(device: DeviceType, families: Vec<(&str, tempfile::TempDir)>) {
                 TextOperationDriver::<MlxBackend>::text_prefill_chunking_support(runtime.session());
             assert!(loaded_chunking.is_ok(), "{family}, case={case}");
             assert_eq!(cold_chunking.is_ok(), loaded_chunking.is_ok());
-            use eredu_runtime::memory_estimation::LogitsWorkspace;
-            use eredu_runtime::memory_forecast::GenerationForecastSession;
+            use oi_kit_inference_runtime::memory_estimation::LogitsWorkspace;
+            use oi_kit_inference_runtime::memory_forecast::GenerationForecastSession;
             let profile =
                 <_ as GenerationForecastSession<_>>::loaded_memory_profile(&runtime).unwrap();
             assert!(profile.geometry.execution_topology.is_some());
@@ -244,11 +244,12 @@ fn run_cases(device: DeviceType, families: Vec<(&str, tempfile::TempDir)>) {
             for length in [1, 3, 9] {
                 let ids: Vec<_> = (0..length).map(|i| (i * 7 + 3) % 64).collect();
                 runtime.reset().unwrap();
-                let prompt = eredu_runtime::text_session_driver::prepare_plain_text_prompt(
-                    runtime.backend(),
-                    ids.clone(),
-                )
-                .unwrap();
+                let prompt =
+                    oi_kit_inference_runtime::text_session_driver::prepare_plain_text_prompt(
+                        runtime.backend(),
+                        ids.clone(),
+                    )
+                    .unwrap();
                 let output = runtime.prefill(prompt).unwrap().wait().unwrap();
                 let reference = values(output.logits().unwrap());
                 drop(output);
@@ -277,20 +278,23 @@ fn run_cases(device: DeviceType, families: Vec<(&str, tempfile::TempDir)>) {
                             .execution_topology
                             .is_some()
                     );
-                    let mut prompt = eredu_runtime::text_session_driver::prepare_plain_text_prompt(
-                        runtime.backend(),
-                        ids.clone(),
-                    )
-                    .unwrap();
+                    let mut prompt =
+                        oi_kit_inference_runtime::text_session_driver::prepare_plain_text_prompt(
+                            runtime.backend(),
+                            ids.clone(),
+                        )
+                        .unwrap();
                     let identity = prompt.cache_identity().cloned();
                     let mut state =
-                        eredu_core::backend::TextOperationDriver::start_text_generation(
+                        oi_kit_inference_core::backend::TextOperationDriver::start_text_generation(
                             runtime.session(),
                             runtime.backend(),
                             config.clone(),
                         )
                         .unwrap();
-                    while <LoadedSession as eredu_core::backend::TextOperationDriver<_>>::prefill_text_prefix(
+                    while <LoadedSession as oi_kit_inference_core::backend::TextOperationDriver<
+                        _,
+                    >>::prefill_text_prefix(
                         &mut runtime,
                         &mut prompt,
                         NonZeroUsize::new(chunk).unwrap(),
@@ -382,9 +386,11 @@ fn metal_chunked_prefill_matches_unchunked_logits_and_controlled_generation() {
 ))]
 #[test]
 fn apple_metal_loaded_request_forecast_uses_one_physical_pool() {
-    use eredu_core::{InputTokenCount, Observed, PhysicalMemorySemantics};
-    use eredu_runtime::memory_estimation::{estimate_generation_memory, MemoryDomain, MemoryFit};
-    use eredu_runtime::memory_forecast::{
+    use oi_kit_inference_core::{InputTokenCount, Observed, PhysicalMemorySemantics};
+    use oi_kit_inference_runtime::memory_estimation::{
+        estimate_generation_memory, MemoryDomain, MemoryFit,
+    };
+    use oi_kit_inference_runtime::memory_forecast::{
         loaded_generation_request, GenerationForecastOptions, GenerationForecastSession,
     };
 
@@ -392,15 +398,15 @@ fn apple_metal_loaded_request_forecast_uses_one_physical_pool() {
     let weights_stream = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
     let root = fixture(false);
     let backend = native::backend(&stream, &weights_stream);
-    let model = eredu_core::load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+    let model = oi_kit_inference_core::load_model::<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         root.path(),
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
-        eredu_core::ModelLoadOptions::new(NormalizedLoadRequest::default()),
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
+        oi_kit_inference_core::ModelLoadOptions::new(NormalizedLoadRequest::default()),
     )
     .unwrap();
     let runtime = ModelRuntime::<_, _>::install::<LoadedSession>(backend, model).unwrap();
@@ -419,9 +425,9 @@ fn apple_metal_loaded_request_forecast_uses_one_physical_pool() {
     // This tests physical-pool budget comparisons, independently of the
     // process-global allocator cache, which can exceed the synthetic 1 GiB budget.
     let options = GenerationForecastOptions {
-        backend_overhead: Some(eredu_runtime::memory_estimation::MemoryBytes::exact(
-            64 * 1024 * 1024,
-        )),
+        backend_overhead: Some(
+            oi_kit_inference_runtime::memory_estimation::MemoryBytes::exact(64 * 1024 * 1024),
+        ),
         ..Default::default()
     };
     for budget in [None, Some(0), Some(1 << 30)] {
@@ -429,7 +435,7 @@ fn apple_metal_loaded_request_forecast_uses_one_physical_pool() {
             || Observed::unavailable("app headroom unavailable"),
             |value| Observed::Available {
                 value,
-                kind: eredu_core::ObservationKind::Estimated,
+                kind: oi_kit_inference_core::ObservationKind::Estimated,
                 source: "app allocation headroom".into(),
             },
         );
@@ -464,11 +470,13 @@ fn apple_metal_loaded_request_forecast_uses_one_physical_pool() {
 
 #[cfg(feature = "metal")]
 #[test]
-#[ignore = "requires EREDU_PREFILL_REFERENCE from the pinned independent reference exporter"]
+#[ignore = "requires OI_KIT_INFERENCE_PREFILL_REFERENCE from the pinned independent reference exporter"]
 fn released_checkpoint_chunked_prefill_and_cached_decode_match_reference() {
     let fixture: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(std::env::var_os("EREDU_PREFILL_REFERENCE").expect("reference JSON path"))
-            .unwrap(),
+        &std::fs::read(
+            std::env::var_os("OI_KIT_INFERENCE_PREFILL_REFERENCE").expect("reference JSON path"),
+        )
+        .unwrap(),
     )
     .unwrap();
     let tokens = |field: &str| {
@@ -497,20 +505,20 @@ fn released_checkpoint_chunked_prefill_and_cached_decode_match_reference() {
     let stream = Stream::new_with_device(&Device::new(DeviceType::Gpu, 0));
     let weights = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
     let backend = native::backend(&stream, &weights);
-    let model = eredu_core::load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+    let model = oi_kit_inference_core::load_model::<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         std::path::Path::new(fixture["model_path"].as_str().unwrap()),
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
-        eredu_core::ModelLoadOptions::new(NormalizedLoadRequest::default()),
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
+        oi_kit_inference_core::ModelLoadOptions::new(NormalizedLoadRequest::default()),
     )
     .unwrap();
     let mut runtime = ModelRuntime::<_, _>::install::<LoadedSession>(backend, model).unwrap();
     let config = TextGenerationConfig::new(
-        eredu_core::resolve_generation_config(
+        oi_kit_inference_core::resolve_generation_config(
             None,
             GenerationConfigOverrides {
                 temperature: Some(0.0),
@@ -522,18 +530,18 @@ fn released_checkpoint_chunked_prefill_and_cached_decode_match_reference() {
     );
     for chunk in [1, 2, 4, 128] {
         runtime.reset().unwrap();
-        let mut prompt = eredu_runtime::text_session_driver::prepare_plain_text_prompt(
+        let mut prompt = oi_kit_inference_runtime::text_session_driver::prepare_plain_text_prompt(
             runtime.backend(),
             ids.clone(),
         )
         .unwrap();
-        let mut state = eredu_core::backend::TextOperationDriver::start_text_generation(
+        let mut state = oi_kit_inference_core::backend::TextOperationDriver::start_text_generation(
             runtime.session(),
             runtime.backend(),
             config.clone(),
         )
         .unwrap();
-        while <LoadedSession as eredu_core::backend::TextOperationDriver<_>>::prefill_text_prefix(
+        while <LoadedSession as oi_kit_inference_core::backend::TextOperationDriver<_>>::prefill_text_prefix(
             &mut runtime,
             &mut prompt,
             NonZeroUsize::new(chunk).unwrap(),

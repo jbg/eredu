@@ -1,7 +1,7 @@
 //! Native copying for the shared ordinary-continuation snapshot driver.
 
 use super::*;
-use eredu_core::execution_control::{
+use oi_kit_inference_core::execution_control::{
     SamplingGrowthCosts, TextModeSnapshotNative, TextSnapshotNative,
 };
 
@@ -18,8 +18,14 @@ fn copy_array(array: &Array, stream: &Stream) -> Result<Array, Error> {
 }
 
 impl<Dispatch> TextSnapshotNative for MlxBackend<'_, Dispatch> {
-    fn prompt_tensor_identity(tensor: &Array) -> Option<eredu_core::InputTensorIdentity> {
-        eredu_core::input::PreparedInputInspector::identity(&input::MlxInputInspector, tensor).ok()
+    fn prompt_tensor_identity(
+        tensor: &Array,
+    ) -> Option<oi_kit_inference_core::InputTensorIdentity> {
+        oi_kit_inference_core::input::PreparedInputInspector::identity(
+            &input::MlxInputInspector,
+            tensor,
+        )
+        .ok()
     }
     fn prompt_tensor_bytes(tensor: &Array) -> Option<u64> {
         array_storage(tensor)
@@ -69,12 +75,12 @@ impl<Dispatch> TextModeSnapshotNative for MlxBackend<'_, Dispatch> {
         Ok([RandomState::from_key(first), RandomState::from_key(second)])
     }
 
-    fn child_capture_workspace() -> eredu_core::capture::CaptureWorkspaceModel {
+    fn child_capture_workspace() -> oi_kit_inference_core::capture::CaptureWorkspaceModel {
         super::bounded_capture::CAPTURE_WORKSPACE
     }
     fn child_intervention_estimator() -> Result<
-        std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator>,
-        eredu_core::capture::CaptureError,
+        std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         Ok(std::sync::Arc::new(
             super::intervention::NativeInterventionEstimator,

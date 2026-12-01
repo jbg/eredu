@@ -1,7 +1,7 @@
 //! Portable draft execution, observation, and selection retained through native work.
 
-use eredu_core::speculative::assistant::ExternalAssistantBinder;
-use eredu_core::{
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder;
+use oi_kit_inference_core::{
     capability::NativePlacementMemory,
     residency::{
         ParameterConversionRetentionObserver, ParameterConversionRetentionReport,
@@ -21,7 +21,7 @@ use crate::{
     text_session_driver::forecast::DraftForecastFacts,
     SelectedSpeculativeRealization,
 };
-use eredu_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::backend::TextExecutableTypes;
 
 /// Owns the selected portable draft alongside its exact native retirement resources.
 pub struct InstalledDraftSession<B, N> {
@@ -160,15 +160,17 @@ pub trait DraftSessionInstallation<B, Binder, N> {
     /// Consumes startup resources into the installed driver.
     fn install(
         draft: InstalledDraftSession<Binder, N>,
-    ) -> Result<Self::Draft, eredu_core::AutomaticPlanningError>;
+    ) -> Result<Self::Draft, oi_kit_inference_core::AutomaticPlanningError>;
 }
 
 impl<B, Binder, N> DraftSessionInstallation<B, Binder, N>
-    for eredu_core::backend::AdvancedTextGeneration
+    for oi_kit_inference_core::backend::AdvancedTextGeneration
 {
     type Draft = InstalledDraftSession<Binder, N>;
 
-    fn install(draft: Self::Draft) -> Result<Self::Draft, eredu_core::AutomaticPlanningError> {
+    fn install(
+        draft: Self::Draft,
+    ) -> Result<Self::Draft, oi_kit_inference_core::AutomaticPlanningError> {
         Ok(draft)
     }
 }

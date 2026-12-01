@@ -1,9 +1,9 @@
 //! Joins architecture metadata to exact independently stored parameter members.
 use super::{PreparedParameterLocation, PreparedParameterSlot};
 use crate::ParameterBankKey;
-use eredu_checkpoint::recipe::RecipeMetadata;
-use eredu_core::parameters::ParameterError;
-use eredu_nn::ParameterMetadata;
+use oi_kit_inference_checkpoint::recipe::RecipeMetadata;
+use oi_kit_inference_core::parameters::ParameterError;
+use oi_kit_inference_nn::ParameterMetadata;
 use std::collections::BTreeMap;
 
 /// One physical member of an architecture-declared grouped parameter.
@@ -39,7 +39,7 @@ pub enum BankParameterPreparationError {
         binding: String,
         /// Original recipe or source failure.
         #[source]
-        source: eredu_checkpoint::recipe::RecipeError,
+        source: oi_kit_inference_checkpoint::recipe::RecipeError,
     },
 }
 
@@ -49,11 +49,14 @@ pub enum BankParameterPreparationError {
 /// binding order, including independent members reading the same source. It
 /// infers metadata only; parameter slot admission, leases and editing authority
 /// remain separate. No destination is reconstructed from synthetic source names.
-pub fn prepare_bank_parameter_members<'a, C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub fn prepare_bank_parameter_members<
+    'a,
+    C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+>(
     entries: impl IntoIterator<
         Item = (
             ParameterBankKey,
-            &'a [eredu_core::residency::parameter_binding::WeightBinding],
+            &'a [oi_kit_inference_core::residency::parameter_binding::WeightBinding],
         ),
     >,
     targets: &BTreeMap<(ParameterBankKey, String), String>,
@@ -208,8 +211,8 @@ pub fn prepare_bank_parameter_slots(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_checkpoint::recipe::RecipeDtype;
-    use eredu_nn::{LinearCompanionRole, ParameterSpec};
+    use oi_kit_inference_checkpoint::recipe::RecipeDtype;
+    use oi_kit_inference_nn::{LinearCompanionRole, ParameterSpec};
 
     fn declarations() -> Vec<ParameterMetadata> {
         let mut weight =

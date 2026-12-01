@@ -4,12 +4,12 @@
 //! State is an unpublished caller-owned branch; this operation neither establishes
 //! native completion nor commits state or sampled feedback.
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     LayerRuntimeState, LayeredInvocation, ParallelLayeredInvocation, RuntimeStateComponents,
 };
 
@@ -198,10 +198,12 @@ impl<T: Tensor> BackboneInput<T> {
         &self,
         schema: &TargetBoundarySchema,
         context: &T::Context,
-    ) -> Result<eredu_runtime::LayeredPartitionInput<'_, T, TargetBoundary<T>>, BackboneBoundaryError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::LayeredPartitionInput<'_, T, TargetBoundary<T>>,
+        BackboneBoundaryError,
+    > {
         schema.validate_input(&self.tokens, &self.embedded)?;
-        Ok(eredu_runtime::LayeredPartitionInput::Hidden {
+        Ok(oi_kit_inference_runtime::LayeredPartitionInput::Hidden {
             hidden: self.embedded.clone(),
             auxiliary: TargetBoundary::new(
                 self.tokens.clone(),
@@ -220,7 +222,7 @@ pub enum BackboneBoundaryError {
     Input(#[from] crate::nemotron_h::model::TargetBoundaryInputError),
     /// Construction of the readout control failed without invoking any layer.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }
 
 /// Both readouts and their exact shared normalized input from one backbone traversal.
@@ -274,7 +276,7 @@ pub trait BackboneExecution<B: NeuralBackend, S: ?Sized> {
 pub enum BackboneStateError {
     /// Access to a selected state slot failed.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
     /// Selected local stateful layers have no common valid frontier.
     #[error("invalid VoiceChat backbone state: {0}")]
     Inconsistent(&'static str),
@@ -297,8 +299,11 @@ where
                 .iter()
                 .enumerate()
                 .filter_map(|(index, policy)| {
-                    (!matches!(policy, eredu_core::cache::LayerCachePolicy::NoState))
-                        .then_some(index)
+                    (!matches!(
+                        policy,
+                        oi_kit_inference_core::cache::LayerCachePolicy::NoState
+                    ))
+                    .then_some(index)
                 })
                 .collect::<Vec<_>>()
         })

@@ -3,7 +3,7 @@ use super::{
     specs::{FeedForwardParameters, MixerParameters},
     BlockParameters, HybridPolicy,
 };
-use eredu_nn::{DeclareLogicalParameters, Error, LinearSpec};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error, LinearSpec};
 use std::sync::Arc;
 
 /// Validated hybrid text policy with immutable target, static and prediction scopes.
@@ -21,7 +21,9 @@ pub(super) struct Parameters {
     pub shared: Option<super::PredictionSharedSpec>,
 }
 impl DeclareLogicalParameters for Parameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut p = self.statics.logical_parameters()?;
         p.extend(self.target.as_slice().logical_parameters()?);
         p.extend(self.prediction.as_slice().logical_parameters()?);
@@ -49,7 +51,9 @@ impl HybridConfig {
                 BlockParameters::declare_at(
                     &policy,
                     &format!("mtp.layers.{depth}"),
-                    super::HybridLayerPolicy::SelfAttention(eredu_core::AttentionPolicy::Full),
+                    super::HybridLayerPolicy::SelfAttention(
+                        oi_kit_inference_core::AttentionPolicy::Full,
+                    ),
                 )
             })
             .collect::<Result<_, _>>()?;
@@ -62,7 +66,7 @@ impl HybridConfig {
             prediction: Arc::new(prediction),
             shared,
         };
-        eredu_nn::validate_logical_parameter_topology(&scopes.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&scopes.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(Self {
             policy,
@@ -144,10 +148,10 @@ impl HybridConfig {
                     .linear_formats
                     .get(shared.fusion.weight.id.as_str())
                     .copied()
-                    .unwrap_or(eredu_checkpoint::LinearFormat::Dense),
+                    .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense),
             )?;
         }
-        eredu_nn::validate_logical_parameter_topology(&scopes.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&scopes.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(Self {
             policy,
@@ -216,7 +220,10 @@ fn format_linear(spec: &mut LinearSpec, policy: &HybridPolicy) -> Result<(), Err
     )?;
     Ok(())
 }
-fn resize_mlp(spec: &mut eredu_nn::SplitGatedProductSpec, width: i32) -> Result<(), Error> {
+fn resize_mlp(
+    spec: &mut oi_kit_inference_nn::SplitGatedProductSpec,
+    width: i32,
+) -> Result<(), Error> {
     if width <= 0 || width > spec.gate.output {
         return Err(Error::backend(
             "local hybrid feed-forward exceeds declared geometry",
@@ -237,7 +244,7 @@ impl BlockParameters {
                 {
                     return Err(Error::backend("local hybrid attention exceeds declaration"));
                 }
-                let g = eredu_nn::AttentionHeadGeometry::new(
+                let g = oi_kit_inference_nn::AttentionHeadGeometry::new(
                     policy.num_attention_heads,
                     policy.num_key_value_heads,
                     old.key_dimensions(),
@@ -258,7 +265,7 @@ impl BlockParameters {
                         "local hybrid recurrence exceeds declaration",
                     ));
                 }
-                let g = eredu_nn::GatedDeltaHeadGeometry::new(
+                let g = oi_kit_inference_nn::GatedDeltaHeadGeometry::new(
                     policy.linear_num_key_heads,
                     policy.linear_num_value_heads,
                     old.key_dimensions(),
@@ -310,12 +317,13 @@ impl BlockParameters {
                 }
             }
         }
-        let project_mlp = |s: &mut eredu_nn::SplitGatedProductSpec| -> Result<(), Error> {
-            for p in [&mut s.gate, &mut s.up, &mut s.down] {
-                format_linear(p, policy)?;
-            }
-            Ok(())
-        };
+        let project_mlp =
+            |s: &mut oi_kit_inference_nn::SplitGatedProductSpec| -> Result<(), Error> {
+                for p in [&mut s.gate, &mut s.up, &mut s.down] {
+                    format_linear(p, policy)?;
+                }
+                Ok(())
+            };
         match &mut self.feed_forward {
             FeedForwardParameters::Dense(s) => project_mlp(s)?,
             FeedForwardParameters::Routed(s) => {

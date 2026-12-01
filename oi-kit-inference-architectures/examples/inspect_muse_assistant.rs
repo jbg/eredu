@@ -1,5 +1,5 @@
 //! Inspects exact released assistant sources without allocating backend tensors or hashing payloads.
-use eredu_architectures::{
+use oi_kit_inference_architectures::{
     external_assistant::{
         ExternalAssistantArchitecture, ExternalAssistantPreparationVisitor,
         ExternalAssistantTargetProfile, PreparedExternalAssistantSource,
@@ -7,8 +7,8 @@ use eredu_architectures::{
     external_draft::ExternalDraftPreparation,
     muse::DecoderConfig,
 };
-use eredu_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
-use eredu_runtime::WeightLoweringKind;
+use oi_kit_inference_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
+use oi_kit_inference_runtime::WeightLoweringKind;
 
 struct Inspect;
 impl ExternalAssistantPreparationVisitor for Inspect {
@@ -27,13 +27,13 @@ impl ExternalAssistantPreparationVisitor for Inspect {
             .iter()
             .map(|unit| {
                 let owner = match unit.owner() {
-                    eredu_runtime::ReplicatedTextParameterOwner::ExecutionUnit { group, unit } => {
+                    oi_kit_inference_runtime::ReplicatedTextParameterOwner::ExecutionUnit { group, unit } => {
                         serde_json::json!({"group":group, "unit":unit})
                     }
-                    eredu_runtime::ReplicatedTextParameterOwner::StaticRole(role) => {
+                    oi_kit_inference_runtime::ReplicatedTextParameterOwner::StaticRole(role) => {
                         serde_json::json!({"static_role":role})
                     }
-                    eredu_runtime::ReplicatedTextParameterOwner::StaticUnitConsumers {
+                    oi_kit_inference_runtime::ReplicatedTextParameterOwner::StaticUnitConsumers {
                         role,
                         consumers,
                     } => serde_json::json!({"static_role":role, "consumers":consumers}),
@@ -52,7 +52,7 @@ impl ExternalAssistantPreparationVisitor for Inspect {
             let metadata = source.source_metadata(task.name())?;
             Ok(serde_json::json!({"name":task.name(), "shape":metadata.logical_shape,
                 "dtype":format!("{:?}", metadata.stored_dtype), "role":format!("{:?}", task.role())}))
-        }).collect::<Result<Vec<_>, eredu_checkpoint::store::StoreError>>()?;
+        }).collect::<Result<Vec<_>, oi_kit_inference_checkpoint::store::StoreError>>()?;
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
@@ -82,7 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let target = DecoderConfig::from_hf_value(&serde_json::from_slice(&std::fs::read(&args[1])?)?)?;
     let ExternalDraftPreparation::Assistant(preparation) =
-        eredu_architectures::prepare_external_draft(&args[0])?
+        oi_kit_inference_architectures::prepare_external_draft(&args[0])?
     else {
         return Err("artifact is an ordinary target rather than a trained assistant".into());
     };

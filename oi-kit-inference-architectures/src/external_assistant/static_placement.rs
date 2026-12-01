@@ -3,16 +3,16 @@ use crate::{
     composite_execution::ExternalPredictionTargetOperationKind as Kind,
     prepared_sources::PreparedModelDiscovery,
 };
-use eredu_core::communication::CommunicationOperation;
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::CommunicationOperation;
+use oi_kit_inference_core::communication::{
     CommunicationGroupRequirements, CommunicationOperationRequirement, CommunicationTensorLimits,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{CaptureBudget, CaptureError, CaptureReservation, CaptureSkipReason, CaptureUsage},
     ParallelRankTopology,
 };
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     PredictionTensorAssembly, PredictionTensorAssemblyPlan, PredictionTensorSource,
 };
 use std::{collections::BTreeMap, ops::Range};
@@ -78,8 +78,8 @@ impl TargetStaticDescription {
     pub(super) fn compute_precisions(
         &self,
         kind: Kind,
-        tasks: &[eredu_runtime::ReplicatedTextMaterializationTask],
-    ) -> Vec<eredu_core::checkpoint::TensorDtype> {
+        tasks: &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
+    ) -> Vec<oi_kit_inference_core::checkpoint::TensorDtype> {
         let selected = tasks
             .iter()
             .filter(|task| {
@@ -188,7 +188,7 @@ impl PreparedTargetStaticPlacement {
         &self,
         kind: Kind,
         input_shape: &[i32],
-        precisions: Vec<eredu_core::checkpoint::TensorDtype>,
+        precisions: Vec<oi_kit_inference_core::checkpoint::TensorDtype>,
     ) -> Result<PredictionTensorAssemblyPlan, Error> {
         let plan = self.resolve(kind, input_shape)?;
         let input = plan
@@ -240,8 +240,8 @@ impl PreparedTargetStaticPlacement {
     /// Its identity is descriptive and grants no session or transport authority.
     pub(super) fn prepare_cold(
         selected: &crate::SelectedExecution,
-        parameters: &eredu_runtime::ArchitectureParameterDescription,
-        index: &eredu_runtime::ParameterMemberIndex,
+        parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
+        index: &oi_kit_inference_runtime::ParameterMemberIndex,
         description: &TargetStaticDescription,
         kind: Kind,
     ) -> Result<Option<Self>, Error> {
@@ -274,7 +274,7 @@ impl PreparedTargetStaticPlacement {
             usize,
             &mut MetadataReservation,
         ) -> Result<
-            Option<eredu_runtime::ParameterPartitionLayout>,
+            Option<oi_kit_inference_runtime::ParameterPartitionLayout>,
             Error,
         >,
     ) -> Result<Option<Self>, Error> {
@@ -298,7 +298,7 @@ impl PreparedTargetStaticPlacement {
             })?;
         if !publication
             .dtypes()
-            .contains(&eredu_core::checkpoint::TensorDtype::F32)
+            .contains(&oi_kit_inference_core::checkpoint::TensorDtype::F32)
         {
             return Err(Error::backend(
                 "static publication does not admit the precision header",
@@ -434,7 +434,7 @@ fn reserve(budget: &mut MetadataReservation, bytes: u64) -> Result<(), Error> {
     Ok(())
 }
 
-impl eredu_runtime::executable_binding::discovery::ExternalTargetStaticPlacement
+impl oi_kit_inference_runtime::executable_binding::discovery::ExternalTargetStaticPlacement
     for PreparedTargetStaticPlacement
 {
     fn resolve(

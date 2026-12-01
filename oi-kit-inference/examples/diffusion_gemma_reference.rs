@@ -1,27 +1,29 @@
 //! Validates released shared-stack execution against a pinned independent reference.
-use eredu_architectures::diffusion_gemma::{
+use oi_kit_inference_architectures::diffusion_gemma::{
     self,
     model::{TextInput, TextKernel, TextModel},
     FamilyConfig,
 };
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::{
         nn::shared::MlxNeuralBackend, runtime::cache::MlxCacheBackend,
         runtime::checkpoint::store::MlxParameterMaterializationContext, ExecutionContext,
     },
     MlxTensor,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     safetensors::SafetensorsMetadataCatalog,
     store::{open_prepared_safetensors_source, CheckpointSource},
     validation::resolve_safetensors_plan,
 };
-use eredu_nn::{AttentionCache, Parameterized, Tensor, TensorElementType};
-use eredu_runtime::{LayeredArchitecture, LayerwiseRuntime, ResidentRuntime, ResidentUnitWindow};
+use oi_kit_inference_nn::{AttentionCache, Parameterized, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
+    LayeredArchitecture, LayerwiseRuntime, ResidentRuntime, ResidentUnitWindow,
+};
 use safemlx::{Array, Device, DeviceType, Stream};
 use std::{collections::BTreeMap, error::Error, path::PathBuf};
 
-use eredu_runtime::state::KeyValueState;
+use oi_kit_inference_runtime::state::KeyValueState;
 
 type Backend = MlxNeuralBackend;
 type Model = TextModel<Backend>;
@@ -33,8 +35,10 @@ struct LayerObserver<'a> {
     reference: &'a std::collections::HashMap<String, Array>,
     stream: &'a Stream,
 }
-impl eredu_runtime::ActivationObserver<MlxTensor, eredu_nn::Error> for LayerObserver<'_> {
-    fn observe(&mut self, path: &str, value: &MlxTensor) -> Result<(), eredu_nn::Error> {
+impl oi_kit_inference_runtime::ActivationObserver<MlxTensor, oi_kit_inference_nn::Error>
+    for LayerObserver<'_>
+{
+    fn observe(&mut self, path: &str, value: &MlxTensor) -> Result<(), oi_kit_inference_nn::Error> {
         let Some(index) = path
             .strip_prefix("model.decoder.layers.")
             .and_then(|path| path.strip_suffix(".output"))
@@ -49,7 +53,7 @@ impl eredu_runtime::ActivationObserver<MlxTensor, eredu_nn::Error> for LayerObse
         };
         if self.refinement || self.step == 0 {
             compare(&label, value, &self.reference[&label], self.stream)
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
         }
         Ok(())
     }
@@ -57,33 +61,35 @@ impl eredu_runtime::ActivationObserver<MlxTensor, eredu_nn::Error> for LayerObse
 fn load<M: Parameterized<MlxTensor>>(
     module: &mut M,
     source: &dyn CheckpointSource,
-    recipes: &mut BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+    recipes: &mut BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
     stream: &Stream,
 ) -> Result<(), Box<dyn Error>> {
-    let bindings = eredu_runtime::bind_module_recipe_subset(
+    let bindings = oi_kit_inference_runtime::bind_module_recipe_subset(
         module,
         source,
         recipes,
         std::collections::BTreeSet::new(),
         |_| false,
-        <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<
+        <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
             MlxNeuralBackend,
         >>::parameter_target,
     )?;
-    let arrays = eredu_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
+    let arrays = oi_kit_inference_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
         source,
         &bindings,
         |owners| {
-            eredu_runtime::materialize_parameter_owners(
+            oi_kit_inference_runtime::materialize_parameter_owners(
                 source,
                 owners.iter().copied(),
                 &mut MlxParameterMaterializationContext::new(stream, stream),
             )
         },
     )?;
-    eredu_runtime::bind_materialized_unit(
+    oi_kit_inference_runtime::bind_materialized_unit(
         module,
-        eredu_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(arrays)?,
+        oi_kit_inference_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(
+            arrays,
+        )?,
     )?;
     Ok(())
 }
@@ -156,7 +162,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let stream = context.stream();
     let reference = Array::load_safetensors(reference, stream)?;
     if vision_only {
-        use eredu_architectures::{diffusion_gemma::vision::ImageStatic, gemma4::VisionInput};
+        use oi_kit_inference_architectures::{
+            diffusion_gemma::vision::ImageStatic, gemma4::VisionInput,
+        };
         let mut image = ImageStatic::<Backend>::new(&config, stream)?;
         load(&mut image, source.as_ref(), &mut BTreeMap::new(), stream)?;
         let patches = MlxTensor::from_array(

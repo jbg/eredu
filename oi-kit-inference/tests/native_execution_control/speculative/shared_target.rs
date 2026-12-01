@@ -1,6 +1,6 @@
 //! Prepared shared-target admission and prospective adapter workspace.
 use super::*;
-use eredu_core::decoding::{DecodingMode, SpeculationOptionsRequest};
+use oi_kit_inference_core::decoding::{DecodingMode, SpeculationOptionsRequest};
 
 #[test]
 #[cfg_attr(
@@ -25,20 +25,25 @@ fn shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts() 
         serde_json::to_vec(&config).unwrap(),
     )
     .unwrap();
-    let resolved = eredu_architectures::configuration::resolve_model_config(&config).unwrap();
+    let resolved =
+        oi_kit_inference_architectures::configuration::resolve_model_config(&config).unwrap();
     write_tensor_plan(&root.0, resolved.architecture.checkpoint());
     let adapter = fixture(false);
-    let mut declaration: serde_json::Value =
-        serde_json::from_str(eredu_evaluation::nemotron_labs_diffusion::DRAFT_ADAPTER_CONFIG_JSON)
-            .unwrap();
+    let mut declaration: serde_json::Value = serde_json::from_str(
+        oi_kit_inference_evaluation::nemotron_labs_diffusion::DRAFT_ADAPTER_CONFIG_JSON,
+    )
+    .unwrap();
     declaration["r"] = 2.into();
     declaration["lora_alpha"] = 4.into();
     let bytes = serde_json::to_vec(&declaration).unwrap();
     std::fs::write(adapter.0.join("adapter_config.json"), &bytes).unwrap();
     let family =
-        eredu_architectures::nemotron_labs_diffusion::FamilyConfig::from_hf_value(&config).unwrap();
+        oi_kit_inference_architectures::nemotron_labs_diffusion::FamilyConfig::from_hf_value(
+            &config,
+        )
+        .unwrap();
     let declaration =
-        eredu_architectures::nemotron_labs_diffusion::adapter::DraftAdapterConfig::from_json(
+        oi_kit_inference_architectures::nemotron_labs_diffusion::adapter::DraftAdapterConfig::from_json(
             &bytes,
             "nvidia/Nemotron-Labs-Diffusion-3B",
         )
@@ -58,11 +63,13 @@ fn shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts() 
         adapter.0.join("adapter_model.safetensors"),
     )
     .unwrap();
-    let plan = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0").unwrap())
-        .with_draft_adapter(eredu_core::DraftAdapterSource::new(
-            &adapter.0,
-            "nvidia/Nemotron-Labs-Diffusion-3B",
-        ));
+    let plan = ExecutionPlan::fully_resident(
+        oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
+    )
+    .with_draft_adapter(oi_kit_inference_core::DraftAdapterSource::new(
+        &adapter.0,
+        "nvidia/Nemotron-Labs-Diffusion-3B",
+    ));
     let mut loaded =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &root.0, &plan, None)
             .unwrap();
@@ -86,9 +93,9 @@ fn shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts() 
     };
     let request = |settings| {
         (
-            eredu_core::SpeculativeDraft::Target,
+            oi_kit_inference_core::SpeculativeDraft::Target,
             GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::token_ids(&chat, vec![1, 4, 2]),
 
@@ -101,7 +108,7 @@ fn shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts() 
     };
     let expected = {
         let (drafting, mut request) = request(settings);
-        request.output_mode = eredu::api::OutputMode::Text;
+        request.output_mode = oi_kit_inference::api::OutputMode::Text;
         model.drafting_session(drafting, None).generate(request)
     }
     .unwrap();
@@ -117,7 +124,7 @@ fn shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts() 
     let mut returned_to_ar = false;
     let actual = {
         let (drafting, mut request) = request(settings);
-        request.output_mode = eredu::api::OutputMode::Text;
+        request.output_mode = oi_kit_inference::api::OutputMode::Text;
         model.drafting_session(drafting, None).with_controlled(
             request,
             Default::default(),
@@ -181,13 +188,13 @@ fn shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts() 
     };
     let expected = {
         let (drafting, mut request) = request(diffusion);
-        request.output_mode = eredu::api::OutputMode::Text;
+        request.output_mode = oi_kit_inference::api::OutputMode::Text;
         model.drafting_session(drafting, None).generate(request)
     }
     .unwrap();
     let actual = {
         let (drafting, mut request) = request(diffusion);
-        request.output_mode = eredu::api::OutputMode::Text;
+        request.output_mode = oi_kit_inference::api::OutputMode::Text;
         model.drafting_session(drafting, None).with_controlled(
             request,
             Default::default(),

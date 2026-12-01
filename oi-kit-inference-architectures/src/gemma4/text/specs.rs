@@ -1,10 +1,10 @@
 //! Typed ordinary text slots and their invocation, storage, and placement projections.
 use super::super::{LayerPolicy, ModelArgs};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionValueSource, DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration,
     LogicalParameterRole, NormalizationConstructionSpec, ParameterSpec, RotarySpec,
 };
-use eredu_runtime::{MemberSharding, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_runtime::{MemberSharding, ParameterGroupSpec, ParameterRole};
 
 pub(crate) fn linear_spec(
     args: &ModelArgs,
@@ -53,7 +53,7 @@ fn norm(
     ))
 }
 fn validate(parameters: &dyn DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
         .map_err(Error::backend_source)
 }
 
@@ -75,7 +75,7 @@ fn projection_parameters(
 #[derive(Debug, Clone)]
 pub struct AttentionSpec {
     /// Checked query and K/V head axes, including geometry read by shared-state consumers.
-    pub geometry: eredu_nn::AttentionHeadGeometry,
+    pub geometry: oi_kit_inference_nn::AttentionHeadGeometry,
     /// Independent execution and mutable-state policy.
     pub policy: LayerPolicy,
     /// Query projection.
@@ -101,8 +101,12 @@ impl AttentionSpec {
         })?;
         let head = policy.head_dim.get() as i32;
         let kv = policy.num_key_value_heads.get() as i32;
-        let geometry =
-            eredu_nn::AttentionHeadGeometry::new(args.num_attention_heads, kv, head, head)?;
+        let geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
+            args.num_attention_heads,
+            kv,
+            head,
+            head,
+        )?;
         let root = format!("{layer_root}.{layer}.self_attn");
         let owns = policy.key_value.owns_state();
         let declaration = Self {
@@ -353,7 +357,7 @@ impl AttentionSpec {
             ));
         }
         let mut projected = self.clone();
-        projected.geometry = eredu_nn::AttentionHeadGeometry::new(
+        projected.geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
             args.num_attention_heads,
             policy.num_key_value_heads.get() as i32,
             self.geometry.key_dimensions(),
@@ -395,9 +399,9 @@ impl AttentionSpec {
     pub fn state_policy(
         &self,
         range: Option<std::ops::Range<usize>>,
-        tensors: Vec<eredu_core::cache::StateTensorPolicy>,
-    ) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
-        use eredu_core::cache::LayerCachePolicy;
+        tensors: Vec<oi_kit_inference_core::cache::StateTensorPolicy>,
+    ) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
+        use oi_kit_inference_core::cache::LayerCachePolicy;
         validate(self)?;
         // One projection can feed distinct normalized key and value cache payloads.
         let heads = match range {
@@ -441,7 +445,7 @@ impl AttentionSpec {
     pub(crate) fn parameter_groups(&self, root: &str) -> Result<Vec<ParameterGroupSpec>, Error> {
         validate(self)?;
         let query = projection_parameters(vec![&self.query, &self.output])?;
-        let mut groups = vec![eredu_runtime::logical_parameter_group(
+        let mut groups = vec![oi_kit_inference_runtime::logical_parameter_group(
             format!("{root}.query_heads"),
             ParameterRole::AttentionHeads,
             Some(self.geometry.query_heads() as usize),
@@ -468,7 +472,7 @@ impl AttentionSpec {
             slots.extend(self.value.as_ref());
             let kv = projection_parameters(slots)?;
             groups.push(
-                eredu_runtime::logical_parameter_group(
+                oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.key_value_heads"),
                     ParameterRole::AttentionHeads,
                     Some(self.geometry.key_value_heads() as usize),
@@ -483,7 +487,7 @@ impl AttentionSpec {
             norms.extend(norm.logical_parameters()?)
         }
         groups.push(
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 format!("{root}.head_norms"),
                 ParameterRole::Replicated,
                 None,
@@ -549,10 +553,12 @@ pub(super) fn canonical_layer_name(name: &str) -> String {
 
 /// Named storage requests borrow policy; geometry and eligibility come from typed slots.
 pub(crate) fn format_references<'a>(
-    default: Option<eredu_checkpoint::WeightQuantization>,
+    default: Option<oi_kit_inference_checkpoint::WeightQuantization>,
     selected: Option<&'a std::collections::HashSet<String>>,
-    formats: Option<&'a std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>>,
-) -> impl Iterator<Item = (&'a str, Option<eredu_checkpoint::LinearFormat>)> {
+    formats: Option<
+        &'a std::collections::HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
+    >,
+) -> impl Iterator<Item = (&'a str, Option<oi_kit_inference_checkpoint::LinearFormat>)> {
     formats
         .into_iter()
         .flat_map(|formats| formats.iter())
@@ -578,7 +584,7 @@ pub(crate) fn format_references<'a>(
 pub(crate) fn validate_format_references<'a>(
     parameters: &[LogicalParameterDeclaration<'_>],
     routed: &[Option<super::routed::Declaration>],
-    references: impl IntoIterator<Item = (&'a str, Option<eredu_checkpoint::LinearFormat>)>,
+    references: impl IntoIterator<Item = (&'a str, Option<oi_kit_inference_checkpoint::LinearFormat>)>,
 ) -> Result<(), Error> {
     let canonical = |name: &str| {
         let name = canonical_layer_name(name);
@@ -632,14 +638,17 @@ pub(super) struct ParameterNamespace<'a> {
     pub(super) target: &'a str,
 }
 impl ParameterNamespace<'_> {
-    fn id(&self, id: &eredu_nn::ParameterId) -> Result<eredu_nn::ParameterId, Error> {
+    fn id(
+        &self,
+        id: &oi_kit_inference_nn::ParameterId,
+    ) -> Result<oi_kit_inference_nn::ParameterId, Error> {
         let local = id
             .as_str()
             .strip_prefix(&format!("{}.", self.source))
             .ok_or_else(|| {
                 Error::backend("Gemma parameter reference outside its declared owner")
             })?;
-        eredu_nn::ParameterId::new(format!("{}.{local}", self.target))
+        oi_kit_inference_nn::ParameterId::new(format!("{}.{local}", self.target))
             .map_err(Error::backend_source)
     }
     pub(super) fn parameter(&self, source: &ParameterSpec) -> Result<ParameterSpec, Error> {
@@ -664,9 +673,9 @@ impl ParameterNamespace<'_> {
     ) -> Result<NormalizationConstructionSpec, Error> {
         let mut projected = source.clone();
         match &mut projected.scale {
-            eredu_nn::NormalizationScale::Unit => {}
-            eredu_nn::NormalizationScale::Learned(weight)
-            | eredu_nn::NormalizationScale::LearnedOffset { weight, .. } => {
+            oi_kit_inference_nn::NormalizationScale::Unit => {}
+            oi_kit_inference_nn::NormalizationScale::Learned(weight)
+            | oi_kit_inference_nn::NormalizationScale::LearnedOffset { weight, .. } => {
                 *weight = self.parameter(weight)?
             }
         }
@@ -702,7 +711,7 @@ fn project_linear_format(linear: &mut LinearSpec, args: &ModelArgs) -> Result<()
 #[derive(Debug, Clone)]
 pub struct DenseSpec {
     /// Complete gate/value/contraction declaration and resolved GELU equation.
-    pub product: eredu_nn::SplitGatedProductSpec,
+    pub product: oi_kit_inference_nn::SplitGatedProductSpec,
 }
 impl DenseSpec {
     /// Declares one dense branch under its invocation's parameter root.
@@ -713,7 +722,7 @@ impl DenseSpec {
         let width = policy.intermediate_size.get() as i32;
         let root = format!("{layer_root}.{layer}.mlp");
         let spec = Self {
-            product: eredu_nn::SplitGatedProductSpec::new(
+            product: oi_kit_inference_nn::SplitGatedProductSpec::new(
                 linear(args, &root, "gate_proj", args.hidden_size, width, false)?,
                 linear(args, &root, "up_proj", args.hidden_size, width, false)?,
                 linear(args, &root, "down_proj", width, args.hidden_size, false)?,
@@ -881,7 +890,7 @@ impl DenseSpec {
             .all(|(s, t)| s.format == t.format)
     }
     pub(crate) fn parameter_group(&self, root: &str) -> Result<ParameterGroupSpec, Error> {
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{root}.intermediate"),
             ParameterRole::FeedForwardIntermediate,
             Some(self.product.gate.output as usize),
@@ -900,9 +909,11 @@ impl DenseSpec {
 impl DeclareLogicalParameters for DenseSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         if self.product.gate.input != self.product.down.output
-            || (self.product.policy != eredu_nn::GatedProductPolicy::ordinary_gelu()
-                && self.product.policy != eredu_nn::GatedProductPolicy::ordinary_gelu_approximate()
-                && self.product.policy != eredu_nn::GatedProductPolicy::gelu_approximate_f16())
+            || (self.product.policy != oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu()
+                && self.product.policy
+                    != oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu_approximate()
+                && self.product.policy
+                    != oi_kit_inference_nn::GatedProductPolicy::gelu_approximate_f16())
         {
             return Err(Error::backend(
                 "incompatible Gemma dense residual geometry or GELU policy",
@@ -928,11 +939,11 @@ impl ResidualScaleSpec {
         })
     }
     /// Constructs the declared floating parameter without duplicating its geometry.
-    pub fn unloaded<T: eredu_nn::Tensor>(
+    pub fn unloaded<T: oi_kit_inference_nn::Tensor>(
         &self,
         context: &T::Context,
-    ) -> Result<eredu_nn::Parameter<T>, Error> {
-        eredu_nn::Parameter::unloaded(self.weight.clone(), &Self::SHAPE, context)
+    ) -> Result<oi_kit_inference_nn::Parameter<T>, Error> {
+        oi_kit_inference_nn::Parameter::unloaded(self.weight.clone(), &Self::SHAPE, context)
     }
 }
 impl DeclareLogicalParameters for ResidualScaleSpec {
@@ -967,7 +978,7 @@ impl PerLayerSpec {
     pub(crate) fn parameter_group(&self, root: &str) -> Result<ParameterGroupSpec, Error> {
         let mut parameters = self.gate.logical_parameters()?;
         parameters.extend(self.projection.logical_parameters()?);
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{root}.media_channels"),
             ParameterRole::Channels,
             Some(self.gate.output as usize),
@@ -1261,7 +1272,7 @@ impl DeclareLogicalParameters for BlockSpec {
 #[derive(Debug, Clone)]
 pub(crate) struct DecoderBlockSpec {
     pub attention: AttentionSpec,
-    pub attention_arithmetic: eredu_nn::AttentionArithmetic,
+    pub attention_arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     pub dense: DenseSpec,
     pub block: BlockSpec,
     pub routed: Option<super::routed::Declaration>,

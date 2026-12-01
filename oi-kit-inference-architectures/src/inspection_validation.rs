@@ -2,8 +2,8 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use eredu_core::artifact::ArtifactAdmissionToken;
-use eredu_runtime::{NormalizedLoadRequest, ReplicatedTextRequirements};
+use oi_kit_inference_core::artifact::ArtifactAdmissionToken;
+use oi_kit_inference_runtime::{NormalizedLoadRequest, ReplicatedTextRequirements};
 
 use crate::{
     configuration::PredictionExtensionPlan,
@@ -114,36 +114,38 @@ pub(crate) struct ValidatedSelection {
 #[derive(Debug)]
 pub(crate) enum MechanismObservation {
     FloatingStateDtype(
-        eredu_core::checkpoint::TensorDtype,
-        Option<eredu_runtime::StateStorageDtype>,
+        oi_kit_inference_core::checkpoint::TensorDtype,
+        Option<oi_kit_inference_runtime::StateStorageDtype>,
     ),
-    RowStorage(Option<eredu_runtime::AddressableStorageCapabilities>),
+    RowStorage(Option<oi_kit_inference_runtime::AddressableStorageCapabilities>),
     RowWorkspace(
-        eredu_runtime::RowLookupDescriptor,
-        Option<Option<eredu_runtime::RowLookupWorkspace>>,
+        oi_kit_inference_runtime::RowLookupDescriptor,
+        Option<Option<oi_kit_inference_runtime::RowLookupWorkspace>>,
     ),
     RowDecodeMemory(
-        eredu_runtime::RowLookupDescriptor,
-        Option<eredu_nn::mechanism_memory::MechanismMemoryContract>,
+        oi_kit_inference_runtime::RowLookupDescriptor,
+        Option<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract>,
     ),
-    InputScoreWorkspace(Option<eredu_runtime::memory_estimation::InputScoreAttentionMechanism>),
-    Observation(eredu_core::ObservationMechanisms),
-    Capture(eredu_core::capture::CaptureCapabilities),
-    Preparation(eredu_core::PreparationMechanismCapabilities),
-    Grouped(eredu_runtime::GroupedOperationRequirement, bool),
+    InputScoreWorkspace(
+        Option<oi_kit_inference_runtime::memory_estimation::InputScoreAttentionMechanism>,
+    ),
+    Observation(oi_kit_inference_core::ObservationMechanisms),
+    Capture(oi_kit_inference_core::capture::CaptureCapabilities),
+    Preparation(oi_kit_inference_core::PreparationMechanismCapabilities),
+    Grouped(oi_kit_inference_runtime::GroupedOperationRequirement, bool),
     Text(
         ReplicatedTextRequirements,
-        eredu_runtime::ReplicatedTextSelectionRequest,
-        eredu_runtime::BackendMechanismCapabilities,
+        oi_kit_inference_runtime::ReplicatedTextSelectionRequest,
+        oi_kit_inference_runtime::BackendMechanismCapabilities,
     ),
-    Processor(eredu_runtime::MediaPrimitiveCapabilities),
+    Processor(oi_kit_inference_runtime::MediaPrimitiveCapabilities),
     State(
-        eredu_runtime::StateRealizationRequirements,
-        eredu_runtime::CacheResidencyPolicy,
-        eredu_runtime::StateMechanismCapabilities,
+        oi_kit_inference_runtime::StateRealizationRequirements,
+        oi_kit_inference_runtime::CacheResidencyPolicy,
+        oi_kit_inference_runtime::StateMechanismCapabilities,
     ),
-    Speculative(eredu_runtime::SpeculativeMechanismCapabilities),
-    Communication(eredu_core::communication::CommunicationCapabilities),
+    Speculative(oi_kit_inference_runtime::SpeculativeMechanismCapabilities),
+    Communication(oi_kit_inference_core::communication::CommunicationCapabilities),
 }
 
 impl MechanismObservation {
@@ -195,8 +197,8 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
 {
     fn floating_state_dtype(
         &self,
-        source: &eredu_core::checkpoint::TensorDtype,
-    ) -> Option<eredu_runtime::StateStorageDtype> {
+        source: &oi_kit_inference_core::checkpoint::TensorDtype,
+    ) -> Option<oi_kit_inference_runtime::StateStorageDtype> {
         let facts = self.provider.floating_state_dtype(source);
         self.observations
             .borrow_mut()
@@ -207,7 +209,9 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
         facts
     }
 
-    fn row_lookup_storage(&self) -> Option<eredu_runtime::AddressableStorageCapabilities> {
+    fn row_lookup_storage(
+        &self,
+    ) -> Option<oi_kit_inference_runtime::AddressableStorageCapabilities> {
         let facts = self.provider.row_lookup_storage();
         self.observations
             .borrow_mut()
@@ -217,8 +221,11 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
 
     fn row_lookup_workspace(
         &self,
-        descriptor: &eredu_runtime::RowLookupDescriptor,
-    ) -> Result<Option<eredu_runtime::RowLookupWorkspace>, eredu_runtime::RowLookupError> {
+        descriptor: &oi_kit_inference_runtime::RowLookupDescriptor,
+    ) -> Result<
+        Option<oi_kit_inference_runtime::RowLookupWorkspace>,
+        oi_kit_inference_runtime::RowLookupError,
+    > {
         let facts = self.provider.row_lookup_workspace(descriptor);
         // Failures carry native causes without semantic equality. Re-evaluate a
         // failed selection rather than treating equal diagnostic text as a proof.
@@ -233,9 +240,11 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
 
     fn row_lookup_decode_memory(
         &self,
-        descriptor: &eredu_runtime::RowLookupDescriptor,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_runtime::RowLookupError>
-    {
+        descriptor: &oi_kit_inference_runtime::RowLookupDescriptor,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_runtime::RowLookupError,
+    > {
         let facts = self.provider.row_lookup_decode_memory(descriptor);
         self.observations
             .borrow_mut()
@@ -248,7 +257,7 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
 
     fn input_score_attention_workspace(
         &self,
-    ) -> Option<eredu_runtime::memory_estimation::InputScoreAttentionMechanism> {
+    ) -> Option<oi_kit_inference_runtime::memory_estimation::InputScoreAttentionMechanism> {
         let facts = self.provider.input_score_attention_workspace();
         self.observations
             .borrow_mut()
@@ -256,7 +265,7 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
         facts
     }
 
-    fn observation_mechanisms(&self) -> eredu_core::ObservationMechanisms {
+    fn observation_mechanisms(&self) -> oi_kit_inference_core::ObservationMechanisms {
         let facts = self.provider.observation_mechanisms();
         self.observations
             .borrow_mut()
@@ -264,7 +273,7 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
         facts
     }
 
-    fn capture_capabilities(&self) -> eredu_core::capture::CaptureCapabilities {
+    fn capture_capabilities(&self) -> oi_kit_inference_core::capture::CaptureCapabilities {
         let facts = self.provider.capture_capabilities();
         self.observations
             .borrow_mut()
@@ -272,7 +281,7 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
         facts
     }
 
-    fn preparation_capabilities(&self) -> eredu_core::PreparationMechanismCapabilities {
+    fn preparation_capabilities(&self) -> oi_kit_inference_core::PreparationMechanismCapabilities {
         let facts = self.provider.preparation_capabilities();
         self.observations
             .borrow_mut()
@@ -282,7 +291,7 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
 
     fn supports_grouped_operation(
         &self,
-        requirement: eredu_runtime::GroupedOperationRequirement,
+        requirement: oi_kit_inference_runtime::GroupedOperationRequirement,
     ) -> bool {
         let supported = self.provider.supports_grouped_operation(requirement);
         self.observations
@@ -294,8 +303,8 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
     fn replicated_text_capabilities(
         &self,
         requirements: &ReplicatedTextRequirements,
-        request: &eredu_runtime::ReplicatedTextSelectionRequest,
-    ) -> eredu_runtime::BackendMechanismCapabilities {
+        request: &oi_kit_inference_runtime::ReplicatedTextSelectionRequest,
+    ) -> oi_kit_inference_runtime::BackendMechanismCapabilities {
         let facts = self
             .provider
             .replicated_text_capabilities(requirements, request);
@@ -311,9 +320,9 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
 
     fn state_capabilities(
         &self,
-        requirements: &eredu_runtime::StateRealizationRequirements,
-        policy: &eredu_runtime::CacheResidencyPolicy,
-    ) -> eredu_runtime::StateMechanismCapabilities {
+        requirements: &oi_kit_inference_runtime::StateRealizationRequirements,
+        policy: &oi_kit_inference_runtime::CacheResidencyPolicy,
+    ) -> oi_kit_inference_runtime::StateMechanismCapabilities {
         let facts = self.provider.state_capabilities(requirements, policy);
         self.observations
             .borrow_mut()
@@ -325,7 +334,7 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
         facts
     }
 
-    fn processor_capabilities(&self) -> eredu_runtime::MediaPrimitiveCapabilities {
+    fn processor_capabilities(&self) -> oi_kit_inference_runtime::MediaPrimitiveCapabilities {
         let facts = self.provider.processor_capabilities();
         self.observations
             .borrow_mut()
@@ -333,7 +342,9 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
         facts
     }
 
-    fn speculative_capabilities(&self) -> eredu_runtime::SpeculativeMechanismCapabilities {
+    fn speculative_capabilities(
+        &self,
+    ) -> oi_kit_inference_runtime::SpeculativeMechanismCapabilities {
         let facts = self.provider.speculative_capabilities();
         self.observations
             .borrow_mut()
@@ -341,7 +352,9 @@ impl<P: crate::PreparationMechanismProvider> crate::PreparationMechanismProvider
         facts
     }
 
-    fn communication_capabilities(&self) -> eredu_core::communication::CommunicationCapabilities {
+    fn communication_capabilities(
+        &self,
+    ) -> oi_kit_inference_core::communication::CommunicationCapabilities {
         let facts = self.provider.communication_capabilities();
         self.observations
             .borrow_mut()

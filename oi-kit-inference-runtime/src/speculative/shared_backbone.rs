@@ -1,6 +1,6 @@
 //! Masked drafting and causal verification over one retained executable.
 
-use eredu_core::refinement::RefinementBackend;
+use oi_kit_inference_core::refinement::RefinementBackend;
 pub(super) mod execution;
 pub use execution::SharedRefinementState;
 
@@ -12,7 +12,7 @@ use crate::{
     executable_binding::retained_session::PreparedInputPartPlan,
     generation::refinement::architecture::BlockRefinementGeometry,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     BoundedCompletion, SpeculativeCommit, SpeculativeExecutor, SpeculativePrefill, Submission,
 };
 
@@ -38,8 +38,8 @@ pub struct SharedDraftAdapterGeometry {
 pub struct SharedBackboneExecutionPolicy {
     geometry: crate::generation::refinement::architecture::BlockRefinementGeometry,
     mask_token_id: u32,
-    defaults: eredu_core::refinement::MaskedRefinementConfig,
-    diffusion: eredu_core::refinement::MaskedRefinementConfig,
+    defaults: oi_kit_inference_core::refinement::MaskedRefinementConfig,
+    diffusion: oi_kit_inference_core::refinement::MaskedRefinementConfig,
     seed_first: bool,
     adapter: Option<SharedDraftAdapterGeometry>,
     inherit_target_temperature: bool,
@@ -50,12 +50,12 @@ impl SharedBackboneExecutionPolicy {
     pub fn new(
         geometry: crate::generation::refinement::architecture::BlockRefinementGeometry,
         mask_token_id: u32,
-        defaults: eredu_core::refinement::MaskedRefinementConfig,
-        diffusion: eredu_core::refinement::MaskedRefinementConfig,
+        defaults: oi_kit_inference_core::refinement::MaskedRefinementConfig,
+        diffusion: oi_kit_inference_core::refinement::MaskedRefinementConfig,
         seed_first: bool,
         adapter: Option<SharedDraftAdapterGeometry>,
         inherit_target_temperature: bool,
-    ) -> Result<Self, eredu_core::decoding::DecodingModeError> {
+    ) -> Result<Self, oi_kit_inference_core::decoding::DecodingModeError> {
         SharedBackboneDraftOptions::new(geometry, defaults, mask_token_id, false)?;
         Ok(Self {
             geometry,
@@ -93,16 +93,22 @@ impl SharedBackboneExecutionPolicy {
     pub fn diffusion_policy(
         self,
         temperature: f32,
-    ) -> Result<eredu_core::refinement::RefinementPolicy, eredu_core::decoding::DecodingModeError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::refinement::RefinementPolicy,
+        oi_kit_inference_core::decoding::DecodingModeError,
+    > {
         let mut config = self.diffusion.options();
         config.temperature = temperature;
-        Ok(eredu_core::refinement::RefinementPolicy::MaskedUnmasking {
-            config: config.try_into().map_err(|_| {
-                eredu_core::decoding::DecodingModeError::Unsupported("diffusion temperature")
-            })?,
-            mask_token_id: self.mask_token_id,
-        })
+        Ok(
+            oi_kit_inference_core::refinement::RefinementPolicy::MaskedUnmasking {
+                config: config.try_into().map_err(|_| {
+                    oi_kit_inference_core::decoding::DecodingModeError::Unsupported(
+                        "diffusion temperature",
+                    )
+                })?,
+                mask_token_id: self.mask_token_id,
+            },
+        )
     }
     /// Maximum proposals exclude the seeded committed position.
     pub fn proposal_capacity(self) -> std::num::NonZeroUsize {
@@ -111,10 +117,11 @@ impl SharedBackboneExecutionPolicy {
     /// Admits a lane against the shared target's selected draft policy.
     pub fn prepare_lane(
         self,
-        config: &eredu_core::generation::GenerationRequestConfig,
-        generation: &eredu_core::TextGenerationConfig,
-    ) -> Result<SharedBackboneDraftOptions, eredu_core::generation::GenerationError> {
-        use eredu_core::{
+        config: &oi_kit_inference_core::generation::GenerationRequestConfig,
+        generation: &oi_kit_inference_core::TextGenerationConfig,
+    ) -> Result<SharedBackboneDraftOptions, oi_kit_inference_core::generation::GenerationError>
+    {
+        use oi_kit_inference_core::{
             decoding::{DecodingMode, DecodingModeError, SpeculationOptions},
             generation::GenerationError,
         };
@@ -141,10 +148,11 @@ impl SharedBackboneExecutionPolicy {
     /// Resolves one request against the already retained numerical declaration.
     pub fn prepare(
         self,
-        options: eredu_core::decoding::SpeculationOptions,
+        options: oi_kit_inference_core::decoding::SpeculationOptions,
         target_temperature: f32,
-    ) -> Result<SharedBackboneDraftOptions, eredu_core::decoding::DecodingModeError> {
-        use eredu_core::{decoding::DecodingModeError, refinement::RefinementPolicy};
+    ) -> Result<SharedBackboneDraftOptions, oi_kit_inference_core::decoding::DecodingModeError>
+    {
+        use oi_kit_inference_core::{decoding::DecodingModeError, refinement::RefinementPolicy};
         let options = options.request();
         if options.max_draft_tokens > self.proposal_capacity() {
             return Err(DecodingModeError::Unsupported(
@@ -189,7 +197,7 @@ impl SharedBackboneExecutionPolicy {
 #[derive(Debug, Clone, Copy)]
 pub struct SharedBackboneDraftOptions {
     geometry: crate::generation::refinement::architecture::BlockRefinementGeometry,
-    policy: eredu_core::refinement::MaskedRefinementConfig,
+    policy: oi_kit_inference_core::refinement::MaskedRefinementConfig,
     mask_token_id: u32,
     adapter: bool,
 }
@@ -198,18 +206,20 @@ impl SharedBackboneDraftOptions {
     /// Checks token and complete-canvas geometry before native allocation.
     pub fn new(
         geometry: crate::generation::refinement::architecture::BlockRefinementGeometry,
-        policy: eredu_core::refinement::MaskedRefinementConfig,
+        policy: oi_kit_inference_core::refinement::MaskedRefinementConfig,
         mask_token_id: u32,
         adapter: bool,
-    ) -> Result<Self, eredu_core::decoding::DecodingModeError> {
+    ) -> Result<Self, oi_kit_inference_core::decoding::DecodingModeError> {
         if geometry.canvas_length.get() < 2
             || geometry.canvas_length.get() > i32::MAX as u32
             || geometry.vocabulary_size.get() > i32::MAX as u32
             || mask_token_id >= geometry.vocabulary_size.get()
         {
-            return Err(eredu_core::decoding::DecodingModeError::Unsupported(
-                "masked draft geometry",
-            ));
+            return Err(
+                oi_kit_inference_core::decoding::DecodingModeError::Unsupported(
+                    "masked draft geometry",
+                ),
+            );
         }
         Ok(Self {
             geometry,
@@ -225,18 +235,18 @@ impl SharedBackboneDraftOptions {
         self.geometry
     }
     /// Mask initialization and unmasking controls; causal target sampling is separate.
-    pub const fn policy(self) -> eredu_core::refinement::RefinementPolicy {
-        eredu_core::refinement::RefinementPolicy::MaskedUnmasking {
+    pub const fn policy(self) -> oi_kit_inference_core::refinement::RefinementPolicy {
+        oi_kit_inference_core::refinement::RefinementPolicy::MaskedUnmasking {
             config: self.policy,
             mask_token_id: self.mask_token_id,
         }
     }
     /// Immutable draft-only adapter and attention authority.
-    pub const fn invocation(self) -> eredu_core::decoding::AttentionInvocation {
+    pub const fn invocation(self) -> oi_kit_inference_core::decoding::AttentionInvocation {
         if self.adapter {
-            eredu_core::decoding::AttentionInvocation::DRAFT
+            oi_kit_inference_core::decoding::AttentionInvocation::DRAFT
         } else {
-            eredu_core::decoding::AttentionInvocation::DIFFUSION
+            oi_kit_inference_core::decoding::AttentionInvocation::DIFFUSION
         }
     }
 }
@@ -340,7 +350,7 @@ pub trait SharedBackboneMechanisms: AutoregressiveMechanisms {
         canvas: &<Self::Refinement as RefinementBackend>::Token,
         feedback: Option<&<Self::Refinement as RefinementBackend>::Logits>,
         geometry: BlockRefinementGeometry,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         context: &Self::Queue,
         observer: Option<&mut dyn crate::ActivationObserver<Self::ActivationTensor, Self::Error>>,
     ) -> Result<<Self::Refinement as RefinementBackend>::Logits, Self::Error>
@@ -365,7 +375,7 @@ pub trait SharedBackboneMechanisms: AutoregressiveMechanisms {
     /// Bounds retained numerical values and host policy in a paused iteration.
     fn refinement_state_estimate(
         state: &SharedRefinementState<Self>,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate>
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate>
     where
         Self: Sized;
     /// Complete retained bytes of a cloned proposal stream, including native backing.
@@ -488,7 +498,7 @@ impl<'a, M: SharedBackboneMechanisms> SharedBackboneExecutor<'a, M> {
     }
 }
 
-impl<M: SharedBackboneMechanisms> eredu_core::speculative::SpeculativeCacheFactory
+impl<M: SharedBackboneMechanisms> oi_kit_inference_core::speculative::SpeculativeCacheFactory
     for SharedBackboneExecutor<'_, M>
 {
     fn create_cache<'context>(
@@ -507,17 +517,19 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     #[cfg(feature = "tensor-capture")]
     fn configure_activation_capture<'context>(
         &mut self,
-        plan: eredu_core::speculative::AdmittedSpeculativeActivations,
-        request: eredu_core::SpeculativeRequestId,
+        plan: oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
+        request: oi_kit_inference_core::SpeculativeRequestId,
         context: Self::Context<'context>,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError>
     where
         Self: 'context,
     {
         if self.execution_started || self.observation_configured {
-            return Err(eredu_core::speculative::SpeculativeControlError::Invalid(
-                "shared activation authority must be installed once before execution",
-            ));
+            return Err(
+                oi_kit_inference_core::speculative::SpeculativeControlError::Invalid(
+                    "shared activation authority must be installed once before execution",
+                ),
+            );
         }
         self.observer =
             crate::capture::bind_speculative_observer::<M::Capture>(&plan, request, context)?;
@@ -531,7 +543,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     #[cfg(feature = "tensor-capture")]
     fn set_activation_origin(
         &mut self,
-        origin: Option<eredu_core::speculative::SpeculativeActivationOrigin>,
+        origin: Option<oi_kit_inference_core::speculative::SpeculativeActivationOrigin>,
     ) {
         if let Some(observer) = &mut self.observer {
             observer.set_activation_origin(origin);
@@ -540,24 +552,24 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     #[cfg(feature = "tensor-capture")]
     fn take_activation_capture(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeActivationCapture> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeActivationCapture> {
         self.observer.as_mut()?.take_activation_capture()
     }
     #[cfg(feature = "tensor-capture")]
     fn take_activation_error(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeControlError> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
         self.observer.as_mut()?.take_activation_error()
     }
     #[cfg(feature = "tensor-capture")]
     fn readmit_activation_interventions(
         &mut self,
-        plan: eredu_core::speculative::AdmittedSpeculativeActivations,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError> {
+        plan: oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError> {
         self.observer
             .as_mut()
             .ok_or(
-                eredu_core::speculative::SpeculativeControlError::Unsupported(
+                oi_kit_inference_core::speculative::SpeculativeControlError::Unsupported(
                     "shared run has no internal authority",
                 ),
             )?
@@ -566,14 +578,17 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     fn logits_snapshot_estimate(
         &self,
         logits: &Self::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         M::logits_snapshot_estimate(logits)
     }
     fn coordinate_speculative_step<'context>(
         &mut self,
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: Self::Context<'context>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure>
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -581,10 +596,13 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     }
     fn agree_text_preparation<'context>(
         &mut self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: Self::Context<'context>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -592,9 +610,12 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     }
     fn coordinate_decoding_control<'context>(
         &mut self,
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: Self::Context<'context>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -603,24 +624,24 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     fn configure_decoding_mode(
         &mut self,
         state: &mut Self::TargetState,
-        mode: eredu_core::decoding::DecodingMode,
+        mode: oi_kit_inference_core::decoding::DecodingMode,
         temperature: f32,
-    ) -> Result<(), eredu_core::GenerationError> {
-        if let eredu_core::decoding::DecodingMode::SelfSpeculation(options) = mode {
+    ) -> Result<(), oi_kit_inference_core::GenerationError> {
+        if let oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(options) = mode {
             state.options =
                 execution::prepare_draft_options::<M>(self.model, options, temperature)?;
         }
         Ok(())
     }
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
         let mut capabilities = execution::draft_capabilities::<M>(self.model);
         capabilities.max_draft_tokens = Some(self.capacity);
         capabilities.with_completion_support(
             M::Completion::supports_cancellation(
-                eredu_core::CompletionCancellationMode::NativeCancel,
+                oi_kit_inference_core::CompletionCancellationMode::NativeCancel,
             ),
             M::Completion::supports_cancellation(
-                eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+                oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
             ),
         )
     }
@@ -629,10 +650,13 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
         state: &mut Self::TargetState,
         next_logits: &Self::Logits,
         committed: &[u32],
-        policy: Option<eredu_core::refinement::RefinementPolicy>,
+        policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
         temperature: f32,
         context: Self::Context<'a>,
-    ) -> Result<Option<eredu_core::speculative::RefinementProgress<Self::Logits>>, Self::Error>
+    ) -> Result<
+        Option<oi_kit_inference_core::speculative::RefinementProgress<Self::Logits>>,
+        Self::Error,
+    >
     where
         Self: 'a,
     {
@@ -658,8 +682,10 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
             None,
         )
     }
-    fn verification_policy(&self) -> eredu_core::speculative::SpeculativeVerificationPolicy {
-        eredu_core::speculative::SpeculativeVerificationPolicy::TargetMatching
+    fn verification_policy(
+        &self,
+    ) -> oi_kit_inference_core::speculative::SpeculativeVerificationPolicy {
+        oi_kit_inference_core::speculative::SpeculativeVerificationPolicy::TargetMatching
     }
     type Input = SharedBackboneInput<M::Input, SharedBackboneDraftOptions, M::ProposalRandomness>;
     type Cache = M::State;
@@ -788,7 +814,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
         proposal: &mut Self::DraftState,
         last_token: u32,
         _: Self::Context<'context>,
-    ) -> Result<eredu_core::SpeculativeProposalStep<Self::Logits>, Self::Error>
+    ) -> Result<oi_kit_inference_core::SpeculativeProposalStep<Self::Logits>, Self::Error>
     where
         Self: 'context,
     {
@@ -803,9 +829,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
             .ok_or_else(|| M::invalid("masked proposal capacity is exhausted"))?;
         proposal.cursor += 1;
         proposal.preceding_token = token;
-        Ok(eredu_core::SpeculativeProposalStep::TargetMatchingToken(
-            token,
-        ))
+        Ok(oi_kit_inference_core::SpeculativeProposalStep::TargetMatchingToken(token))
     }
 
     fn checkpoint(&self, cache: &Self::Cache) -> Result<Self::CacheCheckpoint, Self::Error> {
@@ -931,11 +955,11 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         Ok(
-            eredu_core::residency::ExecutionConversionRetentionTrimReport {
+            oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport {
                 target: M::trim_parameter_conversions(self.model)?,
                 external_drafter: None,
             },
@@ -944,11 +968,11 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        Option<eredu_core::residency::ExecutionConversionRetentionReport>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(Some(
-            eredu_core::residency::ExecutionConversionRetentionReport {
+            oi_kit_inference_core::residency::ExecutionConversionRetentionReport {
                 target: M::parameter_conversion_retention(self.model)?,
                 external_drafter: None,
             },
@@ -960,12 +984,12 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
         seed: &Self::TargetState,
         additional_positions: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeContinuationObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeContinuationObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(
             M::memory_observation(self.model, cache, additional_positions)?.map(|target| {
-                eredu_core::speculative::SpeculativeContinuationObservation {
+                oi_kit_inference_core::speculative::SpeculativeContinuationObservation {
                     target,
                     draft: None,
                     embedded: None,
@@ -990,7 +1014,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
         &self,
         cache: &Self::Cache,
         seed: &Self::TargetState,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         #[cfg(feature = "tensor-capture")]
         let authority = self
             .observer
@@ -1003,14 +1027,14 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
             .checked_add(M::proposal_randomness_bytes(&seed.refinement_randomness)?)?;
         let options = std::mem::size_of_val(&seed.options) as u64;
         let refinement = seed.refinement.as_ref().map_or(
-            Some(eredu_core::execution_control::SnapshotEstimate {
+            Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
                 retained_bytes: 0,
                 copy_bytes: 0,
             }),
             M::refinement_state_estimate,
         )?;
         let seed = M::estimate(&seed.prefix)?;
-        Some(eredu_core::execution_control::SnapshotEstimate {
+        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
             retained_bytes: cache
                 .retained_bytes
                 .checked_add(seed.retained_bytes)?
@@ -1034,7 +1058,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
         _: Self::Context<'context>,
     ) -> Result<
         Option<(Self::CacheCheckpoint, Self::TargetState)>,
-        eredu_core::speculative::SpeculativeControlError,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
     >
     where
         Self: 'context,
@@ -1052,7 +1076,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
         };
         Ok(Some((
             M::checkpoint(cache)
-                .map_err(eredu_core::speculative::SpeculativeControlError::backend)?,
+                .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?,
             seed,
         )))
     }
@@ -1062,7 +1086,10 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
         saved: &Self::CacheCheckpoint,
         seed: &Self::TargetState,
         context: Self::Context<'context>,
-    ) -> Result<Option<Self::TargetState>, eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<
+        Option<Self::TargetState>,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
+    >
     where
         Self: 'context,
     {
@@ -1071,13 +1098,15 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
             (Some(observer), Some(saved)) => Some(observer.prepare_activation_restore(saved)?),
             (None, None) => None,
             _ => {
-                return Err(eredu_core::speculative::SpeculativeControlError::Invalid(
-                    "shared activation snapshot authority changed",
-                ));
+                return Err(
+                    oi_kit_inference_core::speculative::SpeculativeControlError::Invalid(
+                        "shared activation snapshot authority changed",
+                    ),
+                );
             }
         };
         let replacement = M::restore(saved, context)
-            .map_err(eredu_core::speculative::SpeculativeControlError::backend)?;
+            .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?;
         *cache = replacement;
         #[cfg(feature = "tensor-capture")]
         if let Some(prepared) = prepared {

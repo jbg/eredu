@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
-use eredu_recommendation::{
+use oi_kit_inference_recommendation::{
     builder::{write_json, CatalogueBuilder, CatalogueSelection},
     catalogue::Catalogue,
     forecast::DomainBudget,
@@ -13,7 +13,9 @@ use eredu_recommendation::{
 use std::{path::PathBuf, time::Duration};
 
 #[derive(Parser)]
-#[command(about = "Discover checkpoints and assess revision-pinned Eredu recommendations")]
+#[command(
+    about = "Discover checkpoints and assess revision-pinned oi-kit-inference recommendations"
+)]
 struct Cli {
     #[arg(long)]
     hf_token_file: Option<PathBuf>,
@@ -120,11 +122,11 @@ async fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--worker") {
         return worker::run(|backend, _metadata, _request| match backend {
             #[cfg(feature = "mlx")]
-            "mlx" => Ok(eredu::api::inspect_model_metadata(
+            "mlx" => Ok(oi_kit_inference::api::inspect_model_metadata(
                 _metadata,
                 _request,
-                &eredu_backend_mlx::inspection_mechanisms(),
-                eredu_core::MediaFeatureAvailability {
+                &oi_kit_inference_backend_mlx::inspection_mechanisms(),
+                oi_kit_inference_core::MediaFeatureAvailability {
                     image: cfg!(feature = "image"),
                     audio: cfg!(feature = "audio"),
                 },
@@ -199,9 +201,10 @@ async fn main() -> Result<()> {
                                 metadata,
                                 builder.limits,
                             )?,
-                            Err(reasons) => eredu_recommendation::forecast::Inspection {
+                            Err(reasons) => oi_kit_inference_recommendation::forecast::Inspection {
                                 provenance: None,
-                                compatibility: eredu_recommendation::Compatibility::Incompatible,
+                                compatibility:
+                                    oi_kit_inference_recommendation::Compatibility::Incompatible,
                                 reasons,
                                 forecast: None,
                             },

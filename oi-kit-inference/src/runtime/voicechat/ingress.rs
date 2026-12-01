@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     frontend::{
         validate_input_pcm, FrontendError, PcmPrecision, INPUT_FRAME_SAMPLES, INPUT_SAMPLE_RATE,
     },
@@ -10,7 +10,7 @@ use eredu_architectures::voicechat::{
     observation::OwnedHostOutput,
     schedule::{AudioSource, Step},
 };
-use eredu_media::audio::streaming::{
+use oi_kit_inference_media::audio::streaming::{
     AudioStreamError, FinalPcmFrame, PcmFinishPolicy, PcmFrame, PcmFrameQueue, PcmFrameSource,
 };
 
@@ -109,7 +109,7 @@ mod snapshot;
 
 pub(super) struct Ingress {
     external: Rc<()>,
-    fork_retention: Option<eredu_runtime::execution_control::SnapshotReservation>,
+    fork_retention: Option<oi_kit_inference_runtime::execution_control::SnapshotReservation>,
     config: VoiceChatInputConfig,
     queue: PcmFrameQueue,
     accepted: u64,

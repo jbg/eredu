@@ -1,18 +1,20 @@
 //! Exact embedded prediction parameter and state binding contracts.
 
 use crate::parameter_operations::{PreparedParameterLocation, PreparedParameterSlot};
-use eredu_checkpoint::{quantization::WeightMaterializationReport, store::SharedCheckpointSource};
-use eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
-use eredu_nn::{
+use oi_kit_inference_checkpoint::{
+    quantization::WeightMaterializationReport, store::SharedCheckpointSource,
+};
+use oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
     Parameterized, Tensor,
 };
 
 use crate::{LocalModelLayout, PredictionModelState, ReplicatedTextMaterializationTask};
 
-use eredu_core::residency::{parameter_binding::OffloadUnit, OffloadUnitId};
+use oi_kit_inference_core::residency::{parameter_binding::OffloadUnit, OffloadUnitId};
 use std::{
     collections::BTreeMap,
     sync::{Arc, OnceLock},
@@ -38,7 +40,7 @@ pub struct BoundPredictionModule<T, U, R, C> {
 
 /// Portable module paired with exact native tensor, storage, and queue descriptors.
 pub type PredictionModule<B, M, U> = BoundPredictionModule<
-    <B as eredu_nn::NeuralBackend>::Tensor,
+    <B as oi_kit_inference_nn::NeuralBackend>::Tensor,
     U,
     PredictionResidencyDriver<B, M>,
     <M as NativePredictionMaterialization<B>>::ModuleContext,
@@ -63,12 +65,12 @@ where
     }
 }
 
-fn placeholder_slots<T: eredu_nn::Tensor + Clone, U: Parameterized<T>>(
+fn placeholder_slots<T: oi_kit_inference_nn::Tensor + Clone, U: Parameterized<T>>(
     module: &U,
 ) -> BTreeMap<String, T> {
     struct Collect<T>(BTreeMap<String, T>);
-    impl<'a, T: Clone + 'a> eredu_nn::ParameterVisitor<'a, T> for Collect<T> {
-        fn visit(&mut self, metadata: eredu_nn::ParameterMetadata, value: &'a T) {
+    impl<'a, T: Clone + 'a> oi_kit_inference_nn::ParameterVisitor<'a, T> for Collect<T> {
+        fn visit(&mut self, metadata: oi_kit_inference_nn::ParameterMetadata, value: &'a T) {
             self.0
                 .insert(metadata.id.as_str().to_owned(), value.clone());
         }
@@ -237,7 +239,7 @@ pub struct PreparedPredictionUnit<M> {
     source_layout: Option<std::sync::Arc<LocalModelLayout>>,
     residency: crate::LayerWeightResidency,
     role: PredictionModuleRole,
-    local_parameters: Vec<eredu_nn::ParameterMetadata>,
+    local_parameters: Vec<oi_kit_inference_nn::ParameterMetadata>,
 }
 
 impl<M> PreparedPredictionUnit<M> {
@@ -247,11 +249,11 @@ impl<M> PreparedPredictionUnit<M> {
         local: M,
         tasks: Vec<ReplicatedTextMaterializationTask>,
         role: PredictionModuleRole,
-    ) -> Result<Self, eredu_nn::ParameterTopologyError>
+    ) -> Result<Self, oi_kit_inference_nn::ParameterTopologyError>
     where
         M: Parameterized<T>,
     {
-        let local_parameters = eredu_nn::validate_parameter_topology(&local)?;
+        let local_parameters = oi_kit_inference_nn::validate_parameter_topology(&local)?;
         Ok(Self {
             source,
             local,
@@ -326,13 +328,16 @@ impl<M> PreparedPredictionUnit<M> {
 /// An equation outcome together with every output and changed-state tensor
 /// needed to settle its module loan. An error does not imply native completion.
 pub struct PredictionInvocation<T, O> {
-    outcome: Result<O, eredu_nn::Error>,
+    outcome: Result<O, oi_kit_inference_nn::Error>,
     retained: Vec<T>,
 }
 
 impl<T, O> PredictionInvocation<T, O> {
     /// Retains the exact dependency set on both successful and failed work.
-    pub fn new(outcome: Result<O, eredu_nn::Error>, retained: impl IntoIterator<Item = T>) -> Self {
+    pub fn new(
+        outcome: Result<O, oi_kit_inference_nn::Error>,
+        retained: impl IntoIterator<Item = T>,
+    ) -> Self {
         Self {
             outcome,
             retained: retained.into_iter().collect(),
@@ -346,7 +351,7 @@ impl<T, O> PredictionInvocation<T, O> {
 
     /// Publishes the equation outcome after the caller has established safe
     /// completion, terminal failure, or teardown of the retained native work.
-    pub fn into_outcome(self) -> Result<O, eredu_nn::Error> {
+    pub fn into_outcome(self) -> Result<O, oi_kit_inference_nn::Error> {
         self.outcome
     }
 }
@@ -412,7 +417,7 @@ where
         module: &mut PredictionModule<B, Self, U>,
         context: &<B::Tensor as Tensor>::Context,
         operation: impl FnOnce(&mut U) -> PredictionInvocation<B::Tensor, O>,
-    ) -> Result<O, eredu_nn::Error>
+    ) -> Result<O, oi_kit_inference_nn::Error>
     where
         U: Parameterized<B::Tensor>,
     {
@@ -421,7 +426,7 @@ where
             let roots = invocation.retained_values().cloned().collect();
             (invocation.into_outcome(), roots)
         })
-        .map_err(eredu_nn::Error::backend_source)?
+        .map_err(oi_kit_inference_nn::Error::backend_source)?
     }
 
     /// Invokes a unit with a distinct shared parameter owner. Both reservations
@@ -431,7 +436,7 @@ where
         shared: Option<&mut PredictionModule<B, Self, V>>,
         context: &<B::Tensor as Tensor>::Context,
         operation: impl FnOnce(&mut U, Option<&mut V>) -> PredictionInvocation<B::Tensor, O>,
-    ) -> Result<O, eredu_nn::Error>
+    ) -> Result<O, oi_kit_inference_nn::Error>
     where
         U: Parameterized<B::Tensor>,
         V: Parameterized<B::Tensor>,
@@ -554,10 +559,12 @@ where
         &mut declarations,
     )?;
     if parameters.len() != declarations.len() {
-        return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-            "prediction parameters lack exact prepared binding owners",
-        ))
-        .into());
+        return Err(
+            BackendFailure::from_error(oi_kit_inference_nn::Error::backend(
+                "prediction parameters lack exact prepared binding owners",
+            ))
+            .into(),
+        );
     }
 
     Ok(BoundPredictionModule {
@@ -608,7 +615,7 @@ where
     U: Parameterized<B::Tensor>,
 {
     use crate::residency::{ResidencyAccess as _, ResidencyWindowManager as _};
-    use eredu_core::residency::MemoryTier;
+    use oi_kit_inference_core::residency::MemoryTier;
 
     let (residency, id, placement) = module.residency.installed()?;
     let (residency, id) = (residency.clone(), id.clone());
@@ -633,14 +640,14 @@ where
     });
     let (outcome, roots) = match installed {
         Ok(()) => {
-            eredu_nn::publish_parameter_replacements(inner, replacements);
+            oi_kit_inference_nn::publish_parameter_replacements(inner, replacements);
             let (outcome, roots) = operation(inner);
             (Ok(outcome), roots)
         }
         Err(error) => (Err(error), Vec::new()),
     };
     let completed = P::finish_module(scope, roots);
-    eredu_nn::publish_parameter_replacements(inner, placeholders);
+    oi_kit_inference_nn::publish_parameter_replacements(inner, placeholders);
     let released = if placement.is_fully_resident() {
         Ok(())
     } else {

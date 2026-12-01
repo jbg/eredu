@@ -11,10 +11,10 @@ mod run;
 use super::{common::output_file, resolve_model, CachedGgufRole, CliDevice};
 use anyhow::{ensure, Context, Result};
 use clap::{Args as ClapArgs, ValueEnum};
-use eredu::api::realtime::RealtimeArtifactSource;
+use oi_kit_inference::api::realtime::RealtimeArtifactSource;
 
 use crate::audio::pcm;
-use eredu_architectures::voicechat::quantization::SpeechQuantizationPolicy;
+use oi_kit_inference_architectures::voicechat::quantization::SpeechQuantizationPolicy;
 use std::{
     fs::File,
     io::{BufWriter, Read, Write},
@@ -49,8 +49,8 @@ enum NoiseSuppression {
 }
 #[cfg(feature = "system-audio")]
 impl NoiseSuppression {
-    fn processing(self) -> eredu_media::audio::processing::NoiseSuppression {
-        use eredu_media::audio::processing::NoiseSuppression as Level;
+    fn processing(self) -> oi_kit_inference_media::audio::processing::NoiseSuppression {
+        use oi_kit_inference_media::audio::processing::NoiseSuppression as Level;
         match self {
             Self::Off => Level::Off,
             Self::Low => Level::Low,
@@ -356,13 +356,13 @@ pub fn run<F>(
     total_started: Instant,
 ) -> Result<()>
 where
-    F: eredu::api::BackendInspection
-        + eredu_core::BackendHardware
-        + eredu::api::realtime::RealtimeBackendFactory,
+    F: oi_kit_inference::api::BackendInspection
+        + oi_kit_inference_core::BackendHardware
+        + oi_kit_inference::api::realtime::RealtimeBackendFactory,
 {
     #[cfg(feature = "system-audio")]
     if args.list_audio_devices {
-        for device in eredu_media::audio::system::devices()? {
+        for device in oi_kit_inference_media::audio::system::devices()? {
             println!(
                 "{}\tinput={}\toutput={}",
                 device.name, device.input, device.output
@@ -434,12 +434,13 @@ where
     });
     let factory = create_factory(requested_device)?;
     let device = crate::resolve_device(&crate::discover_devices(&factory)?, requested_device)?;
-    let sampling = eredu_architectures::voicechat::agent_sampling::AgentSamplingPolicy::new(
-        args.common.temperature.unwrap_or(0.0),
-        args.common.top_p.unwrap_or(1.0),
-        args.common.repeat_penalty.unwrap_or(1.0),
-        usize::try_from(config.max_model_steps)?,
-    )?;
+    let sampling =
+        oi_kit_inference_architectures::voicechat::agent_sampling::AgentSamplingPolicy::new(
+            args.common.temperature.unwrap_or(0.0),
+            args.common.top_p.unwrap_or(1.0),
+            args.common.repeat_penalty.unwrap_or(1.0),
+            usize::try_from(config.max_model_steps)?,
+        )?;
     args.common.apply_allocator_cache_limit(&factory)?;
     let started = Instant::now();
     let mut session = load::load(

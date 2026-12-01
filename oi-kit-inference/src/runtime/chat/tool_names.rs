@@ -95,8 +95,8 @@ impl ToolNameMap {
                 _ => 64,
             };
             let suffix_length = format!("{:x}", names.len()).len() + 1;
-            let prefix = if maximum > "eredu_tool_".len() + suffix_length {
-                "eredu_tool_"
+            let prefix = if maximum > "oi_kit_inference_tool_".len() + suffix_length {
+                "oi_kit_inference_tool_"
             } else {
                 "t"
             };
@@ -213,7 +213,7 @@ mod tests {
         lfm2::{LFM2_DIALECT, LFM2_PARAMETERS},
         ParallelToolCallPolicy, ToolChoice, QWEN_XML_TOOL_SPEC,
     };
-    use eredu_core::{FinishReason, SemanticEvent};
+    use oi_kit_inference_core::{FinishReason, SemanticEvent};
     use serde_json::json;
 
     fn request(name: &str, parameters: Value) -> ChatTemplateRequest {

@@ -1,5 +1,7 @@
 use super::*;
-use eredu_core::{cache::LayerCachePolicy, AttentionPolicy, EstimationCompleteness, LayerSchedule};
+use oi_kit_inference_core::{
+    cache::LayerCachePolicy, AttentionPolicy, EstimationCompleteness, LayerSchedule,
+};
 
 fn request() -> GenerationMemoryRequest {
     let state_layout = StateMemoryLayout::new(
@@ -72,8 +74,8 @@ fn phase_overlap_and_uneven_chunks_are_explicit() {
     assert_eq!(phases[1].persistent_state.lower_bytes, 768);
     let p = &phases[0];
     // The request retains a sequence header and up to four committed token IDs.
-    let sequence_bytes =
-        std::mem::size_of::<eredu_core::GenerationSequence>() + std::mem::size_of::<[u32; 4]>();
+    let sequence_bytes = std::mem::size_of::<oi_kit_inference_core::GenerationSequence>()
+        + std::mem::size_of::<[u32; 4]>();
     assert_eq!(
         p.retained_input.upper_bytes,
         Some(128 + sequence_bytes as u64)
@@ -112,7 +114,7 @@ fn forecast_exposes_growth_without_claiming_a_lifetime_peak() {
 
 #[test]
 fn sliding_and_recurrent_state_use_the_existing_exact_layout() {
-    use eredu_core::cache::{StateTensorDtype, StateTensorPolicy, StateTensorRole};
+    use oi_kit_inference_core::cache::{StateTensorDtype, StateTensorPolicy, StateTensorRole};
     use std::num::NonZeroU32;
     let mut request = request();
     let recurrent = StateTensorPolicy::new(
@@ -122,7 +124,7 @@ fn sliding_and_recurrent_state_use_the_existing_exact_layout() {
             StateTensorDimension::Fixed(NonZeroU32::new(64).unwrap()),
         ],
         StateTensorDtype::Float32,
-        eredu_core::cache::MutableStateResidency::LayerScopedOffloadable,
+        oi_kit_inference_core::cache::MutableStateResidency::LayerScopedOffloadable,
     )
     .unwrap();
     request.domains[0].executions[0].state_layout = StateMemoryLayout::new(
@@ -157,7 +159,7 @@ fn sliding_and_recurrent_state_use_the_existing_exact_layout() {
 
 #[test]
 fn remainder_state_cannot_claim_an_endpoint_is_the_lifetime_peak() {
-    use eredu_core::cache::{StateTensorDtype, StateTensorPolicy, StateTensorRole};
+    use oi_kit_inference_core::cache::{StateTensorDtype, StateTensorPolicy, StateTensorRole};
     use std::num::NonZeroU32;
     let mut request = request();
     let remainder = StateTensorPolicy::new(
@@ -167,7 +169,7 @@ fn remainder_state_cannot_claim_an_endpoint_is_the_lifetime_peak() {
             StateTensorDimension::PrefixTokensRem(NonZeroU32::new(8).unwrap()),
         ],
         StateTensorDtype::Float32,
-        eredu_core::cache::MutableStateResidency::LayerScopedOffloadable,
+        oi_kit_inference_core::cache::MutableStateResidency::LayerScopedOffloadable,
     )
     .unwrap();
     request.domains[0].executions[0].state_layout = StateMemoryLayout::new(
@@ -225,11 +227,11 @@ fn observed_availability_gives_a_verdict_without_an_application_budget() {
         physical_memory_bytes: Observed::exact(2_000_000, "fixture"),
         available_memory_bytes: Observed::Available {
             value: 1_000_000,
-            kind: eredu_core::ObservationKind::Estimated,
+            kind: oi_kit_inference_core::ObservationKind::Estimated,
             source: "point-in-time host observation".into(),
         },
         device: None,
-        physical_semantics: eredu_core::PhysicalMemorySemantics::Unified,
+        physical_semantics: oi_kit_inference_core::PhysicalMemorySemantics::Unified,
     };
     request.domains[0].budget = MemoryBudget::from_available_memory(&available, None, 1024);
     assert_eq!(
@@ -487,7 +489,7 @@ fn malformed_intervals_duplicate_domains_and_arithmetic_overflow_are_errors() {
 fn static_report(semantics: PhysicalMemorySemantics) -> StaticMemoryReport {
     StaticMemoryReport {
         parameter_conversion_retention:
-            eredu_core::residency::unreported_parameter_conversion_retention(),
+            oi_kit_inference_core::residency::unreported_parameter_conversion_retention(),
         logical_parameter_bytes: Observed::exact(100, "test"),
         current_host_resident_bytes: Observed::exact(100, "test"),
         current_device_resident_bytes: Observed::exact(100, "test"),
@@ -495,7 +497,7 @@ fn static_report(semantics: PhysicalMemorySemantics) -> StaticMemoryReport {
         planned_disk_backed_bytes: Observed::exact(0, "test"),
         backend_active_allocation_bytes: Observed::exact(1000, "global, not extra"),
         backend_allocator_cache_bytes: Observed::exact(1000, "global, not extra"),
-        backend_device_allocated_bytes: eredu_core::Observed::unavailable(
+        backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
             "device total was not measured",
         ),
         physical_semantics: semantics,
@@ -505,8 +507,8 @@ fn static_report(semantics: PhysicalMemorySemantics) -> StaticMemoryReport {
 
 #[test]
 fn unified_capacity_is_not_assumed_to_mean_shared_backing() {
-    let placement = eredu_core::capability::ExecutionMemoryPlacement {
-        device: eredu_core::DevicePlan::new("test", "gpu:2").unwrap(),
+    let placement = oi_kit_inference_core::capability::ExecutionMemoryPlacement {
+        device: oi_kit_inference_core::DevicePlan::new("test", "gpu:2").unwrap(),
         host_execution: false,
         allocator: None,
     };
@@ -939,10 +941,10 @@ fn mixed_precision_covers_parameter_casts_and_promoted_state_without_double_char
 fn generic_topology() -> crate::execution_topology::TextExecutionTopology {
     use crate::execution_topology::*;
     let projection = |name: &str, input, output| ProjectionTopology {
-        arithmetic: eredu_nn::LinearArithmetic::Native,
+        arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
         input,
         output,
-        format: eredu_checkpoint::LinearFormat::Dense,
+        format: oi_kit_inference_checkpoint::LinearFormat::Dense,
         bias: false,
         parameter: name.into(),
     };
@@ -1211,11 +1213,11 @@ fn generic_target_rejects_zero_kernels_and_inconsistent_projection_contracts() {
 fn generic_expert_mechanism_bounds_selected_routes_without_a_family_dispatch() {
     use crate::execution_topology::*;
     let projection = |name: &str, input, output| ProjectionTopology {
-        arithmetic: eredu_nn::LinearArithmetic::Native,
+        arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
         input,
         output,
         parameter: name.into(),
-        format: eredu_checkpoint::LinearFormat::Dense,
+        format: oi_kit_inference_checkpoint::LinearFormat::Dense,
         bias: false,
     };
     let mut r = request();
@@ -1568,19 +1570,19 @@ fn recurrent_workspace_retains_known_output_and_unknown_scan_tail() {
         kernel: 4,
         projections: vec![
             ProjectionTopology {
-                arithmetic: eredu_nn::LinearArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
                 input: 32,
                 output: 6144,
                 parameter: "qkv".into(),
-                format: eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_checkpoint::LinearFormat::Dense,
                 bias: false,
             },
             ProjectionTopology {
                 input: 2048,
-                arithmetic: eredu_nn::LinearArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
                 output: 32,
                 parameter: "out".into(),
-                format: eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_checkpoint::LinearFormat::Dense,
                 bias: false,
             },
         ],
@@ -1601,7 +1603,7 @@ fn iterative_forecast_includes_whole_canvas_after_zero_cache_growth() {
         memory_forecast::{estimate_continuation_memory, ContinuationMemoryPlan},
     };
     let mut request = request();
-    request.input = eredu_core::InputTokenCount::text(3);
+    request.input = oi_kit_inference_core::InputTokenCount::text(3);
     request.max_output_tokens = Some(1);
     request.forecast_output_tokens = 1;
     let mut topology = generic_topology();

@@ -1,5 +1,5 @@
 //! Native frequency-based rotary encoding with explicit table and product precision.
-use eredu_nn::RotaryArithmetic;
+use oi_kit_inference_nn::RotaryArithmetic;
 use safemlx::{error::Exception, Array, Stream};
 
 #[allow(clippy::too_many_arguments)]

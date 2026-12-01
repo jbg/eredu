@@ -6,7 +6,7 @@ use crate::qwen4_exp::{
     prepared::PreparationError,
     target::declarations::{MixerParameters, TargetParameters, UnitParameters},
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     gguf_store::GgufCatalog,
     recipe::{DerivedWeightRecipe as Recipe, RecipeDtype},
     schema::{
@@ -19,8 +19,8 @@ use eredu_checkpoint::{
     validation::{resolve_gguf_plan, ResolvedCheckpointPlan},
     LinearFormat,
 };
-use eredu_gguf::{Checkpoint, QuantizedTensorRepresentation};
-use eredu_runtime::PreparedParameterRecipes;
+use oi_kit_inference_gguf::{Checkpoint, QuantizedTensorRepresentation};
+use oi_kit_inference_runtime::PreparedParameterRecipes;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -105,13 +105,13 @@ impl Entry {
 /// One published split projection, referring to its fused logical slot.
 struct IndexerSourceProjection {
     canonical: String,
-    logical: eredu_nn::ParameterId,
+    logical: oi_kit_inference_nn::ParameterId,
     shape: Vec<usize>,
 }
 fn indexer_sources(
     parameters: &crate::qwen4_exp::indexed::IndexedParameters,
 ) -> Result<[IndexerSourceProjection; 2], String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     parameters.validate().map_err(|e| e.to_string())?;
     let declarations = parameters
         .index_projection
@@ -136,7 +136,7 @@ fn indexer_sources(
     }))
 }
 fn entries(parameters: &TargetParameters) -> Result<Vec<Entry>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     parameters.logical_parameters().map_err(|e| e.to_string())?;
     let statics = &parameters.static_parameters;
     let mut e = Vec::new();
@@ -164,7 +164,7 @@ fn entries(parameters: &TargetParameters) -> Result<Vec<Entry>, String> {
     }
     let residual = |e: &mut Vec<Entry>,
                     physical: &str,
-                    spec: &eredu_nn::residual_streams::GatedResidualSpec,
+                    spec: &oi_kit_inference_nn::residual_streams::GatedResidualSpec,
                     scope|
      -> Result<(), String> {
         for parameter in spec
@@ -293,7 +293,7 @@ fn entries(parameters: &TargetParameters) -> Result<Vec<Entry>, String> {
                 }
             }
             MixerParameters::Indexed { parameters, .. } => {
-                use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+                use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
                 for (physical, projection) in ["attn_q", "attn_k", "attn_v", "attn_output"]
                     .into_iter()
                     .zip(parameters.projection.projections())
@@ -406,7 +406,7 @@ fn entries(parameters: &TargetParameters) -> Result<Vec<Entry>, String> {
                 );
             }
         }
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let parameters = &feed_forward.feed_forward.parameters;
         for parameter in parameters
             .routed
@@ -465,7 +465,7 @@ pub struct GgufTextPlan {
     pub(in crate::qwen4_exp) table: super::GgufTableSourcePlan,
     checkpoint: Checkpoint,
     checkpoint_plan: GgufCheckpointPlan,
-    mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+    mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
     resolution: ResolvedCheckpointPlan,
     catalog: GgufCatalog,
     entries: Vec<Entry>,
@@ -494,7 +494,7 @@ impl GgufTextPlan {
             a.kv_heads.checked_mul(a.head_dim),
             a.index_heads.checked_mul(a.index_head_dim),
             a.index_kv_heads.checked_mul(a.index_head_dim),
-            eredu_nn::GatedDeltaHeadGeometry::new(
+            oi_kit_inference_nn::GatedDeltaHeadGeometry::new(
                 r.key_heads,
                 r.value_heads,
                 r.key_dim,
@@ -711,7 +711,7 @@ impl GgufTextPlan {
         &self.checkpoint_plan
     }
     /// Exact canonical mapping for the ordinary source factory.
-    pub fn mapping(&self) -> &[eredu_gguf::TranslatedTensorLayout] {
+    pub fn mapping(&self) -> &[oi_kit_inference_gguf::TranslatedTensorLayout] {
         &self.mapping
     }
     /// Retained selected physical source set.
@@ -739,7 +739,7 @@ impl GgufTextPlan {
                 };
                 Ok((key, entry))
             })
-            .collect::<Result<BTreeMap<_, _>, eredu_checkpoint::store::StoreError>>()?;
+            .collect::<Result<BTreeMap<_, _>, oi_kit_inference_checkpoint::store::StoreError>>()?;
         let source: SharedCheckpointSource =
             Arc::new(PreparedCheckpointSource::new(source, expected)?);
         Ok(GgufTextWeights { plan: self, source })
@@ -877,7 +877,7 @@ impl GgufTextPlan {
     fn recurrent_geometry(
         &self,
         scope: ParameterScope,
-    ) -> Result<eredu_nn::GatedDeltaHeadGeometry, PreparationError> {
+    ) -> Result<oi_kit_inference_nn::GatedDeltaHeadGeometry, PreparationError> {
         if let ParameterScope::Target(layer) = scope {
             if let Some((MixerParameters::Recurrent(spec), _)) = self.parameters.decoder(layer) {
                 return Ok(spec.mixer.geometry);
@@ -947,7 +947,7 @@ impl GgufTextPlan {
         let recipes = bank
             .iter()
             .map(|(name, recipe)| {
-                eredu_runtime::select_parameter_recipe(
+                oi_kit_inference_runtime::select_parameter_recipe(
                     &self.catalog,
                     name,
                     recipe,

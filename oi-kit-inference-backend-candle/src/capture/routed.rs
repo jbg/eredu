@@ -1,6 +1,6 @@
 //! Eager native reads of exact routed coordinates and selected units.
 use super::*;
-use eredu_core::capture::RoutedReadout;
+use oi_kit_inference_core::capture::RoutedReadout;
 
 pub(crate) struct NativeRoutedReadout<'a>(pub &'a CandleContext);
 

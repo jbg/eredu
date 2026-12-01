@@ -48,12 +48,12 @@ jobs:
           Get-Command cl
       - name: Test the pure-Rust GGUF backend
         if: inputs.full
-        run: cargo test -p eredu-gguf
+        run: cargo test -p oi-kit-inference-gguf
       - name: Test the portable facade and CPU CLI
         run: |
-          cargo test --locked -p eredu --no-default-features --test portable_facade --test backend_conformance
+          cargo test --locked -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked -p eredu-cli --no-default-features --features mlx
+          cargo test --locked -p oi-kit-inference-cli --no-default-features --features mlx
       - name: Build and final-link safemlx tests
         if: inputs.full
         run: cargo test -p safemlx --lib --test events --no-run --no-default-features
@@ -105,10 +105,10 @@ jobs:
           nvcc --version
       - name: Test the pure-Rust GGUF backend
         if: inputs.full
-        run: cargo test --release -p eredu-gguf
+        run: cargo test --release -p oi-kit-inference-gguf
       - name: Run safemlx CUDA tests
         run: cargo test --release -p safemlx --features cuda --lib --no-default-features
       - name: Run CUDA device and numerical smoke test
         run: cargo run --release -p safemlx --features cuda --example cuda_smoke --no-default-features
-      - name: Run Eredu MLX integration tests with CUDA enabled
-        run: cargo test --release -p eredu --no-default-features --features mlx,cuda
+      - name: Run oi-kit-inference MLX integration tests with CUDA enabled
+        run: cargo test --release -p oi-kit-inference --no-default-features --features mlx,cuda

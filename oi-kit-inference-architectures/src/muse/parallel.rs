@@ -1,8 +1,8 @@
 //! Semantic tensor-parallel placement for Muse-Glimmer text and vision components.
 
-use eredu_core::LayerSchedule;
-use eredu_nn::VocabularyParallelRange;
-use eredu_runtime::{
+use oi_kit_inference_core::LayerSchedule;
+use oi_kit_inference_nn::VocabularyParallelRange;
+use oi_kit_inference_runtime::{
     ArchitecturePartition, LocalModelLayout, MemberSharding, ParallelPlanError, ParameterGroupSpec,
     ParameterRole, PartitionOwnership, StateLayout,
 };
@@ -14,8 +14,8 @@ use super::DecoderConfig;
 pub fn routed_tensor_reductions(
     args: &DecoderConfig,
     routed: bool,
-) -> eredu_runtime::RoutedTensorReductions {
-    use eredu_runtime::{
+) -> oi_kit_inference_runtime::RoutedTensorReductions {
+    use oi_kit_inference_runtime::{
         RoutedTensorDimension as Axis, RoutedTensorReduction as Sum, RoutedTensorReductions,
     };
     let declaration = routed
@@ -74,7 +74,7 @@ impl PartitionLocalFoundation {
         args: &DecoderConfig,
         partition: &ArchitecturePartition<
             PartitionLocalGeometry,
-            eredu_runtime::NoAuxiliaryBoundarySchema,
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
         >,
     ) -> Result<Self, ParallelPlanError> {
         let geometry = partition.local_geometry();
@@ -106,7 +106,7 @@ impl PartitionLocalFoundation {
             .ok_or_else(|| invalid("Muse-Glimmer text partition has no selected state"))?;
         geometry.validate_state(state)?;
         if partition.boundary_schema()
-            != &eredu_runtime::NoAuxiliaryBoundarySchema::new(args.hidden_size)
+            != &oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(args.hidden_size)
         {
             return Err(invalid(
                 "Muse-Glimmer partition boundary differs from its decoder width",
@@ -195,7 +195,7 @@ impl PartitionLocalGeometry {
 
     fn validate_state(
         &self,
-        state: &eredu_runtime::PartitionState,
+        state: &oi_kit_inference_runtime::PartitionState,
     ) -> Result<(), ParallelPlanError> {
         let decoder_layers = self.complete_state_layout.len() - self.audio_state_slots();
         for layer in 0..self.complete_state_layout.len() {
@@ -534,7 +534,7 @@ fn local_state_layout(blocks: &[DecoderConfig]) -> Result<StateLayout, ParallelP
 pub fn local_decoder_config(
     args: &DecoderConfig,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<DecoderConfig, ParallelPlanError> {
     if layer >= args.num_hidden_layers as usize {
         return Err(invalid(format!(
@@ -587,7 +587,7 @@ pub fn local_decoder_config(
 }
 
 fn local_axis(
-    tensor: &eredu_runtime::LocalTensorLayout,
+    tensor: &oi_kit_inference_runtime::LocalTensorLayout,
     axis: usize,
     label: &str,
 ) -> Result<i32, ParallelPlanError> {
@@ -664,14 +664,14 @@ pub fn layer_parameter_groups(
                 .map_err(|error| invalid(error.to_string()))?,
         );
     }
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let scalar = args
         .scalar(layer)
         .map_err(|error| invalid(error.to_string()))?;
     let norms = scalar
         .norm_parameters()
         .map_err(|error| invalid(error.to_string()))?;
-    groups.push(eredu_runtime::logical_parameter_group(
+    groups.push(oi_kit_inference_runtime::logical_parameter_group(
         format!("{root}.norms"),
         ParameterRole::Replicated,
         None,
@@ -682,7 +682,7 @@ pub fn layer_parameter_groups(
         .logical_parameters()
         .map_err(|error| invalid(error.to_string()))?;
     if !residuals.is_empty() {
-        groups.push(eredu_runtime::logical_parameter_group(
+        groups.push(oi_kit_inference_runtime::logical_parameter_group(
             format!("{root}.residual_gates"),
             ParameterRole::Replicated,
             None,
@@ -742,13 +742,14 @@ fn declared_vision_groups(
     let Some(config) = &args.vision_config else {
         return Ok(Vec::new());
     };
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declarations = config.declaration();
-    let group = |name, role, parameters: Vec<eredu_nn::LogicalParameterDeclaration<'_>>| {
-        eredu_runtime::logical_parameter_group(name, role, None, &parameters, |_| {
-            MemberSharding::Replicated
-        })
-    };
+    let group =
+        |name, role, parameters: Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>| {
+            oi_kit_inference_runtime::logical_parameter_group(name, role, None, &parameters, |_| {
+                MemberSharding::Replicated
+            })
+        };
     let mut patch = declarations
         .statics
         .patch

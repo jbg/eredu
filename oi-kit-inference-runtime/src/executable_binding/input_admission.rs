@@ -1,7 +1,7 @@
 //! Shared prepared-input observations and text-only admission.
 
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::{
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::{
     CapabilityError, InputExtent, InputMetadataKey, InputModality, InputPartDescriptor,
     InputPayloadKind, InputTensorIdentity, PreparedInputPart,
 };

@@ -4,8 +4,8 @@ use crate::{
     prefill::ChunkedPrefillRequest, LayeredArchitecture, LayeredForwardState,
     ParallelLayeredArchitecture, RuntimeState,
 };
-use eredu_core::input::PreparedInputInspector;
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 mod kernel;
 pub use kernel::{CompositeComponentKernel, ParallelCompositeComponentKernel};
@@ -13,9 +13,11 @@ pub use kernel::{CompositeComponentKernel, ParallelCompositeComponentKernel};
 mod prefill;
 pub use prefill::{DecoderPrefillRequest, SingleCompositePrefillRequest};
 
-use eredu_core::{CapabilityError, InputModalities, InputModality, PreparedInputIdentity};
+use oi_kit_inference_core::{
+    CapabilityError, InputModalities, InputModality, PreparedInputIdentity,
+};
 
-use eredu_core::{PreparedInputPart, PreparedModelInput};
+use oi_kit_inference_core::{PreparedInputPart, PreparedModelInput};
 
 /// Checks prepared inputs against the exact representation selected for the session.
 pub fn validate_selected_composite_input<T>(
@@ -43,7 +45,7 @@ pub fn validate_selected_composite_input<T>(
     if let Some(modality) = parts.iter().find_map(|part| {
         matches!(
             part.payload(),
-            eredu_core::PreparedInputPayload::Embeddings(_)
+            oi_kit_inference_core::PreparedInputPayload::Embeddings(_)
         )
         .then_some(part.modality())
         .filter(|modality| !processor.projected_modalities().contains(modality))
@@ -64,7 +66,7 @@ pub enum SelectedCompositeInputError {
     Selection(String),
     /// Observing native text token IDs failed.
     #[error(transparent)]
-    TokenRead(#[from] eredu_core::BackendFailure),
+    TokenRead(#[from] oi_kit_inference_core::BackendFailure),
     /// The submitted input cannot be associated with this cache identity.
     #[error(transparent)]
     CacheIdentity(#[from] crate::PreparedInputCacheIdentityError),
@@ -107,7 +109,7 @@ where
             part.modality() == InputModality::Text
                 && matches!(
                     part.payload(),
-                    eredu_core::PreparedInputPayload::TokenIds(_)
+                    oi_kit_inference_core::PreparedInputPayload::TokenIds(_)
                 )
         }) {
         let mut ids = Vec::new();
@@ -116,7 +118,7 @@ where
         }
         Some(crate::PreparedInputCacheIdentity::new(
             prepared.identity().clone(),
-            eredu_core::cache::prompt_cache_token_fingerprint(&ids),
+            oi_kit_inference_core::cache::prompt_cache_token_fingerprint(&ids),
         )?)
     } else {
         supplied_identity.cloned()
@@ -355,10 +357,10 @@ impl<'a, T, P, N> From<N> for CompositeModelInput<'a, T, P, N> {
 
 /// Exact prepared tensors paired with their architecture-owned admission proof.
 pub struct PreparedCompositeInput<'a, T, P> {
-    prepared: &'a eredu_core::PreparedModelInput<T>,
+    prepared: &'a oi_kit_inference_core::PreparedModelInput<T>,
     admitted: &'a AdmittedCompositeInput<P>,
     refinement: Option<Option<&'a T>>,
-    invocation: Option<eredu_core::decoding::AttentionInvocation>,
+    invocation: Option<oi_kit_inference_core::decoding::AttentionInvocation>,
     decoder_chunk: Option<(usize, usize, Option<&'a T>)>,
 }
 
@@ -373,7 +375,7 @@ impl<T, P> Copy for PreparedCompositeInput<'_, T, P> {}
 impl<'a, T, P> PreparedCompositeInput<'a, T, P> {
     /// Couples exact prepared tensors to an admission derived from those tensors.
     pub fn new(
-        prepared: &'a eredu_core::PreparedModelInput<T>,
+        prepared: &'a oi_kit_inference_core::PreparedModelInput<T>,
         admitted: &'a AdmittedCompositeInput<P>,
     ) -> Result<Self, String> {
         if prepared.identity() != admitted.identity() {
@@ -407,14 +409,16 @@ impl<'a, T, P> PreparedCompositeInput<'a, T, P> {
     /// shared-backbone family. Admission and prepared handles remain unchanged.
     pub fn with_attention_invocation(
         mut self,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> Self {
         self.invocation = Some(invocation);
         self
     }
 
     /// Explicit invocation authority, when supplied by the generation driver.
-    pub fn attention_invocation(&self) -> Option<eredu_core::decoding::AttentionInvocation> {
+    pub fn attention_invocation(
+        &self,
+    ) -> Option<oi_kit_inference_core::decoding::AttentionInvocation> {
         self.invocation
     }
 
@@ -464,7 +468,7 @@ impl<'a, T, P> PreparedCompositeInput<'a, T, P> {
     }
 
     /// Exact backend-native prepared tensor handles.
-    pub const fn prepared(&self) -> &'a eredu_core::PreparedModelInput<T> {
+    pub const fn prepared(&self) -> &'a oi_kit_inference_core::PreparedModelInput<T> {
         self.prepared
     }
 
@@ -491,7 +495,7 @@ pub fn prepared_token_parts<T: Tensor, P>(
     input: PreparedCompositeInput<'_, T, P>,
     context: &T::Context,
     placeholder: impl Fn(&P) -> Option<(u32, u64)>,
-) -> Result<Vec<T>, eredu_nn::Error> {
+) -> Result<Vec<T>, oi_kit_inference_nn::Error> {
     input
         .prepared()
         .parts()
@@ -499,16 +503,17 @@ pub fn prepared_token_parts<T: Tensor, P>(
         .zip(input.admitted().parts())
         .map(|(part, plan)| {
             if let Some((token, positions)) = placeholder(plan) {
-                let token = i32::try_from(token).map_err(eredu_nn::Error::backend)?;
-                let positions = i32::try_from(positions).map_err(eredu_nn::Error::backend)?;
+                let token = i32::try_from(token).map_err(oi_kit_inference_nn::Error::backend)?;
+                let positions =
+                    i32::try_from(positions).map_err(oi_kit_inference_nn::Error::backend)?;
                 T::full_i32(token, &[1, positions], context)
             } else {
                 match (part.modality(), part.payload()) {
                     (
-                        eredu_core::InputModality::Text,
-                        eredu_core::PreparedInputPayload::TokenIds(tokens),
+                        oi_kit_inference_core::InputModality::Text,
+                        oi_kit_inference_core::PreparedInputPayload::TokenIds(tokens),
                     ) => Ok(tokens.clone()),
-                    _ => Err(eredu_nn::Error::backend(
+                    _ => Err(oi_kit_inference_nn::Error::backend(
                         "composite prediction input has no declared token identity",
                     )),
                 }
@@ -625,10 +630,10 @@ where
     /// Exact request-local attention equations over prepared token rows.
     fn supports_attention_invocation(
         config: &Self::AdmissionConfig,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> bool {
-        invocation == eredu_core::decoding::AttentionInvocation::CAUSAL
-            || (invocation == eredu_core::decoding::AttentionInvocation::DIFFUSION
+        invocation == oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL
+            || (invocation == oi_kit_inference_core::decoding::AttentionInvocation::DIFFUSION
                 && Self::block_refinement_geometry(config).is_some())
     }
     /// Prepared requests implement partial invocations with retained continuations.
@@ -686,7 +691,7 @@ where
     /// Creates the architecture-selected request cursor input from exact admitted
     /// tensors. Families with shared encoders prepare their request products once.
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: AdmittedCompositeInput<Self::InputPartPlan>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Self::Error>;
@@ -704,9 +709,9 @@ where
     /// Admits exact prepared tensor identity and derives ordered ingress plans.
     fn admit_prepared_input(
         config: &Self::AdmissionConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
-    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, eredu_core::CapabilityError>;
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
+    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, oi_kit_inference_core::CapabilityError>;
 
     /// Reconstructs the target's exact semantic token sequence for a prediction
     /// lane, including architecture-declared media placeholders. The default
@@ -715,7 +720,7 @@ where
     fn prepared_prediction_token_ids(
         input: PreparedCompositeInput<'_, B::Tensor, Self::InputPartPlan>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         B::Tensor::concatenate(&prepared_token_parts(input, context, |_| None)?, 1, context)
     }
 
@@ -819,7 +824,7 @@ where
         _schema: &crate::ResolvedBoundaryWireSchema,
         _hidden: &B::Tensor,
         _forward: &Self::ForwardContext,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>>, Self::Error> {
         Ok(None)
     }
@@ -832,7 +837,7 @@ where
         _schema: &crate::ResolvedBoundaryWireSchema,
         _values: Vec<B::Tensor>,
         _forward: &mut Self::ForwardContext,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<B::Tensor>, Self::Error> {
         Ok(None)
     }

@@ -1,18 +1,20 @@
 //! Architecture-owned execution of retained media processor plans.
 
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::{
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::{
     InputExtent, InputMetadataKey, InputModality, InputTensorIdentity, Media, PreparedInputError,
     RgbImage, TokenizedMultimodalRequest, TokenizedMultimodalSegment,
 };
-use eredu_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
-use eredu_media::audio::{
+use oi_kit_inference_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
+use oi_kit_inference_media::audio::{
     extract_audio_features, AudioFeatureRequest, AudioWaveform, LeadingSlaneyLogMelConfig,
     LogMelConfig,
 };
-use eredu_media::image::{transform_rgb8, NormalizedImage, RgbImageView, RgbTransformPlan};
-use eredu_media::MediaError;
-use eredu_runtime::ActivationObserver;
+use oi_kit_inference_media::image::{
+    transform_rgb8, NormalizedImage, RgbImageView, RgbTransformPlan,
+};
+use oi_kit_inference_media::MediaError;
+use oi_kit_inference_runtime::ActivationObserver;
 
 use crate::processor_plan::{
     ArtifactArchitecturePlan, Gemma4AudioPlan, Gemma4ImagePlan, Gemma4ProcessorPlan,
@@ -23,17 +25,17 @@ use crate::processor_plan::{
 
 mod nemotron_request;
 mod qwen_request;
-use eredu_runtime::processor_resources::{
+use oi_kit_inference_runtime::processor_resources::{
     ProcessorRequestBudget, ProcessorRequestResources, ProcessorResourceError,
 };
 
-use eredu_core::input::{OptionalProcessorMechanism, ProcessorMechanisms};
-pub use eredu_runtime::processor_binding::ProcessorExecutionError;
-use eredu_runtime::processor_binding::{
+use oi_kit_inference_core::input::{OptionalProcessorMechanism, ProcessorMechanisms};
+pub use oi_kit_inference_runtime::processor_binding::ProcessorExecutionError;
+use oi_kit_inference_runtime::processor_binding::{
     lower_host_input, observe_processor_output, optional_mechanism_error, HostTensor,
 };
 
-pub use eredu_runtime::processor_binding::MediaGraphMechanisms;
+pub use oi_kit_inference_runtime::processor_binding::MediaGraphMechanisms;
 
 /// Prepared inputs with optional coarse request preparation limits.
 #[derive(Debug)]
@@ -81,50 +83,58 @@ impl PreparedInputInspector<HostTensor> for HostProcessorMechanisms {
         tensor.identity()
     }
 
-    fn i32_values(&self, tensor: &HostTensor) -> Result<Vec<i32>, eredu_core::CapabilityError> {
+    fn i32_values(
+        &self,
+        tensor: &HostTensor,
+    ) -> Result<Vec<i32>, oi_kit_inference_core::CapabilityError> {
         match tensor {
             HostTensor::I32 { values, .. } => Ok(values.clone()),
             HostTensor::U32 { values, .. } => values
                 .iter()
                 .map(|value| {
                     i32::try_from(*value).map_err(|_| {
-                        eredu_core::CapabilityError::Observation(
+                        oi_kit_inference_core::CapabilityError::Observation(
                             "processor integer exceeds i32".into(),
                         )
                     })
                 })
                 .collect(),
-            _ => Err(eredu_core::CapabilityError::Observation(
+            _ => Err(oi_kit_inference_core::CapabilityError::Observation(
                 "processor metadata is not an i32 buffer".into(),
             )),
         }
     }
 
-    fn bool_values(&self, tensor: &HostTensor) -> Result<Vec<bool>, eredu_core::CapabilityError> {
+    fn bool_values(
+        &self,
+        tensor: &HostTensor,
+    ) -> Result<Vec<bool>, oi_kit_inference_core::CapabilityError> {
         match tensor {
             HostTensor::Bool { values, .. } => Ok(values.clone()),
-            _ => Err(eredu_core::CapabilityError::Observation(
+            _ => Err(oi_kit_inference_core::CapabilityError::Observation(
                 "processor metadata is not a Boolean buffer".into(),
             )),
         }
     }
 }
 
-fn host_tensor_len(shape: &[usize]) -> Result<usize, eredu_media::MediaError> {
+fn host_tensor_len(shape: &[usize]) -> Result<usize, oi_kit_inference_media::MediaError> {
     shape.iter().try_fold(1usize, |size, dimension| {
         size.checked_mul(*dimension).ok_or_else(|| {
-            eredu_media::MediaError::Invalid("processor buffer geometry overflowed".into())
+            oi_kit_inference_media::MediaError::Invalid(
+                "processor buffer geometry overflowed".into(),
+            )
         })
     })
 }
 
 impl ProcessorOperations for HostProcessorMechanisms {
     type Tensor = HostTensor;
-    type Error = eredu_media::MediaError;
+    type Error = oi_kit_inference_media::MediaError;
 
     fn tensor_u32(&mut self, values: &[u32], shape: &[usize]) -> Result<HostTensor, Self::Error> {
         if host_tensor_len(shape)? != values.len() {
-            return Err(eredu_media::MediaError::Invalid(
+            return Err(oi_kit_inference_media::MediaError::Invalid(
                 "u32 processor buffer does not match its shape".into(),
             ));
         }
@@ -137,7 +147,7 @@ impl ProcessorOperations for HostProcessorMechanisms {
     fn tensor_f32(&mut self, values: &[f32], shape: &[usize]) -> Result<HostTensor, Self::Error> {
         if host_tensor_len(shape)? != values.len() || values.iter().any(|value| !value.is_finite())
         {
-            return Err(eredu_media::MediaError::Invalid(
+            return Err(oi_kit_inference_media::MediaError::Invalid(
                 "f32 processor buffer does not match its finite shape".into(),
             ));
         }
@@ -149,7 +159,7 @@ impl ProcessorOperations for HostProcessorMechanisms {
 
     fn tensor_i32(&mut self, values: &[i32], shape: &[usize]) -> Result<HostTensor, Self::Error> {
         if host_tensor_len(shape)? != values.len() {
-            return Err(eredu_media::MediaError::Invalid(
+            return Err(oi_kit_inference_media::MediaError::Invalid(
                 "i32 processor buffer does not match its shape".into(),
             ));
         }
@@ -166,7 +176,7 @@ impl ProcessorOperations for HostProcessorMechanisms {
     ) -> Result<HostTensor, OptionalProcessorMechanism<Self::Error>> {
         if host_tensor_len(shape).map_err(OptionalProcessorMechanism::Backend)? != values.len() {
             return Err(OptionalProcessorMechanism::Backend(
-                eredu_media::MediaError::Invalid(
+                oi_kit_inference_media::MediaError::Invalid(
                     "Boolean processor buffer does not match its shape".into(),
                 ),
             ));
@@ -187,7 +197,7 @@ pub struct PreparedProcessor {
 
 #[derive(Clone)]
 struct ProcessorAuthority {
-    selected: eredu_runtime::SelectedProcessorExecution,
+    selected: oi_kit_inference_runtime::SelectedProcessorExecution,
     admission: Option<crate::qwen4_exp::media::MediaAdmissionConfig>,
     budget: Option<ProcessorRequestBudget>,
 }
@@ -251,7 +261,7 @@ enum ProcessorKind {
 pub enum ProcessorInputAdmissionError {
     /// Geometry, representation or semantic admission failed.
     #[error(transparent)]
-    Capability(#[from] eredu_core::CapabilityError),
+    Capability(#[from] oi_kit_inference_core::CapabilityError),
     /// Architecture-derived resource admission failed, retaining its quantities.
     #[error(transparent)]
     Resources(#[from] ProcessorResourceError),
@@ -270,7 +280,7 @@ pub trait ProcessorInputAdmission {
 impl PreparedProcessor {
     pub(crate) fn with_selected_modalities(
         mut self,
-        selected: eredu_runtime::SelectedProcessorExecution,
+        selected: oi_kit_inference_runtime::SelectedProcessorExecution,
     ) -> Self {
         self.authority = Some(Box::new(ProcessorAuthority {
             budget: selected.request_budget(),
@@ -282,7 +292,7 @@ impl PreparedProcessor {
 
     pub(crate) fn with_media_authority(
         mut self,
-        selected: eredu_runtime::SelectedProcessorExecution,
+        selected: oi_kit_inference_runtime::SelectedProcessorExecution,
         admission: crate::qwen4_exp::media::MediaAdmissionConfig,
         budget: Option<ProcessorRequestBudget>,
     ) -> Self {
@@ -534,7 +544,8 @@ impl PreparedProcessor {
 }
 
 impl<T: Clone, M: std::fmt::Display>
-    eredu_runtime::processor_binding::PreparedProcessorProgram<T, M> for PreparedProcessor
+    oi_kit_inference_runtime::processor_binding::PreparedProcessorProgram<T, M>
+    for PreparedProcessor
 {
     fn execute(
         &self,
@@ -544,15 +555,18 @@ impl<T: Clone, M: std::fmt::Display>
             &str,
         ) -> Result<
             Vec<u32>,
-            eredu_runtime::processor_binding::ProcessorTextError,
+            oi_kit_inference_runtime::processor_binding::ProcessorTextError,
         >,
         observer: &mut dyn ActivationObserver<
             T,
-            ProcessorExecutionError<eredu_runtime::processor_binding::ProcessorTextError, M>,
+            ProcessorExecutionError<
+                oi_kit_inference_runtime::processor_binding::ProcessorTextError,
+                M,
+            >,
         >,
     ) -> Result<
         PreparedModelInput<T>,
-        ProcessorExecutionError<eredu_runtime::processor_binding::ProcessorTextError, M>,
+        ProcessorExecutionError<oi_kit_inference_runtime::processor_binding::ProcessorTextError, M>,
     > {
         self.prepare_with_observer(request, mechanisms, encode_text, observer)
     }
@@ -570,7 +584,7 @@ fn input_admission_error<E: std::fmt::Display, M: std::fmt::Display>(
 }
 
 fn host_execution_error<E: std::fmt::Display, M: std::fmt::Display>(
-    error: ProcessorExecutionError<E, eredu_media::MediaError>,
+    error: ProcessorExecutionError<E, oi_kit_inference_media::MediaError>,
 ) -> ProcessorExecutionError<E, M> {
     match error {
         ProcessorExecutionError::Plan(error) => ProcessorExecutionError::Plan(error),
@@ -690,7 +704,7 @@ where
 }
 
 fn gemma4_audio<M, E>(
-    audio: &eredu_core::Audio,
+    audio: &oi_kit_inference_core::Audio,
     plan: &Gemma4AudioPlan,
     mechanisms: &mut M,
 ) -> Result<PreparedInputPart<M::Tensor>, ProcessorExecutionError<E, M::Error>>
@@ -740,14 +754,14 @@ where
 }
 
 fn consistent_video_frame<E, M>(
-    video: &eredu_core::Video,
+    video: &oi_kit_inference_core::Video,
 ) -> Result<&RgbImage, ProcessorExecutionError<E, M>>
 where
     E: std::fmt::Display,
     M: std::fmt::Display,
 {
     let first = video.frames().first().expect("decoded video is non-empty");
-    eredu_media::video::validate_video(video)
+    oi_kit_inference_media::video::validate_video(video)
         .map_err(|error| ProcessorExecutionError::Plan(error.to_string()))?;
     Ok(first)
 }
@@ -792,7 +806,7 @@ where
 
 fn push_gemma4_video<M, E>(
     parts: &mut Vec<PreparedInputPart<M::Tensor>>,
-    video: &eredu_core::Video,
+    video: &oi_kit_inference_core::Video,
     plan: &Gemma4VideoPlan,
     mechanisms: &mut M,
     encode_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,
@@ -893,7 +907,8 @@ where
 fn inkling2_request_resources<E: std::fmt::Display>(
     plan: &crate::inkling2_loop::Inkling2ProcessorPlan,
     request: &TokenizedMultimodalRequest,
-) -> Result<ProcessorRequestResources, ProcessorExecutionError<E, eredu_media::MediaError>> {
+) -> Result<ProcessorRequestResources, ProcessorExecutionError<E, oi_kit_inference_media::MediaError>>
+{
     let add = |a: u64, b: u64| a.checked_add(b).ok_or(ProcessorResourceError::Overflow);
     let scalar_bytes = |n: usize| {
         (n as u64)
@@ -1082,7 +1097,7 @@ where
 }
 
 fn inkling_audio<M, E>(
-    audio: &eredu_core::Audio,
+    audio: &oi_kit_inference_core::Audio,
     plan: InklingAudioPlan,
     mechanisms: &mut M,
 ) -> Result<PreparedInputPart<M::Tensor>, ProcessorExecutionError<E, M::Error>>
@@ -1201,7 +1216,7 @@ where
                         "selected Muse processor asset has no waveform policy".into(),
                     )
                 })?;
-                let padded = eredu_media::audio::pad_waveform_to_cadence(
+                let padded = oi_kit_inference_media::audio::pad_waveform_to_cadence(
                     AudioWaveform::new(audio.samples(), audio.sample_rate())
                         .map_err(|error| ProcessorExecutionError::Plan(error.to_string()))?,
                     waveform.sample_rate,
@@ -1242,7 +1257,7 @@ where
 
 fn push_muse_video<M, E>(
     parts: &mut Vec<PreparedInputPart<M::Tensor>>,
-    video: &eredu_core::Video,
+    video: &oi_kit_inference_core::Video,
     plan: &MuseVideoPlan,
     mechanisms: &mut M,
     encode_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,

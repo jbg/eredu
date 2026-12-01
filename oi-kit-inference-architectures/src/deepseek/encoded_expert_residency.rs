@@ -1,15 +1,15 @@
 //! Complete encoded expert units, including matching scale and bias selections.
-use eredu_checkpoint::{recipe::RecipeCatalog, store::TensorSelection, LinearFormat};
+use oi_kit_inference_checkpoint::{recipe::RecipeCatalog, store::TensorSelection, LinearFormat};
 
 pub(super) fn unit_parameters<C: RecipeCatalog + ?Sized>(
     catalog: &C,
-    bank: &eredu_checkpoint::expert::GatedProductExpertRecipes,
-    outputs: &eredu_runtime::ParameterBankRecipes,
+    bank: &oi_kit_inference_checkpoint::expert::GatedProductExpertRecipes,
+    outputs: &oi_kit_inference_runtime::ParameterBankRecipes,
     expert: usize,
     intermediate: Option<std::ops::Range<usize>>,
     formats: [LinearFormat; 2],
 ) -> Result<Vec<crate::ExpertParameterRecipe>, String> {
-    use eredu_checkpoint::recipe::RecipeDtype;
+    use oi_kit_inference_checkpoint::recipe::RecipeDtype;
     let metadata = bank
         .gate_up
         .infer(catalog)
@@ -148,7 +148,7 @@ pub(super) fn unit_parameters<C: RecipeCatalog + ?Sized>(
                         end: selected.end,
                     }]
                 };
-                recipe = eredu_runtime::select_parameter_recipe(
+                recipe = oi_kit_inference_runtime::select_parameter_recipe(
                     catalog,
                     &target,
                     &recipe,

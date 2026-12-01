@@ -17,11 +17,12 @@ pub(crate) fn recurrent_rotary(
     offset: i32,
 ) -> Result<Tensor> {
     let (_, _, sequence, width) = input.dims4()?;
-    let tables =
-        eredu_nn::arithmetic::recurrent_rotary_tables(sequence, width, base, scale, offset)
-            .into_iter()
-            .flat_map(|(sin, cos)| [sin, cos])
-            .collect::<Vec<_>>();
+    let tables = oi_kit_inference_nn::arithmetic::recurrent_rotary_tables(
+        sequence, width, base, scale, offset,
+    )
+    .into_iter()
+    .flat_map(|(sin, cos)| [sin, cos])
+    .collect::<Vec<_>>();
     let tables = Tensor::from_vec(tables, (sequence, width), input.device())?;
     Launch {
         shape: input.shape(),
@@ -47,7 +48,7 @@ pub(crate) fn explicit_rotary(
     sine: &Tensor,
     dimensions: usize,
     adjacent: bool,
-    arithmetic: eredu_nn::RotaryArithmetic,
+    arithmetic: oi_kit_inference_nn::RotaryArithmetic,
 ) -> Result<Tensor> {
     let (batch, heads, tokens, width) = input.dims4()?;
     if dimensions == 0 || dimensions % 2 != 0 || dimensions > width {
@@ -55,11 +56,12 @@ pub(crate) fn explicit_rotary(
     }
     let table = |value| {
         let value = crate::tensor::broadcast_rotary_table(value, batch, tokens, dimensions)?;
-        let value = if arithmetic == eredu_nn::RotaryArithmetic::InputTableFloat32Products {
-            value.to_dtype(input.dtype())?
-        } else {
-            value
-        };
+        let value =
+            if arithmetic == oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products {
+                value.to_dtype(input.dtype())?
+            } else {
+                value
+            };
         value.to_dtype(DType::F32)
     };
     let table = Tensor::stack(&[table(cosine)?, table(sine)?], 3)?;
@@ -67,13 +69,13 @@ pub(crate) fn explicit_rotary(
         return Ok(input.clone());
     }
     let dtype = input.dtype();
-    let rounding = if arithmetic == eredu_nn::RotaryArithmetic::InputProducts {
+    let rounding = if arithmetic == oi_kit_inference_nn::RotaryArithmetic::InputProducts {
         match dtype {
             DType::F16 => 1,
             DType::BF16 => 2,
             _ => 3,
         }
-    } else if arithmetic == eredu_nn::RotaryArithmetic::Native {
+    } else if arithmetic == oi_kit_inference_nn::RotaryArithmetic::Native {
         0
     } else {
         3
@@ -232,7 +234,7 @@ pub(crate) fn gelu_approximate_f16(input: &Tensor) -> Result<Tensor> {
     let table = TABLE.with(|table| -> Result<Tensor> {
         let mut table = table.borrow_mut();
         if table.as_ref().is_none_or(|entry| entry.0 != id) {
-            let data = eredu_nn::activations::gelu_approximate_f16_table();
+            let data = oi_kit_inference_nn::activations::gelu_approximate_f16_table();
             *table = Some((id, Tensor::from_slice(data, data.len(), input.device())?));
         }
         Ok(table

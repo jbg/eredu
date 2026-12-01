@@ -13,21 +13,25 @@ struct Geometry<'a> {
     writes: Writes<'a>,
 }
 impl<'a> Geometry<'a> {
-    fn gated(spec: &'a eredu_nn::GroupedGatedProductSpec) -> Result<Self, ComponentPartitionError> {
+    fn gated(
+        spec: &'a oi_kit_inference_nn::GroupedGatedProductSpec,
+    ) -> Result<Self, ComponentPartitionError> {
         Ok(Self {
             experts: spec.group_count() as usize,
             units: spec.intermediate_dimensions() as usize,
             output: spec.output_dimensions() as usize,
             writes: match spec.layout() {
-                eredu_nn::GatedProductGroupLayout::Packed { down, .. } => {
+                oi_kit_inference_nn::GatedProductGroupLayout::Packed { down, .. } => {
                     Writes::Packed(down.weight().id.as_str())
                 }
-                eredu_nn::GatedProductGroupLayout::Independent(groups) => Writes::Independent(
-                    groups
-                        .iter()
-                        .map(|group| group.down().weight().id.as_str())
-                        .collect(),
-                ),
+                oi_kit_inference_nn::GatedProductGroupLayout::Independent(groups) => {
+                    Writes::Independent(
+                        groups
+                            .iter()
+                            .map(|group| group.down().weight().id.as_str())
+                            .collect(),
+                    )
+                }
                 _ => {
                     return Err(ComponentPartitionError::InvalidPlacement(
                         "unknown grouped write layout".into(),
@@ -36,7 +40,7 @@ impl<'a> Geometry<'a> {
             },
         })
     }
-    fn relu2(spec: &'a eredu_nn::GroupedRelu2Spec) -> Self {
+    fn relu2(spec: &'a oi_kit_inference_nn::GroupedRelu2Spec) -> Self {
         Self {
             experts: spec.group_count() as usize,
             units: spec.intermediate_dimensions() as usize,
@@ -63,7 +67,7 @@ pub(crate) fn derive_bank_unit_coordinates(
         local.local_global_group_indices().to_vec(),
     )?;
     let mut result = BTreeMap::new();
-    let mut insert = |owner: &eredu_runtime::ExecutionGroupId,
+    let mut insert = |owner: &oi_kit_inference_runtime::ExecutionGroupId,
                       unit,
                       global: Geometry<'_>,
                       local: Geometry<'_>| {

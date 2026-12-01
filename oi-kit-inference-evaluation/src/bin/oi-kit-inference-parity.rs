@@ -1,10 +1,12 @@
 use std::{fs, path::PathBuf, process::ExitCode};
 
 use clap::Parser;
-use eredu_evaluation::{compare_checkpoint_artifacts, CheckpointParityOptions, LogitTolerance};
+use oi_kit_inference_evaluation::{
+    compare_checkpoint_artifacts, CheckpointParityOptions, LogitTolerance,
+};
 
 #[derive(Debug, Parser)]
-#[command(about = "Compare portable Eredu/backend reference evidence")]
+#[command(about = "Compare portable oi-kit-inference/backend reference evidence")]
 struct Args {
     #[arg(long)]
     actual: PathBuf,

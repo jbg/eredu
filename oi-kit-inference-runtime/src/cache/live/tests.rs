@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::cache::mechanisms::{CacheHostBuffer, LiveCacheAppendBackend};
+use oi_kit_inference_core::cache::mechanisms::{CacheHostBuffer, LiveCacheAppendBackend};
 use std::time::Duration;
 
 #[derive(Clone, Debug)]

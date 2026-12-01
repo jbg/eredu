@@ -8,7 +8,7 @@ use crate::qwen4_exp::{
         MixerParameters, UnitParameters,
     },
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, GroupedGatedProductSpec, LinearFormatSpec, ParameterSpec,
 };
 
@@ -73,7 +73,9 @@ impl PredictionParameters {
     }
 }
 impl DeclareLogicalParameters for PredictionParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         if self.units.is_empty() {
             return Err(Error::backend("prediction declaration has no depth owners"));
         }
@@ -86,7 +88,7 @@ impl DeclareLogicalParameters for PredictionParameters {
             }
             parameters.extend(unit.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }

@@ -1,7 +1,7 @@
 //! Portable invocation of bound replicated and composite sessions.
 
-use eredu_core::{BackendFailure, BackendFailureKind, SubmissionBackend};
-use eredu_nn::{
+use oi_kit_inference_core::{BackendFailure, BackendFailureKind, SubmissionBackend};
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
     Tensor,
 };
@@ -53,8 +53,8 @@ pub trait TextInvocationResources {
     type Types: super::TextExecutableTypes;
     /// Native transfer and allocation mechanisms for retained weight pools.
     type BankStorage: crate::dense::DenseResidencyMechanisms
-        + eredu_core::residency::NativeBankMechanisms<
-            Backend: eredu_nn::GroupedNeuralBackend<
+        + oi_kit_inference_core::residency::NativeBankMechanisms<
+            Backend: oi_kit_inference_nn::GroupedNeuralBackend<
                 Tensor = <Self::Types as super::TextExecutableTypes>::Tensor,
             >,
             BankError = <Self::Types as super::TextExecutableTypes>::Error,
@@ -108,14 +108,14 @@ where
 }
 
 fn invocation_tensor<M: TextTensorMechanisms>(value: &M::InvocationTensor) -> M::Tensor {
-    <M::ObserverMapping as eredu_core::observation::ObserverTensorMapping>::borrow_tensor(value)
+    <M::ObserverMapping as oi_kit_inference_core::observation::ObserverTensorMapping>::borrow_tensor(value)
         .clone()
 }
 
 fn scalar_projection_scope<T: Tensor>(
     tokens: &T,
     context: &T::Context,
-) -> Option<eredu_nn::ScalarProjectionScope> {
+) -> Option<oi_kit_inference_nn::ScalarProjectionScope> {
     let &[1, rows] = tokens.shape() else {
         return None;
     };
@@ -125,10 +125,12 @@ fn scalar_projection_scope<T: Tensor>(
     T::scope_scalar_projections(context, rows)
 }
 
-pub(super) fn token_part<T>(tokens: T) -> Result<eredu_core::PreparedInputPart<T>, BackendFailure> {
-    eredu_core::PreparedInputPart::new_with_extents(
-        eredu_core::InputModality::Text,
-        eredu_core::PreparedInputPayload::TokenIds(tokens),
+pub(super) fn token_part<T>(
+    tokens: T,
+) -> Result<oi_kit_inference_core::PreparedInputPart<T>, BackendFailure> {
+    oi_kit_inference_core::PreparedInputPart::new_with_extents(
+        oi_kit_inference_core::InputModality::Text,
+        oi_kit_inference_core::PreparedInputPayload::TokenIds(tokens),
         [],
         [],
     )
@@ -139,8 +141,8 @@ pub(super) fn text_tokens<M: TextInvocationMechanisms>(
     input: TextPromptView<'_, M::InputTensor>,
     context: &M::Context,
 ) -> Result<M::Tensor, M::Error> {
-    use eredu_core::InputModality;
-    use eredu_core::PreparedInputPayload;
+    use oi_kit_inference_core::InputModality;
+    use oi_kit_inference_core::PreparedInputPayload;
     let parts = input
         .parts
         .iter()
@@ -171,7 +173,9 @@ pub(super) fn text_tokens<M: TextInvocationMechanisms>(
     M::concatenate_token_parts(&parts, context)
 }
 
-fn session_failure<M, P, E>(error: ReplicatedTextSessionError<eredu_nn::Error, P, E>) -> M::Error
+fn session_failure<M, P, E>(
+    error: ReplicatedTextSessionError<oi_kit_inference_nn::Error, P, E>,
+) -> M::Error
 where
     M: TextTensorMechanisms,
     P: std::error::Error + Send + Sync + 'static,
@@ -199,7 +203,7 @@ pub fn prepare_composite_prompt<A, B, S, M>(
 ) -> Result<CompositePrompt<B::Tensor, A::InputPartPlan>, M::Error>
 where
     M: TextTensorMechanisms<Tensor = B::Tensor>,
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: CompositeArchitecture<B, S>,
 {
@@ -222,14 +226,17 @@ pub fn composite_input_plans<A, B, S, M>(
     ingress: &CompositeSessionIngress<A::AdmissionConfig>,
     model_type: &str,
     input: TextPromptView<'_, M::InputTensor>,
-) -> Result<Vec<super::retained_session::PreparedInputPartPlan>, eredu_core::CapabilityError>
+) -> Result<
+    Vec<super::retained_session::PreparedInputPartPlan>,
+    oi_kit_inference_core::CapabilityError,
+>
 where
     M: TextTensorMechanisms<Tensor = B::Tensor>,
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: CompositeArchitecture<B, S>,
 {
-    let invalid = |reason: String| eredu_core::CapabilityError::UnsupportedInput {
+    let invalid = |reason: String| oi_kit_inference_core::CapabilityError::UnsupportedInput {
         architecture: model_type.into(),
         reason,
     };
@@ -246,12 +253,14 @@ where
 
 impl<A, B, S, R, D, I, N, P> BoundTextSession<ReplicatedTextSession<A, B, R, D>, I, N, P>
 where
-    B: SubmissionBackend<Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context>,
+    B: SubmissionBackend<
+        Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: crate::RuntimeState<B>,
     R: ReplicatedTextSessionMechanisms<A, B, State = S>,
     R::PolicyError: std::error::Error + Send + Sync + 'static,
     R::Error: std::error::Error + Send + Sync + 'static,
-    A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     D: ReplicatedTextExecutionStrategy<A, B, S, R::ResidentPolicy, R::BoundedPolicy>,
     N: TextInvocationResources,
 {
@@ -289,14 +298,15 @@ where
 impl<A, B, S, R, D, N, P, M> TextExecutable<M>
     for BoundTextSession<ReplicatedTextSession<A, B, R, D>, (), N, P>
 where
-    B: SubmissionBackend<Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context>
-        + 'static,
+    B: SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        > + 'static,
     B::Executor: Sized,
     S: crate::RuntimeState<B>,
     R: ReplicatedTextSessionMechanisms<A, B, State = S>,
     R::PolicyError: std::error::Error + Send + Sync + 'static,
     R::Error: std::error::Error + Send + Sync + 'static,
-    A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>,
+    A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     D: ReplicatedTextExecutionStrategy<A, B, S, R::ResidentPolicy, R::BoundedPolicy>,
     M: TextInvocationMechanisms<Tensor = B::Tensor, Context = B::Executor>,
     M::PredictionState: TextPredictionLane<S, Error = M::Error>,
@@ -354,7 +364,8 @@ where
         input: TextPromptView<'_, M::InputTensor>,
         stream: &M::Context,
     ) -> Result<M::Scores, M::Error> {
-        let tokens = text_tokens::<M>(input, stream).map_err(eredu_nn::Error::backend_source);
+        let tokens =
+            text_tokens::<M>(input, stream).map_err(oi_kit_inference_nn::Error::backend_source);
         let committed = self.session.tracks_local_tokens().then(|| {
             tokens
                 .as_ref()
@@ -397,7 +408,7 @@ where
         context: &M::Context,
         observer: &mut dyn crate::ActivationObserver<M::InvocationTensor, M::Error>,
     ) -> Result<(M::Scores, usize), M::Error> {
-        use eredu_core::observation::ObserverTensorMapping;
+        use oi_kit_inference_core::observation::ObserverTensorMapping;
         let tokens = text_tokens::<M>(input, context)?;
         let [_, length] = tokens.shape() else {
             return Err(BackendFailure::new(
@@ -410,7 +421,7 @@ where
         let output = self.attention_forward_with_observer(
             M::ObserverMapping::borrow_invocation_tensor(&tokens),
             None,
-            eredu_core::decoding::AttentionInvocation::CAUSAL,
+            oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL,
             Some(cache),
             true,
             context,
@@ -423,19 +434,20 @@ where
         &mut self,
         tokens: &M::InvocationTensor,
         feedback: Option<&M::InvocationTensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         cache: Option<&mut M::PredictionState>,
         prefill: bool,
         stream: &M::Context,
         observer: &mut dyn crate::ActivationObserver<M::InvocationTensor, M::Error>,
     ) -> Result<M::Scores, M::Error> {
         let tokens = invocation_tensor::<M>(tokens);
-        let _projections =
-            if !prefill && invocation == eredu_core::decoding::AttentionInvocation::CAUSAL {
-                scalar_projection_scope(&tokens, stream)
-            } else {
-                None
-            };
+        let _projections = if !prefill
+            && invocation == oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL
+        {
+            scalar_projection_scope(&tokens, stream)
+        } else {
+            None
+        };
         let feedback = feedback.map(invocation_tensor::<M>);
         let pass = if prefill {
             crate::ExpertPass::Prefill
@@ -501,7 +513,9 @@ where
         P::INSTALLED
     }
 
-    fn prompt_cache_model_identity(&self) -> Option<&eredu_core::cache::PromptCacheModelIdentity> {
+    fn prompt_cache_model_identity(
+        &self,
+    ) -> Option<&oi_kit_inference_core::cache::PromptCacheModelIdentity> {
         self.session.prompt_cache_model_identity()
     }
 
@@ -511,10 +525,10 @@ where
         input: Option<&crate::PreparedInputCacheIdentity>,
     ) -> String {
         if self.session.tracks_local_tokens() {
-            eredu_core::cache::prompt_cache_token_fingerprint(prefix)
+            oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix)
         } else {
             input.map_or_else(
-                || eredu_core::cache::prompt_cache_token_fingerprint(prefix),
+                || oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix),
                 |identity| identity.prefix_content_fingerprint().to_owned(),
             )
         }
@@ -546,13 +560,13 @@ where
         &mut self,
         input: Result<TextPromptView<'_, M::InputTensor>, M::Error>,
         mask: Option<&M::InvocationTensor>,
-        capture_geometry: Option<eredu_core::capture::CaptureRequestShape>,
+        capture_geometry: Option<oi_kit_inference_core::capture::CaptureRequestShape>,
         stream: &M::Context,
         observer: &mut dyn crate::ActivationObserver<M::InvocationTensor, M::Error>,
     ) -> Result<M::Scores, M::Error> {
         let tokens = input
             .and_then(|input| text_tokens::<M>(input, stream))
-            .map_err(eredu_nn::Error::backend_source);
+            .map_err(oi_kit_inference_nn::Error::backend_source);
         let committed = self.session.tracks_local_tokens().then(|| {
             tokens
                 .as_ref()
@@ -600,7 +614,9 @@ where
             crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer);
         let output = self
             .execute_text(
-                ReplicatedTextInvocation::Decode(tokens.map_err(eredu_nn::Error::backend_source)),
+                ReplicatedTextInvocation::Decode(
+                    tokens.map_err(oi_kit_inference_nn::Error::backend_source),
+                ),
                 stream,
                 &mut observer,
             )
@@ -620,14 +636,15 @@ impl<A, B, S, R, D, N, P, M> TextExecutable<M>
         P,
     >
 where
-    B: SubmissionBackend<Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context>
-        + 'static,
+    B: SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        > + 'static,
     B::Executor: Sized,
     S: crate::RuntimeState<B> + 'static,
     R: ReplicatedTextSessionMechanisms<A, B, State = S>,
     R::PolicyError: std::error::Error + Send + Sync + 'static,
     R::Error: std::error::Error + Send + Sync + 'static,
-    A: CompositeArchitecture<B, S, Error = eredu_nn::Error>,
+    A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     D: ReplicatedTextExecutionStrategy<A, B, S, R::ResidentPolicy, R::BoundedPolicy>,
     M: TextInvocationMechanisms<Tensor = B::Tensor, Context = B::Executor>,
     M::PredictionState: TextPredictionLane<S, Error = M::Error>,
@@ -656,8 +673,10 @@ where
     fn prepared_input_plans(
         &self,
         input: TextPromptView<'_, M::InputTensor>,
-    ) -> Result<Vec<super::retained_session::PreparedInputPartPlan>, eredu_core::CapabilityError>
-    {
+    ) -> Result<
+        Vec<super::retained_session::PreparedInputPartPlan>,
+        oi_kit_inference_core::CapabilityError,
+    > {
         composite_input_plans::<A, B, S, M>(&self.ingress, self.facts.effective_model_type(), input)
     }
 
@@ -709,7 +728,7 @@ where
             },
             true,
         )
-        .map_err(eredu_nn::Error::backend_source);
+        .map_err(oi_kit_inference_nn::Error::backend_source);
         let fragment_identity = input
             .is_prefill_fragment()
             .then(|| input.cache_identity().cloned());
@@ -730,7 +749,7 @@ where
         &mut self,
         input: TextPromptView<'_, M::InputTensor>,
         max_tokens: std::num::NonZeroUsize,
-        capture_geometry: Option<eredu_core::capture::CaptureRequestShape>,
+        capture_geometry: Option<oi_kit_inference_core::capture::CaptureRequestShape>,
         stream: &M::Context,
     ) -> Result<Option<ErasedPrefillCursor>, M::Error> {
         let prepared = prepare_composite_prompt::<A, B, S, M>(
@@ -741,7 +760,7 @@ where
         );
         self.session
             .start_composite_prefill(
-                prepared.map_err(eredu_nn::Error::backend_source),
+                prepared.map_err(oi_kit_inference_nn::Error::backend_source),
                 max_tokens.get(),
                 capture_geometry,
                 stream,
@@ -816,19 +835,20 @@ where
         &mut self,
         tokens: &M::InvocationTensor,
         feedback: Option<&M::InvocationTensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         cache: Option<&mut M::PredictionState>,
         prefill: bool,
         stream: &M::Context,
         observer: &mut dyn crate::ActivationObserver<M::InvocationTensor, M::Error>,
     ) -> Result<M::Scores, M::Error> {
         let part = token_part(M::prompt_tokens(tokens))?;
-        let _projections =
-            if !prefill && invocation == eredu_core::decoding::AttentionInvocation::CAUSAL {
-                scalar_projection_scope(&invocation_tensor::<M>(tokens), stream)
-            } else {
-                None
-            };
+        let _projections = if !prefill
+            && invocation == oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL
+        {
+            scalar_projection_scope(&invocation_tensor::<M>(tokens), stream)
+        } else {
+            None
+        };
         let prepared = prepare_composite_prompt::<A, B, S, M>(
             &self.ingress.admission,
             &self.ingress.processor,
@@ -894,7 +914,9 @@ where
         self.publishes_scores
     }
 
-    fn prompt_cache_model_identity(&self) -> Option<&eredu_core::cache::PromptCacheModelIdentity> {
+    fn prompt_cache_model_identity(
+        &self,
+    ) -> Option<&oi_kit_inference_core::cache::PromptCacheModelIdentity> {
         self.session.prompt_cache_model_identity()
     }
 
@@ -924,7 +946,7 @@ where
         &mut self,
         input: Result<TextPromptView<'_, M::InputTensor>, M::Error>,
         mask: Option<&M::InvocationTensor>,
-        capture_geometry: Option<eredu_core::capture::CaptureRequestShape>,
+        capture_geometry: Option<oi_kit_inference_core::capture::CaptureRequestShape>,
         stream: &M::Context,
         observer: &mut dyn crate::ActivationObserver<M::InvocationTensor, M::Error>,
     ) -> Result<M::Scores, M::Error> {
@@ -950,7 +972,7 @@ where
         let output = self
             .execute_composite_text(
                 CompositeTextInvocation::Prefill {
-                    prompt: prepared.map_err(eredu_nn::Error::backend_source),
+                    prompt: prepared.map_err(oi_kit_inference_nn::Error::backend_source),
                     capture: capture_geometry,
                     prediction: P::INSTALLED,
                 },
@@ -979,7 +1001,9 @@ where
             crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer);
         let output = self
             .execute_composite_text(
-                CompositeTextInvocation::Decode(prepared.map_err(eredu_nn::Error::backend_source)),
+                CompositeTextInvocation::Decode(
+                    prepared.map_err(oi_kit_inference_nn::Error::backend_source),
+                ),
                 stream,
                 &mut observer,
             )

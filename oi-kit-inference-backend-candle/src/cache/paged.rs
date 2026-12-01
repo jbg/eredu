@@ -5,12 +5,12 @@ use crate::device::CandleSettlement;
 mod metal;
 mod ordered;
 use candle_core::D;
-use eredu_core::cache::mechanisms::{
+use oi_kit_inference_core::cache::mechanisms::{
     AttentionScan, CacheAttentionAccumulator, CacheAttentionInput, CacheReadSubmission,
     LiveCacheReadSubmissionBackend, LiveCacheSelectedReadBackend, PagedAttentionGeometry,
     PagedAttentionOperands, PagedKeyValueStorage,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     paged_attention::{
         mask_columns, merge_softmax, page_visibility, requires_value_pass, retained_page_ranges,
         SoftmaxPartial,
@@ -168,7 +168,7 @@ impl PagedKeyValueStorage for CandleCacheStorage {
         let context_end =
             usize::try_from(geometry.context_end).map_err(BackendFailure::from_error)?;
         let bf16_scores = input.queries.value.dtype() == DType::BF16
-            && input.arithmetic != eredu_nn::AttentionArithmetic::Float32;
+            && input.arithmetic != oi_kit_inference_nn::AttentionArithmetic::Float32;
         let bf16_cpu = bf16_scores && queue.placement().is_cpu();
         let mode = if bf16_cpu {
             Some(OrderedCpuMode::Bfloat16)
@@ -185,7 +185,7 @@ impl PagedKeyValueStorage for CandleCacheStorage {
             .filter(|_| ordered_geometry)
             .map(|mode| OrderedAttention::Cpu(OrderedCpuAttention::new(mode, context_end)));
         let bf16_metal = dtype == DType::BF16
-            && input.arithmetic == eredu_nn::AttentionArithmetic::InputScores
+            && input.arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores
             && crate::matmul::supports_ordered_metal(&input.queries.value);
         #[cfg(all(feature = "metal", target_os = "macos"))]
         let ordered = if ordered_geometry && bf16_metal {
@@ -278,7 +278,7 @@ struct CandlePagedAttention {
     softcap: Option<f32>,
     relative: Option<crate::attention::RelativeScores>,
     output_dtype: DType,
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     geometry: PagedAttentionGeometry,
     rounded: bool,
     bf16_scores: bool,
@@ -296,7 +296,7 @@ fn supports_paged_float(dtype: DType, queue: &CandleContext) -> bool {
 impl CandlePagedAttention {
     fn compute_dtype(&self) -> DType {
         if self.queries.value.dtype() == DType::F64
-            && self.arithmetic == eredu_nn::AttentionArithmetic::Fused
+            && self.arithmetic == oi_kit_inference_nn::AttentionArithmetic::Fused
         {
             DType::F64
         } else {
@@ -312,7 +312,7 @@ impl CandlePagedAttention {
         let (queries, relative) = crate::attention::RelativeScores::prepare(input, queue)?;
         Ok(Self {
             queries,
-            scale: if input.arithmetic == eredu_nn::AttentionArithmetic::Fused {
+            scale: if input.arithmetic == oi_kit_inference_nn::AttentionArithmetic::Fused {
                 1.
             } else {
                 input.scale
@@ -406,7 +406,7 @@ impl CandlePagedAttention {
         let dtype = self.queries.value.dtype();
         let compute = self.compute_dtype();
         let product_dtype = if dtype == DType::F64
-            && self.arithmetic == eredu_nn::AttentionArithmetic::InputScores
+            && self.arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores
         {
             dtype
         } else {
@@ -700,13 +700,13 @@ impl CacheAttentionAccumulator<CandleTensor, CandleContext> for CandlePagedAtten
     }
 }
 
-impl eredu_core::cache::mechanisms::CompressedCacheStorage for CandleCacheStorage {
+impl oi_kit_inference_core::cache::mechanisms::CompressedCacheStorage for CandleCacheStorage {
     fn snapshot_tensor_estimate(
         tensor: &CandleTensor,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         let bytes =
             Self::snapshot_tensor_costs()?.bytes(tensor_size(tensor), tensor.shape().len())?;
-        Some(eredu_core::execution_control::SnapshotEstimate {
+        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
             retained_bytes: bytes,
             copy_bytes: bytes,
         })
@@ -719,11 +719,11 @@ pub struct CandleBlockwiseAttention {
     last_end: i64,
 }
 
-impl eredu_nn::BlockwiseAttentionBackend for CandleNeuralBackend {
+impl oi_kit_inference_nn::BlockwiseAttentionBackend for CandleNeuralBackend {
     type BlockwiseAccumulator = CandleBlockwiseAttention;
 
     fn begin_blockwise_attention(
-        spec: eredu_nn::BlockwiseAttentionSpec<'_, CandleTensor>,
+        spec: oi_kit_inference_nn::BlockwiseAttentionSpec<'_, CandleTensor>,
         queue: &CandleContext,
     ) -> Result<Self::BlockwiseAccumulator, Error> {
         let (_, heads, queries, _) = spec.queries.value.dims4().map_err(Error::backend_source)?;
@@ -755,7 +755,7 @@ impl eredu_nn::BlockwiseAttentionBackend for CandleNeuralBackend {
                 softcap: None,
                 relative: None,
                 output_dtype: spec.queries.value.dtype(),
-                arithmetic: eredu_nn::AttentionArithmetic::Fused,
+                arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
                 geometry: PagedAttentionGeometry {
                     query_start: spec.query_start,
                     context_end: spec.context_end,

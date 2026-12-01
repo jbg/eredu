@@ -6,7 +6,7 @@ from pathlib import Path
 
 def verify_release(directory, require_weights=True, adapter=False):
     repository = Path(__file__).resolve().parents[2]
-    releases = json.loads((repository / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/releases.json").read_text())
+    releases = json.loads((repository / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/releases.json").read_text())
     manifest = json.loads((directory / "manifest.json").read_text())
     release = next(item for item in releases if item["repo"] == manifest["id"])
     if manifest["sha"] != release["revision"]:
@@ -36,7 +36,7 @@ def verify_release(directory, require_weights=True, adapter=False):
 def verify_compressed(directory):
     """Verify a pinned conversion and every retained metadata/weight artifact."""
     repository = Path(__file__).resolve().parents[2]
-    records = json.loads((repository / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/compressed-conversions.json").read_text())
+    records = json.loads((repository / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/compressed-conversions.json").read_text())
     manifest = json.loads((directory / "huggingface-manifest.json").read_text())
     record = next(item for item in records if item["repo"] == manifest["id"])
     if record["revision"] != manifest["sha"]:

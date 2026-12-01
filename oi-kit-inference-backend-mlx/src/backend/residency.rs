@@ -1,9 +1,9 @@
 //! MLX observations for backend-neutral residency telemetry.
 
-use eredu_core::residency::AllocatorMemoryMetrics;
-use eredu_core::{AvailableMemory, CapabilityError};
+use oi_kit_inference_core::residency::AllocatorMemoryMetrics;
+use oi_kit_inference_core::{AvailableMemory, CapabilityError};
 #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
-use eredu_core::{ObservationKind, Observed};
+use oi_kit_inference_core::{ObservationKind, Observed};
 use safemlx::error::Exception;
 
 /// Samples the MLX allocator without exposing MLX through the core contract.
@@ -23,7 +23,9 @@ pub fn sample_allocator_memory() -> Result<AllocatorMemoryMetrics, Exception> {
 /// Apple Silicon reports one unified physical capacity; logical host/device
 /// residency tiers must not be added as independent physical capacities.
 pub fn available_memory() -> Result<AvailableMemory, CapabilityError> {
-    let memory = eredu_core::host_memory::observe(eredu_core::host_memory::apple_metal_semantics());
+    let memory = oi_kit_inference_core::host_memory::observe(
+        oi_kit_inference_core::host_memory::apple_metal_semantics(),
+    );
     #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
     let memory = AvailableMemory {
         available_memory_bytes: Observed::Available {

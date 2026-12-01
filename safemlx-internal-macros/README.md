@@ -6,7 +6,7 @@
 This crate is published so released versions of `safemlx` can depend on it. It
 is an implementation detail and does not provide a stable application-facing
 API. Applications should depend on
-[`safemlx`](https://github.com/jbg/eredu/tree/main/safemlx) instead.
+[`safemlx`](https://github.com/aaif-goose/oi-kit-inference/tree/main/safemlx) instead.
 
 ## License
 

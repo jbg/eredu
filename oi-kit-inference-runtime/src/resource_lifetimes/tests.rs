@@ -1,6 +1,6 @@
 use super::*;
 use crate::mechanism_resources::{describe_mechanism_resources, MechanismResourceQuery};
-use eredu_nn::mechanism_memory::*;
+use oi_kit_inference_nn::mechanism_memory::*;
 
 fn id(key: &str) -> ResourceIdentity {
     ResourceIdentity {

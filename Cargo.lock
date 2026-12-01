@@ -1039,310 +1039,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 
 [[package]]
-name = "eredu"
-version = "0.5.0"
-dependencies = [
- "anyhow",
- "clap",
- "eredu-architectures",
- "eredu-backend-candle",
- "eredu-backend-mlx",
- "eredu-checkpoint",
- "eredu-codec",
- "eredu-core",
- "eredu-evaluation",
- "eredu-gguf",
- "eredu-media",
- "eredu-nn",
- "eredu-runtime",
- "eredu-text",
- "half",
- "jsonschema",
- "llguidance",
- "safemlx",
- "safetensors",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.20",
- "tokenizers",
-]
-
-[[package]]
-name = "eredu-architectures"
-version = "0.5.0"
-dependencies = [
- "chrono",
- "eredu-checkpoint",
- "eredu-codec",
- "eredu-core",
- "eredu-gguf",
- "eredu-media",
- "eredu-nn",
- "eredu-runtime",
- "eredu-text",
- "half",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "thiserror 2.0.20",
- "unicode-normalization",
-]
-
-[[package]]
-name = "eredu-backend-candle"
-version = "0.5.0"
-dependencies = [
- "candle-core",
- "candle-metal-kernels",
- "candle-nn",
- "eredu-checkpoint",
- "eredu-core",
- "eredu-gguf",
- "eredu-nn",
- "half",
- "objc2-metal",
- "rayon",
- "rustfft",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-backend-mlx"
-version = "0.5.0"
-dependencies = [
- "eredu-backend-mlx-macros",
- "eredu-checkpoint",
- "eredu-core",
- "eredu-gguf",
- "eredu-nn",
- "half",
- "rayon",
- "ref-cast",
- "safemlx",
- "safetensors",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "smallvec",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-backend-mlx-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.5",
-]
-
-[[package]]
-name = "eredu-checkpoint"
-version = "0.2.0"
-dependencies = [
- "eredu-gguf",
- "half",
- "safetensors",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-cli"
-version = "0.1.6"
-dependencies = [
- "anyhow",
- "clap",
- "crossterm",
- "ctrlc",
- "eredu",
- "eredu-architectures",
- "eredu-checkpoint",
- "eredu-core",
- "eredu-media",
- "eredu-runtime",
- "eredu-text",
- "hf-cache-reader",
- "image",
- "serde",
- "serde_json",
- "tempfile",
- "tokenizers",
-]
-
-[[package]]
-name = "eredu-codec"
-version = "0.5.0"
-dependencies = [
- "eredu-checkpoint",
- "eredu-core",
- "eredu-gguf",
- "eredu-nn",
- "eredu-runtime",
- "safetensors",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-core"
-version = "0.5.0"
-dependencies = [
- "eredu-checkpoint",
- "eredu-gguf",
- "eredu-nn",
- "rand 0.9.5",
- "rand_chacha",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "sysinfo 0.38.4",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-evaluation"
-version = "0.5.0"
-dependencies = [
- "clap",
- "eredu-architectures",
- "eredu-checkpoint",
- "eredu-codec",
- "eredu-core",
- "eredu-gguf",
- "eredu-nn",
- "eredu-runtime",
- "half",
- "safetensors",
- "sentencepiece-rs",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-gguf"
-version = "0.1.0"
-dependencies = [
- "half",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-ios"
-version = "0.1.0"
-dependencies = [
- "eredu",
- "eredu-backend-mlx",
- "eredu-core",
- "serde_json",
-]
-
-[[package]]
-name = "eredu-media"
-version = "0.4.0"
-dependencies = [
- "cpal",
- "eredu-core",
- "eredu-evaluation",
- "image",
- "rtrb",
- "rubato",
- "rustfft",
- "serde_json",
- "thiserror 2.0.20",
- "webrtc-audio-processing",
-]
-
-[[package]]
-name = "eredu-nn"
-version = "0.2.1"
-dependencies = [
- "eredu-checkpoint",
- "eredu-gguf",
- "eredu-nn-macros",
- "half",
- "libm",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-nn-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.5",
-]
-
-[[package]]
-name = "eredu-recommendation"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "chrono",
- "clap",
- "eredu",
- "eredu-architectures",
- "eredu-backend-mlx",
- "eredu-core",
- "eredu-runtime",
- "futures",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "sysinfo 0.37.2",
- "tempfile",
- "thiserror 2.0.20",
- "tokio",
-]
-
-[[package]]
-name = "eredu-runtime"
-version = "0.5.0"
-dependencies = [
- "eredu-checkpoint",
- "eredu-core",
- "eredu-gguf",
- "eredu-nn",
- "safetensors",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "eredu-text"
-version = "0.1.1"
-dependencies = [
- "base64 0.23.1",
- "chrono",
- "eredu-gguf",
- "minijinja",
- "minijinja-contrib",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "thiserror 2.0.20",
- "tokenizers",
-]
-
-[[package]]
 name = "errno"
 version = "0.3.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2779,6 +2475,309 @@ dependencies = [
 ]
 
 [[package]]
+name = "oi-kit-inference"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "half",
+ "jsonschema",
+ "llguidance",
+ "oi-kit-inference-architectures",
+ "oi-kit-inference-backend-candle",
+ "oi-kit-inference-backend-mlx",
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-codec",
+ "oi-kit-inference-core",
+ "oi-kit-inference-evaluation",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-media",
+ "oi-kit-inference-nn",
+ "oi-kit-inference-runtime",
+ "oi-kit-inference-text",
+ "safemlx",
+ "safetensors",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror 2.0.20",
+ "tokenizers",
+]
+
+[[package]]
+name = "oi-kit-inference-architectures"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "half",
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-codec",
+ "oi-kit-inference-core",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-media",
+ "oi-kit-inference-nn",
+ "oi-kit-inference-runtime",
+ "oi-kit-inference-text",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror 2.0.20",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "oi-kit-inference-backend-candle"
+version = "0.1.0"
+dependencies = [
+ "candle-core",
+ "candle-metal-kernels",
+ "candle-nn",
+ "half",
+ "objc2-metal",
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-core",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-nn",
+ "rayon",
+ "rustfft",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-backend-mlx"
+version = "0.1.0"
+dependencies = [
+ "half",
+ "oi-kit-inference-backend-mlx-macros",
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-core",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-nn",
+ "rayon",
+ "ref-cast",
+ "safemlx",
+ "safetensors",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "smallvec",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-backend-mlx-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.5",
+]
+
+[[package]]
+name = "oi-kit-inference-checkpoint"
+version = "0.1.0"
+dependencies = [
+ "half",
+ "oi-kit-inference-gguf",
+ "safetensors",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "crossterm",
+ "ctrlc",
+ "hf-cache-reader",
+ "image",
+ "oi-kit-inference",
+ "oi-kit-inference-architectures",
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-core",
+ "oi-kit-inference-media",
+ "oi-kit-inference-runtime",
+ "oi-kit-inference-text",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokenizers",
+]
+
+[[package]]
+name = "oi-kit-inference-codec"
+version = "0.1.0"
+dependencies = [
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-core",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-nn",
+ "oi-kit-inference-runtime",
+ "safetensors",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-core"
+version = "0.1.0"
+dependencies = [
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-nn",
+ "rand 0.9.5",
+ "rand_chacha",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "sysinfo 0.38.4",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-evaluation"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "half",
+ "oi-kit-inference-architectures",
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-codec",
+ "oi-kit-inference-core",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-nn",
+ "oi-kit-inference-runtime",
+ "safetensors",
+ "sentencepiece-rs",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-gguf"
+version = "0.1.0"
+dependencies = [
+ "half",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-ios"
+version = "0.1.0"
+dependencies = [
+ "oi-kit-inference",
+ "oi-kit-inference-backend-mlx",
+ "oi-kit-inference-core",
+ "serde_json",
+]
+
+[[package]]
+name = "oi-kit-inference-media"
+version = "0.1.0"
+dependencies = [
+ "cpal",
+ "image",
+ "oi-kit-inference-core",
+ "rtrb",
+ "rubato",
+ "rustfft",
+ "serde_json",
+ "thiserror 2.0.20",
+ "webrtc-audio-processing",
+]
+
+[[package]]
+name = "oi-kit-inference-nn"
+version = "0.1.0"
+dependencies = [
+ "half",
+ "libm",
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-nn-macros",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-nn-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.5",
+]
+
+[[package]]
+name = "oi-kit-inference-recommendation"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
+ "futures",
+ "oi-kit-inference",
+ "oi-kit-inference-architectures",
+ "oi-kit-inference-backend-mlx",
+ "oi-kit-inference-core",
+ "oi-kit-inference-runtime",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sysinfo 0.37.2",
+ "tempfile",
+ "thiserror 2.0.20",
+ "tokio",
+]
+
+[[package]]
+name = "oi-kit-inference-runtime"
+version = "0.1.0"
+dependencies = [
+ "oi-kit-inference-checkpoint",
+ "oi-kit-inference-core",
+ "oi-kit-inference-gguf",
+ "oi-kit-inference-nn",
+ "safetensors",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "oi-kit-inference-text"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "chrono",
+ "minijinja",
+ "minijinja-contrib",
+ "oi-kit-inference-gguf",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror 2.0.20",
+ "tokenizers",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3459,7 +3458,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "safemlx"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "float_eq",
@@ -3492,7 +3491,7 @@ dependencies = [
 
 [[package]]
 name = "safemlx-sys"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "bindgen 0.73.1",
  "cmake",

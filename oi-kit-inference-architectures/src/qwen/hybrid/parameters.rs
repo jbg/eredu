@@ -1,9 +1,9 @@
 //! Canonical hybrid target and prediction parameter declarations without native resources.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, GatedProductGroupLayout, LinearFormatSpec, LogicalParameterRole,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ExecutionUnitLayout, MemberSharding as S,
     OwnedParameterGroupSpec, ParallelPlanError, ParameterGroupOwner, ParameterGroupSpec,
     ParameterRole,
@@ -18,7 +18,7 @@ fn invalid(error: impl std::fmt::Display) -> ParallelPlanError {
 /// Owned comparison projection of construction identities, geometry and encodings.
 #[derive(Debug, PartialEq)]
 struct ConstructionParameterGeometry {
-    parameter: eredu_nn::ParameterSpec,
+    parameter: oi_kit_inference_nn::ParameterSpec,
     shape: Vec<usize>,
     role: LogicalParameterRole,
     format: Option<LinearFormatSpec>,
@@ -40,7 +40,7 @@ impl GroupProjection<'_> {
         role: ParameterRole,
         units: Option<usize>,
         spec: &(impl DeclareLogicalParameters + ?Sized),
-        sharding: impl FnMut(&eredu_nn::LogicalParameterDeclaration<'_>) -> S,
+        sharding: impl FnMut(&oi_kit_inference_nn::LogicalParameterDeclaration<'_>) -> S,
     ) -> Result<ParameterGroupSpec, ParallelPlanError> {
         if let Some(geometry) = &mut self.geometry {
             geometry.extend(
@@ -57,10 +57,10 @@ impl GroupProjection<'_> {
         }
         match self.encoding {
             crate::decoder::ParameterEncoding::Stored => {
-                eredu_runtime::logical_parameter_group(name, role, units, spec, sharding)
+                oi_kit_inference_runtime::logical_parameter_group(name, role, units, spec, sharding)
             }
             crate::decoder::ParameterEncoding::Logical => {
-                let members = eredu_runtime::logical_parameter_members(spec, sharding)?;
+                let members = oi_kit_inference_runtime::logical_parameter_members(spec, sharding)?;
                 match units {
                     Some(units) => ParameterGroupSpec::partitioned(name, role, units, members),
                     None => ParameterGroupSpec::new(name, role, members),
@@ -70,7 +70,7 @@ impl GroupProjection<'_> {
     }
     fn mlp(
         &mut self,
-        spec: &eredu_nn::SplitGatedProductSpec,
+        spec: &oi_kit_inference_nn::SplitGatedProductSpec,
         logical: &str,
         role: ParameterRole,
     ) -> Result<ParameterGroupSpec, ParallelPlanError> {
@@ -100,7 +100,9 @@ impl GroupProjection<'_> {
                 .copied()
                 .ok_or_else(|| invalid(format!("Qwen hybrid has no target unit {index}")))?
         } else {
-            HybridLayerPolicy::SelfAttention(eredu_core::attention::AttentionPolicy::Full)
+            HybridLayerPolicy::SelfAttention(
+                oi_kit_inference_core::attention::AttentionPolicy::Full,
+            )
         };
         self.block(config, &path, policy)
     }
@@ -244,13 +246,15 @@ pub(super) fn execution_schedule(
 ) -> Result<
     (
         crate::decoder::SequentialPredictionGroups,
-        eredu_runtime::ExecutionGraph,
+        oi_kit_inference_runtime::ExecutionGraph,
         ExecutionUnitLayout,
     ),
-    eredu_nn::Error,
+    oi_kit_inference_nn::Error,
 > {
-    let targets = usize::try_from(config.num_hidden_layers).map_err(eredu_nn::Error::backend)?;
-    let steps = usize::try_from(config.mtp_num_hidden_layers).map_err(eredu_nn::Error::backend)?;
+    let targets =
+        usize::try_from(config.num_hidden_layers).map_err(oi_kit_inference_nn::Error::backend)?;
+    let steps = usize::try_from(config.mtp_num_hidden_layers)
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     let schedule = crate::decoder::SequentialPredictionGroups::new_pattern(
         "model.layers",
         targets,
@@ -265,7 +269,7 @@ pub(super) fn execution_schedule(
             .map(|group| schedule.unit_count(group))
             .collect::<Result<Vec<_>, _>>()?,
     )
-    .map_err(eredu_nn::Error::backend_source)?;
+    .map_err(oi_kit_inference_nn::Error::backend_source)?;
     Ok((schedule, graph, layout))
 }
 
@@ -394,9 +398,9 @@ pub(super) fn unit_parameter_geometry(
 pub fn component_definition(
     config: &HybridConfig,
     geometry: Option<&super::LocalGeometry>,
-) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
     let parameters = parameter_description(config, crate::decoder::ParameterEncoding::Stored)
-        .map_err(eredu_nn::Error::backend)?;
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     let state = component_state(config, geometry)?;
     let units = component_units(config, &parameters)?;
     let prediction = prediction_groups(&parameters);
@@ -404,7 +408,7 @@ pub fn component_definition(
         .map(group_transport)
         .collect();
     let partition = component_state_partition(&parameters, &state);
-    eredu_runtime::ComponentDefinition::new(
+    oi_kit_inference_runtime::ComponentDefinition::new(
         "qwen-hybrid",
         parameters,
         units,
@@ -414,33 +418,33 @@ pub fn component_definition(
         state,
         partition,
     )
-    .map_err(eredu_nn::Error::from)
+    .map_err(oi_kit_inference_nn::Error::from)
 }
 
 fn component_state(
     config: &HybridConfig,
     geometry: Option<&super::LocalGeometry>,
-) -> Result<eredu_runtime::StateLayout, eredu_nn::Error> {
+) -> Result<oi_kit_inference_runtime::StateLayout, oi_kit_inference_nn::Error> {
     match geometry {
         Some(geometry) => {
             geometry
                 .validate_for(config)
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
             Ok(geometry.state_layout().clone())
         }
-        None => super::state_layout(config).map_err(eredu_nn::Error::backend),
+        None => super::state_layout(config).map_err(oi_kit_inference_nn::Error::backend),
     }
 }
 fn component_units(
     config: &HybridConfig,
     parameters: &ArchitectureParameterDescription,
-) -> Result<Vec<eredu_runtime::ComponentUnit>, eredu_nn::Error> {
+) -> Result<Vec<oi_kit_inference_runtime::ComponentUnit>, oi_kit_inference_nn::Error> {
     let (schedule, _, _) = execution_schedule(config)?;
     let layout = parameters.unit_layout();
     (0..layout.len())
         .map(|ordinal| {
             let address = layout.address(ordinal).expect("declared invocation");
-            Ok(eredu_runtime::ComponentUnit {
+            Ok(oi_kit_inference_runtime::ComponentUnit {
                 path: schedule.unit_path(address.group(), address.index())?,
                 state: ordinal..ordinal + 1,
             })
@@ -462,7 +466,7 @@ pub(super) fn prediction_groups(parameters: &ArchitectureParameterDescription) -
         })
         .collect()
 }
-fn group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTransport {
+fn group_transport(group: usize) -> oi_kit_inference_runtime::ArchitectureGroupTransport {
     if group == 0 {
         return crate::transport::decoder();
     }
@@ -474,8 +478,8 @@ fn group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTransport {
 }
 fn component_state_partition(
     parameters: &ArchitectureParameterDescription,
-    state: &eredu_runtime::StateLayout,
-) -> eredu_runtime::ArchitectureStatePartitionPlan {
+    state: &oi_kit_inference_runtime::StateLayout,
+) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
     let targets = parameters
         .unit_layout()
         .group_range(0)
@@ -487,18 +491,19 @@ fn component_state_partition(
 /// Projects executable formats while retaining logical consumers, state and observation seams.
 pub fn project_parameters(
     config: &HybridConfig,
-    definition: &std::sync::Arc<eredu_runtime::ComponentDefinition>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, eredu_nn::Error> {
+    definition: &std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, oi_kit_inference_nn::Error>
+{
     validate_text_identity(definition)?;
     let parameters = parameter_description(config, crate::decoder::ParameterEncoding::Stored)
-        .map_err(eredu_nn::Error::backend)?;
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     definition
         .project_parameters(parameters)
-        .map_err(eredu_nn::Error::from)
+        .map_err(oi_kit_inference_nn::Error::from)
 }
 fn validate_text_identity(
-    definition: &eredu_runtime::ComponentDefinition,
-) -> Result<(), eredu_nn::Error> {
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+) -> Result<(), oi_kit_inference_nn::Error> {
     if definition.id() != "qwen-hybrid" {
         return Err(invalid_definition(
             definition,
@@ -509,13 +514,14 @@ fn validate_text_identity(
 }
 pub(crate) fn select_definition(
     config: &HybridConfig,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&super::LocalGeometry>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, eredu_nn::Error> {
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, oi_kit_inference_nn::Error>
+{
     validate_text_identity(&definition)?;
     definition.validate_parameter_topology(
         &parameter_description(config, crate::decoder::ParameterEncoding::Stored)
-            .map_err(eredu_nn::Error::backend)?,
+            .map_err(oi_kit_inference_nn::Error::backend)?,
     )?;
     let state = component_state(config, geometry)?;
     let global = component_state(config, None)?;
@@ -526,9 +532,9 @@ pub(crate) fn select_definition(
         ));
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
-        let retained =
-            super::local_geometry(config, layout).map_err(eredu_nn::Error::backend_source)?;
-        let full = eredu_nn::VocabularyParallelRange {
+        let retained = super::local_geometry(config, layout)
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: config.vocab_size as usize,
             local: 0..config.vocab_size as usize,
         };
@@ -573,26 +579,31 @@ pub(crate) fn select_definition(
     )?;
     definition
         .select_state_layout(&state)
-        .map_err(eredu_nn::Error::from)
+        .map_err(oi_kit_inference_nn::Error::from)
 }
 
 pub(crate) fn conditional_execution_graph(
     parsed: &super::ParsedHybridConfig,
-) -> Result<eredu_runtime::ExecutionGraph, eredu_nn::Error> {
-    use eredu_runtime::ExecutionGroupSpec;
-    parsed.text.validate().map_err(eredu_nn::Error::backend)?;
+) -> Result<oi_kit_inference_runtime::ExecutionGraph, oi_kit_inference_nn::Error> {
+    use oi_kit_inference_runtime::ExecutionGroupSpec;
+    parsed
+        .text
+        .validate()
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     parsed
         .vision
         .as_ref()
-        .ok_or_else(|| eredu_nn::Error::backend("conditional Qwen requires vision config"))?
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("conditional Qwen requires vision config")
+        })?
         .validate_for(crate::qwen::vision::VisionMode::WindowScheduled)
-        .map_err(eredu_nn::Error::backend)?;
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     if parsed
         .vision
         .as_ref()
         .is_some_and(|v| v.root() != "model.visual")
     {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "conditional vision namespace differs from component",
         ));
     }
@@ -605,18 +616,18 @@ pub(crate) fn conditional_execution_graph(
         ),
     ];
     groups.extend(text.groups().iter().skip(1).cloned());
-    eredu_runtime::ExecutionGraph::new(groups, text.groups()[text.output()].id())
-        .map_err(eredu_nn::Error::backend_source)
+    oi_kit_inference_runtime::ExecutionGraph::new(groups, text.groups()[text.output()].id())
+        .map_err(oi_kit_inference_nn::Error::backend_source)
 }
 
 /// Declares canonical vision, target and prediction ownership without native modules.
 pub fn conditional_parameter_description(
     parsed: &super::ParsedHybridConfig,
-) -> Result<ArchitectureParameterDescription, eredu_nn::Error> {
+) -> Result<ArchitectureParameterDescription, oi_kit_inference_nn::Error> {
     let graph = conditional_execution_graph(parsed)?;
     let vision = parsed.vision.as_ref().expect("validated vision config");
     let text = parameter_description(&parsed.text, crate::decoder::ParameterEncoding::Stored)
-        .map_err(eredu_nn::Error::backend)?;
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     let counts = std::iter::once(vision.layer_count()).chain(
         (0..text.unit_layout().group_count()).map(|group| {
             text.unit_layout()
@@ -625,22 +636,23 @@ pub fn conditional_parameter_description(
                 .len()
         }),
     );
-    let layout = ExecutionUnitLayout::new(&graph, counts).map_err(eredu_nn::Error::backend)?;
+    let layout =
+        ExecutionUnitLayout::new(&graph, counts).map_err(oi_kit_inference_nn::Error::backend)?;
     let mut owned = text.groups().to_vec();
-    let group = eredu_runtime::ExecutionGroupId::new(super::VISION_EXECUTION_GROUP)
-        .map_err(eredu_nn::Error::backend)?;
+    let group = oi_kit_inference_runtime::ExecutionGroupId::new(super::VISION_EXECUTION_GROUP)
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     owned.extend(
         crate::qwen::vision::owned_static_parallel_parameter_groups(
             vision,
             group.clone(),
             "vision",
         )
-        .map_err(eredu_nn::Error::backend)?,
+        .map_err(oi_kit_inference_nn::Error::backend)?,
     );
     for layer in 0..vision.layer_count() {
         owned.extend(
             crate::qwen::vision::block_parallel_parameter_groups(vision, layer)
-                .map_err(eredu_nn::Error::backend)?
+                .map_err(oi_kit_inference_nn::Error::backend)?
                 .into_iter()
                 .map(|group_spec| {
                     OwnedParameterGroupSpec::new(
@@ -651,14 +663,14 @@ pub fn conditional_parameter_description(
         );
     }
     ArchitectureParameterDescription::from_owned(&graph, &layout, owned)
-        .map_err(eredu_nn::Error::backend)
+        .map_err(oi_kit_inference_nn::Error::backend)
 }
 
 /// Validates conditional invocation, transport and text/MTP state ownership before materialization.
 pub fn conditional_component_definition(
     parsed: &super::ParsedHybridConfig,
     geometry: Option<&super::ConditionalLocalGeometry>,
-) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
     let parameters = conditional_parameter_description(parsed)?;
     let state = conditional_state(parsed, geometry)?;
     let units = conditional_units(parsed, &parameters)?;
@@ -667,7 +679,7 @@ pub fn conditional_component_definition(
         .map(conditional_group_transport)
         .collect();
     let partition = conditional_state_partition(&parameters, &state);
-    eredu_runtime::ComponentDefinition::new(
+    oi_kit_inference_runtime::ComponentDefinition::new(
         "qwen-hybrid-conditional",
         parameters,
         units,
@@ -677,28 +689,28 @@ pub fn conditional_component_definition(
         state,
         partition,
     )
-    .map_err(eredu_nn::Error::from)
+    .map_err(oi_kit_inference_nn::Error::from)
 }
 
 fn conditional_state(
     parsed: &super::ParsedHybridConfig,
     geometry: Option<&super::ConditionalLocalGeometry>,
-) -> Result<eredu_runtime::StateLayout, eredu_nn::Error> {
+) -> Result<oi_kit_inference_runtime::StateLayout, oi_kit_inference_nn::Error> {
     match geometry {
         Some(geometry) => {
             geometry
                 .validate_for(parsed)
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
             Ok(geometry.state_layout().clone())
         }
-        None => super::state_layout(&parsed.text).map_err(eredu_nn::Error::backend),
+        None => super::state_layout(&parsed.text).map_err(oi_kit_inference_nn::Error::backend),
     }
 }
 
 fn conditional_units(
     parsed: &super::ParsedHybridConfig,
     parameters: &ArchitectureParameterDescription,
-) -> Result<Vec<eredu_runtime::ComponentUnit>, eredu_nn::Error> {
+) -> Result<Vec<oi_kit_inference_runtime::ComponentUnit>, oi_kit_inference_nn::Error> {
     let (schedule, _, _) = execution_schedule(&parsed.text)?;
     let layout = parameters.unit_layout();
     let vision_units = layout.group_range(0).expect("declared vision group").len();
@@ -714,7 +726,7 @@ fn conditional_units(
                     slot..slot + 1,
                 )
             };
-            Ok(eredu_runtime::ComponentUnit { path, state })
+            Ok(oi_kit_inference_runtime::ComponentUnit { path, state })
         })
         .collect()
 }
@@ -733,15 +745,20 @@ fn conditional_prediction_groups(parameters: &ArchitectureParameterDescription) 
         .collect()
 }
 
-fn conditional_group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTransport {
+fn conditional_group_transport(
+    group: usize,
+) -> oi_kit_inference_runtime::ArchitectureGroupTransport {
     match group {
-        0 => eredu_runtime::ArchitectureGroupTransport {
-            placement: eredu_runtime::ArchitectureGroupPlacement::Pipeline,
-            kind: eredu_runtime::ArchitectureGroupKind::VisionEncoder,
+        0 => oi_kit_inference_runtime::ArchitectureGroupTransport {
+            placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::Pipeline,
+            kind: oi_kit_inference_runtime::ArchitectureGroupKind::VisionEncoder,
             first_owner_static_roles: vec!["vision".into()],
             last_owner_static_roles: Vec::new(),
-            merge_destination: eredu_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
-            parallel_subgroup: Some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded),
+            merge_destination:
+                oi_kit_inference_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
+            parallel_subgroup: Some(
+                oi_kit_inference_runtime::ArchitectureParallelSubgroup::TensorSharded,
+            ),
             request_optional: true,
         },
         1 => crate::transport::decoder(),
@@ -756,8 +773,8 @@ fn conditional_group_transport(group: usize) -> eredu_runtime::ArchitectureGroup
 }
 fn conditional_state_partition(
     parameters: &ArchitectureParameterDescription,
-    state: &eredu_runtime::StateLayout,
-) -> eredu_runtime::ArchitectureStatePartitionPlan {
+    state: &oi_kit_inference_runtime::StateLayout,
+) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
     let targets = parameters
         .unit_layout()
         .group_range(1)
@@ -766,18 +783,18 @@ fn conditional_state_partition(
     crate::transport::pipeline_with_output_state(1, targets, state)
 }
 fn invalid_definition(
-    definition: &eredu_runtime::ComponentDefinition,
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
     resource: impl Into<String>,
-) -> eredu_nn::Error {
-    eredu_runtime::ComponentDefinitionError::Invalid {
+) -> oi_kit_inference_nn::Error {
+    oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: definition.id().into(),
         resource: resource.into(),
     }
     .into()
 }
 fn validate_conditional_identity(
-    definition: &eredu_runtime::ComponentDefinition,
-) -> Result<(), eredu_nn::Error> {
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+) -> Result<(), oi_kit_inference_nn::Error> {
     if definition.id() != "qwen-hybrid-conditional" {
         return Err(invalid_definition(
             definition,
@@ -790,13 +807,14 @@ fn validate_conditional_identity(
 /// Projects exact conditional formats while retaining invocation, storage and state identities.
 pub fn project_conditional_parameters(
     parsed: &super::ParsedHybridConfig,
-    definition: &std::sync::Arc<eredu_runtime::ComponentDefinition>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, eredu_nn::Error> {
+    definition: &std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, oi_kit_inference_nn::Error>
+{
     validate_conditional_identity(definition)?;
     let parameters = conditional_parameter_description(parsed)?;
     definition
         .project_parameters(parameters)
-        .map_err(eredu_nn::Error::from)
+        .map_err(oi_kit_inference_nn::Error::from)
 }
 
 fn same_local_dimensions(a: &super::HybridConfig, b: &super::HybridConfig) -> bool {
@@ -811,9 +829,10 @@ fn same_local_dimensions(a: &super::HybridConfig, b: &super::HybridConfig) -> bo
 
 pub(crate) fn select_conditional_definition(
     parsed: &super::ParsedHybridConfig,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&super::ConditionalLocalGeometry>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, eredu_nn::Error> {
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, oi_kit_inference_nn::Error>
+{
     validate_conditional_identity(&definition)?;
     definition.validate_parameter_topology(&conditional_parameter_description(parsed)?)?;
     let state = conditional_state(parsed, geometry)?;
@@ -826,12 +845,12 @@ pub(crate) fn select_conditional_definition(
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained = super::conditional_local_geometry(parsed, layout)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let vision = parsed
             .vision
             .as_ref()
             .expect("validated conditional vision");
-        let full = eredu_nn::VocabularyParallelRange {
+        let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: parsed.text.vocab_size as usize,
             local: 0..parsed.text.vocab_size as usize,
         };
@@ -846,7 +865,7 @@ pub(crate) fn select_conditional_definition(
         };
         let unsharded = crate::qwen::vision::VisionStaticSelection::all(vision.clone())
             .and_then(|s| s.unsharded_merger_intermediates())
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         if retained.state_layout() != &state
             || retained.text().embedding_range()
                 != geometry.map_or(&full, |g| g.text().embedding_range())
@@ -901,5 +920,5 @@ pub(crate) fn select_conditional_definition(
     )?;
     definition
         .select_state_layout(&state)
-        .map_err(eredu_nn::Error::from)
+        .map_err(oi_kit_inference_nn::Error::from)
 }

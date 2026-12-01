@@ -2,14 +2,14 @@
 
 use std::collections::HashMap;
 
-use eredu_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
+use oi_kit_inference_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
 use safemlx::{
     argmax_axis, array, error::Exception, ops::indexing::TryIndexOp, random, Array, Dtype, Stream,
 };
 
 use crate::backend::{nn::tensor::validate_token_domain, random::RandomState};
 use crate::MlxTensor;
-use eredu_core::TokenFilter;
+use oi_kit_inference_core::TokenFilter;
 
 /// MLX token-sampling capability implementation.
 #[derive(Debug, Clone, Copy)]
@@ -17,13 +17,16 @@ pub struct MlxSamplingBackend;
 
 impl SamplingBackend for MlxSamplingBackend {
     fn mechanism_memory(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error> {
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    > {
         if !matches!(
             invocation,
-            eredu_nn::mechanism_memory::MechanismInvocation::Sampling { .. }
+            oi_kit_inference_nn::mechanism_memory::MechanismInvocation::Sampling { .. }
         ) {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "sampling memory requires a sampling invocation",
             ));
         }

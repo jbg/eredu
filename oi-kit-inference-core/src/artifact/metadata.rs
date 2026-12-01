@@ -1,10 +1,10 @@
 //! Supplied immutable metadata and transport-independent artifact analysis.
 
 use super::*;
-pub use eredu_checkpoint::safetensors::SafetensorsHeader;
-use eredu_checkpoint::safetensors::SafetensorsHeaderCatalog;
-pub use eredu_gguf::CheckpointHeader as GgufHeader;
-use eredu_gguf::CheckpointHeader;
+pub use oi_kit_inference_checkpoint::safetensors::SafetensorsHeader;
+use oi_kit_inference_checkpoint::safetensors::SafetensorsHeaderCatalog;
+pub use oi_kit_inference_gguf::CheckpointHeader as GgufHeader;
+use oi_kit_inference_gguf::CheckpointHeader;
 
 /// Caller-supplied provenance for one immutable artifact revision.
 /// This identifies the fetched objects; it does not authenticate their contents.
@@ -109,7 +109,8 @@ pub fn inspect_artifact_metadata<R: ModelConfigurationResolver>(
             headers,
             companions,
         } => {
-            let checkpoint = GgufCheckpoint::from_headers(headers, eredu_gguf::Limits::default())?;
+            let checkpoint =
+                GgufCheckpoint::from_headers(headers, oi_kit_inference_gguf::Limits::default())?;
             let architecture = checkpoint
                 .metadata()
                 .get("general.architecture")
@@ -130,8 +131,10 @@ pub fn inspect_artifact_metadata<R: ModelConfigurationResolver>(
                             supplied.role
                         ))
                     })?;
-                let companion =
-                    GgufCheckpoint::from_headers(&supplied.headers, eredu_gguf::Limits::default())?;
+                let companion = GgufCheckpoint::from_headers(
+                    &supplied.headers,
+                    oi_kit_inference_gguf::Limits::default(),
+                )?;
                 validate_companion_checkpoint(&companion, requirement)?;
                 let companion_path = PathBuf::from(&supplied.headers[0].member);
                 if selected

@@ -1,6 +1,6 @@
 //! Prepaid dependency execution on every rank of an observed invocation.
 use super::*;
-use eredu_core::{BoundedCompletionOutcome, BoundedCompletionWait};
+use oi_kit_inference_core::{BoundedCompletionOutcome, BoundedCompletionWait};
 
 /// Move-only authority for one source preflight and bounded preparation. Distinct
 /// from the final hook vote: agreeing geometry does not certify completed work.
@@ -130,7 +130,7 @@ impl CaptureSession {
         let world = work.exchange.transport().participant_count() as u64;
         let mut usage = CaptureUsage::default();
         let mut descriptor = Sha256::new();
-        descriptor.update(b"eredu-partition-capture-source-v2\0");
+        descriptor.update(b"oi-kit-inference-partition-capture-source-v2\0");
         descriptor.update([u8::from(routed.is_some())]);
         descriptor.update(self.partition.as_ref().expect("validated binding").claimed[&work.key]);
         for (index, (rank, shape)) in members.iter().zip(&shapes).enumerate() {

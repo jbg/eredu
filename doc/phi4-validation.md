@@ -18,14 +18,14 @@ parity is unvalidated unless explicitly recorded below.
 
 ## Independent numerical reference
 
-`eredu-architectures/tests/fixtures/phi4/transformers_reference.py` creates a four-layer, width-32 checkpoint with nonzero deterministic weights, seed 20261013, four query heads and two KV heads. The independent reference uses PyTorch 2.14.1, Transformers 4.48.3, float32 and eager attention. GGUF fixtures use `gguf` 0.19.0. The prompt is `[1, 3, 2]` and the four cached decode inputs are `[4, 5, 6, 7]`.
+`oi-kit-inference-architectures/tests/fixtures/phi4/transformers_reference.py` creates a four-layer, width-32 checkpoint with nonzero deterministic weights, seed 20261013, four query heads and two KV heads. The independent reference uses PyTorch 2.14.1, Transformers 4.48.3, float32 and eager attention. GGUF fixtures use `gguf` 0.19.0. The prompt is `[1, 3, 2]` and the four cached decode inputs are `[4, 5, 6, 7]`.
 
 ```sh
-export PHI4_VALIDATION=/private/tmp/eredu-phi4-validation
-python eredu-architectures/tests/fixtures/phi4/transformers_reference.py "$PHI4_VALIDATION"
+export PHI4_VALIDATION=/private/tmp/oi-kit-inference-phi4-validation
+python oi-kit-inference-architectures/tests/fixtures/phi4/transformers_reference.py "$PHI4_VALIDATION"
 for artifact in synthetic-transformers synthetic.gguf synthetic-q8.gguf; do
   prefix="$PHI4_VALIDATION/${artifact%.*}"
-  cargo run -p eredu --no-default-features --features mlx,accelerate --example checkpoint_probe -- \
+  cargo run -p oi-kit-inference --no-default-features --features mlx,accelerate --example checkpoint_probe -- \
     --model "$PHI4_VALIDATION/$artifact" --device cpu --input-ids 1,3,2 \
     --teacher-forced-ids 4,5,6,7 --warmup-runs 0 \
     --output "$prefix-native"
@@ -37,7 +37,7 @@ for artifact in synthetic-transformers synthetic.gguf synthetic-q8.gguf; do
     --model "$reference_model" --device cpu --dtype float32 \
     --attn-implementation eager --local-files-only --warmup-runs 0 \
     --output "$prefix-reference"
-  cargo run -p eredu-evaluation --bin eredu-parity -- \
+  cargo run -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
     --actual "$prefix-native.json" --reference "$prefix-reference.json" \
     --output "$prefix-parity.json"
 done
@@ -55,7 +55,7 @@ All five greedy predictions match: `[47, 31, 9, 9, 55]`. Relative L2 errors stay
 
 ## Released checkpoint
 
-The pinned official configuration is included at `eredu-architectures/tests/fixtures/configs/phi-4-2db69c1c.json`. Its fused QKV shape is `[7680, 5120]` and gate/up shape is `[35840, 5120]`. All six official weight shards pass size and SHA-256 verification against the publisher's metadata at revision `2db69c1c3e91a05d2c64a3185acfbaf36f744e25`.
+The pinned official configuration is included at `oi-kit-inference-architectures/tests/fixtures/configs/phi-4-2db69c1c.json`. Its fused QKV shape is `[7680, 5120]` and gate/up shape is `[35840, 5120]`. All six official weight shards pass size and SHA-256 verification against the publisher's metadata at revision `2db69c1c3e91a05d2c64a3185acfbaf36f744e25`.
 
 The full 14B BF16 checkpoint passes a 14-token chat prefill and eight cached decode steps on an Apple M3 Max with 64 GiB memory, using the optimized CPU build. The independent reference uses PyTorch 2.14.1, Transformers 4.48.3, BF16 and eager attention. The prompt asks “What is the capital of France?” with the official chat template; its token IDs match `AutoTokenizer.apply_chat_template` exactly.
 
@@ -69,7 +69,7 @@ Every row has finite logits, identical top-five token sets and matching argmax. 
 Reproduce the pinned download and provenance checks outside the source tree:
 
 ```sh
-export PHI4_VALIDATION=/private/tmp/eredu-phi4-validation
+export PHI4_VALIDATION=/private/tmp/oi-kit-inference-phi4-validation
 export PHI4_CHECKPOINT="$(python - <<'PY'
 import hashlib, os
 from pathlib import Path
@@ -97,7 +97,7 @@ PY
 Run the native probe, then the reference and comparison sequentially to bound memory use:
 
 ```sh
-cargo run --release -p eredu --no-default-features --features mlx,accelerate --example checkpoint_probe -- \
+cargo run --release -p oi-kit-inference --no-default-features --features mlx,accelerate --example checkpoint_probe -- \
   --model "$PHI4_CHECKPOINT" --device cpu --decode-steps 8 --warmup-runs 0 \
   --prompt '<|im_start|>user<|im_sep|>What is the capital of France?<|im_end|><|im_start|>assistant<|im_sep|>' \
   --output "$PHI4_VALIDATION/official-native"
@@ -105,7 +105,7 @@ OMP_NUM_THREADS=8 python validation/reference_runner.py \
   --probe "$PHI4_VALIDATION/official-native.json" --device cpu --dtype bfloat16 \
   --attn-implementation eager --local-files-only --warmup-runs 0 \
   --output "$PHI4_VALIDATION/official-reference"
-cargo run -p eredu-evaluation --bin eredu-parity -- \
+cargo run -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
   --actual "$PHI4_VALIDATION/official-native.json" \
   --reference "$PHI4_VALIDATION/official-reference.json" \
   --output "$PHI4_VALIDATION/official-parity.json"

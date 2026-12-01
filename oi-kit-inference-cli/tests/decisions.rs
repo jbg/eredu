@@ -1,12 +1,12 @@
 //! Native CLI reads and facade pinning share the ordinary operation driver.
 #![cfg(any(feature = "mlx", feature = "candle"))]
-use eredu::api::*;
+use oi_kit_inference::api::*;
 #[cfg(not(feature = "mlx"))]
-use eredu::backends::CandleBackendFactory;
+use oi_kit_inference::backends::CandleBackendFactory;
 #[cfg(feature = "mlx")]
-use eredu::backends::MlxBackendFactory;
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_core::{refinement::*, ExecutionPlan, GenerationConfigOverrides};
+use oi_kit_inference::backends::MlxBackendFactory;
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_core::{refinement::*, ExecutionPlan, GenerationConfigOverrides};
 use serde_json::{json, Value};
 use std::{
     io::Write,
@@ -22,11 +22,11 @@ fn fixture(root: &Path) {
         serde_json::to_vec(&source).unwrap(),
     )
     .unwrap();
-    let config = eredu_architectures::diffusion_gemma::FamilyConfig::from_hf_json(
+    let config = oi_kit_inference_architectures::diffusion_gemma::FamilyConfig::from_hf_json(
         &serde_json::to_vec(&source).unwrap(),
     )
     .unwrap();
-    let plan = eredu_architectures::diffusion_gemma::safetensors_plan(&config).unwrap();
+    let plan = oi_kit_inference_architectures::diffusion_gemma::safetensors_plan(&config).unwrap();
     let mut data = vec![];
     let mut header = serde_json::Map::new();
     for tensor in plan
@@ -38,7 +38,9 @@ fn fixture(root: &Path) {
                 .filter(|g| g.required)
                 .flat_map(|g| &g.variants[0].tensors),
         )
-        .filter(|t| t.requirement == eredu_checkpoint::schema::TensorRequirement::Required)
+        .filter(|t| {
+            t.requirement == oi_kit_inference_checkpoint::schema::TensorRequirement::Required
+        })
     {
         let start = data.len();
         for i in 0..tensor.shape.iter().product::<usize>() {
@@ -93,7 +95,7 @@ fn cli_reads_choice_noul_and_score_with_resident_and_bounded_weights() {
     let path = root.path().join("request.json");
     std::fs::write(&path, serde_json::to_vec(&request).unwrap()).unwrap();
     for residency in [None, Some("--layerwise-host"), Some("--dense-disk-stream")] {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_eredu"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_oi-kit-inference"));
         command
             .args(["--no-auto", "--timing", "--device", "cpu", "--model"])
             .arg(root.path())
@@ -169,7 +171,7 @@ fn ordinary_and_controlled_facade_preserve_pins_and_canonical_commitment() {
     } else {
         "candle"
     };
-    let device = eredu_core::DevicePlan::new(backend, "cpu:0").unwrap();
+    let device = oi_kit_inference_core::DevicePlan::new(backend, "cpu:0").unwrap();
     #[cfg(feature = "mlx")]
     let factory = MlxBackendFactory::default();
     #[cfg(not(feature = "mlx"))]
@@ -191,7 +193,7 @@ fn ordinary_and_controlled_facade_preserve_pins_and_canonical_commitment() {
             max_new_tokens: Some(3),
             ..Default::default()
         },
-        decoding_mode: Some(eredu_core::decoding::DecodingMode::Diffusion {
+        decoding_mode: Some(oi_kit_inference_core::decoding::DecodingMode::Diffusion {
             policy: Some(
                 EntropyRefinementOptions {
                     max_denoising_steps: 2,
@@ -224,10 +226,10 @@ fn ordinary_and_controlled_facade_preserve_pins_and_canonical_commitment() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text
+            oi_kit_inference::api::OutputMode::Text
         ),
         Err(PreparedChatError::Generation(
-            eredu_core::generation::GenerationError::RefinementCanvas(_)
+            oi_kit_inference_core::generation::GenerationError::RefinementCanvas(_)
         ))
     ));
     let prepared = model
@@ -240,7 +242,7 @@ fn ordinary_and_controlled_facade_preserve_pins_and_canonical_commitment() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     assert_eq!((ordinary.token_ids[0], ordinary.token_ids[2]), (2, 3));
@@ -255,7 +257,7 @@ fn ordinary_and_controlled_facade_preserve_pins_and_canonical_commitment() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     controlled.run(|_| ControlFlow::Continue(())).unwrap();

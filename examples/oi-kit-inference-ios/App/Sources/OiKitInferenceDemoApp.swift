@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct EreduDemoApp: App {
+struct OiKitInferenceDemoApp: App {
     @StateObject private var modelStore = ModelStore()
 
     var body: some Scene {

@@ -4,7 +4,7 @@ use crate::{
     prvq_specs::QuantizerSpec,
     Error,
 };
-use eredu_runtime::{ComponentDefinition, ComponentPreparationDeclaration};
+use oi_kit_inference_runtime::{ComponentDefinition, ComponentPreparationDeclaration};
 
 /// Immutable typed codec parameters paired with normalized invocation policy.
 #[derive(Debug, Clone)]
@@ -36,7 +36,7 @@ impl<S, C> CodecDeclaration<S, C> {
     }
 }
 impl<S, C> ComponentPreparationDeclaration for CodecDeclaration<S, C> {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }
@@ -50,7 +50,7 @@ impl EncoderDeclaration {
     /// Projects exact rank-local dimensions from this declaration and retained placement.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<crate::ear_encoder_layered::EncoderLocalDimensions, Error> {
         crate::ear_encoder_layered::declared_local_dimensions(&self.spec, layout)
     }
@@ -76,7 +76,7 @@ impl DecoderDeclaration {
     /// Projects exact rank-local dimensions from this declaration and retained placement.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<crate::ear_decoder_layered::DecoderLocalDimensions, Error> {
         crate::ear_decoder_layered::declared_local_dimensions(&self.spec, layout)
     }
@@ -103,7 +103,7 @@ impl QuantizerDeclaration {
     /// Projects exact rank-local dimensions from this declaration and retained placement.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<crate::prvq_layered::QuantizerLocalDimensions, Error> {
         crate::prvq_layered::declared_local_dimensions(&self.spec, layout)
     }

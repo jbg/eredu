@@ -1,6 +1,6 @@
 //! Architecture-owned transformations at the shared decoder's residual boundaries.
 use super::ComponentInstrumentation;
-use eredu_nn::{Error, NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_nn::{Error, NeuralBackend, Parameterized, Tensor};
 
 /// Converts ordinary embeddings to unit activations and complete residuals to
 /// vocabulary-head inputs. The caller retains pre-collapse values for prediction.
@@ -27,7 +27,7 @@ pub trait DecoderBoundary<B: NeuralBackend>: Parameterized<B::Tensor> {
 }
 
 /// Ordinary single-stream decoder boundary.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct NormalizedBoundary<B: NeuralBackend> {
     #[parameter(skip)]
@@ -59,7 +59,7 @@ impl<B: NeuralBackend> NormalizedBoundary<B> {
 
     /// Constructs an ordinary boundary from its exact normalization policy.
     pub fn new(
-        spec: eredu_nn::NormalizationConstructionSpec,
+        spec: oi_kit_inference_nn::NormalizationConstructionSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         spec.validate()?;

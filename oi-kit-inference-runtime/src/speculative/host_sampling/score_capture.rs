@@ -1,4 +1,4 @@
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{
         host::{estimate_host_transform, transform_f32, transform_scores},
         CaptureBackend, CaptureError, CapturePayload, CaptureSelection, CaptureTokenDomain,
@@ -8,7 +8,7 @@ use eredu_core::{
     BackendFailure,
 };
 
-use eredu_core::sampling::host::HostScores;
+use oi_kit_inference_core::sampling::host::HostScores;
 
 pub(super) struct HostScoreCapture<'a>(pub(super) Option<CaptureTokenDomain<'a>>);
 

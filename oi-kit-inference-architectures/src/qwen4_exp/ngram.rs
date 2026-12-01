@@ -228,8 +228,8 @@ pub struct NGramEmbeddingSpec {
     eos: u64,
     order: usize,
     heads: usize,
-    table: eredu_runtime::RowLookupSpec,
-    history: eredu_runtime::IntegerHistorySpec,
+    table: oi_kit_inference_runtime::RowLookupSpec,
+    history: oi_kit_inference_runtime::IntegerHistorySpec,
     max_rows: usize,
 }
 /// Executable n-gram embedding with exact hash literals bound to admitted geometry.
@@ -244,19 +244,19 @@ pub struct NGramEmbedding {
 pub enum NGramEmbeddingError {
     /// Explicit injection-unit position or fixed-state publication failure.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
     /// Integer equation or geometry failure.
     #[error(transparent)]
     Hash(#[from] NGramError),
     /// Bounded state failure.
     #[error(transparent)]
-    History(#[from] eredu_runtime::IntegerHistoryError),
+    History(#[from] oi_kit_inference_runtime::IntegerHistoryError),
     /// Selected source, residency, decode or completion failure.
     #[error(transparent)]
-    Lookup(#[from] eredu_runtime::RowLookupError),
+    Lookup(#[from] oi_kit_inference_runtime::RowLookupError),
     /// Tensor reshape failure.
     #[error(transparent)]
-    Tensor(#[from] eredu_nn::Error),
+    Tensor(#[from] oi_kit_inference_nn::Error),
 }
 impl NGramEmbeddingSpec {
     /// Declares table geometry and resumable integer-history identity using only headers.
@@ -265,7 +265,7 @@ impl NGramEmbeddingSpec {
         eos: u64,
         order: usize,
         heads: usize,
-        table: eredu_runtime::RowLookupSpec,
+        table: oi_kit_inference_runtime::RowLookupSpec,
         history_slot: u32,
         max_rows: usize,
     ) -> Result<Self, NGramEmbeddingError> {
@@ -290,7 +290,8 @@ impl NGramEmbeddingSpec {
             return Err(NGramError::Constants.into());
         }
         let capacity = i32::try_from(order - 1).map_err(|_| NGramError::Constants)?;
-        let history = eredu_runtime::IntegerHistorySpec::new(history_slot, capacity, eos as i32)?;
+        let history =
+            oi_kit_inference_runtime::IntegerHistorySpec::new(history_slot, capacity, eos as i32)?;
         Ok(Self {
             vocabulary,
             eos,
@@ -302,7 +303,7 @@ impl NGramEmbeddingSpec {
         })
     }
     /// Logical row lookup retained by the declaration.
-    pub fn lookup_spec(&self) -> &eredu_runtime::RowLookupSpec {
+    pub fn lookup_spec(&self) -> &oi_kit_inference_runtime::RowLookupSpec {
         &self.table
     }
     /// Concatenated feature width produced by lookup.
@@ -322,7 +323,7 @@ impl NGramEmbeddingSpec {
         self.order as i32
     }
     /// State policy attached to the owning injection execution unit.
-    pub fn history_policy(&self) -> eredu_core::cache::StateTensorPolicy {
+    pub fn history_policy(&self) -> oi_kit_inference_core::cache::StateTensorPolicy {
         self.history.policy()
     }
     pub(super) fn validate_hash(&self, hash: &NGramHashSpec) -> Result<(), NGramError> {
@@ -354,15 +355,15 @@ impl NGramEmbedding {
         tokens: usize,
         state: &mut S,
         provider: &mut P,
-        access: eredu_runtime::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        access: oi_kit_inference_runtime::ParameterBankAccess,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, NGramEmbeddingError>
     where
-        B: eredu_nn::GroupedNeuralBackend,
-        P: eredu_runtime::ParameterProvider<B>,
-        S: eredu_runtime::RuntimeStateComponents<B>,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
+        P: oi_kit_inference_runtime::ParameterProvider<B>,
+        S: oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
-        use eredu_nn::Tensor;
+        use oi_kit_inference_nn::Tensor;
         let input = input.ok_or(NGramError::MissingTokenIds)?;
         let previous = self.spec.history.read::<B, _>(state, batch, context)?;
         let previous = previous

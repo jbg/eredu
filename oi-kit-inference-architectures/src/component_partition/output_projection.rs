@@ -1,6 +1,6 @@
 //! Grouped write factors retain scalar ownership independently of latent rank.
 use super::*;
-use eredu_core::{component::ComponentGroupedWriteProjection, SymbolicDimension};
+use oi_kit_inference_core::{component::ComponentGroupedWriteProjection, SymbolicDimension};
 
 fn latent_width(stage: &ComponentGroupedWriteProjection) -> Result<usize, ComponentPartitionError> {
     stage
@@ -122,10 +122,9 @@ pub(super) fn insert_observations(
         (&stage.output, "projection", width, &coordinates),
         (&stage.final_input, "projection", width, &coordinates),
     ] {
-        let point = descriptor
-            .observations
-            .get(path)
-            .ok_or_else(|| eredu_core::capture::CaptureError::MissingPath(path.clone()))?;
+        let point = descriptor.observations.get(path).ok_or_else(|| {
+            oi_kit_inference_core::capture::CaptureError::MissingPath(path.clone())
+        })?;
         let mut axes = point
             .axes
             .iter()

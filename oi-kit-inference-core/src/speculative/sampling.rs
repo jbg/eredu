@@ -22,7 +22,7 @@ pub trait SpeculativeSamplingPrimitives: Clone + 'static {
     type Backend: SamplingBackend<
             Error = Self::Error,
             RandomState: Clone,
-            Logits: eredu_nn::Tensor<Context = Queue<Self>>,
+            Logits: oi_kit_inference_nn::Tensor<Context = Queue<Self>>,
         > + crate::refinement::RefinementFinalizationBackend<
             CanvasScores = Logits<Self>,
             CanvasTokens = <Self::Backend as SamplingBackend>::Token,

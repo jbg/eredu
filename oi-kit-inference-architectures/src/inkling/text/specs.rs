@@ -1,7 +1,7 @@
 //! Parameter ownership and logical geometry of Inkling's shared attention body.
 
-use eredu_core::AttentionPolicy;
-use eredu_nn::{
+use oi_kit_inference_core::AttentionPolicy;
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolutionSpec, ConvolutionActivation, DeclareLogicalParameters, Error,
     LinearSpec, LogicalParameterDeclaration, LogicalParameterRole, NormalizationConstructionSpec,
     Parameter, ParameterSpec, Tensor,
@@ -48,7 +48,7 @@ fn convolution(
     channels: i32,
 ) -> Result<CausalDepthwiseConvolutionSpec, Error> {
     Ok(CausalDepthwiseConvolutionSpec {
-        arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+        arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
         dilation: 1,
         channels,
         kernel_size: args.sconv_kernel_size,
@@ -64,7 +64,7 @@ pub(crate) struct AttentionParameters {
     pub policy: AttentionPolicy,
     pub log_scaling_floor: Option<i32>,
     pub log_scaling_alpha: f32,
-    pub projection: eredu_nn::SelfAttentionProjectionSpec,
+    pub projection: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     pub relative: LinearSpec,
     pub query_norm: NormalizationConstructionSpec,
     pub key_norm: NormalizationConstructionSpec,
@@ -78,7 +78,7 @@ impl AttentionParameters {
         let query_heads = args.query_heads(local);
         let key_value_heads = args.key_value_heads(local);
         let head_dimensions = args.attention_head_dim(local);
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             query_heads,
             key_value_heads,
             head_dimensions,
@@ -117,9 +117,9 @@ impl AttentionParameters {
             policy,
             log_scaling_floor: args.log_scaling_n_floor,
             log_scaling_alpha: args.log_scaling_alpha,
-            projection: eredu_nn::SelfAttentionProjectionSpec::new(
+            projection: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                 heads,
-                eredu_nn::AttentionQueryLayout::QueryOnly,
+                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                 linear("q_proj", args.hidden_size, heads.query_width(), args.q_bias)?,
                 linear("k_proj", args.hidden_size, heads.key_width(), false)?,
                 linear("v_proj", args.hidden_size, heads.value_width(), false)?,
@@ -146,7 +146,7 @@ impl AttentionParameters {
             key_convolution: convolution(args, &root, "k_sconv", heads.key_width())?,
             value_convolution: convolution(args, &root, "v_sconv", heads.value_width())?,
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -166,7 +166,7 @@ impl DeclareLogicalParameters for AttentionParameters {
             .query_heads()
             .checked_mul(self.relative_projection.shape[0])
             .ok_or_else(|| Error::backend("Inkling relative projection width overflow"))?;
-        if self.projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || self.projection.query.input != self.projection.output.output
             || heads.key_dimensions() != heads.value_dimensions()
             || self.query_norm.dimensions != heads.key_dimensions()
@@ -223,7 +223,7 @@ impl CommonParameters {
             attention_convolution: convolution(args, block, "attn_sconv", args.hidden_size)?,
             feed_forward_convolution: convolution(args, block, "mlp_sconv", args.hidden_size)?,
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -247,7 +247,7 @@ impl CommonParameters {
             }
             spec.format = format;
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
     /// Projects only attention head extents; identities and replicated geometry remain source-owned.
@@ -262,7 +262,7 @@ impl CommonParameters {
                 "Inkling local heads exceed declared source geometry",
             ));
         }
-        let geometry = eredu_nn::AttentionHeadGeometry::new(
+        let geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
             query_heads,
             kv_heads,
             original.key_dimensions(),
@@ -280,18 +280,18 @@ impl CommonParameters {
             .ok_or_else(|| Error::backend("Inkling relative width overflow"))?;
         attention.key_convolution.channels = geometry.key_width();
         attention.value_convolution.channels = geometry.value_width();
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 
     /// Exact KV state and four histories consumed by this block invocation.
-    pub fn state_policy(&self) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
-        use eredu_core::cache::{
+    pub fn state_policy(&self) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
+        use oi_kit_inference_core::cache::{
             LayerCachePolicy, MutableStateResidency, StateTensorDimension as D, StateTensorDtype,
             StateTensorPolicy, StateTensorRole,
         };
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let fixed = |n| D::fixed(n).map_err(Error::backend_source);
         let tensors = [
@@ -359,9 +359,9 @@ impl DeclareLogicalParameters for CommonParameters {
 
 #[derive(Debug, Clone)]
 pub(crate) struct SparseParameters {
-    pub router: eredu_nn::JointGroupSelectorSpec,
-    pub routed: eredu_nn::GroupedGatedProductSpec,
-    pub shared: eredu_nn::GroupedGatedProductSpec,
+    pub router: oi_kit_inference_nn::JointGroupSelectorSpec,
+    pub routed: oi_kit_inference_nn::GroupedGatedProductSpec,
+    pub shared: oi_kit_inference_nn::GroupedGatedProductSpec,
 }
 impl SparseParameters {
     pub(in crate::inkling) fn new_at(args: &TextArgs, block: &str) -> Result<Self, Error> {
@@ -370,12 +370,12 @@ impl SparseParameters {
         let parameter = |field: &str| {
             ParameterSpec::trainable(format!("{router_root}.{field}")).map_err(Error::backend)
         };
-        let router = eredu_nn::JointGroupSelectorSpec::new(
+        let router = oi_kit_inference_nn::JointGroupSelectorSpec::new(
             args.hidden_size,
             parameter("weight")?,
             parameter("bias")?,
             parameter("global_scale")?,
-            eredu_nn::JointGroupSelectionSpec::new(
+            oi_kit_inference_nn::JointGroupSelectionSpec::new(
                 args.n_routed_experts,
                 args.n_shared_experts,
                 args.num_experts_per_tok,
@@ -402,42 +402,47 @@ impl SparseParameters {
     }
     pub(in crate::inkling) fn project_formats(&mut self, args: &TextArgs) -> Result<(), Error> {
         fn bank(
-            source: &eredu_nn::GroupedGatedProductSpec,
+            source: &oi_kit_inference_nn::GroupedGatedProductSpec,
             args: &TextArgs,
-        ) -> Result<eredu_nn::GroupedGatedProductSpec, Error> {
-            let eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } = source.layout()
+        ) -> Result<oi_kit_inference_nn::GroupedGatedProductSpec, Error> {
+            let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } =
+                source.layout()
             else {
                 return Err(Error::backend(
                     "Inkling source bank requires its declared packed layout",
                 ));
             };
-            let project =
-                |projection: &eredu_nn::GroupedProjectionSpec, rows| -> Result<_, Error> {
-                    let previous = projection.format();
-                    let mut format = crate::linear_format::standard_expert_format(
-                        projection.weight().id.as_str(),
-                        args.linear_format_for(projection.weight().id.as_str()),
-                        rows,
-                    )?
-                    .with_arithmetic(previous.arithmetic())?;
-                    if previous.exact_zero_inputs() {
-                        format = format.with_exact_zero_inputs();
-                    }
-                    eredu_nn::GroupedProjectionSpec::new(
-                        projection.weight().clone(),
-                        projection.bias().cloned(),
-                        format,
-                    )
-                };
-            Ok(eredu_nn::GroupedGatedProductSpec::new(
+            let project = |projection: &oi_kit_inference_nn::GroupedProjectionSpec,
+                           rows|
+             -> Result<_, Error> {
+                let previous = projection.format();
+                let mut format = crate::linear_format::standard_expert_format(
+                    projection.weight().id.as_str(),
+                    args.linear_format_for(projection.weight().id.as_str()),
+                    rows,
+                )?
+                .with_arithmetic(previous.arithmetic())?;
+                if previous.exact_zero_inputs() {
+                    format = format.with_exact_zero_inputs();
+                }
+                oi_kit_inference_nn::GroupedProjectionSpec::new(
+                    projection.weight().clone(),
+                    projection.bias().cloned(),
+                    format,
+                )
+            };
+            Ok(oi_kit_inference_nn::GroupedGatedProductSpec::new(
                 source.group_count(),
                 source.input_dimensions(),
                 source.intermediate_dimensions(),
                 source.output_dimensions(),
                 source.policy(),
-                eredu_nn::GatedProductGroupLayout::Packed {
-                    gate_up: project(gate_up, eredu_nn::LinearRowLayout::equal_partitions(2)?)?,
-                    down: project(down, eredu_nn::LinearRowLayout::Contiguous)?,
+                oi_kit_inference_nn::GatedProductGroupLayout::Packed {
+                    gate_up: project(
+                        gate_up,
+                        oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
+                    )?,
+                    down: project(down, oi_kit_inference_nn::LinearRowLayout::Contiguous)?,
                 },
             )?
             .with_reduction(source.reduction()))
@@ -468,14 +473,14 @@ impl SparseParameters {
         Ok(parameters)
     }
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
     /// Binds independently localized banks while retaining the global joint router.
     pub fn with_banks(
         mut self,
-        routed: eredu_nn::GroupedGatedProductSpec,
-        shared: eredu_nn::GroupedGatedProductSpec,
+        routed: oi_kit_inference_nn::GroupedGatedProductSpec,
+        shared: oi_kit_inference_nn::GroupedGatedProductSpec,
     ) -> Result<Self, Error> {
         for (source, selected) in [(&self.routed, &routed), (&self.shared, &shared)] {
             if selected.input_dimensions() != source.input_dimensions()
@@ -520,8 +525,8 @@ impl DeclareLogicalParameters for SparseParameters {
             || self.routed.group_count() > self.router.selection().selectable_groups()
             || self.shared.group_count() > self.router.selection().always_on_groups()
             || [&self.routed, &self.shared].into_iter().any(|bank| {
-                bank.policy() != eredu_nn::GatedProductPolicy::ordinary_silu()
-                    || bank.reduction() != eredu_nn::GroupReduction::Sum
+                bank.policy() != oi_kit_inference_nn::GatedProductPolicy::ordinary_silu()
+                    || bank.reduction() != oi_kit_inference_nn::GroupReduction::Sum
             })
         {
             return Err(Error::backend(

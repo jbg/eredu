@@ -1,6 +1,6 @@
 //! Typed text and refinement request construction for the shared component adapter.
 use crate::*;
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 use std::borrow::Borrow;
 
 /// Explicit text request capability, independent of mutable-state storage.
@@ -22,10 +22,11 @@ pub trait TextComponentKernel<B: NeuralBackend>: ComponentKernel<B> {
         tokens: &'a B::Tensor,
         feedback: Option<&'a B::Tensor>,
         mask: Option<&'a B::Tensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> Option<Self::Input<'a>> {
-        (invocation == eredu_core::decoding::AttentionInvocation::CAUSAL && feedback.is_none())
-            .then(|| Self::text_input(tokens, mask))
+        (invocation == oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL
+            && feedback.is_none())
+        .then(|| Self::text_input(tokens, mask))
     }
     /// Projection of a complete output into the text session's score rows.
     fn text_output_selection(&self) -> ReplicatedTextOutputSelection {
@@ -55,7 +56,7 @@ where
         tokens: &'a B::Tensor,
         feedback: Option<&'a B::Tensor>,
         mask: Option<&'a B::Tensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> Option<Self::Input<'a>> {
         K::invocation_input(tokens, feedback, mask, invocation)
     }

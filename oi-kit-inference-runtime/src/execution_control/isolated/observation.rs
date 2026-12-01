@@ -1,9 +1,11 @@
 #[cfg(test)]
 mod tests {
     use crate::execution_control::SnapshotBudget;
-    use eredu_core::execution_control::SnapshotValue;
-    use eredu_core::execution_control::{SnapshotLimits, SnapshotResourceKind};
-    use eredu_core::{execution_control::ExecutionControlError, RealtimeDecisionDiagnostics};
+    use oi_kit_inference_core::execution_control::SnapshotValue;
+    use oi_kit_inference_core::execution_control::{SnapshotLimits, SnapshotResourceKind};
+    use oi_kit_inference_core::{
+        execution_control::ExecutionControlError, RealtimeDecisionDiagnostics,
+    };
 
     #[test]
     fn diagnostic_spare_capacity_cannot_bypass_retention_admission() {

@@ -9,8 +9,8 @@ use std::{
     ops::Range,
 };
 
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::{LinearFormatSpec, ParameterMetadata};
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::{LinearFormatSpec, ParameterMetadata};
 
 /// Architecture-neutral information for one rank-local parallel model.
 #[derive(Debug, Clone)]
@@ -171,7 +171,7 @@ pub enum MemberSharding {
 pub struct ParameterMemberSpec {
     target: String,
     metadata: Option<ParameterMetadata>,
-    logical: Option<(Vec<usize>, eredu_nn::LogicalParameterRole)>,
+    logical: Option<(Vec<usize>, oi_kit_inference_nn::LogicalParameterRole)>,
     logical_linear_format: Option<LinearFormatSpec>,
     global_shape: Vec<usize>,
     sharding: MemberSharding,
@@ -197,7 +197,7 @@ impl ParameterMemberSpec {
     /// Projects one logical construction declaration into an explicit placement rule.
     /// Encoding expansion remains separate and retains the construction metadata.
     pub fn from_logical_declaration(
-        declaration: &eredu_nn::LogicalParameterDeclaration<'_>,
+        declaration: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         sharding: MemberSharding,
     ) -> Self {
         let mut member = Self::new(
@@ -222,7 +222,7 @@ impl ParameterMemberSpec {
 
     /// Neural meaning retained from the construction declaration.
     /// Encoding companions retain their separate typed companion role.
-    pub fn logical_role(&self) -> Option<eredu_nn::LogicalParameterRole> {
+    pub fn logical_role(&self) -> Option<oi_kit_inference_nn::LogicalParameterRole> {
         self.logical.as_ref().map(|(_, role)| *role)
     }
 
@@ -246,7 +246,7 @@ impl ParameterMemberSpec {
     }
 
     /// Authoritative slot reused by this parameter, independently of invocation ownership.
-    pub fn alias_of(&self) -> Option<&eredu_nn::ParameterId> {
+    pub fn alias_of(&self) -> Option<&oi_kit_inference_nn::ParameterId> {
         self.metadata
             .as_ref()
             .and_then(|metadata| metadata.alias_of.as_ref())
@@ -256,7 +256,7 @@ impl ParameterMemberSpec {
         if let Some(ref mut metadata) = self.metadata {
             return Ok(metadata);
         }
-        let spec = eredu_nn::ParameterSpec::trainable(&self.target)
+        let spec = oi_kit_inference_nn::ParameterSpec::trainable(&self.target)
             .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
         Ok(self
             .metadata
@@ -275,25 +275,24 @@ impl ParameterMemberSpec {
 
     fn with_linear_row_layout(
         mut self,
-        layout: eredu_nn::LinearRowLayout,
+        layout: oi_kit_inference_nn::LinearRowLayout,
     ) -> Result<Self, ParallelPlanError> {
         self.metadata_mut()?.linear_row_layout = layout;
         Ok(self)
     }
 
     /// Independent row-block origins of the primary encoded weight.
-    pub fn linear_row_layout(&self) -> eredu_nn::LinearRowLayout {
-        self.metadata
-            .as_ref()
-            .map_or(eredu_nn::LinearRowLayout::Contiguous, |metadata| {
-                metadata.linear_row_layout
-            })
+    pub fn linear_row_layout(&self) -> oi_kit_inference_nn::LinearRowLayout {
+        self.metadata.as_ref().map_or(
+            oi_kit_inference_nn::LinearRowLayout::Contiguous,
+            |metadata| metadata.linear_row_layout,
+        )
     }
 
     fn with_linear_companion(
         mut self,
-        role: eredu_nn::LinearCompanionRole,
-        primary: &eredu_nn::ParameterId,
+        role: oi_kit_inference_nn::LinearCompanionRole,
+        primary: &oi_kit_inference_nn::ParameterId,
     ) -> Result<Self, ParallelPlanError> {
         let metadata = self.metadata_mut()?;
         metadata.linear_companion = Some(role);
@@ -317,14 +316,14 @@ impl ParameterMemberSpec {
     }
 
     /// Returns this member's encoded-linear companion role, when present.
-    pub fn linear_companion(&self) -> Option<eredu_nn::LinearCompanionRole> {
+    pub fn linear_companion(&self) -> Option<oi_kit_inference_nn::LinearCompanionRole> {
         self.metadata
             .as_ref()
             .and_then(|metadata| metadata.linear_companion)
     }
 
     /// Returns the typed identity of the primary linear weight owning this companion.
-    pub fn linear_companion_of(&self) -> Option<&eredu_nn::ParameterId> {
+    pub fn linear_companion_of(&self) -> Option<&oi_kit_inference_nn::ParameterId> {
         self.metadata
             .as_ref()
             .and_then(|metadata| metadata.linear_companion_of.as_ref())
@@ -335,8 +334,8 @@ impl ParameterMemberSpec {
 /// Geometry, identities and sharing metadata come from the construction specs;
 /// this visitor neither selects an encoding nor allocates a backend value.
 pub fn logical_parameter_members(
-    spec: &(impl eredu_nn::DeclareLogicalParameters + ?Sized),
-    mut sharding: impl FnMut(&eredu_nn::LogicalParameterDeclaration<'_>) -> MemberSharding,
+    spec: &(impl oi_kit_inference_nn::DeclareLogicalParameters + ?Sized),
+    mut sharding: impl FnMut(&oi_kit_inference_nn::LogicalParameterDeclaration<'_>) -> MemberSharding,
 ) -> Result<Vec<ParameterMemberSpec>, ParallelPlanError> {
     Ok(spec
         .logical_parameters()
@@ -358,13 +357,13 @@ pub fn logical_parameter_group(
     name: impl Into<String>,
     role: ParameterRole,
     partition_units: Option<usize>,
-    spec: &(impl eredu_nn::DeclareLogicalParameters + ?Sized),
-    mut sharding: impl FnMut(&eredu_nn::LogicalParameterDeclaration<'_>) -> MemberSharding,
+    spec: &(impl oi_kit_inference_nn::DeclareLogicalParameters + ?Sized),
+    mut sharding: impl FnMut(&oi_kit_inference_nn::LogicalParameterDeclaration<'_>) -> MemberSharding,
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
     let declarations = spec
         .logical_parameters()
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
-    eredu_nn::validate_logical_parameter_scope(&declarations)
+    oi_kit_inference_nn::validate_logical_parameter_scope(&declarations)
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     for declaration in &declarations {
         if let Some(format) = declaration.linear_format {
@@ -952,11 +951,11 @@ fn remap_linear_segments(
 
 fn remap_fp8_rows(
     source: &ParameterMemberSpec,
-    layout: eredu_nn::LinearRowLayout,
+    layout: oi_kit_inference_nn::LinearRowLayout,
     block: usize,
 ) -> Result<MemberSharding, ParallelPlanError> {
     let row_axis = source.global_shape().len() - 2;
-    if layout == eredu_nn::LinearRowLayout::Contiguous {
+    if layout == oi_kit_inference_nn::LinearRowLayout::Contiguous {
         return remap_linear_segments(source.sharding(), row_axis, block, source.target());
     }
     let rows = source.global_shape()[row_axis];
@@ -1026,7 +1025,7 @@ pub fn expand_linear_format_parameter(
     let name = source.target();
     let primary = match source.parameter_metadata() {
         Some(metadata) => metadata.id.clone(),
-        None => eredu_nn::ParameterId::new(name)
+        None => oi_kit_inference_nn::ParameterId::new(name)
             .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?,
     };
     let shape = source.global_shape();
@@ -1080,7 +1079,10 @@ pub fn expand_linear_format_parameter(
                     .with_linear_row_layout(declaration.row_layout())?,
                 ParameterMemberSpec::new(scale.id.as_str(), scale_shape, scale_sharding)
                     .with_parameter_metadata(&ParameterMetadata::from_spec(scale, scale.trainable))
-                    .with_linear_companion(eredu_nn::LinearCompanionRole::Scale, &primary)?,
+                    .with_linear_companion(
+                        oi_kit_inference_nn::LinearCompanionRole::Scale,
+                        &primary,
+                    )?,
             ])
         }
         LinearFormat::GgufIQuant { ggml_type, .. } => {
@@ -1164,7 +1166,10 @@ pub fn expand_linear_format_parameter(
                         global,
                         global.trainable,
                     ))
-                    .with_linear_companion(eredu_nn::LinearCompanionRole::GlobalScale, &primary)?,
+                    .with_linear_companion(
+                        oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
+                        &primary,
+                    )?,
                 );
             }
             Ok(members)
@@ -1211,7 +1216,7 @@ pub fn expand_linear_format_parameter(
                     companion_sharding.clone(),
                 )
                 .with_parameter_metadata(&ParameterMetadata::from_spec(scale, scale.trainable))
-                .with_linear_companion(eredu_nn::LinearCompanionRole::Scale, &primary)?,
+                .with_linear_companion(oi_kit_inference_nn::LinearCompanionRole::Scale, &primary)?,
             );
             if let Some(bias) = bias {
                 members.push(
@@ -1221,7 +1226,7 @@ pub fn expand_linear_format_parameter(
                             bias.trainable,
                         ))
                         .with_linear_companion(
-                            eredu_nn::LinearCompanionRole::AffineBias,
+                            oi_kit_inference_nn::LinearCompanionRole::AffineBias,
                             &primary,
                         )?,
                 );
@@ -1246,7 +1251,10 @@ pub fn expand_linear_format_parameter(
                         global,
                         global.trainable,
                     ))
-                    .with_linear_companion(eredu_nn::LinearCompanionRole::GlobalScale, &primary)?,
+                    .with_linear_companion(
+                        oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
+                        &primary,
+                    )?,
                 );
             }
             Ok(members)
@@ -1522,7 +1530,7 @@ pub enum ParallelPlanError {
 
 #[cfg(test)]
 mod tests {
-    use eredu_checkpoint::{BlockFp8Format, BlockFp8ScaleEncoding};
+    use oi_kit_inference_checkpoint::{BlockFp8Format, BlockFp8ScaleEncoding};
 
     use super::*;
 
@@ -1582,11 +1590,11 @@ mod tests {
     #[test]
     fn nvfp4_fused_rows_and_column_shards_keep_both_global_scales_replicated() {
         let declaration = LinearFormatSpec::nvfp4(
-            eredu_nn::ParameterSpec::trainable("blocks").unwrap(),
-            eredu_nn::ParameterSpec::trainable("globals").unwrap(),
+            oi_kit_inference_nn::ParameterSpec::trainable("blocks").unwrap(),
+            oi_kit_inference_nn::ParameterSpec::trainable("globals").unwrap(),
         )
         .unwrap()
-        .with_row_layout(eredu_nn::LinearRowLayout::equal_partitions(2).unwrap())
+        .with_row_layout(oi_kit_inference_nn::LinearRowLayout::equal_partitions(2).unwrap())
         .unwrap();
         for (sharding, expected_weight, expected_blocks) in [
             (
@@ -1641,7 +1649,7 @@ mod tests {
 
     #[test]
     fn fused_fp8_tails_keep_each_scale_partition_and_metadata() {
-        let layout = eredu_nn::LinearRowLayout::equal_partitions(2).unwrap();
+        let layout = oi_kit_inference_nn::LinearRowLayout::equal_partitions(2).unwrap();
         let group = ParameterGroupSpec::partitioned(
             "fused",
             ParameterRole::ExpertIntermediate,
@@ -1664,7 +1672,7 @@ mod tests {
                         BlockFp8Format::new(128, 128, BlockFp8ScaleEncoding::FloatingPoint)
                             .unwrap(),
                     ),
-                    eredu_nn::ParameterSpec::trainable("scale").unwrap(),
+                    oi_kit_inference_nn::ParameterSpec::trainable("scale").unwrap(),
                 )
                 .unwrap()
                 .with_row_layout(layout)
@@ -1683,14 +1691,14 @@ mod tests {
                 chunk_size: 1,
             }
         );
-        let spec = eredu_nn::GroupedProjectionSpec::new(
-            eredu_nn::ParameterSpec::trainable("matrix").unwrap(),
+        let spec = oi_kit_inference_nn::GroupedProjectionSpec::new(
+            oi_kit_inference_nn::ParameterSpec::trainable("matrix").unwrap(),
             None,
             LinearFormatSpec::scaled(
                 LinearFormat::E4M3BlockFp8(
                     BlockFp8Format::new(128, 128, BlockFp8ScaleEncoding::FloatingPoint).unwrap(),
                 ),
-                eredu_nn::ParameterSpec::trainable("scale").unwrap(),
+                oi_kit_inference_nn::ParameterSpec::trainable("scale").unwrap(),
             )
             .unwrap()
             .with_row_layout(layout)
@@ -1698,7 +1706,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            eredu_nn::ParameterMetadata::from_spec(spec.weight(), true).linear_row_layout,
+            oi_kit_inference_nn::ParameterMetadata::from_spec(spec.weight(), true)
+                .linear_row_layout,
             layout
         );
     }
@@ -1755,8 +1764,11 @@ mod tests {
                 Ok(Some(
                     LinearFormatSpec::scaled(
                         format,
-                        eredu_nn::ParameterSpec::trainable(format!("{}_scale", member.target()))
-                            .unwrap(),
+                        oi_kit_inference_nn::ParameterSpec::trainable(format!(
+                            "{}_scale",
+                            member.target()
+                        ))
+                        .unwrap(),
                     )
                     .unwrap(),
                 ))
@@ -1783,13 +1795,13 @@ mod tests {
             assert_eq!(
                 members[1]
                     .linear_companion_of()
-                    .map(eredu_nn::ParameterId::as_str),
+                    .map(oi_kit_inference_nn::ParameterId::as_str),
                 Some("read")
             );
             assert_eq!(
                 members[3]
                     .linear_companion_of()
-                    .map(eredu_nn::ParameterId::as_str),
+                    .map(oi_kit_inference_nn::ParameterId::as_str),
                 Some("write")
             );
         }
@@ -1895,8 +1907,8 @@ mod tests {
             let groups = expand_linear_format_parameter_groups(vec![group], |_| {
                 Ok(Some(
                     LinearFormatSpec::unscaled(LinearFormat::GgufIQuant {
-                        ggml_type: eredu_gguf::GgmlType::Q8_0,
-                        endian: eredu_gguf::Endian::Little,
+                        ggml_type: oi_kit_inference_gguf::GgmlType::Q8_0,
+                        endian: oi_kit_inference_gguf::Endian::Little,
                     })
                     .unwrap(),
                 ))
@@ -1930,8 +1942,8 @@ mod tests {
             let expanded = expand_linear_format_parameter_groups(vec![group], |_| {
                 Ok(Some(
                     LinearFormatSpec::unscaled(LinearFormat::GgufIQuant {
-                        ggml_type: eredu_gguf::GgmlType::Q8_0,
-                        endian: eredu_gguf::Endian::Little,
+                        ggml_type: oi_kit_inference_gguf::GgmlType::Q8_0,
+                        endian: oi_kit_inference_gguf::Endian::Little,
                     })
                     .unwrap(),
                 ))
@@ -1988,8 +2000,11 @@ mod tests {
             Ok(Some(
                 LinearFormatSpec::scaled(
                     format,
-                    eredu_nn::ParameterSpec::trainable(format!("{}_scale", member.target()))
-                        .unwrap(),
+                    oi_kit_inference_nn::ParameterSpec::trainable(format!(
+                        "{}_scale",
+                        member.target()
+                    ))
+                    .unwrap(),
                 )
                 .unwrap(),
             ))
@@ -2091,7 +2106,7 @@ mod tests {
             Ok(Some(
                 LinearFormatSpec::scaled(
                     format,
-                    eredu_nn::ParameterSpec::trainable("opaque_scale").unwrap(),
+                    oi_kit_inference_nn::ParameterSpec::trainable("opaque_scale").unwrap(),
                 )
                 .unwrap(),
             ))

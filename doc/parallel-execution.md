@@ -1,12 +1,12 @@
 # Parallel execution
 
-`eredu` supports tensor parallelism (TP), pipeline parallelism (PP), and
+`oi-kit-inference` supports tensor parallelism (TP), pipeline parallelism (PP), and
 expert parallelism (EP) through one Cartesian topology. Each process has exact
 coordinates and subgroup membership for the axes that apply to its model.
 
 All supported families use the ordinary architecture-erased loader.
-Application clients submit a canonical `eredu_core::ParallelTopology` through
-an `eredu_core::ExecutionPlan` and let the `eredu` facade realize it. Backend-specific tooling
+Application clients submit a canonical `oi_kit_inference_core::ParallelTopology` through
+an `oi_kit_inference_core::ExecutionPlan` and let the `oi-kit-inference` facade realize it. Backend-specific tooling
 binds the resulting process rank to its process-local device and passes that
 context to the backend loader.
 Unsupported combinations fail preflight before checkpoint payloads are
@@ -18,7 +18,7 @@ membership, pipeline neighbors, balanced layer/expert ownership, and pure
 preflight planning. A concrete backend adds only its process-local device and
 communication bindings. Native groups, tensors, transfers, and exact
 completions stay in the selected session. MLX backend tooling is described in
-its [implementation architecture](../eredu-backend-mlx/doc/architecture.md).
+its [implementation architecture](../oi-kit-inference-backend-mlx/doc/architecture.md).
 
 ## Topology matrix
 

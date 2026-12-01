@@ -1,10 +1,10 @@
 //! Bounded official expert recipes, retaining separate value and SwiGLU banks.
 use super::{ExpertBank, ModelArgs};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog},
     store::TensorSelection,
 };
-use eredu_runtime::{ExecutionGroupId, ParameterBankKey};
+use oi_kit_inference_runtime::{ExecutionGroupId, ParameterBankKey};
 use std::collections::BTreeMap;
 
 fn source<C: RecipeCatalog + ?Sized>(catalog: &C, names: &[String]) -> Result<String, String> {
@@ -55,8 +55,8 @@ fn individual_or_packed<C: RecipeCatalog + ?Sized>(
 
 /// Borrowed format-extension view of construction-owned bank parameters.
 enum BankParameters<'a> {
-    FeedForward(eredu_nn::PackedGatedProductParameters<'a>),
-    AttentionValue(&'a eredu_nn::GroupedLinearSpec),
+    FeedForward(oi_kit_inference_nn::PackedGatedProductParameters<'a>),
+    AttentionValue(&'a oi_kit_inference_nn::GroupedLinearSpec),
 }
 impl<'a> BankParameters<'a> {
     fn from_block(
@@ -91,7 +91,13 @@ impl<'a> BankParameters<'a> {
     fn primary(
         &self,
         binding: &str,
-    ) -> Result<(&eredu_nn::ParameterSpec, &eredu_nn::LinearFormatSpec), String> {
+    ) -> Result<
+        (
+            &oi_kit_inference_nn::ParameterSpec,
+            &oi_kit_inference_nn::LinearFormatSpec,
+        ),
+        String,
+    > {
         match (self, binding) {
             (Self::FeedForward(parameters), "gate_up_proj" | "down_proj") => {
                 let parameter = if binding == "gate_up_proj" {
@@ -124,7 +130,7 @@ impl<'a> BankParameters<'a> {
             .strip_suffix(suffix)
             .ok_or_else(|| "expert projection has no declared source root".into())
     }
-    fn target(&self, binding: &str) -> Result<&eredu_nn::ParameterSpec, String> {
+    fn target(&self, binding: &str) -> Result<&oi_kit_inference_nn::ParameterSpec, String> {
         if let Ok((parameter, _)) = self.primary(binding) {
             return Ok(parameter);
         }
@@ -235,7 +241,7 @@ fn declared_expert_unit_recipes<C: RecipeCatalog + ?Sized>(
     let fp8 = |binding: &str| -> Result<bool, String> {
         Ok(matches!(
             encoding(binding)?,
-            eredu_checkpoint::LinearFormat::E4M3BlockFp8(_)
+            oi_kit_inference_checkpoint::LinearFormat::E4M3BlockFp8(_)
         ))
     };
     match bank {
@@ -273,9 +279,10 @@ fn declared_expert_unit_recipes<C: RecipeCatalog + ?Sized>(
     // Canonical GGUF conversion exposes compact companions alongside each
     // physical expert axis. Slice and concatenate them with the same rows.
     for companion in ["scales", "biases"] {
-        let needs = |format: eredu_checkpoint::LinearFormat| {
-            matches!(format, eredu_checkpoint::LinearFormat::Affine(_))
-                || (companion == "scales" && format == eredu_checkpoint::LinearFormat::MxFp4)
+        let needs = |format: oi_kit_inference_checkpoint::LinearFormat| {
+            matches!(format, oi_kit_inference_checkpoint::LinearFormat::Affine(_))
+                || (companion == "scales"
+                    && format == oi_kit_inference_checkpoint::LinearFormat::MxFp4)
         };
         match bank {
             ExpertBank::AttentionValue if needs(encoding("weight")?) => {
@@ -404,7 +411,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                             recipe,
                             if parameters.primary(&binding).is_err()
                                 || parameters.primary(&binding)?.1.encoding()
-                                    != eredu_checkpoint::LinearFormat::Dense
+                                    != oi_kit_inference_checkpoint::LinearFormat::Dense
                             {
                                 crate::ExpertParameterRole::Preserved
                             } else {
@@ -484,7 +491,7 @@ pub fn linear_companion_recipes<C: RecipeCatalog + ?Sized>(
             && !name.contains(".self_attn.v_experts.")
             && matches!(
                 args.linear_format_for(&name),
-                eredu_checkpoint::LinearFormat::E4M3BlockFp8(_)
+                oi_kit_inference_checkpoint::LinearFormat::E4M3BlockFp8(_)
             )
         {
             recipes.insert(

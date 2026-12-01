@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     ObservationSet, ObservationValue, RealtimeOutputFrame, TensorObservation, TensorObservationData,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 use serde::{Deserialize, Serialize};
 
 /// Portable evidence emitted by an evaluator, backend probe, or reference.
@@ -195,10 +195,10 @@ pub fn summarize_latencies(
 pub enum EvidenceError {
     /// Backend-neutral tensor materialization failed.
     #[error(transparent)]
-    Tensor(#[from] eredu_nn::Error),
+    Tensor(#[from] oi_kit_inference_nn::Error),
     /// Portable observation construction failed.
     #[error(transparent)]
-    Observation(#[from] eredu_core::ObservationError),
+    Observation(#[from] oi_kit_inference_core::ObservationError),
     /// Tensor shapes must not contain negative dimensions.
     #[error("observed tensor has negative dimension {0}")]
     NegativeDimension(i32),

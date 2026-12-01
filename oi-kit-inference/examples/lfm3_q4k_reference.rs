@@ -7,14 +7,14 @@ use std::{
 };
 
 use anyhow::{ensure, Context};
-use eredu_backend_mlx::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
-use eredu_checkpoint::LinearFormat;
-use eredu_gguf::{BlockDecoder, Endian, GgmlType, Reader};
-use eredu_nn::{
+use half::f16;
+use oi_kit_inference_backend_mlx::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_gguf::{BlockDecoder, Endian, GgmlType, Reader};
+use oi_kit_inference_nn::{
     publish_parameter_replacements, LinearFormatSpec, LinearOperator, LinearSpec, NeuralBackend,
     ParameterSpec,
 };
-use half::f16;
 use safemlx::{Array, Device, DeviceType, Dtype, Stream};
 use sha2::{Digest, Sha256};
 

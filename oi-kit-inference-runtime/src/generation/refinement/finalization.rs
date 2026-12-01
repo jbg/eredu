@@ -1,8 +1,8 @@
 //! Constrained commitment of one position from a completed refinement block.
 
-use eredu_core::refinement::{PositionScoreClass, RefinementFinalizationBackend};
-use eredu_core::sampling::TokenDomain;
-use eredu_core::{refinement::PredictionScoreKind, TokenFilter};
+use oi_kit_inference_core::refinement::{PositionScoreClass, RefinementFinalizationBackend};
+use oi_kit_inference_core::sampling::TokenDomain;
+use oi_kit_inference_core::{refinement::PredictionScoreKind, TokenFilter};
 
 /// Selected masked tokens and the identity reserved for unresolved positions.
 pub struct RefinementSelection<'a, T> {

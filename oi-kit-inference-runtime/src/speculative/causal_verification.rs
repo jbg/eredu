@@ -1,6 +1,6 @@
 //! Causal evidence shared by ordinary append and every draft-source verification.
 use super::autoregressive::{AutoregressiveMechanisms, AutoregressivePass};
-use eredu_core::Submission;
+use oi_kit_inference_core::Submission;
 
 /// Completed causal output and the exact input tokens whose K/V can be retained.
 /// Proposal confidence or likelihood evidence belongs to the separate draft block.

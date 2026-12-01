@@ -2,7 +2,7 @@ use super::super::replicated_text as binding;
 use super::*;
 use crate::backend::distributed::MlxDistributedSession;
 use crate::backend::runtime::cache::MlxCacheBackend;
-impl<Dispatch> eredu_core::checkpoint_mechanisms::ModelBindingResources
+impl<Dispatch> oi_kit_inference_core::checkpoint_mechanisms::ModelBindingResources
     for crate::backend::MlxBackend<'_, Dispatch>
 {
     type Placement = MlxModelPlacement;
@@ -38,7 +38,7 @@ impl<Dispatch> eredu_core::checkpoint_mechanisms::ModelBindingResources
 
     fn realize_model_communication<'a>(
         &'a self,
-        communication: eredu_core::communication::WorldCommunicationBinding<
+        communication: oi_kit_inference_core::communication::WorldCommunicationBinding<
             Self::CommunicationSetup<'a>,
         >,
     ) -> Result<Self::Communication, Error> {
@@ -47,13 +47,13 @@ impl<Dispatch> eredu_core::checkpoint_mechanisms::ModelBindingResources
 
     fn bound_communication_manifest(
         communication: &Self::Communication,
-    ) -> &eredu_core::communication::CommunicationManifest {
+    ) -> &oi_kit_inference_core::communication::CommunicationManifest {
         communication.communication_manifest()
     }
 
     fn allocator_cache_defaults(
         &self,
-    ) -> Option<&dyn eredu_core::capability::NativeAllocatorCacheDefaults> {
+    ) -> Option<&dyn oi_kit_inference_core::capability::NativeAllocatorCacheDefaults> {
         Some(&crate::MlxAllocatorCacheDefaults)
     }
 
@@ -67,14 +67,14 @@ impl<Dispatch> eredu_core::checkpoint_mechanisms::ModelBindingResources
 
     fn floating_state_element(
         &self,
-        dtype: &eredu_core::checkpoint::TensorDtype,
-    ) -> Option<eredu_nn::TensorElementType> {
-        eredu_core::preparation::StateStorageDtype::from_floating_source(dtype, |_| true)
-            .map(eredu_core::preparation::StateStorageDtype::element_type)
+        dtype: &oi_kit_inference_core::checkpoint::TensorDtype,
+    ) -> Option<oi_kit_inference_nn::TensorElementType> {
+        oi_kit_inference_core::preparation::StateStorageDtype::from_floating_source(dtype, |_| true)
+            .map(oi_kit_inference_core::preparation::StateStorageDtype::element_type)
     }
 
-    fn observation_mechanisms(&self) -> eredu_core::ObservationMechanisms {
-        eredu_core::ObservationMechanisms {
+    fn observation_mechanisms(&self) -> oi_kit_inference_core::ObservationMechanisms {
+        oi_kit_inference_core::ObservationMechanisms {
             activation_tensors: true,
             routing_tensors: true,
             routed_unit_tensors: true,
@@ -82,7 +82,7 @@ impl<Dispatch> eredu_core::checkpoint_mechanisms::ModelBindingResources
         }
     }
 
-    fn capture_capabilities(&self) -> eredu_core::capture::CaptureCapabilities {
+    fn capture_capabilities(&self) -> oi_kit_inference_core::capture::CaptureCapabilities {
         super::super::session::capture_capabilities()
     }
 
@@ -91,19 +91,19 @@ impl<Dispatch> eredu_core::checkpoint_mechanisms::ModelBindingResources
     }
 }
 
-impl<Dispatch> eredu_core::checkpoint_mechanisms::TextBindingResources
+impl<Dispatch> oi_kit_inference_core::checkpoint_mechanisms::TextBindingResources
     for crate::backend::MlxBackend<'_, Dispatch>
 {
     type Neural = MlxNeuralBackend;
     type CacheStorage = MlxCacheBackend;
     type PredictionMaterializer = binding::MlxEmbeddedPredictionMaterializer;
     #[cfg(feature = "distributed")]
-    type RankPlacement = eredu_core::checkpoint_mechanisms::RankedTextPlacement;
+    type RankPlacement = oi_kit_inference_core::checkpoint_mechanisms::RankedTextPlacement;
     #[cfg(not(feature = "distributed"))]
-    type RankPlacement = eredu_core::checkpoint_mechanisms::LocalTextPlacement;
+    type RankPlacement = oi_kit_inference_core::checkpoint_mechanisms::LocalTextPlacement;
 }
 
-impl<'a, Dispatch> eredu_core::checkpoint_mechanisms::TextBindingContext<'a>
+impl<'a, Dispatch> oi_kit_inference_core::checkpoint_mechanisms::TextBindingContext<'a>
     for crate::backend::MlxBackend<'_, Dispatch>
 {
     type TextResources = binding::MlxLocalTextBinding<'a>;

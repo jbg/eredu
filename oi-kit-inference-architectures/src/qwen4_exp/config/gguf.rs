@@ -1,6 +1,6 @@
 //! Published qwen4exp text metadata, llama.cpp 2145525a4081d66ff1a87cf43ef809f95a85ac0c.
 use super::*;
-use eredu_gguf::{Checkpoint, MetadataArray, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataArray, MetadataValue};
 use serde_json::{json, Map};
 use std::collections::BTreeMap;
 

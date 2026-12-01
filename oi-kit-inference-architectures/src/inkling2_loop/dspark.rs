@@ -1,13 +1,13 @@
 //! The conditioned draft body and recurrent proposal equations of Inkling 2.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionMask, Error, Index, NeuralBackend, Parameter, ParameterSpec, ParameterVisitor,
     ParameterVisitorMut, Parameterized, PreparedRotaryAlgorithm, PreparedRotarySpec,
     RotaryArithmetic, RotaryOperator, RotaryPosition, Tensor, TensorElementType,
 };
 
 use super::{assistant::DsparkAssistantGeometry, attention::project, forward::norm, Draft};
-use eredu_runtime::{LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward};
+use oi_kit_inference_runtime::{LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward};
 use std::collections::BTreeMap;
 
 const BF16: TensorElementType = TensorElementType::Bf16;

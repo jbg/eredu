@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use eredu_core::{BackendFailure, ParallelRankTopology};
-use eredu_nn::{AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::{BackendFailure, ParallelRankTopology};
+use oi_kit_inference_nn::{AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentDefinition, LayerRuntimeState, PreparedComponent, RuntimeStateComponents,
 };
 
 use super::Declaration;
-type Context<B> = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context;
+type Context<B> = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context;
 
 /// Source-independent ownership and state geometry for one language rank.
 #[derive(Debug, Clone)]
@@ -17,19 +17,19 @@ pub struct SelectedLanguagePartition {
     rank: ParallelRankTopology,
     vocabulary_prefix: Option<std::num::NonZeroUsize>,
     declaration: Arc<Declaration>,
-    layout: eredu_runtime::LocalModelLayout,
-    partition: eredu_runtime::ArchitecturePartition<
+    layout: oi_kit_inference_runtime::LocalModelLayout,
+    partition: oi_kit_inference_runtime::ArchitecturePartition<
         crate::lfm3::PartitionLocalGeometry,
-        eredu_runtime::NoAuxiliaryBoundarySchema,
+        oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
     >,
 }
 
 /// The retained source and exact resource owners for one language pipeline stage.
 pub struct PreparedLanguagePartition {
     selected: SelectedLanguagePartition,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
-    units: Vec<Vec<eredu_core::residency::parameter_binding::WeightBinding>>,
-    pinned: Vec<eredu_core::residency::parameter_binding::WeightBinding>,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    units: Vec<Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>>,
+    pinned: Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
 }
 
 impl SelectedLanguagePartition {
@@ -38,19 +38,28 @@ impl SelectedLanguagePartition {
         rank: ParallelRankTopology,
         vocabulary_prefix: Option<std::num::NonZeroUsize>,
     ) -> Result<Self, BackendFailure> {
-        use eredu_runtime::{ArchitecturePartition, NoAuxiliaryBoundarySchema, PartitionOwnership};
+        use oi_kit_inference_runtime::{
+            ArchitecturePartition, NoAuxiliaryBoundarySchema, PartitionOwnership,
+        };
 
         if rank.expert_parallel_size() != 1 || rank.data_parallel_size() != 1 {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "LFM3 language partitioning requires tensor and pipeline axes only",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend(
+                    "LFM3 language partitioning requires tensor and pipeline axes only",
+                ),
+            ));
         }
         let definition = declaration.definition();
         let range = rank
             .layer_range(definition.state_layout().len())
             .map_err(BackendFailure::from_error)?;
-        let layout = eredu_runtime::derive_partitioned_local_layout(definition.parameters(), rank)
-            .map_err(|reason| BackendFailure::from_error(eredu_nn::Error::backend(reason)))?;
+        let layout = oi_kit_inference_runtime::derive_partitioned_local_layout(
+            definition.parameters(),
+            rank,
+        )
+        .map_err(|reason| {
+            BackendFailure::from_error(oi_kit_inference_nn::Error::backend(reason))
+        })?;
         let geometry = crate::lfm3::partition_local_geometry(&declaration, &layout, range.clone())
             .map_err(BackendFailure::from_error)?;
         let transport = crate::transport::decoder();
@@ -89,9 +98,11 @@ impl SelectedLanguagePartition {
         parameters: PreparedComponent<Arc<ComponentDefinition>>,
     ) -> Result<PreparedLanguagePartition, BackendFailure> {
         if parameters.declaration() != self.declaration.definition() {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "prepared LFM3 language parameters differ from the selected declaration",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend(
+                    "prepared LFM3 language parameters differ from the selected declaration",
+                ),
+            ));
         }
         let partition = &self.partition;
         let parameters = parameters
@@ -101,9 +112,11 @@ impl SelectedLanguagePartition {
             .map_err(BackendFailure::from_error)?;
         let (_, invocations, source, units, pinned) = parameters.into_parts();
         if &invocations != partition.invocations() {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "retained LFM3 language invocations differ from the selected pipeline stage",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend(
+                    "retained LFM3 language invocations differ from the selected pipeline stage",
+                ),
+            ));
         }
         let targets = partition
             .parameter_bindings()
@@ -123,9 +136,11 @@ impl SelectedLanguagePartition {
             .map(|binding| binding.logical_target().unwrap_or(binding.name()))
             .collect::<std::collections::BTreeSet<_>>();
         if retained_targets != targets {
-            return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-                "retained LFM3 language parameters differ from the selected pipeline stage",
-            )));
+            return Err(BackendFailure::from_error(
+                oi_kit_inference_nn::Error::backend(
+                    "retained LFM3 language parameters differ from the selected pipeline stage",
+                ),
+            ));
         }
         let keys = units
             .iter()
@@ -134,7 +149,7 @@ impl SelectedLanguagePartition {
             .flat_map(|binding| binding.checkpoint_keys().into_iter().map(str::to_owned))
             .collect();
         let source = Arc::new(
-            eredu_checkpoint::store::RestrictedCheckpointSource::including(
+            oi_kit_inference_checkpoint::store::RestrictedCheckpointSource::including(
                 source,
                 "lfm3/language/pipeline",
                 keys,
@@ -171,9 +186,9 @@ impl SelectedLanguagePartition {
     /// The retained semantic and state ownership for the local language stage.
     pub fn partition(
         &self,
-    ) -> &eredu_runtime::ArchitecturePartition<
+    ) -> &oi_kit_inference_runtime::ArchitecturePartition<
         crate::lfm3::PartitionLocalGeometry,
-        eredu_runtime::NoAuxiliaryBoundarySchema,
+        oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
     > {
         &self.partition
     }
@@ -212,9 +227,9 @@ impl PreparedLanguagePartition {
     /// The retained semantic and state ownership for the local language stage.
     pub fn partition(
         &self,
-    ) -> &eredu_runtime::ArchitecturePartition<
+    ) -> &oi_kit_inference_runtime::ArchitecturePartition<
         crate::lfm3::PartitionLocalGeometry,
-        eredu_runtime::NoAuxiliaryBoundarySchema,
+        oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
     > {
         self.selected.partition()
     }
@@ -223,8 +238,8 @@ impl PreparedLanguagePartition {
     pub fn bindings(
         &self,
     ) -> (
-        &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
-        &[eredu_core::residency::parameter_binding::WeightBinding],
+        &[Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>],
+        &[oi_kit_inference_core::residency::parameter_binding::WeightBinding],
     ) {
         (&self.units, &self.pinned)
     }
@@ -236,10 +251,10 @@ impl PreparedLanguagePartition {
     ) -> Result<
         (
             crate::lfm3::PartitionedLayeredModel<B>,
-            eredu_checkpoint::store::SharedCheckpointSource,
-            eredu_runtime::ExecutionUnitAddressMap,
-            Vec<eredu_core::residency::parameter_binding::WeightBinding>,
-            Vec<Vec<eredu_core::residency::parameter_binding::WeightBinding>>,
+            oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+            oi_kit_inference_runtime::ExecutionUnitAddressMap,
+            Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
+            Vec<Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>>,
         ),
         BackendFailure,
     >
@@ -248,7 +263,7 @@ impl PreparedLanguagePartition {
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
     {
-        use eredu_runtime::LayeredArchitecture;
+        use oi_kit_inference_runtime::LayeredArchitecture;
 
         let definition = self.selected.declaration.definition().clone();
         let model = crate::lfm3::Lfm3Kernel::<B>::from_partition(
@@ -258,7 +273,7 @@ impl PreparedLanguagePartition {
             context,
         )
         .map_err(BackendFailure::from_error)?;
-        let pinned = eredu_runtime::apply_parameter_storage_layouts(
+        let pinned = oi_kit_inference_runtime::apply_parameter_storage_layouts(
             <_ as LayeredArchitecture<B, S>>::static_modules(&model),
             self.pinned,
         );
@@ -274,7 +289,7 @@ impl PreparedLanguagePartition {
                 let module =
                     <_ as LayeredArchitecture<B, S>>::build_storage_unit(&model, location, context)
                         .map_err(BackendFailure::from_error)?;
-                Ok(eredu_runtime::apply_parameter_storage_layouts(
+                Ok(oi_kit_inference_runtime::apply_parameter_storage_layouts(
                     &module, bindings,
                 ))
             })

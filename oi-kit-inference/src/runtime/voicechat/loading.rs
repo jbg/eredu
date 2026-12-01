@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     agent_sampling::AgentSamplingPolicy,
     artifact::RetainedVoiceChatArtifacts,
     channels::PromptPolicy,
@@ -15,7 +15,7 @@ use eredu_architectures::voicechat::{
     tts_mog::TtsError,
     tts_prompt::AriaPromptPlan,
 };
-use eredu_core::scheduler::RequestId;
+use oi_kit_inference_core::scheduler::RequestId;
 use serde_json::Value;
 
 use super::{
@@ -33,7 +33,7 @@ use super::{
 #[derive(Debug, Clone)]
 pub struct VoiceChatStartOptions {
     /// Portable projection storage and arithmetic policy. Sensitive state remains F32.
-    pub speech_precision: eredu_architectures::voicechat::precision::SpeechPrecision,
+    pub speech_precision: oi_kit_inference_architectures::voicechat::precision::SpeechPrecision,
     /// Shared scheduler request identity.
     pub request: RequestId,
     /// ASCII system instructions, rendered with the tool definitions.
@@ -189,7 +189,7 @@ impl<'a> PreparedVoiceChatSession<'a> {
     /// Selects portable load-time matrix formats before residency admission.
     pub fn with_quantization(
         mut self,
-        policy: eredu_architectures::voicechat::quantization::SpeechQuantizationPolicy,
+        policy: oi_kit_inference_architectures::voicechat::quantization::SpeechQuantizationPolicy,
     ) -> Result<Self, VoiceChatLoadingError> {
         self.parts.construction = self.parts.construction.with_quantization(policy)?;
         Ok(self)

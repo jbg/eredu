@@ -3,7 +3,7 @@ use crate::{
     ComponentAdapter, ComponentDefinition, ComponentDefinitionError, EmptyParameterModule,
     StaticParameterVisitor, StaticParameterVisitorMut,
 };
-use eredu_nn::{NeuralBackend, Parameterized};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized};
 use std::{
     borrow::Borrow,
     collections::{BTreeMap, BTreeSet},
@@ -305,10 +305,13 @@ impl ComponentDefinition {
 impl<T: 'static, D: Borrow<ComponentDefinition>, K: Parameterized<T>> Parameterized<T>
     for ComponentAdapter<D, K, KernelParameterModules>
 {
-    fn visit_parameters<'a, V: eredu_nn::ParameterVisitor<'a, T>>(&'a self, visitor: &mut V) {
+    fn visit_parameters<'a, V: oi_kit_inference_nn::ParameterVisitor<'a, T>>(
+        &'a self,
+        visitor: &mut V,
+    ) {
         self.kernel().visit_parameters(visitor);
     }
-    fn visit_parameters_mut<'a, V: eredu_nn::ParameterVisitorMut<'a, T>>(
+    fn visit_parameters_mut<'a, V: oi_kit_inference_nn::ParameterVisitorMut<'a, T>>(
         &'a mut self,
         visitor: &mut V,
     ) {

@@ -4,8 +4,8 @@ use super::*;
 mod memory;
 use crate::backend::nn::native_quantization::{NativeQuantizationFormat, NativeQuantizedTensor};
 use crate::backend::runtime::residency::manager::MlxResidencyResources;
-use eredu_core::preparation::rows::RowDecodeBinding;
-use eredu_core::{
+use oi_kit_inference_core::preparation::rows::RowDecodeBinding;
+use oi_kit_inference_core::{
     preparation::rows::{
         NativeRowLookupSupport, RowDecode, RowDecodeGeometry, RowDecodeRequest, RowEncoding,
         RowLookupWorkspace,
@@ -13,7 +13,7 @@ use eredu_core::{
     residency::AddressableStorageCapabilities,
     BackendFailure,
 };
-use eredu_nn::TensorElementType;
+use oi_kit_inference_nn::TensorElementType;
 
 /// Decodes acquired row bytes and owns the exact native scalar, when selected.
 pub struct MlxRowDecoder {
@@ -22,7 +22,7 @@ pub struct MlxRowDecoder {
 
 impl MlxRowDecoder {
     fn new(
-        scale: Option<(eredu_checkpoint::recipe::RecipeDtype, MlxTensor)>,
+        scale: Option<(oi_kit_inference_checkpoint::recipe::RecipeDtype, MlxTensor)>,
     ) -> Result<Self, Error> {
         if let Some((expected, value)) = &scale {
             let array = value.as_array();
@@ -141,14 +141,14 @@ impl RowDecode<MlxNeuralBackend, MlxResidencyResources> for MlxRowDecoder {
 /// Exact, device-independent decoder and storage facts for retained row recipes.
 pub struct MlxRowLookupSupport;
 
-fn scalar_decoder(encoding: &RowEncoding) -> Option<eredu_gguf::BlockDecoder> {
+fn scalar_decoder(encoding: &RowEncoding) -> Option<oi_kit_inference_gguf::BlockDecoder> {
     let RowEncoding::Gguf { encoding, endian } = *encoding else {
         return None;
     };
     if NativeQuantizationFormat::from_ggml_type(encoding).is_some() {
         return None;
     }
-    eredu_gguf::BlockDecoder::new(encoding, endian).ok()
+    oi_kit_inference_gguf::BlockDecoder::new(encoding, endian).ok()
 }
 
 impl NativeRowLookupSupport for MlxRowLookupSupport {
@@ -164,8 +164,9 @@ impl NativeRowLookupSupport for MlxRowLookupSupport {
     fn row_decode_memory(
         &self,
         request: RowDecodeRequest<'_>,
-        logical_memory: eredu_nn::mechanism_memory::MechanismMemoryContract,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, BackendFailure> {
+        logical_memory: oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, BackendFailure>
+    {
         memory::describe(request, logical_memory)
     }
 
@@ -188,7 +189,7 @@ impl NativeRowLookupSupport for MlxRowLookupSupport {
         )?;
         let scalar_bytes = if let Some(scale) = request.scalar {
             let Ok(workspace) =
-                eredu_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
+                oi_kit_inference_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
                     scale.recipe,
                     &scale,
                 )
@@ -203,8 +204,10 @@ impl NativeRowLookupSupport for MlxRowLookupSupport {
                         .sources
                         .get(key)
                         .map(|entry| entry.encoding.clone())
-                        .ok_or_else(|| eredu_checkpoint::store::StoreError::UnknownTensor {
-                            key: key.into(),
+                        .ok_or_else(|| {
+                            oi_kit_inference_checkpoint::store::StoreError::UnknownTensor {
+                                key: key.into(),
+                            }
                         })
                 },
             )
@@ -241,7 +244,7 @@ impl MlxRowDecodeBinding {
 impl RowDecodeBinding<MlxNeuralBackend, MlxResidencyResources, MlxRowDecoder>
     for MlxRowDecodeBinding
 {
-    fn support(&self) -> impl eredu_core::preparation::rows::NativeRowLookupSupport {
+    fn support(&self) -> impl oi_kit_inference_core::preparation::rows::NativeRowLookupSupport {
         MlxRowLookupSupport
     }
 
@@ -254,7 +257,7 @@ impl RowDecodeBinding<MlxNeuralBackend, MlxResidencyResources, MlxRowDecoder>
 
     fn decoder(
         &self,
-        scale: Option<(eredu_checkpoint::recipe::RecipeDtype, MlxTensor)>,
+        scale: Option<(oi_kit_inference_checkpoint::recipe::RecipeDtype, MlxTensor)>,
     ) -> Result<MlxRowDecoder, Error> {
         MlxRowDecoder::new(scale)
     }

@@ -1,27 +1,27 @@
 [workspace]
 members = [
-    "eredu-gguf",
+    "oi-kit-inference-gguf",
     "safemlx",
     "safemlx-sys",
-    "eredu-backend-mlx-macros",
+    "oi-kit-inference-backend-mlx-macros",
     "safemlx-internal-macros",
     "safemlx-tests",
-    "eredu",
-    "eredu-core",
-    "eredu-text",
-    "eredu-checkpoint",
-    "eredu-nn",
-    "eredu-nn-macros",
-    "eredu-backend-mlx",
-    "eredu-backend-candle",
-    "eredu-runtime",
-    "eredu-architectures",
-    "eredu-codec",
-    "eredu-media",
-    "eredu-evaluation",
-    "eredu-cli",
-    "eredu-recommendation",
-    "examples/eredu-ios/native",
+    "oi-kit-inference",
+    "oi-kit-inference-core",
+    "oi-kit-inference-text",
+    "oi-kit-inference-checkpoint",
+    "oi-kit-inference-nn",
+    "oi-kit-inference-nn-macros",
+    "oi-kit-inference-backend-mlx",
+    "oi-kit-inference-backend-candle",
+    "oi-kit-inference-runtime",
+    "oi-kit-inference-architectures",
+    "oi-kit-inference-codec",
+    "oi-kit-inference-media",
+    "oi-kit-inference-evaluation",
+    "oi-kit-inference-cli",
+    "oi-kit-inference-recommendation",
+    "examples/oi-kit-inference-ios/native",
 ]
 resolver = "2"
 
@@ -35,31 +35,31 @@ chunks_exact_to_as_chunks = "allow"
 [workspace.package]
 edition = "2021"
 authors = ["Jasper Hugo <jasper@jasperhugo.com>"]
-repository = "https://github.com/jbg/eredu"
+repository = "https://github.com/aaif-goose/oi-kit-inference"
 keywords = ["mlx", "deep-learning", "machine-learning"]
 categories = ["science"]
 license = "MIT OR Apache-2.0"
 rust-version = "1.89.0"
 
 [workspace.dependencies]
-safemlx = { version = "0.3.1", path = "safemlx", default-features = false }
-eredu-gguf = { version = "0.1.0", path = "eredu-gguf" }
-safemlx-sys = { version = "0.2.3", path = "safemlx-sys", default-features = false }
-eredu-backend-mlx-macros = { version = "0.1.0", path = "eredu-backend-mlx-macros" }
+safemlx = { version = "0.4.0", path = "safemlx", default-features = false }
+oi-kit-inference-gguf = { version = "0.1.0", path = "oi-kit-inference-gguf" }
+safemlx-sys = { version = "0.3.0", path = "safemlx-sys", default-features = false }
+oi-kit-inference-backend-mlx-macros = { version = "0.1.0", path = "oi-kit-inference-backend-mlx-macros" }
 safemlx-internal-macros = { version = "0.2.0", path = "safemlx-internal-macros" }
-eredu = { version = "0.5.0", path = "eredu", default-features = false }
-eredu-core = { version = "0.5.0", path = "eredu-core" }
-eredu-text = { version = "0.1.1", path = "eredu-text", default-features = false }
-eredu-checkpoint = { version = "0.2.0", path = "eredu-checkpoint" }
-eredu-nn = { version = "0.2.1", path = "eredu-nn", default-features = false }
-eredu-nn-macros = { version = "0.1.0", path = "eredu-nn-macros" }
-eredu-backend-mlx = { version = "0.5.0", path = "eredu-backend-mlx", default-features = false }
-eredu-backend-candle = { version = "0.5.0", path = "eredu-backend-candle", default-features = false }
-eredu-runtime = { version = "0.5.0", path = "eredu-runtime" }
-eredu-architectures = { version = "0.5.0", path = "eredu-architectures" }
-eredu-codec = { version = "0.5.0", path = "eredu-codec", default-features = false }
-eredu-media = { version = "0.4.0", path = "eredu-media", default-features = false }
-eredu-evaluation = { version = "0.5.0", path = "eredu-evaluation" }
+oi-kit-inference = { version = "0.1.0", path = "oi-kit-inference", default-features = false }
+oi-kit-inference-core = { version = "0.1.0", path = "oi-kit-inference-core" }
+oi-kit-inference-text = { version = "0.1.0", path = "oi-kit-inference-text", default-features = false }
+oi-kit-inference-checkpoint = { version = "0.1.0", path = "oi-kit-inference-checkpoint" }
+oi-kit-inference-nn = { version = "0.1.0", path = "oi-kit-inference-nn", default-features = false }
+oi-kit-inference-nn-macros = { version = "0.1.0", path = "oi-kit-inference-nn-macros" }
+oi-kit-inference-backend-mlx = { version = "0.1.0", path = "oi-kit-inference-backend-mlx", default-features = false }
+oi-kit-inference-backend-candle = { version = "0.1.0", path = "oi-kit-inference-backend-candle", default-features = false }
+oi-kit-inference-runtime = { version = "0.1.0", path = "oi-kit-inference-runtime" }
+oi-kit-inference-architectures = { version = "0.1.0", path = "oi-kit-inference-architectures" }
+oi-kit-inference-codec = { version = "0.1.0", path = "oi-kit-inference-codec", default-features = false }
+oi-kit-inference-media = { version = "0.1.0", path = "oi-kit-inference-media", default-features = false }
+oi-kit-inference-evaluation = { version = "0.1.0", path = "oi-kit-inference-evaluation" }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -76,7 +76,7 @@ half = "2"
 sha2 = "0.11"
 
 # Checkpoint identity reads can hash many GiB even during development. Keep the
-# SHA-2 compression kernels optimized while Eredu itself remains debuggable.
+# SHA-2 compression kernels optimized while oi-kit-inference itself remains debuggable.
 [profile.dev.package.sha2]
 opt-level = 3
 
@@ -93,9 +93,9 @@ incremental = false
 # Released quantized-checkpoint conformance decodes selected NVFP4 tiles on the
 # host. Optimize these portable kernels without adding debug data or disabling
 # the conformance profile's assertions and overflow checks.
-[profile.conformance.package.eredu-checkpoint]
+[profile.conformance.package.oi-kit-inference-checkpoint]
 opt-level = 3
 
 # Released GGUF acceptance materializes decoded selections through this crate.
-[profile.conformance.package.eredu-gguf]
+[profile.conformance.package.oi-kit-inference-gguf]
 opt-level = 3

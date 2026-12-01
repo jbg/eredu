@@ -1,6 +1,6 @@
 use crate::nn;
-use eredu_core::checkpoint::TensorDtype;
-use eredu_nn::{
+use oi_kit_inference_core::checkpoint::TensorDtype;
+use oi_kit_inference_nn::{
     multimodal::{MaskedOutputProjectionInput, MultiAxisRotaryLayout, MultiAxisRotarySpec},
     AttentionMask, Error, Index, PadMode, Tensor,
 };
@@ -17,8 +17,8 @@ use safemlx::{
 };
 use smallvec::SmallVec;
 
-pub(crate) fn floating_dtype(element: eredu_nn::TensorElementType) -> Option<Dtype> {
-    use eredu_nn::TensorElementType as T;
+pub(crate) fn floating_dtype(element: oi_kit_inference_nn::TensorElementType) -> Option<Dtype> {
+    use oi_kit_inference_nn::TensorElementType as T;
     match element {
         T::F16 => Some(Dtype::Float16),
         T::Bf16 => Some(Dtype::Bfloat16),
@@ -52,7 +52,7 @@ fn backend<T>(result: Result<T, safemlx::error::Exception>) -> Result<T, Error> 
     result.map_err(Error::backend)
 }
 
-/// Backend-native MLX tensor handle used at Eredu's neutral tensor boundary.
+/// Backend-native MLX tensor handle used at oi-kit-inference's neutral tensor boundary.
 ///
 /// Conversions only move or borrow the underlying lazy array handle. They do
 /// not evaluate, synchronize, copy, or materialize tensor values on the host.
@@ -104,7 +104,7 @@ fn tensor(result: Result<Array, safemlx::error::Exception>) -> Result<MlxTensor,
 struct MlxFixedShapeReplay(safemlx::transforms::graph_replay::ReplayGraph);
 
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
-impl eredu_nn::FixedShapeReplay<MlxTensor> for MlxFixedShapeReplay {
+impl oi_kit_inference_nn::FixedShapeReplay<MlxTensor> for MlxFixedShapeReplay {
     fn apply(
         &self,
         inputs: &[&MlxTensor],
@@ -124,7 +124,7 @@ impl Tensor for MlxTensor {
     fn scope_scalar_projections(
         context: &Self::Context,
         rows: i32,
-    ) -> Option<eredu_nn::ScalarProjectionScope> {
+    ) -> Option<oi_kit_inference_nn::ScalarProjectionScope> {
         crate::backend::nn::native_quantization::scope_scalar_projections(context, rows)
     }
 
@@ -140,7 +140,8 @@ impl Tensor for MlxTensor {
         inputs: &[&Self],
         outputs: &[&Self],
         context: &Self::Context,
-    ) -> Result<Option<std::sync::Arc<dyn eredu_nn::FixedShapeReplay<Self>>>, Error> {
+    ) -> Result<Option<std::sync::Arc<dyn oi_kit_inference_nn::FixedShapeReplay<Self>>>, Error>
+    {
         // These custom kernels read their input arrays and only write their
         // declared outputs. All other custom kernels decline replay.
         const REPLAYABLE_KERNELS: &[&str] = &[
@@ -192,7 +193,7 @@ impl Tensor for MlxTensor {
 
     fn immutable_context_key(
         context: &Stream,
-    ) -> Result<Option<eredu_nn::TensorContextKey>, Error> {
+    ) -> Result<Option<oi_kit_inference_nn::TensorContextKey>, Error> {
         let device = backend(context.get_device())?;
         let kind = u32::from(backend(device.get_type())?);
         let index = backend(device.get_index())?;
@@ -201,7 +202,7 @@ impl Tensor for MlxTensor {
         if crate::backend::nn::native_quantization::has_scalar_projection_scope(stream) {
             return Ok(None);
         }
-        Ok(Some(eredu_nn::TensorContextKey::new([
+        Ok(Some(oi_kit_inference_nn::TensorContextKey::new([
             u64::from(kind),
             index as u64,
             stream as u64,
@@ -212,14 +213,14 @@ impl Tensor for MlxTensor {
         self.0.shape()
     }
 
-    fn element_type(&self) -> Option<eredu_nn::TensorElementType> {
+    fn element_type(&self) -> Option<oi_kit_inference_nn::TensorElementType> {
         crate::backend::nn::memory::element_type(self.0.dtype())
     }
 
     fn inspect_storage(
         values: &[&Self],
-    ) -> Result<eredu_nn::tensor_storage::TensorStorageSurvey, Error> {
-        use eredu_nn::tensor_storage::{TensorStorageBacking, TensorStorageSurvey};
+    ) -> Result<oi_kit_inference_nn::tensor_storage::TensorStorageSurvey, Error> {
+        use oi_kit_inference_nn::tensor_storage::{TensorStorageBacking, TensorStorageSurvey};
         let arrays = values
             .iter()
             .map(|value| value.as_array())
@@ -364,7 +365,7 @@ impl Tensor for MlxTensor {
 
     fn zeros_float(
         shape: &[i32],
-        element: eredu_nn::TensorElementType,
+        element: oi_kit_inference_nn::TensorElementType,
         context: &Self::Context,
     ) -> Result<Self, Error> {
         let dtype = floating_dtype(element)
@@ -390,10 +391,10 @@ impl Tensor for MlxTensor {
 
     fn cast_float(
         &self,
-        element: eredu_nn::TensorElementType,
+        element: oi_kit_inference_nn::TensorElementType,
         context: &Self::Context,
     ) -> Result<Self, Error> {
-        use eredu_nn::TensorElementType as T;
+        use oi_kit_inference_nn::TensorElementType as T;
         if !matches!(
             self.element_type(),
             Some(T::F16 | T::Bf16 | T::F32 | T::F64)
@@ -865,14 +866,14 @@ impl Tensor for MlxTensor {
     fn matmul_cast(
         lhs: &Self,
         rhs: &Self,
-        compute: eredu_nn::TensorElementType,
-        output: eredu_nn::TensorElementType,
+        compute: oi_kit_inference_nn::TensorElementType,
+        output: oi_kit_inference_nn::TensorElementType,
         context: &Self::Context,
     ) -> Result<Self, Error> {
         // Metal has no FP64 tensor arithmetic. Keep the operands and result at
         // their declared precision across the host computation boundary.
         #[cfg(target_vendor = "apple")]
-        let host = if compute == eredu_nn::TensorElementType::F64
+        let host = if compute == oi_kit_inference_nn::TensorElementType::F64
             && backend(backend(context.get_device())?.get_type())? == safemlx::DeviceType::Gpu
         {
             Some(backend(crate::backend::nn::matrix::host_compute_stream(
@@ -895,7 +896,7 @@ impl Tensor for MlxTensor {
         scale: f32,
         context: &Stream,
     ) -> Result<Self, Error> {
-        use eredu_nn::arithmetic::ordered_f32;
+        use oi_kit_inference_nn::arithmetic::ordered_f32;
         let shape = ordered_f32::row_mix_shape(values, queries, query_count, scale)?;
         if let Some(output) = backend(crate::backend::nn::ordered_f32::mix_rows(
             values.as_array(),
@@ -928,11 +929,11 @@ impl Tensor for MlxTensor {
 
     fn scalar_f32_activation(
         input: &Self,
-        activation: eredu_nn::arithmetic::ScalarF32Activation,
+        activation: oi_kit_inference_nn::arithmetic::ScalarF32Activation,
         context: &Stream,
     ) -> Result<Self, Error> {
         use crate::backend::nn::arithmetic::{f32_pointwise, Pointwise};
-        use eredu_nn::arithmetic::ScalarF32Activation;
+        use oi_kit_inference_nn::arithmetic::ScalarF32Activation;
         let operation = match activation {
             ScalarF32Activation::Sigmoid => Pointwise::OrderedSigmoid,
             ScalarF32Activation::Tanh => Pointwise::OrderedTanh,
@@ -957,7 +958,7 @@ impl Tensor for MlxTensor {
         ))? {
             return Ok(Self::from_array(output));
         }
-        eredu_nn::arithmetic::ordered_f32::sigmoid_product(logits, values, context)
+        oi_kit_inference_nn::arithmetic::ordered_f32::sigmoid_product(logits, values, context)
     }
 
     fn ordered_f32_softcapped_silu(
@@ -996,7 +997,9 @@ impl Tensor for MlxTensor {
             backend(safemlx::transforms::eval([&output]))?;
             return Ok(Self::from_array(output));
         }
-        eredu_nn::arithmetic::ordered_f32::softcapped_silu(gate, up, gate_cap, up_cap, context)
+        oi_kit_inference_nn::arithmetic::ordered_f32::softcapped_silu(
+            gate, up, gate_cap, up_cap, context,
+        )
     }
 
     fn shared_query_f32_attention(
@@ -1029,8 +1032,8 @@ impl Tensor for MlxTensor {
                 || width <= 0
                 || key_count <= 0
                 || query_count <= 0
-                || queries.element_type() != Some(eredu_nn::TensorElementType::F32)
-                || key_values.element_type() != Some(eredu_nn::TensorElementType::F32)
+                || queries.element_type() != Some(oi_kit_inference_nn::TensorElementType::F32)
+                || key_values.element_type() != Some(oi_kit_inference_nn::TensorElementType::F32)
             {
                 return Err(Error::backend(
                     "F32 query and key dimensions or dtypes differ",
@@ -1060,12 +1063,14 @@ impl Tensor for MlxTensor {
         };
         #[cfg(not(target_vendor = "apple"))]
         let scores = Self::matmul(queries, &key_values.swap_axes(-1, -2, context)?, context)?;
-        eredu_nn::arithmetic::apply_shared_query_f32_attention(&scores, key_values, scale, context)
+        oi_kit_inference_nn::arithmetic::apply_shared_query_f32_attention(
+            &scores, key_values, scale, context,
+        )
     }
 
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     fn supports_row_mix_replay(
-        arithmetic: eredu_nn::arithmetic::RowMixArithmetic,
+        arithmetic: oi_kit_inference_nn::arithmetic::RowMixArithmetic,
         query_count: i32,
         entries: i32,
         width: i32,
@@ -1073,14 +1078,14 @@ impl Tensor for MlxTensor {
     ) -> bool {
         Self::supports_fixed_shape_replay(context)
             && match arithmetic {
-                eredu_nn::arithmetic::RowMixArithmetic::SharedQuery => {
+                oi_kit_inference_nn::arithmetic::RowMixArithmetic::SharedQuery => {
                     crate::backend::nn::ordered_f32::shared_query_geometry(
                         query_count,
                         entries,
                         width,
                     )
                 }
-                eredu_nn::arithmetic::RowMixArithmetic::Ordered => {
+                oi_kit_inference_nn::arithmetic::RowMixArithmetic::Ordered => {
                     crate::backend::nn::ordered_f32::ordered_row_mix_geometry(
                         query_count,
                         entries,
@@ -1097,7 +1102,7 @@ impl Tensor for MlxTensor {
         ))? {
             return Ok(Self::from_array(output));
         }
-        eredu_nn::arithmetic::ordered_f32::sum_last(input, context)
+        oi_kit_inference_nn::arithmetic::ordered_f32::sum_last(input, context)
     }
 
     fn ordered_f32_l2_clip(
@@ -1105,8 +1110,8 @@ impl Tensor for MlxTensor {
         gain: Option<&Self>,
         threshold: f32,
         epsilon: f32,
-        arithmetic: eredu_nn::L2ClipArithmetic,
-        output: eredu_nn::TensorElementType,
+        arithmetic: oi_kit_inference_nn::L2ClipArithmetic,
+        output: oi_kit_inference_nn::TensorElementType,
         context: &Stream,
     ) -> Result<Self, Error> {
         if let Some(dtype) = floating_dtype(output) {
@@ -1122,7 +1127,7 @@ impl Tensor for MlxTensor {
                 return Ok(Self::from_array(result));
             }
         }
-        eredu_nn::arithmetic::ordered_f32::l2_clip(
+        oi_kit_inference_nn::arithmetic::ordered_f32::l2_clip(
             input, gain, threshold, epsilon, arithmetic, output, context,
         )
     }
@@ -1168,8 +1173,11 @@ impl Tensor for MlxTensor {
     }
 
     fn rfft(&self, length: i32, axis: i32, context: &Self::Context) -> Result<(Self, Self), Error> {
-        let geometry =
-            eredu_nn::operation_geometry::RealFftGeometry::new(self.shape(), length, axis)?;
+        let geometry = oi_kit_inference_nn::operation_geometry::RealFftGeometry::new(
+            self.shape(),
+            length,
+            axis,
+        )?;
         if self.as_array().dtype() != Dtype::Float32 {
             return Err(Error::backend("forward real FFT requires F32 input"));
         }
@@ -1213,7 +1221,7 @@ impl Tensor for MlxTensor {
         axis: i32,
         context: &Self::Context,
     ) -> Result<Self, Error> {
-        let geometry = eredu_nn::operation_geometry::InverseRealFftGeometry::new(
+        let geometry = oi_kit_inference_nn::operation_geometry::InverseRealFftGeometry::new(
             real.shape(),
             imaginary.shape(),
             length,
@@ -1274,7 +1282,7 @@ impl Tensor for MlxTensor {
         weight: &Self,
         tokens: i32,
         dilation: i32,
-        reduction: eredu_nn::arithmetic::DepthwiseTapReduction,
+        reduction: oi_kit_inference_nn::arithmetic::DepthwiseTapReduction,
         context: &Stream,
     ) -> Result<Option<Self>, Error> {
         backend(crate::backend::nn::gated_convolution::depthwise_f32_sum(
@@ -1292,7 +1300,7 @@ impl Tensor for MlxTensor {
     fn try_residual_depthwise_step(
         input: &Self,
         history: &Self,
-        filter: &eredu_nn::arithmetic::ResidualDepthwiseFilter<'_, Self>,
+        filter: &oi_kit_inference_nn::arithmetic::ResidualDepthwiseFilter<'_, Self>,
         context: &Stream,
     ) -> Result<Option<(Self, Self)>, Error> {
         backend(
@@ -1431,7 +1439,7 @@ impl Tensor for MlxTensor {
         weight: &Self,
         context: &Self::Context,
     ) -> Result<Self, Error> {
-        eredu_nn::arithmetic::linear_binary16_lanes(
+        oi_kit_inference_nn::arithmetic::linear_binary16_lanes(
             input,
             weight,
             context,
@@ -1451,10 +1459,10 @@ impl Tensor for MlxTensor {
         weight: Option<&Self>,
         bias: Option<&Self>,
         epsilon: f32,
-        arithmetic: eredu_nn::LayerNormalizationArithmetic,
+        arithmetic: oi_kit_inference_nn::LayerNormalizationArithmetic,
         context: &Self::Context,
     ) -> Result<Self, Error> {
-        if arithmetic != eredu_nn::LayerNormalizationArithmetic::Native {
+        if arithmetic != oi_kit_inference_nn::LayerNormalizationArithmetic::Native {
             return tensor(crate::backend::nn::normalization::ordered_layer_norm(
                 input.as_array(),
                 weight.map(MlxTensor::as_array),

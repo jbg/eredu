@@ -1,11 +1,13 @@
 //! Independent copies of committed, undelivered publications.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate},
     generation::SemanticEvent,
     BackendFailure,
 };
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
 use super::*;
 

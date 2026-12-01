@@ -1,10 +1,10 @@
 //! Bounded exact integer state using the shared fixed-component lifecycle.
 use crate::{RuntimeStateComponents, StateError};
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     MutableStateResidency, StateTensorDimension, StateTensorDtype, StateTensorPolicy,
     StateTensorRole,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 /// Architecture-declared integer history; reset values are equation policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub enum IntegerHistoryError {
     State(#[from] StateError),
     /// Native integer transfer failed; no floating fallback is attempted.
     #[error(transparent)]
-    Tensor(#[from] eredu_nn::Error),
+    Tensor(#[from] oi_kit_inference_nn::Error),
 }
 impl IntegerHistorySpec {
     /// Declares a nonzero history capacity and literal initial integer.
@@ -75,7 +75,7 @@ impl IntegerHistorySpec {
         let Some(value) = state.fixed_component(self.role())? else {
             return Ok(vec![self.initial; count]);
         };
-        if value.element_type() != Some(eredu_nn::TensorElementType::I32)
+        if value.element_type() != Some(oi_kit_inference_nn::TensorElementType::I32)
             || value.shape() != [batch as i32, self.capacity]
         {
             return Err(IntegerHistoryError::Geometry);
@@ -126,7 +126,7 @@ impl IntegerHistorySpec {
         }
         let destination = state.fixed_component(self.role())?;
         let next = B::Tensor::from_i32_slice(values, &[batch as i32, self.capacity], context)?;
-        if next.element_type() != Some(eredu_nn::TensorElementType::I32) {
+        if next.element_type() != Some(oi_kit_inference_nn::TensorElementType::I32) {
             return Err(IntegerHistoryError::Geometry);
         }
         *destination = Some(next);

@@ -1,6 +1,6 @@
 //! Shared DeepSeek semantic declarations; no backend resources are constructed here.
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ComponentDefinition, ComponentUnit, ExecutionUnitAddress,
     StateLayout,
 };
@@ -9,7 +9,7 @@ pub(super) fn definition(
     id: &'static str,
     parameters: ArchitectureParameterDescription,
     state: StateLayout,
-    target_transport: eredu_runtime::ArchitectureGroupTransport,
+    target_transport: oi_kit_inference_runtime::ArchitectureGroupTransport,
     path: impl Fn(ExecutionUnitAddress, usize) -> String,
 ) -> Result<ComponentDefinition, Error> {
     let units = units(&parameters, path);
@@ -55,8 +55,8 @@ fn predictions(parameters: &ArchitectureParameterDescription) -> Vec<String> {
 }
 fn transport(
     parameters: &ArchitectureParameterDescription,
-    target_transport: eredu_runtime::ArchitectureGroupTransport,
-) -> Vec<eredu_runtime::ArchitectureGroupTransport> {
+    target_transport: oi_kit_inference_runtime::ArchitectureGroupTransport,
+) -> Vec<oi_kit_inference_runtime::ArchitectureGroupTransport> {
     (0..parameters.graph().groups().len())
         .map(|group| {
             if group == 0 {
@@ -73,12 +73,12 @@ fn transport(
 }
 pub(super) fn validate(
     definition: &ComponentDefinition,
-    target_transport: eredu_runtime::ArchitectureGroupTransport,
+    target_transport: oi_kit_inference_runtime::ArchitectureGroupTransport,
     path: impl Fn(ExecutionUnitAddress, usize) -> String,
     observations: impl Fn(
         ExecutionUnitAddress,
         &ComponentUnit,
-        &eredu_runtime::UnitObservationBoundaries,
+        &oi_kit_inference_runtime::UnitObservationBoundaries,
     ) -> bool,
 ) -> Result<(), Error> {
     definition.validate_execution_contract(
@@ -97,11 +97,13 @@ pub(super) fn project_parameters(
     definition: &std::sync::Arc<ComponentDefinition>,
 ) -> Result<std::sync::Arc<ComponentDefinition>, Error> {
     if definition.id() != id {
-        return Err(eredu_runtime::ComponentDefinitionError::Invalid {
-            component: definition.id().into(),
-            resource: format!("expected component {id}"),
-        }
-        .into());
+        return Err(
+            oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
+                component: definition.id().into(),
+                resource: format!("expected component {id}"),
+            }
+            .into(),
+        );
     }
     definition
         .project_parameters(parameters)
@@ -111,7 +113,7 @@ pub(super) fn project_parameters(
 pub(super) fn state_partition_plan(
     parameters: &ArchitectureParameterDescription,
     state: &StateLayout,
-) -> eredu_runtime::ArchitectureStatePartitionPlan {
+) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
     let targets = parameters
         .unit_layout()
         .group_range(0)

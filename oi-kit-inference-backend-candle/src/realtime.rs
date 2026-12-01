@@ -6,7 +6,7 @@ mod submission;
 
 use std::{convert::Infallible, num::NonZeroUsize};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::local_text::NoTextTransport,
     cache::{mechanisms::LiveCacheBackend, StateComponentPolicy, StateComponentRole},
     checkpoint::TensorDtype,
@@ -31,7 +31,7 @@ use eredu_core::{
     BackendFailure, BackendFailureKind, CompletionCancellationMode, DevicePlan,
     SessionCapabilities, Submission, SubmissionBackend,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 use crate::{
     CandleBackendFactory, CandleCacheStorage, CandleContext, CandleNeuralBackend,
@@ -87,7 +87,7 @@ impl RealtimeMechanismSupport for CandleRealtimeSupport {
                 .operators()
                 .union(CandleNeuralBackend::REALTIME_OPERATORS)
         } else {
-            eredu_nn::NeuralOperatorCapabilities::NONE
+            oi_kit_inference_nn::NeuralOperatorCapabilities::NONE
         };
         RealtimeMechanismFacts::new(
             operators,
@@ -110,7 +110,7 @@ impl RealtimeMechanismSupport for CandleRealtimeSupport {
 
     fn supports_lowering(
         &self,
-        descriptor: &eredu_checkpoint::lowering::WeightLoweringDescriptor,
+        descriptor: &oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor,
         transforms_payload: bool,
     ) -> bool {
         self.enabled
@@ -165,7 +165,7 @@ impl RealtimeContextFactory for CandleBackendFactory {
         &self,
         device: &DevicePlan,
     ) -> Result<CandleContext, BackendFailure> {
-        use eredu_core::automatic::ColdPlanPlacement as _;
+        use oi_kit_inference_core::automatic::ColdPlanPlacement as _;
         self.plan_placement(device, None)
             .map_err(BackendFailure::from_error)?;
         self.open()
@@ -201,8 +201,8 @@ impl RealtimeRandomRoot<CandleTensor> for CandleContext {
 impl CommunicationBackend for CandleNeuralBackend {
     type CommunicationGroup = Infallible;
     type CommunicationRoute = Infallible;
-    type CommunicationCompletion = EagerCompletion<eredu_nn::Error>;
-    type CommunicationError = eredu_nn::Error;
+    type CommunicationCompletion = EagerCompletion<oi_kit_inference_nn::Error>;
+    type CommunicationError = oi_kit_inference_nn::Error;
 
     fn submit_local_dependencies<'a, I>(
         values: I,
@@ -226,7 +226,9 @@ impl CommunicationTensorMetadata<CandleNeuralBackend> for CandleRealtimeMetadata
         if value.boolean {
             TensorDtype::Bool
         } else {
-            eredu_core::artifact::stored_to_tensor_dtype(&CandleCacheStorage::dtype(value))
+            oi_kit_inference_core::artifact::stored_to_tensor_dtype(&CandleCacheStorage::dtype(
+                value,
+            ))
         }
     }
     fn shape(&self, value: &CandleTensor) -> Vec<usize> {
@@ -245,13 +247,16 @@ impl RankCommunication for NoCandleRank {
     type Parallel = Infallible;
     type Error = BackendFailure;
 
-    fn bound_group(&self, _: eredu_core::CollectiveGroupId) -> Option<&Infallible> {
+    fn bound_group(&self, _: oi_kit_inference_core::CollectiveGroupId) -> Option<&Infallible> {
         match self.0 {}
     }
-    fn tensor_context(&self, _: eredu_core::CollectiveGroupId) -> Option<Infallible> {
+    fn tensor_context(&self, _: oi_kit_inference_core::CollectiveGroupId) -> Option<Infallible> {
         match self.0 {}
     }
-    fn coordinated_tensor_context(&self, _: eredu_core::CollectiveGroupId) -> Option<Infallible> {
+    fn coordinated_tensor_context(
+        &self,
+        _: oi_kit_inference_core::CollectiveGroupId,
+    ) -> Option<Infallible> {
         match self.0 {}
     }
     fn into_rank_resources(

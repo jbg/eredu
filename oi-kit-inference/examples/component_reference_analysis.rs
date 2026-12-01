@@ -1,8 +1,12 @@
 //! Consumer-side signed attribution. No native tensors or checkpoint-name parsing.
 use anyhow::{ensure, Context};
-use eredu::api::LoadedModel;
-use eredu_core::{capture::CaptureUsage, component::*, parameters::*, ArchitectureDescriptor};
-use eredu_evaluation::component_attribution::{signed_sum, MeasuredReadout, ReadoutNormalization};
+use oi_kit_inference::api::LoadedModel;
+use oi_kit_inference_core::{
+    capture::CaptureUsage, component::*, parameters::*, ArchitectureDescriptor,
+};
+use oi_kit_inference_evaluation::component_attribution::{
+    signed_sum, MeasuredReadout, ReadoutNormalization,
+};
 use std::collections::BTreeMap;
 
 pub fn parameter_limits() -> CaptureUsage {
@@ -46,8 +50,8 @@ fn contained_by_whole_write(
 }
 
 fn query<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + ParameterSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B> + ParameterSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     facts: &ParameterDiscovery,
@@ -74,8 +78,8 @@ fn query<
 }
 
 fn measured<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + ParameterSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B> + ParameterSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     facts: &ParameterDiscovery,
@@ -115,8 +119,8 @@ fn measured<
 }
 
 pub fn reconstruct<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + ParameterSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B> + ParameterSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     architecture: &ArchitectureDescriptor,

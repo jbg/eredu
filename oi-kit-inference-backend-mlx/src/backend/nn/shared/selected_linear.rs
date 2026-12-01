@@ -1,8 +1,10 @@
 use super::*;
-use eredu_nn::{GroupedLinearActivation, GroupedLinearOperator, GroupedLinearSpec, Parameter};
+use oi_kit_inference_nn::{
+    GroupedLinearActivation, GroupedLinearOperator, GroupedLinearSpec, Parameter,
+};
 
 /// MLX indexed affine projections with activation before weighted reduction.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "MlxTensor")]
 pub struct MlxGroupedLinear {
     #[parameter(skip)]
@@ -147,7 +149,8 @@ impl MlxGroupedLinear {
         let scale_dtype = match encoding {
             LinearFormat::MxFp4 | LinearFormat::NvFp4 => safemlx::Dtype::Uint8,
             LinearFormat::E4M3BlockFp8(fp8)
-                if fp8.scale_encoding == eredu_checkpoint::BlockFp8ScaleEncoding::Ue8m0 =>
+                if fp8.scale_encoding
+                    == oi_kit_inference_checkpoint::BlockFp8ScaleEncoding::Ue8m0 =>
             {
                 safemlx::Dtype::Uint8
             }

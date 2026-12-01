@@ -1,7 +1,7 @@
 //! Installs protected weights and already admitted immutable replacements.
 
-use eredu_core::{checkpoint_mechanisms::CheckpointParameterBackend, BackendFailure};
-use eredu_nn::Parameterized;
+use oi_kit_inference_core::{checkpoint_mechanisms::CheckpointParameterBackend, BackendFailure};
+use oi_kit_inference_nn::Parameterized;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -42,14 +42,14 @@ pub(super) fn install_unit<B, U>(
 where
     B: CheckpointParameterBackend,
     U: Parameterized<B::Parameter>,
-    B::Parameter: eredu_nn::Tensor,
+    B::Parameter: oi_kit_inference_nn::Tensor,
 {
     crate::bind_materialized_unit_excluding(unit, weights, |id| {
         policy.is_some_and(|policy| policy.excluded.contains(id.as_str()))
     })
     .map_err(BackendFailure::from_error)?;
     if let Some(policy) = policy {
-        eredu_nn::publish_parameter_replacements(unit, &policy.replacements);
+        oi_kit_inference_nn::publish_parameter_replacements(unit, &policy.replacements);
     }
     Ok(())
 }

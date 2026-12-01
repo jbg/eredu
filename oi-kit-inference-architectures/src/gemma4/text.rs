@@ -2,14 +2,14 @@
 
 use std::collections::HashMap;
 
-use eredu_core::AttentionPolicy;
-use eredu_nn::{
+use oi_kit_inference_core::AttentionPolicy;
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, AttentionStateSource, AttentionValueSource, Error,
     GroupSelectionOperator, GroupedGatedProductSpec, GroupedNeuralBackend, LinearOperator,
     NeuralBackend, NormalizationOperator, Parameter, Parameterized, RotaryOperator, RotaryPosition,
     RotarySubspace, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ExpertPass, ParameterProvider, ResidentExpertProvider, RoutedExpertRequest,
     TensorParallelParameterProvider,
 };
@@ -45,7 +45,7 @@ pub struct AttentionInput<'a, T, C> {
 /// Gemma 4 grouped-query attention with local, publishing, or shared KV state.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Attention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Attention<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     query_heads: i32,
     #[parameter(skip)]
@@ -57,7 +57,7 @@ pub struct Attention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     state_source: AttentionStateSource,
     #[parameter(skip)]
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     /// Query projection.
     pub query: B::Linear,
     /// Key projection, absent for shared-state consumers.
@@ -74,7 +74,7 @@ pub struct Attention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     pub rotary: B::Rotary,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Attention<B> {
     /// Builds one unloaded attention unit from its immutable family declaration.
     pub fn new(
         config: &super::FamilyConfig,
@@ -90,7 +90,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
 
     fn from_spec(
         spec: specs::AttentionSpec,
-        arithmetic: eredu_nn::AttentionArithmetic,
+        arithmetic: oi_kit_inference_nn::AttentionArithmetic,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         Ok(Self {
@@ -316,9 +316,9 @@ fn partial_rotary_dimensions(
 /// Dense GELU-gated feed-forward branch.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct DenseMlp<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct DenseMlp<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
     /// GELU gate projection.
     pub gate: B::Linear,
     /// Multiplicative up projection.
@@ -327,7 +327,7 @@ pub struct DenseMlp<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     pub down: B::Linear,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DenseMlp<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DenseMlp<B> {
     fn from_spec(
         spec: specs::DenseSpec,
         context: &<B::Tensor as Tensor>::Context,
@@ -374,7 +374,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DenseMlp<B> {
 /// routed block wrapper so the dense residual is shared exactly.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct DenseBlock<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct DenseBlock<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     layer: usize,
     /// Stateful self attention.
@@ -425,7 +425,7 @@ pub struct BlockInput<'a, T, C> {
     pub rotary_position: Option<RotaryPosition<'a, T>>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DenseBlock<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DenseBlock<B> {
     /// Builds one unloaded block from the family-owned gain and layer-input scope.
     pub fn new(
         config: &super::FamilyConfig,
@@ -678,7 +678,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DenseBlock<B>
                         context,
                     )
                     .map_err(Error::backend_source)?;
-                eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(value, parallel, context)
+                oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
+                    value, parallel, context,
+                )
             },
         )
     }
@@ -691,7 +693,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DenseBlock<B>
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         self.forward_parallel_observed(
             input,
@@ -710,7 +712,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DenseBlock<B>
         instrumentation: &mut ComponentInstrumentation<'_, B::Tensor>,
     ) -> Result<B::Tensor, Error>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         let pass = if input.hidden.dim(1) > 1 {
             ExpertPass::Prefill
@@ -791,7 +793,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DenseBlock<B>
                         context,
                     )
                     .map_err(Error::backend_source)?;
-                eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(value, parallel, context)
+                oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
+                    value, parallel, context,
+                )
             },
         )
     }
@@ -887,7 +891,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DenseBlock<B>
                         "routing",
                         RoutedExpertRequest {
                             unit_observer: None,
-                            bank: eredu_runtime::RoutedBankId::new(0),
+                            bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                             layer: self.layer,
                             input: &routed_input,
                             routes: &routes,

@@ -5,19 +5,19 @@ pub use reads::materialize_parameter_owners;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     quantization::{BoundedQuantizationPlan, BoundedQuantizationTarget, PreparedQuantizedSource},
     recipe::RecipeDtype,
     store::{CheckpointSource, SharedCheckpointSource, TensorSelection},
     WeightQuantization,
 };
-use eredu_core::BackendFailure;
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 use crate::{LocalModelLayout, ReplicatedTextMaterializationTask, ReplicatedTextTransformGroup};
-use eredu_checkpoint::quantization::WeightMaterializationReport;
-use eredu_core::checkpoint_mechanisms::ExactParameterMaterializer;
-use eredu_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_checkpoint::quantization::WeightMaterializationReport;
+use oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
 
 /// Validates one exact binding unit, realizes its physical owners, and publishes aliases.
 pub fn materialize_checkpoint_bindings<B, V, E>(
@@ -26,12 +26,14 @@ pub fn materialize_checkpoint_bindings<B, V, E>(
     materialize: impl FnOnce(&[&WeightBinding]) -> Result<BTreeMap<String, V>, E>,
 ) -> Result<BTreeMap<String, V>, BackendFailure>
 where
-    B: eredu_core::checkpoint_mechanisms::CheckpointParameterBackend,
+    B: oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend,
     V: Clone,
     E: std::error::Error + Send + Sync + 'static,
 {
-    let plan = eredu_core::residency::parameter_binding::preflight_bindings::<B>(source, bindings)
-        .map_err(BackendFailure::from_error)?;
+    let plan = oi_kit_inference_core::residency::parameter_binding::preflight_bindings::<B>(
+        source, bindings,
+    )
+    .map_err(BackendFailure::from_error)?;
     let owners = plan.owners().collect::<Vec<_>>();
     let mut values = materialize(&owners).map_err(BackendFailure::from_error)?;
     if values.len() != owners.len()
@@ -195,7 +197,7 @@ where
     P: ExactParameterMaterializer<B>,
     M: Parameterized<B::Tensor>,
 {
-    use eredu_nn::LinearCompanionRole::*;
+    use oi_kit_inference_nn::LinearCompanionRole::*;
     let source =
         crate::parameter::collect_module_parameters(source).map_err(BackendFailure::from_error)?;
     let target =
@@ -365,7 +367,7 @@ pub struct PreparedReplicatedParameterBindings {
     /// Exact destination slots and their materialized source facts.
     pub slots: Vec<crate::parameter_operations::PreparedParameterSlot>,
     /// Neutral module parameter declarations.
-    pub declarations: Vec<eredu_nn::ParameterMetadata>,
+    pub declarations: Vec<oi_kit_inference_nn::ParameterMetadata>,
     /// Materialization telemetry from any admitted transformations.
     pub materialization: Option<WeightMaterializationReport>,
 }
@@ -432,8 +434,9 @@ where
     let mut excluded_parameters = addressable.clone();
     if target_layout.is_some() {
         let selected = targets(static_tasks.iter().copied());
-        let declared = eredu_nn::validate_parameter_topology(architecture.static_modules())
-            .map_err(BackendFailure::from_error)?;
+        let declared =
+            oi_kit_inference_nn::validate_parameter_topology(architecture.static_modules())
+                .map_err(BackendFailure::from_error)?;
         excluded_parameters.extend(
             declared
                 .into_iter()
@@ -496,7 +499,7 @@ fn targets<'a>(
 }
 
 fn invalid(detail: impl std::fmt::Display) -> BackendFailure {
-    BackendFailure::from_error(eredu_nn::Error::backend(detail))
+    BackendFailure::from_error(oi_kit_inference_nn::Error::backend(detail))
 }
 
 pub(crate) use companion_catalog::bind_packed_transform_targets;

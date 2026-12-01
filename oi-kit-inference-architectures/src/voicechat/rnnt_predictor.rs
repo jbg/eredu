@@ -7,19 +7,19 @@ use super::{
     },
     rnnt_specs::{Declaration, RnntPredictorDeclaration, UnitSpec},
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         LayerCachePolicy, StateResidencyClass, StateTensorDimension, StateTensorDtype,
         StateTensorPolicy, StateTensorPresence, StateTensorRole,
     },
     LayerSchedule,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     recurrent::{Lstm, LstmState},
     DistributedNeuralBackend, NeuralBackend, Parameterized, RetainedTensorRoots, Tensor,
     TensorElementType,
 };
-use eredu_runtime::*;
+use oi_kit_inference_runtime::*;
 use std::{marker::PhantomData, num::NonZeroU32, ops::Range};
 
 pub(crate) const GROUP: &str = RnntPhase::Predictor.id();
@@ -389,7 +389,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for RnntPredictorKernel<B> {
     fn state_identity(
         &self,
         state: &PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
     ) -> Result<ModelStateIdentity, RnntError> {
         let range = state.global_layers();
         if range.is_empty()

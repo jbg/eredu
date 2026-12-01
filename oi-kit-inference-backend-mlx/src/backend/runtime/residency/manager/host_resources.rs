@@ -1,6 +1,6 @@
 //! Physical host-buffer identities follow allocations through aliases and transfers.
 use super::*;
-use eredu_core::{resources::*, Observed};
+use oi_kit_inference_core::{resources::*, Observed};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) fn identity(scope: &str) -> ResourceIdentity {

@@ -1,16 +1,19 @@
 use super::*;
-use eredu::api::{PreparedTextModel, TextInspectionOptions, TextModelError, TextModelOptions};
-use eredu_core::{
+use oi_kit_inference::api::{
+    PreparedTextModel, TextInspectionOptions, TextModelError, TextModelOptions,
+};
+use oi_kit_inference_core::{
     InspectionIssueCode, InspectionReadiness, InspectionSeverity, ModelInspectionReport,
 };
-use eredu_text::tokenizer::ChatTemplateIdentity;
+use oi_kit_inference_text::tokenizer::ChatTemplateIdentity;
 
 fn inspect_prepared_text(
     path: &Path,
     options: &TextModelOptions,
     probe: TextInspectionOptions,
-) -> Result<ModelInspectionReport, eredu::api::LoadedModelLoadError> {
-    let artifact = eredu::api::inspect_artifact(&eredu::api::ArtifactSource::new(path))?;
+) -> Result<ModelInspectionReport, oi_kit_inference::api::LoadedModelLoadError> {
+    let artifact =
+        oi_kit_inference::api::inspect_artifact(&oi_kit_inference::api::ArtifactSource::new(path))?;
     Ok(PreparedTextModel::from_artifact(artifact, options.clone())?.inspect(probe))
 }
 
@@ -57,7 +60,8 @@ fn standard_loaders_apply_template_override_and_preserve_checkpoint_metadata() {
     let plan = ExecutionPlan::fully_resident(DevicePlan::new("mock", "gpu:0").unwrap());
     assert!(LoadedModel::load_execution_plan(&MockBackend, artifact.path(), &plan, None).is_err());
     let automatic = AutomaticPlanRequest::new(artifact.path(), plan.device().clone());
-    let inspection = eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap();
+    let inspection =
+        oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap();
     let (automatically_loaded, report) = LoadedModel::plan_and_load_with_text_options(
         &MockBackend,
         &AutomaticPlanner::default(),
@@ -257,8 +261,8 @@ fn replacement_updates_named_selection_kwargs_and_protocol_preparation() {
     assert!(original.format_profile_identity().is_some());
 }
 
-fn write_gguf(root: &Path, template: Option<eredu_gguf::MetadataValue>) -> PathBuf {
-    use eredu_gguf::{GgmlType, MetadataValue as V, TensorInput, Writer};
+fn write_gguf(root: &Path, template: Option<oi_kit_inference_gguf::MetadataValue>) -> PathBuf {
+    use oi_kit_inference_gguf::{GgmlType, MetadataValue as V, TensorInput, Writer};
     let mut metadata = BTreeMap::from([
         ("general.architecture".into(), V::String("llama".into())),
         ("llama.embedding_length".into(), V::Uint32(2)),
@@ -306,7 +310,7 @@ fn write_gguf(root: &Path, template: Option<eredu_gguf::MetadataValue>) -> PathB
 
 #[test]
 fn gguf_template_precedence_is_override_then_embedded_then_sidecar() {
-    use eredu_gguf::MetadataValue;
+    use oi_kit_inference_gguf::MetadataValue;
     let artifact = TestDirectory::new();
     write_loadable_text_artifact(artifact.path());
     std::fs::write(artifact.path().join("chat_template.jinja"), "sidecar").unwrap();
@@ -334,9 +338,9 @@ fn gguf_template_precedence_is_override_then_embedded_then_sidecar() {
         } else {
             assert!(matches!(
                 loaded,
-                Err(eredu::api::PlannedModelLoadError::Loading(
-                    eredu::api::LoadedModelLoadError::Metadata(
-                        eredu::api::TextMetadataError::GgufTokenizer(_)
+                Err(oi_kit_inference::api::PlannedModelLoadError::Loading(
+                    oi_kit_inference::api::LoadedModelLoadError::Metadata(
+                        oi_kit_inference::api::TextMetadataError::GgufTokenizer(_)
                     )
                 ))
             ));
@@ -382,7 +386,7 @@ fn gguf_template_precedence_is_override_then_embedded_then_sidecar() {
 
 #[test]
 fn text_inspection_uses_template_overrides_for_both_artifact_formats() {
-    use eredu_gguf::MetadataValue;
+    use oi_kit_inference_gguf::MetadataValue;
 
     for format in [ArtifactFormat::SafeTensors, ArtifactFormat::Gguf] {
         for checkpoint_template in [
@@ -508,7 +512,7 @@ fn text_inspection_uses_template_overrides_for_both_artifact_formats() {
                 let prepared = loaded.prepare_chat(request()).unwrap();
                 assert!(matches!(
                     prepared.semantic_support(),
-                    eredu::runtime::chat::SemanticSupport::Supported
+                    oi_kit_inference::runtime::chat::SemanticSupport::Supported
                 ));
                 assert!(prepared.native_tool_support().is_supported());
             }
@@ -523,7 +527,9 @@ fn text_inspection_validates_the_override_instead_of_falling_back() {
     std::fs::write(artifact.path().join("chat_template.jinja"), "valid chat").unwrap();
     let gguf = write_gguf(
         artifact.path(),
-        Some(eredu_gguf::MetadataValue::String("valid chat".into())),
+        Some(oi_kit_inference_gguf::MetadataValue::String(
+            "valid chat".into(),
+        )),
     );
     for (path, _format) in [
         (artifact.path(), ArtifactFormat::SafeTensors),
@@ -583,15 +589,17 @@ fn retained_text_selection_loads_the_inspected_policy_without_rediscovery() {
     .unwrap();
     let plan = ExecutionPlan::fully_resident(DevicePlan::new("mock", "gpu:0").unwrap())
         .with_drafting(DraftingPlan::External {
-            residency: eredu_core::ResidencyPlan::FullyResident,
+            residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
             model: assistant.path().display().to_string(),
             placement: DraftPlacementPlan::Target,
             max_draft_tokens: 4,
             lookahead: false,
             adaptive_lookahead: false,
         });
-    let admitted =
-        eredu::api::inspect_artifact(&eredu::api::ArtifactSource::new(artifact.path())).unwrap();
+    let admitted = oi_kit_inference::api::inspect_artifact(
+        &oi_kit_inference::api::ArtifactSource::new(artifact.path()),
+    )
+    .unwrap();
     let prepared = PreparedTextModel::from_artifact(admitted, text_options()).unwrap();
     // No subsequent stage may reconstruct configuration or text sidecars.
     for name in [

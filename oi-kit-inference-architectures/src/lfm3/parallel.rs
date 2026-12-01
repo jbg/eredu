@@ -1,7 +1,7 @@
 //! Semantic tensor-parallel placement for LFM3 physical blocks.
 
-use eredu_nn::{LogicalParameterRole, VocabularyParallelRange};
-use eredu_runtime::{
+use oi_kit_inference_nn::{LogicalParameterRole, VocabularyParallelRange};
+use oi_kit_inference_runtime::{
     aligned_partition_units, ArchitectureParameterDescription, ExecutionGraph, ExecutionUnitLayout,
     LocalModelLayout, MemberSharding, OwnedParameterGroupSpec, ParallelPlanError,
     ParameterGroupOwner, ParameterRole, StateLayout,
@@ -21,7 +21,7 @@ pub struct LocalGeometry {
     output_range: Option<VocabularyParallelRange>,
     state_layout: StateLayout,
     architecture_fingerprint: String,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     tied_head: bool,
 }
 
@@ -29,7 +29,7 @@ pub struct LocalGeometry {
 ///
 /// Block geometry is stored only for the architecture-global units owned by
 /// this pipeline partition. The complete state layout remains available so
-/// [`eredu_runtime::ArchitecturePartition`] can derive the exact local slice
+/// [`oi_kit_inference_runtime::ArchitecturePartition`] can derive the exact local slice
 /// while preserving its architecture-global offset.
 #[derive(Debug, Clone)]
 pub struct PartitionLocalGeometry {
@@ -39,10 +39,10 @@ pub struct PartitionLocalGeometry {
     output_range: Option<VocabularyParallelRange>,
     complete_state_layout: StateLayout,
     architecture_fingerprint: String,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     tied_head: bool,
     static_roles: Vec<String>,
-    boundary_schema: eredu_runtime::NoAuxiliaryBoundarySchema,
+    boundary_schema: oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
 }
 
 impl PartitionLocalGeometry {
@@ -84,7 +84,7 @@ impl PartitionLocalGeometry {
     }
 
     /// Exact no-auxiliary hidden-state boundary for this family.
-    pub const fn boundary_schema(&self) -> &eredu_runtime::NoAuxiliaryBoundarySchema {
+    pub const fn boundary_schema(&self) -> &oi_kit_inference_runtime::NoAuxiliaryBoundarySchema {
         &self.boundary_schema
     }
 
@@ -103,8 +103,8 @@ impl PartitionLocalGeometry {
     /// Validates selected static ownership and role-exact boundary before construction.
     pub fn validate_partition_contract(
         &self,
-        ownership: &eredu_runtime::PartitionOwnership,
-        boundary: &eredu_runtime::NoAuxiliaryBoundarySchema,
+        ownership: &oi_kit_inference_runtime::PartitionOwnership,
+        boundary: &oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
     ) -> Result<(), ParallelPlanError> {
         let owns_input = self.owned_units.start == 0;
         let owns_output = self.static_roles.iter().any(|role| role == "output");
@@ -132,7 +132,7 @@ impl PartitionLocalGeometry {
             || self.tied_head != declaration.statics.head_spec().is_none()
             || self.static_roles != expected_static_roles(&self.owned_units, count)
             || self.boundary_schema
-                != eredu_runtime::NoAuxiliaryBoundarySchema::new(
+                != oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
                     declaration.statics.embedding_spec().dimensions,
                 )
         {
@@ -335,9 +335,14 @@ pub fn partitioned_state_layout(
     let select = |value: i32, role: &str| {
         let global = usize::try_from(value)
             .map_err(|_| ParallelPlanError::InvalidGroup(format!("LFM3 {role} is not positive")))?;
-        let local = eredu_core::balanced_contiguous_range(global, tensor_size, tensor_rank, false)
-            .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
-            .len();
+        let local = oi_kit_inference_core::balanced_contiguous_range(
+            global,
+            tensor_size,
+            tensor_rank,
+            false,
+        )
+        .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
+        .len();
         i32::try_from(local)
             .map_err(|_| ParallelPlanError::InvalidGroup(format!("LFM3 local {role} exceeds i32")))
     };
@@ -431,7 +436,7 @@ pub fn partition_local_geometry(
         definition: std::sync::Arc::clone(&complete.definition),
         tied_head: complete.tied_head,
         static_roles: expected_static_roles(&owned_units, count),
-        boundary_schema: eredu_runtime::NoAuxiliaryBoundarySchema::new(
+        boundary_schema: oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
             declaration.statics.embedding_spec().dimensions,
         ),
     };
@@ -458,7 +463,7 @@ pub(super) fn parameter_description_from_scopes(
     args.validate().map_err(invalid)?;
     let layers = blocks.len();
     let graph = ExecutionGraph::new(
-        vec![eredu_runtime::ExecutionGroupSpec::root(
+        vec![oi_kit_inference_runtime::ExecutionGroupSpec::root(
             crate::decoder::TARGET_EXECUTION_GROUP,
         )],
         crate::decoder::TARGET_EXECUTION_GROUP,
@@ -490,7 +495,7 @@ pub(super) fn parameter_description_from_scopes(
         match &scope.mixer {
             super::declarations::MixerParameters::Attention(spec, _) => {
                 let output = &spec.projection.output;
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.self_attn.heads"),
                     ParameterRole::AttentionHeads,
                     Some(spec.projection.geometry.key_value_heads() as usize),
@@ -508,12 +513,13 @@ pub(super) fn parameter_description_from_scopes(
             }
             super::declarations::MixerParameters::Convolution(spec) => {
                 let channels = spec.channels as usize;
-                let segments = eredu_nn::GatedShortConvolutionSpec::input_layout(spec.channels)
-                    .map_err(invalid)?
-                    .ranges()
-                    .map(|range| range.start as usize..range.end as usize)
-                    .collect::<Vec<_>>();
-                groups.push(eredu_runtime::logical_parameter_group(
+                let segments =
+                    oi_kit_inference_nn::GatedShortConvolutionSpec::input_layout(spec.channels)
+                        .map_err(invalid)?
+                        .ranges()
+                        .map(|range| range.start as usize..range.end as usize)
+                        .collect::<Vec<_>>();
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.conv.channels"),
                     ParameterRole::Channels,
                     Some(channels),
@@ -556,7 +562,7 @@ pub(super) fn parameter_description_from_scopes(
         .into_iter()
         .filter_map(|(name, spec)| spec.map(|spec| (name, spec)))
         {
-            groups.push(eredu_runtime::logical_parameter_group(
+            groups.push(oi_kit_inference_runtime::logical_parameter_group(
                 format!("{root}.{name}"),
                 ParameterRole::Replicated,
                 None,
@@ -574,7 +580,7 @@ pub(super) fn parameter_description_from_scopes(
                     crate::linear_format::input_partition_alignment(down.format.encoding())
                         as usize,
                 )?;
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.feed_forward.intermediate"),
                     ParameterRole::FeedForwardIntermediate,
                     Some(units),

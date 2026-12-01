@@ -1,6 +1,6 @@
 //! Typed partition capabilities over the ordinary component adapter.
 use crate::*;
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::{borrow::Borrow, ops::Range};
 
 /// Selected local state and execution context for a partition equation.
@@ -22,8 +22,8 @@ pub trait PartitionComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
     /// Selects the output publication dtype independently of intermediate activations.
     fn partition_publication_dtype(
         &self,
-        activation: eredu_core::communication::PipelineActivationDtype,
-    ) -> eredu_core::communication::PipelineActivationDtype {
+        activation: oi_kit_inference_core::communication::PipelineActivationDtype,
+    ) -> oi_kit_inference_core::communication::PipelineActivationDtype {
         activation
     }
 
@@ -171,12 +171,12 @@ pub trait PipelineComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
         sequence: i32,
     ) -> Result<ResolvedBoundaryWireSchema, Self::Error>
     where
-        Self::Error: From<eredu_nn::Error>,
+        Self::Error: From<oi_kit_inference_nn::Error>,
     {
         self.route_schema(route)?
             .wire_schema()
             .and_then(|schema| schema.resolve(batch, sequence))
-            .map_err(|error| eredu_nn::Error::backend_source(error).into())
+            .map_err(|error| oi_kit_inference_nn::Error::backend_source(error).into())
     }
     /// Semantic execution order of banks within one validated invocation.
     fn routed_bank_order(&self, _address: ExecutionUnitAddress) -> Vec<RoutedBankId> {
@@ -212,8 +212,8 @@ where
 {
     fn partition_publication_dtype(
         &self,
-        activation: eredu_core::communication::PipelineActivationDtype,
-    ) -> eredu_core::communication::PipelineActivationDtype {
+        activation: oi_kit_inference_core::communication::PipelineActivationDtype,
+    ) -> oi_kit_inference_core::communication::PipelineActivationDtype {
         self.kernel().partition_publication_dtype(activation)
     }
 
@@ -444,7 +444,7 @@ where
         sequence: i32,
     ) -> Result<ResolvedBoundaryWireSchema, K::Error>
     where
-        K::Error: From<eredu_nn::Error>,
+        K::Error: From<oi_kit_inference_nn::Error>,
     {
         self.kernel().resolved_route_schema(route, batch, sequence)
     }

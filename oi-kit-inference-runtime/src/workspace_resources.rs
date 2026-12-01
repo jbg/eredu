@@ -9,8 +9,8 @@ mod legacy;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_core::{resources::*, CapabilityError, ObservationKind, Observed};
-use eredu_nn::{
+use oi_kit_inference_core::{resources::*, CapabilityError, ObservationKind, Observed};
+use oi_kit_inference_nn::{
     mechanism_memory::{LogicalValueKind, MechanismInvocation},
     AttentionArithmetic, TensorElementType,
 };
@@ -604,7 +604,7 @@ pub fn describe_text_workspace(
                 ..
             } => {
                 let invocation = MechanismInvocation::Convolution {
-                    arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+                    arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
                     bias: false,
                     batch: request.batch_size,
                     tokens: query,

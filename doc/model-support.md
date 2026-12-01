@@ -1,6 +1,6 @@
 # Model and checkpoint support
 
-`eredu` selects an architecture from checkpoint metadata, normalizes its
+`oi-kit-inference` selects an architecture from checkpoint metadata, normalizes its
 configuration, and validates the complete tensor catalog before loading
 payloads. A compatible family name alone is not sufficient: unsupported layer
 geometry, tensor layout, quantization, tokenizer, processor, or execution
@@ -12,12 +12,12 @@ Artifact admission and text preparation are portable, including builds with no
 MLX feature. Execution selection uses the explicitly supplied backend factory:
 
 ```rust,no_run
-use eredu::api::{
+use oi_kit_inference::api::{
     inspect_artifact, ArtifactSource, CompanionSelection, PreparedTextModel,
     TextInspectionOptions, TextModelOptions,
 };
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{DevicePlan, ExecutionPlan};
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{DevicePlan, ExecutionPlan};
 
 let source = ArtifactSource::new("/path/to/model.gguf")
     .with_projector(CompanionSelection::Explicit("/path/to/projector.gguf".into()));
@@ -52,7 +52,7 @@ to probe before loading; probe results apply to that request.
 The table describes high-level dispatch. “SafeTensors” means a supported
 Hugging Face-style model directory with the required configuration, tokenizer,
 and processor files. “GGUF” means the canonical architecture metadata and
-tensor layout expected by Eredu; multimodal families may require a sibling
+tensor layout expected by oi-kit-inference; multimodal families may require a sibling
 projector. Linked validation records specify the checkpoint, backend and workloads
 for which numerical acceptance has been measured. The [validation guide](../validation/VALIDATION.md#compare-checkpoint-scores)
 describes the independent score comparison. Manifest entries alone establish the
@@ -80,7 +80,7 @@ inputs for a run.
 | LFM2 / LFM2.5 | text | yes | `lfm2`, `lfm2moe` | causal-convolution/attention hybrid, dense and MoE; [350M F32 prefill fixture](lfm2-prefill-validation.md) |
 | LFM3 text/base | text | `lfm3` | `lfm3` | experimental text route: gated global/sliding attention, width-seven convolutions and sandwich norms; [validation and family coverage](lfm3-validation.md) |
 | LFM3 VL | text, image, video | `lfm3_vl` | backbone + projector with publisher sidecars | experimental MLX generation via the Rust facade and the CLI's shared image and video-frame input. The ordinary loader selects resident, host-layerwise, and disk-streamed TP, PP, and combined TP/PP for batch one with F32 transport. SafeTensors includes resident, host-layerwise and disk-streamed weights and shared controlled generation. All eight released GGUF backbones execute the pre-sized fixture. The Q4_K_M backbone and Q8_0 projector have host-layerwise and disk-streamed execution evidence. [SafeTensors validation](lfm3-validation.md#mixed-image-and-video-conditioning) and [GGUF validation](lfm3-validation.md#vl-gguf-paired-execution) |
-| LFM3 Audio | text and streaming PCM output, finite or streamed audio prompts, English LiveASR from PCM or mel blocks | `lfm3_audio` + LiquidCodec | backbone + projector | experimental MLX sessions via the shared realtime loader, with resident, host-layerwise and disk-streamed parameter policies in Rust. The native API accepts finite prompts with TP, PP or combined TP/PP language placement and replicated speech components. Turn-based `eredu audio` tasks use resident weights. Includes F32 widening, controlled depth advancement, and snapshots, restore and forks for prompt ingress, response generation and LiveASR. [Scope and validation](lfm3-validation.md#resident-audio-sessions) |
+| LFM3 Audio | text and streaming PCM output, finite or streamed audio prompts, English LiveASR from PCM or mel blocks | `lfm3_audio` + LiquidCodec | backbone + projector | experimental MLX sessions via the shared realtime loader, with resident, host-layerwise and disk-streamed parameter policies in Rust. The native API accepts finite prompts with TP, PP or combined TP/PP language placement and replicated speech components. Turn-based `oi-kit-inference audio` tasks use resident weights. Includes F32 widening, controlled depth advancement, and snapshots, restore and forks for prompt ingress, response generation and LiveASR. [Scope and validation](lfm3-validation.md#resident-audio-sessions) |
 | LFM3 Omni | ordered text, image, video and mono PCM input, including paired video soundtracks, with text and PCM output | `lfm3_omni` + LiquidCodec | SafeTensors with bundled codec, GGUF with combined projector and publisher sidecars | experimental finite turns in the Rust audio facade with independent vision and speech residency controls. The released Q4_K_M GGUF fixture has CPU evidence for resident, disk-streamed, TP, PP, and combined TP/PP execution. SafeTensors has resident CPU evidence. [SafeTensors](lfm3-validation.md#lfm3-omni-safetensors-admission) · [GGUF](lfm3-validation.md#lfm3-omni-gguf-descriptor-admission) |
 | d1-2B | text, image, and video state with ordered single-choice, multiple-choice, yes/no, ordinal, and text, numeric, and date extraction questions, plus bounded numeric estimates and image box localization | `D1Model` with `lfm3_vl` backbone | SafeTensors and GGUF with tokenizer and calibration sidecars | experimental Rust `api::decision` with packed-row advancement, calibrated answers, and [distributed Ring execution](lfm3-validation.md#d1-distributed-controlled-facade). [SafeTensors validation](lfm3-validation.md#d1-2b-text-choice-preparation) · [GGUF validation](lfm3-validation.md#d1-2b-gguf-decision-admission) |
 | d1-Omni-2B | text, image, video, and mono PCM decision state with written or spoken instructions | `D1Model` with `lfm3_omni` backbone | SafeTensors and GGUF with processor, tokenizer, and calibration sidecars | experimental Rust `api::decision` with packed-row advancement, calibrated answers, and [distributed Ring execution](lfm3-validation.md#d1-distributed-controlled-facade). [Visual validation](lfm3-validation.md#d1-omni-visual-decision-execution) · [Mixed audio and image validation](lfm3-validation.md#d1-omni-audio-state-execution) · [Spoken question validation](lfm3-validation.md#d1-omni-spoken-question-execution) · [GGUF validation](lfm3-validation.md#d1-omni-gguf-decision-admission) |
@@ -596,7 +596,7 @@ credit. Neutral tests cover continuation, tool-ID capacity, growth rejection and
 failure or cancellation retention. Native checkpoint-backed facade snapshot/fork parity is
 not established.
 Released-checkpoint evidence covers single-device execution. Retained public
-speech loading and the `eredu audio realtime` command complete a released-weight, resident
+speech loading and the `oi-kit-inference audio realtime` command complete a released-weight, resident
 Metal conversation
 using NVIDIA's pinned sample: prompt prefill, 396 audio frames, agent text, RNNT
 transcription, speech publication and terminal codec drain. The output contains
@@ -703,7 +703,7 @@ complete and partitioned preparation for both Spark and Glimmer. Text and vision
 selected geometry, preserving canonical binding validation without rebuilding the
 execution graph.
 
-The [pinned inventory](../validation/fixtures/muse-spark/inventory.json) records
+The [pinned inventory](../oi-kit-inference/examples/support/muse-spark/inventory.json) records
 complete revisions, publisher file sizes/hashes and reference-source identities.
 It admits these checkpoint layouts:
 
@@ -789,7 +789,7 @@ execution conformance covers portable partition, state and lifecycle contracts.
 Reproduce metadata/payload preparation outside tracked source:
 
 ```sh
-python3 validation/muse_spark_inventory.py validation/fixtures/muse-spark/inventory.json /tmp/eredu-spark-evidence --repository meta-models/Muse-Spark-Open-816B-A42B-NVFP4 --headers
+python3 validation/muse_spark_inventory.py oi-kit-inference/examples/support/muse-spark/inventory.json /tmp/oi-kit-inference-spark-evidence --repository meta-models/Muse-Spark-Open-816B-A42B-NVFP4 --headers
 python3 validation/muse_spark_payload.py --help
 ```
 
@@ -799,7 +799,7 @@ credential. Fetch the pinned independent sources into external paths, then run:
 
 ```sh
 python3 validation/muse_spark_reference_run.py "$spark_checkpoint" "$spark_transformers_source" "$spark_modelopt_source" "$spark_reference_output"
-cargo run --profile conformance -p eredu --no-default-features --features mlx --example muse_spark_reference -- "$spark_checkpoint" "$spark_reference_output" "$spark_native_output" --atol 0 --rtol 0 --device cpu
+cargo run --profile conformance -p oi-kit-inference --no-default-features --features mlx --example muse_spark_reference -- "$spark_checkpoint" "$spark_reference_output" "$spark_native_output" --atol 0 --rtol 0 --device cpu
 ```
 
 Mixed-media acceptance adds `--multimodal --vision-utils PATH --configuration PATH`
@@ -811,7 +811,7 @@ Reference execution requires Python 3.11, PyTorch 2.9.0 and NumPy 2.3.4.
 `validation/muse_spark_dflash_released_reference.py` run complete released
 assistants against their pinned serving sources and retained target captures.
 `muse_spark_assistant_reference` compares complete assistant context/body/scoring
-outputs with explicit tolerances. The public `eredu` example
+outputs with explicit tolerances. The public `oi-kit-inference` example
 `speculative_reference` compares ordinary and assisted generation and accepts
 controlled/snapshot and placement options. `validation/muse_spark_facade_text.py`
 checks delivered text against the pinned tokenizer bytes. Generated references,
@@ -822,7 +822,7 @@ there is no checked-in component numerical-regression fixture suite.
 
 ### SafeTensors directories
 
-Eredu supports single-file and indexed sharded SafeTensors. It validates every
+oi-kit-inference supports single-file and indexed sharded SafeTensors. It validates every
 shard header, tensor name, shape, dtype, and required quantization companion
 before materialization. Tokenizer and chat-template selection use checkpoint
 sidecars. Multimodal models additionally require their processor configuration
@@ -852,7 +852,7 @@ kernel and tensor role. Compatibility is checked per tensor; a file-level
 recipe name such as `UD-Q2_K_XL` is not itself an encoding.
 
 Unsupported tensor types fail explicitly. Packed weights are not expanded into
-a persistent dense copy merely to satisfy loading. See [`eredu-gguf`](../eredu-gguf/)
+a persistent dense copy merely to satisfy loading. See [`oi-kit-inference-gguf`](../oi-kit-inference-gguf/)
 for the container-level encoding list.
 
 ## Tokenizers, chat, and tools
@@ -902,7 +902,7 @@ rules.
 - On Apple silicon, logical host and device tiers share physical unified memory.
 - Full-attention paging reduces logical device residency but still reads all
   retained history and can be I/O intensive.
-- GGUF and SafeTensors counters describe Eredu reads and logical residency;
+- GGUF and SafeTensors counters describe oi-kit-inference reads and logical residency;
   operating-system page caching means they are not physical disk-I/O meters.
 - Realtime Moshi and PersonaPlex session state is not represented by decoder
   prompt-cache persistence.

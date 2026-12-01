@@ -1,9 +1,9 @@
 //! Published EAR neural encodings and decoder aliases over codec-owned declarations.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::codec::CodecDeclarations;
-use eredu_codec::ear_specs::{ConvolutionSpec, DecoderParameters};
-use eredu_gguf::GgmlType;
-use eredu_nn::{DeclareLogicalParameters, ParameterSpec};
+use oi_kit_inference_codec::ear_specs::{ConvolutionSpec, DecoderParameters};
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::{DeclareLogicalParameters, ParameterSpec};
 use std::collections::BTreeMap;
 
 pub(super) fn released(

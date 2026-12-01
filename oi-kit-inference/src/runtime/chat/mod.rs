@@ -26,7 +26,7 @@ use std::{
     sync::Arc,
 };
 
-use eredu_text::tokenizer::{ChatTemplateIdentity, Tokenizer as ChatTokenizer};
+use oi_kit_inference_text::tokenizer::{ChatTemplateIdentity, Tokenizer as ChatTokenizer};
 use serde_json::{Map, Value};
 #[cfg(test)]
 use sha2::{Digest, Sha256};
@@ -710,7 +710,7 @@ impl ReasoningTemplateControl {
 #[cfg(test)]
 pub(crate) const SYNTHETIC_TOOL_TEMPLATE: &str = concat!(
     "{% if fail_render %}{{ raise_exception('rendered before constraint compilation') }}",
-    "{% endif %}eredu synthetic tool template",
+    "{% endif %}oi-kit-inference synthetic tool template",
 );
 
 pub(crate) const QWEN_XML_TOOL_SPEC: DeclarativeDialectSpec = DeclarativeDialectSpec {
@@ -1093,7 +1093,7 @@ const SYNTHETIC_DECLARATIVE_SPEC: DeclarativeDialectSpec = DeclarativeDialectSpe
 };
 
 #[cfg(test)]
-pub(crate) const SYNTHETIC_STRUCTURAL_TOKEN: &str = "<|eredu_tool_frame|>";
+pub(crate) const SYNTHETIC_STRUCTURAL_TOKEN: &str = "<|oi_kit_inference_tool_frame|>";
 
 #[cfg(test)]
 pub(crate) fn template_signature(template: &str) -> [u8; 32] {
@@ -1163,7 +1163,7 @@ pub(crate) fn prepare_format_profile(_template: &str) -> PreparedFormatProfile {
     if _template == SYNTHETIC_TOOL_TEMPLATE {
         let parameters = DialectParameters::Declarative(&SYNTHETIC_DECLARATIVE_SPEC);
         return PreparedFormatProfile {
-            identity: Some("eredu.synthetic-tools.v1".into()),
+            identity: Some("oi-kit-inference.synthetic-tools.v1".into()),
             dialect: Some(&DECLARATIVE_DIALECT),
             dialect_parameters: Some(parameters),
             tool_dialect: Some(&DECLARATIVE_DIALECT),
@@ -1206,7 +1206,7 @@ pub(crate) fn prepare_format_profile(_template: &str) -> PreparedFormatProfile {
 
 #[cfg(test)]
 mod tests {
-    use eredu_text::tokenizer::Tokenizer as ChatTokenizer;
+    use oi_kit_inference_text::tokenizer::Tokenizer as ChatTokenizer;
     use tokenizers::{
         models::wordlevel::WordLevel, pre_tokenizers::whitespace::Whitespace, AddedToken, Tokenizer,
     };

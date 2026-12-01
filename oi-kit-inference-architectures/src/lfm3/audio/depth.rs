@@ -5,7 +5,7 @@ use super::super::{
     config::{model_args_for_attention, OperatorPolicy},
     declarations::BlockParameters,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     schema::{
         CatalogPolicy, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
@@ -15,9 +15,9 @@ use eredu_checkpoint::{
     validation::ResolvedCheckpointPlan,
     LinearFormat,
 };
-use eredu_core::AttentionPolicy;
-use eredu_nn::EmbeddingOperator;
-use eredu_nn::{
+use oi_kit_inference_core::AttentionPolicy;
+use oi_kit_inference_nn::EmbeddingOperator;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, Index, LinearArithmetic, LinearFormatSpec, LinearOperator,
     LinearSpec, LogicalParameterDeclaration, LogicalParameterRole, NeuralBackend,
     NeuralOperatorCapabilities, NormalizationConstructionSpec, NormalizationOperator, Parameter,
@@ -55,7 +55,7 @@ pub enum DepthUnit {
 
 #[derive(Debug, Clone)]
 struct CodebookSpec {
-    table: eredu_nn::EmbeddingSpec,
+    table: oi_kit_inference_nn::EmbeddingSpec,
     scale: ParameterSpec,
 }
 
@@ -67,7 +67,7 @@ pub struct DepthDeclaration {
     blocks: Vec<BlockParameters>,
     final_norm: NormalizationConstructionSpec,
     codebooks: Vec<CodebookSpec>,
-    feedback: eredu_nn::EmbeddingSpec,
+    feedback: oi_kit_inference_nn::EmbeddingSpec,
     vocabulary: i32,
     width: i32,
     eos: i32,
@@ -77,13 +77,13 @@ pub struct DepthDeclaration {
 impl DepthDeclaration {
     pub(in crate::lfm3) fn select_formats(
         &mut self,
-        formats: &std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+        formats: &std::collections::BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
     ) -> Result<(), Error> {
         let format = |name: &str| {
             formats
                 .get(name)
                 .copied()
-                .unwrap_or(eredu_checkpoint::LinearFormat::Dense)
+                .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense)
         };
         for spec in [&mut self.projection] {
             spec.format = crate::linear_format::project_matrix_format(
@@ -214,7 +214,7 @@ impl DepthDeclaration {
             .map(|i| {
                 let root = format!("{ROOT}.depth_embeddings.{i}");
                 Ok(CodebookSpec {
-                    table: eredu_nn::EmbeddingSpec {
+                    table: oi_kit_inference_nn::EmbeddingSpec {
                         vocabulary,
                         dimensions: width,
                         weight: parameter(format!("{root}.embedding.weight"))?,
@@ -234,7 +234,7 @@ impl DepthDeclaration {
             )?,
             blocks,
             codebooks,
-            feedback: eredu_nn::EmbeddingSpec {
+            feedback: oi_kit_inference_nn::EmbeddingSpec {
                 vocabulary: books * vocabulary,
                 dimensions: input,
                 weight: parameter(FEEDBACK)?,
@@ -245,8 +245,10 @@ impl DepthDeclaration {
             eos,
             schedule,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         Ok(declaration)
     }
 
@@ -263,7 +265,7 @@ impl DepthDeclaration {
                     &block.mixer,
                     super::super::declarations::MixerParameters::Attention(attention, AttentionPolicy::Full)
                         if attention.rotary.base == 1_000_000.0
-                            && attention.rotary.algorithm == (eredu_nn::RotaryAlgorithm::ZeroTail { rotary_fraction: 1.0 })
+                            && attention.rotary.algorithm == (oi_kit_inference_nn::RotaryAlgorithm::ZeroTail { rotary_fraction: 1.0 })
                 )
             })
     }
@@ -447,11 +449,14 @@ pub struct DepthFrame {
     revealed: usize,
 }
 
-impl eredu_runtime::execution_control::SnapshotValue for DepthFrame {
+impl oi_kit_inference_runtime::execution_control::SnapshotValue for DepthFrame {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
-        eredu_runtime::execution_control::snapshot_value_estimate::<Self>([
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        oi_kit_inference_runtime::execution_control::snapshot_value_estimate::<Self>([
             self.order.estimate_snapshot_value(),
             self.codes.estimate_snapshot_value(),
             self.masked.estimate_snapshot_value(),
@@ -461,8 +466,8 @@ impl eredu_runtime::execution_control::SnapshotValue for DepthFrame {
 
     fn copy_snapshot_value(
         &self,
-        retention: &eredu_runtime::execution_control::SnapshotRetention,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+        retention: &oi_kit_inference_runtime::execution_control::SnapshotRetention,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Ok(Self {
             order: self.order.copy_snapshot_value(retention)?,
             codes: self.codes.copy_snapshot_value(retention)?,

@@ -2,15 +2,15 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
     GgufTypeConstraint, LayoutVariant, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
     StoredDtypeConstraint, TensorOperation,
 };
-use eredu_checkpoint::WeightQuantization;
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
-use eredu_core::AttentionPolicy;
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
+use oi_kit_inference_core::AttentionPolicy;
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
 
 use super::config::ModelArgs;
 use super::{
@@ -70,7 +70,7 @@ pub fn with_checkpoint_formats(
 }
 
 fn expert_source(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     prefix: &str,
     expert: i32,
     projections: &[&str],
@@ -88,7 +88,7 @@ fn expert_source(
 
 /// Returns the complete derived-weight catalog for one LFM2 execution unit.
 pub fn unit_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &Declaration,
     layer: usize,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
@@ -201,7 +201,7 @@ pub fn unit_recipes(
 
 /// Returns canonical lazy-loading recipes for one LFM2 routed expert.
 pub fn expert_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &Declaration,
     layer: usize,
     expert: usize,
@@ -217,10 +217,10 @@ pub fn expert_recipes(
 }
 
 fn expert_recipes_for_bank(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     layer: usize,
     expert: usize,
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
     let source = bank.packed_parameters().map_err(|e| e.to_string())?;
     if expert >= source.group_count() {
@@ -341,14 +341,15 @@ fn expert_recipes_for_bank(
 
 /// Builds the complete architecture-owned schedule for independently resident experts.
 pub fn expert_residency_catalog(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &Declaration,
 ) -> Result<crate::ExpertResidencyCatalog, String> {
     if declaration.expert_banks().is_empty() {
         return Err("independent expert residency requires LFM2-MoE".into());
     }
-    let owner_group = eredu_runtime::ExecutionGroupId::new(crate::decoder::TARGET_EXECUTION_GROUP)
-        .map_err(|error| error.to_string())?;
+    let owner_group =
+        oi_kit_inference_runtime::ExecutionGroupId::new(crate::decoder::TARGET_EXECUTION_GROUP)
+            .map_err(|error| error.to_string())?;
     let mut units = Vec::new();
     for (layer, bank) in declaration.expert_banks() {
         let unit_path = format!("model.layers.{layer}");
@@ -394,7 +395,7 @@ pub fn expert_residency_catalog(
                 .collect::<Result<Vec<_>, _>>()?;
             units.push(
                 crate::ExpertResidencyUnit::new(
-                    eredu_runtime::ParameterBankKey::new(0, layer, expert),
+                    oi_kit_inference_runtime::ParameterBankKey::new(0, layer, expert),
                     owner_group.clone(),
                     layer,
                     &unit_path,
@@ -519,7 +520,7 @@ fn convolution_storage_order(name: &str) -> usize {
 }
 
 fn add_safe_moe(
-    parameters: &eredu_nn::RoutedGatedProductSpec,
+    parameters: &oi_kit_inference_nn::RoutedGatedProductSpec,
     layer: usize,
     allow_derived_packed: bool,
     common: &mut Vec<SafetensorsTensorConstraint>,
@@ -631,9 +632,9 @@ pub(crate) fn source_linear_shapes(
 /// Physical per-expert names reference the declared fused or down projection;
 /// each source selects one group and, for gate/up, one row half.
 fn visit_independent_expert_sources(
-    source: &eredu_nn::PackedGatedProductParameters<'_>,
+    source: &oi_kit_inference_nn::PackedGatedProductParameters<'_>,
     mut visit: impl FnMut(
-        &eredu_nn::LogicalParameterDeclaration<'_>,
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         String,
         String,
         Vec<usize>,
@@ -682,7 +683,7 @@ fn source_matrix_constraints(
     let Some(quantization) = quantization else {
         return Ok(vec![safe(name, shape)]);
     };
-    eredu_checkpoint::schema::matrix_for_packed_words(
+    oi_kit_inference_checkpoint::schema::matrix_for_packed_words(
         name,
         Vec::<String>::new(),
         shape,

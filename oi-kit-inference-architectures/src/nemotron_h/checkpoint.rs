@@ -2,17 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
     GgufTypeConstraint, LayoutVariant, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
     StoredDtypeConstraint, TensorOperation,
 };
-use eredu_checkpoint::{StoredDtype, WeightQuantization};
+use oi_kit_inference_checkpoint::{StoredDtype, WeightQuantization};
 
 use super::{LayerPolicy, ModelArgs};
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 
 /// Derives a Nemotron-H configuration whose physical matrix formats reflect
 /// load-time quantization instead of checkpoint-specific format selections.
@@ -45,7 +45,7 @@ pub fn with_checkpoint_formats(
 
 /// Resolves all released Nemotron-H names to canonical runtime names.
 pub fn normalized_checkpoint_keys(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     args: &ModelArgs,
 ) -> Result<BTreeMap<String, String>, String> {
     let mut normalized = BTreeMap::new();
@@ -111,7 +111,7 @@ pub fn normalized_parameter_key(raw: &str, args: &ModelArgs) -> Result<String, S
 
 /// Returns canonical recipes for selected Nemotron-H static modules.
 pub fn static_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     args: &ModelArgs,
     root: Option<&str>,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
@@ -133,7 +133,7 @@ pub fn static_recipes(
         .collect())
 }
 
-fn expert_source_root(bank: &eredu_nn::GroupedRelu2Spec) -> Result<&str, String> {
+fn expert_source_root(bank: &oi_kit_inference_nn::GroupedRelu2Spec) -> Result<&str, String> {
     bank.up()
         .weight()
         .id
@@ -143,7 +143,7 @@ fn expert_source_root(bank: &eredu_nn::GroupedRelu2Spec) -> Result<&str, String>
 }
 
 fn expert_binding_target(
-    bank: &eredu_nn::GroupedRelu2Spec,
+    bank: &oi_kit_inference_nn::GroupedRelu2Spec,
     binding: &str,
 ) -> Result<String, String> {
     let (projection, suffix) = binding
@@ -161,7 +161,7 @@ fn expert_binding_target(
 
 /// Returns the complete recipe catalog for one Nemotron-H execution unit.
 pub fn unit_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &super::Declaration,
     group: usize,
     index: usize,
@@ -198,7 +198,7 @@ pub fn unit_recipes(
         let a_log = format!("{root}.mamba.A_log");
         // SafeTensors stores A_log directly; GGUF stores the transition -exp(A_log).
         if store.source_backend().map_err(|error| error.to_string())?
-            == eredu_checkpoint::store::WeightStoreBackend::Gguf
+            == oi_kit_inference_checkpoint::store::WeightStoreBackend::Gguf
         {
             if let Some(raw) = normalized.get(&a_log) {
                 recipes.insert(
@@ -267,7 +267,7 @@ pub fn unit_recipes(
 
 /// Returns the unit recipe catalog for one flat target/MTP residency ordinal.
 pub fn unit_recipes_flat(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &super::Declaration,
     flat: usize,
     include_experts: bool,
@@ -287,7 +287,7 @@ pub fn unit_recipes_flat(
 
 /// Returns canonical lazy-loading recipes for one Nemotron-H routed expert.
 pub fn expert_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &super::Declaration,
     identity_layer: usize,
     expert: usize,
@@ -300,11 +300,11 @@ pub fn expert_recipes(
 }
 
 fn expert_recipes_for_bank(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     args: &ModelArgs,
     identity_layer: usize,
     expert: usize,
-    bank: &eredu_nn::GroupedRelu2Spec,
+    bank: &oi_kit_inference_nn::GroupedRelu2Spec,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
     if expert >= bank.group_count() as usize {
         return Err(format!(
@@ -317,7 +317,7 @@ fn expert_recipes_for_bank(
 
 fn bank_recipes(
     normalized: &BTreeMap<String, String>,
-    bank: &eredu_nn::GroupedRelu2Spec,
+    bank: &oi_kit_inference_nn::GroupedRelu2Spec,
     expert: Option<usize>,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
     let prefix = expert_source_root(bank)?;
@@ -373,7 +373,7 @@ fn bank_recipes(
 
 /// Builds the complete architecture-owned schedule for independently resident experts.
 pub fn expert_residency_catalog(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     declaration: &super::Declaration,
 ) -> Result<crate::ExpertResidencyCatalog, String> {
     let args = declaration.args();
@@ -424,17 +424,17 @@ pub fn expert_residency_catalog(
 
 struct SparseUnitResidency {
     identity_layer: usize,
-    owner_group: eredu_runtime::ExecutionGroupId,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
     owner_unit: usize,
     unit_path: String,
 }
 
 fn add_expert_residency_units(
     units: &mut Vec<crate::ExpertResidencyUnit>,
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     args: &ModelArgs,
     topology: SparseUnitResidency,
-    bank: &eredu_nn::GroupedRelu2Spec,
+    bank: &oi_kit_inference_nn::GroupedRelu2Spec,
 ) -> Result<(), String> {
     let owner_group = topology.owner_group;
     for expert in 0..bank.group_count() as usize {
@@ -468,7 +468,7 @@ fn add_expert_residency_units(
             .collect::<Result<Vec<_>, _>>()?;
         units.push(
             crate::ExpertResidencyUnit::new(
-                eredu_runtime::ParameterBankKey::new(0, topology.identity_layer, expert),
+                oi_kit_inference_runtime::ParameterBankKey::new(0, topology.identity_layer, expert),
                 owner_group.clone(),
                 topology.owner_unit,
                 &topology.unit_path,
@@ -483,7 +483,7 @@ fn add_expert_residency_units(
 
 fn logical_shape(
     spec: &impl DeclareLogicalParameters,
-    slot: &eredu_nn::ParameterSpec,
+    slot: &oi_kit_inference_nn::ParameterSpec,
 ) -> Result<Vec<usize>, String> {
     spec.logical_parameters()
         .map_err(|e| e.to_string())?
@@ -718,8 +718,8 @@ fn add_safe_moe(
     let bank = &spec.experts;
     let mut ordinary = selector.logical_parameters().map_err(|e| e.to_string())?;
     for role in [
-        eredu_nn::LogicalParameterRole::LinearWeight,
-        eredu_nn::LogicalParameterRole::LinearBias,
+        oi_kit_inference_nn::LogicalParameterRole::LinearWeight,
+        oi_kit_inference_nn::LogicalParameterRole::LinearBias,
     ] {
         for spec in shared.network.projections() {
             ordinary.extend(
@@ -775,7 +775,9 @@ fn add_safe_moe(
                 id: "packed".into(),
                 discriminator_keys: packed
                     .iter()
-                    .filter(|tensor| tensor.role == eredu_checkpoint::schema::TensorRole::Tensor)
+                    .filter(|tensor| {
+                        tensor.role == oi_kit_inference_checkpoint::schema::TensorRole::Tensor
+                    })
                     .map(|tensor| tensor.key.clone())
                     .collect(),
                 tensors: packed,
@@ -784,7 +786,9 @@ fn add_safe_moe(
                 id: "split".into(),
                 discriminator_keys: split
                     .iter()
-                    .filter(|tensor| tensor.role == eredu_checkpoint::schema::TensorRole::Tensor)
+                    .filter(|tensor| {
+                        tensor.role == oi_kit_inference_checkpoint::schema::TensorRole::Tensor
+                    })
                     .map(|tensor| tensor.key.clone())
                     .collect(),
                 tensors: split,
@@ -810,8 +814,8 @@ pub(crate) fn source_linear_shapes(
             matches!(
                 member.logical_role(),
                 Some(
-                    eredu_nn::LogicalParameterRole::LinearWeight
-                        | eredu_nn::LogicalParameterRole::Embedding
+                    oi_kit_inference_nn::LogicalParameterRole::LinearWeight
+                        | oi_kit_inference_nn::LogicalParameterRole::Embedding
                 )
             )
         })
@@ -845,9 +849,9 @@ pub(crate) fn source_linear_shapes(
 }
 
 fn visit_split_expert_sources(
-    bank: &eredu_nn::GroupedRelu2Spec,
+    bank: &oi_kit_inference_nn::GroupedRelu2Spec,
     mut visit: impl FnMut(
-        &eredu_nn::LogicalParameterDeclaration<'_>,
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         String,
         Vec<usize>,
     ) -> Result<(), String>,
@@ -876,7 +880,7 @@ fn visit_split_expert_sources(
 pub(super) fn add_safe_declaration(
     output: &mut Vec<SafetensorsTensorConstraint>,
     official: &str,
-    declaration: &eredu_nn::LogicalParameterDeclaration<'_>,
+    declaration: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
 ) -> Result<(), String> {
     output.extend(safe_alias_constraints(
         official,
@@ -890,7 +894,7 @@ pub(super) fn add_safe_declaration(
 fn add_safe_normalization(
     output: &mut Vec<SafetensorsTensorConstraint>,
     official: &str,
-    spec: &eredu_nn::NormalizationConstructionSpec,
+    spec: &oi_kit_inference_nn::NormalizationConstructionSpec,
 ) -> Result<(), String> {
     for declaration in spec.logical_parameters().map_err(|e| e.to_string())? {
         add_safe_declaration(output, official, &declaration)?;
@@ -902,7 +906,7 @@ fn safe_alias_constraints(
     official: &str,
     canonical: &str,
     shape: Vec<usize>,
-    format: Option<eredu_checkpoint::LinearFormat>,
+    format: Option<oi_kit_inference_checkpoint::LinearFormat>,
 ) -> Result<Vec<SafetensorsTensorConstraint>, String> {
     let mut names = vec![official.to_string(), canonical.to_string()];
     names.sort();
@@ -913,7 +917,8 @@ fn safe_alias_constraints(
         .filter(|name| **name != primary)
         .cloned()
         .collect::<Vec<_>>();
-    let Some(quantization) = format.and_then(eredu_checkpoint::LinearFormat::weight_quantization)
+    let Some(quantization) =
+        format.and_then(oi_kit_inference_checkpoint::LinearFormat::weight_quantization)
     else {
         let mut tensor =
             SafetensorsTensorConstraint::required(primary, shape, StoredDtypeConstraint::Floating)
@@ -976,9 +981,9 @@ fn safe_alias_constraints(
             .linear_companion(
                 official,
                 if suffix == "scales" {
-                    eredu_checkpoint::schema::LinearCompanionKind::Scale
+                    oi_kit_inference_checkpoint::schema::LinearCompanionKind::Scale
                 } else {
-                    eredu_checkpoint::schema::LinearCompanionKind::AffineBias
+                    oi_kit_inference_checkpoint::schema::LinearCompanionKind::AffineBias
                 },
             ),
         );
@@ -1087,7 +1092,7 @@ fn add_gguf_attention(
     output: &mut Vec<GgufTensorConstraint>,
 ) -> Result<(), String> {
     for declaration in spec.logical_parameters().map_err(|e| e.to_string())? {
-        let matrix = declaration.role == eredu_nn::LogicalParameterRole::LinearWeight;
+        let matrix = declaration.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight;
         output.push(gguf(
             format!(
                 "{block}.{}",
@@ -1111,8 +1116,8 @@ fn add_gguf_dense(
 ) -> Result<(), String> {
     // GGUF orders weights before optional biases.
     for role in [
-        eredu_nn::LogicalParameterRole::LinearWeight,
-        eredu_nn::LogicalParameterRole::LinearBias,
+        oi_kit_inference_nn::LogicalParameterRole::LinearWeight,
+        oi_kit_inference_nn::LogicalParameterRole::LinearBias,
     ] {
         for spec in spec.network.projections() {
             for declaration in spec
@@ -1121,7 +1126,7 @@ fn add_gguf_dense(
                 .into_iter()
                 .filter(|d| d.role == role)
             {
-                let matrix = role == eredu_nn::LogicalParameterRole::LinearWeight;
+                let matrix = role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight;
                 output.push(gguf(
                     format!(
                         "{block}.{}",
@@ -1154,7 +1159,7 @@ fn add_gguf_moe(
             spec.logical_parameters()
                 .map_err(|e| e.to_string())?
                 .into_iter()
-                .filter(|d| d.role == eredu_nn::LogicalParameterRole::LinearWeight),
+                .filter(|d| d.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight),
         );
     }
     declarations.extend(bank.logical_parameters().map_err(|e| e.to_string())?);
@@ -1163,7 +1168,7 @@ fn add_gguf_moe(
             spec.logical_parameters()
                 .map_err(|e| e.to_string())?
                 .into_iter()
-                .filter(|d| d.role == eredu_nn::LogicalParameterRole::LinearBias),
+                .filter(|d| d.role == oi_kit_inference_nn::LogicalParameterRole::LinearBias),
         );
     }
     for declaration in declarations {
@@ -1172,7 +1177,7 @@ fn add_gguf_moe(
         let mut tensor = gguf(
             format!("{block}.{name}"),
             declaration.shape,
-            if declaration.role == eredu_nn::LogicalParameterRole::LinearWeight {
+            if declaration.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
                 TensorOperation::Matrix
             } else {
                 TensorOperation::Vector

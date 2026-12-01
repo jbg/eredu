@@ -1,7 +1,7 @@
 //! Native cache, checkpoint and completion mechanisms for retained prediction.
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use super::ExactParameterMaterializer;
 use crate::BackendFailure;
@@ -35,7 +35,7 @@ where
 
     /// Binds native resources to the exact source admitted by portable preparation.
     fn bind_source<'a>(
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         context: &'a <B::Tensor as Tensor>::Context,
         source_context: &'a <B::Tensor as Tensor>::Context,
     ) -> Self::Context<'a>;

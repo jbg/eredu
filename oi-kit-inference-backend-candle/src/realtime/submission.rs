@@ -2,7 +2,7 @@
 
 use std::{rc::Rc, sync::Arc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     eager_completion::EagerCompletion,
     realtime_mechanisms::{
         RealtimeCompletionCreationError, RealtimeQueue, RealtimeSubmissionOwner,
@@ -10,7 +10,7 @@ use eredu_core::{
     },
     BackendFailure, Completion,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 use crate::{device::CandleSettlement, CandleContext, CandleTensor};
 

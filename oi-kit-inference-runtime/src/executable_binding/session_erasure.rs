@@ -22,11 +22,11 @@ use crate::{
     ReplicatedTextExecutionStrategy, ReplicatedTextMaterializationTask, ResidencyReport,
     RuntimeState,
 };
-use eredu_core::backend::TextExecutableTypes;
-use eredu_core::speculative::{
+use oi_kit_inference_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::speculative::{
     erasure::ErasedGenerationExecutor, SpeculativeActivationCapture, SpeculativeControlError,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     communication::CommunicationAuthority,
     parameters::ParameterError,
     residency::{
@@ -35,7 +35,7 @@ use eredu_core::{
     },
     BackendFailure, Observed, SubmissionBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Observations of a copied or installed state owner.
@@ -128,8 +128,8 @@ impl<M, N> TextInvocationResources for TextPublication<M, N>
 where
     M: TextExecutableTypes,
     N: crate::dense::DenseResidencyMechanisms
-        + eredu_core::residency::NativeBankMechanisms<
-            Backend: eredu_nn::GroupedNeuralBackend<Tensor = M::Tensor>,
+        + oi_kit_inference_core::residency::NativeBankMechanisms<
+            Backend: oi_kit_inference_nn::GroupedNeuralBackend<Tensor = M::Tensor>,
             BankError = M::Error,
         >,
 {
@@ -183,7 +183,7 @@ where
 
 impl<N> super::LocalTextResources for N
 where
-    N: eredu_core::checkpoint_mechanisms::TextPublicationResources,
+    N: oi_kit_inference_core::checkpoint_mechanisms::TextPublicationResources,
 {
     type LocalResources = TextPublication<super::PortableTextTypes<N::Values>, N::BankStorage>;
 
@@ -220,7 +220,7 @@ impl<B, Bank, E, G, R, I, T, U, V> TextBankTelemetry<B, Bank>
 
 impl<B, Bank, P> TextBankTelemetry<B, Bank> for crate::RoutedBankProviders<P>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     Bank: crate::expert::AddressableGroupedBank<
         B,
         Report = crate::expert::ParameterBankResidencyReport,
@@ -259,13 +259,13 @@ impl<B, Bank, P: TextBankTelemetry<B, Bank>> TextBankTelemetry<B, Bank>
 impl<B, Bank, P, N, D, G> TextBankTelemetry<B, Bank>
     for crate::ParameterProviders<P, Option<crate::row_lookup::BoundRowLookups<B, N, D, G>>>
 where
-    B: eredu_nn::DistributedNeuralBackend
-        + eredu_core::checkpoint_mechanisms::CheckpointParameterBackend,
+    B: oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend,
     N: DenseResidencyMechanisms + Clone,
     D: crate::row_lookup::RowDecode<B, N>,
     D::Error: std::error::Error + Send + Sync + 'static,
     G: Clone + std::borrow::Borrow<B::ParallelContext>,
-    N::Transfer: eredu_core::residency::ResidencyTransferOrdering<
+    N::Transfer: oi_kit_inference_core::residency::ResidencyTransferOrdering<
         <B::Tensor as Tensor>::Context,
         Error = N::Error,
     >,
@@ -321,9 +321,11 @@ impl<A, B, S, M, R, D, N, P>
     for CompositeSessionIngress<A::AdmissionConfig>
 where
     M: TextErasureTypes<Tensor = B::Tensor, Context = B::Executor>,
-    B: SubmissionBackend<Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context>,
+    B: SubmissionBackend<
+        Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: RuntimeState<B>,
-    A: CompositeArchitecture<B, S, Error = eredu_nn::Error>,
+    A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     R: crate::ReplicatedTextSessionMechanisms<A, B, State = S>,
     R::PolicyError: std::fmt::Display,
     D: ReplicatedTextExecutionStrategy<A, B, S, R::ResidentPolicy, R::BoundedPolicy>,
@@ -365,9 +367,11 @@ where
 impl<A, B, S, R, D, I, N, P, M> ErasedTextExecutable<M>
     for BoundTextSession<ReplicatedTextSession<A, B, R, D>, I, N, P>
 where
-    B: SubmissionBackend<Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context>,
+    B: SubmissionBackend<
+        Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: RuntimeState<B> + 'static,
-    A: LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     R: ReplicatedTextSnapshotMechanisms<
         A,
         B,
@@ -393,7 +397,7 @@ where
         AttentionState = M::PredictionState,
     >,
 {
-    fn realized_session_capabilities(&self) -> eredu_core::SessionCapabilities {
+    fn realized_session_capabilities(&self) -> oi_kit_inference_core::SessionCapabilities {
         self.session.session_capabilities()
     }
 
@@ -414,7 +418,7 @@ where
 
     fn visit_loaded_parameters(
         &mut self,
-        visitor: &mut dyn eredu_nn::ParameterSlotVisitor<M::Tensor>,
+        visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<M::Tensor>,
     ) -> bool {
         if self.has_embedded_prediction()
             || !self.banks.parameter_banks().is_empty()
@@ -585,7 +589,7 @@ where
 
     fn materialization_report(
         &self,
-    ) -> Option<&eredu_checkpoint::quantization::WeightMaterializationReport> {
+    ) -> Option<&oi_kit_inference_checkpoint::quantization::WeightMaterializationReport> {
         self.session.materialization_report()
     }
 
@@ -638,10 +642,11 @@ impl<A, B, S, R, D, N, P, M> ErasedExternalPredictionExecutable<M>
         P,
     >
 where
-    B: SubmissionBackend<Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context>
-        + 'static,
+    B: SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        > + 'static,
     S: RuntimeState<B> + 'static,
-    A: CompositeArchitecture<B, S, Error = eredu_nn::Error>,
+    A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     R: crate::ReplicatedTextSessionMechanisms<A, B, State = S> + 'static,
     R::PolicyError: std::error::Error + Send + Sync + 'static,
     R::Error: std::error::Error + Send + Sync + 'static,
@@ -657,7 +662,8 @@ where
         &self,
         state: &M::PredictionState,
         additional: u64,
-    ) -> Result<eredu_core::speculative::SpeculativeModelMemoryObservation, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation, BackendFailure>
+    {
         use crate::text_session_driver::capability::BankMemoryFacts;
         let (current_positions, current_state_bytes, peak_state_bytes) =
             M::continuation_state(state, additional)?;
@@ -680,19 +686,21 @@ where
             .map_err(BackendFailure::from_error)?
             .ok_or_else(|| {
                 BackendFailure::new(
-                    eredu_core::BackendFailureKind::Unsupported,
+                    oi_kit_inference_core::BackendFailureKind::Unsupported,
                     std::io::Error::other("installed backend cannot report continuation memory"),
                 )
             })?;
-        Ok(eredu_core::speculative::SpeculativeModelMemoryObservation {
-            current_positions,
-            current_state_bytes,
-            peak_state_bytes,
-            parameters: memory.parameters,
-            parameter_conversions: memory.parameter_conversions,
-            available: memory.available,
-            allocator_cache_limit: memory.allocator_cache_limit,
-        })
+        Ok(
+            oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation {
+                current_positions,
+                current_state_bytes,
+                peak_state_bytes,
+                parameters: memory.parameters,
+                parameter_conversions: memory.parameter_conversions,
+                available: memory.available,
+                allocator_cache_limit: memory.allocator_cache_limit,
+            },
+        )
     }
 
     fn target_placements(&mut self) -> &mut crate::speculative::ExternalTargetPlacements {
@@ -747,7 +755,7 @@ where
         let context = self.native.context();
         let placements = &mut self.ingress.external_target;
         let admission = &self.ingress.admission;
-        let prepared = prepared.map_err(eredu_nn::Error::backend_source);
+        let prepared = prepared.map_err(oi_kit_inference_nn::Error::backend_source);
         let result = self.session.with_prediction_target_state::<_, M::Error>(
             &mut lane,
             context,
@@ -762,7 +770,7 @@ where
                             Ok(value) => {
                                 parts = value;
                                 PreparedCompositeInput::new(&parts.0, &parts.1)
-                                    .map_err(eredu_nn::Error::backend)
+                                    .map_err(oi_kit_inference_nn::Error::backend)
                             }
                             Err(error) => Err(error),
                         };

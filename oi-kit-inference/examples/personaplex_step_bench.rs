@@ -5,11 +5,13 @@ use std::{path::PathBuf, time::Instant};
 #[path = "support/realtime.rs"]
 mod realtime_support;
 
-use eredu_architectures::moshi::personaplex_prompt::{AUDIO_TOKENS_PER_STREAM, SINE_TOKENS};
-use eredu_backend_mlx::native::{ExecutionContext, MlxRealtimeExecutionContext};
-use eredu_core::scheduler::RequestId;
-use eredu_core::QuantizationRequest;
-use eredu_core::RealtimeSampling;
+use oi_kit_inference_architectures::moshi::personaplex_prompt::{
+    AUDIO_TOKENS_PER_STREAM, SINE_TOKENS,
+};
+use oi_kit_inference_backend_mlx::native::{ExecutionContext, MlxRealtimeExecutionContext};
+use oi_kit_inference_core::scheduler::RequestId;
+use oi_kit_inference_core::QuantizationRequest;
+use oi_kit_inference_core::RealtimeSampling;
 use safemlx::{Array, Device, DeviceType, Stream};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -22,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let model_dir = positional
         .first()
         .map(|value| PathBuf::from(value.as_str()))
-        .or_else(|| std::env::var_os("EREDU_PERSONAPLEX_DIR").map(PathBuf::from))
+        .or_else(|| std::env::var_os("OI_KIT_INFERENCE_PERSONAPLEX_DIR").map(PathBuf::from))
         .expect("usage: personaplex_step_bench <model-dir> [frames] [--quantize-on-load <cache-dir> <cache-bytes>]");
     let frames = positional
         .get(1)
@@ -51,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .get(index + 2)
             .ok_or("quantization requires a prepared cache byte budget")?
             .parse()?;
-        let cache = eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
+        let cache = oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
             directory,
             max_bytes,
         };
@@ -60,18 +62,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let backend = MlxRealtimeExecutionContext::new(stream, weights_stream);
         let mut model = realtime_support::load(
             &backend,
-            match eredu_architectures::realtime::prepare_realtime_model(
-                &eredu_architectures::realtime::RealtimeArtifactRequest::safetensors(&model_dir),
+            match oi_kit_inference_architectures::realtime::prepare_realtime_model(
+                &oi_kit_inference_architectures::realtime::RealtimeArtifactRequest::safetensors(
+                    &model_dir,
+                ),
             )? {
-                eredu_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => {
-                    preparation
-                }
+                oi_kit_inference_architectures::realtime::PreparedRealtimeArtifact::Moshi(
+                    preparation,
+                ) => preparation,
                 _ => return Err("expected a Moshi-family realtime artifact".into()),
             },
-            eredu_runtime::NormalizedLoadRequest::with_quantization(QuantizationRequest::Affine {
-                group_size: 64,
-                bits: 4,
-            })
+            oi_kit_inference_runtime::NormalizedLoadRequest::with_quantization(
+                QuantizationRequest::Affine {
+                    group_size: 64,
+                    bits: 4,
+                },
+            )
             .with_prepared_checkpoint_cache(cache),
         )?;
         stream.synchronize()?;
@@ -81,19 +87,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         safemlx::memory::reset_peak_memory()?;
         let load_start = Instant::now();
-        let preparation = match eredu_architectures::realtime::prepare_realtime_model(
-            &eredu_architectures::realtime::RealtimeArtifactRequest::safetensors(&model_dir),
+        let preparation = match oi_kit_inference_architectures::realtime::prepare_realtime_model(
+            &oi_kit_inference_architectures::realtime::RealtimeArtifactRequest::safetensors(
+                &model_dir,
+            ),
         )? {
-            eredu_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => {
-                preparation
-            }
+            oi_kit_inference_architectures::realtime::PreparedRealtimeArtifact::Moshi(
+                preparation,
+            ) => preparation,
             _ => return Err("expected a Moshi-family realtime artifact".into()),
         };
         let backend = MlxRealtimeExecutionContext::new(stream, weights_stream);
         let mut model = realtime_support::load(
             &backend,
             preparation,
-            eredu_runtime::NormalizedLoadRequest::default(),
+            oi_kit_inference_runtime::NormalizedLoadRequest::default(),
         )?;
         stream.synchronize()?;
         println!("load_s={:.3}", load_start.elapsed().as_secs_f64());

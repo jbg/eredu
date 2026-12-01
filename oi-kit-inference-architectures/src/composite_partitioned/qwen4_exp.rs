@@ -7,7 +7,7 @@ use crate::qwen4_exp::{
     target::{BoundTargetSpec, TargetTensorPartition},
 };
 
-type GatedPlan = crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>;
+type GatedPlan = crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>;
 
 fn invalid<E>(error: impl std::fmt::Display) -> CompositePartitionPreparationError<E> {
     CompositePartitionPreparationError::Architecture(error.to_string())
@@ -20,17 +20,17 @@ fn local_geometry(
     bound: &BoundTargetSpec,
     ingress: &MediaIngress,
     vision: &crate::qwen::vision::Declaration,
-    rank: eredu_core::ParallelRankTopology,
+    rank: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<
     (
         TargetTensorPartition,
-        eredu_runtime::ArchitectureParameterDescription,
+        oi_kit_inference_runtime::ArchitectureParameterDescription,
         LocalModelLayout,
         GatedPlan,
     ),
     String,
 > {
-    let error = |error: eredu_nn::Error| error.to_string();
+    let error = |error: oi_kit_inference_nn::Error| error.to_string();
     let tensor = bound
         .geometry()
         .tensor_partition(rank.tensor_parallel_rank(), rank.tensor_parallel_size())
@@ -77,11 +77,12 @@ impl PreparedConditionalPartition {
         visitor: V,
     ) -> Result<V::Output, CompositePartitionPreparationError<V::Error>>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-        S: eredu_runtime::LayerRuntimeState<B>,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>
             + RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         V: AuthoritativeCompositePartitionVisitor<B, S, crate::SelectedRoutedBank>,
     {
         let prepared = self.prepare::<B, S, V::Error>(context)?;
@@ -102,11 +103,12 @@ impl PreparedConditionalPartition {
         CompositePartitionPreparationError<E>,
     >
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-        S: eredu_runtime::LayerRuntimeState<B>,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>
             + RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     {
         let target = self.prepared_target().clone();
         let ingress = self.ingress().clone();
@@ -180,7 +182,7 @@ impl PreparedConditionalPartition {
             let source_vision = ingress.vision().scopes().clone();
             let (source_tensor, source_parameters, source_layout, source_experts) =
                 local_geometry(&source_bound, &ingress, &source_vision, rank).map_err(invalid)?;
-            if eredu_runtime::derive_partitioned_transform_source_layout(
+            if oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
                 &source_parameters,
                 &parameters,
                 rank,
@@ -227,7 +229,7 @@ impl PreparedConditionalPartition {
             .units();
         let rows = match execution.row_lookups() {
             Some(plan) => {
-                let sources = eredu_runtime::PreparedRowLookups::new(
+                let sources = oi_kit_inference_runtime::PreparedRowLookups::new(
                     row_sources
                         .entries()
                         .values()
@@ -262,12 +264,13 @@ impl PreparedConditionalPartition {
             target.spec().configuration().hidden_size as usize,
         )
         .map_err(invalid)?;
-        let tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
-            selected.materialization_tasks(),
-            &parameters,
-            &partition,
-        )
-        .map_err(invalid)?;
+        let tasks =
+            oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
+                selected.materialization_tasks(),
+                &parameters,
+                &partition,
+            )
+            .map_err(invalid)?;
         let publication = crate::partitioned_execution::PublicationValueDescriptor::new(
             target.spec().configuration().vocabulary,
         )
@@ -300,15 +303,15 @@ impl PreparedConditionalPartition {
         binding: crate::prepared_execution::RetainedPredictionBinding,
     ) -> Result<V::Output, CompositePartitionPreparationError<V::Error>>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::HyperNeuralBackend
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::HyperNeuralBackend
             + 'static,
-        S: eredu_runtime::LayerRuntimeState<B>,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>
             + RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         V: AuthoritativeCompositePartitionVisitor<B, S, crate::SelectedRoutedBank>,
     {
         let prediction = self
@@ -326,10 +329,10 @@ impl PreparedConditionalPartition {
             return Err(invalid("prediction requires a routed target"));
         };
         let source = self.prepared_target().artifact().clone();
-        let target_source = eredu_runtime::restrict_checkpoint_handoff(
+        let target_source = oi_kit_inference_runtime::restrict_checkpoint_handoff(
             execution.text().requirements(),
             source.clone(),
-            eredu_runtime::SourceHandoffScope::Primary,
+            oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
         .map_err(|handoff| invalid(handoff.to_string()))?;
         let provider_source = crate::partitioned_execution::qwen4_exp::prediction_provider_source(

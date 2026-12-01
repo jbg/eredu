@@ -1,6 +1,6 @@
 //! Local capture and intervention on the shared causal submission boundary.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{AdmittedCapturePlan, CaptureDeclarations, CaptureDiscovery, CaptureError},
     intervention::{AdmittedInterventionPlan, InterventionDiscovery, InterventionEstimator},
 };
@@ -120,7 +120,9 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
                 Ok::<_, CaptureError>((plan, estimator))
             })
             .transpose()?;
-        if capture.plan().provenance == eredu_core::capture::CaptureProvenance::ContentExact {
+        if capture.plan().provenance
+            == oi_kit_inference_core::capture::CaptureProvenance::ContentExact
+        {
             self.local_capture_discovery()?;
         }
         crate::intervention::install_session(slot, capture, intervention)
@@ -156,7 +158,7 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
             prepare_local_invocation(
                 capture,
                 0,
-                eredu_core::capture::CapturePhase::Prefill,
+                oi_kit_inference_core::capture::CapturePhase::Prefill,
                 shape,
             )
             .map_err(TextOperationError::Backend)?;
@@ -198,7 +200,7 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
             prepare_local_invocation(
                 capture,
                 prediction,
-                eredu_core::capture::CapturePhase::Decode,
+                oi_kit_inference_core::capture::CapturePhase::Decode,
                 shape,
             )
             .map_err(TextOperationError::Backend)?;
@@ -251,8 +253,8 @@ pub(super) fn no_local_intervention() -> CaptureError {
 pub(super) fn prepare_local_invocation(
     capture: &mut CaptureSession,
     prediction: u64,
-    phase: eredu_core::capture::CapturePhase,
-    shape: eredu_core::capture::CaptureInvocationShape,
+    phase: oi_kit_inference_core::capture::CapturePhase,
+    shape: oi_kit_inference_core::capture::CaptureInvocationShape,
 ) -> Result<(), BackendFailure> {
     capture
         .set_commitment_boundary(prediction)

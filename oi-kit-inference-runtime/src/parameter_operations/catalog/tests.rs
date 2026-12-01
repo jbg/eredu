@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     component::ComponentCoordinateMap,
     intervention::InterventionDtype,
     parameters::{ParameterAccess, ProjectionInputTransform},

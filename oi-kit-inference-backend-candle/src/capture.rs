@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU64;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capability::{NativeExecutionMemory, NativeWorkspaceEstimate},
     capture::{CaptureWorkspace, CaptureWorkspaceModel},
     BackendFailure,
@@ -56,8 +56,8 @@ impl NativeExecutionMemory<Self> for CandleContext {
 
     fn placement_memory(
         backend: &Self,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, BackendFailure> {
-        eredu_core::capability::NativePlacementMemory::placement_memory(backend)
+    ) -> Result<oi_kit_inference_core::capability::ParameterMemoryFacts, BackendFailure> {
+        oi_kit_inference_core::capability::NativePlacementMemory::placement_memory(backend)
     }
 
     fn capture_completes_per_step() -> bool {
@@ -65,10 +65,10 @@ impl NativeExecutionMemory<Self> for CandleContext {
     }
 }
 
-impl eredu_core::capability::NativePlacementMemory for CandleContext {
+impl oi_kit_inference_core::capability::NativePlacementMemory for CandleContext {
     fn placement_memory(
         &self,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::capability::ParameterMemoryFacts, BackendFailure> {
         Ok(crate::memory::placement_memory(self))
     }
 
@@ -79,7 +79,7 @@ impl eredu_core::capability::NativePlacementMemory for CandleContext {
 
 use crate::{text_native::CandleInputInspector, CandleTensor};
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{
         host::{estimate_host_transform, transform_f32, transform_scores},
         CaptureBackend, CaptureCapabilities, CaptureError, CapturePayload, CaptureSelection,
@@ -169,7 +169,7 @@ impl CaptureBackend for CandleCapture<'_> {
         geometry: RoutedUnitGeometry,
         slice: &ResolvedCaptureSlice,
     ) -> Option<Result<RoutedUnitCapture, BackendFailure>> {
-        Some(eredu_core::capture::capture_routed_units(
+        Some(oi_kit_inference_core::capture::capture_routed_units(
             &routed::NativeRoutedReadout(self.context),
             source,
             geometry,

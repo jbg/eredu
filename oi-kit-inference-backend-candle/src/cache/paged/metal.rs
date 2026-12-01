@@ -2,7 +2,7 @@
 
 use super::{invalid, BackendFailure, CandleContext, CandleTensor, DType, Error, NativeTensor};
 use candle_core::D;
-use eredu_nn::arithmetic::Bf16DotGeometry;
+use oi_kit_inference_nn::arithmetic::Bf16DotGeometry;
 
 pub(super) struct OrderedMetalAttention {
     end: i64,

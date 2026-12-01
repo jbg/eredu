@@ -6,7 +6,7 @@
 //! facade namespace for composing those semantics with reference, mock, or
 //! selected native mechanisms.
 
-pub use eredu_architectures::lfm3::audio::{
+pub use oi_kit_inference_architectures::lfm3::audio::{
     AdmittedAudioGguf, ArtifactError as AudioArtifactError, AudioAdvance, AudioGgufEncoding,
     AudioGgufError, AudioGgufSpeechBindings, AudioGgufSpeechSources, AudioMode, AudioPhase,
     AudioRequest, AudioResidentParameterBytes, AudioSession, AudioSessionError, AudioSnapshot,
@@ -14,11 +14,11 @@ pub use eredu_architectures::lfm3::audio::{
     AudioTranscriptionSnapshot, LogMelFeatures, PreparedAudio, ResidentAudioError,
 };
 #[cfg(feature = "audio")]
-pub use eredu_architectures::lfm3::audio::{
+pub use oi_kit_inference_architectures::lfm3::audio::{
     AudioIngress, AudioIngressError, AudioIngressProgress, AudioIngressRequest,
     AudioIngressSnapshot, AudioPcmTranscription, AudioPcmTranscriptionSnapshot,
 };
-pub use eredu_architectures::voicechat::precision::{SpeechFloat, SpeechPrecision};
+pub use oi_kit_inference_architectures::voicechat::precision::{SpeechFloat, SpeechPrecision};
 
 pub use crate::runtime::voicechat::{
     BoundVoiceChatFork, BoundVoiceChatSession, PreparedVoiceChatPhrase, PreparedVoiceChatPrompt,
@@ -57,24 +57,28 @@ mod categorical_binding;
 mod selected;
 mod speech;
 pub use categorical::*;
-pub use eredu_runtime::RealtimeBackendFactory;
+pub use oi_kit_inference_runtime::RealtimeBackendFactory;
 pub use selected::{bind_realtime, prepare_realtime, PreparedRealtime, RealtimeSession};
 pub use speech::{
     ShareSpeechExecution, SpeechRealtimeFork, SpeechRealtimeSession, SpeechRealtimeSnapshot,
 };
 
-pub use eredu_architectures::realtime::{
+pub use oi_kit_inference_architectures::realtime::{
     prepare_realtime_model, PreparedRealtimeArtifact, RealtimeArtifactRequest,
     RealtimeArtifactSource, RealtimeAssetDirectories, RealtimePreparationError,
 };
 
-pub use eredu_architectures::voicechat::silence::{
+pub use oi_kit_inference_architectures::voicechat::silence::{
     PreparedSilenceConditioning, SilenceConditioningError,
 };
-pub use eredu_architectures::voicechat::transcription::{RnntTextDecoder, RnntTextError};
-pub use eredu_media::audio::streaming::{FinalPcmFrame, PcmFinishPolicy, PcmFrameSource};
+pub use oi_kit_inference_architectures::voicechat::transcription::{
+    RnntTextDecoder, RnntTextError,
+};
+pub use oi_kit_inference_media::audio::streaming::{
+    FinalPcmFrame, PcmFinishPolicy, PcmFrameSource,
+};
 
-pub use eredu_core::{
+pub use oi_kit_inference_core::{
     execution_control::{SnapshotLimits, SnapshotUsage},
     scheduler::{
         RequestId, RequestStatus, SchedulerCapabilities, SchedulerLimits, SchedulerReport,
@@ -84,7 +88,7 @@ pub use eredu_core::{
     RealtimeFrameScheduleState, RealtimeInputFrame, RealtimeOutputFrame, RealtimeSampling,
     RealtimeSpeechConfig, SessionCapabilities,
 };
-pub use eredu_runtime::{
+pub use oi_kit_inference_runtime::{
     RealtimeChannelIngressError, RealtimeChannelValues, RealtimeFrameContract,
     RealtimeFrameContractError, RealtimeGenerationContract, RealtimeGenerationState,
     RealtimeModelSessionIdentity, RealtimeScheduleDescriptor, RealtimeScheduleState,
@@ -108,7 +112,7 @@ impl<M> PreparedRealtimeModel<M> {
     /// Binds a mechanism to the exact identity selected before construction.
     pub fn new(
         mechanism: M,
-        selected: &eredu_runtime::SelectedRealtimeRealization,
+        selected: &oi_kit_inference_runtime::SelectedRealtimeRealization,
         capabilities: SessionCapabilities,
     ) -> Self {
         Self {

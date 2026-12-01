@@ -1,10 +1,10 @@
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeDtype},
     store::{CheckpointLease, CheckpointSource, EncodedTensorLease, StoreError, TensorSelection},
     Endian, GgmlType, SourceTensorEncoding,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{
         bounded_quantization::BoundedQuantizationBackend,
         recipe_execution::{self, RecipeExecution},
@@ -12,7 +12,7 @@ use eredu_core::{
     },
     BackendFailure, BackendFailureKind,
 };
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 
 use crate::{CandleContext, CandleNeuralBackend, CandleTensor};
 
@@ -114,7 +114,7 @@ fn validate_recipe_node(
                     ..
                 } => Ok(()),
                 SourceTensorEncoding::Gguf { ggml_type, endian }
-                    if eredu_gguf::BlockDecoder::new(ggml_type, endian).is_ok() =>
+                    if oi_kit_inference_gguf::BlockDecoder::new(ggml_type, endian).is_ok() =>
                 {
                     Ok(())
                 }
@@ -226,7 +226,7 @@ pub(crate) fn decode_scaled_e4m3(
         .map_err(Error::backend_source)?;
     let decoded: Vec<_> = bytes
         .into_iter()
-        .map(|byte| eredu_checkpoint::fp8::decode_e4m3(byte) * scale)
+        .map(|byte| oi_kit_inference_checkpoint::fp8::decode_e4m3(byte) * scale)
         .collect();
     NativeTensor::from_vec(decoded, weight.shape(), weight.device()).map_err(Error::backend_source)
 }
@@ -461,11 +461,11 @@ impl CheckpointParameterBackend for CandleNeuralBackend {
 }
 
 fn materialize_gguf(
-    lease: &eredu_checkpoint::gguf_store::GgufLease,
+    lease: &oi_kit_inference_checkpoint::gguf_store::GgufLease,
     context: &CandleContext,
     allow_cuda_qtensor: bool,
 ) -> Result<CandleTensor, Error> {
-    use eredu_gguf::{ConvertedTensor, DenseDtype};
+    use oi_kit_inference_gguf::{ConvertedTensor, DenseDtype};
     if !lease.selection_is_materialized() {
         return Err(Error::backend(
             "GGUF read did not realize the selected tensor view",
@@ -491,7 +491,7 @@ fn materialize_gguf(
             (value.shape, dtype, value.data, None)
         }
         ConvertedTensor::IQuant(value)
-            if eredu_gguf::BlockDecoder::new(value.ggml_type, value.endian).is_ok() =>
+            if oi_kit_inference_gguf::BlockDecoder::new(value.ggml_type, value.endian).is_ok() =>
         {
             (
                 value.packed_shape().map_err(Error::backend_source)?,
@@ -624,23 +624,23 @@ pub enum ParameterReadError {
     Binding(#[from] BackendFailure),
     /// The prepared source could not supply the selected bytes.
     #[error(transparent)]
-    Store(#[from] eredu_checkpoint::store::StoreError),
+    Store(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// Tensor materialization failed.
     #[error(transparent)]
     Tensor(#[from] Error),
     /// Portable residency rejected the copy.
     #[error(transparent)]
-    Residency(#[from] eredu_core::residency::ResidencyLedgerError),
+    Residency(#[from] oi_kit_inference_core::residency::ResidencyLedgerError),
     /// Conversion retention could not be observed or changed.
     #[error(transparent)]
-    Retention(#[from] eredu_core::residency::conversion_claim::ConversionRetentionError),
+    Retention(#[from] oi_kit_inference_core::residency::conversion_claim::ConversionRetentionError),
     /// Resource description is invalid.
     #[error(transparent)]
-    Resources(#[from] eredu_core::resources::ResourceDescriptionError),
+    Resources(#[from] oi_kit_inference_core::resources::ResourceDescriptionError),
 }
 
-impl eredu_core::checkpoint_mechanisms::ParameterReadScope for CandleContext {
-    type DirectRead = eredu_checkpoint::recipe::EncodedRecipeRead;
+impl oi_kit_inference_core::checkpoint_mechanisms::ParameterReadScope for CandleContext {
+    type DirectRead = oi_kit_inference_checkpoint::recipe::EncodedRecipeRead;
     type Value = CandleTensor;
     type Pending = Vec<CandleTensor>;
     type Error = ParameterReadError;
@@ -652,7 +652,7 @@ impl eredu_core::checkpoint_mechanisms::ParameterReadScope for CandleContext {
     fn direct_read(
         &self,
         source: &dyn CheckpointSource,
-        binding: &eredu_core::residency::parameter_binding::WeightBinding,
+        binding: &oi_kit_inference_core::residency::parameter_binding::WeightBinding,
     ) -> Result<Option<Self::DirectRead>, ParameterReadError> {
         let direct;
         let recipe = match binding.recipe() {
@@ -679,7 +679,10 @@ impl eredu_core::checkpoint_mechanisms::ParameterReadScope for CandleContext {
 
     fn submit_direct(
         &mut self,
-        reads: Vec<(Self::DirectRead, eredu_nn::ParameterStorageLayout)>,
+        reads: Vec<(
+            Self::DirectRead,
+            oi_kit_inference_nn::ParameterStorageLayout,
+        )>,
     ) -> Result<Self::Pending, ParameterReadError> {
         // Candle imports consume these bytes into native-owned tensor storage.
         reads
@@ -697,9 +700,9 @@ impl eredu_core::checkpoint_mechanisms::ParameterReadScope for CandleContext {
     fn submit_ordinary(
         &mut self,
         _: &str,
-        input: eredu_core::checkpoint_mechanisms::ParameterReadInput<'_>,
+        input: oi_kit_inference_core::checkpoint_mechanisms::ParameterReadInput<'_>,
     ) -> Result<Self::Pending, ParameterReadError> {
-        use eredu_core::checkpoint_mechanisms::ParameterReadInput;
+        use oi_kit_inference_core::checkpoint_mechanisms::ParameterReadInput;
         let tensor = match input {
             ParameterReadInput::Lease(lease) => CandleNeuralBackend::materialize(lease, self),
             ParameterReadInput::Recipe(recipe, source) => {
@@ -720,8 +723,8 @@ impl eredu_core::checkpoint_mechanisms::ParameterReadScope for CandleContext {
         let mut cause: Option<&dyn std::error::Error> = Some(error);
         while let Some(error) = cause {
             if matches!(
-                error.downcast_ref::<eredu_checkpoint::store::StoreError>(),
-                Some(eredu_checkpoint::store::StoreError::CapacityExhausted { .. })
+                error.downcast_ref::<oi_kit_inference_checkpoint::store::StoreError>(),
+                Some(oi_kit_inference_checkpoint::store::StoreError::CapacityExhausted { .. })
             ) {
                 return true;
             }

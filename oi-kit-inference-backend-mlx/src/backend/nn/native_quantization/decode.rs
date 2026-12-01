@@ -17,7 +17,7 @@ pub(super) fn packed_linear_cpu(
     let evaluated = input.evaluated()?;
     let width = view.columns as usize;
     let rows = input.size() / width;
-    let activations = eredu_gguf::packed_dot::PackedDotActivations::new(
+    let activations = oi_kit_inference_gguf::packed_dot::PackedDotActivations::new(
         encoding,
         width,
         evaluated
@@ -66,12 +66,12 @@ impl NativeQuantizedTensor {
     pub(super) fn packed_rows<'a>(
         &self,
         raw: &'a [u8],
-    ) -> Result<eredu_gguf::PackedRows<'a>, Exception> {
+    ) -> Result<oi_kit_inference_gguf::PackedRows<'a>, Exception> {
         let physical_rows = (self.matrix_count as usize)
             .checked_mul(self.physical_rows as usize)
             .ok_or_else(|| Exception::custom("native packed row count overflows"))?;
         let encoding = self.format().ggml_type().expect("native block encoding");
-        eredu_gguf::BlockDecoder::new(encoding, self.storage.endian)
+        oi_kit_inference_gguf::BlockDecoder::new(encoding, self.storage.endian)
             .and_then(|decoder| decoder.packed_rows(raw, physical_rows, self.columns as usize))
             .map_err(block_decode_error)
     }
@@ -88,7 +88,7 @@ impl NativeQuantizedTensor {
 
     pub(super) fn decode_row(
         &self,
-        packed: &eredu_gguf::PackedRows<'_>,
+        packed: &oi_kit_inference_gguf::PackedRows<'_>,
         matrix: i32,
         row: i32,
         output: &mut [f32],
@@ -99,7 +99,7 @@ impl NativeQuantizedTensor {
     }
 }
 
-pub(super) fn block_decode_error(error: eredu_gguf::Error) -> Exception {
+pub(super) fn block_decode_error(error: oi_kit_inference_gguf::Error) -> Exception {
     Exception::custom(error.to_string())
 }
 
@@ -130,9 +130,12 @@ pub(super) fn native_grouped_linear_cpu(
     {
         let width = weight.columns as usize;
         let encoding = weight.format().ggml_type().expect("native GGUF encoding");
-        let activations =
-            eredu_gguf::packed_dot::PackedDotActivations::new(encoding, width, input_values)
-                .map_err(block_decode_error)?;
+        let activations = oi_kit_inference_gguf::packed_dot::PackedDotActivations::new(
+            encoding,
+            width,
+            input_values,
+        )
+        .map_err(block_decode_error)?;
         let (block, bytes) = weight.format().block_geometry();
         let row_bytes = width / block as usize * bytes as usize;
         let mut output = vec![0.0f32; ids.len() * weight.rows as usize];

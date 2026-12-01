@@ -1,6 +1,6 @@
 //! Whole-session MLX speculative generation capability.
 
-use eredu_core::speculative::embedded::EmbeddedPredictionOperators;
+use oi_kit_inference_core::speculative::embedded::EmbeddedPredictionOperators;
 use safemlx::{error::Exception, transforms::async_eval_with_event, Array, Stream};
 
 use super::{
@@ -10,11 +10,13 @@ use super::{
 use crate::backend::nn::tensor::TokenValidationScope;
 use crate::MlxTensor;
 
-impl<Dispatch> eredu_core::session_authority::SpeculativeTargetNative for MlxBackend<'_, Dispatch> {
+impl<Dispatch> oi_kit_inference_core::session_authority::SpeculativeTargetNative
+    for MlxBackend<'_, Dispatch>
+{
     type TargetOperators = super::speculative::autoregressive::MlxAutoregressiveMechanisms;
 }
 
-impl<Dispatch: 'static> eredu_core::session_authority::DraftNativeResources
+impl<Dispatch: 'static> oi_kit_inference_core::session_authority::DraftNativeResources
     for MlxBackend<'_, Dispatch>
 {
     type DraftQueue = Stream;
@@ -25,7 +27,7 @@ impl<Dispatch: 'static> eredu_core::session_authority::DraftNativeResources
 }
 
 impl<'world, Dispatch>
-    eredu_core::speculative::installed::ResidentSpeculation<MlxBackend<'world, Dispatch>>
+    oi_kit_inference_core::speculative::installed::ResidentSpeculation<MlxBackend<'world, Dispatch>>
     for super::speculative::autoregressive::MlxAutoregressiveMechanisms
 {
     type Session = super::session::model_session::MlxSessionMechanisms;
@@ -68,17 +70,19 @@ impl EmbeddedPredictionOperators for MlxEmbeddedPredictionMechanisms {
         Exception::custom(message.into())
     }
 
-    fn failure(error: eredu_core::BackendFailure) -> Exception {
+    fn failure(error: oi_kit_inference_core::BackendFailure) -> Exception {
         Exception::from_source(error)
     }
 
-    fn logits_estimate(logits: &Array) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    fn logits_estimate(
+        logits: &Array,
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         super::speculative::state_snapshot::estimate_array(logits)
     }
 
     fn tensor_estimate(
         value: &MlxTensor,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         super::speculative::state_snapshot::estimate_array(value.as_array())
     }
 
@@ -92,7 +96,7 @@ impl EmbeddedPredictionOperators for MlxEmbeddedPredictionMechanisms {
         row: usize,
         queue: &Stream,
     ) -> Result<Self::Logits, Self::Error> {
-        eredu_nn::sequence::row(value, row, false, queue)
+        oi_kit_inference_nn::sequence::row(value, row, false, queue)
             .map(MlxTensor::into_array)
             .map_err(Exception::from_source)
     }

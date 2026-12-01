@@ -57,7 +57,7 @@ pub(super) fn discovery() -> CaptureDiscovery {
 }
 pub(super) fn interventions() -> InterventionDiscovery {
     InterventionDiscovery {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         artifact_identity: "host-source".into(),
         session_identity: Some("host-session".into()),
         points: vec![InterventionPoint {
@@ -84,8 +84,8 @@ pub(super) fn plans(mode: u8) -> (AdmittedCapturePlan, AdmittedInterventionPlan)
         max_predictions: 20,
     };
     let capture = CapturePlan {
-        schema_version: eredu_core::capture::CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        schema_version: oi_kit_inference_core::capture::CAPTURE_SCHEMA_VERSION,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         limits: limits(),
         selections: if mode & 1 == 0 {
             vec![]
@@ -107,7 +107,7 @@ pub(super) fn plans(mode: u8) -> (AdmittedCapturePlan, AdmittedInterventionPlan)
     )
     .unwrap();
     let intervention = InterventionPlan {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         operations: if mode & 2 == 0 {
             vec![]
         } else {

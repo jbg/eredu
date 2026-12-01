@@ -248,7 +248,7 @@ impl MetadataValue {
     }
 }
 
-/// GGML tensor encodings relevant to Eredu's checkpoint path.
+/// GGML tensor encodings relevant to oi-kit-inference's checkpoint path.
 ///
 /// Numeric codes and block geometry are pinned to llama.cpp commit
 /// `c0bc8591e8815c63cb01dd3f051a8b0df02501c9` (`ggml/include/ggml.h`,

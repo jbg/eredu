@@ -1,14 +1,16 @@
 //! Portable session policy for a bound replicated VL graph.
 
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::PreparedModelInput;
-use eredu_core::{
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::PreparedModelInput;
+use oi_kit_inference_core::{
     capture::CaptureRequestShape,
     residency::{ParameterConversionRetentionTrimReport, ParameterConversionTrimError},
     BackendFailure, CapabilityError, SessionCapabilities,
 };
-use eredu_nn::{AttentionCache, DistributedNeuralBackend, Error, GroupedNeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{
+    AttentionCache, DistributedNeuralBackend, Error, GroupedNeuralBackend, Tensor,
+};
+use oi_kit_inference_runtime::{
     execution_control::SessionState, prefill::RetainedPrefillAdvance, ActivationObserver,
     BoundLocalComponent, DenseDiskStreamReport, LayerRuntimeState, LayerWeightResidency,
     PreparedInputCacheIdentity, ResidencyReport, RuntimeStateComponents,

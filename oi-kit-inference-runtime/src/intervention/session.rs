@@ -77,7 +77,7 @@ pub struct CaptureObserver<'a, B, F> {
     map_error: F,
     next_prediction: Option<u64>,
     routed_path: Option<std::borrow::Cow<'a, str>>,
-    routed_error: Option<&'a dyn Fn(eredu_nn::Error) -> eredu_nn::Error>,
+    routed_error: Option<&'a dyn Fn(oi_kit_inference_nn::Error) -> oi_kit_inference_nn::Error>,
 }
 impl<'a, B, F> CaptureObserver<'a, B, F> {
     /// Creates an observer that forwards all value/control hooks to the shared run.
@@ -96,13 +96,16 @@ impl<'a, B, F> CaptureObserver<'a, B, F> {
     /// The handler must preserve the original cause and performs no native work.
     pub fn with_routed_error_handler(
         mut self,
-        handler: &'a dyn Fn(eredu_nn::Error) -> eredu_nn::Error,
+        handler: &'a dyn Fn(oi_kit_inference_nn::Error) -> oi_kit_inference_nn::Error,
     ) -> Self {
         self.routed_error = Some(handler);
         self
     }
 
-    fn routed_result<R>(&self, result: Result<R, eredu_nn::Error>) -> Result<R, eredu_nn::Error> {
+    fn routed_result<R>(
+        &self,
+        result: Result<R, oi_kit_inference_nn::Error>,
+    ) -> Result<R, oi_kit_inference_nn::Error> {
         result.map_err(|error| match self.routed_error {
             Some(handler) => handler(error),
             None => error,
@@ -158,7 +161,7 @@ where
     }
     fn prepare_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
         pass: crate::ExpertPass,
     ) -> Result<(), E> {
         match self.next_prediction.take() {
@@ -169,12 +172,19 @@ where
         }
         .map_err(|error| (self.map_error)(error.into()))
     }
-    fn complete_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch) -> Result<(), E> {
+    fn complete_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+    ) -> Result<(), E> {
         self.session
             .complete_transaction(epoch)
             .map_err(|error| (self.map_error)(error.into()))
     }
-    fn finish_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch, committed: bool) {
+    fn finish_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        committed: bool,
+    ) {
         self.session.finish_transaction(epoch, committed)
     }
     fn observe(&mut self, path: &str, value: &B::Tensor) -> Result<(), E> {
@@ -186,7 +196,7 @@ where
         &mut self,
         path: &str,
         prototype: &B::Tensor,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     ) -> Result<(), E> {
         self.session.observe_generated(
@@ -207,7 +217,7 @@ where
         &mut self,
         path: &str,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, E> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, E> {
         self.session
             .routing_control(path, rows)
             .map_err(|error| (self.map_error)(error.into()))
@@ -254,21 +264,21 @@ where
     fn intervene(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
-    ) -> Result<Option<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<Option<B::Tensor>, oi_kit_inference_nn::Error> {
         let result = (|| {
             if batch.origins.is_some() || batch.unit_coordinates.is_some() {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "partitioned sparse unit edits require committed distributed receipts",
                 ));
             }
             let path = self.routed_path.as_deref().ok_or_else(|| {
-                eredu_nn::Error::backend("missing sparse intervention invocation")
+                oi_kit_inference_nn::Error::backend("missing sparse intervention invocation")
             })?;
             let token_offset = batch
                 .source_token(0)
                 .and_then(|n| u64::try_from(n).ok())
                 .ok_or_else(|| {
-                    eredu_nn::Error::backend("sparse intervention token offset overflow")
+                    oi_kit_inference_nn::Error::backend("sparse intervention token offset overflow")
                 })?;
             self.session
                 .intervene_routed_units(
@@ -284,20 +294,20 @@ where
                         global_groups: batch.global_groups,
                     },
                 )
-                .map_err(eredu_nn::Error::backend_source)
+                .map_err(oi_kit_inference_nn::Error::backend_source)
         })();
         self.routed_result(result)
     }
     fn observe(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.capture_units(batch, false)
     }
     fn observe_effective(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.capture_units(batch, true)
     }
 }
@@ -309,7 +319,7 @@ where
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
         effective: bool,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let result = self.capture_units_inner(batch, effective);
         self.routed_result(result)
     }
@@ -318,20 +328,21 @@ where
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
         effective: bool,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         if batch.origins.is_some() || batch.unit_coordinates.is_some() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "partitioned routed-unit capture requires committed distributed receipts",
             ));
         }
-        let path = self
-            .routed_path
-            .as_deref()
-            .ok_or_else(|| eredu_nn::Error::backend("missing routed capture invocation"))?;
+        let path = self.routed_path.as_deref().ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("missing routed capture invocation")
+        })?;
         let token_offset = batch
             .source_token(0)
             .and_then(|n| u64::try_from(n).ok())
-            .ok_or_else(|| eredu_nn::Error::backend("routed capture token offset overflow"))?;
+            .ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("routed capture token offset overflow")
+            })?;
         self.session
             .observe_routed_units(
                 &mut self.backend,
@@ -347,6 +358,6 @@ where
                     global_groups: batch.global_groups,
                 },
             )
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }

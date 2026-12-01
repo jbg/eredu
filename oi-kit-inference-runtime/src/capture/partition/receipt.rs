@@ -1,6 +1,6 @@
 //! Expected-producer receipt admission and bounded host-record encoding/decoding.
 use super::*;
-use eredu_core::checkpoint::TensorDtype;
+use oi_kit_inference_core::checkpoint::TensorDtype;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -1005,9 +1005,9 @@ impl PartitionCaptureReceiptPlan {
 
 fn source_representation_matches(
     dtype: Option<&TensorDtype>,
-    data: &eredu_core::TensorObservationData,
+    data: &oi_kit_inference_core::TensorObservationData,
 ) -> bool {
-    use eredu_core::TensorObservationData as Data;
+    use oi_kit_inference_core::TensorObservationData as Data;
     match dtype {
         None | Some(TensorDtype::Encoded(_)) => true,
         Some(TensorDtype::Bool) => matches!(data, Data::Bool(_)),
@@ -1053,7 +1053,7 @@ fn receipt_identity(
         numbers(hash, &value.shape);
     }
     let mut hash = Sha256::new();
-    hash.update(b"eredu.partition.capture.receipt.v4");
+    hash.update(b"oi-kit-inference.partition.capture.receipt.v4");
     word(
         &mut hash,
         match combination {

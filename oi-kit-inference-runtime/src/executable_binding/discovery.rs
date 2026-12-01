@@ -11,8 +11,8 @@ use crate::{
     ForwardCaptureBundle, ParameterPartitionLayout, PredictionTensorAssemblyPlan,
     ReplicatedTextMaterializationTask,
 };
-use eredu_core::communication::CommunicationSessionIdentity;
-use eredu_core::{
+use oi_kit_inference_core::communication::CommunicationSessionIdentity;
+use oi_kit_inference_core::{
     capture::{CaptureDeclarations, CaptureDiscovery, CaptureError, CaptureReservation},
     intervention::{InterventionDiscovery, InterventionMechanisms},
     parameters::ParameterError,
@@ -37,7 +37,7 @@ pub trait ExternalTargetStaticPlacement {
         &self,
         kind: ExternalPredictionTargetOperationKind,
         input_shape: &[i32],
-    ) -> Result<PredictionTensorAssemblyPlan, eredu_nn::Error>;
+    ) -> Result<PredictionTensorAssemblyPlan, oi_kit_inference_nn::Error>;
 }
 
 /// Portable projections exposed by a fully checked executable.
@@ -107,5 +107,5 @@ pub trait LoadedModelDiscovery: SpeculativePartitionCaptureDiscovery {
     fn prepare_target_static_placement(
         &self,
         kind: ExternalPredictionTargetOperationKind,
-    ) -> Result<Option<Box<dyn ExternalTargetStaticPlacement>>, eredu_nn::Error>;
+    ) -> Result<Option<Box<dyn ExternalTargetStaticPlacement>>, oi_kit_inference_nn::Error>;
 }

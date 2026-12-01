@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::PreparedInputCacheIdentity;
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     PromptCacheDescriptor, PromptCacheError, PromptCacheManifest, PromptCacheModelIdentity,
     PromptCacheOptions, PromptCacheRead, PromptCacheStore, PromptCacheStoreError,
 };
@@ -115,22 +115,23 @@ fn unavailable() -> BackendFailure {
     .with_model_state_preserved(true)
 }
 
-impl<B, R, N, M, G> eredu_core::AutomaticPromptCacheSession<B> for TextSessionDriver<R, N, G>
+impl<B, R, N, M, G> oi_kit_inference_core::AutomaticPromptCacheSession<B>
+    for TextSessionDriver<R, N, G>
 where
-    B: eredu_core::TextGenerationBackend,
+    B: oi_kit_inference_core::TextGenerationBackend,
     B::Error: From<BackendFailure>,
     crate::text_session_driver::TextPromptFor<B>: TextPrefillInput,
     N: TextSessionMechanisms<B, Resources = R, Model = M, Generation = G>
         + TextTransactionMechanisms<Error = B::Error>,
     R: DerefMut<Target = TextSessionResourcesFor<B, N>> + 'static,
     M: InstalledTextState + AsRef<N::Executable>,
-    Self: eredu_core::backend::TextOperationDriver<
+    Self: oi_kit_inference_core::backend::TextOperationDriver<
         B,
         Prompt = crate::text_session_driver::TextPromptFor<B>,
     >,
 {
     fn prompt_cache_model_identity(
-        runtime: &eredu_core::ModelRuntime<B, Self>,
+        runtime: &oi_kit_inference_core::ModelRuntime<B, Self>,
     ) -> Result<PromptCacheModelIdentity, BackendFailure> {
         let session = runtime.session();
         if N::control_transport(&session.payload.retained).is_some() {
@@ -145,14 +146,15 @@ where
     }
 
     fn prompt_cache_prefix_fingerprint(
-        runtime: &eredu_core::ModelRuntime<B, Self>,
+        runtime: &oi_kit_inference_core::ModelRuntime<B, Self>,
         prefix: &[u32],
     ) -> Result<String, BackendFailure> {
-        let input = <Self as eredu_core::backend::TextOperationDriver<B>>::prepare_text_prompt(
-            runtime.backend(),
-            prefix.to_vec(),
-        )
-        .map_err(BackendFailure::from_error)?;
+        let input =
+            <Self as oi_kit_inference_core::backend::TextOperationDriver<B>>::prepare_text_prompt(
+                runtime.backend(),
+                prefix.to_vec(),
+            )
+            .map_err(BackendFailure::from_error)?;
         Ok(runtime
             .session()
             .payload
@@ -162,7 +164,7 @@ where
     }
 
     fn estimate_prompt_cache_state(
-        runtime: &eredu_core::ModelRuntime<B, Self>,
+        runtime: &oi_kit_inference_core::ModelRuntime<B, Self>,
     ) -> Result<Option<u64>, BackendFailure> {
         let session = runtime.session();
         session
@@ -177,7 +179,7 @@ where
         if let Some(bytes) = model.as_ref().prompt_cache_storage_bytes()? {
             return Ok(Some(bytes));
         }
-        if let eredu_core::execution_control::ControlSupport::Supported =
+        if let oi_kit_inference_core::execution_control::ControlSupport::Supported =
             super::erased_state::state_support(model)
         {
             return super::erased_state::supported_state(model)?
@@ -192,7 +194,7 @@ where
     }
 
     fn save_prompt_cache(
-        runtime: &mut eredu_core::ModelRuntime<B, Self>,
+        runtime: &mut oi_kit_inference_core::ModelRuntime<B, Self>,
         store: &dyn PromptCacheStore,
         descriptor: PromptCacheDescriptor,
         prefix: &[u32],
@@ -205,16 +207,17 @@ where
     }
 
     fn restore_prompt_cache(
-        runtime: &mut eredu_core::ModelRuntime<B, Self>,
+        runtime: &mut oi_kit_inference_core::ModelRuntime<B, Self>,
         read: &dyn PromptCacheRead,
         descriptor: &PromptCacheDescriptor,
         prefix: &[u32],
     ) -> Result<PromptCacheManifest, BackendFailure> {
-        let input = <Self as eredu_core::backend::TextOperationDriver<B>>::prepare_text_prompt(
-            runtime.backend(),
-            prefix.to_vec(),
-        )
-        .map_err(BackendFailure::from_error)?;
+        let input =
+            <Self as oi_kit_inference_core::backend::TextOperationDriver<B>>::prepare_text_prompt(
+                runtime.backend(),
+                prefix.to_vec(),
+            )
+            .map_err(BackendFailure::from_error)?;
         let (backend, session) = runtime.parts_mut();
         session
             .restore_prompt_cache(

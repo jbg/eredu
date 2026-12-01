@@ -2,12 +2,14 @@
 use crate::resource_lifetimes::{
     compose_resource_peaks, ResourceLifetimeEvent, ResourceLifetimePlan,
 };
-use eredu_core::resources::{
+use oi_kit_inference_core::resources::{
     ResourceCoverage, ResourceDescriptionError, ResourceLifetimeDescription,
 };
 
-use eredu_core::resources::detached::DetachedResourceObservation;
-pub use eredu_core::resources::detached::{DetachedResourceLimits, DetachedResourceScan};
+use oi_kit_inference_core::resources::detached::DetachedResourceObservation;
+pub use oi_kit_inference_core::resources::detached::{
+    DetachedResourceLimits, DetachedResourceScan,
+};
 
 /// Immutable, validated snapshot of one producer's detached holdings.
 /// Multiple records may retain the same backing/owner. Consumers must compose

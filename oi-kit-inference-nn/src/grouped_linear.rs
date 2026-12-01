@@ -148,7 +148,8 @@ mod tests {
         let projection = GroupedProjectionSpec::new(
             crate::ParameterSpec::trainable("bank.weight").unwrap(),
             None,
-            crate::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense).unwrap(),
+            crate::LinearFormatSpec::unscaled(oi_kit_inference_checkpoint::LinearFormat::Dense)
+                .unwrap(),
         )
         .unwrap();
         let global =

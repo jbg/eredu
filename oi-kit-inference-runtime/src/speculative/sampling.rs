@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{AdmittedCapturePlan, CaptureError, CapturePhase, CaptureTokenDomain},
     intervention::AdmittedInterventionPlan,
     refinement::PredictionScoreKind,
@@ -15,9 +15,9 @@ use eredu_core::{
 };
 
 use crate::{capture::CaptureSession, SpeculativeSampler};
-use eredu_core::sampling::{SamplingBackend, TokenDomain};
+use oi_kit_inference_core::sampling::{SamplingBackend, TokenDomain};
 
-use eredu_core::speculative::sampling::SpeculativeSamplingPrimitives;
+use oi_kit_inference_core::speculative::sampling::SpeculativeSamplingPrimitives;
 
 /// Queue and observer assignment derived by the portable sampler.
 pub type SamplingContext<'a, M> =
@@ -94,7 +94,7 @@ where
     fn control_seed<'a>(
         seed: u64,
         context: Self::Context<'a>,
-    ) -> Result<Self::Seed, eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<Self::Seed, oi_kit_inference_core::speculative::SpeculativeControlError>
     where
         Self: 'a,
     {
@@ -106,10 +106,10 @@ where
         token: u32,
         vocabulary: usize,
         position: usize,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError> {
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError> {
         self.inner.control_force_next(
             token,
-            eredu_core::sampling::TokenDomain::new(vocabulary),
+            oi_kit_inference_core::sampling::TokenDomain::new(vocabulary),
             position,
         )
     }
@@ -152,7 +152,7 @@ where
     fn enable_control_capture(
         &mut self,
         plan: AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         crate::speculative::autoregressive::validate_control_capture(&plan)?;
         self.capture = Some(std::rc::Rc::new(std::cell::RefCell::new(
             LogitCapture::new(plan),
@@ -162,7 +162,7 @@ where
 
     fn take_control_captures(
         &mut self,
-    ) -> Vec<eredu_core::speculative::SpeculativePredictionCapture> {
+    ) -> Vec<oi_kit_inference_core::speculative::SpeculativePredictionCapture> {
         self.capture
             .as_ref()
             .map_or_else(Vec::new, |capture| capture.borrow_mut().drain())
@@ -170,9 +170,9 @@ where
 
     fn control_intervene(
         &mut self,
-        plans: Vec<eredu_core::speculative::SpeculativeInterventionPlan>,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError> {
-        use eredu_core::speculative::SpeculativeControlError;
+        plans: Vec<oi_kit_inference_core::speculative::SpeculativeInterventionPlan>,
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError> {
+        use oi_kit_inference_core::speculative::SpeculativeControlError;
         if plans.len() > 2 || (plans.len() == 2 && plans[0].role == plans[1].role) {
             return Err(SpeculativeControlError::Invalid(
                 "supply at most one intervention plan for each model role",
@@ -191,7 +191,7 @@ where
                     .plan
                     .points()
                     .iter()
-                    .any(|point| point.path != eredu_core::MODEL_LOGITS_OBSERVATION_PATH)
+                    .any(|point| point.path != oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH)
                 {
                     return Err(SpeculativeControlError::Unsupported(
                         "speculative tensor edits currently support model.logits only",
@@ -370,7 +370,7 @@ where
                 mask_token_id,
             }),
             TokenDomain::new(M::vocabulary(logits)),
-            &eredu_core::TokenFilter::All,
+            &oi_kit_inference_core::TokenFilter::All,
             stream,
         )
         .map_err(M::from_error)?;
@@ -529,7 +529,9 @@ impl LogitCapture {
 
     #[cfg(feature = "tensor-capture")]
     pub(super) fn observe_read_only<
-        B: eredu_core::capture::CaptureBackend<Error = eredu_core::BackendFailure>,
+        B: oi_kit_inference_core::capture::CaptureBackend<
+            Error = oi_kit_inference_core::BackendFailure,
+        >,
     >(
         &mut self,
         backend: &mut B,
@@ -537,9 +539,9 @@ impl LogitCapture {
         role: SpeculativeCaptureRole,
         position: u64,
         kind: PredictionScoreKind,
-    ) -> Result<(), eredu_core::BackendFailure> {
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.begin(position)
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let result = self
             .session
             .observe(backend, MODEL_LOGITS_OBSERVATION_PATH, scores);

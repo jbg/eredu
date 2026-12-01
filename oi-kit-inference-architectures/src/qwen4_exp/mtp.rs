@@ -1,7 +1,7 @@
 //! Embedded prediction fusion over the retained target residual streams.
 //! SGLang equation reference: 7bdd8fe6ec2a94d6a0d11b885ca9fe6a9f610d53.
-use eredu_nn::residual_streams::ResidualStreamGeometry;
-use eredu_nn::{
+use oi_kit_inference_nn::residual_streams::ResidualStreamGeometry;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearFormatSpec, LinearOperator, LinearSpec,
     LogicalParameterDeclaration, NeuralBackend, NormalizationConstructionSpec,
     NormalizationOperator, NormalizationScale, ParameterSpec, Tensor,
@@ -36,7 +36,7 @@ impl PredictionFusionSpec {
         };
         let norm = |name: &str, dimensions| -> Result<_, Error> {
             Ok(NormalizationConstructionSpec {
-                reduction: eredu_nn::NormalizationReduction::Native,
+                reduction: oi_kit_inference_nn::NormalizationReduction::Native,
                 dimensions,
                 groups: None,
                 epsilon: config.norm_epsilon,
@@ -88,7 +88,7 @@ impl PredictionFusionSpec {
             }
             linear.format.validate_for_weight(&linear.weight)?;
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
 }
@@ -103,7 +103,7 @@ impl DeclareLogicalParameters for PredictionFusionSpec {
 }
 
 /// Stateless learned fusion; prediction decoder state remains separately owned.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct PredictionFusion<B: NeuralBackend> {
     #[parameter(skip)]
@@ -122,7 +122,7 @@ impl<B: NeuralBackend> PredictionFusion<B> {
         spec.validate()?;
         B::require_operator_capabilities(
             "qwen4_exp prediction fusion",
-            eredu_nn::NeuralOperatorCapabilities::BROADCAST_TO,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::BROADCAST_TO,
         )?;
         Ok(Self {
             geometry: spec.geometry,

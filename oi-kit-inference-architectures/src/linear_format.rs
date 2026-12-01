@@ -1,16 +1,16 @@
 //! Shared physical-format declarations for architecture operators and parallel plans.
 
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::{Error, GroupedProjectionSpec, LinearFormatSpec, ParameterSpec};
-use eredu_runtime::ParallelPlanError;
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::{Error, GroupedProjectionSpec, LinearFormatSpec, ParameterSpec};
+use oi_kit_inference_runtime::ParallelPlanError;
 
 /// Packed formats do not establish activation precision from integer storage.
 /// Retain the portable floating fallback envelope until a compute contract
 /// narrows it. Dense and affine formats obtain precision from their sources.
 pub(crate) fn encoded_floating_compute_precisions(
     format: LinearFormat,
-) -> &'static [eredu_checkpoint::recipe::RecipeDtype] {
-    use eredu_checkpoint::recipe::RecipeDtype;
+) -> &'static [oi_kit_inference_checkpoint::recipe::RecipeDtype] {
+    use oi_kit_inference_checkpoint::recipe::RecipeDtype;
     match format {
         LinearFormat::Dense | LinearFormat::Affine(_) => &[],
         _ => &[RecipeDtype::F16, RecipeDtype::BF16],
@@ -21,10 +21,10 @@ pub(crate) fn encoded_floating_compute_precisions(
 /// promotion. Packed integer weights are not activation precisions; their
 /// admitted companions and conversion-input metadata supply the compute types.
 pub(crate) fn floating_compute_precisions(
-    tasks: &[eredu_runtime::ReplicatedTextMaterializationTask],
-) -> Vec<eredu_core::checkpoint::TensorDtype> {
-    use eredu_checkpoint::recipe::RecipeDtype;
-    use eredu_core::checkpoint::TensorDtype;
+    tasks: &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
+) -> Vec<oi_kit_inference_core::checkpoint::TensorDtype> {
+    use oi_kit_inference_checkpoint::recipe::RecipeDtype;
+    use oi_kit_inference_core::checkpoint::TensorDtype;
     let mut precisions = Vec::new();
     let mut include = |dtype: RecipeDtype| {
         let dtype = match dtype {
@@ -106,10 +106,10 @@ pub(crate) fn project_matrix_format(
 
 /// Projects storage from packed gate/up semantics while retaining geometry and arithmetic.
 pub(crate) fn project_packed_gated_formats(
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
     encoding: impl Fn(&str) -> LinearFormat,
-) -> Result<eredu_nn::GroupedGatedProductSpec, Error> {
-    let eredu_nn::GatedProductGroupLayout::Packed { gate_up, .. } = bank.layout() else {
+) -> Result<oi_kit_inference_nn::GroupedGatedProductSpec, Error> {
+    let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, .. } = bank.layout() else {
         return Err(Error::backend(
             "storage projection requires retained packed gate/up slots",
         ));
@@ -117,9 +117,9 @@ pub(crate) fn project_packed_gated_formats(
     let fused = &gate_up.weight().id;
     bank.map_projections(|p| {
         let row_layout = if &p.weight().id == fused {
-            eredu_nn::LinearRowLayout::equal_partitions(2)?
+            oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?
         } else {
-            eredu_nn::LinearRowLayout::Contiguous
+            oi_kit_inference_nn::LinearRowLayout::Contiguous
         };
         project_expert_format(p, encoding(p.weight().id.as_str()), row_layout)
     })
@@ -129,7 +129,7 @@ pub(crate) fn project_packed_gated_formats(
 pub(crate) fn project_expert_format(
     projection: &GroupedProjectionSpec,
     encoding: LinearFormat,
-    row_layout: eredu_nn::LinearRowLayout,
+    row_layout: oi_kit_inference_nn::LinearRowLayout,
 ) -> Result<GroupedProjectionSpec, Error> {
     let mut format = standard_expert_format(projection.weight().id.as_str(), encoding, row_layout)?
         .with_arithmetic(projection.format().arithmetic())?
@@ -170,7 +170,7 @@ pub(crate) fn matrix_linear_format(
 ) -> Result<LinearFormatSpec, Error> {
     match format {
         LinearFormat::GgufIQuant {
-            ggml_type: eredu_gguf::GgmlType::NvFp4,
+            ggml_type: oi_kit_inference_gguf::GgmlType::NvFp4,
             endian,
         } => LinearFormatSpec::gguf_nvfp4(
             endian,
@@ -203,12 +203,12 @@ pub(crate) fn matrix_linear_format(
 
 pub(crate) fn standard_expert_companion_name(
     weight: &str,
-    role: eredu_nn::LinearCompanionRole,
+    role: oi_kit_inference_nn::LinearCompanionRole,
 ) -> String {
     let suffix = match role {
-        eredu_nn::LinearCompanionRole::Scale => "scales",
-        eredu_nn::LinearCompanionRole::AffineBias => "biases",
-        eredu_nn::LinearCompanionRole::GlobalScale => "global_scale",
+        oi_kit_inference_nn::LinearCompanionRole::Scale => "scales",
+        oi_kit_inference_nn::LinearCompanionRole::AffineBias => "biases",
+        oi_kit_inference_nn::LinearCompanionRole::GlobalScale => "global_scale",
     };
     format!("{weight}_{suffix}")
 }
@@ -218,7 +218,7 @@ pub(crate) fn standard_expert_companion_name(
 pub(crate) fn standard_expert_format(
     weight_name: &str,
     format: LinearFormat,
-    row_layout: eredu_nn::LinearRowLayout,
+    row_layout: oi_kit_inference_nn::LinearRowLayout,
 ) -> Result<LinearFormatSpec, Error> {
     let declaration = match format {
         LinearFormat::Dense | LinearFormat::GgufIQuant { .. } => LinearFormatSpec::unscaled(format),
@@ -226,21 +226,27 @@ pub(crate) fn standard_expert_format(
             format,
             companion(
                 weight_name,
-                standard_expert_companion_name(weight_name, eredu_nn::LinearCompanionRole::Scale),
+                standard_expert_companion_name(
+                    weight_name,
+                    oi_kit_inference_nn::LinearCompanionRole::Scale,
+                ),
                 "scale",
             )?,
         ),
         LinearFormat::NvFp4 => LinearFormatSpec::nvfp4(
             companion(
                 weight_name,
-                standard_expert_companion_name(weight_name, eredu_nn::LinearCompanionRole::Scale),
+                standard_expert_companion_name(
+                    weight_name,
+                    oi_kit_inference_nn::LinearCompanionRole::Scale,
+                ),
                 "scale",
             )?,
             companion(
                 weight_name,
                 standard_expert_companion_name(
                     weight_name,
-                    eredu_nn::LinearCompanionRole::GlobalScale,
+                    oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
                 ),
                 "global-scale",
             )?,
@@ -249,14 +255,17 @@ pub(crate) fn standard_expert_format(
             format,
             companion(
                 weight_name,
-                standard_expert_companion_name(weight_name, eredu_nn::LinearCompanionRole::Scale),
+                standard_expert_companion_name(
+                    weight_name,
+                    oi_kit_inference_nn::LinearCompanionRole::Scale,
+                ),
                 "scale",
             )?,
             companion(
                 weight_name,
                 standard_expert_companion_name(
                     weight_name,
-                    eredu_nn::LinearCompanionRole::AffineBias,
+                    oi_kit_inference_nn::LinearCompanionRole::AffineBias,
                 ),
                 "affine-bias",
             )?,
@@ -272,8 +281,8 @@ pub(crate) fn standard_expert_format(
 /// Binds a selected encoding to its retained output identities, without naming policy.
 pub(crate) fn selected_linear_format(
     weight: &ParameterSpec,
-    task: &eredu_runtime::ReplicatedTextMaterializationTask,
-    row_layout: eredu_nn::LinearRowLayout,
+    task: &oi_kit_inference_runtime::ReplicatedTextMaterializationTask,
+    row_layout: oi_kit_inference_nn::LinearRowLayout,
 ) -> Result<LinearFormatSpec, Error> {
     if task.name() != weight.id.as_str() {
         return Err(Error::backend(
@@ -285,9 +294,9 @@ pub(crate) fn selected_linear_format(
     let mut global = None;
     for output in task.output_companions() {
         let slot = match output.role() {
-            eredu_nn::LinearCompanionRole::Scale => &mut scale,
-            eredu_nn::LinearCompanionRole::AffineBias => &mut bias,
-            eredu_nn::LinearCompanionRole::GlobalScale => &mut global,
+            oi_kit_inference_nn::LinearCompanionRole::Scale => &mut scale,
+            oi_kit_inference_nn::LinearCompanionRole::AffineBias => &mut bias,
+            oi_kit_inference_nn::LinearCompanionRole::GlobalScale => &mut global,
         };
         if slot
             .replace(companion(
@@ -359,7 +368,7 @@ pub(crate) fn standard_expert_projection(
     weight_name: &str,
     bias_name: Option<&str>,
     format: LinearFormat,
-    row_layout: eredu_nn::LinearRowLayout,
+    row_layout: oi_kit_inference_nn::LinearRowLayout,
 ) -> Result<GroupedProjectionSpec, Error> {
     GroupedProjectionSpec::new(
         expert_parameter(weight_name)?,
@@ -390,13 +399,15 @@ pub(crate) fn input_partition_units(
     let alignment = usize::try_from(input_partition_alignment(format))
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     match format {
-        LinearFormat::E4M3BlockFp8(_) => eredu_runtime::aligned_partition_units_with_tail(
-            name,
-            semantic_units,
-            elements_per_unit,
-            alignment,
-        ),
-        _ => eredu_runtime::aligned_partition_units(
+        LinearFormat::E4M3BlockFp8(_) => {
+            oi_kit_inference_runtime::aligned_partition_units_with_tail(
+                name,
+                semantic_units,
+                elements_per_unit,
+                alignment,
+            )
+        }
+        _ => oi_kit_inference_runtime::aligned_partition_units(
             name,
             semantic_units,
             elements_per_unit,
@@ -410,11 +421,11 @@ pub(crate) fn input_partition_units(
 /// logical chunks. The cold declaration has no companions yet; format
 /// expansion applies the same physical coordinate conversion to those members.
 pub(crate) fn dense_ffn_partition_tail(
-    group: eredu_runtime::ParameterGroupSpec,
+    group: oi_kit_inference_runtime::ParameterGroupSpec,
     intermediate: usize,
     output_format: LinearFormat,
     format_of: impl Fn(&str) -> LinearFormat,
-) -> Result<eredu_runtime::ParameterGroupSpec, ParallelPlanError> {
+) -> Result<oi_kit_inference_runtime::ParameterGroupSpec, ParallelPlanError> {
     let LinearFormat::E4M3BlockFp8(block) = output_format else {
         return Ok(group);
     };
@@ -426,56 +437,62 @@ pub(crate) fn dense_ffn_partition_tail(
     if intermediate.is_multiple_of(chunk) {
         return Ok(group);
     }
-    eredu_runtime::partition_parameter_group_chunks(group, intermediate.div_ceil(chunk), |member| {
-        let Some(owner) = member.linear_companion_of() else {
-            return Ok(chunk);
-        };
-        let LinearFormat::E4M3BlockFp8(format) = format_of(owner.as_str()) else {
-            // Dense FFN read projections shard output rows. Affine and MXFP4
-            // companions retain these rows; only their input axis is packed.
-            return Ok(chunk);
-        };
-        format
-            .validate()
-            .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
-        let axis = match member.sharding() {
-            eredu_runtime::MemberSharding::Partitioned { axis }
-            | eredu_runtime::MemberSharding::PartitionedSegments { axis, .. } => *axis,
-            _ => {
+    oi_kit_inference_runtime::partition_parameter_group_chunks(
+        group,
+        intermediate.div_ceil(chunk),
+        |member| {
+            let Some(owner) = member.linear_companion_of() else {
+                return Ok(chunk);
+            };
+            let LinearFormat::E4M3BlockFp8(format) = format_of(owner.as_str()) else {
+                // Dense FFN read projections shard output rows. Affine and MXFP4
+                // companions retain these rows; only their input axis is packed.
+                return Ok(chunk);
+            };
+            format
+                .validate()
+                .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
+            let axis = match member.sharding() {
+                oi_kit_inference_runtime::MemberSharding::Partitioned { axis }
+                | oi_kit_inference_runtime::MemberSharding::PartitionedSegments { axis, .. } => {
+                    *axis
+                }
+                _ => {
+                    return Err(ParallelPlanError::InvalidTensor(
+                        "dense FFN companion has no partition axis".into(),
+                    ));
+                }
+            };
+            let divisor = match member.global_shape().len().checked_sub(axis) {
+                Some(2) => format.block_rows as usize,
+                Some(1) => format.block_columns as usize,
+                _ => {
+                    return Err(ParallelPlanError::InvalidTensor(
+                        "dense FFN companion axis is not a matrix axis".into(),
+                    ));
+                }
+            };
+            if !chunk.is_multiple_of(divisor) {
                 return Err(ParallelPlanError::InvalidTensor(
-                    "dense FFN companion has no partition axis".into(),
+                    "dense FFN chunk splits a scale block".into(),
                 ));
             }
-        };
-        let divisor = match member.global_shape().len().checked_sub(axis) {
-            Some(2) => format.block_rows as usize,
-            Some(1) => format.block_columns as usize,
-            _ => {
-                return Err(ParallelPlanError::InvalidTensor(
-                    "dense FFN companion axis is not a matrix axis".into(),
-                ));
-            }
-        };
-        if !chunk.is_multiple_of(divisor) {
-            return Err(ParallelPlanError::InvalidTensor(
-                "dense FFN chunk splits a scale block".into(),
-            ));
-        }
-        Ok(chunk / divisor)
-    })
+            Ok(chunk / divisor)
+        },
+    )
 }
 
 /// Canonical executable encoding of one physical GGUF matrix.
 pub(crate) fn gguf_tensor_format(
-    tensor: &eredu_gguf::CatalogTensor,
-    endian: eredu_gguf::Endian,
+    tensor: &oi_kit_inference_gguf::CatalogTensor,
+    endian: oi_kit_inference_gguf::Endian,
 ) -> Result<LinearFormat, String> {
     if tensor.is_decoded_f32() {
         return Ok(LinearFormat::Dense);
     }
     if let Some((bits, group)) = tensor.affine() {
         Ok(LinearFormat::Affine(
-            eredu_checkpoint::AffineQuantization::new(
+            oi_kit_inference_checkpoint::AffineQuantization::new(
                 i32::try_from(group).map_err(|_| "GGUF group size exceeds i32")?,
                 i32::from(bits),
             )
@@ -486,7 +503,9 @@ pub(crate) fn gguf_tensor_format(
     } else if tensor.descriptor().ggml_type.block_and_bytes().is_ok()
         && !matches!(
             tensor.descriptor().ggml_type,
-            eredu_gguf::GgmlType::F16 | eredu_gguf::GgmlType::F32 | eredu_gguf::GgmlType::Bf16
+            oi_kit_inference_gguf::GgmlType::F16
+                | oi_kit_inference_gguf::GgmlType::F32
+                | oi_kit_inference_gguf::GgmlType::Bf16
         )
     {
         Ok(LinearFormat::GgufIQuant {

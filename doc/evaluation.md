@@ -1,12 +1,12 @@
 # Evaluation and observation architecture
 
-Eredu separates execution observation from evaluation policy. Backends expose
-completed values through general diagnostics contracts; `eredu-evaluation`
+oi-kit-inference separates execution observation from evaluation policy. Backends expose
+completed values through general diagnostics contracts; `oi-kit-inference-evaluation`
 turns those values into parity, quality, and performance evidence.
 
 ## Observation boundary
 
-`eredu-core` owns the portable `ObservationSet`, `ObservationValue`, and
+`oi-kit-inference-core` owns the portable `ObservationSet`, `ObservationValue`, and
 `TensorObservation` schemas as well as canonical protocol paths. Model output
 logits use `MODEL_LOGITS_OBSERVATION_PATH` (`model.logits`) in every execution
 mode rather than backend-local literals. Paths are stable semantic names, not
@@ -19,7 +19,7 @@ backend object names. Host materialization is always explicit:
 - realtime architecture observers intervene at declared temporal, layer,
   decision-logit, and final-output seams, while runtime prepublication converts
   completed tokens and diagnostics to the portable output frame; and
-- `eredu-nn::Tensor::to_f32_vec` and `to_i32_vec` are the neutral host-transfer
+- `oi-kit-inference-nn::Tensor::to_f32_vec` and `to_i32_vec` are the neutral host-transfer
   operations used by codec and architecture-level tools.
 
 Ordinary inference does not enable these paths and therefore does not acquire
@@ -40,14 +40,14 @@ families and topologies. Final outputs use the runtime-owned
 rank that owns logits.
 
 Architecture execution already emits named activation and routed-expert points
-through `eredu-runtime::ActivationObserver`. A backend inspection adapter binds
+through `oi-kit-inference-runtime::ActivationObserver`. A backend inspection adapter binds
 those native tensor handles to the portable selected observations after the
 instrumented operation completes. Evaluation code never imports a native
 tensor, stream, or allocator type.
 
 ## Evaluation layer
 
-`eredu-evaluation` owns reusable policy and reporting:
+`oi-kit-inference-evaluation` owns reusable policy and reporting:
 
 - `EvaluationEvidence` packages observations with kind and provenance;
 - `compare_observations` applies exact, numeric, or vocabulary-logit parity
@@ -58,7 +58,7 @@ tensor, stream, or allocator type.
 - adapters translate established external artifacts into observations without
   duplicating comparison algorithms.
 
-The `eredu-parity` binary adapts the existing text checkpoint probe and
+The `oi-kit-inference-parity` binary adapts the existing text checkpoint probe and
 Transformers reference artifacts to this engine. Moshi and PersonaPlex fixture
 parity use the same exact-value comparison. The PersonaPlex quantization driver
 uses the shared distribution and latency metrics in addition to its
@@ -72,7 +72,7 @@ New evaluation work should follow this order:
    neutral observation at the execution boundary that owns it.
 2. Implement backend materialization without embedding thresholds, reference
    identities, or evaluation methodology in the backend.
-3. Express comparisons and reports in `eredu-evaluation` using stable semantic
+3. Express comparisons and reports in `oi-kit-inference-evaluation` using stable semantic
    paths.
 4. Keep model- or modality-specific preparation in a narrow driver while
    reusing the general parity, distribution, timing, and evidence types.

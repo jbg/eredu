@@ -1,7 +1,7 @@
 //! Portable cache/state policy and prompt-cache schemas.
 //!
 //! Runtime ownership, admission, storage transitions, and backing-store
-//! scheduling live in `eredu-runtime` so this crate remains declarative.
+//! scheduling live in `oi-kit-inference-runtime` so this crate remains declarative.
 
 /// Exact append-stream storage geometry and operations.
 pub mod append_stream;

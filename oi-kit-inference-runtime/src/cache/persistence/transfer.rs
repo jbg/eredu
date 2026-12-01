@@ -1,6 +1,6 @@
 //! Portable prompt-cache publication and restoration over native state transfers.
 use super::*;
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     mechanisms::{
         PromptCacheBlockRestore, PromptCacheExport, PromptCachePayload, PromptCacheStateRestore,
         PromptCacheTensorLayout,
@@ -113,13 +113,9 @@ pub fn publish_prompt_cache(
                     slot: stream.slot(),
                     lane,
                 };
-                if inventory
-                    .unsealed_streams
-                    .contains(&eredu_core::cache::CacheStreamId::new(
-                        layer,
-                        representation,
-                    ))
-                {
+                if inventory.unsealed_streams.contains(
+                    &oi_kit_inference_core::cache::CacheStreamId::new(layer, representation),
+                ) {
                     return Err(invalid(
                         "append-stream tail must be sealed before cache export",
                     ));
@@ -222,7 +218,7 @@ pub fn publish_prompt_cache(
         block_size_tokens: inventory.block_size_tokens,
         batch_size: descriptor.batch_size(),
         total_prefix_tokens: prefix.len(),
-        prefix_sha256: eredu_core::cache::prompt_cache_token_fingerprint(prefix),
+        prefix_sha256: oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix),
         layer_layout: descriptor.layer_layout().clone(),
         layer_prefix_offsets: descriptor.layer_prefix_offsets().to_vec(),
         state_segments: descriptor.state_segments().to_vec(),
@@ -250,11 +246,11 @@ impl<'a> PromptCacheRestore<'a> {
     pub fn new(
         read: &'a dyn PromptCacheRead,
         expected: &PromptCacheDescriptor,
-        model: &eredu_core::cache::PromptCacheModelIdentity,
+        model: &oi_kit_inference_core::cache::PromptCacheModelIdentity,
         prefix: &[u32],
         block_size_tokens: i32,
     ) -> Result<Self, PromptCacheStoreError> {
-        eredu_core::cache::validate_prompt_cache_model_identity(expected, model)?;
+        oi_kit_inference_core::cache::validate_prompt_cache_model_identity(expected, model)?;
         read.manifest().validate_compatibility(expected, prefix)?;
         if read.manifest().block_size_tokens != block_size_tokens {
             return Err(PromptCacheError::Incompatible(
@@ -358,7 +354,7 @@ fn transfer_state(
 /// native binding. Process-local stores retain their existing ownership scope.
 pub(crate) fn with_rank_prompt_cache_store<T>(
     store: &dyn PromptCacheStore,
-    topology: &eredu_core::cache::PromptCacheTopology,
+    topology: &oi_kit_inference_core::cache::PromptCacheTopology,
     operation: impl FnOnce(&dyn PromptCacheStore) -> T,
 ) -> T {
     let Some(root) = store
@@ -384,7 +380,7 @@ impl PreparedPromptCachePublication {
     /// Stages one rank's export without replacing its active generation.
     pub fn stage<E: From<PromptCacheStoreError>>(
         destination: &Path,
-        topology: &eredu_core::cache::PromptCacheTopology,
+        topology: &oi_kit_inference_core::cache::PromptCacheTopology,
         options: &PromptCacheOptions,
         export: impl FnOnce(
             &dyn PromptCacheStore,

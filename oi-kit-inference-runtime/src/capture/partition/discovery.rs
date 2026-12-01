@@ -1,9 +1,9 @@
 //! Loaded partition capture admission over neutral semantic and transport facts.
 
 use super::{PartitionCaptureHookTransport, PartitionCaptureIdentity, PartitionCaptureLayout};
-use eredu_core::communication::CommunicationSessionIdentity;
+use oi_kit_inference_core::communication::CommunicationSessionIdentity;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     artifact::DeferredArtifactIdentity,
     capture::{CaptureDeclarations, CaptureDiscovery, CaptureError, CaptureTransformKind},
     ObservationPoint, ObservationSupportStatus,

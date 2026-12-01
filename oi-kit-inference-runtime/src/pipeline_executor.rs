@@ -2,12 +2,12 @@
 mod component_driver;
 use component_driver::ComponentPipelinePlan;
 pub use component_driver::{ComponentPipeline, ComponentPipelineResources};
-use eredu_core::communication::pipeline::NativeComponentRank;
+use oi_kit_inference_core::communication::pipeline::NativeComponentRank;
 
 use crate::{ArchitectureBoundary, ParameterUnitMechanisms, RoutedTensorReductions};
-use eredu_core::communication::PipelineActivationDtype;
-use eredu_core::communication::{PartitionTensorAllocator, RankCommunication};
-use eredu_nn::Tensor as _;
+use oi_kit_inference_core::communication::PipelineActivationDtype;
+use oi_kit_inference_core::communication::{PartitionTensorAllocator, RankCommunication};
+use oi_kit_inference_nn::Tensor as _;
 use std::{borrow::Borrow, marker::PhantomData, ops::Range};
 
 /// Exact portable inputs for materializing a component pipeline on one rank.
@@ -15,22 +15,22 @@ pub struct PreparedComponentPipeline<A> {
     /// Architecture component with its selected rank-local modules.
     pub architecture: A,
     /// Retained source restricted to the component's admitted tensors.
-    pub source: eredu_checkpoint::store::SharedCheckpointSource,
+    pub source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     /// Logical invocations and physical storage owners.
     pub invocations: crate::ExecutionUnitAddressMap,
     /// Bindings retained across invocations.
-    pub pinned: Vec<eredu_core::residency::parameter_binding::WeightBinding>,
+    pub pinned: Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
     /// Bindings addressed by physical storage owner.
     pub units: Vec<(
         crate::ExecutionUnitAddress,
-        Vec<eredu_core::residency::parameter_binding::WeightBinding>,
+        Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
     )>,
     /// Exact selected communication.
-    pub manifest: eredu_core::communication::CommunicationManifest,
+    pub manifest: oi_kit_inference_core::communication::CommunicationManifest,
     /// Selected execution and publication plan.
     pub plan: crate::PartitionedExecutionPlan,
     /// Optional collective within the pipeline stage.
-    pub tensor_group: Option<eredu_core::CollectiveGroupId>,
+    pub tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     /// Floating-point wire representation.
     pub activation_dtype: PipelineActivationDtype,
     /// Selected parameter residency.
@@ -43,16 +43,19 @@ impl<A> PreparedComponentPipeline<A> {
         self,
         mechanisms: &M,
         communication: &C,
-    ) -> Result<(M::Pipeline<A>, crate::LayerwiseModelMetadata), eredu_core::BackendFailure>
+    ) -> Result<
+        (M::Pipeline<A>, crate::LayerwiseModelMetadata),
+        oi_kit_inference_core::BackendFailure,
+    >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: crate::RuntimeState<B>,
         M: ComponentRankMechanisms<B, S, C>,
         A: PipelinePartitionArchitecture<B, S> + 'static,
-        A::Error: From<eredu_nn::Error>,
-        A::Unit: eredu_nn::Parameterized<B::Tensor> + 'static,
+        A::Error: From<oi_kit_inference_nn::Error>,
+        A::Unit: oi_kit_inference_nn::Parameterized<B::Tensor> + 'static,
     {
-        use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+        use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
 
         let Self {
             mut architecture,
@@ -73,12 +76,12 @@ impl<A> PreparedComponentPipeline<A> {
                 crate::communication::prepare_world_communication(transport, &manifest)
             })
             .transpose()
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let rank = mechanisms.realize_pipeline_rank(communication, prepared)?;
         let parallel = tensor_group
             .map(|id| {
                 rank.coordinated_tensor_context(id).ok_or_else(|| {
-                    eredu_core::BackendFailure::from_error(std::io::Error::other(
+                    oi_kit_inference_core::BackendFailure::from_error(std::io::Error::other(
                         "component pipeline requires readiness-ordered tensor resources",
                     ))
                 })
@@ -88,7 +91,7 @@ impl<A> PreparedComponentPipeline<A> {
             crate::PartitionCommunication::bind_rank(rank, manifest, None)?;
         let scope = mechanisms.begin_unit_binding()?;
         let result = (|| {
-            use eredu_core::BackendFailure;
+            use oi_kit_inference_core::BackendFailure;
             if !units.iter().map(|(address, _)| *address).eq((0..invocations
                 .storage_layout()
                 .len())
@@ -156,7 +159,7 @@ impl<A> PreparedComponentPipeline<A> {
 /// Execution mechanisms for an already bound component pipeline.
 pub trait BoundComponentPipeline<A, B, S>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
 {
@@ -168,16 +171,16 @@ where
         &mut self,
         descriptor: [u64; 8],
         ready: bool,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<(), eredu_core::BackendFailure>;
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure>;
 
     /// Reports whether all ranks accepted a caller-owned decision.
     fn agree_application(
         &mut self,
         descriptor: [u64; 8],
         ready: bool,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<bool, eredu_core::BackendFailure>;
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<bool, oi_kit_inference_core::BackendFailure>;
 
     /// Publishes an invocation and settles its candidate state and typed output before commit.
     /// The projection returns any additional tensor roots retained by its result.
@@ -187,12 +190,18 @@ where
         roots: Vec<B::Tensor>,
         state: &mut S,
         descriptor: [u64; 8],
-        epoch: eredu_core::DistributedCommitEpoch,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        project: impl FnOnce(B::Tensor) -> Result<(R, Vec<B::Tensor>), eredu_core::BackendFailure>,
-    ) -> Result<(R, eredu_core::DistributedCommitOutcome), eredu_core::BackendFailure>
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        project: impl FnOnce(
+            B::Tensor,
+        )
+            -> Result<(R, Vec<B::Tensor>), oi_kit_inference_core::BackendFailure>,
+    ) -> Result<
+        (R, oi_kit_inference_core::DistributedCommitOutcome),
+        oi_kit_inference_core::BackendFailure,
+    >
     where
-        S: eredu_nn::RetainedTensorRoots<B::Tensor>;
+        S: oi_kit_inference_nn::RetainedTensorRoots<B::Tensor>;
 
     /// Executes an invocation whose result is the published tensor itself.
     fn execute(
@@ -201,11 +210,14 @@ where
         roots: Vec<B::Tensor>,
         state: &mut S,
         descriptor: [u64; 8],
-        epoch: eredu_core::DistributedCommitEpoch,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<(B::Tensor, eredu_core::DistributedCommitOutcome), eredu_core::BackendFailure>
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<
+        (B::Tensor, oi_kit_inference_core::DistributedCommitOutcome),
+        oi_kit_inference_core::BackendFailure,
+    >
     where
-        S: eredu_nn::RetainedTensorRoots<B::Tensor>,
+        S: oi_kit_inference_nn::RetainedTensorRoots<B::Tensor>,
     {
         self.invoke(input, roots, state, descriptor, epoch, context, |output| {
             Ok((output, Vec::new()))
@@ -216,51 +228,51 @@ where
     fn publish_readout(
         &mut self,
         roots: Vec<B::Tensor>,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         project: impl FnOnce(
             &mut A,
             Option<&B::ParallelContext>,
-        ) -> Result<B::Tensor, eredu_core::BackendFailure>,
-    ) -> Result<B::Tensor, eredu_core::BackendFailure>;
+        ) -> Result<B::Tensor, oi_kit_inference_core::BackendFailure>,
+    ) -> Result<B::Tensor, oi_kit_inference_core::BackendFailure>;
 
     /// Commits a caller-owned candidate after local completion.
     fn commit_candidate(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<(), eredu_core::BackendFailure>;
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure>;
 
     /// Completes native storage retained by an advanced cursor.
     fn settle_values<'a>(
         values: impl Iterator<Item = &'a B::Tensor>,
-    ) -> Result<(), eredu_core::BackendFailure>
+    ) -> Result<(), oi_kit_inference_core::BackendFailure>
     where
         B::Tensor: 'a;
 
     /// Reports the realized parameter residency.
-    fn residency(&self) -> Result<crate::ResidencyReport, eredu_core::BackendFailure>;
+    fn residency(&self) -> Result<crate::ResidencyReport, oi_kit_inference_core::BackendFailure>;
 
     /// Reports disk activity when the retained residency streams from disk.
     fn dense_stream_report(
         &self,
-    ) -> Result<Option<crate::DenseDiskStreamReport>, eredu_core::BackendFailure>;
+    ) -> Result<Option<crate::DenseDiskStreamReport>, oi_kit_inference_core::BackendFailure>;
 }
 
 /// Native state operations needed by a decoder that owns the committed frontier.
-pub trait DecoderPipelineState<B: eredu_nn::NeuralBackend>:
-    crate::LayerRuntimeState<B> + eredu_nn::RetainedTensorRoots<B::Tensor> + Sized
+pub trait DecoderPipelineState<B: oi_kit_inference_nn::NeuralBackend>:
+    crate::LayerRuntimeState<B> + oi_kit_inference_nn::RetainedTensorRoots<B::Tensor> + Sized
 {
     /// Allocates fresh state for the retained layout.
     fn allocate_pipeline_state(
         layout: crate::StateLayout,
         first_global_layer: usize,
-    ) -> Result<Self, eredu_core::BackendFailure>;
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure>;
 
     /// Forks the installed state for an unpublished invocation.
     fn fork_pipeline_state(
         &self,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self, eredu_core::BackendFailure>;
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure>;
 
     /// Reads the committed decoder position.
     fn pipeline_offset(&self) -> i32;
@@ -269,40 +281,41 @@ pub trait DecoderPipelineState<B: eredu_nn::NeuralBackend>:
 /// Native residency observations for bound parameter units.
 pub trait UnitPolicyResidency {
     /// Reports the realized parameter residency.
-    fn residency(&self) -> Result<crate::ResidencyReport, eredu_core::BackendFailure>;
+    fn residency(&self) -> Result<crate::ResidencyReport, oi_kit_inference_core::BackendFailure>;
 
     /// Reports disk activity when the selected residency streams from disk.
     fn dense_stream_report(
         &self,
-    ) -> Result<Option<crate::DenseDiskStreamReport>, eredu_core::BackendFailure>;
+    ) -> Result<Option<crate::DenseDiskStreamReport>, oi_kit_inference_core::BackendFailure>;
 }
 
 /// Native tensor cohort and its failure-agreement hook for layered traversal.
-pub trait LayeredTensorCohort<B: eredu_nn::NeuralBackend> {
+pub trait LayeredTensorCohort<B: oi_kit_inference_nn::NeuralBackend> {
     /// Exact manifest and group realized by this cohort.
     fn selection(
         &self,
     ) -> (
-        &eredu_core::communication::CommunicationManifest,
-        eredu_core::CollectiveGroupId,
+        &oi_kit_inference_core::communication::CommunicationManifest,
+        oi_kit_inference_core::CollectiveGroupId,
     );
 
     /// Derives the tensor-only rank coordinates from the retained manifest.
     fn tensor_topology(
         &self,
-    ) -> Result<eredu_core::ParallelRankTopology, eredu_core::BackendFailure> {
+    ) -> Result<oi_kit_inference_core::ParallelRankTopology, oi_kit_inference_core::BackendFailure>
+    {
         let (manifest, group) = self.selection();
         let cohort =
             crate::replicated_execution::validate_collective_coordination(manifest, group, [])
-                .map_err(eredu_core::BackendFailure::from_error)?;
-        eredu_core::ParallelTopology::new(cohort.members().len(), 1, 1, 1)
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
+        oi_kit_inference_core::ParallelTopology::new(cohort.members().len(), 1, 1, 1)
             .and_then(|topology| {
-                eredu_core::ParallelRankTopology::new(
+                oi_kit_inference_core::ParallelRankTopology::new(
                     topology,
                     cohort.local_index().expect("validated local cohort"),
                 )
             })
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     /// The retained context used for tensor collectives.
@@ -313,23 +326,23 @@ pub trait LayeredTensorCohort<B: eredu_nn::NeuralBackend> {
         &self,
         descriptor: [u64; 8],
         ready: bool,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<bool, eredu_core::BackendFailure>;
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<bool, oi_kit_inference_core::BackendFailure>;
 
     /// Agrees local traversal results using the same authority as the collectives.
-    fn traversal_hook<C, E: From<eredu_core::BackendFailure>>(
+    fn traversal_hook<C, E: From<oi_kit_inference_core::BackendFailure>>(
         &self,
     ) -> impl crate::LayeredTraversalHook<B, C, E> + '_ {
         CohortTraversalAgreement(self)
     }
 }
 
-impl<B: eredu_nn::NeuralBackend> LayeredTensorCohort<B> for std::convert::Infallible {
+impl<B: oi_kit_inference_nn::NeuralBackend> LayeredTensorCohort<B> for std::convert::Infallible {
     fn selection(
         &self,
     ) -> (
-        &eredu_core::communication::CommunicationManifest,
-        eredu_core::CollectiveGroupId,
+        &oi_kit_inference_core::communication::CommunicationManifest,
+        oi_kit_inference_core::CollectiveGroupId,
     ) {
         match *self {}
     }
@@ -342,8 +355,8 @@ impl<B: eredu_nn::NeuralBackend> LayeredTensorCohort<B> for std::convert::Infall
         &self,
         _: [u64; 8],
         _: bool,
-        _: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<bool, eredu_core::BackendFailure> {
+        _: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<bool, oi_kit_inference_core::BackendFailure> {
         match *self {}
     }
 }
@@ -352,15 +365,15 @@ struct CohortTraversalAgreement<'a, C: ?Sized>(&'a C);
 
 impl<B, C, S, E> crate::LayeredTraversalHook<B, S, E> for CohortTraversalAgreement<'_, C>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     C: LayeredTensorCohort<B> + ?Sized,
-    E: From<eredu_core::BackendFailure>,
+    E: From<oi_kit_inference_core::BackendFailure>,
 {
     fn local_phase(
         &mut self,
         phase: crate::LayeredLocalPhase,
         success: bool,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         use crate::LayeredLocalPhase;
         let (kind, group, index) = match phase {
@@ -389,7 +402,7 @@ where
             context,
         )?;
         if !accepted {
-            return Err(eredu_core::BackendFailure::from_error(eredu_nn::Error::backend(format!(
+            return Err(oi_kit_inference_core::BackendFailure::from_error(oi_kit_inference_nn::Error::backend(format!(
                 "a participant failed local layered preparation at {phase:?} (local success: {success})",
             )))
             .into());
@@ -399,7 +412,7 @@ where
 }
 
 /// Certifies immutable parameter bindings in a matching execution context.
-pub trait ImmutableParameterPolicy<B: eredu_nn::NeuralBackend> {
+pub trait ImmutableParameterPolicy<B: oi_kit_inference_nn::NeuralBackend> {
     /// Native immutable storage certificate.
     type Certificate;
 
@@ -409,32 +422,32 @@ pub trait ImmutableParameterPolicy<B: eredu_nn::NeuralBackend> {
     /// Identifies parameters eligible for reusing deterministic results.
     fn immutable_parameters_identity(
         &self,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Option<&eredu_core::resources::ResourceIdentity>;
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Option<&oi_kit_inference_core::resources::ResourceIdentity>;
 }
 
 /// Portable composition of admitted component ranks.
 pub trait ComponentRankMechanisms<B, S, C>:
     NativeComponentRank<B, C> + ParameterUnitMechanisms<B>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
 {
     /// Bound pipeline execution for the selected architecture.
     type Pipeline<A>: BoundComponentPipeline<A, B, S> + 'static
     where
         A: PipelinePartitionArchitecture<B, S> + 'static,
-        A::Error: From<eredu_nn::Error>,
+        A::Error: From<oi_kit_inference_nn::Error>,
         A::Unit: 'static;
 
     /// Validates the selected communication and the backend's ability to realize it.
     fn validate_pipeline_communication(
         &self,
-        manifest: &eredu_core::communication::CommunicationManifest,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
-    ) -> Result<(), eredu_core::BackendFailure> {
+        manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         if manifest.completion_policy().is_none() {
-            return Err(eredu_core::BackendFailure::from_error(
+            return Err(oi_kit_inference_core::BackendFailure::from_error(
                 PipelineLocalAgreementError::Contract(
                     "component pipeline requires bounded completion",
                 ),
@@ -442,9 +455,9 @@ where
         }
         if let Some(group) = tensor_group {
             let cohort = pipeline_local_agreement(manifest, group)
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
             if !self.supports_independent_agreement(manifest.world_size(), cohort.members()) {
-                return Err(eredu_core::BackendFailure::from_error(
+                return Err(oi_kit_inference_core::BackendFailure::from_error(
                     PipelineLocalAgreementError::Contract(
                         "native cohort agreement requires inactive-stage participation",
                     ),
@@ -460,21 +473,21 @@ where
         architecture: A,
         selected: ComponentPipelinePlan,
         resources: ComponentPipelineResources<Self::PipelineRank, Self::UnitPolicy<A::Unit>>,
-    ) -> Result<Self::Pipeline<A>, eredu_core::BackendFailure>
+    ) -> Result<Self::Pipeline<A>, oi_kit_inference_core::BackendFailure>
     where
         A: PipelinePartitionArchitecture<B, S> + 'static,
-        A::Error: From<eredu_nn::Error>,
+        A::Error: From<oi_kit_inference_nn::Error>,
         A::Unit: 'static;
 }
 
 impl<B, S, C, M> ComponentRankMechanisms<B, S, C> for M
 where
-    B: eredu_core::communication::PointToPointBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::BroadcastBackend
-        + eredu_core::communication::FailureAgreementBackend
-        + eredu_core::communication::SumReductionBackend
-        + eredu_core::communication::UnevenGatherBackend
+    B: oi_kit_inference_core::communication::PointToPointBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::BroadcastBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend
+        + oi_kit_inference_core::communication::SumReductionBackend
+        + oi_kit_inference_core::communication::UnevenGatherBackend
         + 'static,
     B::ParallelContext: Sized,
     S: crate::RuntimeState<B> + 'static,
@@ -503,7 +516,7 @@ where
     >
     where
         A: PipelinePartitionArchitecture<B, S> + 'static,
-        A::Error: From<eredu_nn::Error>,
+        A::Error: From<oi_kit_inference_nn::Error>,
         A::Unit: 'static;
 
     fn assemble_pipeline<A>(
@@ -511,10 +524,10 @@ where
         architecture: A,
         selected: ComponentPipelinePlan,
         resources: ComponentPipelineResources<Self::PipelineRank, Self::UnitPolicy<A::Unit>>,
-    ) -> Result<Self::Pipeline<A>, eredu_core::BackendFailure>
+    ) -> Result<Self::Pipeline<A>, oi_kit_inference_core::BackendFailure>
     where
         A: PipelinePartitionArchitecture<B, S> + 'static,
-        A::Error: From<eredu_nn::Error>,
+        A::Error: From<oi_kit_inference_nn::Error>,
         A::Unit: 'static,
     {
         let native =
@@ -529,7 +542,7 @@ where
 /// policy while the executor owns transport and parameter-lifetime mechanisms.
 pub trait PipelinePartitionArchitecture<B, S>: crate::PartitionedLayeredArchitecture<B, S>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
 {
     /// Request geometry used by transport without discarding architecture-owned ingress.
@@ -552,7 +565,7 @@ where
         expected: Option<&crate::StateLayout>,
         first_state_ordinal: usize,
         parallel: Option<&B::ParallelContext>,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<crate::LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
@@ -580,7 +593,7 @@ where
         sequence: i32,
     ) -> Result<crate::ResolvedBoundaryWireSchema, Self::Error>
     where
-        Self::Error: From<eredu_nn::Error>,
+        Self::Error: From<oi_kit_inference_nn::Error>,
     {
         self.partition_boundary_schema(route)?
             .wire_schema()
@@ -652,9 +665,9 @@ where
 /// any provider state which that call must retain across invocations.
 pub trait PipelinePartitionUnitStrategy<A, B, S>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
     B::ParallelContext: Sized,
@@ -688,12 +701,12 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>;
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>;
 
     /// Executes internal component boundaries through the selected unit strategy.
     /// Strategies with specialized providers override this alongside their ordinary call.
@@ -710,13 +723,13 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         self.forward_unit(
@@ -748,13 +761,13 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: Option<&mut O>,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         match observer {
@@ -804,15 +817,15 @@ where
         _activation_dtype: PipelineActivationDtype,
         _batch: i32,
         _sequence: i32,
-        _context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), A::Error>
     where
-        B: eredu_core::communication::SumReductionBackend
-            + eredu_core::communication::UnevenGatherBackend,
+        B: oi_kit_inference_core::communication::SumReductionBackend
+            + oi_kit_inference_core::communication::UnevenGatherBackend,
         F: PartitionTensorAllocator<B>,
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         Ok(())
     }
@@ -824,9 +837,9 @@ pub struct OrdinaryPipelinePartitionUnitStrategy;
 
 impl<A, B, S> PipelinePartitionUnitStrategy<A, B, S> for OrdinaryPipelinePartitionUnitStrategy
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
     B::ParallelContext: Sized,
@@ -853,12 +866,12 @@ where
         parallel: Option<&B::ParallelContext>,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         match parallel {
             Some(parallel) => architecture.forward_unit_parallel(
@@ -895,13 +908,13 @@ where
         parallel: Option<&B::ParallelContext>,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         match parallel {
@@ -930,7 +943,7 @@ where
     }
 }
 
-fn validate_pipeline_shape(shape: &[i32]) -> Result<(), eredu_nn::Error> {
+fn validate_pipeline_shape(shape: &[i32]) -> Result<(), oi_kit_inference_nn::Error> {
     if shape.is_empty()
         || shape.iter().any(|dimension| *dimension <= 0)
         || shape
@@ -940,21 +953,21 @@ fn validate_pipeline_shape(shape: &[i32]) -> Result<(), eredu_nn::Error> {
             })
             .is_none()
     {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "pipeline tensor shape is empty, nonpositive or exceeds addressable storage",
         ));
     }
     Ok(())
 }
 
-fn pipeline_backend_error<E: From<eredu_nn::Error>>(error: impl std::fmt::Display) -> E {
-    eredu_nn::Error::backend(error).into()
+fn pipeline_backend_error<E: From<oi_kit_inference_nn::Error>>(error: impl std::fmt::Display) -> E {
+    oi_kit_inference_nn::Error::backend(error).into()
 }
 
-fn pipeline_backend_source<E: From<eredu_nn::Error>>(
+fn pipeline_backend_source<E: From<oi_kit_inference_nn::Error>>(
     error: impl std::error::Error + Send + Sync + 'static,
 ) -> E {
-    eredu_nn::Error::backend_source(error).into()
+    oi_kit_inference_nn::Error::backend_source(error).into()
 }
 
 /// Cold rejection of a stage-local failure agreement selection.
@@ -962,10 +975,10 @@ fn pipeline_backend_source<E: From<eredu_nn::Error>>(
 pub enum PipelineLocalAgreementError {
     /// The selected communicator does not cover exact failure propagation.
     #[error(transparent)]
-    Capability(#[from] eredu_core::communication::CommunicationCapabilityError),
+    Capability(#[from] oi_kit_inference_core::communication::CommunicationCapabilityError),
     /// A communicator requirement is malformed.
     #[error(transparent)]
-    Manifest(#[from] eredu_core::communication::CommunicationManifestError),
+    Manifest(#[from] oi_kit_inference_core::communication::CommunicationManifestError),
     /// Missing local membership or bounded completion authority.
     #[error("invalid pipeline local agreement: {0}")]
     Contract(&'static str),
@@ -973,16 +986,19 @@ pub enum PipelineLocalAgreementError {
 /// Validates the exact stage cohort before native realization or parameter reads.
 /// Inactive pipeline stages do not participate in this unit-local agreement.
 pub fn validate_pipeline_local_agreement(
-    manifest: &eredu_core::communication::CommunicationManifest,
-    group: eredu_core::CollectiveGroupId,
+    manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+    group: oi_kit_inference_core::CollectiveGroupId,
 ) -> Result<(), PipelineLocalAgreementError> {
     pipeline_local_agreement(manifest, group).map(|_| ())
 }
 
 fn pipeline_local_agreement(
-    manifest: &eredu_core::communication::CommunicationManifest,
-    group: eredu_core::CollectiveGroupId,
-) -> Result<&eredu_core::communication::CommunicationGroupDescriptor, PipelineLocalAgreementError> {
+    manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+    group: oi_kit_inference_core::CollectiveGroupId,
+) -> Result<
+    &oi_kit_inference_core::communication::CommunicationGroupDescriptor,
+    PipelineLocalAgreementError,
+> {
     use PipelineLocalAgreementError::Contract;
     let selected = manifest
         .groups()
@@ -994,30 +1010,32 @@ fn pipeline_local_agreement(
             "cohort membership and bounded completion are required",
         ));
     }
-    eredu_core::communication::CommunicationCapabilities::new(
+    oi_kit_inference_core::communication::CommunicationCapabilities::new(
         selected.requirements().operations().iter().cloned(),
     )?
     .validate_requirement(
-        &eredu_core::communication::CommunicationOperationRequirement::failure_agreement(true),
+        &oi_kit_inference_core::communication::CommunicationOperationRequirement::failure_agreement(
+            true,
+        ),
     )?;
     Ok(selected)
 }
 
 fn agree_pipeline_local<B, G, R, I, T, E>(
     communication: &crate::PartitionCommunication<B, G, R, I>,
-    group: Option<eredu_core::CollectiveGroupId>,
+    group: Option<oi_kit_inference_core::CollectiveGroupId>,
     phase: u64,
     address: (usize, usize),
     local: Result<T, E>,
     executor: &B::Executor,
 ) -> Result<T, E>
 where
-    B: eredu_core::communication::CommunicationBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
-    E: From<eredu_nn::Error>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
+    E: From<oi_kit_inference_nn::Error>,
 {
     use crate::PartitionCommitAgreement;
     let Some(group) = group else {
@@ -1064,9 +1082,9 @@ where
 /// retaining prepared ingress and forward context between groups on this rank.
 pub struct PipelinePartitionExecutor<A, B, S, P, F, U = OrdinaryPipelinePartitionUnitStrategy>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -1078,7 +1096,7 @@ where
     addresses: Vec<crate::ExecutionUnitAddress>,
     canonical_layout: crate::ExecutionUnitLayout,
     parallel: Option<B::ParallelContext>,
-    local_agreement: Option<eredu_core::CollectiveGroupId>,
+    local_agreement: Option<oi_kit_inference_core::CollectiveGroupId>,
     allocator: F,
     activation_dtype: PipelineActivationDtype,
     unit_strategy: U,
@@ -1087,9 +1105,9 @@ where
 
 impl<A, B, S, P, F> PipelinePartitionExecutor<A, B, S, P, F, OrdinaryPipelinePartitionUnitStrategy>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -1104,7 +1122,7 @@ where
         parallel: Option<B::ParallelContext>,
         allocator: F,
         activation_dtype: PipelineActivationDtype,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         Self::new_with_unit_strategy(
             architecture,
             policy,
@@ -1119,9 +1137,9 @@ where
 
 impl<A, B, S, P, F, U> PipelinePartitionExecutor<A, B, S, P, F, U>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -1141,7 +1159,7 @@ where
     /// Selects an explicitly admitted stage cohort for local preparation and lease
     /// failure agreement. Callers validate it with [`validate_pipeline_local_agreement`]
     /// before native realization; the enclosing all-rank scheduler remains unchanged.
-    pub fn with_local_agreement(mut self, group: Option<eredu_core::CollectiveGroupId>) -> Self {
+    pub fn with_local_agreement(mut self, group: Option<oi_kit_inference_core::CollectiveGroupId>) -> Self {
         self.local_agreement = group;
         self
     }
@@ -1156,29 +1174,29 @@ where
         allocator: F,
         activation_dtype: PipelineActivationDtype,
         unit_strategy: U,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         if addresses.is_empty() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "pipeline partition has no local units",
             ));
         }
         let graph = architecture
             .execution_graph()
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         if graph
             .dependencies(addresses[0].group())
             .is_some_and(|parents| parents.len() > 1)
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "a pipeline chain ingress cannot merge multiple graph dependencies",
             ));
         }
         let canonical_layout = architecture
             .execution_unit_layout()
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         canonical_layout
             .select(addresses.iter().copied())
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         for pair in addresses.windows(2) {
             let [previous, next] = pair else {
                 unreachable!()
@@ -1195,7 +1213,7 @@ where
                         == Some(*next)
             };
             if !contiguous {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "pipeline partition units are not a canonical contiguous dependency chain",
                 ));
             }
@@ -1218,7 +1236,7 @@ where
 /// Per-invocation typed state for [`PipelinePartitionExecutor`].
 pub struct ResidentPipelinePartitionPass<'a, A, B, S>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S> + 'a,
     A: crate::PartitionedLayeredArchitecture<B, S>,
@@ -1243,21 +1261,21 @@ where
 impl<A, B, S, P, F, U, G, R, I> crate::PartitionedGroupExecutor<A, B, S, G, R, I>
     for PipelinePartitionExecutor<A, B, S, P, F, U>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
-    B: eredu_core::communication::SumReductionBackend
-        + eredu_core::communication::UnevenGatherBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::communication::SumReductionBackend
+        + oi_kit_inference_core::communication::UnevenGatherBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S> + 'static,
-    A::Error: From<eredu_nn::Error>,
+    A::Error: From<oi_kit_inference_nn::Error>,
     P: crate::LayerwisePolicy<B, A::Unit>,
     P::Error: std::error::Error + Send + Sync + 'static,
     F: PartitionTensorAllocator<B>,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     U: PipelinePartitionUnitStrategy<A, B, S>,
     B::ParallelContext: Sized,
 {
@@ -1289,7 +1307,7 @@ where
         input: A::Input<'a>,
         _state: &mut S,
         pass: crate::ExpertPass,
-        _context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self::Pass<'a>, A::Error> {
         let (batch, tokens) = self.architecture.partition_input_dimensions(&input)?;
         if batch <= 0 || tokens <= 0 {
@@ -1337,7 +1355,7 @@ where
         state: &mut S,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<(), A::Error> {
         if active {
@@ -1377,7 +1395,7 @@ where
         state: &mut S,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<(), A::Error> {
         let local_agreement = self.local_agreement;
@@ -1687,7 +1705,7 @@ where
         route: &crate::PartitionBoundaryRoute,
         schema: &crate::ResolvedBoundaryWireSchema,
         source: bool,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>, A::Error> {
         let expected = if source {
             self.addresses.last().unwrap().group()
@@ -1857,7 +1875,7 @@ where
         &mut self,
         mut pass: Self::Pass<'_>,
         _state: &mut S,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(B::Tensor, A::ForwardContext), A::Error> {
         if pass.next_unit != self.addresses.len() {
             return Err(pipeline_backend_error::<A::Error>(
@@ -1872,7 +1890,7 @@ where
             Some(crate::LayeredPartitionOutput::Boundary { .. }) | None => {
                 self.allocator.tensor_placeholder(
                     &pass.output_shape,
-                    eredu_core::communication::BoundaryTensorDtype::Activation,
+                    oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                     self.architecture
                         .partition_publication_dtype(self.activation_dtype),
                     context,
@@ -1885,7 +1903,7 @@ where
     fn prediction_target_capture(
         &mut self,
         forward: &A::ForwardContext,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<B::Tensor>, A::Error> {
         if let Some(capture) =
             <A as crate::LayeredArchitecture<B, S>>::prediction_target_capture(forward)
@@ -1913,7 +1931,7 @@ where
             .map(|shape| {
                 self.allocator.tensor_placeholder(
                     &shape,
-                    eredu_core::communication::BoundaryTensorDtype::Activation,
+                    oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                     self.activation_dtype,
                     context,
                 )
@@ -1928,7 +1946,7 @@ where
         state: &mut S,
         operation: O,
         transport: &mut X,
-        context: &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<O::Output>, A::Error>
     where
         O: crate::PredictionTargetOperation<A, B, S>,
@@ -1949,9 +1967,9 @@ where
 impl<A, B, S, P, F, U> crate::parameter_operations::LayeredParameterOwner<B, S>
     for PipelinePartitionExecutor<A, B, S, P, F, U>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -1972,13 +1990,15 @@ where
 #[cfg(test)]
 mod local_agreement_tests {
     use super::*;
-    use eredu_core::communication::CommunicationOperation;
-    use eredu_core::communication::{
+    use oi_kit_inference_core::communication::CommunicationOperation;
+    use oi_kit_inference_core::communication::{
         CommunicationCapabilityError, CommunicationCompletionPolicy, CommunicationGroupDescriptor,
         CommunicationGroupRequirements, CommunicationManifest, CommunicationOperationRequirement,
         CommunicationTensorLimits,
     };
-    use eredu_core::{checkpoint::TensorDtype, CollectiveGroupId, CompletionCancellationMode};
+    use oi_kit_inference_core::{
+        checkpoint::TensorDtype, CollectiveGroupId, CompletionCancellationMode,
+    };
 
     #[test]
     fn pipeline_cohort_requires_exact_status_before_parameter_realization() {

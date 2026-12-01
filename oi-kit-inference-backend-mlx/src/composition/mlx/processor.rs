@@ -6,13 +6,13 @@ use crate::backend::{
     submission_recovery::{finish_detached_preparation, Recovery},
 };
 #[cfg(any(feature = "image", feature = "audio"))]
-use eredu_core::input::PreparedInputInspector;
+use oi_kit_inference_core::input::PreparedInputInspector;
 #[cfg(any(feature = "image", feature = "audio"))]
-use eredu_core::input::{
+use oi_kit_inference_core::input::{
     MediaInputLowering, OptionalProcessorMechanism, ProcessorMechanisms, ProcessorPreparationScope,
 };
 #[cfg(any(feature = "image", feature = "audio"))]
-use eredu_core::{InputTensorIdentity, PreparedInputError};
+use oi_kit_inference_core::{InputTensorIdentity, PreparedInputError};
 #[cfg(any(feature = "image", feature = "audio"))]
 use safemlx::Array;
 
@@ -43,9 +43,9 @@ impl crate::backend::submission_recovery::Retention for ProcessorRoots {
     fn observe(&self, _: crate::backend::submission_recovery::Status) {}
 }
 
-pub(crate) fn capabilities() -> eredu_core::media::MediaPrimitiveCapabilities {
-    use eredu_core::media::ProcessorPrimitive;
-    use eredu_core::InputModality;
+pub(crate) fn capabilities() -> oi_kit_inference_core::media::MediaPrimitiveCapabilities {
+    use oi_kit_inference_core::media::ProcessorPrimitive;
+    use oi_kit_inference_core::InputModality;
 
     #[allow(unused_mut)]
     let mut raw_modalities = Vec::new();
@@ -77,7 +77,7 @@ pub(crate) fn capabilities() -> eredu_core::media::MediaPrimitiveCapabilities {
             ProcessorPrimitive::AudioLogarithm,
         ]);
     }
-    eredu_core::media::MediaPrimitiveCapabilities::new(
+    oi_kit_inference_core::media::MediaPrimitiveCapabilities::new(
         raw_modalities,
         [
             InputModality::Text,
@@ -102,11 +102,17 @@ impl PreparedInputInspector<Array> for MlxProcessorMechanisms {
         crate::backend::runtime::media::input::MlxInputInspector.identity(tensor)
     }
 
-    fn i32_values(&self, tensor: &Array) -> Result<Vec<i32>, eredu_core::CapabilityError> {
+    fn i32_values(
+        &self,
+        tensor: &Array,
+    ) -> Result<Vec<i32>, oi_kit_inference_core::CapabilityError> {
         crate::backend::runtime::media::input::MlxInputInspector.i32_values(tensor)
     }
 
-    fn bool_values(&self, tensor: &Array) -> Result<Vec<bool>, eredu_core::CapabilityError> {
+    fn bool_values(
+        &self,
+        tensor: &Array,
+    ) -> Result<Vec<bool>, oi_kit_inference_core::CapabilityError> {
         crate::backend::runtime::media::input::MlxInputInspector.bool_values(tensor)
     }
 }

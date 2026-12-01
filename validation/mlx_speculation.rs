@@ -1,12 +1,12 @@
 //! Released SmolLM2 greedy speculation acceptance through the MLX facade.
 
-use eredu::api::{
+use oi_kit_inference::api::{
     GenerationControlOptions, GenerationRequest, LoadedModel, OutputMode,
     PreparedChatGenerationSettings, PreparedChatInput, SpeculativeProposalDisposition,
 };
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     decoding::{SpeculationOptions, SpeculationOptionsRequest},
     DevicePlan, DraftPlacementPlan, DraftingPlan, ExecutionPlan, GenerationConfigOverrides,
     ResidencyPlan,
@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         caller_stop_sequences: &[],
         cancellation: Default::default(),
         control_handle: None,
-        on_event: |_: eredu_core::SemanticEvent| {},
+        on_event: |_: oi_kit_inference_core::SemanticEvent| {},
     };
     let options: SpeculationOptions = SpeculationOptionsRequest {
         max_draft_tokens: NonZeroUsize::new(3).unwrap(),

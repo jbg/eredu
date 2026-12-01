@@ -2,9 +2,9 @@
 #![allow(clippy::drop_non_drop)]
 
 use super::*;
-use eredu_core::communication::CommunicationSessionIdentity;
-use eredu_core::parameters::ParameterOperationTransport;
-use eredu_core::{
+use oi_kit_inference_core::communication::CommunicationSessionIdentity;
+use oi_kit_inference_core::parameters::ParameterOperationTransport;
+use oi_kit_inference_core::{
     consensus::{BoundedConsensusTransport, ConsensusTransport},
     BoundedCompletionOutcome, CompletionCancellationMode, Submission,
 };
@@ -215,9 +215,13 @@ fn ranks(fault: Fault, run: impl Fn(usize, &Transport, &ParameterOperationCoordi
                     fault: if rank == 1 { fault } else { Fault::None },
                     setup: RefCell::new(None),
                 };
-                let manifest =
-                    eredu_core::communication::CommunicationManifest::new(3, rank, vec![], vec![])
-                        .unwrap();
+                let manifest = oi_kit_inference_core::communication::CommunicationManifest::new(
+                    3,
+                    rank,
+                    vec![],
+                    vec![],
+                )
+                .unwrap();
                 let setup = crate::establish_communication_session(
                     &transport,
                     &manifest,

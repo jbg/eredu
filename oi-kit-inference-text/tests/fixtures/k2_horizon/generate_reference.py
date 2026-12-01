@@ -1,6 +1,6 @@
 """Generate exact publisher Jinja/Transformers fixtures from verified local artifacts.
 
-Usage: python generate_reference.py /private/tmp/eredu-k2-horizon
+Usage: python generate_reference.py /private/tmp/oi-kit-inference-k2-horizon
 No network requests or model weights are needed.
 """
 import argparse
@@ -118,7 +118,7 @@ def main():
         llama_tokenize_sha256=hashlib.sha256(llama_tokenize.read_bytes()).hexdigest())
     (output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     # Keep the facade's published test archive self-contained.
-    facade = Path(__file__).resolve().parents[4] / "eredu/tests/fixtures/k2_horizon/text"
+    facade = Path(__file__).resolve().parents[4] / "oi-kit-inference/tests/fixtures/k2_horizon/text"
     facade.mkdir(parents=True, exist_ok=True)
     for name in [*(f"{name}.jinja" for name in templates), "reference.json", "provenance.json"]:
         (facade / name).write_bytes((output / name).read_bytes())

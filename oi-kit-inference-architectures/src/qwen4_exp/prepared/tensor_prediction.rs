@@ -29,7 +29,7 @@ impl PreparedPrediction {
                 owner
                     .clone()
                     .map_recipes("qwen4_exp prepared owner", |name, recipe, source| {
-                        eredu_runtime::select_parameter_recipe(
+                        oi_kit_inference_runtime::select_parameter_recipe(
                             source,
                             name,
                             recipe,
@@ -45,7 +45,7 @@ impl PreparedPrediction {
             .map(|(root, bank)| {
                 let bank = bank.map_recipes(self.artifact.as_ref(), |name, recipe| {
                     let canonical = format!("{root}.{name}");
-                    eredu_runtime::select_parameter_recipe(
+                    oi_kit_inference_runtime::select_parameter_recipe(
                         self.artifact.as_ref(),
                         &canonical,
                         recipe,

@@ -1,8 +1,8 @@
-# Eredu iOS demo
+# oi-kit-inference iOS demo
 
 A minimal SwiftUI application that downloads MLX-format SafeTensors model
 repositories from Hugging Face, keeps them in an app-local cache, and streams
-Eredu generation to the screen.
+oi-kit-inference generation to the screen.
 
 The Xcode project is generated rather than committed. The application has one
 Swift package dependency:
@@ -29,11 +29,11 @@ From this directory:
 
 ```sh
 ./scripts/bootstrap.sh
-open EreduDemo.xcodeproj
+open OiKitInferenceDemo.xcodeproj
 ```
 
 Select your development team and an attached iPhone, then run the
-`EreduDemo` scheme. The generated project and native build products remain
+`OiKitInferenceDemo` scheme. The generated project and native build products remain
 ignored by Git.
 
 The default repository is
@@ -50,13 +50,13 @@ and decode throughput in tokens per second.
 ## Architecture
 
 - `ModelStore` owns the Hugging Face cache index and the screen state.
-- `EreduEngine` wraps a small C ABI exposed by the Rust `staticlib` crate.
+- `OiKitInferenceEngine` wraps a small C ABI exposed by the Rust `staticlib` crate.
 - The native crate and its MLX/Metal dependencies are enabled only for iOS
   targets, so host workspace builds do not compile an unusable platform bridge.
 - Each loaded model lives on one dedicated Rust thread. Loading and generation
   therefore preserve MLX's thread-affine runtime state while Swift remains
   asynchronous.
-- The bridge uses checkpoint generation defaults, falling back to Eredu's
+- The bridge uses checkpoint generation defaults, falling back to oi-kit-inference's
   defaults and a 256-token limit when the checkpoint declares no limit.
 - Model weights are fully resident. This is the normal fast path for the small
   mobile models this demo targets.

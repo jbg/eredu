@@ -65,22 +65,22 @@ held-out target scores can change even when their winning tokens do not.
 Create the reference environment and run either fixture with:
 
 ```sh
-python3 -m venv /tmp/eredu-component-reference-env
-/tmp/eredu-component-reference-env/bin/pip install \
+python3 -m venv /tmp/oi-kit-inference-component-reference-env
+/tmp/oi-kit-inference-component-reference-env/bin/pip install \
   torch==2.14.0 transformers==5.16.1 numpy==2.5.3 \
   safetensors==0.8.0 huggingface_hub==1.30.0
-/tmp/eredu-component-reference-env/bin/python \
-  eredu-evaluation/scripts/download_component_fixture.py \
-  /tmp/eredu-component-validation --model smollm2
-/tmp/eredu-component-reference-env/bin/python \
-  eredu-evaluation/scripts/component_reference.py \
-  /tmp/eredu-component-validation/provenance.json \
-  /tmp/eredu-component-validation/transformers-reference.json \
-  --f32-checkpoint /tmp/eredu-component-validation/smollm2-f32
-CARGO_INCREMENTAL=0 cargo run -j1 -p eredu \
+/tmp/oi-kit-inference-component-reference-env/bin/python \
+  oi-kit-inference-evaluation/scripts/download_component_fixture.py \
+  /tmp/oi-kit-inference-component-validation --model smollm2
+/tmp/oi-kit-inference-component-reference-env/bin/python \
+  oi-kit-inference-evaluation/scripts/component_reference.py \
+  /tmp/oi-kit-inference-component-validation/provenance.json \
+  /tmp/oi-kit-inference-component-validation/transformers-reference.json \
+  --f32-checkpoint /tmp/oi-kit-inference-component-validation/smollm2-f32
+CARGO_INCREMENTAL=0 cargo run -j1 -p oi-kit-inference \
   --no-default-features --features mlx,metal \
   --example component_reference_probe -- \
-  /tmp/eredu-component-validation/transformers-reference.json
+  /tmp/oi-kit-inference-component-validation/transformers-reference.json
 ```
 
 For LFM2, use `--model lfm2`, a separate output directory and an `lfm2-f32`
@@ -134,22 +134,22 @@ and maximum physical-write error is `0.00048828125`. Signed projections use
 `atol=rtol=1e-6`; physical writes use `atol=rtol=0.001`.
 
 ```sh
-/tmp/eredu-component-reference-env/bin/python \
-  eredu-evaluation/scripts/download_component_fixture.py \
-  /tmp/eredu-lfm2-sparse-validation --model lfm2-moe
-/tmp/eredu-component-reference-env/bin/python \
-  eredu-evaluation/scripts/component_sparse_reference.py \
-  /tmp/eredu-lfm2-sparse-validation/provenance.json \
-  /tmp/eredu-lfm2-sparse-validation/transformers-reference.json \
+/tmp/oi-kit-inference-component-reference-env/bin/python \
+  oi-kit-inference-evaluation/scripts/download_component_fixture.py \
+  /tmp/oi-kit-inference-lfm2-sparse-validation --model lfm2-moe
+/tmp/oi-kit-inference-component-reference-env/bin/python \
+  oi-kit-inference-evaluation/scripts/component_sparse_reference.py \
+  /tmp/oi-kit-inference-lfm2-sparse-validation/provenance.json \
+  /tmp/oi-kit-inference-lfm2-sparse-validation/transformers-reference.json \
   --all-layers --all-positions --write-reconstruction
-CARGO_INCREMENTAL=0 cargo run -j1 -p eredu \
+CARGO_INCREMENTAL=0 cargo run -j1 -p oi-kit-inference \
   --no-default-features --features mlx,metal --example component_sparse_probe -- \
-  /tmp/eredu-lfm2-sparse-validation/transformers-reference.json \
-  /tmp/eredu-lfm2-sparse-validation/native-gpu.json metal:0 controlled writes
-/tmp/eredu-component-reference-env/bin/python \
-  eredu-evaluation/scripts/compare_component_sparse.py \
-  /tmp/eredu-lfm2-sparse-validation/transformers-reference.json \
-  /tmp/eredu-lfm2-sparse-validation/native-gpu.json --require-controlled \
+  /tmp/oi-kit-inference-lfm2-sparse-validation/transformers-reference.json \
+  /tmp/oi-kit-inference-lfm2-sparse-validation/native-gpu.json metal:0 controlled writes
+/tmp/oi-kit-inference-component-reference-env/bin/python \
+  oi-kit-inference-evaluation/scripts/compare_component_sparse.py \
+  /tmp/oi-kit-inference-lfm2-sparse-validation/transformers-reference.json \
+  /tmp/oi-kit-inference-lfm2-sparse-validation/native-gpu.json --require-controlled \
   --require-write-reconstruction --bf16-logit-ulps 1
 ```
 

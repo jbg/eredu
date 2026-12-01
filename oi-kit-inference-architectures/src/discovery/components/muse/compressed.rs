@@ -22,7 +22,7 @@ pub(super) fn declare(
     let latent = compression.input.output as usize;
     let width = compression.input.input as usize;
     let boundary = |field| format!("{path}.feed_forward.{field}");
-    let matrix = |projection: &eredu_nn::LinearSpec| {
+    let matrix = |projection: &oi_kit_inference_nn::LinearSpec| {
         declared_transform_parameter(&projection.weight, format!("parameters:{parameter}"))
     };
     let rows = |channels| {

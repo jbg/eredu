@@ -1,7 +1,7 @@
 //! Retained source slots for independently leased vision units.
 
 use super::{ProjectorConfig, VisionConfig, VisionLayerKind};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LayerNormalizationConstructionSpec, LinearArithmetic,
     LinearSpec, LogicalParameterDeclaration, LogicalParameterRole, NormalizationConstructionSpec,
     ParameterSpec, SelfAttentionProjectionSpec, SplitGatedProductSpec,
@@ -15,7 +15,7 @@ fn linear(root: &str, input: i32, output: i32, bias: bool) -> Result<LinearSpec,
     let weight = format!("{root}.weight");
     let format = crate::linear_format::standard_linear_format(
         &weight,
-        eredu_checkpoint::LinearFormat::Dense,
+        oi_kit_inference_checkpoint::LinearFormat::Dense,
     )?;
     // The projector's biased affine layers add bias before the output rounds.
     let format = if bias {
@@ -147,7 +147,7 @@ impl Declaration {
                 let mixer = match kind {
                     VisionLayerKind::Attention => {
                         let p = format!("{root}.self_attn");
-                        let g = eredu_nn::AttentionHeadGeometry::new(
+                        let g = oi_kit_inference_nn::AttentionHeadGeometry::new(
                             config.num_attention_heads,
                             config.num_key_value_heads,
                             head,
@@ -156,7 +156,7 @@ impl Declaration {
                         MixerSpec::Attention(AttentionSpec {
                             projections: SelfAttentionProjectionSpec::new(
                                 g,
-                                eredu_nn::AttentionQueryLayout::QueryOnly,
+                                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                                 linear(&format!("{p}.q_proj"), h, g.query_width(), false)?,
                                 linear(&format!("{p}.k_proj"), h, g.key_width(), false)?,
                                 linear(&format!("{p}.v_proj"), h, g.value_width(), false)?,
@@ -190,7 +190,7 @@ impl Declaration {
                         linear(&format!("{p}.w1"), h, config.intermediate_size, false)?,
                         linear(&format!("{p}.w3"), h, config.intermediate_size, false)?,
                         linear(&format!("{p}.w2"), config.intermediate_size, h, false)?,
-                        eredu_nn::GatedProductPolicy::default(),
+                        oi_kit_inference_nn::GatedProductPolicy::default(),
                     )?,
                 })
             })
@@ -200,7 +200,7 @@ impl Declaration {
             epsilon: projector.layer_norm_eps,
             weight: Some(parameter(format!("{projector_root}.layer_norm.weight"))?),
             bias: Some(parameter(format!("{projector_root}.layer_norm.bias"))?),
-            arithmetic: eredu_nn::LayerNormalizationArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::LayerNormalizationArithmetic::Native,
         };
         let declaration = Self {
             patch: linear(
@@ -231,14 +231,16 @@ impl Declaration {
             config,
             projector,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         Ok(declaration)
     }
 
     pub(super) fn select_formats(
         &mut self,
-        formats: &std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+        formats: &std::collections::BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
     ) -> Result<(), Error> {
         let project = |spec: &mut LinearSpec| -> Result<(), Error> {
             if let Some(&format) = formats.get(spec.weight.id.as_str()) {
@@ -275,17 +277,18 @@ impl Declaration {
     pub(super) fn unit_members(
         &self,
         unit: VisionUnit,
-    ) -> Result<Vec<eredu_runtime::ParameterMemberSpec>, Error> {
+    ) -> Result<Vec<oi_kit_inference_runtime::ParameterMemberSpec>, Error> {
         self.unit_parameters(unit)?
             .iter()
             .try_fold(Vec::new(), |mut members, parameter| {
-                let member = eredu_runtime::ParameterMemberSpec::from_logical_declaration(
-                    parameter,
-                    eredu_runtime::MemberSharding::Replicated,
-                );
+                let member =
+                    oi_kit_inference_runtime::ParameterMemberSpec::from_logical_declaration(
+                        parameter,
+                        oi_kit_inference_runtime::MemberSharding::Replicated,
+                    );
                 if let Some(format) = parameter.linear_format {
                     members.extend(
-                        eredu_runtime::expand_linear_format_parameter(&member, format)
+                        oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
                             .map_err(Error::backend_source)?,
                     );
                 } else {
@@ -340,8 +343,8 @@ impl Declaration {
     /// Dense official SafeTensors source geometry for this independent component.
     pub fn safetensors_plan(
         &self,
-    ) -> Result<eredu_checkpoint::schema::SafetensorsCheckpointPlan, Error> {
-        use eredu_checkpoint::schema::*;
+    ) -> Result<oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan, Error> {
+        use oi_kit_inference_checkpoint::schema::*;
         let constraints = self
             .logical_parameters()?
             .into_iter()

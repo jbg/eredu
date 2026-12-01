@@ -1,12 +1,14 @@
 //! Validates the pinned Audio GGUF descriptor prefixes through portable admission.
 
-use eredu_architectures::lfm3::audio::{AdmittedAudioGguf, Declaration, DepthDeclaration};
-use eredu_checkpoint::{
+use oi_kit_inference_architectures::lfm3::audio::{
+    AdmittedAudioGguf, Declaration, DepthDeclaration,
+};
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     store::{CheckpointLease, EncodedTensorLease, ReadPolicy, TensorReadRequest},
 };
-use eredu_codec::liquid::{Config as CodecConfig, Declaration as CodecDeclaration};
-use eredu_gguf::{Checkpoint, CheckpointHeader, ConvertedTensor, GgmlType, Limits};
+use oi_kit_inference_codec::liquid::{Config as CodecConfig, Declaration as CodecDeclaration};
+use oi_kit_inference_gguf::{Checkpoint, CheckpointHeader, ConvertedTensor, GgmlType, Limits};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{error::Error, io::Read, path::Path};
@@ -145,7 +147,7 @@ fn verify_projector(
         let key = "decoder.istft.window";
         let window = decoder.source().acquire_lease(TensorReadRequest {
             key: key.into(),
-            selection: eredu_checkpoint::store::TensorSelection::Full,
+            selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
             policy: ReadPolicy::RequireBounded,
         })?;
         assert_eq!(window.output_shape(), [1280]);

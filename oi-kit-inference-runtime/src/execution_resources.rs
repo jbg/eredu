@@ -7,12 +7,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{StateComponentRole, StateElementBounds},
     resources::*,
     ObservationKind, Observed,
 };
-use eredu_nn::ParameterMetadata;
+use oi_kit_inference_nn::ParameterMetadata;
 
 use crate::{
     parameter_operations::{PreparedParameterLocation, PreparedParameterSlot},
@@ -250,8 +250,13 @@ fn parameter_resources(
     allocations: &mut Vec<ResourceAllocation>,
     missing: &mut BTreeSet<String>,
 ) -> Result<(), ResourceDescriptionError> {
-    let mut grouped =
-        BTreeMap::<String, (eredu_checkpoint::recipe::RecipeMetadata, ResourceAllocation)>::new();
+    let mut grouped = BTreeMap::<
+        String,
+        (
+            oi_kit_inference_checkpoint::recipe::RecipeMetadata,
+            ResourceAllocation,
+        ),
+    >::new();
     let mut present = BTreeSet::new();
     for slot in slots {
         let name = slot.parameter.id.as_str();

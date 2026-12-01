@@ -1,5 +1,5 @@
-use eredu_nn::NeuralBackend;
-use eredu_runtime::LayerRuntimeState;
+use oi_kit_inference_nn::NeuralBackend;
+use oi_kit_inference_runtime::LayerRuntimeState;
 
 use super::*;
 use crate::{composite_partitioned::*, partitioned_execution::*};
@@ -9,13 +9,13 @@ impl<B: NeuralBackend, S, V, P> sealed::Sealed for PartitionedDenseRoute<'_, B, 
 impl<B, S, VF, V, P, C, E, F> PreparedExecutionRoute<SelectedDensePartitionedExecution, C, E, F>
     for PartitionedDenseRoute<'_, B, S, VF, P>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     VF: FnOnce(PreparedPartitionResources<C>) -> V,
     V: PartitionedArchitectureVisitor<B, S, Output = E, Error = F>,
     P: PredictionConstruction<B, SelectedDensePartitionedExecution, C, E, F>,
@@ -53,21 +53,21 @@ impl<B, S, PS, SS, GF, TF, UF, G, T, U, P, C, E, F>
     PreparedExecutionRoute<SelectedRoutedPartitionedExecution, C, E, F>
     for PartitionedRoutedRoute<'_, B, S, PS, SS, GF, TF, UF, P>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     PS: LayerRuntimeState<B>,
-    PS::LayerState: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    PS::LayerState: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
     SS: LayerRuntimeState<B>,
-    SS::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_runtime::RuntimeAppendStreams<B>,
+    SS::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     GF: FnOnce(PreparedPartitionResources<C>) -> G,
     TF: FnOnce(PreparedPartitionResources<C>) -> T,
     UF: FnOnce(PreparedPartitionResources<C>) -> U,
@@ -148,16 +148,16 @@ impl<B: NeuralBackend, S, V, P> sealed::Sealed for PartitionedCompositeRoute<'_,
 impl<B, S, VF, V, P, C, E, F> PreparedExecutionRoute<SelectedCompositePartitionedExecution, C, E, F>
     for PartitionedCompositeRoute<'_, B, S, VF, P>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_runtime::RuntimeAppendStreams<B>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_runtime::RuntimeAppendStreams<B>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     VF: FnOnce(PreparedPartitionResources<C>) -> V,
     V: AuthoritativeCompositePartitionVisitor<
         B,
@@ -179,10 +179,10 @@ where
             // Row providers and bound integer controls retain their own source
             // authority. The module visitor receives only its declared recipes,
             // as on the ordinary routed and replicated composite paths.
-            branch.target = eredu_runtime::restrict_checkpoint_handoff(
+            branch.target = oi_kit_inference_runtime::restrict_checkpoint_handoff(
                 branch.selected.base().execution().requirements(),
                 branch.target,
-                eredu_runtime::SourceHandoffScope::Primary,
+                oi_kit_inference_runtime::SourceHandoffScope::Primary,
             )
             .map_err(|handoff| PreparedExecutionError::Architecture(handoff.to_string()))?;
             let resources = branch.partition_resources()?;

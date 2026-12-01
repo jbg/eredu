@@ -4,7 +4,7 @@ use crate::qwen4_exp::config::Config;
 use crate::qwen4_exp::feed_forward::FeedForwardSublayerSpec;
 use crate::qwen4_exp::mtp::declarations::PredictionParameters;
 use crate::qwen4_exp::target::declarations::{MixerParameters, TargetParameters, UnitParameters};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::{
         matrix_for_linear_format, AlternativeLayoutGroup, CatalogPolicy, LayoutVariant,
         MatrixScaleNames, SafetensorsCheckpointPlan, SafetensorsTensorConstraint as Constraint,
@@ -12,7 +12,7 @@ use eredu_checkpoint::{
     },
     BlockFp8Format, BlockFp8ScaleEncoding, LinearFormat, StoredDtype,
 };
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -393,10 +393,10 @@ pub(in crate::qwen4_exp) fn target_parameters(config: &Config) -> Result<TargetP
             crate::qwen4_exp::feed_forward::expert_spec(
                 config,
                 &format!("model.layers.{layer}.mlp.experts"),
-                |_, _| eredu_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
+                |_, _| oi_kit_inference_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
             )
         },
-        |_| eredu_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
+        |_| oi_kit_inference_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
     )
     .map_err(|e| e.to_string())
 }
@@ -410,10 +410,10 @@ pub(in crate::qwen4_exp) fn prediction_parameters(
             crate::qwen4_exp::feed_forward::expert_spec(
                 config,
                 &format!("mtp.layers.{depth}.mlp.experts"),
-                |_, _| eredu_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
+                |_, _| oi_kit_inference_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
             )
         },
-        |_| eredu_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
+        |_| oi_kit_inference_nn::LinearFormatSpec::unscaled(LinearFormat::Dense),
     )
     .map_err(|e| e.to_string())
 }

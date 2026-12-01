@@ -1,6 +1,6 @@
 //! Native profile gathering shared by contiguous and blockwise attention.
 use crate::MlxTensor;
-use eredu_nn::{Error as ComputeError, RelativeAttentionInput};
+use oi_kit_inference_nn::{Error as ComputeError, RelativeAttentionInput};
 use safemlx::{
     error::Exception,
     ops::{
@@ -102,7 +102,7 @@ impl RelativeAttentionKernel {
         let positions = keys.dim(2);
         // Three keys plus the sink supply all four softmax lanes. This fused
         // input-score reduction covers histories through 4,096 retained keys.
-        if input.arithmetic != eredu_nn::AttentionArithmetic::InputScores
+        if input.arithmetic != oi_kit_inference_nn::AttentionArithmetic::InputScores
             || self.scaling.is_some()
             || [&self.queries, keys, values, &self.profiles, sinks]
                 .iter()

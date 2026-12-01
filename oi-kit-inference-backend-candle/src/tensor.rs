@@ -1,11 +1,11 @@
 use crate::CandleContext;
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionMask, Error, Index, LayerNormalizationArithmetic, PadMode, RotaryArithmetic, Tensor,
     TensorElementType,
 };
 
-/// A Candle tensor with a checked shape in Eredu's dimension representation.
+/// A Candle tensor with a checked shape in oi-kit-inference's dimension representation.
 #[derive(Clone, Debug)]
 pub struct CandleTensor {
     pub(crate) value: NativeTensor,
@@ -474,12 +474,14 @@ impl Tensor for CandleTensor {
             };
             let logits = download(&self.value)?;
             let mask = download(&mask.value)?;
-            let probabilities = eredu_nn::arithmetic::capped_attention_probabilities(
+            let probabilities = oi_kit_inference_nn::arithmetic::capped_attention_probabilities(
                 &logits, &mask, softcap, &host,
             )?;
             return Self::wrap(probabilities.value.to_device(self.value.device()));
         }
-        eredu_nn::arithmetic::capped_attention_probabilities(self, mask, softcap, context)
+        oi_kit_inference_nn::arithmetic::capped_attention_probabilities(
+            self, mask, softcap, context,
+        )
     }
 
     fn reshape(&self, shape: &[i32], _: &Self::Context) -> Result<Self, Error> {
@@ -686,7 +688,7 @@ impl Tensor for CandleTensor {
         if height == source_height && width == source_width {
             return Ok(self.clone());
         }
-        use eredu_nn::multimodal::antialiased_linear_weights;
+        use oi_kit_inference_nn::multimodal::antialiased_linear_weights;
         let y = antialiased_linear_weights(source_height, height)?;
         let x = antialiased_linear_weights(source_width, width)?;
         Self::wrap(crate::float_cpu::resize_bilinear_f32(
@@ -1009,7 +1011,10 @@ impl Tensor for CandleTensor {
         arithmetic: LayerNormalizationArithmetic,
         _: &Self::Context,
     ) -> Result<Self, Error> {
-        eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+        oi_kit_inference_nn::operation_geometry::NormalizationGeometry::new(
+            input.shape(),
+            epsilon,
+        )?;
         Self::wrap((|| {
             let dtype = input.value.dtype();
             let features = input.value.dim(candle_core::D::Minus1)?;
@@ -1031,7 +1036,7 @@ impl Tensor for CandleTensor {
                 let weight = weight.map(read).transpose()?;
                 let bias = bias.map(read).transpose()?;
                 for row in values.chunks_exact_mut(features) {
-                    eredu_nn::arithmetic::normalize_cascaded_f32(
+                    oi_kit_inference_nn::arithmetic::normalize_cascaded_f32(
                         row,
                         weight.as_deref(),
                         bias.as_deref(),
@@ -1196,7 +1201,7 @@ impl Tensor for CandleTensor {
 
     fn multi_axis_rotary_embeddings(
         position_ids: &Self,
-        spec: &eredu_nn::multimodal::MultiAxisRotarySpec,
+        spec: &oi_kit_inference_nn::multimodal::MultiAxisRotarySpec,
         context: &Self::Context,
     ) -> Result<(Self, Self), Error> {
         let mut shape = position_ids.shape().to_vec();
@@ -1211,16 +1216,16 @@ impl Tensor for CandleTensor {
         let (cosine, sine) = if cfg!(target_arch = "aarch64")
             && matches!(
                 spec.layout,
-                eredu_nn::multimodal::MultiAxisRotaryLayout::RoundRobinSections
-                    | eredu_nn::multimodal::MultiAxisRotaryLayout::RoundRobinSectionsWithZeroOverflow
+                oi_kit_inference_nn::multimodal::MultiAxisRotaryLayout::RoundRobinSections
+                    | oi_kit_inference_nn::multimodal::MultiAxisRotaryLayout::RoundRobinSectionsWithZeroOverflow
             )
         {
             crate::float_cpu::round_robin_rotary_tables(&ids, spec, width as usize)
                 .map_err(Error::backend_source)?
-        } else if cfg!(target_arch = "aarch64") && spec.layout == eredu_nn::multimodal::MultiAxisRotaryLayout::SplitHalves {
+        } else if cfg!(target_arch = "aarch64") && spec.layout == oi_kit_inference_nn::multimodal::MultiAxisRotaryLayout::SplitHalves {
             crate::float_cpu::split_rotary_tables(&ids, spec, width as usize)
         } else {
-            eredu_nn::multimodal::reference_multi_axis_rotary_embeddings(
+            oi_kit_inference_nn::multimodal::reference_multi_axis_rotary_embeddings(
                 &ids,
                 ids.len() / spec.axes.len(),
                 spec,
@@ -1257,7 +1262,7 @@ impl Tensor for CandleTensor {
     }
 
     fn masked_output_projection(
-        input: eredu_nn::multimodal::MaskedOutputProjectionInput<'_, Self>,
+        input: oi_kit_inference_nn::multimodal::MaskedOutputProjectionInput<'_, Self>,
         context: &Self::Context,
     ) -> Result<Self, Error> {
         input.validate()?;
@@ -1334,7 +1339,7 @@ impl Tensor for CandleTensor {
                 sinks: None,
                 softcap: None,
             },
-            eredu_nn::AttentionArithmetic::Fused,
+            oi_kit_inference_nn::AttentionArithmetic::Fused,
             context,
         )
     }
@@ -1566,7 +1571,7 @@ pub(crate) fn attention(
     values: &CandleTensor,
     scale: f32,
     adjustments: ScoreAdjustments<'_>,
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     context: &CandleContext,
 ) -> Result<CandleTensor, Error> {
     CandleTensor::wrap((|| {
@@ -1589,7 +1594,7 @@ pub(crate) fn attention(
         if !ordinary_float(dtype) || keys.dtype() != dtype || values.dtype() != dtype {
             candle_core::bail!("attention requires matching floating tensor dtypes");
         }
-        use eredu_nn::AttentionArithmetic;
+        use oi_kit_inference_nn::AttentionArithmetic;
         let compute = if matches!(dtype, DType::F16 | DType::BF16)
             || arithmetic == AttentionArithmetic::Float32
         {
@@ -1655,9 +1660,10 @@ pub(crate) fn attention(
                 let device = scores.device();
                 let queries = i32::try_from(query_len)?;
                 let offset = i32::try_from(key_len - query_len)?;
-                let geometry =
-                    eredu_nn::operation_geometry::CausalMaskGeometry::new(queries, offset, None)
-                        .map_err(|error| candle_core::Error::Msg(error.to_string()))?;
+                let geometry = oi_kit_inference_nn::operation_geometry::CausalMaskGeometry::new(
+                    queries, offset, None,
+                )
+                .map_err(|error| candle_core::Error::Msg(error.to_string()))?;
                 let visible = crate::operators::causal_visibility(geometry, None, device)?
                     .broadcast_as(scores.shape())?;
                 let masked = NativeTensor::full(f32::NEG_INFINITY, (), device)?
@@ -1722,7 +1728,7 @@ pub(crate) fn softcap_scores(
         DType::F32
     };
     let scores = CandleTensor::wrap(scores.to_dtype(compute))?;
-    let capped = eredu_nn::arithmetic::softcap_attention_scores(&scores, cap, context)?;
+    let capped = oi_kit_inference_nn::arithmetic::softcap_attention_scores(&scores, cap, context)?;
     capped.value.to_dtype(dtype).map_err(Error::backend_source)
 }
 
@@ -1739,22 +1745,25 @@ fn attention_softmax(
     candle_nn::ops::softmax(&scores.to_dtype(compute)?, candle_core::D::Minus1)
 }
 
-impl eredu_core::execution_control::SnapshotValue for CandleTensor {
+impl oi_kit_inference_core::execution_control::SnapshotValue for CandleTensor {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
-        use eredu_core::{
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        use oi_kit_inference_core::{
             cache::mechanisms::CompressedCacheStorage, execution_control::SnapshotCostOverflow,
         };
         crate::CandleCacheStorage::snapshot_tensor_estimate(self)
-            .ok_or_else(|| eredu_core::BackendFailure::from_error(SnapshotCostOverflow))
+            .ok_or_else(|| oi_kit_inference_core::BackendFailure::from_error(SnapshotCostOverflow))
     }
 
     fn copy_snapshot_value(
         &self,
-        retention: &eredu_core::execution_control::SnapshotRetention,
-    ) -> Result<Self, eredu_core::BackendFailure> {
-        use eredu_core::cache::mechanisms::CacheTensorStorage;
+        retention: &oi_kit_inference_core::execution_control::SnapshotRetention,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
+        use oi_kit_inference_core::cache::mechanisms::CacheTensorStorage;
         if self.packed.is_some() {
             return Err(crate::text::invalid(
                 "Candle realtime snapshots require a dense tensor",

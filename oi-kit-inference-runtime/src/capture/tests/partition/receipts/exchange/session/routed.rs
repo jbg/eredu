@@ -115,7 +115,7 @@ fn singleton(plan: &AdmittedCapturePlan) -> Vec<PartitionRoutedCaptureProducer> 
         rank: 0,
         projection: CaptureSlicePartition::new(&[3, 2, 7], &slice, 2, &units, 4).unwrap(),
         ownership: RoutedUnitCaptureOwnership {
-            coordinates: eredu_core::component::RoutedComponentCoordinateMap::new(
+            coordinates: oi_kit_inference_core::component::RoutedComponentCoordinateMap::new(
                 ComponentCoordinateMap::range(5, 0..5).unwrap(),
                 units,
             ),
@@ -151,9 +151,12 @@ fn live_sparse_start_checks_owner_coordination_maps_rows_and_dtype_before_collec
                 |request| backend.estimate_partition_routed_units(request),
             )
             .unwrap();
-        let origins =
-            eredu_core::capture::RoutedUnitOrigins::new(&[6, 0, 0], &[0, 1, 2, 3, 4, 5], 2)
-                .unwrap();
+        let origins = oi_kit_inference_core::capture::RoutedUnitOrigins::new(
+            &[6, 0, 0],
+            &[0, 1, 2, 3, 4, 5],
+            2,
+        )
+        .unwrap();
         assert!(
             capture
                 .begin_partition_routed_capture(
@@ -278,7 +281,8 @@ fn collect(
     tags.extend_from_within(..);
     experts.extend_from_within(..);
     let counts = [count, 0, count];
-    let origins = eredu_core::capture::RoutedUnitOrigins::new(&counts, &tags, 2).unwrap();
+    let origins =
+        oi_kit_inference_core::capture::RoutedUnitOrigins::new(&counts, &tags, 2).unwrap();
     let rows = tags.len() as u64;
     if fault == Some("missing invocation") {
         return Ok(0);

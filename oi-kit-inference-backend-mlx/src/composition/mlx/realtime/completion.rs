@@ -5,7 +5,7 @@ use std::{
     rc::Rc,
 };
 
-use eredu_core::realtime_mechanisms::RealtimeSubmissionOwner;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeSubmissionOwner;
 
 /// Exact MLX completion retaining the frame's arrays and native ownership.
 /// Dropping a pending or failed completion never waits or retries evaluation.

@@ -2,8 +2,10 @@
 
 use std::time::Duration;
 
-use eredu_core::scheduler::{RequestId, SemanticStateTransaction};
-use eredu_runtime::execution_control::{ForkStateEstimate, IsolatedStateFork, SnapshotValue};
+use oi_kit_inference_core::scheduler::{RequestId, SemanticStateTransaction};
+use oi_kit_inference_runtime::execution_control::{
+    ForkStateEstimate, IsolatedStateFork, SnapshotValue,
+};
 
 use super::{
     VoiceChatAdvance, VoiceChatConversation, VoiceChatExecutionError, VoiceChatInputConfig,
@@ -86,7 +88,7 @@ where
         executor: E,
     ) -> Result<Self, VoiceChatSessionError>
     where
-        S::Branch: eredu_architectures::voicechat::state::InterruptionFeedback,
+        S::Branch: oi_kit_inference_architectures::voicechat::state::InterruptionFeedback,
     {
         let (state, input, output) = VoiceChatPublicationState::new_with_input(
             neural,

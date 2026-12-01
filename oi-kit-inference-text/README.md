@@ -1,12 +1,12 @@
-# eredu-text
+# oi-kit-inference-text
 
-`eredu-text` contains backend-neutral tokenizer and chat-template
+`oi-kit-inference-text` contains backend-neutral tokenizer and chat-template
 utilities for Rust language-model runtimes. It supports structured messages,
 system roles, tool metadata, Jinja chat templates, GGUF tokenizer metadata,
 Kimi-style tiktoken vocabularies, and the tokenizer backends used by
-[`eredu`](https://github.com/jbg/eredu/tree/main/eredu).
+[`oi-kit-inference`](https://github.com/aaif-goose/oi-kit-inference/tree/main/oi-kit-inference).
 
-Most applications should depend on `eredu`, which exposes these
+Most applications should depend on `oi-kit-inference`, which exposes these
 capabilities through its higher-level loading and generation APIs. Use this
 crate directly when integrating the tokenizer or template layer into another
 runtime. It does not depend on a concrete backend or native accelerator

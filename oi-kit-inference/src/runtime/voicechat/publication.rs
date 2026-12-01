@@ -6,15 +6,15 @@ use std::{
     time::Duration,
 };
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     input::PcmInputState,
     observation::OwnedHostOutput,
     schedule::{AudioSource, Step},
     state::InterruptionFeedback,
     tts_feedback::OutputPolicy,
 };
-use eredu_core::{scheduler::SemanticStateTransaction, BackendFailure};
-use eredu_runtime::{
+use oi_kit_inference_core::{scheduler::SemanticStateTransaction, BackendFailure};
+use oi_kit_inference_runtime::{
     MappedRealtimeFrameHostObserver, PrepublicationRealtimeFrame, RealtimeFrameHostObserver,
 };
 
@@ -47,9 +47,9 @@ pub struct VoiceChatPublicationState<S: SemanticStateTransaction, D> {
     input: Option<Rc<RefCell<Ingress>>>,
     identity: Rc<()>,
     epoch: Rc<Cell<u64>>,
-    fork_retention: Option<eredu_runtime::execution_control::SnapshotReservation>,
+    fork_retention: Option<oi_kit_inference_runtime::execution_control::SnapshotReservation>,
     fork_neural_growth: Option<(
-        eredu_runtime::execution_control::SnapshotRetainedGrowth,
+        oi_kit_inference_runtime::execution_control::SnapshotRetainedGrowth,
         fn(&S::Branch) -> Result<u64, BackendFailure>,
     )>,
 }
@@ -308,7 +308,7 @@ pub struct VoiceChatPublicationBranch<B, D> {
     identity: Rc<()>,
     epoch: Rc<Cell<u64>>,
     predecessor: u64,
-    _fork_retention: Option<eredu_runtime::execution_control::SnapshotReservation>,
+    _fork_retention: Option<oi_kit_inference_runtime::execution_control::SnapshotReservation>,
     reservation: Option<Reservation<D>>,
     staged: Rc<RefCell<Option<StagedVoiceChatConversation<D>>>>,
 }

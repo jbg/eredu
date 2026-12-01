@@ -1,6 +1,6 @@
 //! Authoritative Hugging Face and GGUF family identity and configuration validation.
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{AtomicRecipeSet, RecipeCatalog},
     schema::{GgufCheckpointPlan, SafetensorsCheckpointPlan},
     store::{StoreError, TensorMetadata},
@@ -10,14 +10,14 @@ use eredu_checkpoint::{
     },
     StoredDtype,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     artifact::ArtifactError,
     checkpoint::{TensorCatalog, TensorDtype},
     ArtifactCompanionRole, ArtifactFormat, GgufCompanionEncoding, GgufCompanionRequirement,
     LoadingProtocol, ModelConfiguration, ModelConfigurationResolver, ResolvedModelConfiguration,
     ValidatedGguf,
 };
-use eredu_gguf::Checkpoint as GgufCheckpoint;
+use oi_kit_inference_gguf::Checkpoint as GgufCheckpoint;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
@@ -1142,7 +1142,7 @@ pub struct GgufArchitecturePlan {
     model_kind: ModelKind,
     model: GgufModelConfig,
     checkpoint: GgufCheckpointPlan,
-    tensor_mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+    tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
     pub(crate) lfm2: Option<std::sync::Arc<crate::lfm2::Declaration>>,
     pub(crate) lfm3: Option<std::sync::Arc<crate::lfm3::Declaration>>,
     pub(crate) kimi: Option<std::sync::Arc<crate::kimi_linear::Declaration>>,
@@ -1190,7 +1190,7 @@ impl GgufArchitecturePlan {
         architecture: GgufArchitecture,
         model: GgufModelConfig,
         checkpoint: GgufCheckpointPlan,
-        tensor_mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+        tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
         lfm2: Option<std::sync::Arc<crate::lfm2::Declaration>>,
         lfm3: Option<std::sync::Arc<crate::lfm3::Declaration>>,
         kimi: Option<std::sync::Arc<crate::kimi_linear::Declaration>>,
@@ -1220,8 +1220,8 @@ impl GgufArchitecturePlan {
     /// Preserves source representations selected by architecture admission.
     pub(crate) fn prepared_checkpoint<'a>(
         &'a self,
-        admitted: &'a eredu_gguf::Checkpoint,
-    ) -> &'a eredu_gguf::Checkpoint {
+        admitted: &'a oi_kit_inference_gguf::Checkpoint,
+    ) -> &'a oi_kit_inference_gguf::Checkpoint {
         match &self.model {
             GgufModelConfig::NemotronLabsDiffusion(plan) => plan.prepared_checkpoint(),
             GgufModelConfig::Qwen4Exp(plan) => plan.text_plan().checkpoint(),
@@ -1251,7 +1251,7 @@ impl GgufArchitecturePlan {
     }
 
     /// Canonical physical-to-logical tensor mapping resolved during admission.
-    pub fn tensor_mapping(&self) -> &[eredu_gguf::TranslatedTensorLayout] {
+    pub fn tensor_mapping(&self) -> &[oi_kit_inference_gguf::TranslatedTensorLayout] {
         &self.tensor_mapping
     }
 }
@@ -1300,7 +1300,7 @@ impl SafetensorsArchitecturePlan {
 
     pub(crate) fn select_expert_representation(
         &mut self,
-        support: Option<&dyn eredu_runtime::ReplicatedTextMechanismSupport>,
+        support: Option<&dyn oi_kit_inference_runtime::ReplicatedTextMechanismSupport>,
     ) -> bool {
         match &mut self.model {
             SafetensorsModelConfig::Inkling2Loop(config) => {
@@ -1633,11 +1633,13 @@ pub enum PredictionExtensionKind {
 
 #[derive(Debug, Clone)]
 pub(crate) enum PredictionScopes {
-    Component(std::sync::Arc<eredu_runtime::ComponentDefinition>),
+    Component(std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>),
     Nemotron(std::sync::Arc<crate::nemotron_h::Declaration>),
 }
 impl PredictionScopes {
-    pub(crate) fn definition(&self) -> &std::sync::Arc<eredu_runtime::ComponentDefinition> {
+    pub(crate) fn definition(
+        &self,
+    ) -> &std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition> {
         match self {
             Self::Component(definition) => definition,
             Self::Nemotron(declaration) => declaration.definition(),
@@ -1652,8 +1654,9 @@ pub struct PredictionExtensionPlan {
     depth: usize,
     complete_architecture: SafetensorsArchitecturePlan,
     scopes: PredictionScopes,
-    parameter_residencies:
-        std::sync::Arc<std::collections::BTreeMap<String, eredu_runtime::AuxiliaryModuleResidency>>,
+    parameter_residencies: std::sync::Arc<
+        std::collections::BTreeMap<String, oi_kit_inference_runtime::AuxiliaryModuleResidency>,
+    >,
 }
 
 impl PredictionExtensionPlan {
@@ -1749,7 +1752,7 @@ impl PredictionExtensionPlan {
     }
 
     /// Validated complete execution declaration retained before target projection.
-    pub fn definition(&self) -> &std::sync::Arc<eredu_runtime::ComponentDefinition> {
+    pub fn definition(&self) -> &std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition> {
         self.scopes.definition()
     }
 
@@ -1766,7 +1769,8 @@ impl PredictionExtensionPlan {
     /// Shared target parameters retain their target owner and are absent here.
     pub fn parameter_residencies(
         &self,
-    ) -> &std::collections::BTreeMap<String, eredu_runtime::AuxiliaryModuleResidency> {
+    ) -> &std::collections::BTreeMap<String, oi_kit_inference_runtime::AuxiliaryModuleResidency>
+    {
         self.parameter_residencies.as_ref()
     }
 
@@ -2324,18 +2328,18 @@ pub fn resolve_model_config(json: &Value) -> Result<ResolvedModelConfig, Artifac
 pub fn inspect_artifact(
     path: impl AsRef<Path>,
 ) -> Result<
-    eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
     ArtifactError,
 > {
-    eredu_core::inspect_artifact(path, &MODEL_CONFIGURATIONS)
+    oi_kit_inference_core::inspect_artifact(path, &MODEL_CONFIGURATIONS)
 }
 
 /// Admits explicitly selected local primary and companion artifacts.
 pub fn inspect_artifact_source(
-    source: &eredu_core::artifact::ArtifactSource,
+    source: &oi_kit_inference_core::artifact::ArtifactSource,
 ) -> Result<
-    eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
-    eredu_core::artifact::ArtifactError,
+    oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    oi_kit_inference_core::artifact::ArtifactError,
 > {
-    eredu_core::artifact::inspect_artifact_source(source, &MODEL_CONFIGURATIONS)
+    oi_kit_inference_core::artifact::inspect_artifact_source(source, &MODEL_CONFIGURATIONS)
 }

@@ -1,11 +1,11 @@
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe as Recipe, RecipeDtype},
     store::{
         CheckpointLease, CheckpointSource, EncodedTensorLease, ReadPolicy, SafetensorsWeightStore,
         StoreError, TensorReadRequest, TensorSelection,
     },
 };
-use eredu_core::checkpoint_mechanisms::recipe_execution::{self, RecipeExecution};
+use oi_kit_inference_core::checkpoint_mechanisms::recipe_execution::{self, RecipeExecution};
 use safetensors::tensor::{serialize_to_file, Dtype, TensorView};
 
 struct RetainingImport {
@@ -95,7 +95,7 @@ fn checkpoint_recipe_preserves_bounded_selections_and_releases_join_leases() {
         &source,
         &|_, metadata| {
             assert_eq!(metadata.dtype(), &RecipeDtype::U8);
-            Ok::<_, eredu_checkpoint::recipe::RecipeError>(())
+            Ok::<_, oi_kit_inference_checkpoint::recipe::RecipeError>(())
         },
         &std::convert::identity,
         &|_, validate| validate(),

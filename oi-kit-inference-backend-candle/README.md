@@ -1,18 +1,18 @@
-# Eredu Candle backend
+# oi-kit-inference Candle backend
 
 Candle is an unoptimised backend primarily intended to validate the shared
 backend contract. Use the direct context API below when the application owns
 device binding. For factory-based
-loading, see the [facade example](../eredu/README.md).
+loading, see the [facade example](../oi-kit-inference/README.md).
 
 ```rust,ignore
-use eredu::api::{inspect_artifact, ArtifactSource, PreparedTextModel, TextModelOptions};
-use eredu_runtime::ModelLoadFacts;
-use eredu_backend_candle::CandleContext;
-use eredu_core::{GenerationConfigOverrides, ModelLoadOptions, TextGenerationConfig};
+use oi_kit_inference::api::{inspect_artifact, ArtifactSource, PreparedTextModel, TextModelOptions};
+use oi_kit_inference_runtime::ModelLoadFacts;
+use oi_kit_inference_backend_candle::CandleContext;
+use oi_kit_inference_core::{GenerationConfigOverrides, ModelLoadOptions, TextGenerationConfig};
 
 let artifact = inspect_artifact(&ArtifactSource::new(checkpoint_path))?;
-let device = eredu_core::DevicePlan::new("candle", "cpu:0")?;
+let device = oi_kit_inference_core::DevicePlan::new("candle", "cpu:0")?;
 let context = CandleContext::open(&device)?;
 let mut model = PreparedTextModel::from_artifact(artifact, TextModelOptions::default())?
     .load_on::<_, ModelLoadFacts<_>>(context, ModelLoadOptions::default())?;

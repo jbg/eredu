@@ -1,7 +1,9 @@
 //! Architecture-erased MLX model-session execution.
 
-use eredu_core::{Completion, Submission, TensorObservation, TensorObservationData, TokenOutput};
-use eredu_nn::Tensor as _;
+use oi_kit_inference_core::{
+    Completion, Submission, TensorObservation, TensorObservationData, TokenOutput,
+};
+use oi_kit_inference_nn::Tensor as _;
 use safemlx::{
     error::Exception,
     ops::indexing::{NewAxis, TryIndexOp},
@@ -38,9 +40,9 @@ pub use output_completion::{
 use observation::observe_tensor;
 use output_completion::MlxSessionCompletionKind;
 
-pub(super) fn capture_capabilities() -> eredu_core::capture::CaptureCapabilities {
+pub(super) fn capture_capabilities() -> oi_kit_inference_core::capture::CaptureCapabilities {
     #[cfg(feature = "tensor-capture")]
     return bounded_capture::capabilities();
     #[cfg(not(feature = "tensor-capture"))]
-    eredu_core::capture::CaptureCapabilities::default()
+    oi_kit_inference_core::capture::CaptureCapabilities::default()
 }

@@ -1,7 +1,7 @@
 //! Backend-free canonical parameter topology for target and prediction units.
 
-use eredu_nn::{LinearSpec, LogicalParameterRole};
-use eredu_runtime::{
+use oi_kit_inference_nn::{LinearSpec, LogicalParameterRole};
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ExecutionUnitLayout, MemberSharding as S,
     OwnedParameterGroupSpec, ParallelPlanError, ParameterGroupOwner, ParameterGroupSpec,
     ParameterRole,
@@ -21,10 +21,10 @@ impl Declaration {
         name: &str,
         role: ParameterRole,
         units: usize,
-        specs: &(impl eredu_nn::DeclareLogicalParameters + ?Sized),
+        specs: &(impl oi_kit_inference_nn::DeclareLogicalParameters + ?Sized),
         row: &LinearSpec,
     ) -> Result<ParameterGroupSpec, ParallelPlanError> {
-        eredu_runtime::logical_parameter_group(name, role, Some(units), specs, |d| {
+        oi_kit_inference_runtime::logical_parameter_group(name, role, Some(units), specs, |d| {
             if d.parameter.id == row.weight.id {
                 S::Partitioned { axis: 1 }
             } else if row
@@ -50,7 +50,7 @@ impl Declaration {
         } else {
             root.into()
         };
-        let mut groups = vec![eredu_runtime::logical_parameter_group(
+        let mut groups = vec![oi_kit_inference_runtime::logical_parameter_group(
             format!("{logical}.norm"),
             ParameterRole::Replicated,
             None,
@@ -60,7 +60,7 @@ impl Declaration {
         use super::declarations::TargetOperatorParameters;
         match &block.operator {
             TargetOperatorParameters::Mamba(spec) => {
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{logical}.mamba.heads"),
                     ParameterRole::Channels,
                     Some(spec.geometry.groups() as usize),
@@ -123,14 +123,14 @@ impl Declaration {
             TargetOperatorParameters::Sparse(spec) => {
                 let selector = &spec.selector;
                 let bank = &spec.experts;
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{logical}.moe.gate"),
                     ParameterRole::Replicated,
                     None,
                     selector,
                     |_| S::Replicated,
                 )?);
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{logical}.moe.experts.intermediate"),
                     ParameterRole::ExpertIntermediate,
                     Some(bank.intermediate_dimensions() as usize),
@@ -169,17 +169,20 @@ pub(super) fn execution_schedule(
 ) -> Result<
     (
         crate::decoder::SequentialPredictionGroups,
-        eredu_runtime::ExecutionGraph,
+        oi_kit_inference_runtime::ExecutionGraph,
         ExecutionUnitLayout,
     ),
-    eredu_nn::Error,
+    oi_kit_inference_nn::Error,
 > {
-    args.validate().map_err(eredu_nn::Error::backend_source)?;
-    let layers = usize::try_from(args.num_hidden_layers).map_err(eredu_nn::Error::backend)?;
-    let steps = usize::try_from(args.num_nextn_predict_layers).map_err(eredu_nn::Error::backend)?;
+    args.validate()
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    let layers =
+        usize::try_from(args.num_hidden_layers).map_err(oi_kit_inference_nn::Error::backend)?;
+    let steps = usize::try_from(args.num_nextn_predict_layers)
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     let prediction = args
         .mtp_policies()
-        .map_err(eredu_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     let pattern = if steps == 0 {
         0
     } else {
@@ -188,7 +191,9 @@ pub(super) fn execution_schedule(
             .checked_div(steps)
             .filter(|pattern| *pattern > 0)
             .ok_or_else(|| {
-                eredu_nn::Error::backend("Nemotron-H MTP operator pattern cannot be empty")
+                oi_kit_inference_nn::Error::backend(
+                    "Nemotron-H MTP operator pattern cannot be empty",
+                )
             })?
     };
     let schedule = crate::decoder::SequentialPredictionGroups::new_pattern(
@@ -205,7 +210,7 @@ pub(super) fn execution_schedule(
             .map(|group| schedule.unit_count(group))
             .collect::<Result<Vec<_>, _>>()?,
     )
-    .map_err(eredu_nn::Error::backend_source)?;
+    .map_err(oi_kit_inference_nn::Error::backend_source)?;
     Ok((schedule, graph, layout))
 }
 
@@ -263,7 +268,7 @@ pub(super) fn parameter_description_with_scopes(
                 let parameters = predictions
                     .get(physical)
                     .ok_or_else(|| invalid("prediction scope omits an invocation"))?;
-                let replicated = |spec: &dyn eredu_nn::DeclareLogicalParameters| {
+                let replicated = |spec: &dyn oi_kit_inference_nn::DeclareLogicalParameters| {
                     let declarations = spec.logical_parameters().map_err(invalid)?;
                     let name = declarations
                         .first()
@@ -273,7 +278,7 @@ pub(super) fn parameter_description_with_scopes(
                         .as_str()
                         .strip_suffix(".weight")
                         .ok_or_else(|| invalid("prediction boundary has no weight identity"))?;
-                    eredu_runtime::logical_parameter_group(
+                    oi_kit_inference_runtime::logical_parameter_group(
                         name,
                         ParameterRole::Replicated,
                         None,
@@ -311,8 +316,8 @@ pub(super) fn parameter_description_with_scopes(
 /// Validates parameter, invocation, transport and state views as one retained definition.
 pub(crate) fn component_definition(
     parameters: ArchitectureParameterDescription,
-    state: eredu_runtime::StateLayout,
-) -> Result<eredu_runtime::ComponentDefinition, eredu_nn::Error> {
+    state: oi_kit_inference_runtime::StateLayout,
+) -> Result<oi_kit_inference_runtime::ComponentDefinition, oi_kit_inference_nn::Error> {
     let layout = parameters.unit_layout();
     let target = layout.group_range(0).expect("declared target group").len();
     let units = component_units(&parameters);
@@ -321,7 +326,7 @@ pub(crate) fn component_definition(
         .map(group_transport)
         .collect();
     let partition = crate::transport::pipeline_with_output_state(0, target, &state);
-    eredu_runtime::ComponentDefinition::new(
+    oi_kit_inference_runtime::ComponentDefinition::new(
         "nemotron-h",
         parameters,
         units,
@@ -331,12 +336,12 @@ pub(crate) fn component_definition(
         state,
         partition,
     )
-    .map_err(eredu_nn::Error::from)
+    .map_err(oi_kit_inference_nn::Error::from)
 }
 
 fn component_units(
     parameters: &ArchitectureParameterDescription,
-) -> Vec<eredu_runtime::ComponentUnit> {
+) -> Vec<oi_kit_inference_runtime::ComponentUnit> {
     let layout = parameters.unit_layout();
     let target = layout.group_range(0).expect("declared target group").len();
     (0..layout.len())
@@ -347,7 +352,7 @@ fn component_units(
             } else {
                 format!("model.mtp.layers.{}", ordinal - target)
             };
-            eredu_runtime::ComponentUnit {
+            oi_kit_inference_runtime::ComponentUnit {
                 path,
                 state: ordinal..ordinal + 1,
             }
@@ -367,7 +372,7 @@ fn prediction_groups(parameters: &ArchitectureParameterDescription) -> Vec<Strin
         })
         .collect()
 }
-fn group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTransport {
+fn group_transport(group: usize) -> oi_kit_inference_runtime::ArchitectureGroupTransport {
     if group == 0 {
         return crate::transport::decoder();
     }
@@ -378,18 +383,18 @@ fn group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTransport {
     transport
 }
 fn invalid_definition(
-    definition: &eredu_runtime::ComponentDefinition,
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
     resource: impl Into<String>,
-) -> eredu_nn::Error {
-    eredu_runtime::ComponentDefinitionError::Invalid {
+) -> oi_kit_inference_nn::Error {
+    oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: definition.id().into(),
         resource: resource.into(),
     }
     .into()
 }
 fn validate_identity(
-    definition: &eredu_runtime::ComponentDefinition,
-) -> Result<(), eredu_nn::Error> {
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+) -> Result<(), oi_kit_inference_nn::Error> {
     if definition.id() != "nemotron-h" {
         return Err(invalid_definition(
             definition,
@@ -400,14 +405,15 @@ fn validate_identity(
 }
 pub(super) fn select_definition(
     declaration: &super::Declaration,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
-    state: &eredu_runtime::StateLayout,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+    state: &oi_kit_inference_runtime::StateLayout,
     vocabulary: (
-        eredu_nn::VocabularyParallelRange,
-        Option<eredu_nn::VocabularyParallelRange>,
+        oi_kit_inference_nn::VocabularyParallelRange,
+        Option<oi_kit_inference_nn::VocabularyParallelRange>,
     ),
     units: impl IntoIterator<Item = (usize, super::LayerGeometry)>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, eredu_nn::Error> {
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, oi_kit_inference_nn::Error>
+{
     validate_identity(&definition)?;
     definition.validate_parameter_topology(declaration.definition().parameters())?;
     let global = declaration.definition().state_layout();
@@ -418,8 +424,8 @@ pub(super) fn select_definition(
         ));
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
-        let retained =
-            super::local_geometry(declaration, layout).map_err(eredu_nn::Error::backend_source)?;
+        let retained = super::local_geometry(declaration, layout)
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         if retained.state_layout() != state
             || retained.embedding_range() != &vocabulary.0
             || retained.output_range() != vocabulary.1.as_ref()
@@ -463,5 +469,5 @@ pub(super) fn select_definition(
     )?;
     definition
         .select_state_layout(state)
-        .map_err(eredu_nn::Error::from)
+        .map_err(oi_kit_inference_nn::Error::from)
 }

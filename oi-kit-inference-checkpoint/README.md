@@ -1,6 +1,6 @@
-# eredu-checkpoint
+# oi-kit-inference-checkpoint
 
-`eredu-checkpoint` defines backend-neutral checkpoint contracts for Eredu. It
+`oi-kit-inference-checkpoint` defines backend-neutral checkpoint contracts for oi-kit-inference. It
 describes stored tensor encodings, logical tensor recipes, checkpoint schemas,
 selection plans, and encoded tensor leases without allocating backend tensors
 or executing accelerator operations.
@@ -35,7 +35,7 @@ its exact selected ranges are admitted by matching bounded reads. Immutable
 cached bytes protect published leases from later path or in-place substitution.
 
 Most applications should use
-[`eredu`](https://github.com/jbg/eredu/tree/main/eredu). Use this crate directly
+[`oi-kit-inference`](https://github.com/aaif-goose/oi-kit-inference/tree/main/oi-kit-inference). Use this crate directly
 when implementing checkpoint tooling, an architecture integration, or a
 concrete backend.
 

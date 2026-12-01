@@ -1,15 +1,15 @@
 //! Shared layered traversal for causal speech and bidirectional character stacks.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::tts_transformer::{encoder_mask, NoTransformerCache, TransformerConfig};
 use super::tts_transformer_specs::{TransformerDeclaration, TransformerSpec};
 use crate::decoder::{self, AttentionInput, Config, PartitionedConfig, TransformerBlock};
-use eredu_core::{cache::LayerCachePolicy, BackendFailure, LayerSchedule};
-use eredu_nn::{
+use oi_kit_inference_core::{cache::LayerCachePolicy, BackendFailure, LayerSchedule};
+use oi_kit_inference_nn::{
     AttentionCache, NeuralBackend, NormalizationOperator, Parameterized, Tensor, TensorElementType,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -31,34 +31,34 @@ mod pipeline;
 pub enum TransformerError {
     /// Shared component declaration or selected ownership is invalid.
     #[error(transparent)]
-    Component(#[from] eredu_runtime::ComponentDefinitionError),
+    Component(#[from] oi_kit_inference_runtime::ComponentDefinitionError),
     /// Invalid supplied geometry, cache frontier or request mode.
     #[error("{0}")]
     Configuration(&'static str),
     /// Shared decoder construction or numerical mechanism failed.
     #[error(transparent)]
-    Compute(#[from] eredu_nn::Error),
+    Compute(#[from] oi_kit_inference_nn::Error),
     /// Portable graph declarations are invalid.
     #[error(transparent)]
-    Graph(#[from] eredu_runtime::ExecutionGraphError),
+    Graph(#[from] oi_kit_inference_runtime::ExecutionGraphError),
     /// Unit ownership cannot map to the graph.
     #[error(transparent)]
-    UnitLayout(#[from] eredu_runtime::ExecutionUnitLayoutError),
+    UnitLayout(#[from] oi_kit_inference_runtime::ExecutionUnitLayoutError),
     /// Mutable state layout or indexing is invalid.
     #[error(transparent)]
     State(#[from] StateError),
     /// Layer cache policy is invalid.
     #[error(transparent)]
-    Schedule(#[from] eredu_core::LayerScheduleError),
+    Schedule(#[from] oi_kit_inference_core::LayerScheduleError),
     /// Symbolic parameter topology is invalid.
     #[error(transparent)]
-    Parameters(#[from] eredu_runtime::ParallelPlanError),
+    Parameters(#[from] oi_kit_inference_runtime::ParallelPlanError),
     /// Parameter ownership is invalid.
     #[error(transparent)]
-    Ownership(#[from] eredu_runtime::ArchitectureParameterError),
+    Ownership(#[from] oi_kit_inference_runtime::ArchitectureParameterError),
     /// Runtime state identity is invalid.
     #[error(transparent)]
-    Identity(#[from] eredu_core::cache::PromptCacheError),
+    Identity(#[from] oi_kit_inference_core::cache::PromptCacheError),
     /// Provider or submission failed, preserving its original source.
     #[error(transparent)]
     Backend(#[from] BackendFailure),
@@ -81,7 +81,7 @@ pub trait TransformerExecution<B: NeuralBackend> {
     fn immutable_parameters_identity(
         &self,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Option<&eredu_core::resources::ResourceIdentity> {
+    ) -> Option<&oi_kit_inference_core::resources::ResourceIdentity> {
         None
     }
 
@@ -332,7 +332,7 @@ pub(super) fn transformer_component_definition_with_state(
 }
 
 impl<B: NeuralBackend, C: RuntimeLayerState<B>, D: DerefMut<Target = [C]>>
-    eredu_nn::RetainedTensorRoots<B::Tensor> for TransformerRuntimeState<'_, B, C, D>
+    oi_kit_inference_nn::RetainedTensorRoots<B::Tensor> for TransformerRuntimeState<'_, B, C, D>
 {
     fn visit_retained_tensors<'a>(&'a self, visitor: &mut dyn FnMut(&'a B::Tensor)) {
         for cache in self.caches.iter() {
@@ -611,18 +611,18 @@ pub(super) fn transformer_local_configs(
             let decoder::topology::AttentionInputParameters::Split { query, key, .. } =
                 &block.attention.input
             else {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "TTS requires independent attention projections",
                 ));
             };
-            let width = |spec: &eredu_nn::LinearSpec| -> Result<i32, eredu_nn::Error> {
+            let width = |spec: &oi_kit_inference_nn::LinearSpec| -> Result<i32, oi_kit_inference_nn::Error> {
                 let local = layout
                     .tensor(spec.weight.id.as_str())
-                    .ok_or_else(|| eredu_nn::Error::backend("TTS layout omits declared affine"))?;
-                i32::try_from(local.local_shape()[0]).map_err(eredu_nn::Error::backend)
+                    .ok_or_else(|| oi_kit_inference_nn::Error::backend("TTS layout omits declared affine"))?;
+                i32::try_from(local.local_shape()[0]).map_err(oi_kit_inference_nn::Error::backend)
             };
-            let Some(eredu_nn::GatedProductSpec::Split(feed)) = &block.feed_forward else {
-                return Err(eredu_nn::Error::backend(
+            let Some(oi_kit_inference_nn::GatedProductSpec::Split(feed)) = &block.feed_forward else {
+                return Err(oi_kit_inference_nn::Error::backend(
                     "TTS requires independent gated projections",
                 ));
             };
@@ -630,13 +630,13 @@ pub(super) fn transformer_local_configs(
             let k = width(key)?;
             let dimensions = block.attention.geometry.key_dimensions();
             if q <= 0 || k <= 0 || q % dimensions != 0 || k % dimensions != 0 {
-                return Err(eredu_nn::Error::backend("invalid local TTS head geometry"));
+                return Err(oi_kit_inference_nn::Error::backend("invalid local TTS head geometry"));
             }
             let mut local = config.clone();
             local.set_local_geometry(q / dimensions, k / dimensions, width(&feed.gate)?)?;
             Ok(local)
         })
-        .collect::<Result<Vec<_>, eredu_nn::Error>>()?;
+        .collect::<Result<Vec<_>, oi_kit_inference_nn::Error>>()?;
     let local_descriptions = blocks
         .iter()
         .map(|config| {
@@ -723,7 +723,7 @@ pub(super) fn transformer_state_layout(
 pub(super) fn validate_transformer_partition<G>(
     declaration: &TransformerDeclaration,
     layout: Option<&LocalModelLayout>,
-    selected: &eredu_runtime::ArchitecturePartition<G, TransformerBoundarySchema>,
+    selected: &oi_kit_inference_runtime::ArchitecturePartition<G, TransformerBoundarySchema>,
 ) -> Result<(), TransformerError> {
     if let Some(layout) = layout {
         transformer_local_configs(declaration, layout)?;
@@ -785,9 +785,9 @@ impl<B: NeuralBackend> ComponentKernel<B> for TransformerKernel<B> {
     type Error = TransformerError;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, TransformerError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, TransformerError> {
         let global = self.definition.state_layout();
         let begin = state.global_layer_offset();
         let end = begin
@@ -801,7 +801,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for TransformerKernel<B> {
                 "TTS partition state differs from selected layout",
             ));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "nemotron_voicechat",
             self.config.parameter_root(),
             self.config.architecture_fingerprint(),
@@ -873,7 +873,7 @@ where
         &mut self,
         _: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut TransformerRuntimeState<'_, B, C, D>,
         _: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -1020,7 +1020,7 @@ fn forward_block<B: NeuralBackend, C: AttentionCache<B::Tensor>>(
     input: AttentionInput<'_, B::Tensor, C>,
     parallel: Option<&B::ParallelContext>,
     context: &<B::Tensor as Tensor>::Context,
-) -> Result<B::Tensor, eredu_nn::Error> {
+) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
     match parallel {
         Some(parallel) => {
             block
@@ -1099,16 +1099,16 @@ fn validate_input<T: Tensor>(
 }
 
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<TransformerError, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<TransformerError, P>,
 ) -> TransformerError {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -1195,7 +1195,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, TransformerUnit<B>>,
 {
-    units: eredu_runtime::BoundLayerwiseComponent<
+    units: oi_kit_inference_runtime::BoundLayerwiseComponent<
         ComponentAdapter<ComponentDefinition, TransformerKernel<B>>,
         B,
         P,
@@ -1211,7 +1211,7 @@ where
     P::Error: std::error::Error + Send + Sync + 'static,
 {
     pub(super) fn new(
-        units: eredu_runtime::BoundLayerwiseComponent<
+        units: oi_kit_inference_runtime::BoundLayerwiseComponent<
             ComponentAdapter<ComponentDefinition, TransformerKernel<B>>,
             B,
             P,
@@ -1233,7 +1233,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, TransformerUnit<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn execute<Cache>(
         &mut self,
@@ -1279,19 +1279,19 @@ where
     }
 }
 
-impl<B, P, C> eredu_runtime::UnitPolicyResidency for BoundTransformer<B, P, C>
+impl<B, P, C> oi_kit_inference_runtime::UnitPolicyResidency for BoundTransformer<B, P, C>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    P: LayerwisePolicy<B, TransformerUnit<B>> + eredu_runtime::UnitPolicyResidency,
+    P: LayerwisePolicy<B, TransformerUnit<B>> + oi_kit_inference_runtime::UnitPolicyResidency,
     P::Error: std::fmt::Display,
 {
-    fn residency(&self) -> Result<eredu_runtime::ResidencyReport, BackendFailure> {
+    fn residency(&self) -> Result<oi_kit_inference_runtime::ResidencyReport, BackendFailure> {
         self.units.residency()
     }
 
     fn dense_stream_report(
         &self,
-    ) -> Result<Option<eredu_runtime::DenseDiskStreamReport>, BackendFailure> {
+    ) -> Result<Option<oi_kit_inference_runtime::DenseDiskStreamReport>, BackendFailure> {
         self.units.dense_stream_report()
     }
 }
@@ -1299,14 +1299,15 @@ where
 impl<B, P, C> TransformerExecution<B> for BoundTransformer<B, P, C>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    P: LayerwisePolicy<B, TransformerUnit<B>> + eredu_runtime::ImmutableParameterPolicy<B>,
+    P: LayerwisePolicy<B, TransformerUnit<B>>
+        + oi_kit_inference_runtime::ImmutableParameterPolicy<B>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn immutable_parameters_identity(
         &self,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Option<&eredu_core::resources::ResourceIdentity> {
+    ) -> Option<&oi_kit_inference_core::resources::ResourceIdentity> {
         self.units.immutable_parameters_identity(context)
     }
 
@@ -1327,9 +1328,10 @@ where
 impl<B, P, C, Cache> CausalTransformerExecution<B, [Cache]> for BoundTransformer<B, P, C>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    P: LayerwisePolicy<B, TransformerUnit<B>> + eredu_runtime::ImmutableParameterPolicy<B>,
+    P: LayerwisePolicy<B, TransformerUnit<B>>
+        + oi_kit_inference_runtime::ImmutableParameterPolicy<B>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
     Cache: AttentionCache<B::Tensor> + RuntimeLayerState<B>,
 {
     fn causal_position(&self, caches: &[Cache]) -> Result<i32, TransformerError> {

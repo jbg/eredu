@@ -10,15 +10,15 @@ use crate::qwen4_exp::media::{processor::SelectedMediaProcessor, MediaIngress};
 use crate::replicated_text::{CompositeTextRequirements, SelectedCompositeTextRealization};
 use crate::routed_text::RoutedTextSelectionRequest;
 use crate::selected_execution::SelectedCompositePartitionedExecution;
-use eredu_core::artifact::ArtifactInspection;
-use eredu_core::communication::BoundaryTensorDtype as Dtype;
-use eredu_core::communication::CommunicationCapabilities;
-use eredu_runtime::{
+use oi_kit_inference_core::artifact::ArtifactInspection;
+use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+use oi_kit_inference_core::communication::CommunicationCapabilities;
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, BackendMechanismCapabilities, BoundaryTensorDimension as Dim,
     BoundaryTensorSpec, BoundaryWireSchema, MediaPrimitiveCapabilities, ProcessorSelectionRequest,
     RowLookupDescriptor, StateRealizationRequirements,
 };
-use eredu_runtime::{PipelineBoundaries, PipelineBoundary, PipelineSequenceExtent};
+use oi_kit_inference_runtime::{PipelineBoundaries, PipelineBoundary, PipelineSequenceExtent};
 
 fn invalid(error: impl std::fmt::Display) -> PreparationError {
     PreparationError::Contract(error.to_string())
@@ -122,7 +122,7 @@ impl ConditionalHeaderExecutionPlan {
             routed.text().architecture_identity().to_owned(),
             routed,
             self.processor_requirements().map_err(invalid)?,
-            eredu_core::InputModalities {
+            oi_kit_inference_core::InputModalities {
                 text: true,
                 image: true,
                 video: true,
@@ -163,15 +163,16 @@ fn vision_partition_extent(
             "conditional pipeline ranks exceed vision execution units",
         ));
     }
-    let rank = eredu_core::ParallelRankTopology::new(request.topology(), request.global_rank())
-        .map_err(invalid)?;
+    let rank =
+        oi_kit_inference_core::ParallelRankTopology::new(request.topology(), request.global_rank())
+            .map_err(invalid)?;
     let merger_width = vision
         .hidden_size
         .checked_mul(vision.spatial_merge_size)
         .and_then(|value| value.checked_mul(vision.spatial_merge_size))
         .ok_or_else(|| invalid("conditional vision merger width overflows i32"))?;
     for units in [vision.num_heads, vision.intermediate_size, merger_width] {
-        eredu_core::balanced_contiguous_range(
+        oi_kit_inference_core::balanced_contiguous_range(
             usize::try_from(units).map_err(invalid)?,
             request.topology().tensor(),
             rank.tensor_parallel_rank(),
@@ -191,16 +192,20 @@ fn vision_partition_extent(
 /// The encoder runs once for the complete request, before decoder chunking.
 /// Its reductions must fit the same selected tensor collective as lexical rows.
 fn vision_reduction(
-    rows: Option<eredu_core::communication::CommunicationOperationRequirement>,
+    rows: Option<oi_kit_inference_core::communication::CommunicationOperationRequirement>,
     request: PartitionedSelectionRequest,
     patches: i32,
     projected: i32,
     vision: &crate::qwen::vision::VisionConfig,
-) -> Result<Option<eredu_core::communication::CommunicationOperationRequirement>, PreparationError>
-{
-    use eredu_core::checkpoint::TensorDtype;
-    use eredu_core::communication::{CommunicationOperation, PipelineActivationDtype};
-    use eredu_core::communication::{CommunicationOperationRequirement, CommunicationTensorLimits};
+) -> Result<
+    Option<oi_kit_inference_core::communication::CommunicationOperationRequirement>,
+    PreparationError,
+> {
+    use oi_kit_inference_core::checkpoint::TensorDtype;
+    use oi_kit_inference_core::communication::{CommunicationOperation, PipelineActivationDtype};
+    use oi_kit_inference_core::communication::{
+        CommunicationOperationRequirement, CommunicationTensorLimits,
+    };
     if request.topology().tensor() == 1 {
         return Ok(rows);
     }
@@ -281,7 +286,7 @@ impl ConditionalPartitionExecutionPlan {
         self,
         request: &RoutedTextSelectionRequest,
         mechanisms: &BackendMechanismCapabilities,
-        prediction_mechanisms: Option<&eredu_runtime::StateMechanismCapabilities>,
+        prediction_mechanisms: Option<&oi_kit_inference_runtime::StateMechanismCapabilities>,
         communication: &CommunicationCapabilities,
         inputs: &ProcessorSelectionRequest,
         media: &MediaPrimitiveCapabilities,
@@ -371,7 +376,7 @@ impl SelectedConditionalPartitionExecution {
     pub fn parameter_materialization_workspace(
         &self,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         crate::SelectedExecution::partitioned_composite(self.selected.clone())
             .parameter_materialization_workspace(
                 &JointCatalog {
@@ -432,7 +437,7 @@ impl PreparedConditionalPartition {
         &self.processor
     }
     /// Original lazy table sources, with stage ownership applied by the visitor.
-    pub fn row_sources(&self) -> &eredu_runtime::PreparedRowLookups {
+    pub fn row_sources(&self) -> &oi_kit_inference_runtime::PreparedRowLookups {
         &self.source.row_sources
     }
     /// Retained joint architecture capability context.
@@ -458,14 +463,14 @@ impl SelectedConditionalPartitionExecution {
             .ok_or(PreparationError::MissingPrediction)
     }
     /// Independent prediction state selected with the conditional rank.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.prediction
             .as_ref()
             .map(SelectedPartitionPrediction::state)
     }
     pub(crate) fn prediction_descriptor(
         &self,
-    ) -> Result<eredu_core::ArchitectureDescriptor, PreparationError> {
+    ) -> Result<oi_kit_inference_core::ArchitectureDescriptor, PreparationError> {
         let target = self.plan.header.target_header().target_spec()?;
         let prediction = self
             .prediction
@@ -503,7 +508,7 @@ impl PreparedConditionalPartition {
             .map(|(prediction, _)| prediction)
     }
     /// Independent prediction state selected before source acquisition.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.prediction
             .as_ref()
             .map(SelectedPartitionPrediction::state)
@@ -511,13 +516,13 @@ impl PreparedConditionalPartition {
     /// Builds local prediction modules from retained target/prediction source authority.
     pub fn prediction_weights<B>(
         &self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::prediction_extension::PreparedQwen4PredictionWeights<B>, PreparationError>
     where
-        B: eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::GroupedNeuralBackend
-            + eredu_nn::HyperNeuralBackend,
+        B: oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::HyperNeuralBackend,
     {
         let SelectedCompositeTextRealization::Routed { execution, .. } = self.selected.base()
         else {

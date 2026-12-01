@@ -4,7 +4,7 @@ use super::RealtimeLoadOptions;
 use crate::runtime::voicechat::{
     PreparedVoiceChatSession, VoiceChatLoadingError, VoiceChatStartError,
 };
-use eredu_architectures::{
+use oi_kit_inference_architectures::{
     lfm3::audio::PreparedAudio,
     moshi::{
         prepare_moshi_realtime_with_support, MoshiPreparationPlan, MoshiRealtimePreparationError,
@@ -19,8 +19,8 @@ use eredu_architectures::{
         state::VoiceChatStateSelectionError,
     },
 };
-use eredu_core::BackendFailure;
-use eredu_runtime::{RealtimeCopyLimits, RealtimeLoadSupport, SelectedStateRealization};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_runtime::{RealtimeCopyLimits, RealtimeLoadSupport, SelectedStateRealization};
 
 /// Portable failure during cold selection or native binding.
 #[derive(Debug, thiserror::Error)]
@@ -38,7 +38,7 @@ pub enum RealtimeLoadError {
     Categorical(#[from] MoshiRealtimePreparationError),
     /// The selected backend cannot retain speech state and read completed outputs.
     #[error(transparent)]
-    SpeechCapability(#[from] eredu_core::SessionCapabilityError),
+    SpeechCapability(#[from] oi_kit_inference_core::SessionCapabilityError),
     /// Speech host preparation failed before construction.
     #[error(transparent)]
     SpeechPreparation(#[from] VoiceChatLoadingError),
@@ -157,7 +157,7 @@ impl<'a, S: RealtimeLoadSupport> RealtimeArtifactVisitor<'a> for Select<'_, S> {
                 requested: self.options.protocol(),
             });
         };
-        eredu_core::SessionCapabilities::new(true, true, false)
+        oi_kit_inference_core::SessionCapabilities::new(true, true, false)
             .validate(&self.support.facts().session)?;
         let prepared = PreparedVoiceChatSession::from_retained(artifacts, &options.conversation)?
             .with_quantization(options.quantization)?;

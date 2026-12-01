@@ -3,15 +3,15 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use eredu::api::{
+use image::{ImageFormat, ImageReader};
+use oi_kit_inference::api::{
     ChatInputRequest, ChatMessage, ChatPart, ChatPreparationOptions, ChatToolDefinition,
     LoadedModel, PreparedChatRequest,
 };
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_core::{
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_core::{
     ModelCapabilitySession, MultimodalPreparationSession, RgbImage, Video, VideoSampling,
 };
-use image::{ImageFormat, ImageReader};
 
 #[derive(Debug, Clone, Default, clap::Args)]
 pub(crate) struct MediaArgs {
@@ -47,8 +47,8 @@ impl MediaArgs {
     }
 
     pub(crate) fn prepare<
-        B: eredu_core::TextGenerationBackend,
-        S: eredu_core::TextExecutionSession<B>
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B>
             + ModelCapabilitySession<B>
             + MultimodalPreparationSession<B>,
     >(

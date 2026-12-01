@@ -1,6 +1,6 @@
 //! Lexical parameter facts shared by construction, admission and cold inspection.
 use crate::qwen4_exp::config::Config;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     residual_streams::ResidualStreamGeometry, CausalDepthwiseConvolutionSpec,
     ConvolutionActivation, DeclareLogicalParameters, Error, LinearFormatSpec, LinearSpec,
     LogicalParameterDeclaration, NormalizationConstructionSpec, NormalizationScale, ParameterSpec,
@@ -57,7 +57,7 @@ impl LexicalParameters {
         };
         let norm = |suffix: &str| -> Result<_, Error> {
             Ok(NormalizationConstructionSpec {
-                reduction: eredu_nn::NormalizationReduction::Native,
+                reduction: oi_kit_inference_nn::NormalizationReduction::Native,
                 dimensions: geometry.flattened_width(),
                 groups: Some(geometry.streams()),
                 epsilon: config.norm_epsilon,
@@ -75,7 +75,7 @@ impl LexicalParameters {
             query_norm: norm("norm_query")?,
             convolution_norm: norm("norm_conv")?,
             convolution: CausalDepthwiseConvolutionSpec {
-                arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
                 channels: geometry.flattened_width(),
                 kernel_size: config.ngram.kernel,
                 dilation: config.ngram.order,
@@ -122,7 +122,7 @@ impl LexicalParameters {
                 "lexical convolution must preserve streams, with no bias and SiLU",
             ));
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
 }

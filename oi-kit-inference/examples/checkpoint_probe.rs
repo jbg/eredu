@@ -4,7 +4,7 @@
 //! SafeTensors sidecar contains the prefill logits and one row of logits for
 //! every token fed through the decode cache.
 
-use eredu_runtime::text_session_driver::{PreparedTextPrompt, TextPromptView};
+use oi_kit_inference_runtime::text_session_driver::{PreparedTextPrompt, TextPromptView};
 use std::{
     collections::{BTreeMap, HashMap},
     fs,
@@ -14,16 +14,16 @@ use std::{
 
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Parser, ValueEnum};
-use eredu_backend_mlx::backend::MlxBackend;
-use eredu_backend_mlx::native::ExecutionContext;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::backend::MlxBackend;
+use oi_kit_inference_backend_mlx::native::ExecutionContext;
+use oi_kit_inference_core::{
     artifact::{inspect_artifact_source, ArtifactSource, CompanionSelection},
     backend::TextSessionNative,
     prepare_inspected_model, BackendSession as _, Completion as _, InputModality, ObservationValue,
     PreparedInputPart, PreparedInputPayload, TensorObservationData,
 };
-use eredu_runtime::text_session_driver::TextDecodeInput;
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_runtime::text_session_driver::TextDecodeInput;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use safemlx::{
     memory,
     ops::indexing::{NewAxis, TryIndexOp},
@@ -32,9 +32,9 @@ use safemlx::{
 use safetensors::tensor::{serialize_to_file, Dtype as SafeDtype, TensorView};
 use serde::{Deserialize, Serialize};
 
-type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
+type LoadedSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
     MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
 
 const SCHEMA_VERSION: u32 = 4;
@@ -43,7 +43,7 @@ const DEFAULT_PROMPT: &str = "The capital of France is";
 #[derive(Debug, Parser)]
 #[command(
     about = "Probe a local model checkpoint and emit JSON plus SafeTensors evidence",
-    after_help = "Example:\n  cargo run -p eredu --no-default-features --features mlx,cuda --example checkpoint_probe -- --model snapshots/model --device gpu --output validation/results/model"
+    after_help = "Example:\n  cargo run -p oi-kit-inference --no-default-features --features mlx,cuda --example checkpoint_probe -- --model snapshots/model --device gpu --output validation/results/model"
 )]
 struct Args {
     /// Local Hugging Face directory or GGUF file.
@@ -217,7 +217,7 @@ struct RuntimeReport {
     device_type: &'static str,
     device_index: i32,
     device_description: String,
-    execution_plan: eredu_core::ExecutionPlan,
+    execution_plan: oi_kit_inference_core::ExecutionPlan,
 }
 
 #[derive(Debug, Serialize)]
@@ -302,17 +302,17 @@ struct VisitObserver<'a> {
 }
 
 impl
-    eredu_runtime::ActivationObserver<
-        eredu_backend_mlx::MlxTensor,
-        eredu_backend_mlx::backend::error::Error,
+    oi_kit_inference_runtime::ActivationObserver<
+        oi_kit_inference_backend_mlx::MlxTensor,
+        oi_kit_inference_backend_mlx::backend::error::Error,
     > for VisitObserver<'_>
 {
     fn observe(
         &mut self,
         path: &str,
-        value: &eredu_backend_mlx::MlxTensor,
-    ) -> Result<(), eredu_backend_mlx::backend::error::Error> {
-        use eredu_backend_mlx::backend::error::Error;
+        value: &oi_kit_inference_backend_mlx::MlxTensor,
+    ) -> Result<(), oi_kit_inference_backend_mlx::backend::error::Error> {
+        use oi_kit_inference_backend_mlx::backend::error::Error;
         let Some(visit) = path
             .strip_prefix(self.prefix)
             .and_then(|path| path.strip_suffix(".output"))
@@ -320,7 +320,7 @@ impl
         else {
             return Ok(());
         };
-        let name = eredu_evaluation::checkpoint_activation_key(self.invocation, visit);
+        let name = oi_kit_inference_evaluation::checkpoint_activation_key(self.invocation, visit);
         let array = value.as_array();
         self.remaining_bytes = array
             .size()
@@ -392,7 +392,7 @@ fn replay_image_prompt(
     let mut add_text = |ids: Vec<u32>, parts: &mut Vec<_>| -> Result<()> {
         if !ids.is_empty() {
             parts.push(
-                eredu_backend_mlx::backend::runtime::media::input::token_ids_part(
+                oi_kit_inference_backend_mlx::backend::runtime::media::input::token_ids_part(
                     &Array::from(ids.as_slice()).try_index_device(NewAxis, stream)?,
                 )?,
             );
@@ -441,35 +441,36 @@ fn main() -> Result<()> {
     let stream = context.stream();
     let weights_context = ExecutionContext::new(Device::new(DeviceType::Cpu, 0));
     let weights_stream = weights_context.stream();
-    let backend = eredu_backend_mlx::native::backend(stream, weights_stream);
+    let backend = oi_kit_inference_backend_mlx::native::backend(stream, weights_stream);
 
     memory::reset_peak_memory()?;
     let load_started = Instant::now();
     let residency = args
         .residency_plan
         .as_ref()
-        .map(|path| -> Result<eredu_core::ResidencyPlan> {
+        .map(|path| -> Result<oi_kit_inference_core::ResidencyPlan> {
             Ok(serde_json::from_slice(&fs::read(path)?)?)
         })
         .transpose()?
-        .unwrap_or(eredu_core::ResidencyPlan::FullyResident);
+        .unwrap_or(oi_kit_inference_core::ResidencyPlan::FullyResident);
     let transformation = args.quantization_bits.map_or(
-        eredu_core::WeightTransformationPlan::PreserveCheckpoint,
-        |bits| eredu_core::WeightTransformationPlan::Affine {
+        oi_kit_inference_core::WeightTransformationPlan::PreserveCheckpoint,
+        |bits| oi_kit_inference_core::WeightTransformationPlan::Affine {
             bits,
             group_size: args.quantization_group_size,
         },
     );
-    let mut execution_plan =
-        eredu_core::ExecutionPlan::fully_resident(eredu_core::DevicePlan::new(
+    let mut execution_plan = oi_kit_inference_core::ExecutionPlan::fully_resident(
+        oi_kit_inference_core::DevicePlan::new(
             "mlx",
             format!("{}:{}", args.device.label(), args.device_index),
-        )?)
-        .with_residency(residency)
-        .with_weight_transformation(transformation);
+        )?,
+    )
+    .with_residency(residency)
+    .with_weight_transformation(transformation);
     if let Some(max_bytes) = args.prepare_projection_layouts_bytes {
         execution_plan = execution_plan.with_parameter_conversion_retention(Some(
-            eredu_core::residency::ParameterConversionRetentionPolicy::PrecomputeLayouts {
+            oi_kit_inference_core::residency::ParameterConversionRetentionPolicy::PrecomputeLayouts {
                 max_bytes,
             },
         ));
@@ -484,22 +485,23 @@ fn main() -> Result<()> {
         .zip(args.prepared_cache_bytes)
     {
         execution_plan = execution_plan.with_prepared_checkpoint_cache(
-            eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
+            oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
                 directory,
                 max_bytes,
             },
         );
     }
-    let normalized = eredu_runtime::NormalizedLoadRequest::from_execution_plan(
+    let normalized = oi_kit_inference_runtime::NormalizedLoadRequest::from_execution_plan(
         &execution_plan,
-        eredu_runtime::ResidencyDiagnostics::default(),
+        oi_kit_inference_runtime::ResidencyDiagnostics::default(),
         None,
     )?;
     let normalized = if args.image_reference.is_some() {
-        let processor = eredu_runtime::ProcessorSelectionRequest::new([InputModality::Image])
-            .with_projected_embeddings(true);
-        normalized.with_media_execution(eredu_runtime::MediaLoadRequest::Required(
-            eredu_runtime::MediaExecutionPolicy::new(processor)?,
+        let processor =
+            oi_kit_inference_runtime::ProcessorSelectionRequest::new([InputModality::Image])
+                .with_projected_embeddings(true);
+        normalized.with_media_execution(oi_kit_inference_runtime::MediaLoadRequest::Required(
+            oi_kit_inference_runtime::MediaExecutionPolicy::new(processor)?,
         ))
     } else {
         normalized
@@ -512,17 +514,18 @@ fn main() -> Result<()> {
     };
     let inspection = inspect_artifact_source(
         &source,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
     )?;
-    let model = prepare_inspected_model::<_, _, eredu_runtime::ModelLoadFacts<_>>(
+    let model = prepare_inspected_model::<_, _, oi_kit_inference_runtime::ModelLoadFacts<_>>(
         &backend,
         inspection,
-        eredu_core::ModelLoadOptions::new(normalized),
+        oi_kit_inference_core::ModelLoadOptions::new(normalized),
     )
     .with_context(|| format!("failed to load checkpoint {}", args.model.display()))?;
     let model_family = "selected-by-architecture-plan".to_owned();
     let effective_model_type = "selected-by-architecture-plan".to_owned();
-    let mut runtime = eredu_core::ModelRuntime::install::<LoadedSession>(backend, model)?;
+    let mut runtime =
+        oi_kit_inference_core::ModelRuntime::install::<LoadedSession>(backend, model)?;
     runtime.backend().synchronize()?;
     weights_stream.synchronize()?;
     let load_wall = load_started.elapsed();
@@ -562,7 +565,9 @@ fn main() -> Result<()> {
         (parts.as_slice(), Some(forced.as_slice()))
     } else {
         let tokens = Array::from(input_ids.as_slice()).try_index_device(NewAxis, stream)?;
-        text_part = [eredu_backend_mlx::backend::runtime::media::input::token_ids_part(&tokens)?];
+        text_part = [
+            oi_kit_inference_backend_mlx::backend::runtime::media::input::token_ids_part(&tokens)?,
+        ];
         (text_part.as_slice(), args.teacher_forced_ids.as_deref())
     };
     let prompt = PreparedTextPrompt::from(TextPromptView::new(parts));
@@ -682,7 +687,7 @@ fn main() -> Result<()> {
 }
 
 fn run_probe(
-    runtime: &mut eredu_core::ModelRuntime<MlxBackend<'static>, LoadedSession>,
+    runtime: &mut oi_kit_inference_core::ModelRuntime<MlxBackend<'static>, LoadedSession>,
     chunk_limit: Option<std::num::NonZeroUsize>,
     mut prompt: PreparedTextPrompt<Array>,
     teacher_forced_ids: Option<&[u32]>,
@@ -691,7 +696,7 @@ fn run_probe(
     activation_prefix: Option<&str>,
     split_prefill: bool,
 ) -> Result<RunOutput> {
-    use eredu_core::backend::TextOperationDriver;
+    use oi_kit_inference_core::backend::TextOperationDriver;
     let (backend, session) = runtime.parts_mut();
     session.reset(backend)?;
     let mut chunk_state = chunk_limit
@@ -700,10 +705,10 @@ fn run_probe(
                 session,
             )
                 .map_err(anyhow::Error::msg)?;
-            let config = eredu_core::TextGenerationConfig::new(
-                eredu_core::resolve_generation_config(None, Default::default())?,
+            let config = oi_kit_inference_core::TextGenerationConfig::new(
+                oi_kit_inference_core::resolve_generation_config(None, Default::default())?,
             )
-            .with_prefill_chunk_policy(eredu_core::PrefillChunkPolicy::Bounded(limit));
+            .with_prefill_chunk_policy(oi_kit_inference_core::PrefillChunkPolicy::Bounded(limit));
             Ok((limit, session.start_text_generation(backend, config)?))
         })
         .transpose()?;
@@ -725,7 +730,7 @@ fn run_probe(
         remaining_bytes: 64 * 1024 * 1024,
         activations: BTreeMap::new(),
     });
-    type Native = eredu_backend_mlx::native::MlxSessionMechanisms;
+    type Native = oi_kit_inference_backend_mlx::native::MlxSessionMechanisms;
     let publish = <Native as TextSessionNative<MlxBackend<'static>>>::publish_scores;
     let prefill = if let Some(observer) = &mut observer {
         let submission = session.advance_observed_prefill(backend, Ok(prompt), None, observer)?;
@@ -804,18 +809,18 @@ fn run_probe(
 fn copy_logits(
     session: &LoadedSession,
     backend: &MlxBackend<'static>,
-    output: &eredu_backend_mlx::native::MlxModelOutput,
+    output: &oi_kit_inference_backend_mlx::native::MlxModelOutput,
 ) -> Result<(Vec<f32>, usize)> {
     let observations = session.observe_output(backend, output)?;
-    let tensor = match observations.get(eredu_core::MODEL_LOGITS_OBSERVATION_PATH) {
+    let tensor = match observations.get(oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH) {
         Some(ObservationValue::Tensor(tensor)) => tensor,
         Some(_) => anyhow::bail!(
             "{} observation is not a tensor",
-            eredu_core::MODEL_LOGITS_OBSERVATION_PATH
+            oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH
         ),
         None => anyhow::bail!(
             "selected backend rank did not observe {}",
-            eredu_core::MODEL_LOGITS_OBSERVATION_PATH
+            oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH
         ),
     };
     let shape = tensor.shape();
@@ -827,7 +832,7 @@ fn copy_logits(
         TensorObservationData::F32(values) => values.clone(),
         _ => anyhow::bail!(
             "{} observation is not F32",
-            eredu_core::MODEL_LOGITS_OBSERVATION_PATH
+            oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH
         ),
     };
     Ok((values, shape[1]))

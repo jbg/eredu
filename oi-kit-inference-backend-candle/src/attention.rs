@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionRequest, Error, IndexedAttentionInput, NeuralBackend, RelativeAttentionInput, Tensor,
 };
 
@@ -46,8 +46,8 @@ impl RelativeScores {
             None => Ok(query),
         });
         let scaled = scaled.and_then(|query| match input.arithmetic {
-            eredu_nn::AttentionArithmetic::Fused => query.affine(input.scale.into(), 0.),
-            eredu_nn::AttentionArithmetic::InputScores => {
+            oi_kit_inference_nn::AttentionArithmetic::Fused => query.affine(input.scale.into(), 0.),
+            oi_kit_inference_nn::AttentionArithmetic::InputScores => {
                 query.to_dtype(input.queries.value.dtype())
             }
             _ => Ok(query),
@@ -143,7 +143,7 @@ pub(crate) fn indexed_positions(
         .map(|validity| row(validity)?.to_vec1::<u8>())
         .transpose()
         .map_err(Error::backend_source)?;
-    eredu_nn::decode_indexed_positions(positions, |slot| {
+    oi_kit_inference_nn::decode_indexed_positions(positions, |slot| {
         valid.as_ref().is_none_or(|mask| mask[slot] != 0)
     })
 }
@@ -329,7 +329,7 @@ pub(crate) fn resident_indexed_attention(
         let mut rows = Vec::new();
         for query in 0..input.queries.dim(2) {
             let positions = indexed_positions(input, batch, query)?;
-            let (positions, slots) = eredu_nn::compact_indexed_positions(&positions);
+            let (positions, slots) = oi_kit_inference_nn::compact_indexed_positions(&positions);
             let gathered = if positions.is_empty() {
                 None
             } else {

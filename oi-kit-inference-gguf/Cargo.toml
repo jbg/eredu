@@ -1,5 +1,7 @@
 [package]
-name = "eredu-gguf"
+publish = ["crates-io"]
+documentation = "https://docs.rs/oi-kit-inference-gguf"
+name = "oi-kit-inference-gguf"
 version = "0.1.0"
 authors.workspace = true
 edition.workspace = true

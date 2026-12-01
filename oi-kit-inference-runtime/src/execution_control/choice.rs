@@ -1,7 +1,7 @@
 //! One prospective canonical choice through the existing ordinary sampler.
 use super::SnapshotTokenController;
-use eredu_core::sampling::TokenDomain;
-use eredu_core::{TokenFilter, TokenFilterController};
+use oi_kit_inference_core::sampling::TokenDomain;
+use oi_kit_inference_core::{TokenFilter, TokenFilterController};
 
 /// Rejected canonical choice or error from the original grammar controller.
 #[derive(Debug, thiserror::Error)]
@@ -141,7 +141,9 @@ impl<C: TokenFilterController> TokenFilterController for TokenChoiceController<C
         Self::check_filter(&filter, token)?;
         Self::restrict(self.domain, &filter, token)
     }
-    fn current_decision(&mut self) -> Result<eredu_core::TokenSamplingDecision<'_>, Self::Error> {
+    fn current_decision(
+        &mut self,
+    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
         let mut decision = self
             .inner
             .current_decision()
@@ -191,8 +193,8 @@ impl<C: SnapshotTokenController> SnapshotTokenController for TokenChoiceControll
     }
 }
 
-impl<C: eredu_core::SpeculativeTokenFilterController> eredu_core::SpeculativeTokenFilterController
-    for TokenChoiceController<C>
+impl<C: oi_kit_inference_core::SpeculativeTokenFilterController>
+    oi_kit_inference_core::SpeculativeTokenFilterController for TokenChoiceController<C>
 {
     fn control_snapshot_bytes(&self) -> Option<u64> {
         self.inner
@@ -228,7 +230,7 @@ impl<C: eredu_core::SpeculativeTokenFilterController> eredu_core::SpeculativeTok
     fn decision_at(
         &self,
         history: &[u32],
-    ) -> Result<eredu_core::TokenSamplingDecision<'_>, Self::Error> {
+    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
         let mut decision = self
             .inner
             .decision_at(history)
@@ -279,9 +281,9 @@ mod tests {
         }
         fn current_decision(
             &mut self,
-        ) -> Result<eredu_core::TokenSamplingDecision<'_>, Infallible> {
+        ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Infallible> {
             Ok(
-                eredu_core::TokenSamplingDecision::new(self.current_filter()?)
+                oi_kit_inference_core::TokenSamplingDecision::new(self.current_filter()?)
                     .with_tokenizer_validity(&TokenFilter::All),
             )
         }

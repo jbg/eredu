@@ -5,8 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use eredu_core::residency::{MemoryTier, OffloadUnitId, ResidencyTransferOrdering};
-use eredu_nn::{GroupedNeuralBackend, Tensor};
+use oi_kit_inference_core::residency::{MemoryTier, OffloadUnitId, ResidencyTransferOrdering};
+use oi_kit_inference_nn::{GroupedNeuralBackend, Tensor};
 
 use crate::residency::ResidencyAccess;
 use crate::{
@@ -108,7 +108,7 @@ where
         .scope
         .is_some_and(|scope| request.entries().iter().any(|(key, _)| key.bank() != scope))
     {
-        return Err(eredu_core::BackendFailure::from_error(
+        return Err(oi_kit_inference_core::BackendFailure::from_error(
             BankAcquisitionError::<<G::Residency as ResidencyAccess>::Error>::Scope,
         )
         .into());
@@ -120,9 +120,9 @@ where
         resources.scratch_limit,
     )
     .map_err(BankAcquisitionError::<<G::Residency as ResidencyAccess>::Error>::Demand)
-    .map_err(eredu_core::BackendFailure::from_error)?;
+    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let transfer = acquire_addressable_demand(&guard, resources, plan, request.access(), queue)
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     drop(guard);
     bank.begin_consumption(transfer, queue)
 }

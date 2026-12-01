@@ -139,7 +139,7 @@ fn summed_observer_prices_raw_terms_and_publishes_only_after_shared_completion()
                         scope.spawn(move || {
                             let identity = crate::establish_communication_session(
                                 &Bootstrap(transport(setup, rank, Fault::None)),
-                                &eredu_core::communication::CommunicationManifest::new(
+                                &oi_kit_inference_core::communication::CommunicationManifest::new(
                                     4,
                                     rank,
                                     vec![],

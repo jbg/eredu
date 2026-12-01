@@ -11,8 +11,8 @@ pub(crate) use boundaries::from_config as composite_partition_boundaries;
 
 mod qwen4_exp;
 
-use eredu_nn::{AttentionCache, AuxiliaryConvolutionState, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{AttentionCache, AuxiliaryConvolutionState, Tensor};
+use oi_kit_inference_runtime::{
     derive_partitioned_local_layout, ArchitecturePartition, LocalModelLayout,
     PartitionedLayeredArchitecture, ReplicatedTextMaterializationTask, RuntimeStateComponents,
 };
@@ -178,8 +178,8 @@ impl CompositeExpertBankOwnership {
         self.owner_local_expert
     }
     /// Stable addressable bank key; the compact ordinal is never used here.
-    pub const fn bank_key(&self) -> eredu_runtime::ParameterBankKey {
-        eredu_runtime::ParameterBankKey::new(0, self.unit, self.global_expert)
+    pub const fn bank_key(&self) -> oi_kit_inference_runtime::ParameterBankKey {
+        oi_kit_inference_runtime::ParameterBankKey::new(0, self.unit, self.global_expert)
     }
 }
 
@@ -212,10 +212,10 @@ fn routed_composite_foundation<G, S: Clone>(
     text_units: std::ops::Range<usize>,
     total_units: usize,
     sparse_units: impl IntoIterator<Item = usize>,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
     realization: &crate::ExpertRealizationPlan<S>,
 ) -> Result<RoutedCompositePartitionFoundation<G, S>, String> {
-    let expected_units = eredu_core::balanced_contiguous_range(
+    let expected_units = oi_kit_inference_core::balanced_contiguous_range(
         total_units,
         topology.pipeline_parallel_size(),
         topology.pipeline_parallel_rank(),
@@ -228,7 +228,7 @@ fn routed_composite_foundation<G, S: Clone>(
     {
         return Err("routed composite plan differs from its Cartesian rank".into());
     }
-    let expected_experts = eredu_core::balanced_contiguous_range(
+    let expected_experts = oi_kit_inference_core::balanced_contiguous_range(
         realization.global_expert_count(),
         topology.expert_parallel_size(),
         topology.expert_parallel_rank(),
@@ -279,13 +279,13 @@ pub fn routed_gemma4_partition_foundation(
     args: &crate::gemma4::FamilyConfig,
     layout: &LocalModelLayout,
     groups: impl IntoIterator<Item = (impl AsRef<str>, std::ops::Range<usize>)>,
-    ownership: &eredu_runtime::PartitionOwnership,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    ownership: &oi_kit_inference_runtime::PartitionOwnership,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<
     RoutedCompositePartitionFoundation<
         crate::gemma4::PartitionLocalGeometry,
-        eredu_nn::GroupedGatedProductSpec,
+        oi_kit_inference_nn::GroupedGatedProductSpec,
     >,
     String,
 > {
@@ -317,13 +317,13 @@ pub fn routed_muse_partition_foundation(
     args: &crate::muse::DecoderConfig,
     layout: &LocalModelLayout,
     groups: impl IntoIterator<Item = (impl AsRef<str>, std::ops::Range<usize>)>,
-    ownership: &eredu_runtime::PartitionOwnership,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    ownership: &oi_kit_inference_runtime::PartitionOwnership,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<
     RoutedCompositePartitionFoundation<
         crate::muse::PartitionLocalGeometry,
-        eredu_nn::GroupedGatedProductSpec,
+        oi_kit_inference_nn::GroupedGatedProductSpec,
     >,
     String,
 > {
@@ -348,8 +348,8 @@ pub fn routed_inkling_partition_foundation(
     args: &crate::inkling::ModelArgs,
     layout: &LocalModelLayout,
     groups: impl IntoIterator<Item = (impl AsRef<str>, std::ops::Range<usize>)>,
-    ownership: &eredu_runtime::PartitionOwnership,
-    topology: eredu_core::ParallelRankTopology,
+    ownership: &oi_kit_inference_runtime::PartitionOwnership,
+    topology: oi_kit_inference_core::ParallelRankTopology,
     realization: &crate::ExpertRealizationPlan<crate::inkling::ExpertBankRealization>,
 ) -> Result<
     RoutedCompositePartitionFoundation<
@@ -385,13 +385,13 @@ pub fn routed_conditional_qwen_partition_foundation(
     args: &crate::qwen::hybrid::ParsedHybridConfig,
     layout: &LocalModelLayout,
     groups: impl IntoIterator<Item = (impl AsRef<str>, std::ops::Range<usize>)>,
-    ownership: &eredu_runtime::PartitionOwnership,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    ownership: &oi_kit_inference_runtime::PartitionOwnership,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<
     RoutedCompositePartitionFoundation<
         crate::qwen::hybrid::ConditionalPartitionLocalGeometry,
-        eredu_nn::GroupedGatedProductSpec,
+        oi_kit_inference_nn::GroupedGatedProductSpec,
     >,
     String,
 > {
@@ -419,19 +419,20 @@ pub fn routed_conditional_qwen_partition_foundation(
 /// mechanisms; it must not reconstruct expert ownership or route cardinality.
 #[derive(Debug)]
 struct PreparedCompositeRoutedExecution {
-    owner_group: eredu_runtime::ExecutionGroupId,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
     plan: crate::routed_text::RoutedGroupedPlan,
-    bank_invocations: eredu_runtime::expert_residency::ExpertBankInvocations,
+    bank_invocations: oi_kit_inference_runtime::expert_residency::ExpertBankInvocations,
     owner_unit_count: usize,
-    tensor_reductions: std::collections::BTreeMap<usize, eredu_runtime::RoutedTensorReductions>,
+    tensor_reductions:
+        std::collections::BTreeMap<usize, oi_kit_inference_runtime::RoutedTensorReductions>,
     tensor_vocabulary_sharded: bool,
     hidden_width: usize,
     tensor_output_width: Option<usize>,
-    expert_group: Option<eredu_core::CollectiveGroupId>,
+    expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
 }
 
-pub use eredu_runtime::executable_binding::partition_executors::PreparedCompositeExecutorPlan;
-use eredu_runtime::executable_binding::partition_executors::PreparedCompositeUnitStrategy;
+pub use oi_kit_inference_runtime::executable_binding::partition_executors::PreparedCompositeExecutorPlan;
+use oi_kit_inference_runtime::executable_binding::partition_executors::PreparedCompositeUnitStrategy;
 
 fn prepare_composite_executor<A, B, S, G, W>(
     prepared: &PreparedPartitionedAdmission<
@@ -445,10 +446,10 @@ fn prepare_composite_executor<A, B, S, G, W>(
     routed: Option<PreparedCompositeRoutedExecution>,
 ) -> Result<PreparedCompositeExecutorPlan, String>
 where
-    B: eredu_nn::NeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    B: oi_kit_inference_nn::NeuralBackend,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     A: crate::composite_execution::ParallelCompositeArchitecture<B, S>
-        + eredu_runtime::PartitionedLayeredArchitecture<B, S, Boundary = W>,
+        + oi_kit_inference_runtime::PartitionedLayeredArchitecture<B, S, Boundary = W>,
 {
     let selected = prepared.selected();
     let topology = selected.topology();
@@ -557,7 +558,7 @@ pub(crate) struct AdmittedCompositePartition<A, G, W> {
     publication: crate::partitioned_execution::PublicationValueDescriptor,
     routed: Option<PreparedCompositeRoutedExecution>,
     banks: Option<crate::prepared_execution::PreparedPartitionBanks>,
-    rows: Option<eredu_runtime::SelectedRowLookups>,
+    rows: Option<oi_kit_inference_runtime::SelectedRowLookups>,
 }
 
 impl<A, G, W> AdmittedCompositePartition<A, G, W> {
@@ -596,7 +597,7 @@ impl<A, G, W> AdmittedCompositePartition<A, G, W> {
             return std::collections::BTreeSet::new();
         };
         let bank = execution
-            .bank(eredu_runtime::RoutedBankId::new(0))
+            .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
             .expect("validated composite bank");
         crate::routed_text::unowned_expert_sources(
             bank.catalog(),
@@ -605,14 +606,16 @@ impl<A, G, W> AdmittedCompositePartition<A, G, W> {
     }
 
     /// Exact multi-group runtime plan projected from this immutable selection.
-    pub fn execution_plan(&self) -> Result<eredu_runtime::PartitionedExecutionPlan, String> {
+    pub fn execution_plan(
+        &self,
+    ) -> Result<oi_kit_inference_runtime::PartitionedExecutionPlan, String> {
         self.prepared.selected().composite_execution_plan()
     }
 
-    fn into_binding<B, S>(mut self) -> eredu_runtime::executable_binding::composite_partition_binding::PreparedCompositePartition<A, G, W, crate::SelectedRoutedBank>
+    fn into_binding<B, S>(mut self) -> oi_kit_inference_runtime::executable_binding::composite_partition_binding::PreparedCompositePartition<A, G, W, crate::SelectedRoutedBank>
     where
-        B: eredu_nn::NeuralBackend,
-        S: eredu_runtime::RuntimeState<B>,
+        B: oi_kit_inference_nn::NeuralBackend,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
         A: crate::composite_execution::ParallelCompositeArchitecture<B, S>
             + PartitionedLayeredArchitecture<B, S, Boundary = W>,
         A::DefinitionError: std::fmt::Display,
@@ -627,7 +630,7 @@ impl<A, G, W> AdmittedCompositePartition<A, G, W> {
         let (architecture, selected) = self.prepared.into_parts();
         let rank = selected.topology();
         let (base, partition, communication) = selected.into_parts();
-        eredu_runtime::executable_binding::composite_partition_binding::PreparedCompositePartition::from_admission(
+        oi_kit_inference_runtime::executable_binding::composite_partition_binding::PreparedCompositePartition::from_admission(
             architecture, base.execution().clone(), base.processor().clone(),
             partition, communication, rank, self.source_architecture, self.layout,
             self.provider_layout, self.tasks, executor, facts, self.banks, self.rows,
@@ -636,7 +639,7 @@ impl<A, G, W> AdmittedCompositePartition<A, G, W> {
     }
 }
 
-pub use eredu_runtime::executable_binding::composite_partition_binding::{
+pub use oi_kit_inference_runtime::executable_binding::composite_partition_binding::{
     AuthoritativeCompositePartitionPredictionTargetVisitor, AuthoritativeCompositePartitionVisitor,
     CompositePartitionPreparationError,
 };
@@ -648,10 +651,10 @@ struct CompositePartitionDetails {
     effective_model_type: String,
     publication: crate::partitioned_execution::PublicationValueDescriptor,
     routed: Option<PreparedCompositeRoutedExecution>,
-    rows: Option<eredu_runtime::SelectedRowLookups>,
+    rows: Option<oi_kit_inference_runtime::SelectedRowLookups>,
 }
 
-fn prepare_composite_partition_banks<G, W: eredu_runtime::ArchitectureBoundary>(
+fn prepare_composite_partition_banks<G, W: oi_kit_inference_runtime::ArchitectureBoundary>(
     selected: &SelectedPartitionedAdmission<
         SelectedCompositeTextRealization,
         CompositeTextRequirements,
@@ -665,7 +668,7 @@ fn prepare_composite_partition_banks<G, W: eredu_runtime::ArchitectureBoundary>(
         let SelectedCompositeTextRealization::Routed { execution, .. } = selected.base() else {
             return Err("routed composite lost its bank selection".into());
         };
-        let id = eredu_runtime::RoutedBankId::new(0);
+        let id = oi_kit_inference_runtime::RoutedBankId::new(0);
         if execution.banks().len() != 1 {
             return Err("composite bank set differs from its prepared routed plan".into());
         }
@@ -730,14 +733,17 @@ fn finish_composite_partition<B, S, A, G, W, V>(
     visitor: V,
 ) -> Result<V::Output, CompositePartitionPreparationError<V::Error>>
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
-    A: crate::composite_execution::ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
-        + PartitionedLayeredArchitecture<B, S, Boundary = W>
-        + eredu_runtime::ParallelRoutedLayeredArchitecture<B, S>
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
+    A: crate::composite_execution::ParallelCompositeArchitecture<
+            B,
+            S,
+            Error = oi_kit_inference_nn::Error,
+        > + PartitionedLayeredArchitecture<B, S, Boundary = W>
+        + oi_kit_inference_runtime::ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     A::Error: std::fmt::Display,
-    W: eredu_runtime::ArchitectureBoundary,
+    W: oi_kit_inference_runtime::ArchitectureBoundary,
     V: AuthoritativeCompositePartitionVisitor<B, S, crate::SelectedRoutedBank>,
 {
     let prepared = prepare_composite_partition::<B, S, _, _, _>(
@@ -764,14 +770,17 @@ fn prepare_composite_partition<B, S, A, G, W>(
     mut details: CompositePartitionDetails,
 ) -> Result<AdmittedCompositePartition<A, G, W>, String>
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
-    A: crate::composite_execution::ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
-        + PartitionedLayeredArchitecture<B, S, Boundary = W>
-        + eredu_runtime::ParallelRoutedLayeredArchitecture<B, S>
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
+    A: crate::composite_execution::ParallelCompositeArchitecture<
+            B,
+            S,
+            Error = oi_kit_inference_nn::Error,
+        > + PartitionedLayeredArchitecture<B, S, Boundary = W>
+        + oi_kit_inference_runtime::ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     A::Error: std::fmt::Display,
-    W: eredu_runtime::ArchitectureBoundary,
+    W: oi_kit_inference_runtime::ArchitectureBoundary,
 {
     let banks = prepare_composite_partition_banks(
         &selected,
@@ -802,13 +811,13 @@ fn prepared_gated_composite_execution<B, S, A>(
         CompositeTextRequirements,
     >,
     architecture: &A,
-    plan: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    plan: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     owner_unit_count: usize,
     hidden_width: usize,
 ) -> Result<PreparedCompositeRoutedExecution, String>
 where
-    B: eredu_nn::NeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    B: oi_kit_inference_nn::NeuralBackend,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     A: crate::composite_execution::CompositeArchitecture<B, S>,
     A::Error: std::fmt::Display,
 {
@@ -816,7 +825,7 @@ where
         return Err("dense composite selection cannot bind a routed execution plan".into());
     };
     let bank = execution
-        .bank(eredu_runtime::RoutedBankId::new(0))
+        .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
         .expect("validated composite bank");
     if bank.owner_group().as_str()
         != plan
@@ -881,9 +890,9 @@ where
 
 fn inkling_gated_execution_plan(
     args: &crate::inkling::ModelArgs,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
     realization: &crate::ExpertRealizationPlan<crate::inkling::ExpertBankRealization>,
-) -> Result<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>, String> {
+) -> Result<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>, String> {
     let layers = usize::try_from(args.text_config.num_hidden_layers)
         .map_err(|_| "Inkling text-layer count exceeds usize")?;
     let mut specs = std::collections::BTreeMap::new();
@@ -914,9 +923,10 @@ fn visit_nemotron_composite_partition<B, S, V>(
     visitor: V,
 ) -> Result<V::Output, CompositePartitionPreparationError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
         + RuntimeStateComponents<B>
         + AuxiliaryConvolutionState<B::Tensor>,
     V: AuthoritativeCompositePartitionVisitor<B, S, crate::SelectedRoutedBank>,
@@ -994,7 +1004,7 @@ where
             )
             .map_err(|e| error(e.to_string()))?;
         let source_parameters = retained.parameters();
-        let source_layout = eredu_runtime::derive_partitioned_transform_source_layout(
+        let source_layout = oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
             source_parameters,
             &parameters,
             selected.requirements().topology(),
@@ -1041,7 +1051,7 @@ where
     } else {
         None
     };
-    let tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
+    let tasks = oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
         selected.materialization_tasks(),
         &parameters,
         &partition,
@@ -1084,9 +1094,10 @@ pub fn visit_authoritative_composite_partition<B, S, V>(
     visitor: V,
 ) -> Result<V::Output, CompositePartitionPreparationError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
         + RuntimeStateComponents<B>
         + AuxiliaryConvolutionState<B::Tensor>,
     V: AuthoritativeCompositePartitionVisitor<B, S, crate::SelectedRoutedBank>,
@@ -1120,9 +1131,10 @@ fn visit_other_composite_partition<B, S, V>(
     visitor: V,
 ) -> Result<V::Output, CompositePartitionPreparationError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
         + RuntimeStateComponents<B>
         + AuxiliaryConvolutionState<B::Tensor>,
     V: AuthoritativeCompositePartitionVisitor<B, S, crate::SelectedRoutedBank>,
@@ -1200,7 +1212,7 @@ where
             $foundation(&partition).map_err(|error| {
                 CompositePartitionPreparationError::Architecture(error.to_string())
             })?;
-            let tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
+            let tasks = oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
                 selected.materialization_tasks(),
                 &$parameters,
                 &partition,
@@ -1354,14 +1366,15 @@ where
                 .map_err(CompositePartitionPreparationError::Architecture)?;
             let source_architecture = if selected.base().execution().uses_weight_transform() {
                 let source_parameters = retained.parameters();
-                let source_layout = eredu_runtime::derive_partitioned_transform_source_layout(
-                    source_parameters,
-                    &parameters,
-                    rank,
-                )
-                .map_err(|error| {
-                    CompositePartitionPreparationError::Architecture(error.to_string())
-                })?;
+                let source_layout =
+                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
+                        source_parameters,
+                        &parameters,
+                        rank,
+                    )
+                    .map_err(|error| {
+                        CompositePartitionPreparationError::Architecture(error.to_string())
+                    })?;
                 let source_text = crate::diffusion_gemma::parallel::local_geometry(
                     source,
                     &source_layout,
@@ -1685,7 +1698,7 @@ where
                     definition.state_layout(),
                     definition.state_partition_plan(),
                     geometry.clone(),
-                    eredu_runtime::NoAuxiliaryBoundarySchema::new(args.hidden_size),
+                    oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(args.hidden_size),
                 )
                 .map_err(|error| {
                     CompositePartitionPreparationError::Architecture(error.to_string())
@@ -2147,7 +2160,9 @@ where
                     definition.state_layout(),
                     definition.state_partition_plan(),
                     geometry.clone(),
-                    eredu_runtime::NoAuxiliaryBoundarySchema::new(args.text_config.hidden_size),
+                    oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
+                        args.text_config.hidden_size,
+                    ),
                 )
                 .map_err(|error| {
                     CompositePartitionPreparationError::Architecture(error.to_string())
@@ -2235,13 +2250,14 @@ fn qwen_vl_transform_source<B, S>(
         SelectedCompositeTextRealization,
         CompositeTextRequirements,
     >,
-    target_parameters: &eredu_runtime::ArchitectureParameterDescription,
+    target_parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
     target_geometry: &crate::qwen::vl::PartitionLocalGeometry,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<Option<(Box<crate::qwen::vl::LayeredModel<B>>, LocalModelLayout)>, String>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>
         + RuntimeStateComponents<B>
         + AuxiliaryConvolutionState<B::Tensor>,
@@ -2270,7 +2286,7 @@ where
         crate::qwen::vl::project_parameters(&source, &retained).map_err(|e| e.to_string())?;
     let parameters = definition.parameters().clone();
     let rank = selected.requirements().topology();
-    let layout = eredu_runtime::derive_partitioned_transform_source_layout(
+    let layout = oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
         &parameters,
         target_parameters,
         rank,
@@ -2334,13 +2350,14 @@ fn gemma4_transform_source<B, S>(
         SelectedCompositeTextRealization,
         CompositeTextRequirements,
     >,
-    target_parameters: &eredu_runtime::ArchitectureParameterDescription,
+    target_parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
     target_geometry: &crate::gemma4::PartitionLocalGeometry,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<Option<(Box<crate::gemma4::LayeredModel<B>>, LocalModelLayout)>, String>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>
         + RuntimeStateComponents<B>
         + AuxiliaryConvolutionState<B::Tensor>,
@@ -2371,7 +2388,7 @@ where
         .map_err(|error| error.to_string())?;
     let parameters = definition.parameters().clone();
     let rank = selected.requirements().topology();
-    let layout = eredu_runtime::derive_partitioned_transform_source_layout(
+    let layout = oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
         &parameters,
         target_parameters,
         rank,
@@ -2463,12 +2480,13 @@ fn muse_transform_source<B>(
         SelectedCompositeTextRealization,
         CompositeTextRequirements,
     >,
-    target_parameters: &eredu_runtime::ArchitectureParameterDescription,
+    target_parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
     target_geometry: &crate::muse::PartitionLocalGeometry,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<Option<(Box<crate::muse::LayeredModel<B>>, LocalModelLayout)>, String>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
 {
     if !selected.base().execution().uses_weight_transform() {
         return Ok(None);
@@ -2491,7 +2509,7 @@ where
     let definition = retained;
     let parameters = definition.parameters().clone();
     let rank = selected.requirements().topology();
-    let layout = eredu_runtime::derive_partitioned_transform_source_layout(
+    let layout = oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
         &parameters,
         target_parameters,
         rank,
@@ -2536,7 +2554,7 @@ where
             definition.state_layout(),
             definition.state_partition_plan(),
             geometry,
-            eredu_runtime::NoAuxiliaryBoundarySchema::new(source.hidden_size),
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(source.hidden_size),
         )
         .map_err(|error| error.to_string())?;
     crate::muse::PartitionLocalFoundation::from_partition(source, &partition)
@@ -2567,13 +2585,14 @@ fn inkling_transform_source<B, S>(
         SelectedCompositeTextRealization,
         CompositeTextRequirements,
     >,
-    target_parameters: &eredu_runtime::ArchitectureParameterDescription,
+    target_parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
     target_geometry: &crate::inkling::PartitionLocalGeometry,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<Option<(Box<crate::inkling::LayeredModel<B>>, LocalModelLayout)>, String>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>
         + RuntimeStateComponents<B>
         + AuxiliaryConvolutionState<B::Tensor>,
@@ -2600,7 +2619,7 @@ where
         .map_err(|error| error.to_string())?;
     let parameters = definition.parameters().clone();
     let rank = selected.requirements().topology();
-    let layout = eredu_runtime::derive_partitioned_transform_source_layout(
+    let layout = oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
         &parameters,
         target_parameters,
         rank,
@@ -2661,7 +2680,9 @@ where
             definition.state_layout(),
             definition.state_partition_plan(),
             geometry,
-            eredu_runtime::NoAuxiliaryBoundarySchema::new(source.text_config.hidden_size),
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
+                source.text_config.hidden_size,
+            ),
         )
         .map_err(|error| error.to_string())?;
     if !source.text_config.has_sparse_moe_layers() {
@@ -2692,11 +2713,11 @@ pub fn visit_authoritative_composite_prediction_target_partition<B, S, M, V>(
     visitor: V,
 ) -> Result<V::Output, CompositePartitionPreparationError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>
         + RuntimeStateComponents<B>
         + AuxiliaryConvolutionState<B::Tensor>,
@@ -2776,7 +2797,7 @@ where
             $foundation(&partition).map_err(|error| {
                 CompositePartitionPreparationError::Architecture(error.to_string())
             })?;
-            let mut tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
+            let mut tasks = oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
                 selected.materialization_tasks(),
                 &$parameters,
                 &partition,
@@ -3058,7 +3079,9 @@ where
                     definition.state_layout(),
                     definition.state_partition_plan(),
                     geometry.clone(),
-                    eredu_runtime::NoAuxiliaryBoundarySchema::new(args.text_config.hidden_size),
+                    oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
+                        args.text_config.hidden_size,
+                    ),
                 )
                 .map_err(|error| {
                     CompositePartitionPreparationError::Architecture(error.to_string())

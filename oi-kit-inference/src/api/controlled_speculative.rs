@@ -5,23 +5,23 @@ use super::request::SourceRequest;
 use super::{LoadedModel, PreparedChatError};
 use crate::runtime::speculative::SpeculativeBatchBackend;
 #[cfg(feature = "tensor-capture")]
-pub use eredu_core::speculative::{
+pub use oi_kit_inference_core::speculative::{
     AdmittedSpeculativeActivations, SpeculativeActivationCapture, SpeculativeActivationDiscovery,
     SpeculativeActivationOrigin, SpeculativeActivationPhase, SpeculativeActivationPlan,
     SpeculativeCaptureBinding, SpeculativeCaptureRole, SpeculativeCaptureScope,
     SpeculativeInterventionPlan, SpeculativePredictionCapture,
     SPECULATIVE_ACTIVATION_SCHEMA_VERSION,
 };
-pub use eredu_core::speculative::{SpeculativeControlError, SpeculativeProposalView};
-use eredu_core::{generation::SemanticEvent, SpeculativeGenerationOutput};
-pub use eredu_runtime::memory_forecast::{
+pub use oi_kit_inference_core::speculative::{SpeculativeControlError, SpeculativeProposalView};
+use oi_kit_inference_core::{generation::SemanticEvent, SpeculativeGenerationOutput};
+pub use oi_kit_inference_runtime::memory_forecast::{
     EmbeddedContinuationMemoryPlan, SpeculativeContinuationForecast,
     SpeculativeContinuationMemoryPlan,
 };
 #[cfg(feature = "tensor-capture")]
-pub use eredu_runtime::speculative::ControlledSpeculativeActivation;
-use eredu_runtime::speculative::ControlledSpeculativeOptions;
-pub use eredu_runtime::speculative::{
+pub use oi_kit_inference_runtime::speculative::ControlledSpeculativeActivation;
+use oi_kit_inference_runtime::speculative::ControlledSpeculativeOptions;
+pub use oi_kit_inference_runtime::speculative::{
     ControlledSpeculativeSession, ControlledSpeculativeStep, SpeculativeBranchHandle,
     SpeculativeBranchInfo, SpeculativeProposalDisposition, SpeculativeSnapshotHandle,
     SpeculativeVerificationRecord,
@@ -39,12 +39,14 @@ pub(super) enum ControlledSpeculativeGenerationError {
 }
 
 #[cfg(feature = "tensor-capture")]
-impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> LoadedModel<B, S> {
+impl<B: SpeculativeBatchBackend<S>, S: oi_kit_inference_core::TextExecutionSession<B>>
+    LoadedModel<B, S>
+{
     /// Internal forward capture and edit support for the actually loaded
     /// speculative executor. Ordinary sampler capture uses a separate report.
     pub fn speculative_activation_discovery(
         &self,
-    ) -> Result<SpeculativeActivationDiscovery, eredu_core::capture::CaptureError> {
+    ) -> Result<SpeculativeActivationDiscovery, oi_kit_inference_core::capture::CaptureError> {
         B::speculative_activation_discovery(&self.runtime)
     }
 
@@ -54,7 +56,7 @@ impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> Load
     pub fn prepare_speculative_activations(
         &self,
         plan: SpeculativeActivationPlan,
-    ) -> Result<AdmittedSpeculativeActivations, eredu_core::capture::CaptureError> {
+    ) -> Result<AdmittedSpeculativeActivations, oi_kit_inference_core::capture::CaptureError> {
         let admitted = plan.admit(&self.speculative_activation_discovery()?)?;
         B::validate_speculative_activations(&self.runtime, &admitted)?;
         Ok(admitted)
@@ -69,8 +71,8 @@ impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> Load
     pub fn prepare_speculative_capture(
         &self,
         settings: super::PreparedChatGenerationSettings,
-        plan: eredu_core::capture::CapturePlan,
-    ) -> Result<eredu_core::capture::AdmittedCapturePlan, super::PreparedChatError> {
+        plan: oi_kit_inference_core::capture::CapturePlan,
+    ) -> Result<oi_kit_inference_core::capture::AdmittedCapturePlan, super::PreparedChatError> {
         let mut settings = settings;
         settings.decoding_mode.get_or_insert_default();
         let (_, maximum) = self.resolve_text_generation_settings(settings, || Ok(0))?;
@@ -79,12 +81,12 @@ impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> Load
 
     pub(super) fn admit_speculative_capture(
         &self,
-        plan: eredu_core::capture::CapturePlan,
+        plan: oi_kit_inference_core::capture::CapturePlan,
         maximum: std::num::NonZeroUsize,
-    ) -> Result<eredu_core::capture::AdmittedCapturePlan, super::PreparedChatError> {
+    ) -> Result<oi_kit_inference_core::capture::AdmittedCapturePlan, super::PreparedChatError> {
         let (plan, _) = self.admit_capture(
             plan,
-            eredu_core::capture::CaptureRequestShape {
+            oi_kit_inference_core::capture::CaptureRequestShape {
                 batch: 1,
                 prompt_tokens: 1,
                 max_predictions: maximum.get() as u64,
@@ -97,8 +99,10 @@ impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> Load
     /// Genuine mutable points with speculative phase attribution for this session.
     pub fn speculative_intervention_discovery(
         &self,
-    ) -> Result<eredu_core::intervention::InterventionDiscovery, eredu_core::capture::CaptureError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::intervention::InterventionDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         B::speculative_intervention_discovery(&self.runtime)
     }
 
@@ -106,10 +110,10 @@ impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> Load
     /// Supply the same capture plan in controlled options, even for evidence-only runs.
     pub fn prepare_speculative_intervention(
         &self,
-        capture: &eredu_core::capture::AdmittedCapturePlan,
+        capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
         role: SpeculativeCaptureRole,
-        plan: eredu_core::intervention::InterventionPlan,
-    ) -> Result<SpeculativeInterventionPlan, eredu_core::capture::CaptureError> {
+        plan: oi_kit_inference_core::intervention::InterventionPlan,
+    ) -> Result<SpeculativeInterventionPlan, oi_kit_inference_core::capture::CaptureError> {
         let discovery = self.speculative_intervention_discovery()?;
         let plan = plan.admit(&discovery, capture.request(), &self.session_identity)?;
         B::validate_speculative_interventions(&self.runtime, capture, &plan)?;
@@ -120,8 +124,8 @@ impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> Load
 impl<B, S> LoadedModel<B, S>
 where
     B: SpeculativeBatchBackend<S>,
-    S: eredu_core::TextExecutionSession<B>
-        + eredu_runtime::memory_forecast::SpeculativeForecastSession<B, B::Drafter>,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_runtime::memory_forecast::SpeculativeForecastSession<B, B::Drafter>,
 {
     pub(super) fn with_controlled_speculative<'a, F, D>(
         &mut self,
@@ -154,7 +158,7 @@ where
                     .is_none_or(|bounds| bounds.batch != 1 || bounds.max_predictions < maximum)
                 {
                     return Err(SpeculativeControlError::Capture(
-                        eredu_core::capture::CaptureError::Invalid(
+                        oi_kit_inference_core::capture::CaptureError::Invalid(
                             "internal activation admission does not cover this speculative request"
                                 .into(),
                         ),
@@ -165,7 +169,7 @@ where
             #[cfg(feature = "tensor-capture")]
             if let Some(plan) = options.capture.as_ref() {
                 if plan.request().prompt_tokens != 1 || plan.request().batch != 1 {
-                    return Err(SpeculativeControlError::Capture(eredu_core::capture::CaptureError::Invalid(
+                    return Err(SpeculativeControlError::Capture(oi_kit_inference_core::capture::CaptureError::Invalid(
                     "speculative captures require one-row admission from prepare_speculative_capture".into())).into());
                 }
                 B::validate_speculative_capture(&self.runtime, plan)
@@ -173,7 +177,7 @@ where
                 let maximum = maximum()?;
                 if plan.request().max_predictions < maximum {
                     return Err(SpeculativeControlError::Capture(
-                    eredu_core::capture::CaptureError::Invalid(
+                    oi_kit_inference_core::capture::CaptureError::Invalid(
                         "capture admission does not cover the requested speculative token limit"
                             .into(),
                     ),
@@ -184,7 +188,7 @@ where
             Ok(())
         })();
         self.runtime.finish_text_preparation(
-            eredu_core::run_preparation::TextPreparationStage::Instrumentation,
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation,
             validation,
             |error| PreparedChatError::Backend(error).into(),
         )?;
@@ -199,7 +203,7 @@ where
                     .map(|draft| (target, draft))
             });
         let mut failure = None;
-        let driver = eredu_runtime::speculative::DriveControlledSpeculation::new(
+        let driver = oi_kit_inference_runtime::speculative::DriveControlledSpeculation::new(
             super::loaded::source_request_scheduler(&request),
             options,
             drive,

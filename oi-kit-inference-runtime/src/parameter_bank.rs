@@ -2,8 +2,8 @@
 use crate::expert::BankTransfer;
 use crate::residency::ResidencyAccess;
 use crate::{ParameterBankAccess, ParameterBankKey};
-use eredu_core::residency::ResidencyTransferOrdering;
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_core::residency::ResidencyTransferOrdering;
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 /// Exact generic request for an independently addressable bank acquisition.
 #[derive(Debug, Clone, Copy)]

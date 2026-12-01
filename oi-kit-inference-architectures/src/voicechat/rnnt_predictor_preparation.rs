@@ -5,9 +5,9 @@ use super::{
     rnnt_preparation::{PreparedRnntBindings, RnntPreparationError},
     rnnt_specs::RnntPredictorDeclaration,
 };
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_runtime::{
     ArchitecturePartition, ExecutionUnitAddress, LocalModelLayout, PreparedComponent,
 };
 /// Retained canonical LSTM recipes and explicit optional replica placement.
@@ -34,7 +34,7 @@ impl PreparedRnntPredictorBindings {
     /// complete payload on every tensor participant.
     pub fn select_parallel(
         mut self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), RnntPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         self.prepared = self.prepared.select(&layout)?;
@@ -75,7 +75,7 @@ impl PreparedRnntPredictorBindings {
         self.prepared.source()
     }
     /// Complete predictor definition, including global recurrent carry ownership.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
     /// Transfers prepared recipes in the same globally addressed order as execution.
@@ -83,7 +83,7 @@ impl PreparedRnntPredictorBindings {
         self,
     ) -> (
         RnntPredictorDeclaration,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<(ExecutionUnitAddress, Vec<WeightBinding>)>,
     ) {

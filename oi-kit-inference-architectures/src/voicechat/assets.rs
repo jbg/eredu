@@ -287,14 +287,14 @@ impl PreparedVoiceChatAssets {
     /// retained base assets with VoiceChat's BOS/EOS/padding overrides.
     pub fn validate_split_backbone_tokenizer(
         &self,
-        metadata: &BTreeMap<String, eredu_gguf::MetadataValue>,
+        metadata: &BTreeMap<String, oi_kit_inference_gguf::MetadataValue>,
     ) -> Result<(), VoiceChatAssetError> {
         validate_split_backbone_tokenizer(metadata)
     }
 }
 
 fn validate_split_backbone_tokenizer(
-    metadata: &BTreeMap<String, eredu_gguf::MetadataValue>,
+    metadata: &BTreeMap<String, oi_kit_inference_gguf::MetadataValue>,
 ) -> Result<(), VoiceChatAssetError> {
     let invalid = |key: &str| {
         VoiceChatAssetError::Inconsistent(format!(
@@ -319,7 +319,7 @@ fn validate_split_backbone_tokenizer(
     ] {
         let values = metadata
             .get(key)
-            .and_then(eredu_gguf::MetadataValue::as_strings)
+            .and_then(oi_kit_inference_gguf::MetadataValue::as_strings)
             .ok_or_else(|| invalid(key))?;
         if values.len() != count {
             return Err(invalid(key));
@@ -337,7 +337,7 @@ fn validate_split_backbone_tokenizer(
     let key = "tokenizer.ggml.token_type";
     let types = metadata
         .get(key)
-        .and_then(eredu_gguf::MetadataValue::to_i64_vec)
+        .and_then(oi_kit_inference_gguf::MetadataValue::to_i64_vec)
         .ok_or_else(|| invalid(key))?;
     if types.len() != 131072 {
         return Err(invalid(key));
@@ -353,7 +353,7 @@ fn validate_split_backbone_tokenizer(
     let key = "tokenizer.chat_template";
     let template = metadata
         .get(key)
-        .and_then(eredu_gguf::MetadataValue::as_str)
+        .and_then(oi_kit_inference_gguf::MetadataValue::as_str)
         .ok_or_else(|| invalid(key))?;
     let mut hash = Sha256::new();
     hash.update(template.as_bytes());
@@ -366,7 +366,7 @@ fn validate_split_backbone_tokenizer(
     ] {
         if metadata
             .get(key)
-            .and_then(eredu_gguf::MetadataValue::as_str)
+            .and_then(oi_kit_inference_gguf::MetadataValue::as_str)
             != Some(expected)
         {
             return Err(invalid(key));
@@ -379,7 +379,7 @@ fn validate_split_backbone_tokenizer(
     ] {
         if metadata
             .get(key)
-            .and_then(eredu_gguf::MetadataValue::as_i64)
+            .and_then(oi_kit_inference_gguf::MetadataValue::as_i64)
             != Some(expected)
         {
             return Err(invalid(key));
@@ -391,7 +391,7 @@ fn validate_split_backbone_tokenizer(
     ] {
         if metadata
             .get(key)
-            .and_then(eredu_gguf::MetadataValue::as_bool)
+            .and_then(oi_kit_inference_gguf::MetadataValue::as_bool)
             != Some(false)
         {
             return Err(invalid(key));

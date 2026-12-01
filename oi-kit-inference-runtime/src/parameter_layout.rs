@@ -10,7 +10,7 @@ use std::{borrow::Cow, ops::Range};
 /// partitioned architecture handoff.
 pub fn derive_partitioned_local_layout(
     description: &crate::ArchitectureParameterDescription,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<crate::LocalModelLayout, String> {
     partitioned_local_layout(description, topology).map(Cow::into_owned)
 }
@@ -18,7 +18,7 @@ pub fn derive_partitioned_local_layout(
 // Borrow authored placement; allocate only when lowering an unbound declaration.
 pub(crate) fn partitioned_local_layout(
     description: &crate::ArchitectureParameterDescription,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<Cow<'_, crate::LocalModelLayout>, String> {
     if let Some(layout) = retained_partition_layout(description, topology)? {
         return Ok(Cow::Borrowed(layout));
@@ -68,7 +68,7 @@ pub fn validate_transform_parameter_space(
 pub fn derive_partitioned_transform_source_layout(
     source: &crate::ArchitectureParameterDescription,
     target: &crate::ArchitectureParameterDescription,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<crate::LocalModelLayout, TransformSourceLayoutError> {
     validate_transform_parameter_space(source, target)?;
     let source = partitioned_local_layout(source, topology)
@@ -102,7 +102,7 @@ pub enum TensorParallelLayoutError {
         component: String,
         /// Original neutral topology failure.
         #[source]
-        source: eredu_core::TopologyError,
+        source: oi_kit_inference_core::TopologyError,
     },
     /// The declaration cannot realize this communicator's placement.
     #[error("component {component:?} cannot derive tensor placement: {reason}")]
@@ -129,8 +129,8 @@ pub fn validate_tensor_parallel_layout(
     size: usize,
     rank: usize,
 ) -> Result<(), TensorParallelLayoutError> {
-    let topology = eredu_core::ParallelTopology::new(size, 1, 1, 1)
-        .and_then(|topology| eredu_core::ParallelRankTopology::new(topology, rank))
+    let topology = oi_kit_inference_core::ParallelTopology::new(size, 1, 1, 1)
+        .and_then(|topology| oi_kit_inference_core::ParallelRankTopology::new(topology, rank))
         .map_err(|source| TensorParallelLayoutError::Topology {
             component: component.into(),
             source,
@@ -153,7 +153,7 @@ pub fn validate_tensor_parallel_layout(
 /// Descriptions without a retained layout are lowered from their parameter groups.
 pub fn retained_partition_layout(
     description: &crate::ArchitectureParameterDescription,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<Option<&crate::LocalModelLayout>, String> {
     match description.partition_layout() {
         Some((rank, layout)) if rank == topology => Ok(Some(layout)),
@@ -170,7 +170,7 @@ pub fn retained_partition_layout(
 /// This supports bounded inspection of a subset without reconstructing a model description.
 pub fn derive_partitioned_group_layout<'a>(
     groups: impl IntoIterator<Item = &'a crate::OwnedParameterGroupSpec>,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<crate::LocalModelLayout, String> {
     local_layout_groups(
         groups,
@@ -492,7 +492,7 @@ fn local_layout_groups<'a>(
                 ));
             }
             Some(
-                eredu_core::balanced_contiguous_range(
+                oi_kit_inference_core::balanced_contiguous_range(
                     global_experts,
                     expert_parts,
                     expert_rank,
@@ -506,7 +506,12 @@ fn local_layout_groups<'a>(
         let logical_range = group
             .partition_units()
             .map(|units| {
-                eredu_core::balanced_contiguous_range(units, member_parts, member_rank, false)
+                oi_kit_inference_core::balanced_contiguous_range(
+                    units,
+                    member_parts,
+                    member_rank,
+                    false,
+                )
             })
             .transpose()
             .map_err(|error| error.to_string())?;
@@ -620,8 +625,9 @@ fn resolve_member(
         }
         MemberSharding::Balanced { axis } => {
             let dimension = member_axis(member, *axis)?;
-            let range = eredu_core::balanced_contiguous_range(dimension, parts, rank, false)
-                .map_err(|error| error.to_string())?;
+            let range =
+                oi_kit_inference_core::balanced_contiguous_range(dimension, parts, rank, false)
+                    .map_err(|error| error.to_string())?;
             resolve_balanced_member(member, *axis, dimension, &range)
         }
         MemberSharding::Partitioned { .. }
@@ -630,15 +636,20 @@ fn resolve_member(
         | MemberSharding::PartitionedChunkSegments { .. } => {
             let units = partition_units
                 .ok_or_else(|| format!("tensor {:?} has no logical partition", member.target()))?;
-            let logical = eredu_core::balanced_contiguous_range(units, parts, rank, false)
-                .map_err(|error| error.to_string())?;
+            let logical =
+                oi_kit_inference_core::balanced_contiguous_range(units, parts, rank, false)
+                    .map_err(|error| error.to_string())?;
             resolve_logical_member(member, Some(units), Some(&logical))
         }
         MemberSharding::Segmented { axis, segments } => {
             let indices = segmented_indices(member, *axis, segments, |segment| {
-                let local =
-                    eredu_core::balanced_contiguous_range(segment.len(), parts, rank, false)
-                        .map_err(|error| error.to_string())?;
+                let local = oi_kit_inference_core::balanced_contiguous_range(
+                    segment.len(),
+                    parts,
+                    rank,
+                    false,
+                )
+                .map_err(|error| error.to_string())?;
                 Ok(segment.start + local.start..segment.start + local.end)
             })?;
             indexed(member, *axis, indices)
@@ -880,13 +891,13 @@ mod tests {
             let groups = if packed {
                 crate::expand_linear_format_parameter_groups(vec![repeated.clone()], |member| {
                     Ok(Some(
-                        eredu_nn::LinearFormatSpec::nvfp4(
-                            eredu_nn::ParameterSpec::trainable(format!(
+                        oi_kit_inference_nn::LinearFormatSpec::nvfp4(
+                            oi_kit_inference_nn::ParameterSpec::trainable(format!(
                                 "{}.blocks",
                                 member.target()
                             ))
                             .unwrap(),
-                            eredu_nn::ParameterSpec::trainable(format!(
+                            oi_kit_inference_nn::ParameterSpec::trainable(format!(
                                 "{}.global",
                                 member.target()
                             ))
@@ -934,17 +945,20 @@ mod tests {
         // turn head replication into replication of the complete projection.
         let coarsened = crate::expand_linear_format_parameter_groups(vec![repeated], |member| {
             Ok(Some(
-                eredu_nn::LinearFormatSpec::scaled(
-                    eredu_checkpoint::LinearFormat::E4M3BlockFp8(
-                        eredu_checkpoint::BlockFp8Format::new(
+                oi_kit_inference_nn::LinearFormatSpec::scaled(
+                    oi_kit_inference_checkpoint::LinearFormat::E4M3BlockFp8(
+                        oi_kit_inference_checkpoint::BlockFp8Format::new(
                             32,
                             32,
-                            eredu_checkpoint::BlockFp8ScaleEncoding::FloatingPoint,
+                            oi_kit_inference_checkpoint::BlockFp8ScaleEncoding::FloatingPoint,
                         )
                         .unwrap(),
                     ),
-                    eredu_nn::ParameterSpec::trainable(format!("{}.scale", member.target()))
-                        .unwrap(),
+                    oi_kit_inference_nn::ParameterSpec::trainable(format!(
+                        "{}.scale",
+                        member.target()
+                    ))
+                    .unwrap(),
                 )
                 .unwrap(),
             ))

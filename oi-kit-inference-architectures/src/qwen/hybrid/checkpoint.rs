@@ -1,11 +1,11 @@
 //! SafeTensors contracts and fused-projection recipes for the hybrid decoder.
 
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::text_checkpoint_aliases as aliases;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{AtomicRecipeSet, DerivedWeightRecipe, RecipeCatalog},
     schema::{
         matrix_for_linear_format, AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan,
@@ -120,7 +120,7 @@ pub fn conditional_projector_gguf_plan(
 
 /// Returns all derived recipes owned by Qwen hybrid static modules.
 pub fn static_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
     let mut recipes = super::safetensors::recipes(store, |name| {
         !name.starts_with("model.layers.") && !name.starts_with("model.visual.blocks.")
@@ -166,7 +166,7 @@ fn expert_checkpoint_aliases(name: &str) -> Vec<String> {
 
 /// Returns the complete derived-weight catalog for one target or MTP unit.
 pub fn unit_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     config: &HybridConfig,
     flat: usize,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
@@ -226,7 +226,7 @@ pub fn unit_recipes(
 /// that translation here makes the architecture's flat execution layout, rather
 /// than a backend's reconstruction of group numbers, authoritative for recipes.
 pub fn conditional_unit_recipes(
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     config: &ParsedHybridConfig,
     ordinal: usize,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
@@ -274,7 +274,7 @@ pub fn expert_recipes<C: RecipeCatalog + ?Sized>(
 /// Selects physical storage for one expert of an already resolved declaration.
 fn selected_expert_recipes<C: RecipeCatalog + ?Sized>(
     catalog: &C,
-    source: &eredu_nn::PackedGatedProductParameters<'_>,
+    source: &oi_kit_inference_nn::PackedGatedProductParameters<'_>,
     expert: usize,
 ) -> Result<BTreeMap<String, DerivedWeightRecipe>, String> {
     if expert >= source.group_count() {
@@ -357,7 +357,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                 .collect::<Result<Vec<_>, _>>()?;
             units.push(
                 crate::ExpertResidencyUnit::new(
-                    eredu_runtime::ParameterBankKey::new(0, layer, expert),
+                    oi_kit_inference_runtime::ParameterBankKey::new(0, layer, expert),
                     owner_group.clone(),
                     owner_unit,
                     &unit_path,
@@ -375,7 +375,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
 
 fn add_gguf_unit_transforms(
     recipes: &mut BTreeMap<String, DerivedWeightRecipe>,
-    store: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     config: &HybridConfig,
     flat: usize,
 ) -> Result<(), String> {
@@ -565,7 +565,9 @@ pub fn safetensors_plan(config: &HybridConfig) -> Result<SafetensorsCheckpointPl
             add_block_at(
                 config,
                 &format!("mtp.layers.{depth}"),
-                HybridLayerPolicy::SelfAttention(eredu_core::attention::AttentionPolicy::Full),
+                HybridLayerPolicy::SelfAttention(
+                    oi_kit_inference_core::attention::AttentionPolicy::Full,
+                ),
                 &mut common,
                 &mut groups,
             )?;
@@ -709,10 +711,13 @@ pub fn gguf_plan(config: &HybridConfig) -> Result<GgufCheckpointPlan, String> {
         // Prediction-only storage has separate source admission. Shared pinned
         // target resources retain their target authority and GGUF requirements.
         let prediction_only = match group.owner() {
-            eredu_runtime::ParameterGroupOwner::ExecutionUnit { group, .. } => {
+            oi_kit_inference_runtime::ParameterGroupOwner::ExecutionUnit { group, .. } => {
                 prediction_groups.contains(group.as_str())
             }
-            eredu_runtime::ParameterGroupOwner::StaticUnitConsumers { consumers, .. } => consumers
+            oi_kit_inference_runtime::ParameterGroupOwner::StaticUnitConsumers {
+                consumers,
+                ..
+            } => consumers
                 .iter()
                 .all(|(group, _)| prediction_groups.contains(group.as_str())),
             _ => false,
@@ -891,7 +896,7 @@ fn add_block_at(
 
 fn add_projection(
     config: &HybridConfig,
-    spec: &eredu_nn::LinearSpec,
+    spec: &oi_kit_inference_nn::LinearSpec,
     common: &mut Vec<SafetensorsTensorConstraint>,
 ) -> Result<(), String> {
     for declaration in spec
@@ -929,7 +934,8 @@ fn fused_input_parameters(
     spec: &crate::gated_delta::GatedDeltaMixerSpec,
     root: &str,
 ) -> Result<[(String, Vec<usize>); 2], String> {
-    let width = |first: &eredu_nn::LinearSpec, second: &eredu_nn::LinearSpec| {
+    let width = |first: &oi_kit_inference_nn::LinearSpec,
+                 second: &oi_kit_inference_nn::LinearSpec| {
         first
             .output
             .checked_add(second.output)
@@ -1010,7 +1016,7 @@ fn add_linear_attention(
 }
 
 fn expert_parameters(
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<[(String, Vec<usize>); 2], String> {
     let source = bank
         .packed_parameters()
@@ -1079,7 +1085,7 @@ fn add_feed_forward(
 }
 
 fn independent_expert_parameters(
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<Vec<(String, Vec<usize>)>, String> {
     let source = bank
         .packed_parameters()
@@ -1174,7 +1180,7 @@ pub(crate) fn conditional_source_linear_shapes(
 pub(crate) fn qwen3_next_global_sources(
     config: &HybridConfig,
     root: &str,
-) -> Result<Vec<(String, [eredu_nn::ParameterId; 2])>, String> {
+) -> Result<Vec<(String, [oi_kit_inference_nn::ParameterId; 2])>, String> {
     if config.variant != HybridVariant::Qwen3Next {
         return Ok(Vec::new());
     }
@@ -1253,7 +1259,7 @@ pub fn qwen3_next_fused_recipes<C: RecipeCatalog + ?Sized>(
     for (source, targets) in qwen3_next_global_sources(config, &format!("model.layers.{layer}"))? {
         if let Ok(metadata) = catalog.tensor_metadata(&source) {
             if !metadata.logical_shape.is_empty()
-                || metadata.stored_dtype != eredu_checkpoint::StoredDtype::F32
+                || metadata.stored_dtype != oi_kit_inference_checkpoint::StoredDtype::F32
             {
                 return Err(format!(
                     "Qwen3-Next fused global scale {source:?} must be an F32 scalar"
@@ -1372,14 +1378,16 @@ fn matrix(
     let name = name.into();
     let aliases = aliases(&name);
     let format = config.linear_format(&name);
-    let scale = matches!(format, eredu_checkpoint::LinearFormat::E4M3BlockFp8(_)).then(|| {
-        MatrixScaleNames {
-            key: format!("{name}_scale_inv"),
-            aliases: aliases
-                .iter()
-                .map(|name| format!("{name}_scale_inv"))
-                .collect(),
-        }
+    let scale = matches!(
+        format,
+        oi_kit_inference_checkpoint::LinearFormat::E4M3BlockFp8(_)
+    )
+    .then(|| MatrixScaleNames {
+        key: format!("{name}_scale_inv"),
+        aliases: aliases
+            .iter()
+            .map(|name| format!("{name}_scale_inv"))
+            .collect(),
     });
     output.extend(
         matrix_for_linear_format(&name, aliases, shape, format, scale)

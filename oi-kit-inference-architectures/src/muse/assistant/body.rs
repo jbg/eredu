@@ -5,10 +5,10 @@ use super::{
     ProposalLayout,
 };
 use crate::decoder::ComponentInstrumentation;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, Error, Index, LinearOperator, NeuralBackend, Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ExecutionGraph, ExecutionUnitLayout, LayerwiseAcquireError, LayerwisePolicy,
     LayerwisePolicyForward,
 };
@@ -24,8 +24,8 @@ pub(super) const DECODER_GROUP: &str = "assistant.decoder";
 pub(super) const FINAL_NORM_GROUP: &str = "assistant.final_norm";
 
 pub(super) fn project_linear_encoding(
-    spec: &mut eredu_nn::LinearSpec,
-    format: &impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+    spec: &mut oi_kit_inference_nn::LinearSpec,
+    format: &impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
 ) -> Result<(), Error> {
     spec.format = crate::linear_format::project_matrix_format(
         &spec.weight,
@@ -35,8 +35,8 @@ pub(super) fn project_linear_encoding(
     Ok(())
 }
 pub(super) fn project_embedding_encoding(
-    spec: &mut eredu_nn::EmbeddingSpec,
-    format: &impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+    spec: &mut oi_kit_inference_nn::EmbeddingSpec,
+    format: &impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
 ) -> Result<(), Error> {
     spec.format = crate::linear_format::project_matrix_format(
         &spec.weight,

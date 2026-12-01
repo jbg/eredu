@@ -3,12 +3,12 @@
 //! Tests never download data. Set the named environment variable to a local
 //! model directory or GGUF and run the exact ignored test on a Metal host.
 
-use eredu::{
+use oi_kit_inference::{
     api::{GenerationRequest, LoadedModel, PreparedChatGenerationSettings, PreparedChatInput},
     runtime::chat::{ChatTemplateRequest, NativeToolSupport, ToolChoice},
 };
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{ExecutionPlan, FinishReason, ResidencyPlan, SemanticEvent};
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{ExecutionPlan, FinishReason, ResidencyPlan, SemanticEvent};
 use serde_json::json;
 
 fn profile_requires_structural_tool_tokens(identity: &str) -> bool {
@@ -26,7 +26,7 @@ fn smoke(environment: &str, expected_profile_prefix: &str) {
 
 fn accelerator_plan() -> ExecutionPlan {
     ExecutionPlan::fully_resident(
-        eredu_core::DevicePlan::new("mlx", "metal:0")
+        oi_kit_inference_core::DevicePlan::new("mlx", "metal:0")
             .expect("native checkpoint smoke tests require a compiled accelerator"),
     )
 }
@@ -115,11 +115,11 @@ fn smoke_with_tool(
     let output = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&prepared),
             settings: PreparedChatGenerationSettings {
-                overrides: eredu_core::GenerationConfigOverrides {
+                overrides: oi_kit_inference_core::GenerationConfigOverrides {
                     temperature: Some(0.0),
                     max_new_tokens: Some(256),
                     ..Default::default()
@@ -128,7 +128,7 @@ fn smoke_with_tool(
                 ..Default::default()
             },
             caller_stop_sequences: &[],
-            cancellation: eredu_core::GenerationCancellationToken::new(),
+            cancellation: oi_kit_inference_core::GenerationCancellationToken::new(),
             on_event: |event| events.push(event),
         })
         .unwrap_or_else(|error| {
@@ -244,58 +244,61 @@ fn qwen_residency_smoke(environment: &str) {
 }
 
 #[test]
-#[ignore = "requires EREDU_GEMMA4_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_GEMMA4_TOOL_CHECKPOINT and an MLX Metal device"]
 fn gemma4_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_GEMMA4_TOOL_CHECKPOINT", "google.gemma4.");
+    smoke("OI_KIT_INFERENCE_GEMMA4_TOOL_CHECKPOINT", "google.gemma4.");
 }
 
 #[test]
-#[ignore = "requires EREDU_GPT_OSS_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_GPT_OSS_TOOL_CHECKPOINT and an MLX Metal device"]
 fn gpt_oss_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_GPT_OSS_TOOL_CHECKPOINT", "openai.gpt-oss.harmony.");
+    smoke(
+        "OI_KIT_INFERENCE_GPT_OSS_TOOL_CHECKPOINT",
+        "openai.gpt-oss.harmony.",
+    );
 }
 
 #[test]
-#[ignore = "requires EREDU_QWEN_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_QWEN_TOOL_CHECKPOINT and an MLX Metal device"]
 fn qwen_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_QWEN_TOOL_CHECKPOINT", "qwen.");
+    smoke("OI_KIT_INFERENCE_QWEN_TOOL_CHECKPOINT", "qwen.");
 }
 
 #[test]
-#[ignore = "requires EREDU_QWEN2_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_QWEN2_CHECKPOINT and an MLX Metal device"]
 fn qwen2_real_checkpoint_resident_and_bounded_smoke() {
-    qwen_residency_smoke("EREDU_QWEN2_CHECKPOINT");
+    qwen_residency_smoke("OI_KIT_INFERENCE_QWEN2_CHECKPOINT");
 }
 
 #[test]
-#[ignore = "requires EREDU_QWEN3_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_QWEN3_CHECKPOINT and an MLX Metal device"]
 fn qwen3_real_checkpoint_resident_and_bounded_smoke() {
-    qwen_residency_smoke("EREDU_QWEN3_CHECKPOINT");
+    qwen_residency_smoke("OI_KIT_INFERENCE_QWEN3_CHECKPOINT");
 }
 
 #[test]
-#[ignore = "requires EREDU_QWEN3_MOE_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_QWEN3_MOE_CHECKPOINT and an MLX Metal device"]
 fn qwen3_moe_real_checkpoint_resident_and_bounded_smoke() {
-    qwen_residency_smoke("EREDU_QWEN3_MOE_CHECKPOINT");
+    qwen_residency_smoke("OI_KIT_INFERENCE_QWEN3_MOE_CHECKPOINT");
 }
 
 #[test]
-#[ignore = "requires EREDU_MISTRAL_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_MISTRAL_TOOL_CHECKPOINT and an MLX Metal device"]
 fn mistral_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_MISTRAL_TOOL_CHECKPOINT", "mistral.");
+    smoke("OI_KIT_INFERENCE_MISTRAL_TOOL_CHECKPOINT", "mistral.");
 }
 
 #[test]
-#[ignore = "requires EREDU_LFM2_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_LFM2_TOOL_CHECKPOINT and an MLX Metal device"]
 fn lfm2_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_LFM2_TOOL_CHECKPOINT", "lfm2.");
+    smoke("OI_KIT_INFERENCE_LFM2_TOOL_CHECKPOINT", "lfm2.");
 }
 
 #[test]
-#[ignore = "requires EREDU_LFM2_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_LFM2_TOOL_CHECKPOINT and an MLX Metal device"]
 fn lfm2_real_checkpoint_optional_keyword_argument_smoke() {
     smoke_with_tool(
-        "EREDU_LFM2_TOOL_CHECKPOINT",
+        "OI_KIT_INFERENCE_LFM2_TOOL_CHECKPOINT",
         "lfm2.",
         accelerator_plan(),
         json!({
@@ -316,32 +319,32 @@ fn lfm2_real_checkpoint_optional_keyword_argument_smoke() {
 }
 
 #[test]
-#[ignore = "requires EREDU_DEEPSEEK_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_DEEPSEEK_TOOL_CHECKPOINT and an MLX Metal device"]
 fn deepseek_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_DEEPSEEK_TOOL_CHECKPOINT", "deepseek.");
+    smoke("OI_KIT_INFERENCE_DEEPSEEK_TOOL_CHECKPOINT", "deepseek.");
 }
 
 #[test]
-#[ignore = "requires EREDU_LLAMA_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_LLAMA_TOOL_CHECKPOINT and an MLX Metal device"]
 fn llama_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_LLAMA_TOOL_CHECKPOINT", "meta.llama-");
+    smoke("OI_KIT_INFERENCE_LLAMA_TOOL_CHECKPOINT", "meta.llama-");
 }
 
 #[test]
-#[ignore = "requires EREDU_NEMOTRON_TOOL_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_NEMOTRON_TOOL_CHECKPOINT and an MLX Metal device"]
 fn nemotron_real_checkpoint_native_tool_smoke() {
-    smoke("EREDU_NEMOTRON_TOOL_CHECKPOINT", "nvidia.");
+    smoke("OI_KIT_INFERENCE_NEMOTRON_TOOL_CHECKPOINT", "nvidia.");
 }
 
 #[cfg(feature = "tensor-capture")]
 #[test]
-#[ignore = "requires EREDU_NANBEIGE_CHECKPOINT and an MLX Metal device"]
+#[ignore = "requires OI_KIT_INFERENCE_NANBEIGE_CHECKPOINT and an MLX Metal device"]
 fn nanbeige_real_checkpoint_executes_tool_and_answers_from_result() {
-    use eredu::api::{ControlledGenerationRecord, ObservedGenerationEvent, TraceLimits};
-    use eredu_core::{capture::CapturePlan, GenerationConfigOverrides};
+    use oi_kit_inference::api::{ControlledGenerationRecord, ObservedGenerationEvent, TraceLimits};
+    use oi_kit_inference_core::{capture::CapturePlan, GenerationConfigOverrides};
     use std::ops::ControlFlow;
 
-    let path = std::env::var("EREDU_NANBEIGE_CHECKPOINT").unwrap();
+    let path = std::env::var("OI_KIT_INFERENCE_NANBEIGE_CHECKPOINT").unwrap();
     let (mut model, _) = LoadedModel::load_execution_plan(
         &MlxBackendFactory::default(),
         &path,
@@ -426,7 +429,7 @@ fn nanbeige_real_checkpoint_executes_tool_and_answers_from_result() {
                                 &[],
                                 Default::default(),
                                 &mut collect,
-                                eredu::api::OutputMode::Semantic,
+                                oi_kit_inference::api::OutputMode::Semantic,
                             )
                             .unwrap();
                         session.run(&mut collect).unwrap();
@@ -435,7 +438,7 @@ fn nanbeige_real_checkpoint_executes_tool_and_answers_from_result() {
                         model
                             .session()
                             .generate(GenerationRequest {
-                                output_mode: eredu::api::OutputMode::Semantic,
+                                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                                 control_handle: None,
                                 input: PreparedChatInput::rendered_prompt(&prepared),
                                 settings,

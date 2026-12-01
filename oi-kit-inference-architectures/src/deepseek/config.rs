@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_checkpoint::{BlockFp8Format, BlockFp8ScaleEncoding, LinearFormat, WeightQuantization};
-use eredu_core::LayerSchedule;
-use eredu_gguf::{MetadataArray, MetadataValue};
-use eredu_nn::RotaryAlgorithm;
+use oi_kit_inference_checkpoint::{
+    BlockFp8Format, BlockFp8ScaleEncoding, LinearFormat, WeightQuantization,
+};
+use oi_kit_inference_core::LayerSchedule;
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_nn::RotaryAlgorithm;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -831,7 +833,7 @@ pub struct V4Policy {
     pub num_hash_layers: i32,
     pub norm_topk_prob: bool,
     pub routed_scaling_factor: f32,
-    pub swiglu_limit: Option<eredu_nn::GatedProductPolicy>,
+    pub swiglu_limit: Option<oi_kit_inference_nn::GatedProductPolicy>,
     pub num_nextn_predict_layers: i32,
     pub expert_format: ExpertFormat,
     pub linear_format: LinearFormat,
@@ -928,7 +930,7 @@ impl V4Source {
             .transpose()?
             .unwrap_or(LinearFormat::Dense);
         let swiglu_limit = (self.swiglu_limit > 0.0)
-            .then(|| eredu_nn::GatedProductPolicy::bounded_silu(self.swiglu_limit))
+            .then(|| oi_kit_inference_nn::GatedProductPolicy::bounded_silu(self.swiglu_limit))
             .transpose()
             .map_err(|error| invalid_v4(error.to_string()))?;
         let policy = V4Policy {
@@ -1574,7 +1576,7 @@ fn gguf_wrong_type(key: &str) -> ConfigError {
 
 /// Derives the canonical V3/R1 cache-relevant architecture fingerprint.
 pub fn v3_architecture_fingerprint(args: &V3Args) -> String {
-    eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+    oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
         "deepseek_v3",
         [
             // Cached later-layer latents depend on correctly token-indexed query
@@ -1594,7 +1596,7 @@ pub fn v3_architecture_fingerprint(args: &V3Args) -> String {
 
 /// Derives the canonical V4 cache-relevant architecture fingerprint.
 pub fn v4_architecture_fingerprint(args: &V4Args) -> String {
-    eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+    oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
         "deepseek_v4",
         [
             ("model_type", args.model_type.clone()),

@@ -1,8 +1,8 @@
 //! Baseline/reset/modified experiment through the ordinary facade generator.
-use eredu::api::{LoadedModel, PreparedChatGenerationSettings, TraceLimits};
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference::api::{LoadedModel, PreparedChatGenerationSettings, TraceLimits};
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     capture::*, intervention::*, ExecutionPlan, GenerationConfigOverrides,
     ObservationSupportStatus, SessionCapabilities,
 };
@@ -25,8 +25,9 @@ fn main() -> anyhow::Result<()> {
         "bf16" => InterventionDtype::Bfloat16,
         other => anyhow::bail!("unknown exact activation dtype {other}"),
     };
-    let execution = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0")?)
-        .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
+    let execution =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0")?)
+            .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), path, &execution, None)?
             .into_parts();
@@ -52,7 +53,7 @@ fn main() -> anyhow::Result<()> {
     };
     let capture = CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: vec![CaptureSelection {
             id: "original-logits".into(),
             path: point.path.clone(),
@@ -99,7 +100,7 @@ fn main() -> anyhow::Result<()> {
             );
             ControlFlow::Continue(())
         },
-        eredu::api::OutputMode::Semantic,
+        oi_kit_inference::api::OutputMode::Semantic,
     )?;
     model.reset()?;
     let plan = InterventionPlan {
@@ -140,7 +141,7 @@ fn main() -> anyhow::Result<()> {
             );
             ControlFlow::Continue(())
         },
-        eredu::api::OutputMode::Semantic,
+        oi_kit_inference::api::OutputMode::Semantic,
     )?;
     eprintln!(
         "Baseline IDs: {:?}; modified IDs: {:?}",

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use eredu_nn::RotaryAlgorithm;
+use oi_kit_inference_nn::RotaryAlgorithm;
 
 /// One scalar accepted in external RoPE configuration maps.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]

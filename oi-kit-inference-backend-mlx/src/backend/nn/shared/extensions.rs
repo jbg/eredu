@@ -5,7 +5,7 @@ impl GroupedNeuralBackend for MlxNeuralBackend {
     type LinearGroups = super::selected_linear::MlxGroupedLinear;
 
     fn grouped_linear_bank(
-        spec: eredu_nn::GroupedLinearSpec,
+        spec: oi_kit_inference_nn::GroupedLinearSpec,
         context: &Stream,
     ) -> Result<Self::LinearGroups, ComputeError> {
         Self::LinearGroups::new(spec, context)
@@ -38,10 +38,17 @@ impl GroupedNeuralBackend for MlxNeuralBackend {
         groups: i32,
         output_per_group: i32,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
-        eredu_nn::project_group_diagonal(linear, input, groups, output_per_group, context, observer)
-            .map_err(ComputeError::backend_source)
+        oi_kit_inference_nn::project_group_diagonal(
+            linear,
+            input,
+            groups,
+            output_per_group,
+            context,
+            observer,
+        )
+        .map_err(ComputeError::backend_source)
     }
 
     fn joint_group_selection(
@@ -312,21 +319,21 @@ impl GroupedNeuralBackend for MlxNeuralBackend {
     }
 }
 
-impl eredu_nn::HyperNeuralBackend for MlxNeuralBackend {
-    type HyperConnection = eredu_nn::hyper::PortableHyperConnection<Self>;
-    type HyperHead = eredu_nn::hyper::PortableHyperHead<Self>;
+impl oi_kit_inference_nn::HyperNeuralBackend for MlxNeuralBackend {
+    type HyperConnection = oi_kit_inference_nn::hyper::PortableHyperConnection<Self>;
+    type HyperHead = oi_kit_inference_nn::hyper::PortableHyperHead<Self>;
 
     fn hyper_connection(
-        spec: eredu_nn::HyperConnectionSpec,
+        spec: oi_kit_inference_nn::HyperConnectionSpec,
         context: &Stream,
-    ) -> Result<Self::HyperConnection, eredu_nn::Error> {
+    ) -> Result<Self::HyperConnection, oi_kit_inference_nn::Error> {
         Self::HyperConnection::new(spec, context)
     }
 
     fn hyper_head(
-        spec: eredu_nn::HyperHeadSpec,
+        spec: oi_kit_inference_nn::HyperHeadSpec,
         context: &Stream,
-    ) -> Result<Self::HyperHead, eredu_nn::Error> {
+    ) -> Result<Self::HyperHead, oi_kit_inference_nn::Error> {
         Self::HyperHead::new(spec, context)
     }
 }

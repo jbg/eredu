@@ -2,11 +2,11 @@
 
 use std::num::NonZeroUsize;
 
-use eredu_checkpoint::recipe::RecipeDtype;
-use eredu_core::residency::parameter_binding::{physical_binding_bytes, WeightBinding};
-use eredu_core::ParallelRankTopology;
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::recipe::RecipeDtype;
+use oi_kit_inference_core::residency::parameter_binding::{physical_binding_bytes, WeightBinding};
+use oi_kit_inference_core::ParallelRankTopology;
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     execution_unit_parameter_window_bytes, ExecutionUnitAddressMap, LayerWeightResidency,
 };
 
@@ -86,13 +86,15 @@ impl SelectedVlRankPlacement {
     }
 
     /// Manifest supplied to native communication realization.
-    pub fn communication_manifest(&self) -> &eredu_core::communication::CommunicationManifest {
+    pub fn communication_manifest(
+        &self,
+    ) -> &oi_kit_inference_core::communication::CommunicationManifest {
         &self.communication.manifest
     }
 
     pub(crate) fn with_completion_policy(
         mut self,
-        policy: eredu_core::communication::CommunicationCompletionPolicy,
+        policy: oi_kit_inference_core::communication::CommunicationCompletionPolicy,
     ) -> Self {
         self.communication.manifest = self.communication.manifest.with_completion_policy(policy);
         self
@@ -102,19 +104,19 @@ impl SelectedVlRankPlacement {
         self.decoder.vocabulary_prefix().expect("VL prefix")
     }
 
-    pub(crate) fn session_group(&self) -> Option<eredu_core::CollectiveGroupId> {
+    pub(crate) fn session_group(&self) -> Option<oi_kit_inference_core::CollectiveGroupId> {
         self.communication
             .plan
             .publication()
             .map(|publication| publication.group)
     }
 
-    pub(crate) fn state_partition(&self) -> Option<&eredu_runtime::PartitionState> {
+    pub(crate) fn state_partition(&self) -> Option<&oi_kit_inference_runtime::PartitionState> {
         self.decoder.partition().state()
     }
 
     /// The decoder state geometry for this rank.
-    pub fn decoder_state(&self) -> &eredu_runtime::StateLayout {
+    pub fn decoder_state(&self) -> &oi_kit_inference_runtime::StateLayout {
         self.decoder
             .partition()
             .local_geometry()
@@ -158,8 +160,8 @@ impl PreparedVisionLanguage {
 impl PreparedVlWeights {
     pub(super) fn from_component(
         artifact: &PreparedVisionLanguage,
-        component: eredu_runtime::PreparedComponent<
-            std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        component: oi_kit_inference_runtime::PreparedComponent<
+            std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         >,
     ) -> Result<Self, Error> {
         let (vision, decoder) = artifact.project_weight_components(component)?;
@@ -325,7 +327,9 @@ impl SelectedVlRankWeights {
     }
 
     /// Communication manifest for the selected rank.
-    pub fn communication_manifest(&self) -> &eredu_core::communication::CommunicationManifest {
+    pub fn communication_manifest(
+        &self,
+    ) -> &oi_kit_inference_core::communication::CommunicationManifest {
         &self.prepared.communication.manifest
     }
 

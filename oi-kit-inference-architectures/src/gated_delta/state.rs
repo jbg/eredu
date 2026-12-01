@@ -1,9 +1,9 @@
 //! Rank-local mutable geometry shared by all gated-delta families.
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     LayerCachePolicy, MutableStateResidency, StateTensorDimension, StateTensorDtype,
     StateTensorPolicy, StateTensorRole,
 };
-use eredu_nn::{Error, GatedDeltaHeadGeometry};
+use oi_kit_inference_nn::{Error, GatedDeltaHeadGeometry};
 
 /// Head and convolution geometry; no checkpoint or native backend identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

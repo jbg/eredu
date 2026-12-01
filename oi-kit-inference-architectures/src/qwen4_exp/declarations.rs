@@ -2,7 +2,7 @@
 use super::{
     config::Config, mtp::declarations::PredictionParameters, target::declarations::TargetParameters,
 };
-use eredu_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
 use std::sync::Arc;
 
 /// Target and embedded prediction ownership, independent of physical source layouts.
@@ -32,8 +32,10 @@ impl Declaration {
             target_parameters: target,
             prediction_parameters: prediction,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         Ok(declaration)
     }
     /// Immutable normalized equations and component policy of these parameter owners.

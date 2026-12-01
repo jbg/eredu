@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     gguf_store::GgufCatalog,
     recipe::RecipeDtype,
     validation::{resolve_gguf_plan, ResolvedCheckpointPlan},
 };
-use eredu_gguf::{Checkpoint, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataValue};
 use serde_json::Value;
 
 use super::{
@@ -15,7 +15,7 @@ use super::{
     TextChoicePreparation,
 };
 use crate::lfm3::vision::{gguf, MediaTokens, VisionLanguageDeclaration};
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 
 const DECISION_TYPE: &str = "lfm3.decision.type";
 
@@ -176,7 +176,9 @@ impl PreparedTextChoiceModel {
         assets: &Path,
         dtype: RecipeDtype,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<Self, DecisionError> {
         let checkpoint = Checkpoint::open(backbone).map_err(Error::backend_source)?;
         Self::from_gguf_checkpoint(
@@ -196,7 +198,9 @@ impl PreparedTextChoiceModel {
         assets: &Path,
         dtype: RecipeDtype,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<Option<Self>, DecisionError> {
         let checkpoint = Checkpoint::open(backbone).map_err(Error::backend_source)?;
         if !declares_decision(&checkpoint) {
@@ -219,7 +223,9 @@ impl PreparedTextChoiceModel {
         assets: &Path,
         dtype: RecipeDtype,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<Self, DecisionError> {
         let sidecars = Sidecars::read(&checkpoint, projector.is_some(), assets)?;
         let (decoder, vision, audio) = VisionLanguageDeclaration::prepare_decision_gguf(
@@ -270,7 +276,7 @@ fn validate(
         .get("tokenizer.ggml.tokens")
         .and_then(MetadataValue::as_strings)
         .ok_or(DecisionError::Declaration("d1 GGUF tokenizer vocabulary"))?;
-    let vocabulary = eredu_text::tokenizer::token_id_vocabulary(&preparation.tokenizer);
+    let vocabulary = oi_kit_inference_text::tokenizer::token_id_vocabulary(&preparation.tokenizer);
     if tokens.len() != preparation.vocab
         || vocabulary
             .iter()

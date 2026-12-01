@@ -1,11 +1,11 @@
-# Eredu
+# oi-kit-inference
 
-Eredu loads and runs supported text, multimodal, and realtime speech models.
-The `eredu` crate is its main application API, covering model inspection,
+oi-kit-inference loads and runs supported text, multimodal, and realtime speech models.
+The `oi-kit-inference` crate is its main application API, covering model inspection,
 loading, planning, chat preparation, generation, and telemetry. The default
 features include the MLX execution implementation.
 
-Use the [model support guide](https://github.com/jbg/eredu/blob/main/doc/model-support.md) to check supported model
+Use the [model support guide](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/model-support.md) to check supported model
 families, checkpoint formats, modalities, and execution capabilities.
 
 ## Features
@@ -36,9 +36,9 @@ backend factory to infer the backend and installed session types. The same API w
 ```rust,no_run
 # #[cfg(feature = "mlx")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use eredu::api::LoadedModel;
-use eredu_core::{DevicePlan, ExecutionPlan};
-use eredu::backends::MlxBackendFactory;
+use oi_kit_inference::api::LoadedModel;
+use oi_kit_inference_core::{DevicePlan, ExecutionPlan};
+use oi_kit_inference::backends::MlxBackendFactory;
 
 let device = DevicePlan::new("mlx", "cpu:0")?;
 let plan = ExecutionPlan::fully_resident(device);
@@ -52,16 +52,16 @@ let (mut model, drafting) = planned.into_parts();
 ```
 
 For Candle, enable the `candle` Cargo feature and pass
-`eredu::backends::CandleBackendFactory::for_device(&device)?`, where
+`oi_kit_inference::backends::CandleBackendFactory::for_device(&device)?`, where
 `device` is a `DevicePlan::new("candle", "cpu:0")?`. Use the same device in
 `ExecutionPlan::fully_resident(device)`. On supported hosts,
 `candle-metal` and `candle-cuda` enable indexed `metal:N` and `cuda:N` plans.
 
-Model-family architecture modules are owned by `eredu-architectures`.
+Model-family architecture modules are owned by `oi-kit-inference-architectures`.
 Reusable MLX tensors, operators, cache storage, and streams live in
-`eredu-backend-mlx`. The portable facade composes model families with the
-chosen backend. The `eredu::backends` module exposes the enabled factories,
-and `eredu::api` supplies the generic model and session types.
+`oi-kit-inference-backend-mlx`. The portable facade composes model families with the
+chosen backend. The `oi_kit_inference::backends` module exposes the enabled factories,
+and `oi_kit_inference::api` supplies the generic model and session types.
 
 Use `LoadedModel::load_execution_plan` or `LoadedModel::plan_and_load` for
 portable plan-to-backend realization. These entry points return
@@ -71,14 +71,14 @@ planning retains an artifact inspection for
 `PreparedTextModel::from_artifact`; its `select_execution_plan` result supports
 inspection and consuming `load()` without rediscovery. Prepared-chat requests, controlled
 generation sessions, snapshots, and branches keep their backend parameter too.
-Low-level token generation returns `B::Token`; use `eredu_core::TokenOutput` to
+Low-level token generation returns `B::Token`; use `oi_kit_inference_core::TokenOutput` to
 obtain its vocabulary ID.
 
 Applications can supply their own builtin or custom Jinja chat template through
 `TextModelOptions`:
 
 ```rust,ignore
-use eredu::api::TextModelOptions;
+use oi_kit_inference::api::TextModelOptions;
 
 let text_options = TextModelOptions {
     chat_template: Some(application_template.into()),
@@ -96,7 +96,7 @@ select the execution plan, inspect the retained selection, and consume it with
 selects a projector directly without sibling discovery. Portable
 `api::inspect_safetensors_snapshot` validates complete shard headers and exact
 index membership without MLX.
-Templates may be a single Jinja string or an `eredu_text::tokenizer::ModelChatTemplate::Named`
+Templates may be a single Jinja string or an `oi_kit_inference_text::tokenizer::ModelChatTemplate::Named`
 collection. The override takes precedence over checkpoint templates and retains
 the checkpoint's tokenizer variables, EOS ids, and generation defaults.
 `model.set_chat_template(Some(template))` replaces the template for subsequent
@@ -106,7 +106,7 @@ With default text options, loading uses checkpoint templates. When the
 checkpoint provides no template, loading still succeeds, raw
 token generation remains available, and `prepare_chat` returns
 `TextModelError::MissingChatTemplate`. This applies to every model family,
-including Gemma 4; Eredu does not supply implicit templates.
+including Gemma 4; oi-kit-inference does not supply implicit templates.
 Supply an explicit template before preparing chat. Calling
 `set_chat_template(None)` disables chat preparation without selecting a fallback.
 Custom templates use the same rendering and protocol checks as checkpoint
@@ -114,10 +114,10 @@ templates; supplying one does not by itself enable native tools or reasoning.
 
 `prepare_chat_input` accepts typed conversation content and historical tool calls,
 prepares the backend input, and returns separate text-token, media-position and
-total model-position counts. Images use decoded `eredu_core::RgbImage` buffers:
+total model-position counts. Images use decoded `oi_kit_inference_core::RgbImage` buffers:
 
 ```rust,ignore
-use eredu::api::{ChatInputRequest, ChatMessage, ChatPart, ChatPreparationOptions};
+use oi_kit_inference::api::{ChatInputRequest, ChatMessage, ChatPart, ChatPreparationOptions};
 
 let prepared = model.prepare_chat_input(ChatInputRequest {
     messages: vec![ChatMessage::User(vec![
@@ -149,7 +149,7 @@ caller policy.
 
 Both typed preparation and `prepare_chat` automatically normalize tool names.
 Pass original application names in declarations, historical calls and named tool
-results, including names such as `extension.search`. Eredu preserves names the
+results, including names such as `extension.search`. oi-kit-inference preserves names the
 selected protocol accepts and assigns deterministic, collision-free aliases to
 the others. LFM2 also normalizes non-identifier names and Python keywords.
 Public semantic `ToolCallStart` events restore the exact original names for
@@ -169,7 +169,7 @@ Inspect `prepared.text_generation_support()` for admission: native tool
 declarations and required calls are rejected, and explicit thinking requires
 `allow_unparsed_reasoning`. Emulated tools can use ordinary prompt text.
 
-Realtime models use `eredu::api::realtime::prepare_realtime_model` for shared
+Realtime models use `oi_kit_inference::api::realtime::prepare_realtime_model` for shared
 Moshi/PersonaPlex and VoiceChat artifact discovery and retained preparation.
 `prepare_realtime` checks the requested categorical or PCM protocol and selects
 resources before native allocation; `bind_realtime` binds that exact
@@ -210,13 +210,13 @@ values.
 
 ## Documentation
 
-- [Model loading, quantization, and memory](https://github.com/jbg/eredu/blob/main/doc/model-loading.md)
-- [Backend architecture](https://github.com/jbg/eredu/blob/main/doc/backend-architecture.md)
-- [Speculative decoding and MTP](https://github.com/jbg/eredu/blob/main/doc/speculative-decoding.md)
-- [Native tool calling](https://github.com/jbg/eredu/blob/main/doc/tool-calling.md)
-- [Parallel execution](https://github.com/jbg/eredu/blob/main/doc/parallel-execution.md)
-- [MLX backend and platform setup](https://github.com/jbg/eredu/blob/main/eredu-backend-mlx/doc/README.md)
-- [Eredu CLI](https://github.com/jbg/eredu/blob/main/eredu-cli/README.md)
+- [Model loading, quantization, and memory](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/model-loading.md)
+- [Backend architecture](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/backend-architecture.md)
+- [Speculative decoding and MTP](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/speculative-decoding.md)
+- [Native tool calling](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/tool-calling.md)
+- [Parallel execution](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/parallel-execution.md)
+- [MLX backend and platform setup](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-backend-mlx/doc/README.md)
+- [oi-kit-inference CLI](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-cli/README.md)
 
 The minimum supported Rust version is 1.89.
 

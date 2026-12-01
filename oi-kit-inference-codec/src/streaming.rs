@@ -6,12 +6,14 @@
 //! convolution pads an incomplete final stride, while transposed
 //! convolution uses the architecture's declared tail policy.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_nn::{Index, PadMode, Parameter, Parameterized, Tensor};
+use oi_kit_inference_nn::{Index, PadMode, Parameter, Parameterized, Tensor};
 
 use crate::Error;
 

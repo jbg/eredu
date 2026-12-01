@@ -2,8 +2,10 @@
 
 use std::{collections::BTreeMap, ops::Range, path::Path, sync::Arc};
 
-use eredu_core::decision::{ChoiceAnswer, ChoiceQuestion, DecisionAnswer, DecisionQuestion};
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_core::decision::{
+    ChoiceAnswer, ChoiceQuestion, DecisionAnswer, DecisionQuestion,
+};
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -38,7 +40,7 @@ pub enum DecisionError {
     },
     /// Retained checkpoint weights do not match the architecture.
     #[error(transparent)]
-    Weights(#[from] eredu_nn::Error),
+    Weights(#[from] oi_kit_inference_nn::Error),
     /// Required checkpoint metadata or calibration is invalid.
     #[error("invalid d1 declaration: {0}")]
     Declaration(&'static str),
@@ -70,7 +72,7 @@ impl PreparedTextChoiceModel {
     /// Admits the publisher's SafeTensors schema and sidecars.
     pub fn open(
         root: &Path,
-        dtype: eredu_checkpoint::recipe::RecipeDtype,
+        dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
         max_cached_shards: usize,
     ) -> Result<Self, DecisionError> {
         Self::open_internal(root, dtype, max_cached_shards, None, false)
@@ -79,7 +81,7 @@ impl PreparedTextChoiceModel {
     /// Admits the decoder and the publisher's independently bound vision component.
     pub fn open_with_images(
         root: &Path,
-        dtype: eredu_checkpoint::recipe::RecipeDtype,
+        dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
         max_cached_shards: usize,
     ) -> Result<Self, DecisionError> {
         Self::open_with_vision(root, dtype, max_cached_shards)
@@ -88,7 +90,7 @@ impl PreparedTextChoiceModel {
     /// Admits the decoder and shared image/video encoder with independent weight bindings.
     pub fn open_with_vision(
         root: &Path,
-        dtype: eredu_checkpoint::recipe::RecipeDtype,
+        dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
         max_cached_shards: usize,
     ) -> Result<Self, DecisionError> {
         Self::open_internal(
@@ -103,7 +105,7 @@ impl PreparedTextChoiceModel {
     /// Admits the retained decoder, visual components and Omni speech input encoder.
     pub fn open_with_omni(
         root: &Path,
-        dtype: eredu_checkpoint::recipe::RecipeDtype,
+        dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
         max_cached_shards: usize,
     ) -> Result<Self, DecisionError> {
         Self::open_internal(
@@ -150,7 +152,7 @@ impl PreparedTextChoiceModel {
 
     fn open_internal(
         root: &Path,
-        dtype: eredu_checkpoint::recipe::RecipeDtype,
+        dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
         max_cached_shards: usize,
         processor: Option<&[u8]>,
         prepare_audio: bool,
@@ -267,9 +269,9 @@ impl PreparedDecisionVision {
 /// Applies the publisher's aspect-preserving bicubic image cap before VL processing.
 #[cfg(feature = "image")]
 pub fn cap_image(
-    image: &eredu_core::RgbImage,
+    image: &oi_kit_inference_core::RgbImage,
     max_pixels: u64,
-) -> Result<eredu_core::RgbImage, DecisionError> {
+) -> Result<oi_kit_inference_core::RgbImage, DecisionError> {
     let area = u64::from(image.width()) * u64::from(image.height());
     if max_pixels == 0 {
         return Err(DecisionError::Declaration(
@@ -282,14 +284,18 @@ pub fn cap_image(
     let scale = (max_pixels as f64 / area as f64).sqrt();
     let width = ((f64::from(image.width()) * scale) as u32).max(1);
     let height = ((f64::from(image.height()) * scale) as u32).max(1);
-    let view =
-        eredu_media::image::RgbImageView::packed(image.pixels(), image.width(), image.height())
-            .map_err(eredu_nn::Error::backend_source)?;
-    let resized = eredu_media::image::resize_rgb8_antialiased_bicubic(view, width, height)
-        .map_err(eredu_nn::Error::backend_source)?;
+    let view = oi_kit_inference_media::image::RgbImageView::packed(
+        image.pixels(),
+        image.width(),
+        image.height(),
+    )
+    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    let resized =
+        oi_kit_inference_media::image::resize_rgb8_antialiased_bicubic(view, width, height)
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
     Ok(
-        eredu_core::RgbImage::new(resized.pixels().to_vec(), width, height)
-            .map_err(eredu_nn::Error::backend_source)?,
+        oi_kit_inference_core::RgbImage::new(resized.pixels().to_vec(), width, height)
+            .map_err(oi_kit_inference_nn::Error::backend_source)?,
     )
 }
 
@@ -528,11 +534,11 @@ impl TextChoicePreparation {
     #[cfg(feature = "image")]
     pub fn visual_segments(
         &self,
-        visuals: &[eredu_core::Media],
+        visuals: &[oi_kit_inference_core::Media],
         markers: super::vision::MediaTokens,
         max_pixels: u64,
-    ) -> Result<Vec<eredu_core::MultimodalSegment>, DecisionError> {
-        use eredu_core::{Media, MultimodalSegment as Segment};
+    ) -> Result<Vec<oi_kit_inference_core::MultimodalSegment>, DecisionError> {
+        use oi_kit_inference_core::{Media, MultimodalSegment as Segment};
         let mut segments = Vec::new();
         for item in visuals {
             match item {
@@ -956,17 +962,21 @@ pub struct DecisionPrompt<'a, T> {
     projected: Option<super::projected_prompt::ProjectedPrompt<'a, T, 3>>,
 }
 
-impl<'a, T: eredu_nn::Tensor> DecisionPrompt<'a, T> {
+impl<'a, T: oi_kit_inference_nn::Tensor> DecisionPrompt<'a, T> {
     /// Converts the packed input without introducing padding or changing position IDs.
-    pub fn new(packed: &PackedChoiceSet, context: &T::Context) -> Result<Self, eredu_nn::Error> {
+    pub fn new(
+        packed: &PackedChoiceSet,
+        context: &T::Context,
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let tokens = packed
             .tokens
             .iter()
             .copied()
             .map(i32::try_from)
             .collect::<Result<Vec<_>, _>>()
-            .map_err(eredu_nn::Error::backend_source)?;
-        let length = i32::try_from(tokens.len()).map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        let length =
+            i32::try_from(tokens.len()).map_err(oi_kit_inference_nn::Error::backend_source)?;
         let state_len = packed.state_len as i32;
         let question_ends = packed.question_ends.iter().map(|&end| end as i32).collect();
         Ok(Self {
@@ -1001,7 +1011,7 @@ impl<'a, T: eredu_nn::Tensor> DecisionPrompt<'a, T> {
         width: i32,
         rows: &'a T,
         context: &T::Context,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         Self::new_projected(
             packed,
             [marker, -1, -2],
@@ -1018,7 +1028,7 @@ impl<'a, T: eredu_nn::Tensor> DecisionPrompt<'a, T> {
         width: i32,
         rows: [Option<&'a T>; 2],
         context: &T::Context,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let [image, video] = rows;
         Self::new_with_media(packed, markers, None, width, [image, video, None], context)
     }
@@ -1031,7 +1041,7 @@ impl<'a, T: eredu_nn::Tensor> DecisionPrompt<'a, T> {
         width: i32,
         rows: [Option<&'a T>; 3],
         context: &T::Context,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         Self::new_projected(
             packed,
             [
@@ -1051,7 +1061,7 @@ impl<'a, T: eredu_nn::Tensor> DecisionPrompt<'a, T> {
         width: i32,
         rows: [Option<&'a T>; 3],
         context: &T::Context,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let mut prompt = Self::new(packed, context)?;
         let ids = packed
             .tokens
@@ -1075,7 +1085,7 @@ impl<'a, T: eredu_nn::Tensor> DecisionPrompt<'a, T> {
         &self,
         digest: &mut Sha256,
         context: &T::Context,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.layout.update_pipeline_digest(digest);
         digest.update([u8::from(self.projected.is_some())]);
         if let Some(projected) = &self.projected {
@@ -1084,7 +1094,11 @@ impl<'a, T: eredu_nn::Tensor> DecisionPrompt<'a, T> {
         Ok(())
     }
 
-    pub(super) fn condition(&self, hidden: T, context: &T::Context) -> Result<T, eredu_nn::Error> {
+    pub(super) fn condition(
+        &self,
+        hidden: T,
+        context: &T::Context,
+    ) -> Result<T, oi_kit_inference_nn::Error> {
         match &self.projected {
             Some(prompt) => prompt.replace(&hidden, context),
             None => Ok(hidden),
@@ -1148,11 +1162,11 @@ impl QuestionSetLayout {
             )
     }
 
-    pub(super) fn gather<T: eredu_nn::Tensor>(
+    pub(super) fn gather<T: oi_kit_inference_nn::Tensor>(
         &self,
         hidden: &T,
         context: &T::Context,
-    ) -> Result<T, eredu_nn::Error> {
+    ) -> Result<T, oi_kit_inference_nn::Error> {
         let slots = &self.answer_positions;
         let indices = T::from_i32_slice(slots, &[slots.len() as i32], context)?;
         hidden.take_axis(&indices, 1, context)

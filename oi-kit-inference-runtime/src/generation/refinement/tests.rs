@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::refinement::{EntropyRefinementConfig, EntropyRefinementOptions};
+use oi_kit_inference_core::refinement::{EntropyRefinementConfig, EntropyRefinementOptions};
 use std::cell::Cell;
 
 struct Numeric;
@@ -371,7 +371,7 @@ fn schedule_and_json_admission_preserve_reference_indexing() {
 
 #[test]
 fn masked_policy_preserves_selected_tokens_scores_and_isolates_failed_steps() {
-    use eredu_core::refinement::{MaskedRefinementConfig, MaskedRefinementOptions};
+    use oi_kit_inference_core::refinement::{MaskedRefinementConfig, MaskedRefinementOptions};
     let context = context();
     let config: MaskedRefinementConfig = MaskedRefinementOptions {
         max_denoising_steps: 2,
@@ -429,7 +429,7 @@ fn masked_policy_preserves_selected_tokens_scores_and_isolates_failed_steps() {
 
 #[test]
 fn masked_policy_keeps_full_canvas_and_front_loads_short_schedule() {
-    use eredu_core::refinement::{
+    use oi_kit_inference_core::refinement::{
         MaskedRefinementConfig, MaskedRefinementOptions, RefinementCanvas,
     };
     let config: MaskedRefinementConfig = MaskedRefinementOptions {
@@ -472,7 +472,9 @@ fn masked_policy_keeps_full_canvas_and_front_loads_short_schedule() {
 #[test]
 fn constrained_masked_replacement_refines_only_the_dependent_suffix() {
     use super::block::BlockRefinementState;
-    use eredu_core::refinement::{GenerationPhase, MaskedRefinementOptions, RefinementCanvas};
+    use oi_kit_inference_core::refinement::{
+        GenerationPhase, MaskedRefinementOptions, RefinementCanvas,
+    };
     let config = MaskedRefinementOptions {
         max_denoising_steps: 1,
         ..Default::default()
@@ -526,7 +528,7 @@ fn constrained_masked_replacement_refines_only_the_dependent_suffix() {
 #[test]
 fn block_snapshots_preserve_finalization_and_encode_only_authoritative_tokens() {
     use super::block::BlockRefinementState;
-    use eredu_core::refinement::GenerationPhase;
+    use oi_kit_inference_core::refinement::GenerationPhase;
     let context = context();
     let policy = EntropyRefinementOptions {
         max_denoising_steps: 1,
@@ -608,7 +610,7 @@ fn pinned_positions_preserve_seed_and_one_hot_feedback_across_iterations_and_for
     }
     .try_into()
     .unwrap();
-    let layout = eredu_core::refinement::RefinementCanvas {
+    let layout = oi_kit_inference_core::refinement::RefinementCanvas {
         seed_tokens: vec![Some(1), Some(0), Some(2)],
         pinned_positions: vec![0, 2],
     };
@@ -650,7 +652,7 @@ fn pinned_positions_preserve_seed_and_one_hot_feedback_across_iterations_and_for
     assert_eq!(state.candidates().unwrap(), &[1, 1, 2]);
     assert_eq!(state.canvas(), fork.canvas());
     assert_eq!(state.into_random(), fork.into_random());
-    let invalid = eredu_core::refinement::RefinementCanvas {
+    let invalid = oi_kit_inference_core::refinement::RefinementCanvas {
         seed_tokens: vec![Some(1), None, Some(2)],
         pinned_positions: vec![1],
     };
@@ -669,7 +671,7 @@ fn pinned_positions_preserve_seed_and_one_hot_feedback_across_iterations_and_for
 #[test]
 fn pinned_template_rows_do_not_dilute_confidence_of_unresolved_positions() {
     let context = context();
-    let layout = eredu_core::refinement::RefinementCanvas {
+    let layout = oi_kit_inference_core::refinement::RefinementCanvas {
         seed_tokens: vec![Some(0), Some(0), None],
         pinned_positions: vec![0, 1],
     };

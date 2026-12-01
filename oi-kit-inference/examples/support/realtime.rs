@@ -1,20 +1,22 @@
 #![allow(dead_code)]
 
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_runtime::state::KeyValueState;
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_runtime::state::KeyValueState;
 use std::time::{Duration, Instant};
 
-use eredu_architectures::moshi::MoshiRealtimeExecution;
-use eredu_backend_mlx::native::{MlxRealtimeCompletion, MlxRealtimeExecutionContext, RandomState};
-use eredu_core::{
+use oi_kit_inference_architectures::moshi::MoshiRealtimeExecution;
+use oi_kit_inference_backend_mlx::native::{
+    MlxRealtimeCompletion, MlxRealtimeExecutionContext, RandomState,
+};
+use oi_kit_inference_core::{
     scheduler::{RequestId, SchedulerLimits},
     RealtimeInputFrame, RealtimeOutputFrame, RealtimeSampling,
 };
-use eredu_runtime::{GenerationSampler, RealtimeSessionScheduler};
+use oi_kit_inference_runtime::{GenerationSampler, RealtimeSessionScheduler};
 use safemlx::Array;
 
 pub type PreparedRealtime = MoshiRealtimeExecution<
-    eredu_runtime::CategoricalRealtimeExecution<MlxRealtimeExecutionContext>,
+    oi_kit_inference_runtime::CategoricalRealtimeExecution<MlxRealtimeExecutionContext>,
 >;
 
 #[derive(Debug)]
@@ -34,33 +36,33 @@ fn driver_error(error: impl std::fmt::Display) -> DriverError {
 
 pub type Scheduler = RealtimeSessionScheduler<
     RealtimeInputFrame,
-    eredu_runtime::RealtimePayloadState<
+    oi_kit_inference_runtime::RealtimePayloadState<
         KeyValueState<MlxCacheBackend>,
-        eredu_backend_mlx::MlxTensor,
+        oi_kit_inference_backend_mlx::MlxTensor,
     >,
-    eredu_core::RealtimeFrameScheduleState,
+    oi_kit_inference_core::RealtimeFrameScheduleState,
     RealtimeSampling,
     GenerationSampler,
     RandomState,
     MlxRealtimeCompletion,
-    eredu_runtime::CategoricalRealtimeFrame<
+    oi_kit_inference_runtime::CategoricalRealtimeFrame<
         MlxRealtimeExecutionContext,
-        eredu_architectures::moshi::MoshiRealtimeOutputProjection,
+        oi_kit_inference_architectures::moshi::MoshiRealtimeOutputProjection,
     >,
 >;
 
 pub fn load(
     backend: &MlxRealtimeExecutionContext,
-    preparation: eredu_architectures::moshi::MoshiPreparationPlan,
-    options: eredu_runtime::NormalizedLoadRequest,
+    preparation: oi_kit_inference_architectures::moshi::MoshiPreparationPlan,
+    options: oi_kit_inference_runtime::NormalizedLoadRequest,
 ) -> Result<PreparedRealtime, DriverError> {
-    let selected = eredu_architectures::moshi::prepare_moshi_realtime_with_support(
+    let selected = oi_kit_inference_architectures::moshi::prepare_moshi_realtime_with_support(
         preparation,
         &options,
-        &eredu_backend_mlx::native::MlxRealtimeSupport::new(false),
+        &oi_kit_inference_backend_mlx::native::MlxRealtimeSupport::new(false),
     )
     .map_err(driver_error)?;
-    eredu_runtime::bind_prepared_realtime(backend, selected, None).map_err(driver_error)
+    oi_kit_inference_runtime::bind_prepared_realtime(backend, selected, None).map_err(driver_error)
 }
 
 pub fn scheduler(
@@ -70,7 +72,7 @@ pub fn scheduler(
     sampling: RealtimeSampling,
 ) -> Result<Scheduler, DriverError> {
     let mut scheduler = RealtimeSessionScheduler::new(
-        eredu_runtime::RealtimeModelSessionIdentity::from_selected(model.selected()),
+        oi_kit_inference_runtime::RealtimeModelSessionIdentity::from_selected(model.selected()),
         SchedulerLimits::new(1, 1).map_err(driver_error)?,
     )
     .map_err(driver_error)?;
@@ -111,7 +113,7 @@ pub fn run_frame(
         let mut progress = scheduler
             .run_local_turn(Instant::now(), |_, frame, branch| {
                 let plan = model.prepare_frame().map_err(driver_error)?;
-                eredu_runtime::submit_categorical_realtime_frame(
+                oi_kit_inference_runtime::submit_categorical_realtime_frame(
                     backend,
                     model.executor(),
                     plan,
@@ -156,10 +158,10 @@ impl SelectedRealtimeDriver {
     }
 }
 
-impl eredu_evaluation::RealtimeEvaluationDriver for SelectedRealtimeDriver {
+impl oi_kit_inference_evaluation::RealtimeEvaluationDriver for SelectedRealtimeDriver {
     type Error = DriverError;
 
-    fn speech_config(&self) -> &eredu_core::RealtimeSpeechConfig {
+    fn speech_config(&self) -> &oi_kit_inference_core::RealtimeSpeechConfig {
         self.model.execution_config().frame_schedule()
     }
 

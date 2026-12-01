@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     channel_decision::{ChannelDecisionPolicy, DecisionEvidence, DecisionInput, DecisionResolver},
     channels::TEXT_VOCABULARY_SIZE,
     host::TextControls,
@@ -15,8 +15,8 @@ use eredu_architectures::voicechat::{
     schedule::{AudioSource, Progress, Step},
     tts_feedback::{OutputPolicy, WaveformSilence},
 };
-use eredu_core::sampling::TokenDomain;
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::sampling::TokenDomain;
+use oi_kit_inference_core::BackendFailure;
 
 use super::{VoiceChatToolChannel, VoiceChatToolError, VoiceChatTurnIdentity};
 
@@ -194,13 +194,13 @@ pub struct VoiceChatTurnResolver<'a> {
 }
 
 impl VoiceChatTurnTaking {
-    pub(super) fn rekey_for_fork(&mut self, request: eredu_core::scheduler::RequestId) {
+    pub(super) fn rekey_for_fork(&mut self, request: oi_kit_inference_core::scheduler::RequestId) {
         self.identity = self.identity.with_request(request);
     }
 
     pub(super) fn estimate_snapshot(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::execution_control::SnapshotEstimate, BackendFailure> {
         super::conversation::host_storage::<Self>(
             self.state.history.capacity(),
             std::mem::size_of::<u32>(),

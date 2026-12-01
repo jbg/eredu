@@ -1,10 +1,10 @@
 //! One parameter catalog serving causal execution and transient block refinement.
 
-use eredu_core::decoding::{AdapterScope, AttentionInvocation, CacheWritePolicy};
-use eredu_nn::{
+use oi_kit_inference_core::decoding::{AdapterScope, AttentionInvocation, CacheWritePolicy};
+use oi_kit_inference_nn::{
     AttentionCache, Error, NeuralBackend, ReadOnlyAttentionCache, ReadOnlyCache, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel,
     ComponentPinnedResources, ExecutionUnitAddress, KernelParameterModules, LayerRuntimeState,
     LayeredForwardState, ParallelComponentKernel, RefinementComponentKernel, TextComponentKernel,
@@ -53,7 +53,7 @@ pub struct TextKernel<
     pub(super) base: decoder::DecoderKernel<B, FamilyConfig, decoder::DenseBlockFactory, M, G>,
 }
 
-impl<B, M, G> eredu_nn::Parameterized<B::Tensor> for TextKernel<B, M, G>
+impl<B, M, G> oi_kit_inference_nn::Parameterized<B::Tensor> for TextKernel<B, M, G>
 where
     B: NeuralBackend,
     M: decoder::DecoderStaticResources<B>,
@@ -62,13 +62,13 @@ where
     fn set_trainable(&mut self, trainable: bool) {
         self.static_modules_mut().set_trainable(trainable);
     }
-    fn visit_parameters<'a, V: eredu_nn::ParameterVisitor<'a, B::Tensor>>(
+    fn visit_parameters<'a, V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>>(
         &'a self,
         visitor: &mut V,
     ) {
         self.static_modules().visit_parameters(visitor);
     }
-    fn visit_parameters_mut<'a, V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>>(
+    fn visit_parameters_mut<'a, V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>>(
         &'a mut self,
         visitor: &mut V,
     ) {
@@ -77,13 +77,13 @@ where
 }
 
 /// One shared base layer and optional separately bound low-rank draft parameters.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct TextLayer<B: NeuralBackend> {
     /// Singular owner of base projection storage.
     pub base: TransformerBlock<B>,
     /// Draft-only delta; an invocation decides whether to borrow it.
-    pub draft_adapter: Option<eredu_nn::low_rank::LowRankProjection<B>>,
+    pub draft_adapter: Option<oi_kit_inference_nn::low_rank::LowRankProjection<B>>,
 }
 impl<B: NeuralBackend> TextLayer<B> {
     #[allow(clippy::too_many_arguments)]
@@ -146,7 +146,7 @@ where
     G: decoder::DecoderGeometry<FamilyConfig>,
 {
     /// Retained semantic declaration used by execution and inspection.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 
@@ -170,7 +170,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
     {
         let embedding = self
             .base
@@ -182,11 +182,11 @@ where
             Some(parallel) => B::vocabulary_parallel_lookup(
                 embedding,
                 tokens,
-                eredu_nn::EmbeddingLookupPolicy::Strict,
+                oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
                 parallel,
                 context,
             ),
-            None => eredu_nn::EmbeddingOperator::forward(embedding, tokens, context),
+            None => oi_kit_inference_nn::EmbeddingOperator::forward(embedding, tokens, context),
         }
     }
     /// Starts a text invocation from already assembled media/text embeddings.
@@ -221,7 +221,8 @@ where
         {
             return Err(Error::backend("invalid shared-backbone embedding geometry"));
         }
-        let position = eredu_nn::AttentionCache::offset(state.layer(0).map_err(Error::backend)?);
+        let position =
+            oi_kit_inference_nn::AttentionCache::offset(state.layer(0).map_err(Error::backend)?);
         let supplied = self.prepare_mask(mask, hidden.dim(1), invocation, state, context)?;
         let layout = state.layout().clone();
         let forward = self.base.begin_embedded_with_layout(
@@ -249,7 +250,10 @@ where
                     .layer(index)?
                     .clone()
                     .with_local_heads(base.body.self_attention.query_heads)?;
-                eredu_nn::low_rank::LowRankProjection::new(declaration.projection, context)
+                oi_kit_inference_nn::low_rank::LowRankProjection::new(
+                    declaration.projection,
+                    context,
+                )
             })
             .transpose()?;
         Ok(TextLayer {
@@ -329,13 +333,13 @@ where
     where
         S: LayerRuntimeState<B>,
         S::LayerState: ReadOnlyAttentionCache<B::Tensor>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let path = &self.definition.unit(address.group(), address.index())?.path;
         let cache = state
             .layer(self.base.local_geometry().state_index(address.index())?)
             .map_err(Error::backend)?;
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new(path, &mut observer);
         unit.forward(
             hidden,
@@ -362,13 +366,13 @@ where
     fn pinned_modules_mut(&mut self) -> &mut Self::Modules {
         self.base.static_modules_mut()
     }
-    fn visit_pinned<V: eredu_runtime::StaticParameterVisitor<B>>(
+    fn visit_pinned<V: oi_kit_inference_runtime::StaticParameterVisitor<B>>(
         &self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
         self.base.visit_pinned(visitor)
     }
-    fn visit_pinned_mut<V: eredu_runtime::StaticParameterVisitorMut<B>>(
+    fn visit_pinned_mut<V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>>(
         &mut self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
@@ -391,16 +395,19 @@ where
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Error> {
         self.base.state_identity(state, topology)
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         super::checkpoint::module_source_recipes(self.config(), self.base.static_modules(), source)
@@ -431,8 +438,8 @@ where
     M: decoder::DecoderStaticResources<B>,
     G: decoder::DecoderGeometry<FamilyConfig>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
     }
     fn begin<'a>(
         &mut self,
@@ -441,7 +448,8 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error> {
         Self::validate_input(&input)?;
-        let position = eredu_nn::AttentionCache::offset(state.layer(0).map_err(Error::backend)?);
+        let position =
+            oi_kit_inference_nn::AttentionCache::offset(state.layer(0).map_err(Error::backend)?);
         let mask = self.prepare_mask(
             input.mask,
             input.tokens.dim(1),
@@ -451,7 +459,7 @@ where
         )?;
         let expected = state.layout().clone();
         let forward = self.base.prepare_partition(
-            eredu_runtime::LayeredPartitionInput::Tokens(input.tokens),
+            oi_kit_inference_runtime::LayeredPartitionInput::Tokens(input.tokens),
             mask.as_ref(),
             state,
             &expected,
@@ -472,7 +480,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         ComponentInstrumentation::apply_embedding(self.begin(input, state, context)?, observer)
     }
@@ -494,9 +502,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.base.finish_hidden_instrumented(
             hidden,
             context,
@@ -519,9 +527,9 @@ where
         let position = hidden.dim(1) - 1;
         let last = hidden.index(
             &[
-                eredu_nn::Index::Full,
-                eredu_nn::Index::Range(position, position + 1),
-                eredu_nn::Index::Full,
+                oi_kit_inference_nn::Index::Full,
+                oi_kit_inference_nn::Index::Range(position, position + 1),
+                oi_kit_inference_nn::Index::Full,
             ],
             context,
         )?;
@@ -544,7 +552,7 @@ where
             forward,
             None,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     fn execute_observed<O>(
@@ -558,7 +566,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.run_unit(
             address, unit, hidden, state, forward, None, context, observer,
@@ -567,13 +575,15 @@ where
 }
 impl<B, S, M, G> ParallelComponentKernel<B, S> for TextKernel<B, M, G>
 where
-    B: eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: ReadOnlyAttentionCache<B::Tensor>,
     M: decoder::DecoderStaticResources<B>,
     G: decoder::DecoderGeometry<FamilyConfig>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
         <Self as ComponentEquations<B, S>>::observation_hooks(self)
     }
     fn begin_parallel<'a>(
@@ -584,7 +594,8 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error> {
         Self::validate_input(&input)?;
-        let position = eredu_nn::AttentionCache::offset(state.layer(0).map_err(Error::backend)?);
+        let position =
+            oi_kit_inference_nn::AttentionCache::offset(state.layer(0).map_err(Error::backend)?);
         let mask = self.prepare_mask(
             input.mask,
             input.tokens.dim(1),
@@ -594,7 +605,7 @@ where
         )?;
         let expected = state.layout().clone();
         let forward = self.base.prepare_partition_parallel(
-            eredu_runtime::LayeredPartitionInput::Tokens(input.tokens),
+            oi_kit_inference_runtime::LayeredPartitionInput::Tokens(input.tokens),
             mask.as_ref(),
             state,
             &expected,
@@ -617,7 +628,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         ComponentInstrumentation::apply_embedding(
             self.begin_parallel(input, state, parallel, context)?,
@@ -644,9 +655,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.base.finish_local_instrumented(
             hidden,
             Some(parallel),
@@ -672,7 +683,7 @@ where
             forward,
             Some(parallel),
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     fn execute_parallel_observed<O>(
@@ -687,7 +698,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.run_unit(
             address,
@@ -720,7 +731,9 @@ where
     }
     fn block_refinement_geometry(
         &self,
-    ) -> Option<eredu_runtime::generation::refinement::architecture::BlockRefinementGeometry> {
+    ) -> Option<
+        oi_kit_inference_runtime::generation::refinement::architecture::BlockRefinementGeometry,
+    > {
         Some(self.config().generation_geometry())
     }
     fn invocation_input<'a>(
@@ -750,8 +763,9 @@ where
 impl<B: NeuralBackend> RefinementComponentKernel<B> for TextKernel<B> {
     fn refinement_geometry(
         &self,
-    ) -> eredu_runtime::generation::refinement::architecture::BlockRefinementGeometry {
-        eredu_runtime::generation::refinement::architecture::BlockRefinementGeometry {
+    ) -> oi_kit_inference_runtime::generation::refinement::architecture::BlockRefinementGeometry
+    {
+        oi_kit_inference_runtime::generation::refinement::architecture::BlockRefinementGeometry {
             canvas_length: self.config().block_size,
             vocabulary_size: std::num::NonZeroU32::new(self.config().vocabulary_size() as u32)
                 .expect("validated vocabulary"),
@@ -811,7 +825,7 @@ impl<B: NeuralBackend> TextKernel<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<TextModel<B>, Error>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
     {
         super::definition::validate_text_identity(&definition)?;
         let scopes = std::sync::Arc::clone(config.text_declaration());

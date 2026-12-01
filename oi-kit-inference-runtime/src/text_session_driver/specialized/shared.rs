@@ -4,7 +4,7 @@ use crate::speculative::autoregressive::{
     MappedSpeculativeTargetObserver, SpeculativeTargetObserver,
 };
 use crate::text_session_driver::TextSessionResourcesFor;
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{SharedTextNative, TextExecutableTypes},
     capture::SpeculativeCapturePrimitives,
     observation::ObserverTensorMapping,
@@ -14,13 +14,13 @@ use eredu_core::{
 use crate::run_preparation::TextPreparationAgreementError;
 use std::ops::DerefMut;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::CapturePhase,
     decoding::{DecodingCoordination, DecodingMode},
     Completion, GenerationError, ModelRuntime, PendingTextInput, Submission, TextOperationError,
     TextOperationOutput, TextOperationPolicyError, TextProgress, TokenSamplingDecision,
 };
-use eredu_nn::Error as NeuralError;
+use oi_kit_inference_nn::Error as NeuralError;
 
 use crate::{
     capture::{partition::PartitionCaptureHookTransport, CaptureSession},
@@ -129,13 +129,13 @@ pub enum SharedTextProposal {
         /// Numerical options checked against the retained predictor.
         draft_options: SharedBackboneDraftOptions,
         /// Exact completion limit selected for verification.
-        completion_wait: eredu_core::BoundedCompletionWait,
+        completion_wait: oi_kit_inference_core::BoundedCompletionWait,
     },
 }
 
 /// Portable phase execution for a text session with a retained shared backbone.
 pub(super) trait SharedTextDriver<B: TextModeBinding>:
-    eredu_core::BackendSession<B> + Sized
+    oi_kit_inference_core::BackendSession<B> + Sized
 {
     /// Numerical policy retained by the selected shared-backbone executable.
     fn shared_policy(
@@ -180,24 +180,28 @@ where
         Native = N,
         Shared: SharedBackboneMechanisms<Model = N::Executable, Output: Clone>,
     >,
-    Shared<B>: eredu_core::backend::CommittedTokenReadback<
+    Shared<B>: oi_kit_inference_core::backend::CommittedTokenReadback<
         B::Token,
-        <B::Refinement as eredu_core::refinement::RefinementBackend>::Token,
+        <B::Refinement as oi_kit_inference_core::refinement::RefinementBackend>::Token,
         <Shared<B> as SharedBackboneMechanisms>::Queue,
         <Shared<B> as AutoregressiveMechanisms>::Error,
     >,
     crate::text_session_driver::TextPromptFor<B>: crate::text_session_driver::TextPrefillInput,
     B::Error: From<<Shared<B> as AutoregressiveMechanisms>::Error>
-        + From<eredu_core::BackendFailure>
+        + From<oi_kit_inference_core::BackendFailure>
         + From<NeuralError>
         + From<GenerationError>
-        + From<eredu_core::SpeculativeDriverError<<Shared<B> as AutoregressiveMechanisms>::Error>>,
+        + From<
+            oi_kit_inference_core::SpeculativeDriverError<
+                <Shared<B> as AutoregressiveMechanisms>::Error,
+            >,
+        >,
     N: CausalTextMechanisms<
             B,
             Resources = R,
             Token = B::Token,
             SamplingCompletion = B::TextCompletion,
-            TextValues: eredu_core::backend::NativeTextValues<Scores = Scores<B>>,
+            TextValues: oi_kit_inference_core::backend::NativeTextValues<Scores = Scores<B>>,
             Executable: TextExecutable<
                 crate::text_session_driver::SessionTextTypes<B, N>,
                 Scores = Scores<B>,
@@ -300,7 +304,7 @@ where
             output: TextOperationOutput::Progress {
                 pending: PendingTextInput::Continue,
                 progress: TextProgress {
-                    phase: eredu_core::refinement::GenerationPhase::Refinement,
+                    phase: oi_kit_inference_core::refinement::GenerationPhase::Refinement,
                     block: *state.prediction,
                     iteration: 1,
                     tentative_token_ids: state.draft_events.then(|| {
@@ -348,7 +352,7 @@ where
         )?;
         let frontier = shared_state::<B>(state);
         crate::text_session_driver::causal::advance_sample(frontier.prediction, frontier.capture)
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let token = B::shared_token_id(backend, &sampled.output)?;
         shared_state::<B>(state)
             .decoding
@@ -378,7 +382,7 @@ where
                     TextOperationPolicyError::DecodingMode(error).into()
                 }
                 error => TextOperationError::Backend(N::preparation_error(
-                    eredu_core::BackendFailure::from_error(error),
+                    oi_kit_inference_core::BackendFailure::from_error(error),
                 )),
             })
     }

@@ -1,6 +1,6 @@
 //! One neutral Inkling multimodal model for resident and bounded runtimes.
 
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentEquations, ComponentKernel, ComponentPartitionContext,
     ComponentPinnedResources, ExecutionUnitAddress, KernelParameterModules,
     ParallelComponentKernel, ParallelRoutedComponentKernel, PartitionComponentKernel,
@@ -9,7 +9,7 @@ use eredu_runtime::{
 
 /// Shared execution adapter over Inkling's validated definition and equations.
 pub type LayeredModel<B> = ComponentAdapter<
-    Arc<eredu_runtime::ComponentDefinition>,
+    Arc<oi_kit_inference_runtime::ComponentDefinition>,
     InklingKernel<B>,
     KernelParameterModules,
 >;
@@ -20,12 +20,12 @@ pub use parameters::{component_definition, parameter_description, project_parame
 
 use std::sync::Arc;
 
-use eredu_core::cache::PromptCacheTopology;
-use eredu_nn::{
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_nn::{
     AuxiliaryConvolutionState, EmbeddingLookupPolicy, EmbeddingOperator, Error,
     GroupedNeuralBackend, Index, NormalizationOperator, Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ExpertPass, LayerRuntimeState, LayeredForwardState, LayeredPartitionInput,
     LayeredPartitionOutput, ModelStateIdentity, ParameterProvider, PartitionState, StateLayout,
 };
@@ -50,7 +50,7 @@ pub const TEXT_EXECUTION_GROUP: &str = "text_decoder";
 /// Selected partitions leave unowned roles absent from this aggregate.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct StaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct StaticModules<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Token embedding table.
     pub embeddings: Option<B::Embedding>,
     /// Required normalization after complete text/media assembly.
@@ -67,7 +67,7 @@ pub struct StaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBa
     pub vision: Option<VisionStatic<B>>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> StaticModules<B> {
     fn embeddings_mut(&mut self) -> Result<&mut B::Embedding, Error> {
         self.embeddings
             .as_mut()
@@ -163,7 +163,7 @@ pub struct ModelInput<'a, T> {
 /// Architecture-owned tensor assembly for one admitted Inkling request.
 pub struct PreparedInput<T> {
     tokens: Vec<T>,
-    modalities: Vec<eredu_core::InputModality>,
+    modalities: Vec<oi_kit_inference_core::InputModality>,
     projected: Vec<Option<T>>,
     images: Option<T>,
     audio: Option<T>,
@@ -181,9 +181,9 @@ impl<T> PreparedInput<T> {
             .map(|((tokens, modality), projected)| match projected {
                 Some(embeddings) => DecoderInputPart::Projected { tokens, embeddings },
                 None => match modality {
-                    eredu_core::InputModality::Text => DecoderInputPart::Text(tokens),
-                    eredu_core::InputModality::Image => DecoderInputPart::Image(tokens),
-                    eredu_core::InputModality::Audio => DecoderInputPart::Audio(tokens),
+                    oi_kit_inference_core::InputModality::Text => DecoderInputPart::Text(tokens),
+                    oi_kit_inference_core::InputModality::Image => DecoderInputPart::Image(tokens),
+                    oi_kit_inference_core::InputModality::Audio => DecoderInputPart::Audio(tokens),
                     _ => unreachable!("Inkling admission rejects other modalities"),
                 },
             })
@@ -226,7 +226,8 @@ fn inkling_group_media(
             modality, shape, ..
         } if matches!(
             (group, modality),
-            (0, eredu_core::InputModality::Image) | (1, eredu_core::InputModality::Audio)
+            (0, oi_kit_inference_core::InputModality::Image)
+                | (1, oi_kit_inference_core::InputModality::Audio)
         ) =>
         {
             Some(shape.decoder_positions)
@@ -258,11 +259,12 @@ pub fn prepare_input<T: Tensor>(
     for (part, plan) in prepared.parts().iter().zip(admitted.parts()) {
         match plan {
             InklingInputPartPlan::TextTokens { .. } => {
-                modalities.push(eredu_core::InputModality::Text);
+                modalities.push(oi_kit_inference_core::InputModality::Text);
                 projected.push(None);
             }
             InklingInputPartPlan::Projected { modality, .. } => {
-                let eredu_core::PreparedInputPayload::Embeddings(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Embeddings(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Inkling admitted projected part lost its embedding payload",
                     ));
@@ -274,7 +276,8 @@ pub fn prepare_input<T: Tensor>(
             InklingInputPartPlan::Media {
                 modality, ingress, ..
             } => {
-                let eredu_core::PreparedInputPayload::Tensor(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Tensor(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Inkling admitted media part lost its tensor payload",
                     ));
@@ -285,8 +288,8 @@ pub fn prepare_input<T: Tensor>(
                 modalities.push(*modality);
                 projected.push(None);
                 match modality {
-                    eredu_core::InputModality::Image => images.push(value.clone()),
-                    eredu_core::InputModality::Audio => {
+                    oi_kit_inference_core::InputModality::Image => images.push(value.clone()),
+                    oi_kit_inference_core::InputModality::Audio => {
                         audio.push(
                             value.index(
                                 &[Index::Full, Index::Range(0, count), Index::Full],
@@ -324,18 +327,20 @@ pub fn prepare_input<T: Tensor>(
     })
 }
 
-impl<B, S> eredu_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
     for InklingKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
 {
 }
 
-impl<B, S> eredu_runtime::composite_execution::CompositeComponentKernel<B, S> for InklingKernel<B>
+impl<B, S> oi_kit_inference_runtime::composite_execution::CompositeComponentKernel<B, S>
+    for InklingKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
 {
@@ -360,7 +365,7 @@ where
         crate::composite_execution::SingleCompositePrefillRequest<B::Tensor, Self::InputPartPlan>;
 
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: crate::media_plan::AdmittedCompositeInput<Self::InputPartPlan>,
         _context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Self::Error> {
@@ -374,11 +379,11 @@ where
 
     fn admit_prepared_input(
         config: &Self::AdmissionConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
     ) -> Result<
         crate::media_plan::AdmittedCompositeInput<Self::InputPartPlan>,
-        eredu_core::CapabilityError,
+        oi_kit_inference_core::CapabilityError,
     > {
         crate::media_plan::admit_inkling_input(config, input, inspector)
     }
@@ -508,7 +513,7 @@ enum PreparedPart<T> {
 /// A streamable hMLP stage or text decoder layer.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum Unit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum Unit<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Folded hMLP image stage.
     Vision(VisionLayer<B>),
     /// Stateful text decoder layer.
@@ -528,8 +533,8 @@ pub struct ForwardContext<T> {
 }
 
 /// Inkling architecture shared by resident, layerwise, and streamed runtimes.
-pub struct InklingKernel<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
-    definition: Arc<eredu_runtime::ComponentDefinition>,
+pub struct InklingKernel<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
+    definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
     args: ModelArgs,
     static_modules: StaticModules<B>,
     parallel_geometry: Option<Arc<LocalGeometry>>,
@@ -610,7 +615,7 @@ impl InklingStateLayouts {
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> InklingKernel<B> {
     /// Enters or resumes a routed text partition through the family embedding
     /// boundary.
     pub fn begin_routed_text_partition(
@@ -652,7 +657,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
     /// Builds unloaded pinned modules from normalized family configuration.
     pub fn from_definition(
         args: ModelArgs,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         Self::materialize(args, definition, None, |_| Ok(None), context)
@@ -661,7 +666,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
     /// Builds one planner-derived rank-local realization of the canonical graph.
     pub fn from_parallel_definition(
         args: ModelArgs,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Arc<LocalGeometry>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
@@ -671,9 +676,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
     /// Validates partition ownership and state before allocating selected pinned roles.
     pub fn from_partition_definition<G, A>(
         args: ModelArgs,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Arc<LocalGeometry>,
-        partition: &eredu_runtime::ArchitecturePartition<G, A>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<G, A>,
         realization: Option<crate::ExpertRealizationPlan<super::ExpertBankRealization>>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
@@ -693,11 +698,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
 
     fn materialize(
         args: ModelArgs,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Option<Arc<LocalGeometry>>,
         select: impl FnOnce(
-            &eredu_runtime::ComponentDefinition,
-        ) -> Result<Option<eredu_runtime::ComponentSelection>, Error>,
+            &oi_kit_inference_runtime::ComponentDefinition,
+        )
+            -> Result<Option<oi_kit_inference_runtime::ComponentSelection>, Error>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let definition = parameters::select_definition(&args, definition, geometry.as_deref())?;
@@ -716,8 +722,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
             geometry.as_deref(),
             |role| {
                 selection.as_ref().is_none_or(|selection| {
-                    selection
-                        .owns_storage(&eredu_runtime::ParameterStorageId::StaticRole(role.into()))
+                    selection.owns_storage(
+                        &oi_kit_inference_runtime::ParameterStorageId::StaticRole(role.into()),
+                    )
                 })
             },
             context,
@@ -734,7 +741,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
 
     fn selected_state_offset(
         args: &ModelArgs,
-        selection: &eredu_runtime::ComponentSelection,
+        selection: &oi_kit_inference_runtime::ComponentSelection,
     ) -> Result<usize, Error> {
         let offset = selection
             .state()
@@ -783,14 +790,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
     }
 
     /// Borrows the retained source-free invocation and resource declaration.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 
     /// Consumes exact partition ownership and retains only its canonical pinned resources.
     pub fn into_partition_model<G, A>(
         mut self,
-        partition: &eredu_runtime::ArchitecturePartition<G, A>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<G, A>,
     ) -> Result<LayeredModel<B>, Error> {
         let selection = self.definition.select_partition(partition)?;
         let offset = Self::selected_state_offset(&self.args, &selection)?;
@@ -1028,7 +1035,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
     ) -> Result<B::Tensor, Error>
     where
         S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         unit.forward_parallel(
             hidden,
@@ -1058,7 +1066,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         unit.forward_parallel_with_provider(
@@ -1097,7 +1105,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
     }
 
     /// Returns one embedded prediction depth's attention policy.
-    pub fn mtp_policy(&self, depth: usize) -> Option<eredu_core::AttentionPolicy> {
+    pub fn mtp_policy(&self, depth: usize) -> Option<oi_kit_inference_core::AttentionPolicy> {
         self.static_modules
             .mtp
             .as_ref()
@@ -1166,7 +1174,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<MtpOutput<B::Tensor>, Error>
     where
-        S: eredu_nn::AttentionCache<B::Tensor> + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+        S: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     {
         self.static_modules
             .mtp
@@ -1187,7 +1196,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<PartitionMtpOutput<B::Tensor>, Error>
     where
-        S: eredu_nn::AttentionCache<B::Tensor> + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+        S: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     {
         let embeddings = match parallel {
             Some(parallel) => self.mtp_token_embeddings_parallel(tokens, parallel, context)?,
@@ -1553,7 +1563,7 @@ pub fn state_identity(
             "Inkling owns state layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         "inkling",
         args.model_type.clone(),
         args.architecture_fingerprint(),
@@ -1620,8 +1630,8 @@ fn slice_component<T: Tensor>(
     )
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinnedResources<B>
-    for InklingKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    ComponentPinnedResources<B> for InklingKernel<B>
 {
     type Modules = StaticModules<B>;
     fn pinned_modules(&self) -> &Self::Modules {
@@ -1632,7 +1642,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinn
     }
     fn visit_pinned<V>(&self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitor<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitor<B>,
     {
         if let Some(module) = &self.static_modules.embeddings {
             visitor.visit("embedding", module)?;
@@ -1659,7 +1669,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinn
     }
     fn visit_pinned_mut<V>(&mut self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitorMut<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>,
     {
         if let Some(module) = &mut self.static_modules.embeddings {
             visitor.visit_mut("embedding", module)?;
@@ -1685,7 +1695,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinn
         Ok(())
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ComponentKernel<B>
     for InklingKernel<B>
 {
     type Input<'a>
@@ -1707,7 +1717,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKern
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
+        state: &oi_kit_inference_runtime::PartitionState,
         topology: PromptCacheTopology,
     ) -> Result<ModelStateIdentity, Self::Error> {
         state_identity(
@@ -1719,9 +1729,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKern
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         super::static_safetensors_recipes(&self.args, source)
@@ -1825,20 +1838,21 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKern
 }
 impl<B, S> ComponentEquations<B, S> for InklingKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
     }
     fn group_input_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
-        Ok((group == 2).then(|| eredu_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
+        Ok((group == 2)
+            .then(|| oi_kit_inference_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
     }
     fn group_output_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
         Ok(match group {
-            0 => Some(eredu_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
-            1 => Some(eredu_core::AUDIO_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
+            0 => Some(oi_kit_inference_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
+            1 => Some(oi_kit_inference_core::AUDIO_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
             _ => None,
         })
     }
@@ -1861,7 +1875,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         forward: &mut Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,
@@ -1973,7 +1987,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         <Self as RoutedComponentKernel<B, S>>::execute_routed_observed(
             self,
@@ -1983,7 +1997,7 @@ where
             state,
             forward,
             ExpertPass::Prefill,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
             observer,
         )
@@ -1997,9 +2011,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.target_logits_instrumented(
             hidden,
             None,
@@ -2010,12 +2024,15 @@ where
 }
 impl<B, S> ParallelComponentKernel<B, S> for InklingKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
     }
     fn begin_parallel<'a>(
         &mut self,
@@ -2035,7 +2052,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         state: &mut S,
         forward: &mut Self::ForwardContext,
         parallel: &B::ParallelContext,
@@ -2112,7 +2129,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         <Self as ParallelRoutedComponentKernel<B, S>>::execute_parallel_routed_observed(
             self,
@@ -2122,7 +2139,7 @@ where
             state,
             forward,
             ExpertPass::Prefill,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             parallel,
             context,
             observer,
@@ -2138,9 +2155,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.target_logits_instrumented(
             hidden,
             Some(parallel),
@@ -2151,7 +2168,7 @@ where
 }
 impl<B, S> RoutedComponentKernel<B, S> for InklingKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
 {
@@ -2204,16 +2221,16 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::ParameterProvider<B>,
+        P: oi_kit_inference_runtime::ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
         let output = match (group, unit) {
             (2, Unit::Text(unit)) => {
                 let path = format!("model.layers.{index}");
-                let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+                let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
                 let observed_embedding = if index == 0 {
                     Some(
                         crate::decoder::ComponentInstrumentation::new("readout", &mut observer)
@@ -2248,7 +2265,8 @@ where
 }
 impl<B, S> ParallelRoutedComponentKernel<B, S> for InklingKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AuxiliaryConvolutionState<B::Tensor>,
 {
@@ -2271,7 +2289,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let group = address.group();
@@ -2303,16 +2321,16 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
         let output = match (group, unit) {
             (2, Unit::Text(unit)) => {
                 let path = format!("model.layers.{index}");
-                let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+                let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
                 let observed_embedding = if index == 0 {
                     Some(
                         crate::decoder::ComponentInstrumentation::new("readout", &mut observer)
@@ -2348,19 +2366,21 @@ where
 }
 impl<B, S> PartitionComponentKernel<B, S> for InklingKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + AuxiliaryConvolutionState<B::Tensor>,
+    S::LayerState:
+        oi_kit_inference_nn::AttentionCache<B::Tensor> + AuxiliaryConvolutionState<B::Tensor>,
 {
     fn partition_observation_hooks(
         &self,
         _tensor_parallel: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
     }
-    type Boundary = eredu_runtime::NoAuxiliaryBoundarySchema;
+    type Boundary = oi_kit_inference_runtime::NoAuxiliaryBoundarySchema;
     fn boundary_schema(&self) -> Result<Self::Boundary, Self::Error> {
-        Ok(eredu_runtime::NoAuxiliaryBoundarySchema::new(
+        Ok(oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
             self.args().text_config.hidden_size,
         ))
     }
@@ -2416,7 +2436,7 @@ where
         } else {
             Ok(LayeredPartitionOutput::Boundary {
                 hidden: hidden.clone(),
-                auxiliary: eredu_runtime::NoAuxiliaryBoundary,
+                auxiliary: oi_kit_inference_runtime::NoAuxiliaryBoundary,
             })
         }
     }
@@ -2431,7 +2451,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredPartitionOutput<B::Tensor>, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if !owns_output {
             return self.finish_partition(hidden, state, forward, false, parallel, context);
@@ -2451,7 +2471,7 @@ where
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> InklingKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> InklingKernel<B> {
     fn begin_prepared<'a, S>(
         &mut self,
         input: PreparedCompositeInput<'a, B::Tensor, InklingInputPartPlan>,

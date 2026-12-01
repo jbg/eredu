@@ -9,9 +9,9 @@ use crate::{
     },
     speculative::autoregressive::{AutoregressiveMechanisms, AutoregressivePass},
 };
-use eredu_core::refinement::RefinementBackend;
-use eredu_core::sampling::TokenDomain;
-use eredu_core::{
+use oi_kit_inference_core::refinement::RefinementBackend;
+use oi_kit_inference_core::sampling::TokenDomain;
+use oi_kit_inference_core::{
     decoding::{AttentionInvocation, DecodingCapabilities, DecodingModeError, SpeculationOptions},
     refinement::{RefinementCanvas, RefinementPolicy},
     speculative::{RefinementBlock, RefinementProgress, SpeculativeActivationPhase as Phase},

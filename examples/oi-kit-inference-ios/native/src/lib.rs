@@ -1,8 +1,8 @@
 #![cfg(target_os = "ios")]
 
-//! Small C ABI used by the Eredu iOS example.
+//! Small C ABI used by the oi-kit-inference iOS example.
 
-use eredu_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
 use std::{
     ffi::{c_char, c_void, CStr, CString},
     path::PathBuf,
@@ -12,8 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use eredu::{api::LoadedModel, runtime::chat::ChatTemplateRequest};
-use eredu_core::{ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig};
+use oi_kit_inference::{api::LoadedModel, runtime::chat::ChatTemplateRequest};
+use oi_kit_inference_core::{ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig};
 
 /// Receives one UTF-8 text fragment. The bytes are valid only during the call.
 pub type TextCallback = unsafe extern "C" fn(*const u8, usize, *mut c_void);
@@ -77,7 +77,7 @@ fn publish_error(out: *mut *mut c_char, message: String) {
     let sanitized = message.replace('\0', "�");
     let message = CString::new(sanitized).expect("NUL bytes were replaced");
     // SAFETY: `out` is caller-provided writable storage. Ownership of the
-    // allocation passes to the caller, which releases it with `eredu_string_free`.
+    // allocation passes to the caller, which releases it with `oi_kit_inference_string_free`.
     unsafe { *out = message.into_raw() };
 }
 
@@ -88,8 +88,9 @@ fn generate<B, S>(
     context: usize,
 ) -> Result<GenerationStats, String>
 where
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 {
     let started = Instant::now();
     let rendered = model
@@ -103,7 +104,10 @@ where
         })
         .map(|prepared| (prepared.rendered_prompt().to_owned(), false))
         .or_else(|error| {
-            if matches!(error, eredu::api::TextModelError::MissingChatTemplate) {
+            if matches!(
+                error,
+                oi_kit_inference::api::TextModelError::MissingChatTemplate
+            ) {
                 Ok((prompt.to_owned(), true))
             } else {
                 Err(error)
@@ -161,10 +165,11 @@ fn worker_main(
     ready: Sender<Result<(), String>>,
 ) {
     let initialized = (|| {
-        eredu_backend_mlx::set_accelerator_library_path(metallib_path)
+        oi_kit_inference_backend_mlx::set_accelerator_library_path(metallib_path)
             .map_err(|error| error.to_string())?;
         let plan = ExecutionPlan::fully_resident(
-            eredu_core::DevicePlan::new("mlx", "metal:0").map_err(|error| error.to_string())?,
+            oi_kit_inference_core::DevicePlan::new("mlx", "metal:0")
+                .map_err(|error| error.to_string())?,
         );
         let planned = LoadedModel::load_execution_plan(
             &MlxBackendFactory::default(),
@@ -210,7 +215,7 @@ fn worker_main(
 /// Path pointers must address valid NUL-terminated strings. When non-null,
 /// `error_out` must be writable for one pointer value.
 #[no_mangle]
-pub unsafe extern "C" fn eredu_model_create(
+pub unsafe extern "C" fn oi_kit_inference_model_create(
     model_path: *const c_char,
     metallib_path: *const c_char,
     error_out: *mut *mut c_char,
@@ -225,7 +230,7 @@ pub unsafe extern "C" fn eredu_model_create(
         let (commands, receiver) = mpsc::channel();
         let (ready_sender, ready_receiver) = mpsc::channel();
         let worker = thread::Builder::new()
-            .name("eredu-model".into())
+            .name("oi-kit-inference-model".into())
             .spawn(move || worker_main(model_path, metallib_path, receiver, ready_sender))
             .map_err(|error| error.to_string())?;
         match ready_receiver.recv() {
@@ -259,11 +264,11 @@ pub unsafe extern "C" fn eredu_model_create(
 ///
 /// # Safety
 ///
-/// `handle` must be a live handle returned by [`eredu_model_create`], `prompt`
+/// `handle` must be a live handle returned by [`oi_kit_inference_model_create`], `prompt`
 /// must address a valid NUL-terminated string, and each non-null output pointer
 /// must be writable for its value type for the duration of this call.
 #[no_mangle]
-pub unsafe extern "C" fn eredu_model_generate(
+pub unsafe extern "C" fn oi_kit_inference_model_generate(
     handle: *mut ModelHandle,
     prompt: *const c_char,
     callback: Option<TextCallback>,
@@ -338,14 +343,14 @@ pub unsafe extern "C" fn eredu_model_generate(
 ///
 /// # Safety
 ///
-/// `handle` must be null or a live handle returned by [`eredu_model_create`]
+/// `handle` must be null or a live handle returned by [`oi_kit_inference_model_create`]
 /// that has not previously been freed.
 #[no_mangle]
-pub unsafe extern "C" fn eredu_model_free(handle: *mut ModelHandle) {
+pub unsafe extern "C" fn oi_kit_inference_model_free(handle: *mut ModelHandle) {
     if handle.is_null() {
         return;
     }
-    // SAFETY: ownership was created by `eredu_model_create` and is returned once.
+    // SAFETY: ownership was created by `oi_kit_inference_model_create` and is returned once.
     let mut handle = unsafe { Box::from_raw(handle) };
     let _ = handle.commands.send(Command::Shutdown);
     if let Some(worker) = handle.worker.take() {
@@ -360,7 +365,7 @@ pub unsafe extern "C" fn eredu_model_free(handle: *mut ModelHandle) {
 /// `value` must be null or an error string returned by this library that has
 /// not previously been freed.
 #[no_mangle]
-pub unsafe extern "C" fn eredu_string_free(value: *mut c_char) {
+pub unsafe extern "C" fn oi_kit_inference_string_free(value: *mut c_char) {
     if !value.is_null() {
         // SAFETY: ownership was created with `CString::into_raw` by this library.
         drop(unsafe { CString::from_raw(value) });

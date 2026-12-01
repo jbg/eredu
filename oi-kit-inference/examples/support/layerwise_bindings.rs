@@ -1,14 +1,14 @@
 //! Binding discovery for reference runners that inspect constructed modules.
 
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::{error::Error, nn::shared::MlxNeuralBackend},
     native::MlxComponentBinder,
     MlxTensor,
 };
-use eredu_checkpoint::store::{CheckpointSource, SharedCheckpointSource};
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_nn::Parameterized;
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::store::{CheckpointSource, SharedCheckpointSource};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_nn::Parameterized;
+use oi_kit_inference_runtime::{
     LayerWeightResidency, LayeredArchitecture, LayerwiseModelMetadata, RuntimeState,
 };
 use safemlx::Stream;
@@ -27,7 +27,7 @@ pub fn prepare_reference_storage<A, S>(
     mut unit_bindings: impl FnMut(&A::Unit, &dyn CheckpointSource) -> Result<Vec<WeightBinding>, Error>,
 ) -> Result<
     (
-        eredu_runtime::ParameterUnitStorage<MlxNeuralBackend, MlxComponentBinder>,
+        oi_kit_inference_runtime::ParameterUnitStorage<MlxNeuralBackend, MlxComponentBinder>,
         LayerwiseModelMetadata,
     ),
     Error,
@@ -45,7 +45,7 @@ where
         .map_err(|error| Error::Other(Box::new(error)))?;
     invocations
         .validate_layout(&logical)
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let pinned = static_bindings(architecture.static_modules(), store.as_ref())?;
     let units = (0..invocations.storage_layout().len())
         .map(|ordinal| {
@@ -59,7 +59,7 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    eredu_runtime::prepare_parameter_unit_storage(
+    oi_kit_inference_runtime::prepare_parameter_unit_storage(
         &MlxComponentBinder::new(weights, execution),
         store,
         architecture.static_modules_mut(),

@@ -6,7 +6,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::RecipeDtype,
     store::{
         CheckpointLease, CheckpointSource, MemoryWeightStore, StoreError, TensorMetadata,
@@ -14,11 +14,11 @@ use eredu_checkpoint::{
     },
     LinearFormat, SourceTensorEncoding, StoredDtype,
 };
-use eredu_core::checkpoint_mechanisms::ParameterBindingTarget;
-use eredu_nn::{
+use oi_kit_inference_core::checkpoint_mechanisms::ParameterBindingTarget;
+use oi_kit_inference_nn::{
     ParameterMetadata, ParameterSpec, ParameterVisitor, ParameterVisitorMut, Parameterized,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     build_exact_replicated_text_bindings, BindingPlanError, LocalModelLayout, LocalTensorLayout,
     ModuleBindingPlanError, ParameterRole, ReplicatedTextMaterializationTask,
     ReplicatedTextParameterOwner, ReplicatedTextParameterRole, ReplicatedTextPhysicalSource,
@@ -162,7 +162,10 @@ fn bind(
     task: &ReplicatedTextMaterializationTask,
     shape: Vec<usize>,
     layout: Option<&LocalModelLayout>,
-) -> Result<Vec<eredu_core::residency::parameter_binding::WeightBinding>, ModuleBindingPlanError> {
+) -> Result<
+    Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
+    ModuleBindingPlanError,
+> {
     let module = Module(ParameterBindingTarget {
         shape,
         dtype: if source.overlay {
@@ -194,20 +197,20 @@ fn exact_binding_places_each_rank_before_validating_its_local_slot() {
         ))
     ));
     let catalog = |shape, role: &str| {
-        let graph = eredu_runtime::ExecutionGraph::chain(["decoder"]).unwrap();
-        let units = eredu_runtime::ExecutionUnitLayout::new(&graph, [1]).unwrap();
-        eredu_runtime::ArchitectureParameterDescription::from_owned(
+        let graph = oi_kit_inference_runtime::ExecutionGraph::chain(["decoder"]).unwrap();
+        let units = oi_kit_inference_runtime::ExecutionUnitLayout::new(&graph, [1]).unwrap();
+        oi_kit_inference_runtime::ArchitectureParameterDescription::from_owned(
             &graph,
             &units,
-            [eredu_runtime::OwnedParameterGroupSpec::new(
-                eredu_runtime::ParameterGroupOwner::static_role(role),
-                eredu_runtime::ParameterGroupSpec::new(
+            [oi_kit_inference_runtime::OwnedParameterGroupSpec::new(
+                oi_kit_inference_runtime::ParameterGroupOwner::static_role(role),
+                oi_kit_inference_runtime::ParameterGroupSpec::new(
                     "head",
                     ParameterRole::ColumnProjection,
-                    [eredu_runtime::ParameterMemberSpec::new(
+                    [oi_kit_inference_runtime::ParameterMemberSpec::new(
                         "weight",
                         shape,
-                        eredu_runtime::MemberSharding::Replicated,
+                        oi_kit_inference_runtime::MemberSharding::Replicated,
                     )],
                 )
                 .unwrap(),
@@ -224,9 +227,12 @@ fn exact_binding_places_each_rank_before_validating_its_local_slot() {
             start: rank * 2,
             end: rank * 2 + 2,
         }]);
-        let layout =
-            eredu_runtime::project_parameter_selection_layout(&retained, &global, Some(&local))
-                .unwrap();
+        let layout = oi_kit_inference_runtime::project_parameter_selection_layout(
+            &retained,
+            &global,
+            Some(&local),
+        )
+        .unwrap();
         let bindings = bind(&source, &task, vec![2, 2], Some(&layout)).unwrap();
         assert_eq!(bindings.len(), 1);
         assert_eq!(bindings[0].logical_target(), Some("weight"));
@@ -277,11 +283,13 @@ fn exact_binding_places_each_rank_before_validating_its_local_slot() {
         },
     ]);
     let layout =
-        eredu_runtime::project_parameter_selection_layout(&fused, &global, Some(&local)).unwrap();
+        oi_kit_inference_runtime::project_parameter_selection_layout(&fused, &global, Some(&local))
+            .unwrap();
     let bindings = bind(&source, &task, vec![2, 2], Some(&layout)).unwrap();
     let selected = layout.tensor("weight").unwrap();
     assert_eq!(
-        eredu_runtime::placement_selection(selected, selected.placement(), &[4, 2]).unwrap(),
+        oi_kit_inference_runtime::placement_selection(selected, selected.placement(), &[4, 2])
+            .unwrap(),
         TensorSelection::Indices {
             axis: 0,
             indices: vec![2, 0]
@@ -309,26 +317,24 @@ fn exact_binding_places_each_rank_before_validating_its_local_slot() {
         },
     ]);
     assert!(matches!(
-        eredu_runtime::project_parameter_selection_layout(&repeated, &global, None),
-        Err(eredu_runtime::ParameterSelectionLayoutError::RepeatedIndices(_))
+        oi_kit_inference_runtime::project_parameter_selection_layout(&repeated, &global, None),
+        Err(oi_kit_inference_runtime::ParameterSelectionLayoutError::RepeatedIndices(_))
     ));
     assert!(matches!(
-        eredu_runtime::project_parameter_selection_layout(
+        oi_kit_inference_runtime::project_parameter_selection_layout(
             &fused,
             &global,
             Some(&catalog(vec![3, 2], "readout"))
         ),
-        Err(eredu_runtime::ParameterSelectionLayoutError::LocalShape { .. })
+        Err(oi_kit_inference_runtime::ParameterSelectionLayoutError::LocalShape { .. })
     ));
     assert!(matches!(
-        eredu_runtime::project_parameter_selection_layout(
+        oi_kit_inference_runtime::project_parameter_selection_layout(
             &fused,
             &global,
             Some(&catalog(vec![2, 2], "other"))
         ),
-        Err(eredu_runtime::ParameterSelectionLayoutError::ChangedOwner(
-            _
-        ))
+        Err(oi_kit_inference_runtime::ParameterSelectionLayoutError::ChangedOwner(_))
     ));
 }
 
@@ -356,26 +362,42 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
     );
     let ranges =
         |axis, range| std::collections::BTreeMap::from([("weight".to_owned(), (axis, range))]);
-    let layout =
-        eredu_runtime::project_additional_parameter_ranges(&layout, &ranges(0, 2..4), None)
-            .unwrap();
+    let layout = oi_kit_inference_runtime::project_additional_parameter_ranges(
+        &layout,
+        &ranges(0, 2..4),
+        None,
+    )
+    .unwrap();
     assert!(matches!(
-        eredu_runtime::project_additional_parameter_ranges(&layout, &ranges(0, 0..2), None),
-        Err(eredu_runtime::ParameterSelectionLayoutError::OverlappingAxis(_))
+        oi_kit_inference_runtime::project_additional_parameter_ranges(
+            &layout,
+            &ranges(0, 0..2),
+            None
+        ),
+        Err(oi_kit_inference_runtime::ParameterSelectionLayoutError::OverlappingAxis(_))
     ));
     assert!(matches!(
-        eredu_runtime::project_additional_parameter_ranges(&layout, &ranges(1, 0..4), None),
-        Err(eredu_runtime::ParameterSelectionLayoutError::OverlappingAxis(_))
+        oi_kit_inference_runtime::project_additional_parameter_ranges(
+            &layout,
+            &ranges(1, 0..4),
+            None
+        ),
+        Err(oi_kit_inference_runtime::ParameterSelectionLayoutError::OverlappingAxis(_))
     ));
     assert!(matches!(
-        eredu_runtime::project_additional_parameter_ranges(&layout, &ranges(2, 1..3), None),
-        Err(eredu_runtime::ParameterSelectionLayoutError::InvalidRange(
-            _
-        ))
+        oi_kit_inference_runtime::project_additional_parameter_ranges(
+            &layout,
+            &ranges(2, 1..3),
+            None
+        ),
+        Err(oi_kit_inference_runtime::ParameterSelectionLayoutError::InvalidRange(_))
     ));
-    let composed =
-        eredu_runtime::project_additional_parameter_ranges(&layout, &ranges(2, 1..2), None)
-            .unwrap();
+    let composed = oi_kit_inference_runtime::project_additional_parameter_ranges(
+        &layout,
+        &ranges(2, 1..2),
+        None,
+    )
+    .unwrap();
     let composed_bindings = bind(&source, &task, vec![2, 4, 1], Some(&composed)).unwrap();
     assert_eq!(
         composed_bindings[0]
@@ -408,15 +430,15 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
         WeightLoweringKind::Direct,
         LinearFormat::Dense,
     )];
-    let index = eredu_runtime::MaterializationTaskIndex::new(&bank_tasks).unwrap();
-    let mut cache = eredu_runtime::AddressableBankTaskCache::new(&index);
+    let index = oi_kit_inference_runtime::MaterializationTaskIndex::new(&bank_tasks).unwrap();
+    let mut cache = oi_kit_inference_runtime::AddressableBankTaskCache::new(&index);
     let shared = cache
         .resolve::<Box<dyn std::error::Error>>("weight", &[1, 8, 2], None, |_, _| {
             panic!("direct task has no generated outputs")
         })
         .unwrap();
     let members = [3, 2].map(|member| {
-        let recipe = eredu_checkpoint::recipe::DerivedWeightRecipe::source(
+        let recipe = oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
             "checkpoint.weight",
             TensorSelection::Range {
                 axis: 0,
@@ -425,7 +447,7 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
             },
         );
         let metadata = recipe.infer(&source as &dyn CheckpointSource).unwrap();
-        let parameter = eredu_runtime::AddressableBankParameter::from_shared_task(
+        let parameter = oi_kit_inference_runtime::AddressableBankParameter::from_shared_task(
             "weight",
             shared.clone(),
             recipe,
@@ -434,13 +456,13 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
             None,
         )
         .unwrap();
-        eredu_runtime::AddressableBankMember::new(
-            eredu_runtime::ParameterBankKey::new(1, 7, member),
-            eredu_runtime::AddressableBankMemberPlacement::new(
-                eredu_runtime::ExecutionGroupId::new("decoder").unwrap(),
+        oi_kit_inference_runtime::AddressableBankMember::new(
+            oi_kit_inference_runtime::ParameterBankKey::new(1, 7, member),
+            oi_kit_inference_runtime::AddressableBankMemberPlacement::new(
+                oi_kit_inference_runtime::ExecutionGroupId::new("decoder").unwrap(),
                 7,
                 "decoder.7",
-                eredu_runtime::AddressableBankDistribution::ExpertParallel,
+                oi_kit_inference_runtime::AddressableBankDistribution::ExpertParallel,
             )
             .unwrap()
             .with_owner_rank(11),
@@ -448,7 +470,7 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
         )
         .unwrap()
     });
-    let local = eredu_runtime::place_addressable_bank_members(
+    let local = oi_kit_inference_runtime::place_addressable_bank_members(
         &members,
         &source as &dyn CheckpointSource,
         &layout,
@@ -465,7 +487,7 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
             global.parameters()[0].task()
         ));
     }
-    let plans = eredu_runtime::plan_addressable_bank_bindings(
+    let plans = oi_kit_inference_runtime::plan_addressable_bank_bindings(
         &local,
         &source,
         |_, _, _| -> Result<_, String> {
@@ -481,10 +503,11 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
             Some("weight")
         );
     }
-    let catalog = eredu_runtime::AddressableBankCatalog::from_binding_plans(plans).unwrap();
-    use eredu_core::residency::{MemoryTier, OffloadConfig};
+    let catalog =
+        oi_kit_inference_runtime::AddressableBankCatalog::from_binding_plans(plans).unwrap();
+    use oi_kit_inference_core::residency::{MemoryTier, OffloadConfig};
     let (entries, _transformations, preparation) =
-        eredu_runtime::AddressableBankPreparation::admit(
+        oi_kit_inference_runtime::AddressableBankPreparation::admit(
             catalog,
             Vec::new(),
             OffloadConfig::new(Some(32), Some(32), 1).unwrap(),
@@ -501,7 +524,7 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
     }
     let declaration =
         ParameterMetadata::from_spec(&ParameterSpec::trainable("weight").unwrap(), true);
-    let parameters = eredu_runtime::parameter_operations::prepare_bank_parameter_slots(
+    let parameters = oi_kit_inference_runtime::parameter_operations::prepare_bank_parameter_slots(
         &[declaration],
         prepared.into_members(),
     )
@@ -525,13 +548,13 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
 
     // Full reads follow canonical member order through the shared slot driver.
     struct ReadSlots(Vec<(String, Vec<usize>)>);
-    impl eredu_nn::ParameterSlotVisitor<Vec<usize>> for ReadSlots {
+    impl oi_kit_inference_nn::ParameterSlotVisitor<Vec<usize>> for ReadSlots {
         fn visit_slot(&mut self, metadata: ParameterMetadata, value: &mut Vec<usize>) {
             self.0
                 .push((metadata.id.as_str().to_owned(), value.clone()));
         }
     }
-    let read = eredu_runtime::parameter_operations::BankParameterReadPlan::new(
+    let read = oi_kit_inference_runtime::parameter_operations::BankParameterReadPlan::new(
         1,
         7,
         &parameters,
@@ -555,14 +578,14 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
     let (members, definitions, rows, plan) = residency.into_parts();
     // One canonical replacement changes every independently retained member's
     // effective charge; removing the overlay restores all original charges.
-    use eredu_runtime::parameter_operations::{
+    use oi_kit_inference_runtime::parameter_operations::{
         prepare_bank_parameter_replacements, BankParameterReplacementFacts,
     };
     let replacement =
         prepare_bank_parameter_replacements(&parameters[0].members, &members, true, |parameter| {
             (parameter == "weight").then_some(BankParameterReplacementFacts {
                 leading_dimension: Some(2),
-                element_type: Some(eredu_nn::TensorElementType::F16),
+                element_type: Some(oi_kit_inference_nn::TensorElementType::F16),
                 byte_len: 32,
             })
         })
@@ -585,10 +608,14 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
         .rev()
         .map(|key| (*key, key.member() as u64))
         .collect();
-    let (admitted, uses, compact_bytes) =
-        eredu_runtime::AddressableBankDemand::new(&requests, &members, &effective_bytes, 32)
-            .unwrap()
-            .into_parts();
+    let (admitted, uses, compact_bytes) = oi_kit_inference_runtime::AddressableBankDemand::new(
+        &requests,
+        &members,
+        &effective_bytes,
+        32,
+    )
+    .unwrap()
+    .into_parts();
     assert_eq!(
         admitted.iter().map(|(key, _)| *key).collect::<Vec<_>>(),
         members.keys().copied().collect::<Vec<_>>()
@@ -596,9 +623,9 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
     assert_eq!(uses, 5);
     assert_eq!(compact_bytes, 32);
     assert!(matches!(
-        eredu_runtime::AddressableBankDemand::new(&requests, &members, &restored, 32),
+        oi_kit_inference_runtime::AddressableBankDemand::new(&requests, &members, &restored, 32),
         Err(
-            eredu_runtime::AddressableBankDemandError::ScratchLimitExceeded {
+            oi_kit_inference_runtime::AddressableBankDemandError::ScratchLimitExceeded {
                 required_bytes: 64,
                 distinct_entries: 2,
                 ..
@@ -606,7 +633,7 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
         )
     ));
     let ids: Vec<_> = members.keys().map(|key| key.unit_id()).collect();
-    let mut controller = eredu_runtime::ResidencyController::new_with_row_ranges(
+    let mut controller = oi_kit_inference_runtime::ResidencyController::new_with_row_ranges(
         |_| &source as &dyn CheckpointSource,
         plan,
         definitions,
@@ -629,7 +656,7 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
 fn exact_binding_does_not_reshard_selected_local_transform_output() {
     let source = source(vec![2, 4], true);
     let task = task(&[4, 32], WeightLoweringKind::Transform, LinearFormat::MxFp4);
-    use eredu_runtime::{
+    use oi_kit_inference_runtime::{
         derive_partitioned_transform_source_layout, prepare_transform_source_layout,
         ArchitectureParameterDescription, ExecutionGraph, ExecutionGroupSpec, ExecutionUnitLayout,
         MemberSharding, OwnedParameterGroupSpec, ParameterGroupOwner, ParameterGroupSpec,
@@ -658,8 +685,8 @@ fn exact_binding_does_not_reshard_selected_local_transform_output() {
         )
         .unwrap()
     };
-    let rank = eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(2, 1, 1, 1).unwrap(),
+    let rank = oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(2, 1, 1, 1).unwrap(),
         1,
     )
     .unwrap();

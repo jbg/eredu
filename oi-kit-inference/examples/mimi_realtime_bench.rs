@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Instant};
 
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::{
         nn::shared::MlxNeuralBackend,
         runtime::checkpoint::store::MlxParameterMaterializationContext,
@@ -8,8 +8,8 @@ use eredu_backend_mlx::{
     native::ExecutionContext,
     MlxTensor,
 };
-use eredu_codec::mimi::{construct, prepare_checkpoint, Config};
-use eredu_nn::Tensor;
+use oi_kit_inference_codec::mimi::{construct, prepare_checkpoint, Config};
+use oi_kit_inference_nn::Tensor;
 use safemlx::{ops::indexing::TryIndexOp, transforms::eval, Array, Device, DeviceType};
 
 const SAMPLE_RATE: f64 = 24_000.0;
@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let checkpoint = args
         .first()
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("EREDU_MIMI_PATH").map(PathBuf::from))
+        .or_else(|| std::env::var_os("OI_KIT_INFERENCE_MIMI_PATH").map(PathBuf::from))
         .expect("usage: mimi_realtime_bench <tokenizer.safetensors> [frames] [codebooks]");
     let frames = args
         .get(1)

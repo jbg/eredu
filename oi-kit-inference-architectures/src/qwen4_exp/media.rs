@@ -8,21 +8,21 @@ use crate::{
     media_plan::{AdmittedCompositeInput, QwenInputPartPlan},
     qwen::{ingress, vl::InputPart},
 };
-use eredu_nn::{Error, Index, RotaryPosition, Tensor};
-use eredu_runtime::OriginalTokenIds;
+use oi_kit_inference_nn::{Error, Index, RotaryPosition, Tensor};
+use oi_kit_inference_runtime::OriginalTokenIds;
 
 /// Invalid provenance, bounded geometry, or unsupported prepared-input contract.
 #[derive(Debug, thiserror::Error)]
 pub enum MediaInputError {
     /// Shared shape and modality admission failed.
     #[error(transparent)]
-    Admission(#[from] eredu_core::CapabilityError),
+    Admission(#[from] oi_kit_inference_core::CapabilityError),
     /// Required explicit metadata is absent or malformed.
     #[error(transparent)]
-    Metadata(#[from] eredu_core::PreparedInputError),
+    Metadata(#[from] oi_kit_inference_core::PreparedInputError),
     /// Original integer identities are invalid.
     #[error(transparent)]
-    Tokens(#[from] eredu_runtime::TokenInputError),
+    Tokens(#[from] oi_kit_inference_runtime::TokenInputError),
     /// Request differs from the retained preparation contract.
     #[error("invalid qwen4_exp media input: {0}")]
     Geometry(&'static str),
@@ -113,7 +113,7 @@ impl MediaAdmissionConfig {
             ));
         }
         let rope = &spec.config.attention;
-        if rope.rotary.algorithm != eredu_nn::RotaryAlgorithm::Default {
+        if rope.rotary.algorithm != oi_kit_inference_nn::RotaryAlgorithm::Default {
             return Err(MediaInputError::Geometry(
                 "media rotary scaling is not implemented",
             ));
@@ -134,7 +134,7 @@ impl MediaAdmissionConfig {
         let mut vision_config = vision.clone();
         vision_config.linear_formats.clear();
         Ok(Self {
-            identity: eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+            identity: oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
                 "qwen4_exp.media.v1",
                 [
                     ("target", spec.geometry_fingerprint()),
@@ -340,13 +340,18 @@ impl<T: Tensor> PreparedMediaInput<T> {
             let ordered = tokens
                 .iter()
                 .zip(&values)
-                .map(|(ids, value)| eredu_nn::multimodal::OrderedInputPart {
-                    token_ids: ids,
-                    embeddings: value,
-                })
+                .map(
+                    |(ids, value)| oi_kit_inference_nn::multimodal::OrderedInputPart {
+                        token_ids: ids,
+                        embeddings: value,
+                    },
+                )
                 .collect::<Vec<_>>();
-            let assembled =
-                eredu_nn::multimodal::assemble_ordered_inputs(&ordered, self.hidden, context)?;
+            let assembled = oi_kit_inference_nn::multimodal::assemble_ordered_inputs(
+                &ordered,
+                self.hidden,
+                context,
+            )?;
             Ok(MediaTargetInput {
                 // A one-segment concatenation may preserve a view on some backends.
                 // Returned target spans must not retain the whole media allocation.

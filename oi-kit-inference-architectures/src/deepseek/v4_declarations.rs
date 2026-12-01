@@ -3,7 +3,7 @@ use super::{
     v4_specs::{self, AttentionSpec, DsparkSpec, HyperBlockSpec, MoeSpec, PredictionSpec},
     V4Args,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, HyperHeadSpec, LinearSpec,
     NormalizationConstructionSpec as Norm,
 };
@@ -68,7 +68,7 @@ impl Parameters {
             blocks,
             target_count,
         };
-        eredu_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(p)
     }
@@ -171,7 +171,7 @@ impl Parameters {
                 .linear_formats
                 .get(selector.weight().id.as_str())
                 .copied()
-                .unwrap_or(eredu_checkpoint::LinearFormat::Dense);
+                .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense);
             r.parameters.selector =
                 selector
                     .clone()
@@ -198,7 +198,7 @@ impl Parameters {
             project(&mut d.markov_output)?;
             project(&mut d.confidence_head)?;
         }
-        eredu_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(p)
     }
@@ -208,7 +208,7 @@ impl Parameters {
             let a = &mut b.attention;
             let old = a.geometry;
             let rank = a.output_rank();
-            let geometry = eredu_nn::AttentionHeadGeometry::new(
+            let geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
                 heads,
                 old.key_value_heads(),
                 old.key_dimensions(),
@@ -237,13 +237,15 @@ impl Parameters {
             r.shared.up.output = shared;
             r.shared.down.input = shared;
         }
-        eredu_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(p)
     }
 }
 impl DeclareLogicalParameters for Parameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut p = self.statics.logical_parameters()?;
         p.extend(self.head.logical_parameters()?);
         if let Some(d) = &self.dspark {
@@ -262,7 +264,9 @@ impl DeclareLogicalParameters for Parameters {
     }
 }
 impl DeclareLogicalParameters for V4Args {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.parameters().logical_parameters()
     }
 }

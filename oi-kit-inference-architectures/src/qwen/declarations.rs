@@ -1,7 +1,7 @@
 //! Immutable common and provider parameter scopes for Qwen text decoders.
 use super::{FeedForwardParameters, ModelArgs};
 use crate::decoder::{Config, DecoderDeclaration, ProjectionDeclarations};
-use eredu_nn::{DeclareLogicalParameters, Error};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error};
 use std::sync::Arc;
 
 /// Complete text parameter declaration, independent of backend resources and placement.
@@ -60,8 +60,10 @@ impl Declaration {
             common,
             projections,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         let args = declaration.args();
         let formats = args
             .quantized_weight_configs
@@ -107,7 +109,10 @@ impl Declaration {
     pub fn projections(&self) -> Option<&ProjectionDeclarations<FeedForwardParameters>> {
         self.projections.as_ref()
     }
-    pub(crate) fn routed(&self, layer: usize) -> Result<&eredu_nn::RoutedGatedProductSpec, Error> {
+    pub(crate) fn routed(
+        &self,
+        layer: usize,
+    ) -> Result<&oi_kit_inference_nn::RoutedGatedProductSpec, Error> {
         match self
             .projections
             .as_ref()
@@ -121,13 +126,19 @@ impl Declaration {
         }
     }
     /// Exact packed bank of a declared canonical owner.
-    pub fn expert_bank(&self, layer: usize) -> Result<&eredu_nn::GroupedGatedProductSpec, Error> {
+    pub fn expert_bank(
+        &self,
+        layer: usize,
+    ) -> Result<&oi_kit_inference_nn::GroupedGatedProductSpec, Error> {
         Ok(&self.routed(layer)?.experts)
     }
     /// Canonical bank geometry without backend or source-format traversal.
     pub fn expert_banks(
         &self,
-    ) -> Result<std::collections::BTreeMap<usize, eredu_nn::GroupedGatedProductSpec>, Error> {
+    ) -> Result<
+        std::collections::BTreeMap<usize, oi_kit_inference_nn::GroupedGatedProductSpec>,
+        Error,
+    > {
         let Some(scopes) = &self.projections else {
             return Ok(Default::default());
         };
@@ -178,7 +189,9 @@ impl Declaration {
         Self::from_scopes(args, common, projections)
     }
     /// Complete execution resources projected from the same common/provider slots.
-    pub fn component_definition(&self) -> Result<eredu_runtime::ComponentDefinition, Error> {
+    pub fn component_definition(
+        &self,
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
         crate::decoder::component_definition(
             &self.args,
             super::parallel::parameter_description(self, crate::decoder::ParameterEncoding::Stored)
@@ -188,7 +201,9 @@ impl Declaration {
     }
 }
 impl DeclareLogicalParameters for Declaration {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut slots = self.common.logical_parameters()?;
         if let Some(scopes) = &self.projections {
             slots.extend(scopes.logical_parameters()?);

@@ -11,7 +11,7 @@ use crate::{
     replicated_session::StateSnapshotMemoryCosts,
     CacheResidencyReport, LayerRuntimeState,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{
             CacheTensorStorage, PagedKeyValueStorage, PoolingCacheStorage, ResidentKeyValueStorage,
@@ -21,7 +21,7 @@ use eredu_core::{
     execution_control::SnapshotEstimate,
     BackendFailure,
 };
-use eredu_nn::{NeuralBackend, PoolingAttentionCache};
+use oi_kit_inference_nn::{NeuralBackend, PoolingAttentionCache};
 
 /// Mutable state owned and advanced by the portable text driver.
 pub trait PortableTextState<B, C>: LayerRuntimeState<B> + Sized
@@ -121,14 +121,14 @@ where
     fn allocate(
         selected: &crate::state::StateAllocation<'_>,
         manager: Option<CacheResidencyManager<C>>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
     ) -> Result<Self, BackendFailure>;
     /// Installs checkpoint pages and fixed state at the admitted placement.
     fn install_restored_cache(
         selected: &crate::state::StateAllocation<'_>,
         restored: RestoredCache<C>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
         prefix: i32,
         layer_frontiers: &[i32],
@@ -183,7 +183,7 @@ where
 
 fn resident_cache_error(detail: &'static str) -> BackendFailure {
     BackendFailure::new(
-        eredu_core::BackendFailureKind::InvalidInput,
+        oi_kit_inference_core::BackendFailureKind::InvalidInput,
         std::io::Error::other(detail),
     )
 }
@@ -230,7 +230,7 @@ where
     fn layer_positions(&self) -> Vec<i32> {
         self.as_ref()
             .iter()
-            .map(eredu_nn::AttentionCache::offset)
+            .map(oi_kit_inference_nn::AttentionCache::offset)
             .collect()
     }
 
@@ -241,7 +241,7 @@ where
     fn allocate(
         selected: &crate::state::StateAllocation<'_>,
         manager: Option<CacheResidencyManager<C>>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
     ) -> Result<Self, BackendFailure> {
         KeyValueState::<C>::allocate_layers(selected, manager, rank, global_layer_start)
@@ -251,7 +251,7 @@ where
     fn install_restored_cache(
         selected: &crate::state::StateAllocation<'_>,
         restored: RestoredCache<C>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
         _prefix: i32,
         _layer_frontiers: &[i32],
@@ -398,7 +398,7 @@ where
     fn allocate(
         selected: &crate::state::StateAllocation<'_>,
         manager: Option<CacheResidencyManager<C>>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
     ) -> Result<Self, BackendFailure> {
         HybridState::<C>::allocate_layers(selected, manager, rank, global_layer_start)
@@ -408,7 +408,7 @@ where
     fn install_restored_cache(
         selected: &crate::state::StateAllocation<'_>,
         restored: RestoredCache<C>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
         _prefix: i32,
         layer_frontiers: &[i32],
@@ -569,7 +569,7 @@ where
     fn allocate(
         selected: &crate::state::StateAllocation<'_>,
         manager: Option<CacheResidencyManager<C>>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
     ) -> Result<Self, BackendFailure> {
         match manager {
@@ -588,7 +588,7 @@ where
     fn install_restored_cache(
         selected: &crate::state::StateAllocation<'_>,
         restored: RestoredCache<C>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
         prefix: i32,
         layer_frontiers: &[i32],
@@ -661,10 +661,10 @@ pub(crate) fn allocate_selected_prediction_state<B, M>(
     selected: &crate::SelectedStateRealization,
 ) -> Result<M::ModelState, M::Error>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
 {
     allocate_selected_text_state::<B, M::ModelCacheStorage, M::ModelState>(selected)

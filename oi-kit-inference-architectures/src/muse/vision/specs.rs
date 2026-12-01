@@ -1,7 +1,7 @@
 //! Source-free vision construction and independently materialized parameter scopes.
 
 use super::super::{VisionArithmetic, VisionPolicy};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, LayerNormalizationConstructionSpec, LinearSpec,
     LogicalParameterDeclaration, ParameterSpec,
 };
@@ -19,8 +19,8 @@ fn linear(
         crate::linear_format::standard_linear_format(&name, c.linear_format_for(&name))?;
     if block {
         format = format.with_arithmetic(match c.arithmetic {
-            VisionArithmetic::Native => eredu_nn::LinearArithmetic::Native,
-            VisionArithmetic::Rounded => eredu_nn::LinearArithmetic::RowMajorAffine,
+            VisionArithmetic::Native => oi_kit_inference_nn::LinearArithmetic::Native,
+            VisionArithmetic::Rounded => oi_kit_inference_nn::LinearArithmetic::RowMajorAffine,
         })?;
     }
     Ok(LinearSpec {
@@ -34,10 +34,14 @@ fn linear(
         format,
     })
 }
-pub(crate) fn normalization_arithmetic(c: &VisionPolicy) -> eredu_nn::LayerNormalizationArithmetic {
+pub(crate) fn normalization_arithmetic(
+    c: &VisionPolicy,
+) -> oi_kit_inference_nn::LayerNormalizationArithmetic {
     match c.arithmetic {
-        VisionArithmetic::Native => eredu_nn::LayerNormalizationArithmetic::Native,
-        VisionArithmetic::Rounded => eredu_nn::LayerNormalizationArithmetic::CascadedMoments,
+        VisionArithmetic::Native => oi_kit_inference_nn::LayerNormalizationArithmetic::Native,
+        VisionArithmetic::Rounded => {
+            oi_kit_inference_nn::LayerNormalizationArithmetic::CascadedMoments
+        }
     }
 }
 fn normalization_parameters(
@@ -73,8 +77,8 @@ pub(crate) struct StaticSpec {
     pub patch: LinearSpec,
     pub position: EmbeddingSpec,
     pub norms: [LayerNormalizationConstructionSpec; 2],
-    pub adapter: eredu_nn::UnaryFeedForwardSpec,
-    pub adapter_output_activation: eredu_nn::UnaryActivation,
+    pub adapter: oi_kit_inference_nn::UnaryFeedForwardSpec,
+    pub adapter_output_activation: oi_kit_inference_nn::UnaryActivation,
     pub projection: LinearSpec,
     // Source spatial axes exclude temporal folding and share the declared
     // patch projection's output channels.
@@ -129,7 +133,7 @@ impl StaticSpec {
                 norm(c, "model.vision_tower.ln_pre")?,
                 norm(c, "model.vision_tower.ln_post")?,
             ],
-            adapter: eredu_nn::UnaryFeedForwardSpec {
+            adapter: oi_kit_inference_nn::UnaryFeedForwardSpec {
                 up: linear(
                     c,
                     "model.vision_adapter.fc1",
@@ -146,9 +150,9 @@ impl StaticSpec {
                     false,
                     false,
                 )?,
-                activation: eredu_nn::UnaryActivation::Gelu,
+                activation: oi_kit_inference_nn::UnaryActivation::Gelu,
             },
-            adapter_output_activation: eredu_nn::UnaryActivation::Gelu,
+            adapter_output_activation: oi_kit_inference_nn::UnaryActivation::Gelu,
             projection: linear(
                 c,
                 "model.vision_projection",
@@ -166,8 +170,8 @@ impl StaticSpec {
 #[derive(Debug, Clone)]
 pub(crate) struct BlockSpec {
     pub root: String,
-    pub attention: eredu_nn::SelfAttentionProjectionSpec,
-    pub mlp: eredu_nn::UnaryFeedForwardSpec,
+    pub attention: oi_kit_inference_nn::SelfAttentionProjectionSpec,
+    pub mlp: oi_kit_inference_nn::UnaryFeedForwardSpec,
     pub norms: [LayerNormalizationConstructionSpec; 2],
     pub scale: f32,
     pub arithmetic: VisionArithmetic,
@@ -190,7 +194,7 @@ impl BlockSpec {
                 "Muse axial rotary requires a head width divisible by four",
             ));
         }
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             c.num_heads,
             c.num_heads,
             head_dimensions,
@@ -208,15 +212,15 @@ impl BlockSpec {
         };
         let spec = Self {
             root: root.clone(),
-            attention: eredu_nn::SelfAttentionProjectionSpec::new(
+            attention: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                 heads,
-                eredu_nn::AttentionQueryLayout::QueryOnly,
+                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                 projection("q_proj", c.hidden_size, heads.query_width())?,
                 projection("k_proj", c.hidden_size, heads.key_width())?,
                 projection("v_proj", c.hidden_size, heads.value_width())?,
                 projection("proj", heads.attended_width(), c.hidden_size)?,
             )?,
-            mlp: eredu_nn::UnaryFeedForwardSpec {
+            mlp: oi_kit_inference_nn::UnaryFeedForwardSpec {
                 up: linear(
                     c,
                     &format!("{root}.mlp.fc1"),
@@ -233,7 +237,7 @@ impl BlockSpec {
                     true,
                     true,
                 )?,
-                activation: eredu_nn::UnaryActivation::Gelu,
+                activation: oi_kit_inference_nn::UnaryActivation::Gelu,
             },
             norms: [
                 norm(c, &format!("{root}.norm1"))?,
@@ -253,7 +257,7 @@ impl DeclareLogicalParameters for BlockSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         let heads = self.attention.geometry;
         let hidden = self.attention.query.input;
-        if self.attention.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.attention.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || hidden != heads.query_width()
             || heads.query_heads() != heads.key_value_heads()
             || heads.key_dimensions() != heads.value_dimensions()
@@ -261,7 +265,7 @@ impl DeclareLogicalParameters for BlockSpec {
             || self.attention.output.output != hidden
             || self.mlp.up.input != hidden
             || self.mlp.down.output != hidden
-            || self.mlp.activation != eredu_nn::UnaryActivation::Gelu
+            || self.mlp.activation != oi_kit_inference_nn::UnaryActivation::Gelu
         {
             return Err(Error::backend(
                 "incompatible Muse vision attention, rotary, residual or GELU geometry",
@@ -280,8 +284,8 @@ impl DeclareLogicalParameters for StaticSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         if self.position.dimensions != self.patch.output
             || self.adapter.down.output != self.projection.input
-            || self.adapter.activation != eredu_nn::UnaryActivation::Gelu
-            || self.adapter_output_activation != eredu_nn::UnaryActivation::Gelu
+            || self.adapter.activation != oi_kit_inference_nn::UnaryActivation::Gelu
+            || self.adapter_output_activation != oi_kit_inference_nn::UnaryActivation::Gelu
         {
             return Err(Error::backend(
                 "incompatible Muse vision adapter geometry or GELU policy",
@@ -315,8 +319,10 @@ impl Declarations {
                 .map(|layer| BlockSpec::new(c, layer))
                 .collect::<Result<_, _>>()?,
         };
-        eredu_nn::validate_logical_parameter_topology(&declarations.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declarations.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         declarations.validate_formats(c)?;
         Ok(declarations)
     }
@@ -361,7 +367,7 @@ impl Declarations {
             position.weight.id.as_str(),
             c.linear_format_for(position.weight.id.as_str()),
         )?;
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         self.validate_formats(c)
     }

@@ -1,7 +1,7 @@
 //! MLX memory observations for the portable text forecast driver.
 
 use super::*;
-use eredu_core::capability::{NativeExecutionMemory, NativeWorkspaceEstimate};
+use oi_kit_inference_core::capability::{NativeExecutionMemory, NativeWorkspaceEstimate};
 
 impl<Dispatch> NativeExecutionMemory<MlxBackend<'_, Dispatch>> for MlxSessionMechanisms {
     fn refinement_workspace() -> NativeWorkspaceEstimate {
@@ -27,7 +27,7 @@ impl<Dispatch> NativeExecutionMemory<MlxBackend<'_, Dispatch>> for MlxSessionMec
 
     fn placement_memory(
         backend: &MlxBackend<'_, Dispatch>,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::capability::ParameterMemoryFacts, BackendFailure> {
         crate::composition::mlx::capability::placement_memory(backend.stream())
     }
 }

@@ -1,6 +1,6 @@
 //! Exact binding of declared packed parameter slots and their companion tensors.
 use super::*;
-use eredu_nn::{LinearCompanionRole, ParameterMetadata, ParameterVisitor};
+use oi_kit_inference_nn::{LinearCompanionRole, ParameterMetadata, ParameterVisitor};
 
 /// Native slot facts for one declared packed linear output.
 #[derive(Debug, Clone, Eq, PartialEq)]

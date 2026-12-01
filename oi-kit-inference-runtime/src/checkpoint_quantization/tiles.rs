@@ -1,11 +1,11 @@
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     prepared_cache::PreparedTensorLayout,
     quantization::{BoundedQuantizationPlan, BoundedQuantizationTarget},
     recipe::DerivedWeightRecipe,
     store::{safetensors_dtype_from_stored, CheckpointSource, TensorSelection},
     StoredDtype,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::bounded_quantization::QuantizationTileLimits, BackendFailure,
 };
 

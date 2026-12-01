@@ -1,14 +1,14 @@
 //! Portable Audio graph construction from retained routes and native mechanisms.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
-use eredu_core::sampling::SamplingBackend;
-use eredu_core::BackendFailure;
-use eredu_nn::{
+use oi_kit_inference_core::sampling::SamplingBackend;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, RetainedTensorRoots, Tensor,
     TensorParallelGroupedNeuralBackend,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     execution_control::SnapshotRetainedGrowth, ComponentRankMechanisms, LocalComponentMechanisms,
     PlacementRank, RealtimeGraphMechanisms, StateLayout,
 };
@@ -164,7 +164,7 @@ impl PreparedResidentAudio {
     fn validate_world(
         &self,
         world: PlacementRank,
-        route: impl FnOnce(eredu_core::ParallelRankTopology) -> AudioPlacement,
+        route: impl FnOnce(oi_kit_inference_core::ParallelRankTopology) -> AudioPlacement,
     ) -> Result<(), ResidentAudioError> {
         if self.placement().rank().is_some_and(|rank| {
             route(rank) == self.placement()

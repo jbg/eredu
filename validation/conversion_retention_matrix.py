@@ -47,7 +47,7 @@ def main():
                         default=[0, 256 * MIB])
     parser.add_argument("--repetitions", type=int, default=1,
                         help="fresh-process timing repetitions; parity runs once per policy/cache")
-    parser.add_argument("--build-command", default="CARGO_INCREMENTAL=0 cargo test -p eredu --features mlx,metal --test native_execution_control --no-run --locked --offline --config profile.test.package.eredu-backend-mlx.debug=0 --config profile.test.package.eredu.debug=0",
+    parser.add_argument("--build-command", default="CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference --features mlx,metal --test native_execution_control --no-run --locked --offline --config profile.test.package.oi-kit-inference-backend-mlx.debug=0 --config profile.test.package.oi-kit-inference.debug=0",
                         help="exact command used to build the supplied executable")
     args = parser.parse_args()
     if args.repetitions < 1:
@@ -91,13 +91,13 @@ def main():
                 # Clear all harness overrides so caller shell state cannot contaminate
                 # checkpoint identity, dtype, policy, lengths, or baseline writes.
                 for key in list(env):
-                    if key.startswith("EREDU_LFM2_"):
+                    if key.startswith("OI_KIT_INFERENCE_LFM2_"):
                         del env[key]
                 env.update({
-                    "EREDU_LFM2_MEMORY_MODEL": str(args.model.absolute()),
-                    "EREDU_LFM2_RETENTION": policy,
-                    "EREDU_LFM2_ALLOCATOR_CACHE_BYTES": str(cache),
-                    "EREDU_LFM2_MEMORY_TRIM": "1",
+                    "OI_KIT_INFERENCE_LFM2_MEMORY_MODEL": str(args.model.absolute()),
+                    "OI_KIT_INFERENCE_LFM2_RETENTION": policy,
+                    "OI_KIT_INFERENCE_LFM2_ALLOCATOR_CACHE_BYTES": str(cache),
+                    "OI_KIT_INFERENCE_LFM2_MEMORY_TRIM": "1",
                 })
                 record = {"name": name, "policy": policy, "allocator_cache_bytes": cache,
                           "repetition": repetition + 1}
@@ -107,13 +107,13 @@ def main():
                 ]:
                     if mode == "parity" and repetition > 0:
                         continue
-                    env["EREDU_LFM2_MEMORY_LENGTHS"] = (
+                    env["OI_KIT_INFERENCE_LFM2_MEMORY_LENGTHS"] = (
                         "128,128,2000,2000,128" if mode == "memory" else "128,2000")
                     if mode == "memory":
-                        env["EREDU_LFM2_MEMORY_WRITE"] = str((args.output / f"{name}.json").resolve())
+                        env["OI_KIT_INFERENCE_LFM2_MEMORY_WRITE"] = str((args.output / f"{name}.json").resolve())
                     else:
-                        env.pop("EREDU_LFM2_MEMORY_WRITE", None)
-                        env["EREDU_LFM2_PARITY_REFERENCE"] = str(args.reference.resolve())
+                        env.pop("OI_KIT_INFERENCE_LFM2_MEMORY_WRITE", None)
+                        env["OI_KIT_INFERENCE_LFM2_PARITY_REFERENCE"] = str(args.reference.resolve())
                     command = [str(args.binary.resolve()), f"lfm2_memory::{test}", "--exact", "--ignored", "--nocapture", "--test-threads=1"]
                     print(f"{name}: {mode}", flush=True)
                     started = time.monotonic()
@@ -124,7 +124,7 @@ def main():
                     selected_one = re.search(r"test result: ok\. 1 passed; 0 failed;", log_text) is not None
                     record[mode] = {"exit_code": result.returncode, "selected_one_test": selected_one,
                                     "environment": {key: value for key, value in env.items()
-                                                    if key.startswith("EREDU_LFM2_")},
+                                                    if key.startswith("OI_KIT_INFERENCE_LFM2_")},
                                     "seconds": time.monotonic() - started,
                                     "command": command}
                     if result.returncode or not selected_one:

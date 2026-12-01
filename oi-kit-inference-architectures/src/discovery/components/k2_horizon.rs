@@ -60,7 +60,7 @@ pub(in crate::discovery) fn complete(g: &mut Builder, source: &crate::k2_horizon
         let group = format!("parameters:{path}.mlp");
         let scope = format!("{path}.shared.feed_forward");
         let width = shared.gate.output as usize;
-        let read = |projection: &eredu_nn::LinearSpec, role| {
+        let read = |projection: &oi_kit_inference_nn::LinearSpec, role| {
             declared_component_read(
                 projection,
                 group.clone(),

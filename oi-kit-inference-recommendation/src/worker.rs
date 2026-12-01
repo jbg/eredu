@@ -4,11 +4,11 @@ use crate::{
 };
 use anyhow::{ensure, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use eredu::api::{
+use oi_kit_inference::api::{
     ArtifactMetadata, CheckpointMetadata, GgufCompanionMetadata, GgufHeader, MetadataProvenance,
     SafetensorsHeader,
 };
-use eredu_core::artifact::ArtifactCompanionRole;
+use oi_kit_inference_core::artifact::ArtifactCompanionRole;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -292,8 +292,8 @@ pub fn run(
     inspect: impl FnOnce(
         &str,
         &ArtifactMetadata,
-        &eredu_runtime::NormalizedLoadRequest,
-    ) -> Result<eredu::api::ModelInspectionOutcome>,
+        &oi_kit_inference_runtime::NormalizedLoadRequest,
+    ) -> Result<oi_kit_inference::api::ModelInspectionOutcome>,
 ) -> Result<()> {
     const LIMIT: u64 = 128 * 1024 * 1024;
     let mut bytes = Vec::new();
@@ -310,7 +310,7 @@ pub fn run(
         Ok(forecast::from_inspection(
             &outcome,
             &input.profile.memory_options()?,
-            &eredu::api::ForecastCalibration::default(),
+            &oi_kit_inference::api::ForecastCalibration::default(),
         )?)
     })()
     .map_err(|e| e.to_string());

@@ -20,7 +20,7 @@ impl MlxRealtimeConsensusTransport {
     }
 }
 
-impl eredu_core::consensus::ConsensusTransport for MlxRealtimeConsensusTransport {
+impl oi_kit_inference_core::consensus::ConsensusTransport for MlxRealtimeConsensusTransport {
     type Error = Error;
 
     fn participant_count(&self) -> usize {
@@ -29,17 +29,17 @@ impl eredu_core::consensus::ConsensusTransport for MlxRealtimeConsensusTransport
 
     fn all_gather_words(&self, local: &[u32]) -> Result<Vec<u32>, Self::Error> {
         let submission =
-            <Self as eredu_core::consensus::BoundedConsensusTransport>::submit_all_gather_words(
+            <Self as oi_kit_inference_core::consensus::BoundedConsensusTransport>::submit_all_gather_words(
                 self, local,
             )?;
         let output = submission.wait()?;
-        <Self as eredu_core::consensus::BoundedConsensusTransport>::resolve_all_gather_words(
+        <Self as oi_kit_inference_core::consensus::BoundedConsensusTransport>::resolve_all_gather_words(
             self, output,
         )
     }
 }
 
-impl eredu_core::consensus::BoundedConsensusTransport for MlxRealtimeConsensusTransport {
+impl oi_kit_inference_core::consensus::BoundedConsensusTransport for MlxRealtimeConsensusTransport {
     type Completion = MlxCommunicationCompletion;
     type GatherOutput = MlxTensor;
 

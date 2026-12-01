@@ -2,9 +2,9 @@
 
 use std::marker::PhantomData;
 
-use eredu_core::{residency::ParameterConversionRetentionTrimReport, BackendFailure};
-use eredu_nn::{Error, GroupedNeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::{residency::ParameterConversionRetentionTrimReport, BackendFailure};
+use oi_kit_inference_nn::{Error, GroupedNeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     executable_binding::routed_session::RoutedStorage, ActivationObserver, BoundLocalComponent,
     ExpertPass, LayerRuntimeState, LocalComponentMechanisms, LocalComponentPolicy,
     ParameterBankLoadOptions, ParameterProvider,
@@ -45,8 +45,8 @@ impl PreparedDecoder {
     where
         B: GroupedNeuralBackend,
         S: LayerRuntimeState<B>,
-        S::LayerState:
-            eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
         L: LocalComponentMechanisms<B, S>,
         V: RoutedStorage<B>,
     {
@@ -63,7 +63,8 @@ impl<B, S, D, P> BoundInkling2RoutedText<B, S, D, P>
 where
     B: GroupedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     D: BoundLocalComponent<TextComponent<B::Tensor>, B, S>,
     P: ParameterProvider<B>,
     P::Error: std::fmt::Display,
@@ -98,7 +99,7 @@ where
         &self,
     ) -> Result<
         Vec<ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         self.component.trim_conversions()
     }

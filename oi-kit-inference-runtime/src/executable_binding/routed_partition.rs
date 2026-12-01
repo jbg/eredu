@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use eredu_nn::{GroupedNeuralBackend, Tensor};
+use oi_kit_inference_nn::{GroupedNeuralBackend, Tensor};
 
 use crate::{
     AddressableGroupedBank, ParameterBankKey, ParameterBankLoadOptions, ParameterBankResidency,
     ParameterProvider, RoutedExpertRequest,
 };
-use eredu_nn::tensor_movement::IndexedMovement;
+use oi_kit_inference_nn::tensor_movement::IndexedMovement;
 
 use super::PreparedExecutionError;
 
@@ -66,7 +66,7 @@ pub enum RoutedTextExecutionError {
     Mechanism(String),
     /// Original compute, storage, movement or completion failure.
     #[error("routed text execution mechanism failed: {0}")]
-    Source(#[source] eredu_nn::Error),
+    Source(#[source] oi_kit_inference_nn::Error),
 }
 
 impl From<String> for RoutedTextExecutionError {
@@ -83,7 +83,7 @@ impl From<&str> for RoutedTextExecutionError {
 impl RoutedTextExecutionError {
     /// Retains a mechanism failure without erasing its typed cause.
     pub fn from_error(error: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self::Source(eredu_nn::Error::backend_source(error))
+        Self::Source(oi_kit_inference_nn::Error::backend_source(error))
     }
 }
 
@@ -134,7 +134,7 @@ where
 
 impl<B> crate::TensorParallelParameterProvider<B> for EmptyPartitionParameterProvider
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     fn forward_grouped_tensor_parallel(
         &mut self,
@@ -215,7 +215,7 @@ pub trait PartitionBankPlan {
     fn has_local_members(&self) -> bool;
 
     /// Constructs one resident provider for this checked bank.
-    fn resident<B: eredu_nn::TensorParallelGroupedNeuralBackend + 'static>(
+    fn resident<B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + 'static>(
         &self,
         expert_exchange: bool,
     ) -> Result<
@@ -236,7 +236,7 @@ pub trait PartitionBankPlan {
         RoutedTextExecutionError,
     >
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + 'static,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + 'static,
         Bank: AddressableGroupedBank<B> + 'static,
         Bank::Error: std::fmt::Display,
         Movement: IndexedMovement<B> + 'static,
@@ -323,7 +323,7 @@ pub fn construct_partition_bank_providers<B, P, Bank, Movement, Retained, MakeBa
     PreparedExecutionError<E>,
 >
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + 'static,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + 'static,
     Bank: AddressableGroupedBank<B> + 'static,
     Bank::Error: std::fmt::Display,
     Movement: IndexedMovement<B> + 'static,
@@ -394,10 +394,10 @@ pub fn bind_partition_addressable_banks<
     Retained,
     Pool,
     E,
-    M: eredu_core::checkpoint_mechanisms::CheckpointEncodingMaterializer,
+    M: oi_kit_inference_core::checkpoint_mechanisms::CheckpointEncodingMaterializer,
 >(
     binding: PartitionBankBinding<'_>,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     options: ParameterBankLoadOptions,
     support: &impl crate::RowLookupMechanismSupport,
     materializer: &M,
@@ -409,7 +409,7 @@ pub fn bind_partition_addressable_banks<
     BTreeMap<crate::RoutedBankId, PartitionBankMechanisms<Bank, Movement, Retained>>,
     PreparedExecutionError<E>,
 > {
-    use eredu_core::BackendFailure;
+    use oi_kit_inference_core::BackendFailure;
     let members = crate::place_addressable_bank_members(&binding.members, &*source, binding.layout)
         .map_err(BackendFailure::from_error)
         .map_err(PreparedExecutionError::Binding)?;
@@ -464,13 +464,13 @@ pub fn bind_partition_addressable_banks<
 pub fn bind_partition_row_pool<
     Pool: Clone,
     E,
-    M: eredu_core::checkpoint_mechanisms::CheckpointEncodingMaterializer,
+    M: oi_kit_inference_core::checkpoint_mechanisms::CheckpointEncodingMaterializer,
 >(
     rank: usize,
     owner: usize,
     grouped_pool: Option<&Pool>,
     rows: &crate::SelectedRowLookups,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     support: &impl crate::RowLookupMechanismSupport,
     materializer: &M,
     open: impl FnOnce(

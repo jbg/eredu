@@ -1,6 +1,6 @@
 //! Compatibility exports for portable speculative execution.
 
-pub use eredu_runtime::speculative::{
+pub use oi_kit_inference_runtime::speculative::{
     speculative_capture_scope, EmbeddedPredictionCache, EmbeddedPredictionCacheAccessError,
     EmbeddedPredictionCacheError, EmbeddedPredictionCheckpoint, EmbeddedPredictionDraftCache,
     EmbeddedPredictionDraftState, EmbeddedPredictionExecutor, EmbeddedPredictionObservers,

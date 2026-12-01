@@ -1,8 +1,8 @@
 //! Released embedded-transformer aliases, encoding eligibility and gain conversions.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::tts_transformer_specs::TransformerDeclaration;
-use eredu_gguf::GgmlType;
-use eredu_nn::{
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, NormalizationConstructionSpec, NormalizationScale, ParameterSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -108,7 +108,8 @@ pub(super) fn split(
                     Transform::Identity,
                 )?;
             }
-            let Some(eredu_nn::GatedProductSpec::Split(product)) = &b.feed_forward else {
+            let Some(oi_kit_inference_nn::GatedProductSpec::Split(product)) = &b.feed_forward
+            else {
                 return Err("split TTS requires independent gated projections".into());
             };
             for (alias, spec) in [

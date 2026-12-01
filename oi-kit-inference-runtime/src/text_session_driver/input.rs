@@ -1,14 +1,14 @@
 //! Portable ownership of ordered text prompts and retained prefill cursors.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     BackendFailure, BackendFailureKind, InputModality, InputTensorIdentity, PreparedInputError,
 };
 
 use super::{PlainTextPrefill, TextPrefillInput};
-use eredu_core::input::PlainTextTokens;
+use oi_kit_inference_core::input::PlainTextTokens;
 
 use crate::{prefill::ErasedPrefillCursor, PreparedInputCacheIdentity};
-use eredu_core::{PreparedInputPart, PreparedInputPayload};
+use oi_kit_inference_core::{PreparedInputPart, PreparedInputPayload};
 
 /// Ordered runtime input for model prefill.
 #[derive(Debug)]
@@ -113,7 +113,7 @@ impl<T> PreparedTextPrompt<T> {
     }
 
     pub(super) fn from_prepared_media(
-        input: eredu_core::PreparedModelInput<T>,
+        input: oi_kit_inference_core::PreparedModelInput<T>,
         identity: PreparedInputCacheIdentity,
     ) -> Self {
         Self {
@@ -132,7 +132,7 @@ impl<T> PreparedTextPrompt<T> {
         context: &M::Context,
     ) -> Result<Self, BackendFailure>
     where
-        M: eredu_core::input::InputTensorTransfer<Tensor = T>,
+        M: oi_kit_inference_core::input::InputTensorTransfer<Tensor = T>,
         T: Clone,
     {
         use crate::input_transfer::{prepared_input_transfer_resources, transfer_prepared_input};
@@ -142,7 +142,7 @@ impl<T> PreparedTextPrompt<T> {
                 std::io::Error::other("draft transfer requires an intact prepared prompt"),
             ));
         }
-        let input = eredu_core::PreparedModelInput::new(self.parts.clone(), |value| {
+        let input = oi_kit_inference_core::PreparedModelInput::new(self.parts.clone(), |value| {
             mechanism.identity(value)
         })
         .map_err(BackendFailure::from_error)?;
@@ -263,7 +263,7 @@ where
     let tokens = backend.materialize_tokens(&ids)?;
     PreparedTextPrompt::from_committed_tokens(tokens)?
         .with_semantic_content_fingerprint(
-            eredu_core::cache::prompt_cache_token_fingerprint(&ids),
+            oi_kit_inference_core::cache::prompt_cache_token_fingerprint(&ids),
             B::token_identity,
         )
         .map_err(Into::into)
@@ -327,7 +327,7 @@ fn prepared_prompt_identity<T: Clone>(
         .map(|part| part.descriptor(&identify))
         .collect::<Result<Vec<_>, _>>()
         .map_err(BackendFailure::from_error)?;
-    let identity =
-        eredu_core::PreparedInputIdentity::new(descriptors).map_err(BackendFailure::from_error)?;
+    let identity = oi_kit_inference_core::PreparedInputIdentity::new(descriptors)
+        .map_err(BackendFailure::from_error)?;
     PreparedInputCacheIdentity::new(identity, fingerprint).map_err(BackendFailure::from_error)
 }

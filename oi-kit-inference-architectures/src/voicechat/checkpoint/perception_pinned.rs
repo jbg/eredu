@@ -1,8 +1,8 @@
 //! Released boundary-unit source layouts and encoding rules over typed perception slots.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::perception_specs::PerceptionDeclaration;
-use eredu_gguf::GgmlType;
-use eredu_nn::{DeclareLogicalParameters, ParameterSpec};
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::{DeclareLogicalParameters, ParameterSpec};
 use std::collections::BTreeMap;
 pub(super) fn released(
     out: &mut Vec<ReleasedTensor>,

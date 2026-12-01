@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use super::grouped::selection::RoutedColumnSum;
-use eredu_checkpoint::nvfp4::NvFp4MatrixFormat;
-use eredu_nn::LinearRowLayout;
+use oi_kit_inference_checkpoint::nvfp4::NvFp4MatrixFormat;
+use oi_kit_inference_nn::LinearRowLayout;
 use safemlx::{
     error::Exception,
     ops::{
@@ -237,7 +237,7 @@ impl BankDecoder {
         global: &Array,
         routes: &mut super::grouping::GroupedProjectionRows<'_>,
         source_rows: Option<&Array>,
-        activation: Option<eredu_nn::GatedProductPolicy>,
+        activation: Option<oi_kit_inference_nn::GatedProductPolicy>,
         layout: LinearRowLayout,
         sum: Option<RoutedColumnSum<'_>>,
         stream: &Stream,
@@ -274,7 +274,7 @@ impl BankDecoder {
                     sum.weights,
                     sum.plan,
                     sum.weights.dim(0),
-                    eredu_nn::GroupReduction::Sum,
+                    oi_kit_inference_nn::GroupReduction::Sum,
                     stream,
                 ),
                 None => Ok(output),

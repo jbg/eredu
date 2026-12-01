@@ -3,7 +3,7 @@ use crate::capture::{
     CaptureBackendProvider, PartitionCaptureBackendProvider, SpeculativeCaptureObserver,
 };
 use crate::inspection::{with_speculative_activation, SpeculativeActivationObserver};
-use eredu_core::speculative::{
+use oi_kit_inference_core::speculative::{
     SpeculativeActivationOrigin, SpeculativeActivationPhase, SpeculativeCaptureScope,
     SpeculativeControlError,
 };
@@ -51,7 +51,7 @@ fn speculative_partition_provider_retains_sparse_edits_and_native_failures() {
                     scope.spawn(move || {
                         let identity = crate::establish_communication_session(
                             &Bootstrap(transport(setup, rank, Fault::None)),
-                            &eredu_core::communication::CommunicationManifest::new(
+                            &oi_kit_inference_core::communication::CommunicationManifest::new(
                                 9,
                                 rank,
                                 vec![],
@@ -109,13 +109,13 @@ fn speculative_partition_provider_retains_sparse_edits_and_native_failures() {
                             session,
                             provider,
                             |error: &CaptureExecutionError<std::io::Error>| error.to_string(),
-                            eredu_core::SpeculativeRequestId::new(7),
+                            oi_kit_inference_core::SpeculativeRequestId::new(7),
                             vec![],
                             vec![SpeculativeCaptureScope::Prediction { depth: 0 }; 2],
                         )
                         .unwrap();
                         collector.set_activation_origin(Some(SpeculativeActivationOrigin {
-                            request: eredu_core::SpeculativeRequestId::new(7),
+                            request: oi_kit_inference_core::SpeculativeRequestId::new(7),
                             committed_tokens: 0,
                             prediction: 0,
                             prefix_digest: [7; 32],

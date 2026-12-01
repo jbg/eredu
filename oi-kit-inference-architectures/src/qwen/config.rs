@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::cache::derive_prompt_cache_architecture_fingerprint;
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_gguf::{MetadataArray, MetadataValue};
-use eredu_nn::RotarySpec;
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint;
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_nn::RotarySpec;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -181,10 +181,10 @@ impl ModelArgs {
         &self,
         unit_path: &str,
         _layer: usize,
-    ) -> Option<eredu_runtime::RoutedObservationPoints> {
+    ) -> Option<oi_kit_inference_runtime::RoutedObservationPoints> {
         self.is_moe().then(|| {
-            eredu_runtime::RoutedObservationPoints::new(
-                eredu_runtime::RoutedBankId::new(0),
+            oi_kit_inference_runtime::RoutedObservationPoints::new(
+                oi_kit_inference_runtime::RoutedBankId::new(0),
                 format!("{unit_path}.mlp"),
                 self.num_experts,
             )
@@ -230,11 +230,11 @@ impl Config for ModelArgs {
         &self,
         unit_path: &str,
         layer: usize,
-    ) -> Option<eredu_runtime::RoutedObservationPoints> {
+    ) -> Option<oi_kit_inference_runtime::RoutedObservationPoints> {
         ModelArgs::routed_observation_points(self, unit_path, layer)
     }
-    fn validate_config(&self) -> Result<(), eredu_nn::Error> {
-        self.validate().map_err(eredu_nn::Error::backend)
+    fn validate_config(&self) -> Result<(), oi_kit_inference_nn::Error> {
+        self.validate().map_err(oi_kit_inference_nn::Error::backend)
     }
     fn hidden_size(&self) -> i32 {
         self.hidden_size
@@ -284,7 +284,7 @@ impl Config for ModelArgs {
     }
     fn rotary_spec(&self, dimensions: i32) -> RotarySpec {
         RotarySpec {
-            arithmetic: eredu_nn::RotaryArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
             dimensions,
             base: self.rope_theta,
             traditional: false,

@@ -1,7 +1,7 @@
 //! Actual Flash-Next prediction seams, independent of component score equations.
 use super::*;
 use crate::qwen4_exp::{mtp::PredictionSpec, target::MixerSpec};
-use eredu_core::{speculative::SpeculativeCaptureScope, SymbolicDimension};
+use oi_kit_inference_core::{speculative::SpeculativeCaptureScope, SymbolicDimension};
 
 pub(super) fn register(
     placement: &mut ComponentPartitionLayout,
@@ -126,7 +126,7 @@ impl Registrar<'_> {
         &mut self,
         path: &str,
         axis: &str,
-        linear: &eredu_nn::LinearSpec,
+        linear: &oi_kit_inference_nn::LinearSpec,
         dimension: usize,
     ) -> Result<(), ComponentPartitionError> {
         if self.descriptor.observations.get(path).is_none() {
@@ -165,7 +165,7 @@ impl Registrar<'_> {
         if matching.next().map(|value| &value.dimension)
             != Some(&SymbolicDimension::Known(coordinates.global_count()))
             || matching.next().is_some()
-            || point.value_type != eredu_core::ObservationValueType::Tensor
+            || point.value_type != oi_kit_inference_core::ObservationValueType::Tensor
             || crate::speculative_execution::speculative_capture_scope(
                 self.descriptor,
                 &point.node_id,

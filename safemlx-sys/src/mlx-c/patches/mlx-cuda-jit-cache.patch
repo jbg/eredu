@@ -26,7 +26,7 @@ diff --git a/mlx/backend/cuda/jit_module.cpp b/mlx/backend/cuda/jit_module.cpp
 +  int major, minor, driver;
 +  CHECK_NVRTC_ERROR(nvrtcVersion(&major, &minor));
 +  CHECK_CUDA_ERROR(cuDriverGetVersion(&driver));
-+  auto path = root / "eredu-jit-v1" / version() /
++  auto path = root / "oi-kit-inference-jit-v1" / version() /
 +      fmt::format(
 +          "sm_{}{}-nvrtc_{}_{}-driver_{}",
 +          device.compute_capability_major(),

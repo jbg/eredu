@@ -22,7 +22,7 @@ final class ModelStore: ObservableObject {
 
     private let cache: HubCache
     private let hub: HubClient
-    private var engine: EreduEngine?
+    private var engine: OiKitInferenceEngine?
     private var loadedSnapshotPath: String?
     private var loadedModelLoadSeconds: TimeInterval?
     private static let recordsKey = "cachedModels"
@@ -128,7 +128,7 @@ final class ModelStore: ObservableObject {
             if engine == nil || loadedSnapshotPath != snapshotURL.path {
                 status = "Loading \(selectedModel.repoID)…"
                 let loadStartedAt = ProcessInfo.processInfo.systemUptime
-                engine = try await EreduEngine.load(modelAt: snapshotURL)
+                engine = try await OiKitInferenceEngine.load(modelAt: snapshotURL)
                 loadedModelLoadSeconds = ProcessInfo.processInfo.systemUptime - loadStartedAt
                 loadedSnapshotPath = snapshotURL.path
             }
@@ -151,7 +151,7 @@ final class ModelStore: ObservableObject {
 
     private static func finishedStatus(
         loadSeconds: TimeInterval?,
-        stats: EreduGenerationStats
+        stats: OiKitInferenceGenerationStats
     ) -> String {
         let load = loadSeconds.map { String(format: "%.2fs", $0) } ?? "—"
         let ttft = stats.generatedTokens > 0

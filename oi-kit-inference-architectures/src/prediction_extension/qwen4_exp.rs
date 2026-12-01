@@ -1,9 +1,9 @@
 //! Flash-Next operations plugged into the shared prediction lifecycle.
 use super::*;
 use crate::qwen4_exp::{mtp, target::TargetKernel};
-use eredu_nn::{residual_streams::ResidualStreamGeometry, EmbeddingOperator};
-use eredu_runtime::speculative::PredictionModule;
-use eredu_runtime::{RuntimeState, TensorParallelParameterProvider};
+use oi_kit_inference_nn::{residual_streams::ResidualStreamGeometry, EmbeddingOperator};
+use oi_kit_inference_runtime::speculative::PredictionModule;
+use oi_kit_inference_runtime::{RuntimeState, TensorParallelParameterProvider};
 
 /// Target-owned vocabulary access for prediction. The target session keeps these
 /// physical parameters resident across the complete prediction operation.
@@ -13,14 +13,14 @@ pub trait Qwen4PredictionTarget<B: GroupedNeuralBackend + DistributedNeuralBacke
         &mut self,
         tokens: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>;
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>;
     /// Projects prediction-collapsed hidden values without applying target readout.
     fn prediction_logits(
         &mut self,
         hidden: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error>;
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>;
 }
 impl<B: GroupedNeuralBackend + DistributedNeuralBackend> Qwen4PredictionTarget<B>
     for TargetKernel<B>
@@ -29,7 +29,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> Qwen4PredictionTarget<B
         &mut self,
         tokens: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.statics.embedding_mut()?.forward(tokens, context)
     }
     fn prediction_logits(
@@ -37,23 +37,23 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> Qwen4PredictionTarget<B
         hidden: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.statics
             .project_instrumented(hidden, None, context, instrumentation)
     }
 }
 
-impl<B, D, K, R> Qwen4PredictionTarget<B> for eredu_runtime::ComponentAdapter<D, K, R>
+impl<B, D, K, R> Qwen4PredictionTarget<B> for oi_kit_inference_runtime::ComponentAdapter<D, K, R>
 where
     B: GroupedNeuralBackend + DistributedNeuralBackend,
-    D: std::borrow::Borrow<eredu_runtime::ComponentDefinition>,
+    D: std::borrow::Borrow<oi_kit_inference_runtime::ComponentDefinition>,
     K: Qwen4PredictionTarget<B>,
 {
     fn prediction_embedding(
         &mut self,
         tokens: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.kernel_mut().prediction_embedding(tokens, context)
     }
     fn prediction_logits(
@@ -61,7 +61,7 @@ where
         hidden: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.kernel_mut()
             .prediction_logits(hidden, context, instrumentation)
     }
@@ -91,7 +91,8 @@ where
         + GroupedNeuralBackend
         + HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B>,
-    <M::ModelState as PredictionModelState<B>>::LayerState: eredu_runtime::RuntimeAppendStreams<B>,
+    <M::ModelState as PredictionModelState<B>>::LayerState:
+        oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     P: TensorParallelParameterProvider<B>,
     P::Error: std::fmt::Display,
 {
@@ -106,10 +107,10 @@ where
         mut shared: PredictionModule<B, M, mtp::PredictionShared<B>>,
         state: M::ModelState,
         provider: P,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let geometry = shared.as_mut().geometry();
         if units.is_empty() || state.layout().len() != units.len() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "Qwen4 prediction owners and state differ",
             ));
         }
@@ -119,7 +120,7 @@ where
                 || spec.feed_forward.residual.geometry != geometry
                 || state.layout().layers().get(depth) != Some(&spec.mixer.state_policy()?)
             {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "Qwen4 prediction owner/state geometry mismatch",
                 ));
             }
@@ -149,19 +150,26 @@ where
     depth: usize,
     state: &'a mut M::ModelState,
     provider: &'a mut P,
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
-impl<A, B, S, M, P> eredu_runtime::PredictionTargetOperation<A, B, S>
+impl<A, B, S, M, P> oi_kit_inference_runtime::PredictionTargetOperation<A, B, S>
     for Qwen4PredictionOperation<'_, '_, B, M, P>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + GroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
-    A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error> + Qwen4PredictionTarget<B>,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
+    A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + Qwen4PredictionTarget<B>,
     M: PredictionExtensionMaterializer<B>,
-    <M::ModelState as PredictionModelState<B>>::LayerState: eredu_runtime::RuntimeAppendStreams<B>,
+    <M::ModelState as PredictionModelState<B>>::LayerState:
+        oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     P: TensorParallelParameterProvider<B>,
     P::Error: std::fmt::Display,
 {
@@ -172,12 +180,14 @@ where
         _state: &mut S,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         let state = self
             .state
             .prediction_layers_mut()
             .get_mut(self.depth)
-            .ok_or_else(|| eredu_nn::Error::backend("Qwen4 prediction state is too shallow"))?;
+            .ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("Qwen4 prediction state is too shallow")
+            })?;
         let path = format!("mtp.layers.{}.prediction", self.depth);
         let mut instrumentation = match self.observer {
             Some(observer) => crate::decoder::ComponentInstrumentation::new(&path, observer),
@@ -224,7 +234,7 @@ where
             })();
             prediction_invocation(
                 outcome,
-                eredu_runtime::RuntimeLayerState::<B>::retained_values(state),
+                oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values(state),
                 |output| [&output.logits, &output.capture, &output.tokens],
             )
         })
@@ -237,8 +247,9 @@ where
         + GroupedNeuralBackend
         + HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B>,
-    <M::ModelState as PredictionModelState<B>>::LayerState: eredu_runtime::RuntimeAppendStreams<B>,
-    P: eredu_runtime::TensorParallelParameterProvider<B>,
+    <M::ModelState as PredictionModelState<B>>::LayerState:
+        oi_kit_inference_runtime::RuntimeAppendStreams<B>,
+    P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
     P::Error: std::fmt::Display,
     M::ModelState: 'static,
     A: Qwen4PredictionTarget<B>,
@@ -264,7 +275,7 @@ where
 
     fn maximum_prefill_chunk_tokens(
         &self,
-        selected: &eredu_runtime::SelectedSpeculativeRealization,
+        selected: &oi_kit_inference_runtime::SelectedSpeculativeRealization,
     ) -> Option<usize> {
         // Joint contract construction admits this sequence ceiling against both
         // target and prediction limits before their native owners are bound.
@@ -282,10 +293,10 @@ where
     fn logical_capture_shapes(
         &self,
         physical_shape: &[i32],
-    ) -> Result<Vec<Vec<usize>>, eredu_runtime::SpeculativeCaptureError> {
+    ) -> Result<Vec<Vec<usize>>, oi_kit_inference_runtime::SpeculativeCaptureError> {
         self.geometry
             .validate_streams(physical_shape)
-            .map_err(|_| eredu_runtime::SpeculativeCaptureError::ShapeMismatch)?;
+            .map_err(|_| oi_kit_inference_runtime::SpeculativeCaptureError::ShapeMismatch)?;
         Ok(vec![physical_shape.iter().map(|d| *d as usize).collect()])
     }
 
@@ -301,12 +312,15 @@ where
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
         mut observer: Option<
-            &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
         >,
     ) -> Result<(), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         if self.units.len() != lane.prediction_layers_mut().len() {
@@ -327,9 +341,9 @@ where
                         provider: &mut self.provider,
                         observer: observer.as_mut().map(|observer| {
                             &mut **observer
-                                as &mut dyn eredu_runtime::ActivationObserver<
+                                as &mut dyn oi_kit_inference_runtime::ActivationObserver<
                                     B::Tensor,
-                                    eredu_nn::Error,
+                                    oi_kit_inference_nn::Error,
                                 >
                         }),
                     })
@@ -344,11 +358,16 @@ where
         token: &B::Tensor,
         draft_index: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         let count = self.units.len();
@@ -382,15 +401,15 @@ where
         + GroupedNeuralBackend
         + HyperNeuralBackend,
 {
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     global_spec: std::sync::Arc<mtp::PredictionSpec>,
-    parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+    parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
     placement: Option<(
         super::PredictionPlacementSlot,
         std::sync::Arc<super::PreparedPredictionPlacement>,
     )>,
     spec: mtp::PredictionSpec,
-    state: eredu_runtime::SelectedStateRealization,
+    state: oi_kit_inference_runtime::SelectedStateRealization,
     layout: Option<std::sync::Arc<LocalModelLayout>>,
     shared: PreparedPredictionUnit<mtp::PredictionShared<B>>,
     units: Vec<PreparedPredictionUnit<mtp::PredictionUnit<B>>>,
@@ -410,15 +429,15 @@ where
     where
         M: PredictionExtensionMaterializer<B> + 'static,
         <M::ModelState as PredictionModelState<B>>::LayerState:
-            eredu_runtime::RuntimeAppendStreams<B>,
+            oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         P: TensorParallelParameterProvider<B> + 'static,
         P::Error: std::fmt::Display;
 
-    fn source(&self) -> &eredu_checkpoint::store::SharedCheckpointSource {
+    fn source(&self) -> &oi_kit_inference_checkpoint::store::SharedCheckpointSource {
         &self.source
     }
 
-    fn banks(&self) -> Vec<eredu_runtime::RoutedBankId> {
+    fn banks(&self) -> Vec<oi_kit_inference_runtime::RoutedBankId> {
         self.spec
             .units
             .iter()
@@ -433,34 +452,34 @@ where
         context: &mut M::Context<'_>,
         realize_state: impl FnOnce(
             &mut M::Context<'_>,
-            &eredu_runtime::SelectedStateRealization,
+            &oi_kit_inference_runtime::SelectedStateRealization,
         ) -> Result<M::ModelState, M::Error>,
     ) -> Result<
-        Self::Executor<M, eredu_runtime::ResidentExpertProvider>,
+        Self::Executor<M, oi_kit_inference_runtime::ResidentExpertProvider>,
         PredictionConstructionError<M::Error>,
     >
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
         M: PredictionExtensionMaterializer<B> + 'static,
         <M::ModelState as PredictionModelState<B>>::LayerState:
-            eredu_runtime::RuntimeAppendStreams<B>,
+            oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     {
         self.materialize_executor::<M, _>(
             context,
-            eredu_runtime::ResidentExpertProvider,
+            oi_kit_inference_runtime::ResidentExpertProvider,
             realize_state,
         )
     }
 
     fn with_provider<M, P>(
-        executor: Self::Executor<M, eredu_runtime::ResidentExpertProvider>,
+        executor: Self::Executor<M, oi_kit_inference_runtime::ResidentExpertProvider>,
         provider: P,
     ) -> Self::Executor<M, P>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
         M: PredictionExtensionMaterializer<B> + 'static,
         <M::ModelState as PredictionModelState<B>>::LayerState:
-            eredu_runtime::RuntimeAppendStreams<B>,
+            oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         P: TensorParallelParameterProvider<B> + 'static,
         P::Error: std::fmt::Display,
     {
@@ -481,18 +500,18 @@ where
         + HyperNeuralBackend,
 {
     pub(crate) fn new(
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         source_spec: &mtp::PredictionSpec,
         spec: mtp::PredictionSpec,
         partitions: Option<(
             &mtp::PredictionTensorPartition,
             &mtp::PredictionTensorPartition,
         )>,
-        state: eredu_runtime::SelectedStateRealization,
+        state: oi_kit_inference_runtime::SelectedStateRealization,
         tasks: &[ReplicatedTextMaterializationTask],
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self, eredu_core::artifact::ArtifactError> {
+    ) -> Result<Self, oi_kit_inference_core::artifact::ArtifactError> {
         let source_parameters = source_spec
             .parameter_description()
             .map_err(|error| invalid(error.to_string()))?;
@@ -518,7 +537,7 @@ where
                 let layout = partition
                     .local_layout(&parameters, &local)
                     .map_err(|error| invalid(error.to_string()))?;
-                let source_layout = eredu_runtime::prepare_transform_source_layout(
+                let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
                     tasks.iter().map(|task| task.lowering()),
                     || {
                         source_partition
@@ -579,7 +598,7 @@ where
                         .with_residency(residency),
                 )
             })
-            .collect::<Result<_, eredu_core::artifact::ArtifactError>>()?;
+            .collect::<Result<_, oi_kit_inference_core::artifact::ArtifactError>>()?;
         bindings.finish()?;
         Ok(Self {
             source,
@@ -596,7 +615,7 @@ where
     pub(crate) fn with_discovery_binding(
         mut self,
         binding: &crate::prepared_execution::RetainedPredictionBinding,
-    ) -> Result<Self, eredu_core::artifact::ArtifactError> {
+    ) -> Result<Self, oi_kit_inference_core::artifact::ArtifactError> {
         let (slot, topology) = &binding.placement;
         let layout = match &self.layout {
             Some(layout) => layout.clone(),
@@ -627,7 +646,7 @@ where
         Ok(self)
     }
     /// Original retained source; backend context construction must use this source.
-    pub fn source(&self) -> &eredu_checkpoint::store::SharedCheckpointSource {
+    pub fn source(&self) -> &oi_kit_inference_checkpoint::store::SharedCheckpointSource {
         &self.source
     }
     /// Selected formats and independent prediction state geometry.
@@ -641,11 +660,12 @@ where
     /// Architecture-admitted stream identities and finite bounds.
     pub fn streams(
         &self,
-    ) -> impl ExactSizeIterator<Item = &eredu_core::cache::append_stream::AppendStreamBinding> {
+    ) -> impl ExactSizeIterator<Item = &oi_kit_inference_core::cache::append_stream::AppendStreamBinding>
+    {
         self.state.append_streams()
     }
     /// Exact selected mechanisms for independent prediction-state construction.
-    pub fn state(&self) -> &eredu_runtime::SelectedStateRealization {
+    pub fn state(&self) -> &oi_kit_inference_runtime::SelectedStateRealization {
         &self.state
     }
     /// Realizes the independently selected state before binding immutable owners,
@@ -657,20 +677,20 @@ where
         provider: P,
         realize_state: impl FnOnce(
             &mut M::Context<'_>,
-            &eredu_runtime::SelectedStateRealization,
+            &oi_kit_inference_runtime::SelectedStateRealization,
         ) -> Result<M::ModelState, M::Error>,
     ) -> Result<MaterializedQwen4Prediction<B, M, P>, PredictionConstructionError<M::Error>>
     where
         M: PredictionExtensionMaterializer<B>,
         <M::ModelState as PredictionModelState<B>>::LayerState:
-            eredu_runtime::RuntimeAppendStreams<B>,
+            oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         P: TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let state =
             realize_state(context, &self.state).map_err(PredictionConstructionError::State)?;
         if state.layout() != self.state.layout() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "native prediction state differs from selected geometry",
             )
             .into());
@@ -682,7 +702,7 @@ where
         let executor = MaterializedQwen4Prediction::new(units, shared, state, provider)?;
         if let Some((slot, placement)) = placement {
             slot.set(placement).map_err(|_| {
-                eredu_nn::Error::backend(
+                oi_kit_inference_nn::Error::backend(
                     "prediction placement was already bound for these prepared sources",
                 )
             })?;
@@ -704,12 +724,12 @@ where
     where
         M: PredictionExtensionMaterializer<B>,
     {
-        let shared = eredu_runtime::speculative::materialize_prediction_module::<B, M, _>(
+        let shared = oi_kit_inference_runtime::speculative::materialize_prediction_module::<B, M, _>(
             context,
             self.shared,
             self.layout.as_deref(),
         )?;
-        let units = eredu_runtime::speculative::materialize_prediction_units::<B, M, _>(
+        let units = oi_kit_inference_runtime::speculative::materialize_prediction_units::<B, M, _>(
             context,
             self.units,
             self.layout.as_deref(),
@@ -724,7 +744,7 @@ pub(crate) fn speculative_contract(
     target_identity: &str,
     target_limits: crate::qwen4_exp::target::TargetLimits,
     request: super::EmbeddedSpeculativeContractRequest,
-) -> Result<super::EmbeddedSpeculativeContract, eredu_core::artifact::ArtifactError> {
+) -> Result<super::EmbeddedSpeculativeContract, oi_kit_inference_core::artifact::ArtifactError> {
     use super::*;
     if request.target.as_str() != target_identity {
         return Err(invalid(

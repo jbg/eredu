@@ -5,9 +5,9 @@ use std::{
     num::NonZeroUsize,
 };
 
-use eredu_core::{RealtimeChannelId, RealtimeChannelLayout, RealtimeSlotCoordinate};
+use oi_kit_inference_core::{RealtimeChannelId, RealtimeChannelLayout, RealtimeSlotCoordinate};
 
-use eredu_core::RealtimeChannelPayload;
+use oi_kit_inference_core::RealtimeChannelPayload;
 
 /// Process-local identity of the canonical session state owning payload tensors.
 #[derive(Debug, Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -601,8 +601,8 @@ pub enum RealtimePayloadHistoryError {
 #[cfg(test)]
 mod tests {
     use crate::RealtimeIngressContract;
-    use eredu_core::sampling::TokenDomain;
-    use eredu_core::{RealtimeFrameConvention, RealtimeSpeechConfig};
+    use oi_kit_inference_core::sampling::TokenDomain;
+    use oi_kit_inference_core::{RealtimeFrameConvention, RealtimeSpeechConfig};
 
     use super::*;
 

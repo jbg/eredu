@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::execution_control::{admitted_intervention_storage_bytes, storage, TraceLimits};
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{AdmittedCapturePlan, CaptureLimits, CaptureUsage},
     intervention::AdmittedInterventionPlan,
 };

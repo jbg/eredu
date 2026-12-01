@@ -5,13 +5,17 @@
 //! This preserves the reference startup delay and finite-edge envelope; ordinary
 //! finite reconstruction and streamed output have different endpoint normalization.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
 use crate::{spectral::PeriodicHannIstft, streaming::StreamPhase, Error};
-use eredu_nn::{Index, NeuralBackend, NeuralOperatorCapabilities, Tensor, TensorElementType};
+use oi_kit_inference_nn::{
+    Index, NeuralBackend, NeuralOperatorCapabilities, Tensor, TensorElementType,
+};
 
 /// Released spectral synthesis geometry, independent of latent upsampling rates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

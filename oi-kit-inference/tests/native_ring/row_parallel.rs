@@ -2,15 +2,15 @@
 #[path = "../support/component_coordinator.rs"]
 mod component_coordinator;
 
-use eredu_backend_mlx::{backend::nn::shared::MlxNeuralBackend as Backend, MlxTensor};
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::{
+use oi_kit_inference_backend_mlx::{backend::nn::shared::MlxNeuralBackend as Backend, MlxTensor};
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::{
     Error, LinearFormatSpec, LinearSpec, NeuralBackend, ParameterMetadata, ParameterSpec,
     ParameterVisitorMut, Parameterized, ProjectionInputObserver, Tensor,
 };
 use safemlx::{Array, Device, DeviceType, Stream};
 
-const WORKER: &str = "EREDU_ROW_PARALLEL_AGREEMENT_WORKER";
+const WORKER: &str = "OI_KIT_INFERENCE_ROW_PARALLEL_AGREEMENT_WORKER";
 
 fn tensor(values: &[f32], shape: &[i32]) -> MlxTensor {
     MlxTensor::from_array(Array::from_slice(values, shape))
@@ -71,7 +71,7 @@ impl ProjectionInputObserver<MlxTensor> for Observer {
     fn observe_generated(
         &mut self,
         _: &MlxTensor,
-        _: &eredu_nn::GeneratedTensorSource,
+        _: &oi_kit_inference_nn::GeneratedTensorSource,
         generate: &mut dyn FnMut() -> Result<MlxTensor, Error>,
     ) -> Result<(), Error> {
         self.observe(&generate()?)
@@ -94,7 +94,7 @@ fn native_row_parallel_agreement_worker() {
     assert_eq!(world.size(), 2);
     let rank = world.rank();
     let stream = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
-    use eredu_runtime::replicated_execution::ReplicatedCoordinator as _;
+    use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator as _;
     let mut coordinator = component_coordinator::coordinator(&world, &stream);
     assert_eq!(coordinator.is_owner(), rank == 1);
     let decision = || MlxTensor::from_array(Array::from_slice(&[rank as i32 + 7], &[1]));

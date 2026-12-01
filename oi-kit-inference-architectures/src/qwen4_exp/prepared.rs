@@ -15,7 +15,7 @@ use super::{
         BoundTargetSpec, TargetLimits, TargetSpec, UnitSpec,
     },
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     store::{
         PreparedCheckpointSource, PreparedTensorSource, RestrictedCheckpointSource,
@@ -24,9 +24,9 @@ use eredu_checkpoint::{
     validation::resolve_safetensors_plan,
     LinearFormat,
 };
-use eredu_core::residency::ResidencyPolicy;
-use eredu_nn::{Error, LinearFormatSpec};
-use eredu_runtime::{
+use oi_kit_inference_core::residency::ResidencyPolicy;
+use oi_kit_inference_nn::{Error, LinearFormatSpec};
+use oi_kit_inference_runtime::{
     ParameterBankRecipes, PreparedParameterRecipes, PreparedRowLookup, RowLookupLimits,
     RowResidencyRange,
 };
@@ -70,22 +70,22 @@ pub enum PreparationError {
     Table(#[from] checkpoint::NGramArtifactError),
     /// Row geometry or admitted workspace is invalid.
     #[error(transparent)]
-    Rows(#[from] eredu_runtime::RowLookupError),
+    Rows(#[from] oi_kit_inference_runtime::RowLookupError),
     /// No exact row mechanism or admitted bank resources cover this target.
     #[error(transparent)]
-    RowSelection(#[from] eredu_runtime::RowLookupSelectionError),
+    RowSelection(#[from] oi_kit_inference_runtime::RowLookupSelectionError),
     /// Named stream geometry or finite read/storage bounds are invalid.
     #[error(transparent)]
-    Streams(#[from] eredu_core::cache::append_stream::AppendStreamError),
+    Streams(#[from] oi_kit_inference_core::cache::append_stream::AppendStreamError),
     /// Portable context or state-memory projection is invalid.
     #[error(transparent)]
-    Capability(#[from] eredu_core::CapabilityError),
+    Capability(#[from] oi_kit_inference_core::CapabilityError),
     /// Portable module specification is invalid.
     #[error(transparent)]
     Neural(#[from] Error),
     /// Shared exact parameter-resource preparation failed.
     #[error(transparent)]
-    Parameters(#[from] eredu_runtime::RecipeBindingError),
+    Parameters(#[from] oi_kit_inference_runtime::RecipeBindingError),
 }
 
 /// A complete target's source-format construction and retained artifact ownership.
@@ -197,13 +197,14 @@ impl PreparedTarget {
         &self,
         limits: RowLookupLimits,
         policy: ResidencyPolicy,
-    ) -> Result<eredu_runtime::PreparedRowLookups, PreparationError> {
+    ) -> Result<oi_kit_inference_runtime::PreparedRowLookups, PreparationError> {
         let entries = self
             .tables
             .keys()
             .map(|layer| self.row_lookup(*layer, limits, policy))
             .collect::<Result<Vec<_>, _>>()?;
-        let rows = eredu_runtime::PreparedRowLookups::new(entries, self.spec.units.len())?;
+        let rows =
+            oi_kit_inference_runtime::PreparedRowLookups::new(entries, self.spec.units.len())?;
         rows.validate_other_banks([0])?;
         Ok(rows)
     }
@@ -221,7 +222,7 @@ impl PreparedTarget {
             .ok_or_else(|| PreparationError::Contract("layer has no table".into()))?;
         if limits.requests < self.spec.limits.lookup_rows {
             return Err(PreparationError::Rows(
-                eredu_runtime::RowLookupError::Budget {
+                oi_kit_inference_runtime::RowLookupError::Budget {
                     resource: "target lookup requests",
                     required: self.spec.limits.lookup_rows as u64,
                     limit: limits.requests as u64,
@@ -260,7 +261,7 @@ fn select_expert(
 #[derive(Debug, Clone)]
 struct ParameterFormats(
     BTreeMap<String, LinearFormat>,
-    BTreeMap<String, eredu_nn::LinearRowLayout>,
+    BTreeMap<String, oi_kit_inference_nn::LinearRowLayout>,
 );
 impl ParameterFormats {
     fn get(&self, name: &str) -> Result<LinearFormat, Error> {
@@ -279,7 +280,7 @@ impl ParameterFormats {
             self.1
                 .get(name)
                 .copied()
-                .unwrap_or(eredu_nn::LinearRowLayout::Contiguous),
+                .unwrap_or(oi_kit_inference_nn::LinearRowLayout::Contiguous),
         )
     }
 }
@@ -326,11 +327,14 @@ mod resources;
 pub use observations::{PredictionDiscovery, PredictionObservationBinding};
 pub use resources::TargetResourceReport;
 
-fn safetensors_formats_and_banks<'a, C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+fn safetensors_formats_and_banks<
+    'a,
+    C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+>(
     catalog: &C,
     keys: &[String],
     encoding: &SafetensorsEncoding,
-    banks: impl IntoIterator<Item = &'a eredu_nn::GroupedGatedProductSpec>,
+    banks: impl IntoIterator<Item = &'a oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<
     (
         ParameterFormats,
@@ -391,13 +395,13 @@ fn safetensors_formats_and_banks<'a, C: eredu_checkpoint::recipe::RecipeCatalog 
     );
     let mut expert_banks = BTreeMap::new();
     for (root, declared) in banks {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let source = declared.packed_parameters()?;
         let bank = crate::shared_routed::checkpoint::gated_expert_recipes(
             catalog,
             checkpoint::experts::source_root(&source).map_err(PreparationError::Contract)?,
             0..source.group_count(),
-            eredu_checkpoint::store::TensorSelection::Full,
+            oi_kit_inference_checkpoint::store::TensorSelection::Full,
             checkpoint::schema::aliases,
         )
         .map_err(PreparationError::Contract)?;
@@ -410,7 +414,7 @@ fn safetensors_formats_and_banks<'a, C: eredu_checkpoint::recipe::RecipeCatalog 
         ) {
             formats.1.insert(
                 source.gate_up().parameter.id.to_string(),
-                eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
             );
         }
         for parameter in declared.logical_parameters()? {

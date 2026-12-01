@@ -1,13 +1,13 @@
 //! Portable type composition for bound text execution.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{NativeTextValues, TextExecutableTypes},
     communication::CommunicationAuthority,
     input::PreparedInputInspector,
     speculative::embedded::EmbeddedPredictionOperators,
     BackendFailure, CollectiveGroupId, PreparedInputPart, PreparedInputPayload, PreparedModelInput,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 use crate::{
     parameter_operations::BankParameterReplacementFacts,
@@ -222,7 +222,7 @@ impl<N: TextPredictionPrimitives> EmbeddedTextBinding for PortableTextTypes<N> {
         range: std::ops::Range<usize>,
         queue: &N::Context,
     ) -> Result<N::Tensor, PredictionError<N>> {
-        eredu_nn::sequence::span(tokens, range, queue)
+        oi_kit_inference_nn::sequence::span(tokens, range, queue)
             .map_err(|error| N::input_failure(BackendFailure::from_error(error)))
     }
     fn settle_input(value: &N::Tensor) -> Result<(), PredictionError<N>> {

@@ -3,7 +3,7 @@
 use super::{TextSessionDriver, TextSessionResources};
 use crate::{executable_binding::InstalledTextExecutable, expert::ParameterBanksResidencyReport};
 use crate::{CacheResidencyReport, DenseDiskStreamReport, ResidencyReport};
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextExecutableTypes, session_authority::SessionRetirement, BackendFailure,
 };
 
@@ -78,10 +78,10 @@ impl<R: 'static, N: TextResidencyTelemetry<R>, G> TextSessionDriver<R, N, G> {
 
     pub(super) fn text_expert_cache_telemetry(
         &self,
-    ) -> Result<Option<eredu_core::ExpertCacheTelemetry>, BackendFailure> {
+    ) -> Result<Option<oi_kit_inference_core::ExpertCacheTelemetry>, BackendFailure> {
         self.parameter_bank_report()
             .map(|report| {
-                report.map(|report| eredu_core::ExpertCacheTelemetry {
+                report.map(|report| oi_kit_inference_core::ExpertCacheTelemetry {
                     owned_experts: report.owned_entries(),
                     owned_bytes: report.owned_bytes(),
                     host_resident_experts: report.host_resident_entries(),

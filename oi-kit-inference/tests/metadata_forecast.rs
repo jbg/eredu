@@ -1,19 +1,19 @@
 //! Architecture inspection and facade forecast parity with cold mock facts.
-use eredu::api::*;
-use eredu_architectures::PreparationMechanismProvider;
-use eredu_core::communication::CommunicationCapabilities;
-use eredu_core::{
+use oi_kit_inference::api::*;
+use oi_kit_inference_architectures::PreparationMechanismProvider;
+use oi_kit_inference_core::communication::CommunicationCapabilities;
+use oi_kit_inference_core::{
     MediaFeatureAvailability, ModelConfigurationResolver, PreparationMechanismCapabilities,
     SessionCapabilities,
 };
-use eredu_runtime::*;
+use oi_kit_inference_runtime::*;
 use std::collections::BTreeMap;
 
 struct Mechanisms;
 impl ReplicatedTextMechanismSupport for Mechanisms {
     fn facts(&self, _: StateComponentPlacement) -> BackendMechanismFacts {
         BackendMechanismFacts::new(
-            eredu_nn::NeuralOperatorCapabilities::ALL,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::ALL,
             [
                 WeightResidencyMechanism::Resident,
                 WeightResidencyMechanism::Windowed,
@@ -38,13 +38,13 @@ impl ReplicatedTextMechanismSupport for Mechanisms {
     }
     fn floating_state_dtype(
         &self,
-        _: &eredu_core::checkpoint::TensorDtype,
+        _: &oi_kit_inference_core::checkpoint::TensorDtype,
     ) -> Option<StateStorageDtype> {
         Some(StateStorageDtype::F32)
     }
     fn supports_state_component(
         &self,
-        _: &[eredu_core::cache::StateTensorDimension],
+        _: &[oi_kit_inference_core::cache::StateTensorDimension],
         _: StateStorageDtype,
         _: StateComponentPlacement,
     ) -> bool {
@@ -56,7 +56,7 @@ impl PreparationMechanismProvider for Mechanisms {
         let mut caps = PreparationMechanismCapabilities::new(true, true)
             .with_safetensors_quantization(true, true)
             .with_gguf_quantized_loading(true)
-            .with_input_modalities(eredu_core::InputModalities {
+            .with_input_modalities(oi_kit_inference_core::InputModalities {
                 text: true,
                 image: false,
                 audio: false,
@@ -65,9 +65,9 @@ impl PreparationMechanismProvider for Mechanisms {
             .with_exact_completion(true)
             .with_session(SessionCapabilities::new(true, true, true));
         for residency in [
-            eredu_core::ResidencyRequest::FullyResident,
-            eredu_core::ResidencyRequest::LayerwiseHost,
-            eredu_core::ResidencyRequest::DenseDiskStream,
+            oi_kit_inference_core::ResidencyRequest::FullyResident,
+            oi_kit_inference_core::ResidencyRequest::LayerwiseHost,
+            oi_kit_inference_core::ResidencyRequest::DenseDiskStream,
         ] {
             caps = caps.with_residency(residency, true);
         }
@@ -84,7 +84,13 @@ impl PreparationMechanismProvider for Mechanisms {
         synthesize_replicated_text_capabilities(r, q, self)
     }
     fn processor_capabilities(&self) -> MediaPrimitiveCapabilities {
-        MediaPrimitiveCapabilities::new([], [eredu_core::InputModality::Text], [], [], u64::MAX)
+        MediaPrimitiveCapabilities::new(
+            [],
+            [oi_kit_inference_core::InputModality::Text],
+            [],
+            [],
+            u64::MAX,
+        )
     }
     fn speculative_capabilities(&self) -> SpeculativeMechanismCapabilities {
         SpeculativeMechanismCapabilities::new([])
@@ -92,9 +98,11 @@ impl PreparationMechanismProvider for Mechanisms {
     fn communication_capabilities(&self) -> CommunicationCapabilities {
         CommunicationCapabilities::new([]).unwrap()
     }
-    fn recipe_materialization_workspace<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+    fn recipe_materialization_workspace<
+        C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+    >(
         &self,
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
         source: &C,
     ) -> Result<u64, String> {
         recipe
@@ -132,7 +140,7 @@ fn safetensors_fixture_with_config(
     config: serde_json::Value,
 ) -> (tempfile::TempDir, ArtifactMetadata) {
     let root = tempfile::tempdir().unwrap();
-    let resolved = eredu_architectures::configuration::MODEL_CONFIGURATIONS
+    let resolved = oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS
         .resolve_safetensors(&config)
         .unwrap();
     let plan = resolved
@@ -166,8 +174,8 @@ fn safetensors_fixture_with_config(
             }
             let dtype = if matches!(
                 tensor.dtype,
-                eredu_checkpoint::schema::StoredDtypeConstraint::Exact(
-                    eredu_checkpoint::StoredDtype::U32
+                oi_kit_inference_checkpoint::schema::StoredDtypeConstraint::Exact(
+                    oi_kit_inference_checkpoint::StoredDtype::U32
                 )
             ) {
                 "U32"
@@ -235,12 +243,12 @@ fn assert_parity(local: ModelInspectionOutcome, remote: ModelInspectionOutcome) 
     );
     for positions in [4, 128, 2000] {
         let mut options = GenerationMemoryOptions::new(
-            eredu_core::InputTokenCount::text(positions),
+            oi_kit_inference_core::InputTokenCount::text(positions),
             GenerationMemoryPlacement::Unified,
         );
         options.max_output_tokens = Some(32);
         options.budget.available_bytes = Some(1 << 30);
-        let calibration = eredu_runtime::memory_forecast::ForecastCalibration::default();
+        let calibration = oi_kit_inference_runtime::memory_forecast::ForecastCalibration::default();
         let local = forecast_inspected_generation(&local, &options, &calibration).unwrap();
         let remote = forecast_inspected_generation(&remote, &options, &calibration).unwrap();
         assert_eq!(local.request, remote.request);
@@ -257,17 +265,21 @@ fn assert_parity(local: ModelInspectionOutcome, remote: ModelInspectionOutcome) 
     let selected = remote.clone().into_selected().unwrap();
     let (inspection, preparation) = selected.into_parts();
     assert!(matches!(
-        eredu_core::ModelPreparationPlan::from_retained_admission(
+        oi_kit_inference_core::ModelPreparationPlan::from_retained_admission(
             inspection.clone(),
             preparation.admission()
         ),
-        Err(eredu_core::artifact::ArtifactError::MetadataOnly)
+        Err(oi_kit_inference_core::artifact::ArtifactError::MetadataOnly)
     ));
     assert!(matches!(
-        eredu_core::plan_model_preparation(inspection, Default::default(), Default::default()),
-        Err(eredu_core::artifact::ArtifactError::MetadataOnly)
+        oi_kit_inference_core::plan_model_preparation(
+            inspection,
+            Default::default(),
+            Default::default()
+        ),
+        Err(oi_kit_inference_core::artifact::ArtifactError::MetadataOnly)
     ));
-    assert!(eredu_architectures::prepare_inspected_model_sources(remote).is_err());
+    assert!(oi_kit_inference_architectures::prepare_inspected_model_sources(remote).is_err());
 }
 #[test]
 fn supplied_safetensors_headers_match_local_forecasts_without_files() {
@@ -282,8 +294,12 @@ fn supplied_safetensors_headers_match_local_forecasts_without_files() {
             let (root, metadata) = safetensors_fixture(split);
             let request = NormalizedLoadRequest::default()
                 .with_weight_residency(WeightResidency::with_layers(layers));
-            let local =
-                eredu_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
+            let local = oi_kit_inference_architectures::inspect_model(
+                root.path(),
+                &request,
+                &Mechanisms,
+                MEDIA,
+            );
             root.close().unwrap();
             let remote = inspect_model_metadata(&metadata, &request, &Mechanisms, MEDIA);
             assert_parity(local, remote);
@@ -298,7 +314,8 @@ fn supplied_safetensors_headers_match_local_forecasts_without_files() {
     let request = NormalizedLoadRequest::default().with_weight_residency(
         WeightResidency::with_layers(LayerWeightResidency::LayerwiseHost(Default::default())),
     );
-    let local = eredu_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
+    let local =
+        oi_kit_inference_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
     root.close().unwrap();
     assert_parity(
         local,
@@ -314,7 +331,8 @@ fn supplied_safetensors_headers_match_local_forecasts_without_files() {
             DenseDiskStreamLoadOptions::new(1 << 20, 1 << 20, 2, 1).unwrap(),
         )),
     );
-    let local = eredu_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
+    let local =
+        oi_kit_inference_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
     root.close().unwrap();
     assert_parity(
         local,
@@ -324,7 +342,8 @@ fn supplied_safetensors_headers_match_local_forecasts_without_files() {
     let request = NormalizedLoadRequest::default().with_weight_residency(
         WeightResidency::with_layers(LayerWeightResidency::LayerwiseHost(Default::default())),
     );
-    let local = eredu_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
+    let local =
+        oi_kit_inference_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
     root.close().unwrap();
     assert_parity(
         local,
@@ -355,27 +374,32 @@ fn malformed_metadata_returns_diagnostics_without_selection() {
 }
 
 fn gguf_fixture(
-    encoding: eredu_gguf::GgmlType,
+    encoding: oi_kit_inference_gguf::GgmlType,
     split: bool,
     family: &str,
 ) -> (tempfile::TempDir, std::path::PathBuf, ArtifactMetadata) {
-    use eredu_gguf::{GgmlType, MetadataValue as V, TensorInput, Writer};
+    use oi_kit_inference_gguf::{GgmlType, MetadataValue as V, TensorInput, Writer};
     let root = tempfile::tempdir().unwrap();
     let plan = if family == "qwen3" {
         let mut config = config();
         config["model_type"] = serde_json::json!("qwen3");
-        let args = eredu_architectures::qwen::model_args_from_config_value(&config).unwrap();
-        let declaration = eredu_architectures::qwen::Declaration::new(args).unwrap();
-        eredu_architectures::qwen::gguf_plan(&declaration).unwrap()
+        let args =
+            oi_kit_inference_architectures::qwen::model_args_from_config_value(&config).unwrap();
+        let declaration = oi_kit_inference_architectures::qwen::Declaration::new(args).unwrap();
+        oi_kit_inference_architectures::qwen::gguf_plan(&declaration).unwrap()
     } else if family == "k2-horizon" {
         let args =
-            eredu_architectures::k2_horizon::model_args_from_config_value(&k2_config()).unwrap();
-        let declaration = eredu_architectures::k2_horizon::Declaration::new(args).unwrap();
-        eredu_architectures::k2_horizon::gguf_plan(&declaration).unwrap()
+            oi_kit_inference_architectures::k2_horizon::model_args_from_config_value(&k2_config())
+                .unwrap();
+        let declaration =
+            oi_kit_inference_architectures::k2_horizon::Declaration::new(args).unwrap();
+        oi_kit_inference_architectures::k2_horizon::gguf_plan(&declaration).unwrap()
     } else {
-        let args = eredu_architectures::llama::model_args_from_config_value(&config()).unwrap();
-        let declaration = eredu_architectures::decoder::DecoderDeclaration::new(&args).unwrap();
-        eredu_architectures::llama::gguf_plan(&args, &declaration).unwrap()
+        let args =
+            oi_kit_inference_architectures::llama::model_args_from_config_value(&config()).unwrap();
+        let declaration =
+            oi_kit_inference_architectures::decoder::DecoderDeclaration::new(&args).unwrap();
+        oi_kit_inference_architectures::llama::gguf_plan(&args, &declaration).unwrap()
     };
     let tensors = plan
         .common_tensors
@@ -470,7 +494,7 @@ fn gguf_fixture(
             .unwrap();
         let mut bytes = bytes.into_inner();
         std::fs::write(root.path().join(&member), &bytes).unwrap();
-        let reader = eredu_gguf::Reader::new(std::io::Cursor::new(&bytes)).unwrap();
+        let reader = oi_kit_inference_gguf::Reader::new(std::io::Cursor::new(&bytes)).unwrap();
         let offset = reader
             .tensors()
             .iter()
@@ -502,12 +526,13 @@ fn gguf_fixture(
 
 #[test]
 fn supplied_gguf_headers_match_local_forecasts_without_files() {
-    use eredu_gguf::GgmlType::*;
+    use oi_kit_inference_gguf::GgmlType::*;
     for dtype in [F32, F16, Bf16, Q4_0, Q8_0] {
         for split in [false, true] {
             let (root, first, metadata) = gguf_fixture(dtype, split, "llama");
             let request = NormalizedLoadRequest::default();
-            let local = eredu_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
+            let local =
+                oi_kit_inference_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
             root.close().unwrap();
             let remote = inspect_model_metadata(&metadata, &request, &Mechanisms, MEDIA);
             assert_parity(local, remote);
@@ -515,7 +540,7 @@ fn supplied_gguf_headers_match_local_forecasts_without_files() {
     }
     let (root, first, metadata) = gguf_fixture(Q4_0, false, "nanbeige");
     let request = NormalizedLoadRequest::default();
-    let local = eredu_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
+    let local = oi_kit_inference_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
     root.close().unwrap();
     assert_parity(
         local,
@@ -523,7 +548,7 @@ fn supplied_gguf_headers_match_local_forecasts_without_files() {
     );
     let (root, first, metadata) = gguf_fixture(Q8_0, false, "qwen3");
     let request = NormalizedLoadRequest::default();
-    let local = eredu_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
+    let local = oi_kit_inference_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
     root.close().unwrap();
     assert_parity(
         local,
@@ -531,7 +556,7 @@ fn supplied_gguf_headers_match_local_forecasts_without_files() {
     );
     let (root, first, metadata) = gguf_fixture(F32, false, "k2-horizon");
     let request = NormalizedLoadRequest::default();
-    let local = eredu_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
+    let local = oi_kit_inference_architectures::inspect_model(&first, &request, &Mechanisms, MEDIA);
     root.close().unwrap();
     assert_parity(
         local,
@@ -540,13 +565,13 @@ fn supplied_gguf_headers_match_local_forecasts_without_files() {
 }
 
 #[test]
-#[ignore = "requires EREDU_METADATA_GGUF pointing to a pinned released text checkpoint"]
+#[ignore = "requires OI_KIT_INFERENCE_METADATA_GGUF pointing to a pinned released text checkpoint"]
 fn released_gguf_metadata_forecast_parity() {
     use std::io::Read;
     let path = std::path::PathBuf::from(
-        std::env::var_os("EREDU_METADATA_GGUF").expect("EREDU_METADATA_GGUF"),
+        std::env::var_os("OI_KIT_INFERENCE_METADATA_GGUF").expect("OI_KIT_INFERENCE_METADATA_GGUF"),
     );
-    let checkpoint = eredu_gguf::Checkpoint::open(&path).unwrap();
+    let checkpoint = oi_kit_inference_gguf::Checkpoint::open(&path).unwrap();
     let headers = checkpoint
         .shards()
         .iter()
@@ -584,7 +609,7 @@ fn released_gguf_metadata_forecast_parity() {
     };
     let request = NormalizedLoadRequest::default();
     assert_parity(
-        eredu_architectures::inspect_model(&path, &request, &Mechanisms, MEDIA),
+        oi_kit_inference_architectures::inspect_model(&path, &request, &Mechanisms, MEDIA),
         inspect_model_metadata(&metadata, &request, &Mechanisms, MEDIA),
     );
 }
@@ -596,7 +621,12 @@ fn supplied_affine_safetensors_forecasts_include_quantization_companions() {
     for split in [false, true] {
         let (root, metadata) = safetensors_fixture_with_config(split, config.clone());
         let request = NormalizedLoadRequest::default();
-        let local = eredu_architectures::inspect_model(root.path(), &request, &Mechanisms, MEDIA);
+        let local = oi_kit_inference_architectures::inspect_model(
+            root.path(),
+            &request,
+            &Mechanisms,
+            MEDIA,
+        );
         root.close().unwrap();
         assert_parity(
             local,

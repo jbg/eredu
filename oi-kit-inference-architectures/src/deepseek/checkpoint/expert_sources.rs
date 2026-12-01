@@ -1,7 +1,9 @@
 //! Released expert layouts referencing the construction-owned packed projections.
 
-use eredu_checkpoint::expert::{GatedProductExpertLayoutNames, IndependentGatedProductExpertNames};
-use eredu_nn::PackedGatedProductParameters;
+use oi_kit_inference_checkpoint::expert::{
+    GatedProductExpertLayoutNames, IndependentGatedProductExpertNames,
+};
+use oi_kit_inference_nn::PackedGatedProductParameters;
 
 fn names(
     source: &PackedGatedProductParameters<'_>,

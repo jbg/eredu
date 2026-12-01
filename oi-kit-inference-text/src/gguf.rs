@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use eredu_gguf::MetadataValue as GgufMetadataValue;
+use oi_kit_inference_gguf::MetadataValue as GgufMetadataValue;
 use serde_json::{Map, Value};
 use tokenizers::{
     decoders::{
@@ -683,7 +683,9 @@ fn tokenizer_error(message: impl Into<String>) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use eredu_gguf::{MetadataArray as GgufMetadataArray, MetadataValue as GgufMetadataValue};
+    use oi_kit_inference_gguf::{
+        MetadataArray as GgufMetadataArray, MetadataValue as GgufMetadataValue,
+    };
 
     use super::*;
 
@@ -1086,11 +1088,12 @@ mod tests {
     #[test]
     #[ignore = "requires the pinned published GGUF and official tokenizer JSON"]
     fn released_diffusion_gemma_bpe_matches_official_tokenizer() {
-        let path = std::env::var_os("EREDU_DIFFUSION_GGUF").expect("GGUF path");
+        let path = std::env::var_os("OI_KIT_INFERENCE_DIFFUSION_GGUF").expect("GGUF path");
         let root = std::path::PathBuf::from(
-            std::env::var_os("EREDU_DIFFUSION_CHECKPOINT").expect("official checkpoint path"),
+            std::env::var_os("OI_KIT_INFERENCE_DIFFUSION_CHECKPOINT")
+                .expect("official checkpoint path"),
         );
-        let checkpoint = eredu_gguf::Checkpoint::open(path).unwrap();
+        let checkpoint = oi_kit_inference_gguf::Checkpoint::open(path).unwrap();
         let metadata = checkpoint
             .metadata()
             .iter()

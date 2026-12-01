@@ -4,13 +4,13 @@
 //! It establishes exact completion and host validation before publishing this
 //! candidate; these equations do not create a scheduler or execute tools.
 
-use eredu_core::sampling::DenseSamplingBackend;
+use oi_kit_inference_core::sampling::DenseSamplingBackend;
 
 #[path = "execution_coordination.rs"]
 mod coordination;
 use coordination::ExecutionCoordination;
 use coordination::{finish_child, gate, invocation_descriptor, ExecutionPhase};
-pub use eredu_core::realtime_mechanisms::RealtimeJointStateParts;
+pub use oi_kit_inference_core::realtime_mechanisms::RealtimeJointStateParts;
 
 use super::function_head_layered::FunctionHeadExecution;
 use super::tts_conditioning_layered::{ConditioningExecution, ResidentConditioning};
@@ -20,14 +20,16 @@ use super::tts_rvq::RvqRefinement;
 use super::tts_rvq_layered::RvqExecution;
 use super::tts_transformer::TtsTransformer;
 use super::tts_transformer_layered::{CausalTransformerExecution, TransformerExecution};
-use eredu_codec::ear::{AudioDecoder, AudioDecoderExecution};
-use eredu_codec::ear_decoder::DecoderState;
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_codec::ear::{AudioDecoder, AudioDecoderExecution};
+use oi_kit_inference_codec::ear_decoder::DecoderState;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_core::sampling::TokenDomain;
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, GroupedNeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::RealtimeGenerationBranch;
+use oi_kit_inference_core::sampling::TokenDomain;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
+    DistributedNeuralBackend, GroupedNeuralBackend, Tensor, TensorElementType,
+};
+use oi_kit_inference_runtime::RealtimeGenerationBranch;
 
 use super::{
     agent_sampling::AgentSampler,
@@ -872,5 +874,5 @@ pub enum ExecutionError {
     Coordination(#[source] BackendFailure),
     /// Neutral tensor creation failed, retaining its native source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }

@@ -1,19 +1,19 @@
 //! Incremental speech generation over the shared realtime transaction.
 
-use eredu_core::sampling::DenseSamplingBackend;
+use oi_kit_inference_core::sampling::DenseSamplingBackend;
 
 use super::{
     AudioPhase, AudioSchedule, AudioScheduleError, DepthDeclaration, DepthFrame, DepthProgress,
     PreparedAudio,
 };
-use eredu_core::sampling::SamplingBackend;
-use eredu_core::{
+use oi_kit_inference_core::sampling::SamplingBackend;
+use oi_kit_inference_core::{
     execution_control::{SnapshotEstimate, SnapshotLimits, SnapshotResourceKind, SnapshotUsage},
     scheduler::SemanticStateTransaction,
     BackendFailure, Completion, TokenFilter,
 };
-use eredu_nn::{Index, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_nn::{Index, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     execution_control::{
         snapshot_value_estimate, ForkStateEstimate, IsolatedStateCopy, IsolatedStateError,
         IsolatedStateFork, IsolatedStateSnapshot, SnapshotBudget, SnapshotRetainedGrowth,

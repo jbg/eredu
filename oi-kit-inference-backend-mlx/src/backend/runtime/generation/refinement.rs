@@ -2,8 +2,8 @@
 
 use std::num::NonZeroU32;
 
-use eredu_core::refinement::RefinementBackend;
-use eredu_core::sampling::{SamplingBackend, TokenDomain};
+use oi_kit_inference_core::refinement::RefinementBackend;
+use oi_kit_inference_core::sampling::{SamplingBackend, TokenDomain};
 use safemlx::ops::indexing::TryIndexOp;
 use safemlx::{error::Exception, Array, Dtype, Stream};
 
@@ -357,7 +357,7 @@ impl RefinementBackend for MlxSamplingBackend {
     }
 }
 
-impl eredu_core::refinement::RefinementFinalizationBackend for MlxSamplingBackend {
+impl oi_kit_inference_core::refinement::RefinementFinalizationBackend for MlxSamplingBackend {
     type CanvasScores = MlxTensor;
     type CanvasTokens = MlxTensor;
     type PositionScores = MlxTensor;
@@ -381,7 +381,7 @@ impl eredu_core::refinement::RefinementFinalizationBackend for MlxSamplingBacken
 
     fn filter_position_scores(
         scores: &MlxTensor,
-        filter: &eredu_core::TokenFilter,
+        filter: &oi_kit_inference_core::TokenFilter,
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
         <Self as SamplingBackend>::apply_token_filter(scores, filter, stream)
@@ -436,8 +436,8 @@ impl eredu_core::refinement::RefinementFinalizationBackend for MlxSamplingBacken
     fn classify_position_scores(
         scores: &MlxTensor,
         stream: &Stream,
-    ) -> Result<eredu_core::refinement::PositionScoreClass, Exception> {
-        use eredu_core::refinement::PositionScoreClass;
+    ) -> Result<oi_kit_inference_core::refinement::PositionScoreClass, Exception> {
+        use oi_kit_inference_core::refinement::PositionScoreClass;
 
         let values = scores.as_array();
         if values

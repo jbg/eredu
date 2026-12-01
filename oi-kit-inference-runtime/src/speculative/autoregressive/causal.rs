@@ -30,7 +30,7 @@ impl<'a, M: AutoregressiveMechanisms, R: TargetRefinement<M>> CausalExecutor<'a,
 }
 
 impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>>
-    eredu_core::speculative::SpeculativeCacheFactory for CausalExecutor<'_, M, R>
+    oi_kit_inference_core::speculative::SpeculativeCacheFactory for CausalExecutor<'_, M, R>
 {
     fn create_cache<'context>(
         &mut self,
@@ -61,17 +61,17 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     type Telemetry = ();
     type Error = M::Error;
 
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
         let mut capabilities = self.refinement.capabilities(self.model);
         capabilities.speculation = false;
         capabilities.max_draft_tokens = None;
         capabilities.mode_changes = capabilities.diffusion;
         capabilities.with_completion_support(
             M::Completion::supports_cancellation(
-                eredu_core::CompletionCancellationMode::NativeCancel,
+                oi_kit_inference_core::CompletionCancellationMode::NativeCancel,
             ),
             M::Completion::supports_cancellation(
-                eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+                oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
             ),
         )
     }
@@ -80,10 +80,10 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         state: &mut Self::TargetState,
         logits: &M::Logits,
         committed: &[u32],
-        policy: Option<eredu_core::refinement::RefinementPolicy>,
+        policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
         temperature: f32,
         context: M::Context<'a>,
-    ) -> Result<Option<eredu_core::speculative::RefinementProgress<M::Logits>>, M::Error>
+    ) -> Result<Option<oi_kit_inference_core::speculative::RefinementProgress<M::Logits>>, M::Error>
     where
         Self: 'a,
     {
@@ -109,9 +109,12 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     }
     fn coordinate_speculative_step<'context>(
         &mut self,
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: M::Context<'context>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure>
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -119,9 +122,12 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     }
     fn coordinate_decoding_control<'context>(
         &mut self,
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: M::Context<'context>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -129,10 +135,13 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     }
     fn agree_text_preparation<'context>(
         &mut self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: M::Context<'context>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'context,
     {
@@ -190,7 +199,7 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         _: &mut Self::DraftState,
         _: u32,
         _: M::Context<'context>,
-    ) -> Result<eredu_core::SpeculativeProposalStep<M::Logits>, M::Error>
+    ) -> Result<oi_kit_inference_core::SpeculativeProposalStep<M::Logits>, M::Error>
     where
         Self: 'context,
     {
@@ -268,11 +277,11 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         Ok(
-            eredu_core::residency::ExecutionConversionRetentionTrimReport {
+            oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport {
                 target: M::trim_parameter_conversions(self.model)?,
                 external_drafter: None,
             },
@@ -281,11 +290,11 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        Option<eredu_core::residency::ExecutionConversionRetentionReport>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(Some(
-            eredu_core::residency::ExecutionConversionRetentionReport {
+            oi_kit_inference_core::residency::ExecutionConversionRetentionReport {
                 target: M::parameter_conversion_retention(self.model)?,
                 external_drafter: None,
             },
@@ -297,12 +306,12 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         state: &Self::TargetState,
         additional: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeContinuationObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeContinuationObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(
             M::memory_observation(self.model, cache, additional)?.map(|target| {
-                eredu_core::speculative::SpeculativeContinuationObservation {
+                oi_kit_inference_core::speculative::SpeculativeContinuationObservation {
                     target,
                     draft: None,
                     embedded: None,
@@ -352,14 +361,14 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         _: M::Context<'context>,
     ) -> Result<
         Option<(M::Checkpoint, Self::TargetState)>,
-        eredu_core::speculative::SpeculativeControlError,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
     >
     where
         Self: 'context,
     {
         Ok(Some((
             M::checkpoint(cache)
-                .map_err(eredu_core::speculative::SpeculativeControlError::backend)?,
+                .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?,
             state.clone(),
         )))
     }
@@ -369,12 +378,15 @@ impl<M: AutoregressiveMechanisms, R: TargetRefinement<M>> SpeculativeExecutor
         saved: &M::Checkpoint,
         state: &Self::TargetState,
         context: M::Context<'context>,
-    ) -> Result<Option<Self::TargetState>, eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<
+        Option<Self::TargetState>,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
+    >
     where
         Self: 'context,
     {
         self.restore_checkpoint(cache, saved, context)
-            .map_err(eredu_core::speculative::SpeculativeControlError::backend)?;
+            .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?;
         Ok(Some(state.clone()))
     }
 }

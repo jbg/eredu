@@ -1,20 +1,22 @@
 //! Effective loaded parameter catalog assembled from retained portable declarations.
 
 use super::*;
-use eredu_checkpoint::{recipe::RecipeDtype, LinearFormat};
-use eredu_nn::{LinearCompanionRole, ParameterMetadata, ParameterSlotVisitor, Tensor};
+use oi_kit_inference_checkpoint::{recipe::RecipeDtype, LinearFormat};
+use oi_kit_inference_nn::{LinearCompanionRole, ParameterMetadata, ParameterSlotVisitor, Tensor};
 use std::marker::PhantomData;
 
 #[derive(Clone)]
 pub(super) struct EffectiveLayout {
-    pub(super) physical: eredu_core::parameters::native::EffectiveParameterLayout,
+    pub(super) physical: oi_kit_inference_core::parameters::native::EffectiveParameterLayout,
     bank_loan: CaptureUsage,
 }
 
 impl EffectiveLayout {
     fn new(format: LinearFormat, shape: Vec<u64>) -> Self {
         Self {
-            physical: eredu_core::parameters::native::EffectiveParameterLayout::new(format, shape),
+            physical: oi_kit_inference_core::parameters::native::EffectiveParameterLayout::new(
+                format, shape,
+            ),
             bank_loan: CaptureUsage::default(),
         }
     }
@@ -106,7 +108,10 @@ impl Catalog {
             ));
         }
         let layout = self.layouts.entry(id.clone()).or_insert_with(|| {
-            EffectiveLayout::new(eredu_checkpoint::LinearFormat::Dense, actual_shape.clone())
+            EffectiveLayout::new(
+                oi_kit_inference_checkpoint::LinearFormat::Dense,
+                actual_shape.clone(),
+            )
         });
         layout.physical.row_layout = metadata.linear_row_layout;
         layout.physical.nvfp4_outer_factor = metadata.nvfp4_outer_factor;
@@ -154,7 +159,8 @@ impl Catalog {
                     N::parameter_input_transform(&layout.physical, physical_dtype)
                 };
                 slot.dtype = Some(dtype(physical_dtype).unwrap_or(InterventionDtype::Float32));
-                slot.condition = if layout.physical.format == eredu_checkpoint::LinearFormat::Dense
+                slot.condition = if layout.physical.format
+                    == oi_kit_inference_checkpoint::LinearFormat::Dense
                 {
                     "Loaded dense values after materialization; edits preserve the native floating dtype".into()
                 } else {

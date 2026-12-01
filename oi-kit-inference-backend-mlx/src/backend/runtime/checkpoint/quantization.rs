@@ -2,7 +2,7 @@
 
 use std::num::NonZeroI32;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     checkpoint_conversion::{PackedSafetensorsWeight, SafetensorsWeightPacker},
     WeightQuantization,
 };

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use eredu_core::InputModality;
+use oi_kit_inference_core::InputModality;
 
 use crate::{
     select_replicated_text_realization, BackendMechanismCapabilities, ReplicatedTextRequirements,
@@ -10,7 +10,7 @@ use crate::{
     SelectedReplicatedTextRealization,
 };
 
-pub use eredu_core::media::{MediaPrimitiveCapabilities, ProcessorPrimitive};
+pub use oi_kit_inference_core::media::{MediaPrimitiveCapabilities, ProcessorPrimitive};
 
 /// Architecture requirements for one admitted input modality.
 #[derive(Debug, Clone, Eq, PartialEq)]

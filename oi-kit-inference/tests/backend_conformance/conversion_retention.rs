@@ -1,21 +1,23 @@
 use super::*;
-use eredu_core::residency::conversion_claim::*;
-use eredu_core::residency::*;
+use oi_kit_inference_core::residency::conversion_claim::*;
+use oi_kit_inference_core::residency::*;
 
-pub(super) fn budget(request: &eredu_runtime::NormalizedLoadRequest) -> ConversionRetentionBudget {
+pub(super) fn budget(
+    request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+) -> ConversionRetentionBudget {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let layers = request.weight_residency().layers();
     let eligibility = if layers.offload().unwrap().device_budget_bytes().is_some() {
         ParameterConversionRetentionEligibility::DeviceResidencyLimit
     } else {
         match layers {
-            eredu_runtime::LayerWeightResidency::FullyResident => {
+            oi_kit_inference_runtime::LayerWeightResidency::FullyResident => {
                 ParameterConversionRetentionEligibility::Eligible
             }
-            eredu_runtime::LayerWeightResidency::LayerwiseHost(_) => {
+            oi_kit_inference_runtime::LayerWeightResidency::LayerwiseHost(_) => {
                 ParameterConversionRetentionEligibility::HostLayerwise
             }
-            eredu_runtime::LayerWeightResidency::DenseDiskStream(_) => {
+            oi_kit_inference_runtime::LayerWeightResidency::DenseDiskStream(_) => {
                 ParameterConversionRetentionEligibility::DiskStreamed
             }
             _ => panic!("unsupported fixture residency"),
@@ -23,7 +25,7 @@ pub(super) fn budget(request: &eredu_runtime::NormalizedLoadRequest) -> Conversi
     };
     ConversionRetentionRegistry::default()
         .budget(
-            ParameterConversionRetentionGroup(eredu_core::resources::ResourceIdentity {
+            ParameterConversionRetentionGroup(oi_kit_inference_core::resources::ResourceIdentity {
                 scope: format!("mock-execution-{}", NEXT.fetch_add(1, Ordering::Relaxed)),
                 key: "retention".into(),
             }),
@@ -38,7 +40,10 @@ pub(super) fn budget(request: &eredu_runtime::NormalizedLoadRequest) -> Conversi
 impl ParameterConversionRetentionObserver for MockDrafter {
     fn parameter_conversion_retention(
         &self,
-    ) -> Result<Observed<Vec<ParameterConversionRetentionReport>>, eredu_core::BackendFailure> {
+    ) -> Result<
+        Observed<Vec<ParameterConversionRetentionReport>>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Ok(self.retention.as_ref().map_or_else(
             || Observed::unsupported("fixture auxiliary drafter has no retention ledger"),
             |budget| Observed::exact(vec![budget.report()], "independent draft ledger"),
@@ -170,16 +175,17 @@ fn telemetry_queries_leave_submission_authority_and_reservations_untouched() {
     let mut runtime = ModelRuntime::<_, _>::install::<MockSession>(
         MockBackend,
         fixture_prepared_model(
-            eredu_runtime::NormalizedLoadRequest::default().with_parameter_conversion_retention(
-                Some(ParameterConversionRetentionPolicy::Bounded { max_bytes: 16 }),
-            ),
+            oi_kit_inference_runtime::NormalizedLoadRequest::default()
+                .with_parameter_conversion_retention(Some(
+                    ParameterConversionRetentionPolicy::Bounded { max_bytes: 16 },
+                )),
         ),
     )
     .unwrap();
     let registry = ConversionRetentionRegistry::default();
     let parameter = registry
         .parameter(
-            eredu_core::resources::ResourceIdentity {
+            oi_kit_inference_core::resources::ResourceIdentity {
                 scope: "fixture".into(),
                 key: "weight".into(),
             },
@@ -249,7 +255,7 @@ fn composed_reports_distinguish_independent_drafter_and_embedded_ownership() {
     write_loadable_assistant_artifact(assistant.path());
     let policy = ParameterConversionRetentionPolicy::Bounded { max_bytes: 32 };
     let external = plan(Some(policy)).with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: assistant.path().display().to_string(),
         placement: DraftPlacementPlan::Target,
         max_draft_tokens: 4,
@@ -306,7 +312,7 @@ fn retention_query_failure_preserves_native_source_and_pending_authority() {
 
 pub(super) fn retain_fixture(runtime: &ModelRuntime<MockBackend, MockSession>) {
     let registry = ConversionRetentionRegistry::default();
-    let identity = |key: &str| eredu_core::resources::ResourceIdentity {
+    let identity = |key: &str| oi_kit_inference_core::resources::ResourceIdentity {
         scope: runtime.session().retention.group().0.scope.clone(),
         key: key.into(),
     };
@@ -406,7 +412,7 @@ fn controlled_driver_requires_completed_drained_boundary_before_trimming() {
     .unwrap();
     retain_fixture(&runtime);
     struct All;
-    impl eredu_core::TokenFilterController for All {
+    impl oi_kit_inference_core::TokenFilterController for All {
         type Error = std::convert::Infallible;
         fn current_filter(&mut self) -> Result<TokenFilter, Self::Error> {
             Ok(TokenFilter::All)
@@ -419,7 +425,7 @@ fn controlled_driver_requires_completed_drained_boundary_before_trimming() {
         }
     }
     let config = TextGenerationConfig::new(
-        eredu_core::resolve_generation_config(
+        oi_kit_inference_core::resolve_generation_config(
             None,
             GenerationConfigOverrides {
                 max_new_tokens: Some(3),
@@ -429,12 +435,12 @@ fn controlled_driver_requires_completed_drained_boundary_before_trimming() {
         .unwrap(),
     )
     .with_seed(17);
-    let mut driver = eredu_core::TextGenerationDriver::new(&mut runtime);
+    let mut driver = oi_kit_inference_core::TextGenerationDriver::new(&mut runtime);
     let mut state = driver.start(vec![1, 2], config, All).unwrap();
     let token = driver.advance(&mut state).unwrap().unwrap().token_id();
     assert!(matches!(
         driver.quiescent(&mut state),
-        Err(eredu_core::TextContinuationError::NotQuiescent)
+        Err(oi_kit_inference_core::TextContinuationError::NotQuiescent)
     ));
     assert_eq!(
         driver
@@ -473,7 +479,7 @@ impl ParameterConversionRetentionTrimmer for MockDrafter {
             Some(budget) => budget
                 .release_claims(&mut Vec::new())
                 .map(|report| vec![report])
-                .map_err(|error| eredu_core::BackendFailure::from_error(error).into()),
+                .map_err(|error| oi_kit_inference_core::BackendFailure::from_error(error).into()),
             None => Err(ParameterConversionTrimError::Unsupported),
         }
     }
@@ -487,7 +493,7 @@ fn planned_trim_preserves_independent_external_and_shared_embedded_scopes() {
     write_loadable_assistant_artifact(assistant.path());
     for drafting in [
         DraftingPlan::External {
-            residency: eredu_core::ResidencyPlan::FullyResident,
+            residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
             model: assistant.path().display().to_string(),
             placement: DraftPlacementPlan::Target,
             max_draft_tokens: 4,

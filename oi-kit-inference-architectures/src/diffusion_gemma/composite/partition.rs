@@ -1,14 +1,14 @@
 //! Shared-stack invocation and vision-span transport across composite cuts.
 use super::*;
-use eredu_core::communication::BoundaryTensorDtype as Dtype;
-use eredu_nn::TensorParallelGroupedNeuralBackend;
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+use oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureBoundaryError, ArchitectureBoundaryValue,
     BoundaryTensorDimension as Dim, BoundaryTensorSpec, LayeredPartitionInput,
     LayeredPartitionOutput,
 };
 
-use eredu_runtime::PartitionComponentKernel as _;
+use oi_kit_inference_runtime::PartitionComponentKernel as _;
 
 /// Shared text activation plus invocation and semantic image spans.
 pub struct Boundary<T> {
@@ -50,7 +50,7 @@ impl ArchitectureBoundary for BoundarySchema {
         ])
     }
     fn decode<T>(&self, values: Vec<T>) -> Result<Boundary<T>, ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &values)?;
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &values)?;
         let mut values = values.into_iter();
         Ok(Boundary {
             invocation: values.next().unwrap(),
@@ -63,8 +63,8 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> CompositeKernel<B> {
     /// Materializes the exact resources selected by an authoritative composite partition.
     pub fn from_partition(
         config: FamilyConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
-        partition: &eredu_runtime::ArchitecturePartition<
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             super::super::parallel::CompositeGeometry,
             BoundarySchema,
         >,
@@ -74,11 +74,13 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> CompositeKernel<B> {
         let definition = select_definition(&config, definition, Some(geometry))?;
         definition.select_partition(partition)?;
         if partition.boundary_schema() != &BoundarySchema::new(config.text.hidden_size) {
-            return Err(eredu_runtime::ComponentDefinitionError::Invalid {
-                component: definition.id().to_owned(),
-                resource: "partition boundary geometry".into(),
-            }
-            .into());
+            return Err(
+                oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
+                    component: definition.id().to_owned(),
+                    resource: "partition boundary geometry".into(),
+                }
+                .into(),
+            );
         }
         for (group, expected) in [
             (0, geometry.vision_units.clone()),
@@ -125,7 +127,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> CompositeKernel<B> {
             statics: StaticModules { text, image },
             geometry: Some(geometry),
         };
-        eredu_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
+        oi_kit_inference_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
             definition, kernel, partition,
         )
         .map_err(Error::from)
@@ -134,13 +136,13 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> CompositeKernel<B> {
     /// Retains the admitted compact expert realization without changing invocation geometry.
     pub fn set_expert_realization(
         &mut self,
-        plan: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        plan: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     ) -> Result<(), Error> {
         self.statics.text.set_expert_realization(plan)
     }
 }
 
-impl<B, S> eredu_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
     for CompositeKernel<B>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
@@ -286,7 +288,7 @@ impl<B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend> Composite
     where
         S: LayerRuntimeState<B>,
         S::LayerState: ReadOnlyAttentionCache<B::Tensor>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         match self.statics.text.finish_partition_observed(
             hidden,

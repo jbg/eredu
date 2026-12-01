@@ -1,6 +1,6 @@
 //! Portable transactions for a prediction extension installed in the target.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     run_preparation::{finish_preparation, TextPreparationStage},
     speculative::DynGenerationExecutor,
     BackendError, GenerationError, ModelRuntime, SpeculativeDriverError,
@@ -21,7 +21,7 @@ where
     B: TextGenerationBackend,
     B::Error: From<BackendError>
         + From<GenerationError>
-        + From<eredu_core::BackendFailure>
+        + From<oi_kit_inference_core::BackendFailure>
         + From<SpeculativeDriverError<M::Error>>,
     C: SpeculativeTokenFilterController + 'static,
     V: SpeculativeGenerationVisitor,
@@ -69,7 +69,7 @@ where
                 &(),
                 binding.context(),
                 SpeculativeExecutionTopology::Single,
-                eredu_core::speculative::timing::component_timing_enabled(),
+                oi_kit_inference_core::speculative::timing::component_timing_enabled(),
                 visitor,
             )?)
         },

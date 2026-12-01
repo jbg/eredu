@@ -84,7 +84,7 @@ impl Hub {
         repository: &Repository,
         variant: &ModelVariant,
         manifest: &Value,
-    ) -> Result<Result<eredu::api::ArtifactMetadata, Vec<String>>> {
+    ) -> Result<Result<oi_kit_inference::api::ArtifactMetadata, Vec<String>>> {
         ensure!(
             crate::valid_repo(&repository.repo_id) && crate::valid_revision(&repository.revision),
             "Invalid pinned repository"

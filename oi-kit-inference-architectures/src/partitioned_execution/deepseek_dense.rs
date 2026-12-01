@@ -8,20 +8,20 @@ fn architecture<E>(error: impl std::fmt::Display) -> DenseDecoderPartitionedDisp
 pub(super) fn prepare<B, S, V>(
     args: &crate::deepseek::V3Args,
     selected: SelectedPartitionedAdmission<
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ReplicatedTextRequirements,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ReplicatedTextRequirements,
     >,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState:
-        eredu_nn::CompressedAttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     V: PartitionedArchitectureVisitor<B, S>,
 {
     if args.has_sparse_moe_layers() || args.num_nextn_predict_layers != 0 {
@@ -63,7 +63,7 @@ where
             crate::deepseek::v3::TargetBoundarySchema::from_args(&selected_args),
         )
         .map_err(architecture)?;
-    let tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
+    let tasks = oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
         selected.materialization_tasks(),
         &parameters,
         &partition,

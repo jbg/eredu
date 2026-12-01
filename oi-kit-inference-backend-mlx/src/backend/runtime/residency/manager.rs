@@ -27,13 +27,13 @@ use crate::{
         PendingWeightMaterialization, WeightMaterialization,
     },
 };
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::{
     MemoryTier, OffloadUnitId, ResidencyLease, ResidencyLeaseStorage, ResidencyLedgerError,
     TransferDirection,
 };
 
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::residency::ResidencyObservationBindings;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::residency::ResidencyObservationBindings;
 
 /// A resident unit that prevents eviction of one tier until it is dropped.
 pub type ResidentUnitLease = ResidencyLease<ResidentLeaseStorage>;
@@ -112,19 +112,25 @@ impl ResidencyLeaseStorage for ResidentLeaseStorage {
 pub enum ResidencyError {
     /// Conversion registration or selection conflicts with its shared authority.
     #[error(transparent)]
-    ConversionRetention(#[from] eredu_core::residency::conversion_claim::ConversionRetentionError),
+    ConversionRetention(
+        #[from] oi_kit_inference_core::residency::conversion_claim::ConversionRetentionError,
+    ),
     /// A backend resource observation violates its neutral accounting contract.
     #[error(transparent)]
-    ResourceObservation(#[from] eredu_core::resources::ResourceDescriptionError),
+    ResourceObservation(#[from] oi_kit_inference_core::resources::ResourceDescriptionError),
     /// A backend-neutral binding or offload-unit declaration was invalid.
     #[error(transparent)]
-    Declaration(#[from] eredu_core::residency::parameter_binding::ResidencyDeclarationError),
+    Declaration(
+        #[from] oi_kit_inference_core::residency::parameter_binding::ResidencyDeclarationError,
+    ),
     /// Backend-neutral ownership or capacity transition failed.
     #[error("{0}")]
     Ledger(#[from] ResidencyLedgerError),
     /// Backend-neutral binding selection rewrite failed.
     #[error(transparent)]
-    BindingSelection(#[from] eredu_core::residency::parameter_binding::WeightBindingSelectionError),
+    BindingSelection(
+        #[from] oi_kit_inference_core::residency::parameter_binding::WeightBindingSelectionError,
+    ),
     /// Binding sizes did not sum to the plan's unit size.
     #[error(
         "residency unit {id} defines {actual_bytes} bytes but its plan reserves {planned_bytes}"
@@ -209,7 +215,7 @@ pub enum ResidencyError {
     },
     /// Backend-neutral checkpoint inspection or lease acquisition failed.
     #[error(transparent)]
-    CheckpointStore(#[from] eredu_checkpoint::store::StoreError),
+    CheckpointStore(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// MLX checkpoint materialization failed.
     #[error(transparent)]
     CheckpointMaterialization(#[from] CheckpointMaterializationError),
@@ -226,7 +232,7 @@ pub enum ResidencyError {
     },
     /// Failure reported by the owner of the residency operation.
     #[error("{0}")]
-    Operation(#[from] eredu_core::BackendFailure),
+    Operation(#[from] oi_kit_inference_core::BackendFailure),
     /// Native storage no longer matches its admitted slots.
     #[error("residency manager state is poisoned")]
     StatePoisoned,
@@ -237,7 +243,7 @@ pub enum ResidencyError {
 #[derive(Clone)]
 pub struct MlxResidencyResources {
     failed_transfer: Arc<AtomicBool>,
-    resource_identity: eredu_core::resources::ResourceIdentity,
+    resource_identity: oi_kit_inference_core::resources::ResourceIdentity,
 }
 
 impl NativeResidencyStorage {
@@ -275,7 +281,7 @@ impl NativeResidencyStorage {
         &self,
         bindings: &ResidencyObservationBindings<'_>,
     ) -> Result<
-        BTreeMap<String, eredu_core::residency::projection::ProjectionStorageFacts>,
+        BTreeMap<String, oi_kit_inference_core::residency::projection::ProjectionStorageFacts>,
         ResidencyError,
     > {
         let mut facts = BTreeMap::new();
@@ -319,11 +325,11 @@ impl NativeResidencyStorage {
     fn parameter_conversion_observations(
         &self,
         bindings: &ResidencyObservationBindings<'_>,
-    ) -> Vec<eredu_core::residency::ResidentParameterConversion> {
-        use eredu_core::residency::{
+    ) -> Vec<oi_kit_inference_core::residency::ResidentParameterConversion> {
+        use oi_kit_inference_core::residency::{
             ResidentParameterConversion, ResidentParameterConversionBinding,
         };
-        use eredu_core::{
+        use oi_kit_inference_core::{
             resources::{
                 ResourceAllocation, ResourceByteBounds, ResourceExtent, ResourceRole, ResourceSize,
                 ResourceUse,
@@ -345,7 +351,7 @@ impl NativeResidencyStorage {
             let conversions = cache.resident_conversions();
             for (name, array) in &unit.arrays {
                 let id = array.graph_identity();
-                use eredu_core::residency::ParameterConversionKind as Kind;
+                use oi_kit_inference_core::residency::ParameterConversionKind as Kind;
                 for ((_, kind), conversion) in
                     conversions.range((id, Kind::Float32Promotion)..=(id, Kind::ProjectionLayout))
                 {
@@ -394,8 +400,8 @@ impl NativeResidencyStorage {
     /// Eviction removes cache ownership, not independently retained transfers.
     fn host_storage_resources(
         &self,
-        identity: eredu_core::resources::ResourceIdentity,
-    ) -> Result<eredu_core::resources::ResourceDescription, ResidencyError> {
+        identity: oi_kit_inference_core::resources::ResourceIdentity,
+    ) -> Result<oi_kit_inference_core::resources::ResourceDescription, ResidencyError> {
         host_resources::describe(
             identity,
             self.storage.values().filter_map(|s| s.host.as_deref()),
@@ -404,7 +410,7 @@ impl NativeResidencyStorage {
     }
 }
 
-impl eredu_core::residency::ResidencyStorageMechanisms for MlxResidencyResources {
+impl oi_kit_inference_core::residency::ResidencyStorageMechanisms for MlxResidencyResources {
     type Context = (Stream, Stream);
     type Storage = NativeResidencyStorage;
     type Error = ResidencyError;
@@ -412,9 +418,9 @@ impl eredu_core::residency::ResidencyStorageMechanisms for MlxResidencyResources
 
     fn register_conversion_resources(
         storage: &mut NativeResidencyStorage,
-        budget: &eredu_core::residency::conversion_claim::ConversionRetentionBudget,
+        budget: &oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget,
     ) -> Result<(), ResidencyError> {
-        use eredu_core::residency::ParameterConversionKind as Kind;
+        use oi_kit_inference_core::residency::ParameterConversionKind as Kind;
         storage.conversion_retention_registered = true;
         for (id, unit) in &storage.storage {
             let Some(unit) = &unit.device else { continue };
@@ -438,7 +444,7 @@ impl eredu_core::residency::ResidencyStorageMechanisms for MlxResidencyResources
                 };
                 if matches!(
                     budget.policy().effective,
-                    eredu_core::residency::ParameterConversionRetentionPolicy::PrecomputeLayouts { .. }
+                    oi_kit_inference_core::residency::ParameterConversionRetentionPolicy::PrecomputeLayouts { .. }
                 ) && storage
                     .device_stream
                     .get_device()
@@ -472,10 +478,10 @@ impl eredu_core::residency::ResidencyStorageMechanisms for MlxResidencyResources
     }
 
     fn trim_conversion_resources(
-        budget: &eredu_core::residency::conversion_claim::ConversionRetentionBudget,
+        budget: &oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget,
     ) -> Result<
-        eredu_core::residency::ParameterConversionRetentionTrimReport,
-        eredu_core::residency::conversion_claim::ConversionRetentionError,
+        oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::conversion_claim::ConversionRetentionError,
     > {
         crate::backend::nn::parameter_conversion::trim_budget(budget)
     }
@@ -549,7 +555,9 @@ impl eredu_core::residency::ResidencyStorageMechanisms for MlxResidencyResources
     }
 }
 
-impl eredu_core::residency::observations::DenseResidencyMechanisms for MlxResidencyResources {
+impl oi_kit_inference_core::residency::observations::DenseResidencyMechanisms
+    for MlxResidencyResources
+{
     /// Returns the MLX stream index used for device residency transfers.
     fn transfer_stream_index(storage: &NativeResidencyStorage) -> Result<i32, ResidencyError> {
         storage
@@ -569,7 +577,7 @@ impl eredu_core::residency::observations::DenseResidencyMechanisms for MlxReside
     fn allocator_memory(
         &self,
         _: &Self::Storage,
-    ) -> Result<eredu_core::AllocatorTelemetry, ResidencyError> {
+    ) -> Result<oi_kit_inference_core::AllocatorTelemetry, ResidencyError> {
         sample_allocator_memory()
             .map(Into::into)
             .map_err(|source| ResidencyError::Mlx {
@@ -583,10 +591,12 @@ impl eredu_core::residency::observations::DenseResidencyMechanisms for MlxReside
         &self,
         storage: &NativeResidencyStorage,
         bindings: ResidencyObservationBindings<'_>,
-    ) -> Result<eredu_core::residency::observations::NativeResidencyObservations, ResidencyError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::residency::observations::NativeResidencyObservations,
+        ResidencyError,
+    > {
         Ok(
-            eredu_core::residency::observations::NativeResidencyObservations {
+            oi_kit_inference_core::residency::observations::NativeResidencyObservations {
                 host_storage: storage.host_storage_resources(self.resource_identity.clone())?,
                 conversions: storage.parameter_conversion_observations(&bindings),
                 projection_storage: storage.projection_storage_observations(&bindings)?,
@@ -597,8 +607,11 @@ impl eredu_core::residency::observations::DenseResidencyMechanisms for MlxReside
 
     fn observe_detached(
         &self,
-        limits: eredu_core::resources::detached::DetachedResourceLimits,
-    ) -> Result<eredu_core::resources::detached::DetachedResourceObservation, ResidencyError> {
+        limits: oi_kit_inference_core::resources::detached::DetachedResourceLimits,
+    ) -> Result<
+        oi_kit_inference_core::resources::detached::DetachedResourceObservation,
+        ResidencyError,
+    > {
         Ok(crate::backend::submission_recovery::describe_resources(
             limits,
         )?)

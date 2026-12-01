@@ -7,10 +7,10 @@ pub(crate) fn ordered_layer_norm(
     weight: Option<&Array>,
     bias: Option<&Array>,
     epsilon: f32,
-    arithmetic: eredu_nn::LayerNormalizationArithmetic,
+    arithmetic: oi_kit_inference_nn::LayerNormalizationArithmetic,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    use eredu_nn::LayerNormalizationArithmetic;
+    use oi_kit_inference_nn::LayerNormalizationArithmetic;
     use safemlx::{Device, DeviceType, Dtype};
     let blocked = arithmetic == LayerNormalizationArithmetic::BlockedFloat32;
     let width = input
@@ -83,7 +83,7 @@ pub(crate) fn ordered_layer_norm(
             let start = output.len();
             output.extend_from_slice(row);
             let values = &mut output[start..];
-            eredu_nn::arithmetic::normalize_blocked_f32(values, epsilon);
+            oi_kit_inference_nn::arithmetic::normalize_blocked_f32(values, epsilon);
             for (column, value) in values.iter_mut().enumerate() {
                 if let Some(weight) = weight {
                     *value *= weight[column];
@@ -96,7 +96,7 @@ pub(crate) fn ordered_layer_norm(
         }
         let start = output.len();
         output.extend_from_slice(row);
-        eredu_nn::arithmetic::normalize_cascaded_f32(
+        oi_kit_inference_nn::arithmetic::normalize_cascaded_f32(
             &mut output[start..],
             weight,
             bias,
@@ -145,9 +145,12 @@ pub(crate) fn channel_major_rms(
         let scale = scale.as_ref().map(|value| value.as_slice::<f32>());
         let mut output = Vec::with_capacity(values.len());
         for (row, values) in values.chunks_exact(width).enumerate() {
-            let variance =
-                eredu_nn::arithmetic::channel_major_rms_sum(values, time, row, grouped_channels)
-                    / width as f32;
+            let variance = oi_kit_inference_nn::arithmetic::channel_major_rms_sum(
+                values,
+                time,
+                row,
+                grouped_channels,
+            ) / width as f32;
             let inverse = 1.0 / (variance + epsilon).sqrt();
             for (column, value) in values.iter().enumerate() {
                 let normalized = value * inverse;
@@ -769,7 +772,8 @@ pub(crate) fn cascaded_rms(
     let weight = weight.as_ref().map(|value| value.as_slice::<f32>());
     let mut output = Vec::with_capacity(input.size());
     for row in wide.as_slice::<f32>().chunks_exact(width as usize) {
-        let variance = eredu_nn::arithmetic::cascaded_sum_squares::<4>(row) / width as f32;
+        let variance =
+            oi_kit_inference_nn::arithmetic::cascaded_sum_squares::<4>(row) / width as f32;
         let inverse = 1.0_f32 / (variance + epsilon).sqrt();
         for (column, &value) in row.iter().enumerate() {
             let normalized = value * inverse;
@@ -804,7 +808,8 @@ pub(crate) fn eight_lane_rms(
         let width = input.dim(-1) as usize;
         let mut output = Vec::with_capacity(input.size());
         for row in values.as_slice::<f32>().chunks_exact(width) {
-            let variance = eredu_nn::arithmetic::cascaded_sum_squares::<8>(row) / width as f32;
+            let variance =
+                oi_kit_inference_nn::arithmetic::cascaded_sum_squares::<8>(row) / width as f32;
             let inverse = 1.0_f32 / (variance + epsilon).sqrt();
             output.extend(row.iter().map(|value| value * inverse));
         }
@@ -824,10 +829,10 @@ pub(super) fn tanh_gated_rms(
     gates: &Array,
     gain: &Array,
     epsilon: f32,
-    profile: eredu_nn::arithmetic::GatedRmsArithmetic,
+    profile: oi_kit_inference_nn::arithmetic::GatedRmsArithmetic,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
-    use eredu_nn::arithmetic::GatedRmsArithmetic;
+    use oi_kit_inference_nn::arithmetic::GatedRmsArithmetic;
     use safemlx::fast::{CustomKernelConfig, MetalKernel};
     use std::cell::RefCell;
     let output = match profile {

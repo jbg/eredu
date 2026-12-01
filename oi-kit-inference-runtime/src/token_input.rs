@@ -1,5 +1,5 @@
 //! Exact original token provenance and padding for architecture-owned requests.
-use eredu_nn::{Tensor, TensorElementType};
+use oi_kit_inference_nn::{Tensor, TensorElementType};
 use std::borrow::Cow;
 
 /// Explicit original IDs before any embedding/media replacement.
@@ -35,7 +35,7 @@ pub enum TokenInputError {
     Visibility,
     /// Tensor transfer or extraction failed.
     #[error(transparent)]
-    Tensor(#[from] eredu_nn::Error),
+    Tensor(#[from] oi_kit_inference_nn::Error),
 }
 fn count(batch: i32, tokens: i32, limit: usize) -> Result<usize, TokenInputError> {
     if batch <= 0 || tokens <= 0 {

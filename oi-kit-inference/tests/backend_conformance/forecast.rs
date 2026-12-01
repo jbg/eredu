@@ -5,24 +5,26 @@ mod embedded;
 #[path = "forecast/retention.rs"]
 mod retention;
 use super::*;
-use eredu::api::{
+use oi_kit_inference::api::{
     ForecastExecutionContract, GenerationForecastOptions, LogitsWorkspace, MemoryBytes, MemoryFit,
 };
-use eredu_core::{generation::SpeculativeSchedulerOptions, AvailableMemory};
-use eredu_runtime::memory_estimation::WorkspaceGeometry;
-use eredu_runtime::memory_forecast::GenerationForecastError;
-use eredu_runtime::memory_forecast::{
+use oi_kit_inference_core::{generation::SpeculativeSchedulerOptions, AvailableMemory};
+use oi_kit_inference_runtime::memory_estimation::WorkspaceGeometry;
+use oi_kit_inference_runtime::memory_forecast::GenerationForecastError;
+use oi_kit_inference_runtime::memory_forecast::{
     GenerationForecastSession, LoadedMemoryGeometry, LoadedMemoryProfile,
 };
 
 impl GenerationForecastSession<MockBackend> for MockSession {
     fn refinement_memory_plan(
         runtime: &ModelRuntime<MockBackend, Self>,
-        policy: Option<eredu_core::refinement::RefinementPolicy>,
-    ) -> Result<Option<eredu_runtime::memory_forecast::RefinementMemoryPlan>, GenerationForecastError>
-    {
+        policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
+    ) -> Result<
+        Option<oi_kit_inference_runtime::memory_forecast::RefinementMemoryPlan>,
+        GenerationForecastError,
+    > {
         Ok(runtime.session().switchable.then(|| {
-            eredu_runtime::memory_forecast::RefinementMemoryPlan {
+            oi_kit_inference_runtime::memory_forecast::RefinementMemoryPlan {
                 canvas_positions: std::num::NonZeroU32::new(3).unwrap(),
                 vocabulary_size: std::num::NonZeroU32::new(32).unwrap(),
                 stability_history: policy.unwrap_or_default().stability_history_length(),
@@ -37,20 +39,22 @@ impl GenerationForecastSession<MockBackend> for MockSession {
     fn shared_backbone_memory_profile(
         runtime: &ModelRuntime<MockBackend, Self>,
     ) -> Result<
-        Option<eredu_runtime::memory_forecast::SpeculativeMemoryProfile>,
+        Option<oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryProfile>,
         GenerationForecastError,
     > {
         if !runtime.session().switchable {
             return Ok(None);
         }
         Ok(Some(
-            eredu_runtime::memory_forecast::SpeculativeMemoryProfile {
+            oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryProfile {
                 conditioned: None,
                 refinement: Self::refinement_memory_plan(runtime, None)?,
-                shared_backbone: Some(eredu_runtime::memory_forecast::SharedBackboneMemoryPlan {
-                    canvas_positions: 3,
-                    adapter: None,
-                }),
+                shared_backbone: Some(
+                    oi_kit_inference_runtime::memory_forecast::SharedBackboneMemoryPlan {
+                        canvas_positions: 3,
+                        adapter: None,
+                    },
+                ),
                 embedded: None,
                 parameter_conversions: None,
                 draft: None,
@@ -69,17 +73,21 @@ impl GenerationForecastSession<MockBackend> for MockSession {
     #[cfg(feature = "tensor-capture")]
     fn capture_memory_projection(
         _: &ModelRuntime<MockBackend, Self>,
-        capture: &eredu_core::capture::AdmittedCapturePlan,
-        intervention: Option<&eredu_core::intervention::AdmittedInterventionPlan>,
+        capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+        intervention: Option<&oi_kit_inference_core::intervention::AdmittedInterventionPlan>,
         first_prediction: u64,
-    ) -> Result<Option<eredu_runtime::capture::CaptureUsageProjection>, GenerationForecastError>
-    {
+    ) -> Result<
+        Option<oi_kit_inference_runtime::capture::CaptureUsageProjection>,
+        GenerationForecastError,
+    > {
         if intervention.is_some_and(|p| !p.plan().operations.is_empty()) {
             return Ok(None);
         }
-        eredu_runtime::capture::project_capture_usage(capture, first_prediction, |shape, _, _| {
-            observed_mock::cost(shape).map(Some)
-        })
+        oi_kit_inference_runtime::capture::project_capture_usage(
+            capture,
+            first_prediction,
+            |shape, _, _| observed_mock::cost(shape).map(Some),
+        )
         .map_err(|e| CapabilityError::Observation(e.to_string()).into())
     }
 
@@ -99,7 +107,8 @@ impl GenerationForecastSession<MockBackend> for MockSession {
         instrumented: bool,
     ) -> ForecastExecutionContract {
         ForecastExecutionContract {
-            input_retention: eredu_runtime::memory_forecast::PrefillInputRetention::TokenIds,
+            input_retention:
+                oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::TokenIds,
             full_pass_reason: if instrumented {
                 Some("capture full pass".into())
             } else if prompt.is_some() {
@@ -116,19 +125,19 @@ impl GenerationForecastSession<MockBackend> for MockSession {
     }
 }
 
-impl eredu_runtime::memory_forecast::SpeculativeForecastSession<MockBackend, MockDrafter>
+impl oi_kit_inference_runtime::memory_forecast::SpeculativeForecastSession<MockBackend, MockDrafter>
     for MockSession
 {
     fn speculative_memory_profile(
         runtime: &ModelRuntime<MockBackend, Self>,
-        drafting: &eredu_core::SpeculativeDraft<'_, MockDrafter>,
+        drafting: &oi_kit_inference_core::SpeculativeDraft<'_, MockDrafter>,
     ) -> Result<
-        Option<eredu_runtime::memory_forecast::SpeculativeMemoryProfile>,
+        Option<oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryProfile>,
         GenerationForecastError,
     > {
-        if matches!(drafting, eredu_core::SpeculativeDraft::Target) {
+        if matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Target) {
             return Ok(Some(
-                eredu_runtime::memory_forecast::SpeculativeMemoryProfile {
+                oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryProfile {
                     conditioned: None,
                     refinement: Self::refinement_memory_plan(runtime, None)?,
                     shared_backbone: None,
@@ -146,16 +155,16 @@ impl eredu_runtime::memory_forecast::SpeculativeForecastSession<MockBackend, Moc
                 },
             ));
         }
-        if matches!(drafting, eredu_core::SpeculativeDraft::Embedded) {
-            return <MockSession as eredu_runtime::memory_forecast::SpeculativeForecastSession<
+        if matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Embedded) {
+            return <MockSession as oi_kit_inference_runtime::memory_forecast::SpeculativeForecastSession<
                 MockBackend,
                 embedded::EmbeddedFixture,
             >>::speculative_memory_profile(
-                runtime, &eredu_core::SpeculativeDraft::Embedded
+                runtime, &oi_kit_inference_core::SpeculativeDraft::Embedded
             );
         }
         Ok(Some(
-            eredu_runtime::memory_forecast::SpeculativeMemoryProfile {
+            oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryProfile {
                 conditioned: None,
                 refinement: None,
                 shared_backbone: None,
@@ -180,16 +189,18 @@ fn speculative_forecast_borrows_the_prepared_request_and_preserves_facts_on_reco
     let (mut model, chat, settings) = setup();
     let mut drafter = MockDrafter::default();
     let mut request = (
-        eredu_core::SpeculativeDraft::External(&mut drafter),
+        oi_kit_inference_core::SpeculativeDraft::External(&mut drafter),
         GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::token_ids(&chat, vec![1; 17]),
 
-            settings: eredu::api::PreparedChatGenerationSettings {
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                    Default::default(),
-                )),
+            settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                decoding_mode: Some(
+                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                        Default::default(),
+                    ),
+                ),
                 ..settings
             },
             caller_stop_sequences: &[],
@@ -256,7 +267,7 @@ fn speculative_forecast_borrows_the_prepared_request_and_preserves_facts_on_reco
         json["estimate"]["domains"][0]["phases"][2]["phase"],
         "speculative_verification"
     );
-    let decoded: eredu::api::GenerationForecast = serde_json::from_value(json).unwrap();
+    let decoded: oi_kit_inference::api::GenerationForecast = serde_json::from_value(json).unwrap();
     assert_eq!(
         decoded.with_max_output_tokens(2).unwrap().estimate,
         shorter.estimate
@@ -265,7 +276,7 @@ fn speculative_forecast_borrows_the_prepared_request_and_preserves_facts_on_reco
 
 struct UnsupportedForecastFixture;
 impl
-    eredu_runtime::memory_forecast::SpeculativeForecastSession<
+    oi_kit_inference_runtime::memory_forecast::SpeculativeForecastSession<
         MockBackend,
         UnsupportedForecastFixture,
     > for MockSession
@@ -275,15 +286,17 @@ impl
 #[test]
 fn unsupported_speculative_mechanisms_stay_unknown_and_capacity_is_enforced() {
     let (model, _, settings) = setup();
-    let embedded = eredu_core::SpeculativeDraft::<UnsupportedForecastFixture>::Embedded;
+    let embedded = oi_kit_inference_core::SpeculativeDraft::<UnsupportedForecastFixture>::Embedded;
     let forecast = model
         .forecast_speculative_token_ids(
             &[1; 17],
             {
-                let settings: eredu::api::PreparedChatGenerationSettings = settings;
-                eredu::api::PreparedChatGenerationSettings {
+                let settings: oi_kit_inference::api::PreparedChatGenerationSettings = settings;
+                oi_kit_inference::api::PreparedChatGenerationSettings {
                     decoding_mode: settings.decoding_mode.or(Some(
-                        eredu_core::decoding::DecodingMode::SelfSpeculation(Default::default()),
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            Default::default(),
+                        ),
                     )),
                     ..settings
                 }
@@ -299,8 +312,8 @@ fn unsupported_speculative_mechanisms_stay_unknown_and_capacity_is_enforced() {
         MemoryFit::InsufficientInformation
     );
     let mut drafter = MockDrafter::default();
-    let external = eredu_core::SpeculativeDraft::External(&mut drafter);
-    let options = eredu_core::decoding::SpeculationOptionsRequest {
+    let external = oi_kit_inference_core::SpeculativeDraft::External(&mut drafter);
+    let options = oi_kit_inference_core::decoding::SpeculationOptionsRequest {
         max_draft_tokens: NonZeroUsize::new(5).unwrap(),
         ..Default::default()
     }
@@ -310,10 +323,10 @@ fn unsupported_speculative_mechanisms_stay_unknown_and_capacity_is_enforced() {
         .forecast_speculative_token_ids(
             &[1; 17],
             {
-                let settings: eredu::api::PreparedChatGenerationSettings = settings;
-                eredu::api::PreparedChatGenerationSettings {
+                let settings: oi_kit_inference::api::PreparedChatGenerationSettings = settings;
+                oi_kit_inference::api::PreparedChatGenerationSettings {
                     decoding_mode: settings.decoding_mode.or(Some(
-                        eredu_core::decoding::DecodingMode::SelfSpeculation(options),
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(options),
                     )),
                     ..settings
                 }
@@ -335,9 +348,9 @@ fn forecasting_preserves_controlled_and_uninterrupted_speculative_parity() {
                 settings.overrides.max_new_tokens = Some(6);
                 let mut drafter = MockDrafter::default();
                 let mut request = (
-                    eredu_core::SpeculativeDraft::External(&mut drafter),
+                    oi_kit_inference_core::SpeculativeDraft::External(&mut drafter),
                     GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input: PreparedChatInput::token_ids(
                             &chat,
@@ -348,10 +361,10 @@ fn forecasting_preserves_controlled_and_uninterrupted_speculative_parity() {
                             },
                         ),
 
-                        settings: eredu::api::PreparedChatGenerationSettings {
+                        settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                             decoding_mode: Some(
-                                eredu_core::decoding::DecodingMode::SelfSpeculation(
-                                    eredu_core::decoding::SpeculationOptionsRequest {
+                                oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                    oi_kit_inference_core::decoding::SpeculationOptionsRequest {
                                         scheduler: SpeculativeSchedulerOptions::default()
                                             .with_lookahead(lookahead),
                                         ..Default::default()
@@ -377,7 +390,7 @@ fn forecasting_preserves_controlled_and_uninterrupted_speculative_parity() {
                 let output = if controlled {
                     {
                         let (drafting, mut request) = request;
-                        request.output_mode = eredu::api::OutputMode::Text;
+                        request.output_mode = oi_kit_inference::api::OutputMode::Text;
                         model.drafting_session(drafting, None).with_controlled(
                             request,
                             Default::default(),
@@ -392,7 +405,7 @@ fn forecasting_preserves_controlled_and_uninterrupted_speculative_parity() {
                 } else {
                     {
                         let (drafting, mut request) = request;
-                        request.output_mode = eredu::api::OutputMode::Text;
+                        request.output_mode = oi_kit_inference::api::OutputMode::Text;
                         model.drafting_session(drafting, None).generate(request)
                     }
                     .unwrap()
@@ -422,7 +435,7 @@ fn setup() -> (
             max_new_tokens: Some(4),
             ..Default::default()
         },
-        prefill: eredu_core::PrefillChunkPolicy::Bounded(NonZeroUsize::new(3).unwrap()),
+        prefill: oi_kit_inference_core::PrefillChunkPolicy::Bounded(NonZeroUsize::new(3).unwrap()),
         ..Default::default()
     };
     (model, chat, settings)
@@ -432,7 +445,7 @@ fn setup() -> (
 fn prepared_forecast_derives_contract_and_residency_without_execution() {
     let (mut model, chat, settings) = setup();
     let request = GenerationRequest {
-        output_mode: eredu::api::OutputMode::Semantic,
+        output_mode: oi_kit_inference::api::OutputMode::Semantic,
         control_handle: None,
         input: PreparedChatInput::token_ids(&chat, vec![1; 17]),
         settings,
@@ -460,7 +473,7 @@ fn prepared_forecast_derives_contract_and_residency_without_execution() {
     assert_eq!(json["execution"]["logits"], "final_position");
     assert_eq!(json["estimate"]["fit"], "likely_fit");
     assert_eq!(json["estimate"]["domains"][0]["domain"]["kind"], "unified");
-    let decoded: eredu::api::GenerationForecast = serde_json::from_value(json).unwrap();
+    let decoded: oi_kit_inference::api::GenerationForecast = serde_json::from_value(json).unwrap();
     assert_eq!(decoded.request, forecast.request);
     assert_eq!(decoded.estimate, forecast.estimate);
     assert_eq!(decoded.execution, forecast.execution);
@@ -492,7 +505,7 @@ fn budgets_and_specialized_requests_do_not_hide_uncertainty() {
         .unwrap();
     assert_eq!(forecast.estimate.fit, MemoryFit::LikelyShortfall);
     options.budget.application_limit_bytes = None;
-    settings.prefill = eredu_core::PrefillChunkPolicy::Unchunked;
+    settings.prefill = oi_kit_inference_core::PrefillChunkPolicy::Unchunked;
     let mut forecast = model
         .forecast_token_ids(&[1; 17], settings, &options)
         .unwrap();
@@ -506,7 +519,7 @@ fn budgets_and_specialized_requests_do_not_hide_uncertainty() {
             .prefill_chunk_tokens,
         1
     );
-    eredu::api::mark_speculative_forecast(&mut forecast).unwrap();
+    oi_kit_inference::api::mark_speculative_forecast(&mut forecast).unwrap();
     assert_eq!(forecast.execution.logits, LogitsWorkspace::EveryPosition);
     assert_eq!(forecast.estimate.fit, MemoryFit::InsufficientInformation);
     assert!(forecast.request.domains[0].staging.upper_bytes.is_none());
@@ -517,17 +530,18 @@ fn loaded_forecast_keeps_host_and_accelerator_headroom_separate() {
     let mut profile = fixture_profile();
     profile.parameters.physical_semantics = PhysicalMemorySemantics::SeparateTiers;
     profile.available.physical_semantics = PhysicalMemorySemantics::SeparateTiers;
-    profile.available.device = Some(eredu_core::capability::DeviceMemoryCapacity {
+    profile.available.device = Some(oi_kit_inference_core::capability::DeviceMemoryCapacity {
         total_bytes: Observed::exact(1 << 29, "accelerator capacity"),
         available_bytes: Observed::exact(0, "accelerator is full"),
     });
-    let (request, _) = eredu_runtime::memory_forecast::loaded_generation_request(
+    let (request, _) = oi_kit_inference_runtime::memory_forecast::loaded_generation_request(
         profile,
         InputTokenCount::text(17),
         4,
-        eredu_core::PrefillChunkPolicy::Unchunked,
+        oi_kit_inference_core::PrefillChunkPolicy::Unchunked,
         ForecastExecutionContract {
-            input_retention: eredu_runtime::memory_forecast::PrefillInputRetention::TokenIds,
+            input_retention:
+                oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::TokenIds,
             full_pass_reason: None,
             logits: LogitsWorkspace::FinalPosition,
         },
@@ -544,7 +558,7 @@ fn loaded_forecast_keeps_host_and_accelerator_headroom_separate() {
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn controlled_preparation_forecast_matches_ordinary_and_capture_uses_every_row() {
-    use eredu::api::TraceLimits;
+    use oi_kit_inference::api::TraceLimits;
     let (model, chat, settings) = setup();
     let limits = TraceLimits {
         per_record_bytes: 65536,
@@ -598,8 +612,8 @@ fn controlled_preparation_forecast_matches_ordinary_and_capture_uses_every_row()
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn captures_use_geometry_and_interventions_keep_limits_without_consuming_them() {
-    use eredu::api::TraceLimits;
-    use eredu_core::capture::CaptureTransform;
+    use oi_kit_inference::api::TraceLimits;
+    use oi_kit_inference_core::capture::CaptureTransform;
     let (model, chat, settings) = setup();
     let limits = TraceLimits {
         per_record_bytes: 65536,
@@ -646,7 +660,7 @@ fn captures_use_geometry_and_interventions_keep_limits_without_consuming_them() 
         .unwrap();
     assert_eq!(restored.request, forecast.request);
     let wire = serde_json::to_string(&forecast).unwrap();
-    let decoded: eredu::api::GenerationForecast = serde_json::from_str(&wire).unwrap();
+    let decoded: oi_kit_inference::api::GenerationForecast = serde_json::from_str(&wire).unwrap();
     assert_eq!(
         decoded.with_max_output_tokens(1).unwrap().request,
         short.request
@@ -705,7 +719,7 @@ fn captures_use_geometry_and_interventions_keep_limits_without_consuming_them() 
 fn prepared_backend_contract_and_calibration_overrides_are_retained() {
     let (mut model, chat, settings) = setup();
     let request = GenerationRequest {
-        output_mode: eredu::api::OutputMode::Semantic,
+        output_mode: oi_kit_inference::api::OutputMode::Semantic,
         control_handle: None,
         input: PreparedChatInput::prepared_input(&chat, vec![1; 17]),
         settings,
@@ -717,7 +731,8 @@ fn prepared_backend_contract_and_calibration_overrides_are_retained() {
         backend_overhead: Some(MemoryBytes::exact(7)),
         ..Default::default()
     };
-    options.calibration.workspace_overlap = Some(eredu::api::WorkspaceOverlap::single_layer());
+    options.calibration.workspace_overlap =
+        Some(oi_kit_inference::api::WorkspaceOverlap::single_layer());
     let forecast = model
         .session()
         .forecast_generation(&request, &options)
@@ -739,24 +754,24 @@ fn prepared_backend_contract_and_calibration_overrides_are_retained() {
     );
 }
 
-impl eredu::api::ContinuationForecastSession<MockBackend> for MockSession {
+impl oi_kit_inference::api::ContinuationForecastSession<MockBackend> for MockSession {
     fn continuation_memory_profile(
         runtime: &ModelRuntime<MockBackend, Self>,
         additional_input_tokens: u64,
     ) -> Result<
-        Option<eredu_runtime::memory_forecast::ContinuationMemoryProfile>,
+        Option<oi_kit_inference_runtime::memory_forecast::ContinuationMemoryProfile>,
         GenerationForecastError,
     > {
         runtime
             .session()
             .authority
             .require_idle()
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let position = runtime.session().cache_positions;
         Ok(Some(
-            eredu_runtime::memory_forecast::ContinuationMemoryProfile {
+            oi_kit_inference_runtime::memory_forecast::ContinuationMemoryProfile {
                 loaded: Self::loaded_memory_profile(runtime)?,
-                plan: eredu::api::ContinuationMemoryPlan {
+                plan: oi_kit_inference::api::ContinuationMemoryPlan {
                     current_positions: position,
                     additional_input_tokens,
                     query_tokens: 1,
@@ -779,7 +794,7 @@ impl eredu::api::ContinuationForecastSession<MockBackend> for MockSession {
 #[test]
 fn ordinary_continuation_observes_pending_decode_once_without_advancing_or_extending_limit() {
     let (mut model, _, _) = setup();
-    let config = eredu_core::TextGenerationConfig::new(
+    let config = oi_kit_inference_core::TextGenerationConfig::new(
         model
             .resolve_generation_config(GenerationConfigOverrides {
                 max_new_tokens: Some(4),
@@ -848,7 +863,7 @@ fn ordinary_continuation_observes_pending_decode_once_without_advancing_or_exten
 
 #[test]
 fn continuation_estimator_keeps_unknown_growth_and_checks_overflow() {
-    use eredu::api::{estimate_continuation_memory, ContinuationMemoryPlan};
+    use oi_kit_inference::api::{estimate_continuation_memory, ContinuationMemoryPlan};
     let (model, _, settings) = setup();
     let mut request = model
         .forecast_token_ids(&[1; 17], settings, &Default::default())
@@ -883,17 +898,17 @@ fn continuation_estimator_keeps_unknown_growth_and_checks_overflow() {
         MemoryFit::LikelyShortfall
     );
     plan.current_positions = u64::MAX;
-    request.input = eredu_core::InputTokenCount::text(u64::MAX);
+    request.input = oi_kit_inference_core::InputTokenCount::text(u64::MAX);
     assert!(matches!(
         estimate_continuation_memory(&request, &plan),
-        Err(eredu_core::CapabilityError::ArithmeticOverflow { .. })
+        Err(oi_kit_inference_core::CapabilityError::ArithmeticOverflow { .. })
     ));
 }
 
 #[test]
 fn continuation_native_envelope_bounds_interior_remainder_state() {
-    use eredu::api::{estimate_continuation_memory, ContinuationMemoryPlan};
-    use eredu_core::cache::{
+    use oi_kit_inference::api::{estimate_continuation_memory, ContinuationMemoryPlan};
+    use oi_kit_inference_core::cache::{
         LayerCachePolicy, MutableStateResidency, StateTensorDimension, StateTensorDtype,
         StateTensorPolicy, StateTensorRole,
     };
@@ -914,7 +929,7 @@ fn continuation_native_envelope_bounds_interior_remainder_state() {
     )
     .unwrap();
     request.domains[0].executions[0].state_layout = StateMemoryLayout::new(
-        eredu_core::LayerSchedule::new(
+        oi_kit_inference_core::LayerSchedule::new(
             1,
             vec![LayerCachePolicy::fixed_only(vec![remainder]).unwrap()],
         )
@@ -950,8 +965,8 @@ fn continuation_native_envelope_bounds_interior_remainder_state() {
 
 #[test]
 fn continuation_payload_floors_cover_installed_state_without_capacity_or_optional_tensors() {
-    use eredu::api::{estimate_continuation_memory, ContinuationMemoryPlan};
-    use eredu_core::cache::{
+    use oi_kit_inference::api::{estimate_continuation_memory, ContinuationMemoryPlan};
+    use oi_kit_inference_core::cache::{
         LayerCachePolicy, MutableStateResidency, StateTensorDimension as Dim, StateTensorDtype,
         StateTensorPolicy, StateTensorRole,
     };
@@ -978,10 +993,10 @@ fn continuation_payload_floors_cover_installed_state_without_capacity_or_optiona
     .unwrap();
     let dense = request.domains[0].executions[0].state_layout.clone();
     let sliding = StateMemoryLayout::new(
-        eredu_core::LayerSchedule::new(
+        oi_kit_inference_core::LayerSchedule::new(
             1,
             vec![LayerCachePolicy::key_only(
-                eredu_core::AttentionPolicy::Sliding {
+                oi_kit_inference_core::AttentionPolicy::Sliding {
                     window: NonZeroU32::new(8).unwrap(),
                 },
                 1,
@@ -997,10 +1012,11 @@ fn continuation_payload_floors_cover_installed_state_without_capacity_or_optiona
     )
     .unwrap();
     let mixed = StateMemoryLayout::new(
-        eredu_core::LayerSchedule::new(
+        oi_kit_inference_core::LayerSchedule::new(
             3,
             vec![
-                LayerCachePolicy::key_only(eredu_core::AttentionPolicy::Full, 1, 8).unwrap(),
+                LayerCachePolicy::key_only(oi_kit_inference_core::AttentionPolicy::Full, 1, 8)
+                    .unwrap(),
                 LayerCachePolicy::fixed_only(vec![fixed.clone()]).unwrap(),
                 LayerCachePolicy::fixed_only(vec![fixed.optional()]).unwrap(),
             ],
@@ -1064,7 +1080,7 @@ fn continuation_payload_floors_cover_installed_state_without_capacity_or_optiona
         assert_eq!(unknown.current_state.lower_bytes, current);
         assert_eq!(
             unknown.current_state.kind,
-            eredu_core::ObservationKind::Estimated
+            oi_kit_inference_core::ObservationKind::Estimated
         );
         assert_eq!(unknown.peak_state.lower_bytes, peak);
         assert!(unknown.current_state.upper_bytes.is_none());
@@ -1094,11 +1110,11 @@ pub(super) fn fixture_profile() -> LoadedMemoryProfile {
             execution_topology: None,
             input_score_attention_mechanism: None,
             state_layout: StateMemoryLayout::new(
-                eredu_core::LayerSchedule::new(
+                oi_kit_inference_core::LayerSchedule::new(
                     2,
                     vec![
-                        eredu_core::cache::LayerCachePolicy::key_only(
-                            eredu_core::AttentionPolicy::Full,
+                        oi_kit_inference_core::cache::LayerCachePolicy::key_only(
+                            oi_kit_inference_core::AttentionPolicy::Full,
                             1,
                             8
                         )
@@ -1130,7 +1146,7 @@ pub(super) fn fixture_profile() -> LoadedMemoryProfile {
         },
         parameters: StaticMemoryReport {
             parameter_conversion_retention:
-                eredu_core::residency::unreported_parameter_conversion_retention(),
+                oi_kit_inference_core::residency::unreported_parameter_conversion_retention(),
             logical_parameter_bytes: Observed::exact(4096, "fixture"),
             current_host_resident_bytes: Observed::exact(0, "fixture"),
             current_device_resident_bytes: Observed::exact(4096, "fixture"),
@@ -1144,7 +1160,7 @@ pub(super) fn fixture_profile() -> LoadedMemoryProfile {
                 "unrelated process allocations",
             ),
             backend_allocator_cache_bytes: Observed::exact(0, "fixture"),
-            backend_device_allocated_bytes: eredu_core::Observed::unavailable(
+            backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
                 "device total was not measured",
             ),
             physical_semantics: PhysicalMemorySemantics::Unified,
@@ -1157,8 +1173,8 @@ pub(super) fn fixture_profile() -> LoadedMemoryProfile {
             physical_semantics: PhysicalMemorySemantics::Unified,
         },
         allocator_cache_limit: Observed::exact(0, "fixture"),
-        placement: eredu_core::capability::ExecutionMemoryPlacement {
-            device: eredu_core::DevicePlan::new("mock", "gpu:0").unwrap(),
+        placement: oi_kit_inference_core::capability::ExecutionMemoryPlacement {
+            device: oi_kit_inference_core::DevicePlan::new("mock", "gpu:0").unwrap(),
             host_execution: false,
             allocator: None,
         },
@@ -1167,8 +1183,8 @@ pub(super) fn fixture_profile() -> LoadedMemoryProfile {
 
 #[test]
 fn settled_speculative_outlooks_are_read_only_and_follow_restore_and_branch_retention() {
-    use eredu::api::GenerationControlOptions;
-    use eredu_core::{
+    use oi_kit_inference::api::GenerationControlOptions;
+    use oi_kit_inference_core::{
         execution_control::SnapshotLimits, generation::SpeculativeRequestStatus as Status,
     };
     for is_embedded in [false, true] {
@@ -1182,7 +1198,7 @@ fn settled_speculative_outlooks_are_read_only_and_follow_restore_and_branch_rete
                 } else {
                     vec![3, 4]
                 };
-                let options = eredu_core::decoding::SpeculationOptionsRequest {
+                let options = oi_kit_inference_core::decoding::SpeculationOptionsRequest {
                     scheduler: SpeculativeSchedulerOptions::default().with_lookahead(lookahead),
                     ..Default::default()
                 }
@@ -1195,13 +1211,15 @@ fn settled_speculative_outlooks_are_read_only_and_follow_restore_and_branch_rete
                         SpeculativeDraft::External(&mut drafter)
                     },
                     GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input: PreparedChatInput::token_ids(&chat, input.clone()),
 
-                        settings: eredu::api::PreparedChatGenerationSettings {
+                        settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                             decoding_mode: Some(
-                                eredu_core::decoding::DecodingMode::SelfSpeculation(options),
+                                oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                    options,
+                                ),
                             ),
                             ..settings
                         },
@@ -1212,7 +1230,7 @@ fn settled_speculative_outlooks_are_read_only_and_follow_restore_and_branch_rete
                 );
                 let controlled = {
                     let (drafting, mut request) = request;
-                    request.output_mode = eredu::api::OutputMode::Text;
+                    request.output_mode = oi_kit_inference::api::OutputMode::Text;
                     model.drafting_session(drafting, None).with_controlled(
                         request,
                         GenerationControlOptions {
@@ -1310,13 +1328,15 @@ fn settled_speculative_outlooks_are_read_only_and_follow_restore_and_branch_rete
                         SpeculativeDraft::External(&mut drafter)
                     },
                     GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input: PreparedChatInput::token_ids(&chat, input),
 
-                        settings: eredu::api::PreparedChatGenerationSettings {
+                        settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                             decoding_mode: Some(
-                                eredu_core::decoding::DecodingMode::SelfSpeculation(options),
+                                oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                    options,
+                                ),
                             ),
                             ..settings
                         },
@@ -1327,7 +1347,7 @@ fn settled_speculative_outlooks_are_read_only_and_follow_restore_and_branch_rete
                 );
                 let ordinary = {
                     let (drafting, mut request) = request;
-                    request.output_mode = eredu::api::OutputMode::Text;
+                    request.output_mode = oi_kit_inference::api::OutputMode::Text;
                     model.drafting_session(drafting, None).generate(request)
                 }
                 .unwrap();
@@ -1339,7 +1359,7 @@ fn settled_speculative_outlooks_are_read_only_and_follow_restore_and_branch_rete
 
 #[test]
 fn initial_self_mode_forecasts_shared_parameters_and_complete_masked_invocations() {
-    use eredu_core::decoding::{DecodingMode, SpeculationOptionsRequest};
+    use oi_kit_inference_core::decoding::{DecodingMode, SpeculationOptionsRequest};
     let mut runtime = ModelRuntime::<_, _>::install::<MockSession>(
         MockBackend,
         fixture_prepared_model(Default::default()),
@@ -1365,7 +1385,7 @@ fn initial_self_mode_forecasts_shared_parameters_and_complete_masked_invocations
     let draft = forecast.estimate.domains[0]
         .phases
         .iter()
-        .find(|phase| phase.phase == eredu::api::MemoryPhase::SpeculativeDraft)
+        .find(|phase| phase.phase == oi_kit_inference::api::MemoryPhase::SpeculativeDraft)
         .unwrap();
     assert_eq!(draft.query_positions, 3);
     assert_eq!(draft.parameters.lower_bytes, 4096);
@@ -1373,7 +1393,7 @@ fn initial_self_mode_forecasts_shared_parameters_and_complete_masked_invocations
     let draft = shortened.estimate.domains[0]
         .phases
         .iter()
-        .find(|phase| phase.phase == eredu::api::MemoryPhase::SpeculativeDraft)
+        .find(|phase| phase.phase == oi_kit_inference::api::MemoryPhase::SpeculativeDraft)
         .unwrap();
     assert_eq!(draft.query_positions, 3);
     assert_eq!(draft.parameters.lower_bytes, 4096);
@@ -1399,7 +1419,9 @@ fn initial_diffusion_forecast_recomputes_short_output_without_shortening_canvas(
     runtime.session_mut().switchable = true;
     let model = unicode_model_with_runtime(None, 64, QWEN_TEMPLATE, runtime);
     let settings = PreparedChatGenerationSettings {
-        decoding_mode: Some(eredu_core::decoding::DecodingMode::Diffusion { policy: None }),
+        decoding_mode: Some(oi_kit_inference_core::decoding::DecodingMode::Diffusion {
+            policy: None,
+        }),
         ..Default::default()
     };
     let forecast = model
@@ -1410,12 +1432,12 @@ fn initial_diffusion_forecast_recomputes_short_output_without_shortening_canvas(
     let refinement = shortened.estimate.domains[0]
         .phases
         .iter()
-        .find(|phase| phase.phase == eredu::api::MemoryPhase::Refinement)
+        .find(|phase| phase.phase == oi_kit_inference::api::MemoryPhase::Refinement)
         .unwrap();
     let commit = shortened.estimate.domains[0]
         .phases
         .iter()
-        .find(|phase| phase.phase == eredu::api::MemoryPhase::RefinementCommit)
+        .find(|phase| phase.phase == oi_kit_inference::api::MemoryPhase::RefinementCommit)
         .unwrap();
     assert_eq!(refinement.query_positions, 3);
     assert_eq!(commit.query_positions, 1);
@@ -1434,7 +1456,7 @@ fn initial_diffusion_forecast_recomputes_short_output_without_shortening_canvas(
         .forecast_speculative_token_ids(
             &[1; 17],
             settings,
-            &eredu_core::SpeculativeDraft::<MockDrafter>::Target,
+            &oi_kit_inference_core::SpeculativeDraft::<MockDrafter>::Target,
             &Default::default(),
         )
         .unwrap();
@@ -1444,11 +1466,11 @@ fn initial_diffusion_forecast_recomputes_short_output_without_shortening_canvas(
     let phases = &source.estimate.domains[0].phases;
     assert!(phases
         .iter()
-        .all(|phase| phase.phase != eredu::api::MemoryPhase::SpeculativeDraft));
+        .all(|phase| phase.phase != oi_kit_inference::api::MemoryPhase::SpeculativeDraft));
     assert_eq!(
         phases
             .iter()
-            .find(|phase| phase.phase == eredu::api::MemoryPhase::Refinement)
+            .find(|phase| phase.phase == oi_kit_inference::api::MemoryPhase::Refinement)
             .unwrap()
             .query_positions,
         3
@@ -1456,21 +1478,21 @@ fn initial_diffusion_forecast_recomputes_short_output_without_shortening_canvas(
     assert_eq!(
         phases
             .iter()
-            .find(|phase| phase.phase == eredu::api::MemoryPhase::RefinementCommit)
+            .find(|phase| phase.phase == oi_kit_inference::api::MemoryPhase::RefinementCommit)
             .unwrap()
             .query_positions,
         1
     );
     assert!(phases
         .iter()
-        .filter(|phase| phase.phase != eredu::api::MemoryPhase::Loading)
+        .filter(|phase| phase.phase != oi_kit_inference::api::MemoryPhase::Loading)
         .all(|phase| phase.parameters.lower_bytes == 4096));
     let mut assistant = MockDrafter::default();
     let paired = model
         .forecast_speculative_token_ids(
             &[1; 17],
             settings,
-            &eredu_core::SpeculativeDraft::External(&mut assistant),
+            &oi_kit_inference_core::SpeculativeDraft::External(&mut assistant),
             &Default::default(),
         )
         .unwrap()
@@ -1479,7 +1501,7 @@ fn initial_diffusion_forecast_recomputes_short_output_without_shortening_canvas(
     let refinement = paired.estimate.domains[0]
         .phases
         .iter()
-        .find(|phase| phase.phase == eredu::api::MemoryPhase::Refinement)
+        .find(|phase| phase.phase == oi_kit_inference::api::MemoryPhase::Refinement)
         .unwrap();
     assert_eq!(refinement.parameters.lower_bytes, 8192);
     assert_eq!(refinement.query_positions, 3);

@@ -172,7 +172,7 @@ pub(in crate::discovery) fn declare(g: &mut Builder, c: &HybridConfig, target_ou
             c.num_attention_heads,
             c.num_key_value_heads,
             c.head_dim,
-            eredu_core::AttentionPolicy::Full,
+            oi_kit_inference_core::AttentionPolicy::Full,
         ));
         let (ffn, output) =
             crate::discovery::families::qwen_hybrid_ffn(g, c, layer, &block, &path, &join);

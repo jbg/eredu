@@ -4,10 +4,12 @@
 //! validates architecture attribution and retains only host values; text decoding
 //! and conversational policy remain outside the neural execution path.
 
-use eredu_core::BackendFailure;
-use eredu_media::audio::streaming::PcmFrameSource;
-use eredu_nn::Tensor;
-use eredu_runtime::{CompletedRealtimeFrame, RealtimeFrameHostObserver, RealtimeHostChannelValues};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_media::audio::streaming::PcmFrameSource;
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::{
+    CompletedRealtimeFrame, RealtimeFrameHostObserver, RealtimeHostChannelValues,
+};
 
 use super::{
     channels::TEXT_VOCABULARY_SIZE,

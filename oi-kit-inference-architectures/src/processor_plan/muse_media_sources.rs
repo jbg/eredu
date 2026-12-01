@@ -6,7 +6,7 @@ use crate::{
     configuration::{GgufModelConfig, SafetensorsModelConfig},
     muse::media_companion::{Bf16MediaCompanion, MediaCompanionError},
 };
-use eredu_core::{ArtifactCompanionRole, MediaCompanionSources};
+use oi_kit_inference_core::{ArtifactCompanionRole, MediaCompanionSources};
 use std::sync::Arc;
 
 impl ArtifactArchitecturePlan {
@@ -32,10 +32,10 @@ impl ArtifactArchitecturePlan {
 
     // A missing processor remains visible as a readiness problem; it does not
     // erase architecture-declared towers. A retained processor narrows framing.
-    pub(crate) fn muse_input_modalities(&self) -> Option<eredu_core::InputModalities> {
+    pub(crate) fn muse_input_modalities(&self) -> Option<oi_kit_inference_core::InputModalities> {
         let config = self.muse_configuration()?;
         let vision = config.vision_config.is_some();
-        Some(eredu_core::InputModalities {
+        Some(oi_kit_inference_core::InputModalities {
             text: true,
             image: vision,
             audio: config.audio_config.is_some(),
@@ -44,14 +44,14 @@ impl ArtifactArchitecturePlan {
     }
 
     /// Optional source requirements do not prevent text-only preparation.
-    pub(crate) fn missing_media_companions(&self) -> Vec<eredu_core::CapabilityError> {
+    pub(crate) fn missing_media_companions(&self) -> Vec<oi_kit_inference_core::CapabilityError> {
         let Some(config) = self.muse_configuration() else {
             return Vec::new();
         };
         crate::capability::muse_missing_media_companions(config)
             .into_iter()
             .map(
-                |(modality, component)| eredu_core::CapabilityError::MissingCompanion {
+                |(modality, component)| oi_kit_inference_core::CapabilityError::MissingCompanion {
                     architecture: config.identity.text_model_type().into(),
                     modality,
                     component,

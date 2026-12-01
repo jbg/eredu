@@ -108,7 +108,9 @@ pub fn encode(
                 append_float(&mut offsets, min, &float_dtype)?;
                 (0, scale)
             };
-            let mx_scale = f64::from(eredu_gguf::packed_words::mxfp4_value(2, exponent));
+            let mx_scale = f64::from(oi_kit_inference_gguf::packed_words::mxfp4_value(
+                2, exponent,
+            ));
             for index in range {
                 let scalar = value(index);
                 let code = if microscaling {

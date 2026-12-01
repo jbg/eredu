@@ -4,10 +4,10 @@ use crate::qwen4_exp::mtp::{PredictionLimits, PredictionSpec};
 use crate::routed_text::{
     RoutedTextRequirements, RoutedTextSelectionRequest, SelectedRoutedTextRealization,
 };
-use eredu_checkpoint::recipe::RecipeCatalog;
-use eredu_checkpoint::validation::ResolvedCheckpointPlan;
-use eredu_core::cache::append_stream::AppendStreamBinding;
-use eredu_runtime::{BackendMechanismCapabilities, SelectedRowLookupPlans};
+use oi_kit_inference_checkpoint::recipe::RecipeCatalog;
+use oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan;
+use oi_kit_inference_core::cache::append_stream::AppendStreamBinding;
+use oi_kit_inference_runtime::{BackendMechanismCapabilities, SelectedRowLookupPlans};
 
 use checkpoint::table::TableDeclaration;
 
@@ -32,7 +32,7 @@ impl RecipeCatalog for TargetArtifactDeclaration {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+    ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError> {
         self.normalized.catalog().tensor_metadata(key)
     }
 }
@@ -132,7 +132,7 @@ impl TargetArtifactDeclaration {
                 )?);
             }
         }
-        if &eredu_runtime::RowLookupDescriptors::new(expected, spec.units.len())?
+        if &oi_kit_inference_runtime::RowLookupDescriptors::new(expected, spec.units.len())?
             != rows.descriptors()
         {
             return Err(PreparationError::Contract(
@@ -160,9 +160,9 @@ impl TargetArtifactDeclaration {
     }
     pub(crate) fn execution_plan_for_load(
         self,
-        request: &eredu_runtime::NormalizedLoadRequest,
-        element: eredu_nn::TensorElementType,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+        element: oi_kit_inference_nn::TensorElementType,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
     ) -> Result<TargetPreparationPlan, TargetLoadError> {
         let projection = if request.has_parallel_execution() {
             super::load_policy::TargetLoadProjection::partitioned(request, &self.config, element)?
@@ -188,7 +188,7 @@ impl TargetArtifactDeclaration {
             }
         }
         let rows = projection.select_rows(
-            eredu_runtime::RowLookupDescriptors::new(entries, spec.units.len())
+            oi_kit_inference_runtime::RowLookupDescriptors::new(entries, spec.units.len())
                 .map_err(PreparationError::from)?,
             support,
         )?;
@@ -309,7 +309,7 @@ pub struct TargetPreparationPlan {
         bool,
         PredictionSpec,
         ParameterFormats,
-        eredu_runtime::StateRealizationRequirements,
+        oi_kit_inference_runtime::StateRealizationRequirements,
     )>,
 }
 /// Mechanisms retained before binding target and optional prediction roles.
@@ -317,7 +317,7 @@ pub struct TargetPreparationPlan {
 pub struct SelectedTargetPreparation {
     plan: TargetPreparationPlan,
     selected: SelectedRoutedTextRealization,
-    prediction_state: Option<eredu_runtime::SelectedStateRealization>,
+    prediction_state: Option<oi_kit_inference_runtime::SelectedStateRealization>,
 }
 impl TargetPreparationPlan {
     /// Immutable source authority used by physical binding.
@@ -415,7 +415,7 @@ impl TargetPreparationPlan {
     /// Independent mutable prediction state selected during cold preparation.
     pub fn prediction_state_requirements(
         &self,
-    ) -> Option<&eredu_runtime::StateRealizationRequirements> {
+    ) -> Option<&oi_kit_inference_runtime::StateRealizationRequirements> {
         self.prediction.as_ref().map(|(_, _, _, _, state)| state)
     }
     /// Header-authored prediction construction before weight transform selection.
@@ -462,7 +462,7 @@ impl TargetPreparationPlan {
         self,
         request: &RoutedTextSelectionRequest,
         mechanisms: &BackendMechanismCapabilities,
-        prediction_mechanisms: Option<&eredu_runtime::StateMechanismCapabilities>,
+        prediction_mechanisms: Option<&oi_kit_inference_runtime::StateMechanismCapabilities>,
     ) -> Result<SelectedTargetPreparation, TargetSelectionError> {
         if self
             .load_selection
@@ -472,11 +472,13 @@ impl TargetPreparationPlan {
             return Err(TargetSelectionError::LoadRequestMismatch);
         }
         let prediction_state = match (self.prediction_state_requirements(), prediction_mechanisms) {
-            (Some(state), Some(mechanisms)) => Some(eredu_runtime::select_state_realization(
-                state,
-                request.text(),
-                mechanisms,
-            )?),
+            (Some(state), Some(mechanisms)) => {
+                Some(oi_kit_inference_runtime::select_state_realization(
+                    state,
+                    request.text(),
+                    mechanisms,
+                )?)
+            }
             (None, None) => None,
             _ => return Err(TargetSelectionError::PredictionStatePresence),
         };
@@ -526,7 +528,7 @@ impl TargetPreparationPlan {
         let row_sources = if let Some(rows) = self.requirements.row_lookups() {
             target.bind_rows(rows)?
         } else {
-            eredu_runtime::PreparedRowLookups::new([], target.spec.units.len())?
+            oi_kit_inference_runtime::PreparedRowLookups::new([], target.spec.units.len())?
         };
         Ok(TargetExecutionPlan {
             target,
@@ -542,7 +544,7 @@ impl RecipeCatalog for TargetPreparationPlan {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+    ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError> {
         if let Some((header, _, _, _, _)) = &self.prediction {
             if header.physical_sources().contains_key(key) {
                 return header.tensor_metadata(key);
@@ -560,7 +562,7 @@ impl SelectedTargetPreparation {
     pub fn parameter_materialization_workspace(
         &self,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         crate::SelectedExecution::routed(self.selected.clone())
             .parameter_materialization_workspace(&self.plan, mechanisms)
     }
@@ -574,7 +576,7 @@ impl SelectedTargetPreparation {
         self.plan.prediction_header()
     }
     /// Exact independent state realization retained from joint cold selection.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.prediction_state.as_ref()
     }
     /// Prediction geometry after selected parameter transformations.
@@ -583,7 +585,7 @@ impl SelectedTargetPreparation {
     }
     pub(crate) fn prediction_descriptor(
         &self,
-    ) -> Result<eredu_core::ArchitectureDescriptor, PreparationError> {
+    ) -> Result<oi_kit_inference_core::ArchitectureDescriptor, PreparationError> {
         let target = self.plan.target_spec()?;
         let prediction = self.prediction_spec()?;
         super::graph::Graph::new(&target, &prediction)
@@ -607,7 +609,7 @@ pub(super) fn validate_row_requests(
     rows: RowLookupLimits,
 ) -> Result<(), PreparationError> {
     if rows.requests < limits.lookup_rows {
-        return Err(eredu_runtime::RowLookupError::Budget {
+        return Err(oi_kit_inference_runtime::RowLookupError::Budget {
             resource: "target lookup requests",
             required: limits.lookup_rows as u64,
             limit: rows.requests as u64,
@@ -626,7 +628,7 @@ impl RecipeCatalog for PredictionCatalog<'_> {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+    ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError> {
         if self.prediction.physical_sources().contains_key(key) {
             self.prediction.tensor_metadata(key)
         } else {

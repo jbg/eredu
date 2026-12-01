@@ -1,7 +1,7 @@
 //! Admission and execution of parameter operations for a single local owner.
 
 use super::*;
-use eredu_core::{capture::elements, intervention::InterventionDtype};
+use oi_kit_inference_core::{capture::elements, intervention::InterventionDtype};
 use std::collections::BTreeSet;
 
 pub(super) fn local_catalog<B, N>(

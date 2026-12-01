@@ -29,8 +29,8 @@ pub struct DistributedCompletion<T> {
 
 #[derive(Debug)]
 struct AuthorizedCompletion {
-    authority: eredu_core::communication::CommunicationAuthority,
-    operation: eredu_core::communication::CommunicationOperation,
+    authority: oi_kit_inference_core::communication::CommunicationAuthority,
+    operation: oi_kit_inference_core::communication::CommunicationOperation,
 }
 
 #[derive(Debug)]
@@ -121,8 +121,8 @@ impl<T> DistributedCompletion<T> {
         groups: Vec<Group>,
         routes: Vec<CommunicationRouteRealization>,
         streams: Vec<Stream>,
-        authority: eredu_core::communication::CommunicationAuthority,
-        operation: eredu_core::communication::CommunicationOperation,
+        authority: oi_kit_inference_core::communication::CommunicationAuthority,
+        operation: oi_kit_inference_core::communication::CommunicationOperation,
     ) -> Result<Self, Error> {
         let outputs = outputs.into_iter().cloned().collect::<Vec<_>>();
         let mut recovery = Recovery::begin(NativeResources::new(
@@ -287,7 +287,7 @@ impl<T> DistributedCompletion<T> {
     }
 }
 
-impl<T> eredu_core::Completion for DistributedCompletion<T> {
+impl<T> oi_kit_inference_core::Completion for DistributedCompletion<T> {
     type Error = Error;
 
     fn resources_releasable(&self) -> bool {

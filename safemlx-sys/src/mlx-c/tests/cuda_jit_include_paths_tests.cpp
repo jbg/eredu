@@ -9,7 +9,7 @@ namespace fs = std::filesystem;
 
 struct HeaderTree {
   fs::path root = fs::temp_directory_path() /
-      ("eredu-cuda-headers-" + std::to_string(
+      ("oi-kit-inference-cuda-headers-" + std::to_string(
           std::chrono::steady_clock::now().time_since_epoch().count()));
 
   ~HeaderTree() {

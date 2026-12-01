@@ -18,7 +18,7 @@ Example:
     --moshi-source /src/kyutai-moshi/moshi \
     --output /fixtures/personaplex-7b-v1-greedy.safetensors
 
-Run the command from the ``eredu-backend-mlx`` crate directory.
+Run the command from the ``oi-kit-inference-backend-mlx`` crate directory.
 
 Keep ``--output`` outside ``--artifact-dir``. PersonaPlex checkpoints are
 directory-loaded, so a fixture beside model shards would be mistaken for model

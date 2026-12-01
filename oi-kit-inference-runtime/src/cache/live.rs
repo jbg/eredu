@@ -1,8 +1,8 @@
 //! Portable live cache catalog, leases, promotion, and spill publication.
 
 use super::*;
-use eredu_checkpoint::StoredDtype;
-use eredu_core::{
+use oi_kit_inference_checkpoint::StoredDtype;
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{
             CacheHostDemotionOperation, CacheHostTensor, CacheIoOperation, CacheIoOperationKey,
@@ -369,7 +369,7 @@ impl<M: LiveCacheBackend> HostDemotionWorker<M> {
     fn new() -> Result<Self, CacheResidencyError> {
         let (sender, receiver) = mpsc::channel();
         let handle = thread::Builder::new()
-            .name("eredu-cache-host-demotion".into())
+            .name("oi-kit-inference-cache-host-demotion".into())
             .spawn(move || {
                 while let Ok(request) = receiver.recv() {
                     match request {
@@ -395,7 +395,7 @@ impl<M: LiveCacheBackend> HostDemotionWorker<M> {
             })
             .map_err(|source| CacheResidencyError::Io {
                 action: "start cache host demotion worker",
-                path: PathBuf::from("eredu-cache-host-demotion"),
+                path: PathBuf::from("oi-kit-inference-cache-host-demotion"),
                 source,
             })?;
         Ok(Self {

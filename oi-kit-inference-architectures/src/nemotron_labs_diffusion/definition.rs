@@ -1,8 +1,8 @@
 //! Source-free declarations for shared invocation storage and independent context state.
 use super::FamilyConfig;
 use crate::decoder::{self, Config};
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentDefinition, ComponentDefinitionError, ComponentUnit,
     StateLayout,
@@ -38,8 +38,9 @@ pub(crate) fn validate_text_identity(definition: &ComponentDefinition) -> Result
 pub(crate) fn text_from_composite(
     definition: &ComponentDefinition,
 ) -> Result<std::sync::Arc<ComponentDefinition>, Error> {
-    let graph = eredu_runtime::ExecutionGraph::chain([decoder::TEXT_DECODER_EXECUTION_GROUP])
-        .map_err(Error::backend_source)?;
+    let graph =
+        oi_kit_inference_runtime::ExecutionGraph::chain([decoder::TEXT_DECODER_EXECUTION_GROUP])
+            .map_err(Error::backend_source)?;
     definition
         .project_groups(TEXT_COMPONENT_ID, graph, ["embedding", "norm", "output"])
         .map(std::sync::Arc::new)
@@ -206,12 +207,12 @@ fn validate_state(config: &FamilyConfig, state: &StateLayout, id: &str) -> Resul
     {
         let compatible = match (local, global) {
             (
-                eredu_core::cache::LayerCachePolicy::KeyValue {
+                oi_kit_inference_core::cache::LayerCachePolicy::KeyValue {
                     attention,
                     num_key_value_heads,
                     head_dim,
                 },
-                eredu_core::cache::LayerCachePolicy::KeyValue {
+                oi_kit_inference_core::cache::LayerCachePolicy::KeyValue {
                     attention: global_attention,
                     num_key_value_heads: global_heads,
                     head_dim: global_dim,
@@ -233,7 +234,7 @@ fn validate_state(config: &FamilyConfig, state: &StateLayout, id: &str) -> Resul
 fn unit(
     config: &FamilyConfig,
     composite: bool,
-    address: eredu_runtime::ExecutionUnitAddress,
+    address: oi_kit_inference_runtime::ExecutionUnitAddress,
 ) -> ComponentUnit {
     let index = address.index();
     if address.group() == if composite { 2 } else { 0 } {
@@ -289,7 +290,7 @@ pub(crate) fn select_composite(
     config: &FamilyConfig,
     definition: std::sync::Arc<ComponentDefinition>,
     state: &StateLayout,
-    layout: Option<&eredu_runtime::LocalModelLayout>,
+    layout: Option<&oi_kit_inference_runtime::LocalModelLayout>,
 ) -> Result<std::sync::Arc<ComponentDefinition>, Error> {
     config.validate_config()?;
     validate_composite_identity(&definition)?;

@@ -1,7 +1,7 @@
 //! Host-indexed operations over the regular Candle router projection.
 use super::*;
-use eredu_nn::routing_intervention::{RoutingMechanism, RoutingRows};
-use eredu_nn::TopKGroupSelectionSpec;
+use oi_kit_inference_nn::routing_intervention::{RoutingMechanism, RoutingRows};
+use oi_kit_inference_nn::TopKGroupSelectionSpec;
 
 pub(super) struct NativeRouting<'a> {
     pub selector: &'a mut CandleSelector,

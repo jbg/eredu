@@ -5,9 +5,9 @@ use crate::{
     PipelinePartitionUnitStrategy, ResolvedBoundaryWireSchema, RoutedTensorReduction,
     RoutedTensorReductions,
 };
-use eredu_core::communication::CommunicationRouteId;
-use eredu_core::communication::{PartitionTensorAllocator, PipelineActivationDtype};
-use eredu_nn::{
+use oi_kit_inference_core::communication::CommunicationRouteId;
+use oi_kit_inference_core::communication::{PartitionTensorAllocator, PipelineActivationDtype};
+use oi_kit_inference_nn::{
     GroupedGatedProductOperator as _, GroupedLinearOperator as _, GroupedRelu2Operator as _, Tensor,
 };
 use std::{
@@ -25,9 +25,9 @@ use std::{
 /// selected admission.
 pub trait CompositePartitionUnitStrategy<A, B, S>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::composite_execution::CompositeArchitecture<B, S>
         + crate::ParallelLayeredArchitecture<B, S>,
@@ -62,12 +62,12 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>;
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>;
 
     /// Executes internal component boundaries through the selected unit strategy.
     /// Strategies with specialized providers override this alongside their ordinary call.
@@ -84,13 +84,13 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         self.forward_unit(
@@ -122,15 +122,15 @@ where
         _activation_dtype: PipelineActivationDtype,
         _batch: i32,
         _sequence: i32,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), A::Error>
     where
-        B: eredu_core::communication::SumReductionBackend
-            + eredu_core::communication::UnevenGatherBackend,
+        B: oi_kit_inference_core::communication::SumReductionBackend
+            + oi_kit_inference_core::communication::UnevenGatherBackend,
         F: PartitionTensorAllocator<B>,
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         Ok(())
     }
@@ -142,9 +142,9 @@ pub struct DirectCompositePartitionUnitStrategy;
 
 impl<A, B, S> CompositePartitionUnitStrategy<A, B, S> for DirectCompositePartitionUnitStrategy
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::composite_execution::CompositeArchitecture<B, S>
         + crate::ParallelLayeredArchitecture<B, S>,
@@ -175,12 +175,12 @@ where
         parallel: Option<&B::ParallelContext>,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         match parallel {
             Some(parallel) => architecture.forward_unit_parallel(
@@ -217,13 +217,13 @@ where
         parallel: Option<&B::ParallelContext>,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         match parallel {
@@ -265,8 +265,8 @@ impl<Provider, Movement> SelectedCompositePartitionUnitStrategy<Provider, Moveme
     pub fn routed_from_prepared_grouped_plan(
         provider: Provider,
         realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-        expert_group: Option<eredu_core::CollectiveGroupId>,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         movement: Movement,
     ) -> Self {
         Self::Routed(RoutedPipelinePartitionUnitStrategy::from_grouped_plans(
@@ -282,8 +282,8 @@ impl<Provider, Movement> SelectedCompositePartitionUnitStrategy<Provider, Moveme
     pub fn routed<E>(
         provider: Provider,
         realization: crate::expert_residency::ExpertRealizationPlan<E>,
-        expert_group: Option<eredu_core::CollectiveGroupId>,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         movement: Movement,
     ) -> Self
     where
@@ -303,10 +303,10 @@ impl<Provider, Movement> SelectedCompositePartitionUnitStrategy<Provider, Moveme
     pub fn routed_with_collective_waves<E>(
         provider: Provider,
         realization: crate::expert_residency::ExpertRealizationPlan<E>,
-        expert_group: eredu_core::CollectiveGroupId,
+        expert_group: oi_kit_inference_core::CollectiveGroupId,
         movement: Movement,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
-        wave_group: eredu_core::CollectiveGroupId,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        wave_group: oi_kit_inference_core::CollectiveGroupId,
         collective_waves: RoutedExpertCollectiveWaveSchedule,
     ) -> Result<Self, String>
     where
@@ -329,10 +329,10 @@ impl<Provider, Movement> SelectedCompositePartitionUnitStrategy<Provider, Moveme
     pub fn routed_with_prepared_collective_waves(
         provider: Provider,
         realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-        expert_group: eredu_core::CollectiveGroupId,
+        expert_group: oi_kit_inference_core::CollectiveGroupId,
         movement: Movement,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
-        wave_group: eredu_core::CollectiveGroupId,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        wave_group: oi_kit_inference_core::CollectiveGroupId,
         collective_waves: RoutedExpertCollectiveWaveSchedule,
     ) -> Self {
         Self::Routed(RoutedPipelinePartitionUnitStrategy {
@@ -350,20 +350,20 @@ impl<Provider, Movement> SelectedCompositePartitionUnitStrategy<Provider, Moveme
 impl<A, B, S, Provider, Movement> CompositePartitionUnitStrategy<A, B, S>
     for SelectedCompositePartitionUnitStrategy<Provider, Movement>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     S: crate::RuntimeState<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::ParallelRoutedLayeredArchitecture<B, S>,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     B::ParallelContext: Sized,
 {
@@ -413,12 +413,12 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         match self {
             Self::Direct => DirectCompositePartitionUnitStrategy.forward_unit(
@@ -463,13 +463,13 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         match self {
@@ -517,15 +517,15 @@ where
         activation_dtype: PipelineActivationDtype,
         batch: i32,
         sequence: i32,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), A::Error>
     where
-        B: eredu_core::communication::SumReductionBackend
-            + eredu_core::communication::UnevenGatherBackend,
+        B: oi_kit_inference_core::communication::SumReductionBackend
+            + oi_kit_inference_core::communication::UnevenGatherBackend,
         F: PartitionTensorAllocator<B>,
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         match self {
             Self::Direct => Ok(()),
@@ -535,7 +535,7 @@ where
                         (Some(group), Some(waves)) => (group, waves),
                         (None, None) => return Ok(()),
                         _ => {
-                            return Err(eredu_nn::Error::backend(
+                            return Err(oi_kit_inference_nn::Error::backend(
                                 "routed composite expert group and collective schedule differ",
                             ));
                         }
@@ -546,7 +546,7 @@ where
                     waves,
                     strategy.tensor_group,
                     strategy.wave_group.ok_or_else(|| {
-                        eredu_nn::Error::backend(
+                        oi_kit_inference_nn::Error::backend(
                             "routed composite wave has no selected agreement group",
                         )
                     })?,
@@ -575,9 +575,9 @@ pub struct PublicationValueDescriptor {
 
 impl PublicationValueDescriptor {
     /// Selects the exact final axis emitted by the architecture output projection.
-    pub fn new(output_width: i32) -> Result<Self, eredu_nn::Error> {
+    pub fn new(output_width: i32) -> Result<Self, oi_kit_inference_nn::Error> {
         if output_width <= 0 {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "publication output width is not positive",
             ));
         }
@@ -585,9 +585,9 @@ impl PublicationValueDescriptor {
     }
 
     /// Resolves the invocation-specific publication tensor shape.
-    pub fn shape(self, batch: i32, sequence: i32) -> Result<[i32; 3], eredu_nn::Error> {
+    pub fn shape(self, batch: i32, sequence: i32) -> Result<[i32; 3], oi_kit_inference_nn::Error> {
         if batch <= 0 || sequence <= 0 {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "publication batch and sequence must be positive",
             ));
         }
@@ -603,10 +603,10 @@ impl PublicationValueDescriptor {
 /// Family-neutral executor for one architecture-prepared composite partition.
 pub struct CompositePartitionExecutor<A, B, S, P, F, U = DirectCompositePartitionUnitStrategy>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     S: crate::RuntimeState<B>,
     A: crate::composite_execution::CompositeArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -619,7 +619,7 @@ where
     primary_group: usize,
     global_state_offset: usize,
     parallel: Option<B::ParallelContext>,
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     pipeline_stages: usize,
     allocator: F,
     activation_dtype: PipelineActivationDtype,
@@ -638,7 +638,7 @@ pub struct PreparedCompositeExecutorStructure {
     units: Vec<Vec<(usize, crate::ExecutionUnitAddress)>>,
     primary_group: usize,
     global_state_offset: usize,
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     tensor_rank: usize,
     tensor_partitions: usize,
     pipeline_stages: usize,
@@ -656,11 +656,11 @@ impl PreparedCompositeExecutorStructure {
         activation_dtype: PipelineActivationDtype,
         routes: &[SelectedPartitionBoundaryRoute],
         publication: PublicationValueDescriptor,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
-        topology: eredu_core::ParallelRankTopology,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<Self, String>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: crate::RuntimeState<B>,
         A: crate::composite_execution::CompositeArchitecture<B, S>,
     {
@@ -709,10 +709,10 @@ impl PreparedCompositeExecutorStructure {
 
 impl<A, B, S, P, F, U> CompositePartitionExecutor<A, B, S, P, F, U>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     S: crate::RuntimeState<B>,
     A: crate::composite_execution::CompositeArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -727,9 +727,9 @@ where
         allocator: F,
         unit_strategy: U,
         prepared: PreparedCompositeExecutorStructure,
-    ) -> Result<Self, eredu_nn::Error>
+    ) -> Result<Self, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
     {
         let tensor_partitions = parallel.as_ref().map_or(1, B::parallel_size);
         let tensor_rank = parallel.as_ref().map_or(0, B::parallel_rank);
@@ -737,7 +737,7 @@ where
             || tensor_rank != prepared.tensor_rank
             || (tensor_partitions > 1) != prepared.tensor_group.is_some()
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "composite TP mechanism and prepared tensor group differ",
             ));
         }
@@ -763,7 +763,7 @@ where
         &self,
         pass: &CompositePartitionPass<'_, A, B, S>,
         selected_route: &SelectedPartitionBoundaryRoute,
-    ) -> Result<ResolvedBoundaryWireSchema, eredu_nn::Error>
+    ) -> Result<ResolvedBoundaryWireSchema, oi_kit_inference_nn::Error>
     where
         A: crate::composite_execution::ParallelCompositeArchitecture<B, S>
             + crate::PartitionedLayeredArchitecture<B, S>,
@@ -777,7 +777,7 @@ where
             .get(route.source_group)
             .map(|group| group.boundary_sequence)
             .ok_or_else(|| {
-                eredu_nn::Error::backend("composite route source has no prepared boundary sequence")
+                oi_kit_inference_nn::Error::backend("composite route source has no prepared boundary sequence")
             })?;
         let continuation = if route.source_group == route.destination_group {
             let end = selected_route.source_unit_end();
@@ -786,7 +786,7 @@ where
                 .as_ref()
                 .map(|geometry| geometry.after_unit_end(end))
                 .transpose()
-                .map_err(eredu_nn::Error::backend)?
+                .map_err(oi_kit_inference_nn::Error::backend)?
         } else {
             None
         };
@@ -801,19 +801,19 @@ where
                 &pass.groups,
                 continuation,
             )
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let actual = if let Some(schema) = family_schema {
             schema
         } else if decoder_continuation {
             self.architecture
                 .boundary_schema()
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
                 .wire_schema()
                 .and_then(|schema| schema.resolve(pass.batch_size, pass.sequence_length))
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
         } else {
             let hidden = *selected.primary().shape().last().ok_or_else(|| {
-                eredu_nn::Error::backend("composite route primary activation has no hidden extent")
+                oi_kit_inference_nn::Error::backend("composite route primary activation has no hidden extent")
             })?;
             let (sequence, hidden) = if route.source_group == route.destination_group {
                 continuation.unwrap_or((source_sequence, hidden))
@@ -834,11 +834,11 @@ where
                 [],
             )
             .and_then(|schema| schema.resolve(pass.batch_size, sequence))
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
         };
         if let Some((sequence, width)) = continuation {
             if actual.primary().shape() != [1, sequence, width] {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "composite route wire shape differs from packed continuation geometry",
                 ));
             }
@@ -851,7 +851,7 @@ where
 /// Per-invocation state retained by [`CompositePartitionExecutor`].
 pub struct CompositePartitionPass<'a, A: 'a, B, S>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: crate::composite_execution::ParallelCompositeArchitecture<B, S>
         + crate::PartitionedLayeredArchitecture<B, S>,
@@ -883,11 +883,11 @@ where
 fn validate_composite_invocation_schema(
     selected: &ResolvedBoundaryWireSchema,
     actual: &ResolvedBoundaryWireSchema,
-) -> Result<(), eredu_nn::Error> {
+) -> Result<(), oi_kit_inference_nn::Error> {
     if selected.identity() != actual.identity()
         || selected.auxiliary().len() != actual.auxiliary().len()
     {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "composite invocation boundary cardinality differs from selected route schema",
         ));
     }
@@ -901,7 +901,7 @@ fn validate_composite_invocation_schema(
                 .zip(actual.shape())
                 .any(|(limit, value)| value > limit)
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "composite invocation boundary exceeds its selected route schema",
             ));
         }
@@ -912,15 +912,15 @@ fn validate_composite_invocation_schema(
 impl<A, B, S, P, F, U, G, R, I> crate::PartitionedGroupExecutor<A, B, S, G, R, I>
     for CompositePartitionExecutor<A, B, S, P, F, U>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::SumReductionBackend
-        + eredu_core::communication::UnevenGatherBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::SumReductionBackend
+        + oi_kit_inference_core::communication::UnevenGatherBackend,
     S: crate::RuntimeState<B>,
     A: crate::composite_execution::ParallelCompositeArchitecture<B, S>
-        + crate::PartitionedLayeredArchitecture<B, S, Error = eredu_nn::Error>
+        + crate::PartitionedLayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + 'static,
     A::InputPartPlan: 'static,
     A::Error: std::fmt::Display,
@@ -930,7 +930,7 @@ where
     U: CompositePartitionUnitStrategy<A, B, S>,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     B::ParallelContext: Sized,
 {
     fn publication_dtype(&self, activation: PipelineActivationDtype) -> PipelineActivationDtype {
@@ -961,28 +961,28 @@ where
         input: <A as crate::LayeredArchitecture<B, S>>::Input<'a>,
         _state: &mut S,
         expert_pass: crate::ExpertPass,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Pass<'a>, eredu_nn::Error> {
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Pass<'a>, oi_kit_inference_nn::Error> {
         let input =
             <A as crate::composite_execution::CompositeArchitecture<B, S>>::prepared_view(&input)
                 .ok_or_else(|| {
-                eredu_nn::Error::backend("composite partition requires admitted prepared input")
+                oi_kit_inference_nn::Error::backend("composite partition requires admitted prepared input")
             })?;
         let tensor_partitions = self.parallel.as_ref().map_or(1, B::parallel_size);
         let graph = crate::LayeredArchitecture::execution_graph(&self.architecture)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let counts = (0..self.units.len())
             .map(|group| crate::LayeredArchitecture::group_unit_count(&self.architecture, group))
             .collect::<Result<Vec<_>, _>>()
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let layout = crate::ExecutionUnitLayout::new(&graph, counts)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let transports = (0..self.units.len())
             .map(|group| crate::LayeredArchitecture::group_transport(&self.architecture, group))
             .collect::<Vec<_>>();
         let placement =
             crate::PipelinePlacementPlan::new(&graph, &layout, &transports, self.pipeline_stages)
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let owners = placement.owners();
         let groups = (0..self.units.len())
             .map(|group| {
@@ -997,12 +997,12 @@ where
                 let invocation = self
                     .architecture
                     .prepared_group_invocation(group, input, tensor_partitions, &stage_units)
-                    .map_err(eredu_nn::Error::backend)?;
+                    .map_err(oi_kit_inference_nn::Error::backend)?;
                 if let Some(geometry) = &invocation.continuation {
                     let count = layout.group_range(group).expect("validated group").len();
                     geometry
                         .validate_units(count)
-                        .map_err(eredu_nn::Error::backend)?;
+                        .map_err(oi_kit_inference_nn::Error::backend)?;
                 }
                 let requires_schedule = group != self.primary_group
                     && invocation.mode.is_active()
@@ -1012,7 +1012,7 @@ where
                         .parallel_subgroup
                         == Some(crate::ArchitectureParallelSubgroup::TensorSharded);
                 if requires_schedule && invocation.collective_waves.is_none() {
-                    return Err(eredu_nn::Error::backend(
+                    return Err(oi_kit_inference_nn::Error::backend(
                         "active tensor-sharded composite group has no exact collective-wave schema",
                     ));
                 }
@@ -1023,7 +1023,7 @@ where
                                 || operation.shape().iter().any(|dimension| *dimension <= 0)
                         })
                     {
-                        return Err(eredu_nn::Error::backend(
+                        return Err(oi_kit_inference_nn::Error::backend(
                             "composite group collective-wave schema is malformed",
                         ));
                     }
@@ -1034,7 +1034,7 @@ where
         let primary_ingress_collectives = self
             .architecture
             .prepared_primary_ingress_collectives(input, tensor_partitions)
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         if primary_ingress_collectives
             .as_ref()
             .is_some_and(|operations| {
@@ -1044,25 +1044,25 @@ where
                 })
             })
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "composite primary ingress collective schema is malformed",
             ));
         }
         let batch_size = self
             .architecture
             .prepared_decoder_batch_size(input)
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         let sequence_length = groups
             .get(self.primary_group)
             .filter(|group| group.mode.is_active() && group.boundary_sequence > 0)
             .map(|group| group.boundary_sequence)
             .ok_or_else(|| {
-                eredu_nn::Error::backend("composite primary invocation length is invalid")
+                oi_kit_inference_nn::Error::backend("composite primary invocation length is invalid")
             })?;
         let width = self
             .architecture
             .prepared_publication_width(input)
-            .map_err(eredu_nn::Error::backend)?
+            .map_err(oi_kit_inference_nn::Error::backend)?
             .unwrap_or(self.publication.output_width());
         let publication_shape =
             PublicationValueDescriptor::new(width)?.shape(batch_size, sequence_length)?;
@@ -1100,12 +1100,12 @@ where
         &self,
         pass: &Self::Pass<'_>,
         group: usize,
-    ) -> Result<bool, eredu_nn::Error> {
+    ) -> Result<bool, oi_kit_inference_nn::Error> {
         pass.groups
             .get(group)
             .map(|group| group.mode.is_active())
             .ok_or_else(|| {
-                eredu_nn::Error::backend(
+                oi_kit_inference_nn::Error::backend(
                     "composite request has no activity decision for the execution group",
                 )
             })
@@ -1116,7 +1116,7 @@ where
             || (self.parallel.is_some() && self.pipeline_stages > 1)
     }
 
-    fn execute_pipeline_wave<O: crate::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized>(
+    fn execute_pipeline_wave<O: crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error> + ?Sized>(
         &mut self,
         pass: &mut Self::Pass<'_>,
         group: usize,
@@ -1126,16 +1126,16 @@ where
         state: &mut S,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         // The selected routed collective schedule describes the primary decoder
         // group only. Composite media roots can be pipeline-partitioned too, but
         // their inactive stages must not submit decoder expert zero-work while an
         // active stage executes the media equation and its own TP collectives.
         if let Some(driver) = driver {
             if active && driver.group_index() != group {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "active composite pipeline driver differs from scheduled group",
                 ));
             }
@@ -1161,14 +1161,14 @@ where
                     observer,
                 )?;
                 let output = pass.group_outputs[group].as_ref().ok_or_else(|| {
-                    eredu_nn::Error::backend(
+                    oi_kit_inference_nn::Error::backend(
                         "active composite pipeline group produced no completion value",
                     )
                 })?;
                 let mut values = vec![output];
                 if let Some(forward) = pass.forward.as_ref() {
                     let unit = driver.range().end.checked_sub(1).ok_or_else(|| {
-                        eredu_nn::Error::backend(
+                        oi_kit_inference_nn::Error::backend(
                             "active composite pipeline group has an empty unit range",
                         )
                     })?;
@@ -1181,7 +1181,7 @@ where
                 }
                 communication
                     .complete_execution_dependencies(values, communication_executor)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 return Ok(());
             }
             let Some(waves) = pass
@@ -1196,10 +1196,10 @@ where
                 .get(group)
                 .and_then(|stages| stages.get(wave))
                 .ok_or_else(|| {
-                    eredu_nn::Error::backend("composite wave has no retained pipeline owner")
+                    oi_kit_inference_nn::Error::backend("composite wave has no retained pipeline owner")
                 })?;
             let operations = waves.get(*stage).ok_or_else(|| {
-                eredu_nn::Error::backend(
+                oi_kit_inference_nn::Error::backend(
                     "composite inactive pipeline wave is outside its selected group schedule",
                 )
             })?;
@@ -1207,7 +1207,7 @@ where
                 return Ok(());
             }
             let tensor_group = self.tensor_group.ok_or_else(|| {
-                eredu_nn::Error::backend(
+                oi_kit_inference_nn::Error::backend(
                     "composite group collective wave has no selected tensor group",
                 )
             })?;
@@ -1217,7 +1217,7 @@ where
                     crate::composite_execution::CompositeTensorCollective::Sum { shape } => sums
                         .push(self.allocator.tensor_placeholder(
                             shape,
-                            eredu_core::communication::BoundaryTensorDtype::Activation,
+                            oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                             self.activation_dtype,
                             context,
                         )?),
@@ -1233,7 +1233,7 @@ where
                                     tensor_group,
                                     communication_executor,
                                 )
-                                .map_err(eredu_nn::Error::backend_source)?;
+                                .map_err(oi_kit_inference_nn::Error::backend_source)?;
                         }
                         let rank = communication
                             .manifest()
@@ -1247,18 +1247,18 @@ where
                                     .position(|rank| *rank == communication.manifest().rank())
                             })
                             .ok_or_else(|| {
-                                eredu_nn::Error::backend("gather wave has no retained tensor rank")
+                                oi_kit_inference_nn::Error::backend("gather wave has no retained tensor rank")
                             })?;
                         let mut local = shape.clone();
                         *local.get_mut(*axis).ok_or_else(|| {
-                            eredu_nn::Error::backend("collective gather axis is outside its shape")
+                            oi_kit_inference_nn::Error::backend("collective gather axis is outside its shape")
                         })? = i32::try_from(*counts.get(rank).ok_or_else(|| {
-                            eredu_nn::Error::backend("collective gather has no rank count")
+                            oi_kit_inference_nn::Error::backend("collective gather has no rank count")
                         })?)
-                        .map_err(eredu_nn::Error::backend)?;
+                        .map_err(oi_kit_inference_nn::Error::backend)?;
                         let value = self.allocator.tensor_placeholder(
                             &local,
-                            eredu_core::communication::BoundaryTensorDtype::Activation,
+                            oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                             self.activation_dtype,
                             context,
                         )?;
@@ -1270,14 +1270,14 @@ where
                                 tensor_group,
                                 communication_executor,
                             )
-                            .map_err(eredu_nn::Error::backend_source)?;
+                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     }
                 }
             }
             if !sums.is_empty() {
                 communication
                     .all_reduce_sum_wave(sums, tensor_group, communication_executor)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
             }
             return Ok(());
         }
@@ -1293,7 +1293,7 @@ where
                 observer,
             )?;
             let output = match pass.partition_output.as_ref().ok_or_else(|| {
-                eredu_nn::Error::backend(
+                oi_kit_inference_nn::Error::backend(
                     "active composite decoder group produced no partition output",
                 )
             })? {
@@ -1303,7 +1303,7 @@ where
             let mut values = vec![output];
             if let Some(forward) = pass.forward.as_ref() {
                 let unit = driver.range().end.checked_sub(1).ok_or_else(|| {
-                    eredu_nn::Error::backend(
+                    oi_kit_inference_nn::Error::backend(
                         "active composite decoder group has an empty unit range",
                     )
                 })?;
@@ -1316,7 +1316,7 @@ where
             }
             communication
                 .complete_execution_dependencies(values, communication_executor)
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             return Ok(());
         }
         self.unit_strategy.participate_inactive_pipeline_wave(
@@ -1337,34 +1337,34 @@ where
         )
     }
 
-    fn execute_group<O: crate::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized>(
+    fn execute_group<O: crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error> + ?Sized>(
         &mut self,
         pass: &mut Self::Pass<'_>,
         driver: &crate::LayeredPartitionDriver,
         state: &mut S,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let group = driver.group_index();
         let selected_units = self.units.get(group).ok_or_else(|| {
-            eredu_nn::Error::backend("composite driver referenced an unknown execution group")
+            oi_kit_inference_nn::Error::backend("composite driver referenced an unknown execution group")
         })?;
         let actual_range = selected_units
             .first()
             .zip(selected_units.last())
             .map(|((_, first), (_, last))| first.index()..last.index() + 1)
-            .ok_or_else(|| eredu_nn::Error::backend("composite driver owns no execution units"))?;
+            .ok_or_else(|| oi_kit_inference_nn::Error::backend("composite driver owns no execution units"))?;
         if driver.range() != actual_range {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "composite driver differs from exact local unit ownership",
             ));
         }
         let group_unit_count = self
             .architecture
             .group_unit_count(group)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let owns_group_input = actual_range.start == 0;
         let owns_group_output = actual_range.end == group_unit_count;
 
@@ -1375,16 +1375,16 @@ where
                 let (_, _, values) = boundary.into_parts();
                 let mut values = values.into_iter();
                 let hidden = values.next().ok_or_else(|| {
-                    eredu_nn::Error::backend("composite decoder boundary has no primary activation")
+                    oi_kit_inference_nn::Error::backend("composite decoder boundary has no primary activation")
                 })?;
                 let auxiliary = self
                     .architecture
                     .boundary_schema()
-                    .map_err(eredu_nn::Error::backend_source)?
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?
                     .decode(values.collect())
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 let expected = driver.optional_state_layout().ok_or_else(|| {
-                    eredu_nn::Error::backend("decoder partition has no selected state layout")
+                    oi_kit_inference_nn::Error::backend("decoder partition has no selected state layout")
                 })?;
                 let forward = match self.parallel.as_ref() {
                     Some(parallel) => self.architecture.begin_partition_parallel(
@@ -1405,14 +1405,14 @@ where
                         context,
                     ),
                 }
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 pass.forward = Some(forward);
                 resumed = true;
             }
         }
         if pass.forward.is_none() {
             let input = pass.input.take().ok_or_else(|| {
-                eredu_nn::Error::backend(
+                oi_kit_inference_nn::Error::backend(
                     "composite continuation has no prepared input or typed decoder boundary",
                 )
             })?;
@@ -1431,7 +1431,7 @@ where
                     context,
                 ),
             }
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
             pass.forward = Some(forward);
         }
 
@@ -1455,10 +1455,10 @@ where
                     &mut forward.context,
                     context,
                 )
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
                 .or(fallback)
                 .ok_or_else(|| {
-                    eredu_nn::Error::backend(
+                    oi_kit_inference_nn::Error::backend(
                         "composite boundary did not install a primary activation",
                     )
                 })?;
@@ -1478,7 +1478,7 @@ where
                 };
                 let shape = geometry
                     .native_shape(actual_range.start)
-                    .map_err(eredu_nn::Error::backend)?;
+                    .map_err(oi_kit_inference_nn::Error::backend)?;
                 if hidden.shape() == shape {
                     Ok(hidden)
                 } else {
@@ -1499,12 +1499,12 @@ where
                     self.parallel.as_ref(),
                     context,
                 )
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
         } else {
             let dependency_groups = self
                 .architecture
                 .execution_graph()
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
                 .dependencies(group)
                 .into_iter()
                 .flatten()
@@ -1539,11 +1539,11 @@ where
                             context,
                         ),
                     }
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     if let Some(path) = self
                         .architecture
                         .group_input_observation_path(dependency)
-                        .map_err(eredu_nn::Error::backend_source)?
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?
                     {
                         dependency_hidden =
                             crate::observe_and_intervene(observer, &path, &dependency_hidden)?;
@@ -1565,11 +1565,11 @@ where
                             context,
                         ),
                     }
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     if let Some(path) = self
                         .architecture
                         .group_output_observation_path(dependency)
-                        .map_err(eredu_nn::Error::backend_source)?
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?
                     {
                         dependency_hidden =
                             crate::observe_and_intervene(observer, &path, &dependency_hidden)?;
@@ -1580,7 +1580,7 @@ where
             for &producer in &dependency_groups {
                 if pass.groups[producer].mode.is_active() && pass.group_outputs[producer].is_none()
                 {
-                    return Err(eredu_nn::Error::backend(
+                    return Err(oi_kit_inference_nn::Error::backend(
                         "composite group executed before its active dependency arrived",
                     ));
                 }
@@ -1611,19 +1611,19 @@ where
                     context,
                 ),
             }
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
         };
         if owns_group_input {
             if let Some(path) = self
                 .architecture
                 .group_input_observation_path(group)
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
             {
                 hidden = crate::observe_and_intervene(observer, &path, &hidden)?;
             }
         }
         let mut policy = crate::LayerwisePolicyForward::begin(&mut self.policy, &hidden, context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         for (storage_ordinal, address) in selected_units.iter().copied() {
             let lease = policy
                 .acquire(storage_ordinal, address, |context| {
@@ -1632,16 +1632,16 @@ where
                 })
                 .map_err(|error| match error {
                     crate::LayerwiseAcquireError::Architecture(error) => {
-                        eredu_nn::Error::backend_source(error)
+                        oi_kit_inference_nn::Error::backend_source(error)
                     }
                     crate::LayerwiseAcquireError::Policy(error) => {
-                        eredu_nn::Error::backend_source(error)
+                        oi_kit_inference_nn::Error::backend_source(error)
                     }
                 })?;
             let boundaries = self
                 .architecture
                 .unit_observation_boundaries(address.group(), address.index())
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             if !boundaries.is_kernel_owned() {
                 if let Some(input) = boundaries.observe_input(observer, &hidden)? {
                     hidden = input;
@@ -1663,7 +1663,7 @@ where
                     context,
                     observer,
                 )
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             if !boundaries.is_kernel_owned() {
                 hidden = boundaries
                     .observe_output(observer, &hidden)?
@@ -1679,7 +1679,7 @@ where
                     state_values.extend(
                         state
                             .retained_values(slot, address.with_index(slot))
-                            .map_err(eredu_nn::Error::backend_source)?,
+                            .map_err(oi_kit_inference_nn::Error::backend_source)?,
                     );
                 }
             }
@@ -1690,7 +1690,7 @@ where
             );
             policy
                 .complete(&hidden, state_values.into_iter(), context_values)
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
         }
         hidden = if group != self.primary_group && !owns_group_output {
             hidden
@@ -1704,7 +1704,7 @@ where
                     self.parallel.as_ref(),
                     context,
                 )
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
         } else {
             match self.parallel.as_ref() {
                 Some(parallel) => self.architecture.complete_execution_group_parallel(
@@ -1723,13 +1723,13 @@ where
                     context,
                 ),
             }
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
         };
         if owns_group_output {
             if let Some(path) = self
                 .architecture
                 .group_output_observation_path(group)
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
             {
                 hidden = crate::observe_and_intervene(observer, &path, &hidden)?;
             }
@@ -1748,7 +1748,7 @@ where
                     context,
                     observer,
                 )
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             if let crate::LayeredPartitionOutput::Final { output, .. } = &result {
                 pass.final_output = Some(output.clone());
             }
@@ -1768,7 +1768,7 @@ where
         };
         policy
             .finish(completed)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         Ok(())
     }
 
@@ -1778,8 +1778,8 @@ where
         route: &crate::PartitionBoundaryRoute,
         schema: &ResolvedBoundaryWireSchema,
         source: bool,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>, eredu_nn::Error> {
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>, oi_kit_inference_nn::Error> {
         if !source {
             return schema
                 .tensors()
@@ -1793,7 +1793,7 @@ where
                         )
                         .and_then(|tensor| {
                             crate::ArchitectureBoundaryValue::new(spec.role(), tensor)
-                                .map_err(eredu_nn::Error::backend_source)
+                                .map_err(oi_kit_inference_nn::Error::backend_source)
                         })
                 })
                 .collect();
@@ -1801,27 +1801,27 @@ where
 
         let values = if route.source_group == self.primary_group {
             let result = pass.partition_output.take().ok_or_else(|| {
-                eredu_nn::Error::backend("decoder boundary requested before group completion")
+                oi_kit_inference_nn::Error::backend("decoder boundary requested before group completion")
             })?;
             let crate::LayeredPartitionOutput::Boundary { hidden, auxiliary } = result else {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "final composite output cannot be used as a pipeline boundary",
                 ));
             };
             let boundary = self
                 .architecture
                 .boundary_schema()
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
                 .encode(auxiliary)
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             let primary = crate::ArchitectureBoundaryValue::new("hidden", hidden)
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             std::iter::once(primary).chain(boundary).collect::<Vec<_>>()
         } else {
             let mut hidden = pass.group_outputs[route.source_group]
                 .as_ref()
                 .ok_or_else(|| {
-                    eredu_nn::Error::backend("composite boundary requested before group completion")
+                    oi_kit_inference_nn::Error::backend("composite boundary requested before group completion")
                 })?
                 .clone();
             if route.source_group == route.destination_group {
@@ -1830,14 +1830,14 @@ where
                         .routes
                         .get(&route.route)
                         .ok_or_else(|| {
-                            eredu_nn::Error::backend("composite continuation route is missing")
+                            oi_kit_inference_nn::Error::backend("composite continuation route is missing")
                         })?
                         .source_unit_end();
                     let shape = geometry
                         .native_shape(end)
-                        .map_err(eredu_nn::Error::backend)?;
+                        .map_err(oi_kit_inference_nn::Error::backend)?;
                     if hidden.shape() != shape {
-                        return Err(eredu_nn::Error::backend(
+                        return Err(oi_kit_inference_nn::Error::backend(
                             "native activation differs from its continuation geometry",
                         ));
                     }
@@ -1847,7 +1847,7 @@ where
                 }
             }
             let forward = pass.forward.as_ref().ok_or_else(|| {
-                eredu_nn::Error::backend("composite boundary has no architecture context")
+                oi_kit_inference_nn::Error::backend("composite boundary has no architecture context")
             })?;
             if let Some(values) = self
                 .architecture
@@ -1859,18 +1859,18 @@ where
                     &forward.context,
                     context,
                 )
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
             {
                 values
             } else {
                 if !schema.auxiliary().is_empty() {
-                    return Err(eredu_nn::Error::backend(
+                    return Err(oi_kit_inference_nn::Error::backend(
                         "composite boundary schema has no architecture values",
                     ));
                 }
                 vec![
                     crate::ArchitectureBoundaryValue::new(schema.primary().role(), hidden)
-                        .map_err(eredu_nn::Error::backend_source)?,
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?,
                 ]
             }
         };
@@ -1879,13 +1879,13 @@ where
             .zip(values)
             .map(|(spec, value)| {
                 if value.role() != spec.role() {
-                    return Err(eredu_nn::Error::backend(
+                    return Err(oi_kit_inference_nn::Error::backend(
                         "composite boundary role order changed",
                     ));
                 }
                 let (role, tensor) = value.into_parts();
                 let tensor =
-                    if spec.dtype() == eredu_core::communication::BoundaryTensorDtype::Activation {
+                    if spec.dtype() == oi_kit_inference_core::communication::BoundaryTensorDtype::Activation {
                         self.allocator.tensor_to_wire(
                             tensor,
                             spec.dtype(),
@@ -1896,7 +1896,7 @@ where
                         tensor
                     };
                 crate::ArchitectureBoundaryValue::new(role, tensor)
-                    .map_err(eredu_nn::Error::backend_source)
+                    .map_err(oi_kit_inference_nn::Error::backend_source)
             })
             .collect()
     }
@@ -1905,12 +1905,12 @@ where
         &self,
         pass: &Self::Pass<'_>,
         route: &crate::PartitionBoundaryRoute,
-    ) -> Result<ResolvedBoundaryWireSchema, eredu_nn::Error> {
+    ) -> Result<ResolvedBoundaryWireSchema, oi_kit_inference_nn::Error> {
         pass.boundary_schemas
             .get(&route.route)
             .cloned()
             .ok_or_else(|| {
-                eredu_nn::Error::backend("composite route has no active invocation schema")
+                oi_kit_inference_nn::Error::backend("composite route has no active invocation schema")
             })
     }
 
@@ -1918,18 +1918,18 @@ where
         &mut self,
         pass: &mut Self::Pass<'_>,
         boundary: crate::ReceivedPartitionBoundary<B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let route = boundary.route();
         let incoming = pass
             .received_boundaries
             .get_mut(route.destination_group)
-            .ok_or_else(|| eredu_nn::Error::backend("composite boundary destination is unknown"))?;
+            .ok_or_else(|| oi_kit_inference_nn::Error::backend("composite boundary destination is unknown"))?;
         match incoming.entry(route.source_group) {
             std::collections::btree_map::Entry::Vacant(slot) => {
                 slot.insert(boundary);
                 Ok(())
             }
-            std::collections::btree_map::Entry::Occupied(_) => Err(eredu_nn::Error::backend(
+            std::collections::btree_map::Entry::Occupied(_) => Err(oi_kit_inference_nn::Error::backend(
                 "composite destination received duplicate boundaries from a producer",
             )),
         }
@@ -1939,8 +1939,8 @@ where
         &mut self,
         mut pass: Self::Pass<'_>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<(B::Tensor, A::ForwardContext), eredu_nn::Error> {
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<(B::Tensor, A::ForwardContext), oi_kit_inference_nn::Error> {
         let forward = match pass.forward.take() {
             Some(forward) => forward,
             None => {
@@ -1952,14 +1952,14 @@ where
                             .map(|group| group.mode.is_active())
                             .unwrap_or(true)
                 }) {
-                    return Err(eredu_nn::Error::backend(
+                    return Err(oi_kit_inference_nn::Error::backend(
                         "active composite partition executed no local group",
                     ));
                 }
                 // An inactive media-only owner still contributes publication and
                 // invocation metadata; it executes no layer or decoder cache work.
                 let input = pass.input.take().ok_or_else(|| {
-                    eredu_nn::Error::backend("inactive composite partition has no invocation input")
+                    oi_kit_inference_nn::Error::backend("inactive composite partition has no invocation input")
                 })?;
                 let input =
                     <A as crate::composite_execution::CompositeArchitecture<B, S>>::prepared_input(
@@ -1980,14 +1980,14 @@ where
                         context,
                     ),
                 }
-                .map_err(eredu_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::backend_source)?
             }
         };
         let expected = pass.publication_shape;
         let output = match pass.final_output {
             Some(output) if output.shape() == expected => output,
             Some(output) => {
-                return Err(eredu_nn::Error::backend(format!(
+                return Err(oi_kit_inference_nn::Error::backend(format!(
                     "composite publication output shape {:?} differs from selected {:?}",
                     output.shape(),
                     expected,
@@ -1995,7 +1995,7 @@ where
             }
             None => self.allocator.tensor_placeholder(
                 &expected,
-                eredu_core::communication::BoundaryTensorDtype::Activation,
+                oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                 self.architecture
                     .partition_publication_dtype(self.activation_dtype),
                 context,
@@ -2007,8 +2007,8 @@ where
     fn prediction_target_capture(
         &mut self,
         forward: &<A as crate::LayeredArchitecture<B, S>>::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Option<B::Tensor>, eredu_nn::Error> {
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Option<B::Tensor>, oi_kit_inference_nn::Error> {
         if let Some(capture) =
             <A as crate::LayeredArchitecture<B, S>>::prediction_target_capture(forward)
         {
@@ -2018,7 +2018,7 @@ where
             .last()
             .map(|(_, address)| address)
             .ok_or_else(|| {
-                eredu_nn::Error::backend(
+                oi_kit_inference_nn::Error::backend(
                     "composite prediction participant owns no primary execution unit",
                 )
             })?;
@@ -2037,7 +2037,7 @@ where
             .map(|shape| {
                 self.allocator.tensor_placeholder(
                     &shape,
-                    eredu_core::communication::BoundaryTensorDtype::Activation,
+                    oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                     self.activation_dtype,
                     context,
                 )
@@ -2051,8 +2051,8 @@ where
         state: &mut S,
         operation: O,
         transport: &mut X,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Option<O::Output>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Option<O::Output>, oi_kit_inference_nn::Error>
     where
         O: crate::PredictionTargetOperation<A, B, S>,
         X: crate::PredictionTargetTransport<B>,
@@ -2072,9 +2072,9 @@ where
 /// Provider-backed routed partition executor for a complete local decoder schedule.
 pub struct RoutedPartitionExecutor<A, B, S, P, Provider, Movement>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -2084,16 +2084,16 @@ where
     parallel: Option<B::ParallelContext>,
     provider: Provider,
     realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-    expert_group: Option<eredu_core::CollectiveGroupId>,
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
+    expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     movement: Movement,
 }
 
 impl<A, B, S, P, Provider, Movement> RoutedPartitionExecutor<A, B, S, P, Provider, Movement>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -2106,8 +2106,8 @@ where
         parallel: Option<B::ParallelContext>,
         provider: Provider,
         realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-        expert_group: Option<eredu_core::CollectiveGroupId>,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         movement: Movement,
     ) -> Self {
         Self {
@@ -2127,8 +2127,8 @@ where
         parallel: Option<B::ParallelContext>,
         provider: Provider,
         realization: crate::expert_residency::ExpertRealizationPlan<E>,
-        expert_group: Option<eredu_core::CollectiveGroupId>,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         movement: Movement,
     ) -> Self
     where
@@ -2150,7 +2150,7 @@ where
 /// Per-invocation state for [`RoutedPartitionExecutor`].
 pub struct RoutedPartitionPass<'a, A: 'a, B, S>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
 {
@@ -2160,11 +2160,11 @@ where
     marker: PhantomData<fn() -> S>,
 }
 
-fn reshape_routed_tensor_parallel_output<T: eredu_nn::Tensor>(
+fn reshape_routed_tensor_parallel_output<T: oi_kit_inference_nn::Tensor>(
     output: crate::RoutedExpertTensorParallelOutput<T>,
     shape: &[i32],
     context: &T::Context,
-) -> Result<crate::RoutedExpertTensorParallelOutput<T>, eredu_nn::Error> {
+) -> Result<crate::RoutedExpertTensorParallelOutput<T>, oi_kit_inference_nn::Error> {
     Ok(match output {
         crate::RoutedExpertTensorParallelOutput::Complete(output) => {
             crate::RoutedExpertTensorParallelOutput::Complete(output.reshape(shape, context)?)
@@ -2172,7 +2172,7 @@ fn reshape_routed_tensor_parallel_output<T: eredu_nn::Tensor>(
         crate::RoutedExpertTensorParallelOutput::Partial(output) => {
             let (reducible, post_reduce) = output.into_parts();
             crate::RoutedExpertTensorParallelOutput::Partial(
-                eredu_nn::TensorParallelGroupedOutput::new(
+                oi_kit_inference_nn::TensorParallelGroupedOutput::new(
                     reducible.reshape(shape, context)?,
                     post_reduce
                         .map(|bias| bias.reshape(shape, context))
@@ -2185,20 +2185,20 @@ fn reshape_routed_tensor_parallel_output<T: eredu_nn::Tensor>(
 
 struct LocalAddressableExpertProvider<'a, 'observer, B, Provider>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
 {
     provider: &'a mut Provider,
     resident_bank: &'a mut B::GatedProductGroups,
     partitions: usize,
-    context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+    context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     unit_observer: Option<&'observer mut dyn crate::RoutedUnitObserver<B::Tensor>>,
 }
 
 impl<B, Provider> crate::AddressableExpertRouteProvider<B::Tensor>
     for LocalAddressableExpertProvider<'_, '_, B, Provider>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
 {
@@ -2251,7 +2251,7 @@ where
                             .map_err(|_| "expert route rows exceed i32")?;
                         let indices = B::Tensor::from_i32_slice(&local, &[rows, 1], self.context)
                             .map_err(crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error)?;
-                        let routes = eredu_nn::GroupSelection::new(
+                        let routes = oi_kit_inference_nn::GroupSelection::new(
                             indices,
                             request.selected_scores.clone(),
                             request.coefficients.clone(),
@@ -2322,10 +2322,10 @@ where
                                 .zeros_like(self.context)
                                 .map_err(crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error)?;
                             let post_reduce = match self.resident_bank.spec().layout() {
-                                eredu_nn::GatedProductGroupLayout::Packed { down, .. } => {
+                                oi_kit_inference_nn::GatedProductGroupLayout::Packed { down, .. } => {
                                     down.bias().is_some().then(|| output.clone())
                                 }
-                                eredu_nn::GatedProductGroupLayout::Independent(groups) => {
+                                oi_kit_inference_nn::GatedProductGroupLayout::Independent(groups) => {
                                     let has_bias = groups
                                         .first()
                                         .is_some_and(|group| group.down().bias().is_some());
@@ -2346,7 +2346,7 @@ where
                                 }
                             };
                             return Ok(crate::RoutedExpertTensorParallelOutput::Partial(
-                                eredu_nn::TensorParallelGroupedOutput::new(output, post_reduce),
+                                oi_kit_inference_nn::TensorParallelGroupedOutput::new(output, post_reduce),
                             ));
                         }
                         let local = request
@@ -2361,7 +2361,7 @@ where
                             .map_err(|_| "expert route rows exceed i32")?;
                         let indices = B::Tensor::from_i32_slice(&local, &[rows, 1], self.context)
                             .map_err(crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error)?;
-                        let routes = eredu_nn::GroupSelection::new(
+                        let routes = oi_kit_inference_nn::GroupSelection::new(
                             indices,
                             request.selected_scores.clone(),
                             request.coefficients.clone(),
@@ -2414,18 +2414,18 @@ where
 /// Their result is complete; it must never enter a tensor sum reduction.
 struct LocalAddressableLinearExpertProvider<'a, B, Provider>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     Provider: crate::ParameterProvider<B>,
 {
     provider: &'a mut Provider,
     resident_bank: &'a mut B::LinearGroups,
-    context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+    context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 }
 
 impl<B, Provider> crate::AddressableExpertRouteProvider<B::Tensor>
     for LocalAddressableLinearExpertProvider<'_, B, Provider>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     Provider: crate::ParameterProvider<B>,
     Provider::Error: std::fmt::Display,
 {
@@ -2462,7 +2462,7 @@ where
         let indices = B::Tensor::from_i32_slice(&local, &[rows, 1], self.context).map_err(
             crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error,
         )?;
-        let routes = eredu_nn::GroupSelection::new(
+        let routes = oi_kit_inference_nn::GroupSelection::new(
             indices,
             request.selected_scores.clone(),
             request.coefficients.clone(),
@@ -2488,20 +2488,20 @@ where
 
 struct LocalAddressableRelu2ExpertProvider<'a, 'observer, B, Provider>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
 {
     provider: &'a mut Provider,
     resident_bank: &'a mut B::Relu2Groups,
     partitions: usize,
-    context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+    context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     unit_observer: Option<&'observer mut dyn crate::RoutedUnitObserver<B::Tensor>>,
 }
 
 impl<B, Provider> crate::AddressableExpertRouteProvider<B::Tensor>
     for LocalAddressableRelu2ExpertProvider<'_, '_, B, Provider>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
 {
@@ -2551,7 +2551,7 @@ where
                             .map_err(|_| "expert route rows exceed i32")?;
                         let indices = B::Tensor::from_i32_slice(&local, &[rows, 1], self.context)
                             .map_err(crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error)?;
-                        let routes = eredu_nn::GroupSelection::new(
+                        let routes = oi_kit_inference_nn::GroupSelection::new(
                             indices,
                             request.selected_scores.clone(),
                             request.coefficients.clone(),
@@ -2616,7 +2616,7 @@ where
                                 .is_some()
                                 .then(|| output.clone());
                             return Ok(crate::RoutedExpertTensorParallelOutput::Partial(
-                                eredu_nn::TensorParallelGroupedOutput::new(output, post_reduce),
+                                oi_kit_inference_nn::TensorParallelGroupedOutput::new(output, post_reduce),
                             ));
                         }
                         let local = request
@@ -2631,7 +2631,7 @@ where
                             .map_err(|_| "expert route rows exceed i32")?;
                         let indices = B::Tensor::from_i32_slice(&local, &[rows, 1], self.context)
                             .map_err(crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error)?;
-                        let routes = eredu_nn::GroupSelection::new(
+                        let routes = oi_kit_inference_nn::GroupSelection::new(
                             indices,
                             request.selected_scores.clone(),
                             request.coefficients.clone(),
@@ -2662,14 +2662,14 @@ where
 fn agree_provider_tensor_work<B, G, R, I>(
     communication: &crate::PartitionCommunication<B, G, R, I>,
     executor: &B::Executor,
-    group: Option<eredu_core::CollectiveGroupId>,
+    group: Option<oi_kit_inference_core::CollectiveGroupId>,
     success: bool,
-) -> Result<bool, eredu_nn::Error>
+) -> Result<bool, oi_kit_inference_nn::Error>
 where
-    B: eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::communication::FailureAgreementBackend,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
 {
     match group {
         None => Ok(success),
@@ -2681,40 +2681,40 @@ where
             success,
             executor,
         )
-        .map_err(eredu_nn::Error::backend_source),
+        .map_err(oi_kit_inference_nn::Error::backend_source),
     }
 }
 
 struct PartitionParameterProvider<'a, B, Provider, Movement, G, R, I>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
 {
     provider: &'a mut Provider,
     realizations: &'a BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-    expert_group: eredu_core::CollectiveGroupId,
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
-    wave_group: Option<eredu_core::CollectiveGroupId>,
+    expert_group: oi_kit_inference_core::CollectiveGroupId,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    wave_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     movement: &'a mut Movement,
     communication: &'a crate::PartitionCommunication<B, G, R, I>,
     communication_executor: &'a B::Executor,
     partitions: usize,
-    context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+    context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 }
 
 impl<B, Provider, Movement, G, R, I> PartitionParameterProvider<'_, B, Provider, Movement, G, R, I>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
 {
     fn agree_replicated<T>(
         &self,
@@ -2748,8 +2748,8 @@ where
 fn prepare_partition_route_inputs<B, Spec>(
     realization: &crate::expert_residency::ExpertRealizationPlan<Spec>,
     input: &B::Tensor,
-    routes: &eredu_nn::GroupSelection<B::Tensor>,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    routes: &oi_kit_inference_nn::GroupSelection<B::Tensor>,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<
     (
         Vec<i32>,
@@ -2761,7 +2761,7 @@ fn prepare_partition_route_inputs<B, Spec>(
     crate::executable_binding::routed_partition::RoutedTextExecutionError,
 >
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
 {
     let input_shape = input.shape().to_vec();
     let route_shape = routes.group_indices().shape().to_vec();
@@ -2811,24 +2811,24 @@ where
 
 impl<B, Provider, Movement, G, R, I> PartitionParameterProvider<'_, B, Provider, Movement, G, R, I>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
 {
     fn execute_grouped(
         &mut self,
         resident_bank: &mut B::GatedProductGroups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
         combination: crate::ExpertRouteCombination,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::executable_binding::routed_partition::RoutedTextExecutionError>
     {
         let realization = self
@@ -2852,7 +2852,7 @@ where
         }
 
         let (mut input_shape, input, scores, coefficients, packing) =
-            prepare_partition_route_inputs::<B, eredu_nn::GroupedGatedProductSpec>(
+            prepare_partition_route_inputs::<B, oi_kit_inference_nn::GroupedGatedProductSpec>(
                 realization,
                 request.input,
                 request.routes,
@@ -2936,7 +2936,7 @@ where
         resident_bank: &mut B::GatedProductGroups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
         combination: crate::ExpertRouteCombination,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         crate::RoutedExpertTensorParallelOutput<B::Tensor>,
         crate::executable_binding::routed_partition::RoutedTextExecutionError,
@@ -3104,7 +3104,7 @@ where
                     .transpose()
                     .map_err(crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error)?;
                 Ok(crate::RoutedExpertTensorParallelOutput::Partial(
-                    eredu_nn::TensorParallelGroupedOutput::new(reducible, post_reduce),
+                    oi_kit_inference_nn::TensorParallelGroupedOutput::new(reducible, post_reduce),
                 ))
             }
         }
@@ -3114,21 +3114,21 @@ where
 impl<B, Provider, Movement, G, R, I> crate::ParameterProvider<B>
     for PartitionParameterProvider<'_, B, Provider, Movement, G, R, I>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
 {
     type Error = crate::executable_binding::routed_partition::RoutedTextExecutionError;
 
-    fn has_row_parameter(&self, parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         self.provider.has_row_parameter(parameter)
     }
     fn lookup_rows(
@@ -3136,7 +3136,7 @@ where
         spec: &crate::RowLookupSpec,
         rows: &[u64],
         access: crate::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::RowLookupError> {
         self.provider.lookup_rows(spec, rows, access, context)
     }
@@ -3144,7 +3144,8 @@ where
         &mut self,
         bank: crate::RoutedBankId,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Self::Error>
+    {
         self.provider.routing_control(bank, rows).map_err(
             crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error,
         )
@@ -3169,22 +3170,22 @@ where
         &mut self,
         resident_bank: &mut B::GatedProductGroups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.execute_grouped(
             resident_bank,
             request,
             crate::ExpertRouteCombination::PerSelection,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped(
         &mut self,
         resident_bank: &mut B::GatedProductGroups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         self.execute_grouped(
             resident_bank,
@@ -3198,12 +3199,12 @@ where
         &mut self,
         resident_bank: &mut B::LinearGroups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         if request.unit_observer.is_some() {
             return Err(
                 crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error(
-                    eredu_nn::GroupedUnitError::Unavailable,
+                    oi_kit_inference_nn::GroupedUnitError::Unavailable,
                 ),
             );
         }
@@ -3222,7 +3223,7 @@ where
         }
 
         let (mut input_shape, input, scores, coefficients, packing) =
-            prepare_partition_route_inputs::<B, eredu_nn::GroupedLinearSpec>(
+            prepare_partition_route_inputs::<B, oi_kit_inference_nn::GroupedLinearSpec>(
                 realization,
                 request.input,
                 request.routes,
@@ -3295,7 +3296,7 @@ where
         &mut self,
         resident_bank: &mut B::Relu2Groups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         let realization = self
             .realizations
@@ -3312,7 +3313,7 @@ where
         }
 
         let (input_shape, input, scores, coefficients, packing) =
-            prepare_partition_route_inputs::<B, eredu_nn::GroupedRelu2Spec>(
+            prepare_partition_route_inputs::<B, oi_kit_inference_nn::GroupedRelu2Spec>(
                 realization,
                 request.input,
                 request.routes,
@@ -3345,7 +3346,7 @@ where
             self.communication_executor,
             context,
         );
-        let reduction = eredu_nn::GroupReduction::Sum;
+        let reduction = oi_kit_inference_nn::GroupReduction::Sum;
         let mut local = LocalAddressableRelu2ExpertProvider::<B, Provider> {
             unit_observer: request.unit_observer,
             provider: self.provider,
@@ -3383,32 +3384,33 @@ where
 impl<B, Provider, Movement, G, R, I> crate::TensorParallelParameterProvider<B>
     for PartitionParameterProvider<'_, B, Provider, Movement, G, R, I>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
 {
     fn forward_grouped_uncombined_tensor_parallel(
         &mut self,
         resident_bank: &mut B::GatedProductGroups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
         _partitions: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<crate::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<crate::RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error>
+    {
         self.execute_grouped_tensor_parallel(
             resident_bank,
             request,
             crate::ExpertRouteCombination::PerSelection,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -3416,7 +3418,7 @@ where
         resident_bank: &mut B::GatedProductGroups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
         _partitions: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
         self.execute_grouped_tensor_parallel(
             resident_bank,
@@ -3431,7 +3433,7 @@ where
         resident_bank: &mut B::Relu2Groups,
         request: crate::RoutedExpertRequest<'_, '_, B::Tensor>,
         _partitions: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
         let realization = self
             .realizations
@@ -3526,7 +3528,7 @@ where
             self.communication_executor,
             context,
         );
-        let reduction = eredu_nn::GroupReduction::Sum;
+        let reduction = oi_kit_inference_nn::GroupReduction::Sum;
         let mut local = LocalAddressableRelu2ExpertProvider::<B, Provider> {
             unit_observer: request.unit_observer,
             provider: self.provider,
@@ -3573,7 +3575,7 @@ where
                     .transpose()
                     .map_err(crate::executable_binding::routed_partition::RoutedTextExecutionError::from_error)?;
                 Ok(crate::RoutedExpertTensorParallelOutput::Partial(
-                    eredu_nn::TensorParallelGroupedOutput::new(reducible, post_reduce),
+                    oi_kit_inference_nn::TensorParallelGroupedOutput::new(reducible, post_reduce),
                 ))
             }
         }
@@ -3583,26 +3585,26 @@ where
 impl<A, B, S, P, Provider, Movement, G, R, I> crate::PartitionedGroupExecutor<A, B, S, G, R, I>
     for RoutedPartitionExecutor<A, B, S, P, Provider, Movement>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     S: crate::RuntimeState<B>,
-    A: crate::PartitionedLayeredArchitecture<B, S, Error = eredu_nn::Error>
+    A: crate::PartitionedLayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     P: crate::LayerwisePolicy<B, A::Unit>,
     P::Error: std::error::Error + Send + Sync + 'static,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     B::ParallelContext: Sized,
 {
     type Pass<'a> = RoutedPartitionPass<'a, A, B, S>;
@@ -3637,8 +3639,8 @@ where
         input: A::Input<'a>,
         _state: &mut S,
         pass: crate::ExpertPass,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Pass<'a>, eredu_nn::Error> {
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Pass<'a>, oi_kit_inference_nn::Error> {
         Ok(RoutedPartitionPass {
             input: Some(input),
             output: None,
@@ -3651,27 +3653,27 @@ where
         &self,
         _pass: &Self::Pass<'_>,
         _group: usize,
-    ) -> Result<bool, eredu_nn::Error> {
+    ) -> Result<bool, oi_kit_inference_nn::Error> {
         Ok(false)
     }
 
-    fn execute_group<O: crate::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized>(
+    fn execute_group<O: crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error> + ?Sized>(
         &mut self,
         pass: &mut Self::Pass<'_>,
         driver: &crate::LayeredPartitionDriver,
         state: &mut S,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let unit_count = self.runtime.architecture().group_unit_count(0)?;
         if driver.group_index() != 0
             || driver.range() != (0..unit_count)
             || !driver.owns_input()
             || !driver.owns_output()
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "routed partition executor requires one complete input/output partition",
             ));
         }
@@ -3681,14 +3683,14 @@ where
             .is_some_and(|parallel| B::parallel_size(parallel) > 1)
             && self.tensor_group.is_none()
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "routed provider has no selected tensor agreement group",
             ));
         }
         let input = pass
             .input
             .take()
-            .ok_or_else(|| eredu_nn::Error::backend("routed partition executed more than once"))?;
+            .ok_or_else(|| oi_kit_inference_nn::Error::backend("routed partition executed more than once"))?;
         let expert_pass = pass.expert_pass;
         let tensor_group = self.tensor_group;
         let plain_group = self
@@ -3831,7 +3833,7 @@ where
         }
         .map_err(|error| match error {
             crate::LayerwiseRuntimeError::Architecture(error) => error,
-            other => eredu_nn::Error::backend_source(other),
+            other => oi_kit_inference_nn::Error::backend_source(other),
         })?;
         pass.output = Some(output);
         Ok(())
@@ -3843,9 +3845,9 @@ where
         _route: &crate::PartitionBoundaryRoute,
         _schema: &crate::ResolvedBoundaryWireSchema,
         _source: bool,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>, eredu_nn::Error> {
-        Err(eredu_nn::Error::backend(
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>, oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend(
             "routed direct partition has no pipeline boundary",
         ))
     }
@@ -3854,8 +3856,8 @@ where
         &self,
         _pass: &Self::Pass<'_>,
         _route: &crate::PartitionBoundaryRoute,
-    ) -> Result<crate::ResolvedBoundaryWireSchema, eredu_nn::Error> {
-        Err(eredu_nn::Error::backend(
+    ) -> Result<crate::ResolvedBoundaryWireSchema, oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend(
             "routed direct partition has no pipeline boundary",
         ))
     }
@@ -3864,8 +3866,8 @@ where
         &mut self,
         _pass: &mut Self::Pass<'_>,
         _boundary: crate::ReceivedPartitionBoundary<B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
-        Err(eredu_nn::Error::backend(
+    ) -> Result<(), oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend(
             "routed direct partition has no pipeline boundary",
         ))
     }
@@ -3874,10 +3876,10 @@ where
         &mut self,
         pass: Self::Pass<'_>,
         _state: &mut S,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<(B::Tensor, A::ForwardContext), eredu_nn::Error> {
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<(B::Tensor, A::ForwardContext), oi_kit_inference_nn::Error> {
         pass.output
-            .ok_or_else(|| eredu_nn::Error::backend("routed partition produced no output"))
+            .ok_or_else(|| oi_kit_inference_nn::Error::backend("routed partition produced no output"))
     }
 
     fn apply_prediction_target_operation<O, X>(
@@ -3885,8 +3887,8 @@ where
         state: &mut S,
         operation: O,
         transport: &mut X,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Option<O::Output>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Option<O::Output>, oi_kit_inference_nn::Error>
     where
         O: crate::PredictionTargetOperation<A, B, S>,
         X: crate::PredictionTargetTransport<B>,
@@ -4122,7 +4124,7 @@ impl RoutedExpertCollectiveWaveSchedule {
                 vocabulary_sharded: true,
                 vocabulary_widths: (0..tensor_partitions)
                     .map(|rank| {
-                        eredu_core::balanced_contiguous_range(
+                        oi_kit_inference_core::balanced_contiguous_range(
                             vocabulary_width,
                             tensor_partitions,
                             rank,
@@ -4167,11 +4169,13 @@ trait RoutedCollectiveSpec {
     fn post_reduce_bias(&self, unit: usize) -> Result<bool, String>;
 }
 
-impl RoutedCollectiveSpec for eredu_nn::GroupedGatedProductSpec {
+impl RoutedCollectiveSpec for oi_kit_inference_nn::GroupedGatedProductSpec {
     fn post_reduce_bias(&self, unit: usize) -> Result<bool, String> {
         match self.layout() {
-            eredu_nn::GatedProductGroupLayout::Packed { down, .. } => Ok(down.bias().is_some()),
-            eredu_nn::GatedProductGroupLayout::Independent(groups) => {
+            oi_kit_inference_nn::GatedProductGroupLayout::Packed { down, .. } => {
+                Ok(down.bias().is_some())
+            }
+            oi_kit_inference_nn::GatedProductGroupLayout::Independent(groups) => {
                 let biased = groups
                     .first()
                     .ok_or_else(|| "routed collective schedule has no local experts".to_owned())?
@@ -4195,7 +4199,7 @@ impl RoutedCollectiveSpec for eredu_nn::GroupedGatedProductSpec {
     }
 }
 
-impl RoutedCollectiveSpec for eredu_nn::GroupedRelu2Spec {
+impl RoutedCollectiveSpec for oi_kit_inference_nn::GroupedRelu2Spec {
     fn post_reduce_bias(&self, _: usize) -> Result<bool, String> {
         Ok(self.down().bias().is_some())
     }
@@ -4282,10 +4286,10 @@ pub fn routed_expert_collective_wave_schedule_for_invocations(
 #[allow(clippy::too_many_arguments)]
 fn participate_inactive_routed_wave<B, G, R, I, F>(
     realizations: &BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-    expert_group: eredu_core::CollectiveGroupId,
+    expert_group: oi_kit_inference_core::CollectiveGroupId,
     collective_waves: &RoutedExpertCollectiveWaveSchedule,
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
-    wave_group: eredu_core::CollectiveGroupId,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    wave_group: oi_kit_inference_core::CollectiveGroupId,
     wave: usize,
     communication: &crate::PartitionCommunication<B, G, R, I>,
     communication_executor: &B::Executor,
@@ -4296,26 +4300,26 @@ fn participate_inactive_routed_wave<B, G, R, I, F>(
     include_ingress: bool,
     ingress_collectives: Option<&[crate::composite_execution::CompositeTensorCollective]>,
     parallel: Option<&B::ParallelContext>,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
-) -> Result<(), eredu_nn::Error>
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+) -> Result<(), oi_kit_inference_nn::Error>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend
-        + eredu_core::communication::SumReductionBackend
-        + eredu_core::communication::UnevenGatherBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend
+        + oi_kit_inference_core::communication::SumReductionBackend
+        + oi_kit_inference_core::communication::UnevenGatherBackend,
     F: PartitionTensorAllocator<B>,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
 {
     let stage = collective_waves.stage(wave).ok_or_else(|| {
-        eredu_nn::Error::backend(format!(
+        oi_kit_inference_nn::Error::backend(format!(
             "inactive routed pipeline wave {wave} is outside the architecture schedule"
         ))
     })?;
@@ -4323,18 +4327,19 @@ where
     macro_rules! reduce {
         ($width:expr) => {{
             if let Some((_, group)) = tensor {
-                let width = i32::try_from($width)
-                    .map_err(|_| eredu_nn::Error::backend("routed tensor width exceeds i32"))?;
+                let width = i32::try_from($width).map_err(|_| {
+                    oi_kit_inference_nn::Error::backend("routed tensor width exceeds i32")
+                })?;
                 let value = allocator.tensor_placeholder(
                     &[batch, sequence, width],
-                    eredu_core::communication::BoundaryTensorDtype::Activation,
+                    oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                     activation_dtype,
                     context,
                 )?;
                 communication
                     .all_reduce_sum(value, group, communication_executor)
                     .map(|_| ())
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
             }
         }};
     }
@@ -4344,9 +4349,9 @@ where
                 let status = B::Tensor::full_i32(0, &[1], context)?;
                 let status = communication
                     .all_reduce_sum(status, wave_group, communication_executor)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 if status.to_i32_vec(context)?.iter().any(|value| *value != 0) {
-                    return Err(eredu_nn::Error::backend_source(
+                    return Err(oi_kit_inference_nn::Error::backend_source(
                         crate::RowLookupError::ParallelPeerFailure,
                     ));
                 }
@@ -4355,32 +4360,34 @@ where
                 let value = match dtype {
                     None => allocator.tensor_placeholder(
                         &shape,
-                        eredu_core::communication::BoundaryTensorDtype::Activation,
+                        oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                         activation_dtype,
                         context,
                     ),
-                    Some(eredu_nn::TensorElementType::I32) => {
+                    Some(oi_kit_inference_nn::TensorElementType::I32) => {
                         B::Tensor::full_i32(0, &shape, context)
                     }
                     Some(
-                        dtype @ (eredu_nn::TensorElementType::F32
-                        | eredu_nn::TensorElementType::F16
-                        | eredu_nn::TensorElementType::Bf16),
+                        dtype @ (oi_kit_inference_nn::TensorElementType::F32
+                        | oi_kit_inference_nn::TensorElementType::F16
+                        | oi_kit_inference_nn::TensorElementType::Bf16),
                     ) => B::Tensor::full_f32(0., &shape, context)
                         .and_then(|value| value.cast_float(dtype, context)),
-                    Some(_) => Err(eredu_nn::Error::backend(
+                    Some(_) => Err(oi_kit_inference_nn::Error::backend(
                         "unsupported routed tensor collective dtype",
                     )),
                 };
                 if let RoutedTensorReduction::FeatureGather { width, .. } = $reduction {
                     let parallel = parallel.ok_or_else(|| {
-                        eredu_nn::Error::backend("inactive feature gather has no tensor context")
+                        oi_kit_inference_nn::Error::backend(
+                            "inactive feature gather has no tensor context",
+                        )
                     })?;
                     B::gather_parallel_features(value, *width as usize, parallel, context)?;
                 } else {
                     communication
                         .all_reduce_sum(value?, group, communication_executor)
-                        .map_err(eredu_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 }
             }
         }};
@@ -4396,20 +4403,20 @@ where
                                 shape,
                             } => allocator.tensor_placeholder(
                                 shape,
-                                eredu_core::communication::BoundaryTensorDtype::Activation,
+                                oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                                 activation_dtype,
                                 context,
                             ),
                             crate::composite_execution::CompositeTensorCollective::Gather {
                                 ..
-                            } => Err(eredu_nn::Error::backend(
+                            } => Err(oi_kit_inference_nn::Error::backend(
                                 "vocabulary embedding ingress requires sums, not output gathers",
                             )),
                         })
                         .collect::<Result<Vec<_>, _>>()?;
                     communication
                         .all_reduce_sum_wave(values, group, communication_executor)
-                        .map_err(eredu_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 }
                 None => reduce!(stage.first().map_or(0, RoutedExpertUnitWave::hidden_width)),
             }
@@ -4434,9 +4441,9 @@ where
                 Some(wave_group),
                 true,
             )
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
             if !agreed {
-                return Err(eredu_nn::Error::backend_source(
+                return Err(oi_kit_inference_nn::Error::backend_source(
                     crate::expert_residency::RoutedMechanismExecutionError::ProviderRejected,
                 ));
             }
@@ -4448,7 +4455,7 @@ where
         if unit.operations().first() != Some(&RoutedExpertWaveOperation::CountConsensus)
             || unit.operations().last() != Some(&RoutedExpertWaveOperation::ReverseRouteTags)
         {
-            return Err(eredu_nn::Error::backend(format!(
+            return Err(oi_kit_inference_nn::Error::backend(format!(
                 "routed expert unit {} has an invalid collective sequence",
                 unit.unit()
             )));
@@ -4456,7 +4463,9 @@ where
         let realization = unit
             .bank()
             .and_then(|bank| realizations.get(&bank))
-            .ok_or_else(|| eredu_nn::Error::backend("collective wave names an unprepared bank"))?;
+            .ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("collective wave names an unprepared bank")
+            })?;
         let counts = crate::expert_residency::agree_expert_route_counts::<B, G, R, I>(
             expert_group,
             realization.expert_parallel_rank(),
@@ -4465,7 +4474,7 @@ where
             communication_executor,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let mut forward = crate::expert_residency::PartitionExpertRouteExchange::new(
             &counts,
             crate::expert_residency::ExpertRouteExchangeDirection::Forward,
@@ -4482,12 +4491,13 @@ where
             communication_executor,
             context,
         );
-        let hidden = i32::try_from(unit.hidden_width())
-            .map_err(|_| eredu_nn::Error::backend("routed zero-work hidden width exceeds i32"))?;
+        let hidden = i32::try_from(unit.hidden_width()).map_err(|_| {
+            oi_kit_inference_nn::Error::backend("routed zero-work hidden width exceeds i32")
+        })?;
         for operation in &unit.operations()[1..] {
             match operation {
                 RoutedExpertWaveOperation::CountConsensus => {
-                    return Err(eredu_nn::Error::backend(format!(
+                    return Err(oi_kit_inference_nn::Error::backend(format!(
                         "routed expert unit {} repeats count consensus",
                         unit.unit()
                     )));
@@ -4500,12 +4510,12 @@ where
                         counts.forward(),
                         Vec::new(),
                     )
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 }
                 RoutedExpertWaveOperation::ForwardInput => {
                     let empty = allocator.tensor_placeholder(
                         &[0, hidden],
-                        eredu_core::communication::BoundaryTensorDtype::Activation,
+                        oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                         activation_dtype,
                         context,
                     )?;
@@ -4514,13 +4524,13 @@ where
                         counts.forward(),
                         empty,
                     )
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 }
                 RoutedExpertWaveOperation::ForwardScores
                 | RoutedExpertWaveOperation::ForwardCoefficients => {
                     let empty = allocator.tensor_placeholder(
                         &[0, 1],
-                        eredu_core::communication::BoundaryTensorDtype::Activation,
+                        oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                         activation_dtype,
                         context,
                     )?;
@@ -4529,13 +4539,13 @@ where
                         counts.forward(),
                         empty,
                     )
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 }
                 RoutedExpertWaveOperation::ProviderSuccessAgreement => {
                     if !crate::ExpertRouteExchange::agree_provider_success(&mut forward, true)
-                        .map_err(eredu_nn::Error::backend_source)?
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?
                     {
-                        return Err(eredu_nn::Error::backend_source(
+                        return Err(oi_kit_inference_nn::Error::backend_source(
                             crate::expert_residency::RoutedMechanismExecutionError::ProviderRejected,
                         ));
                     }
@@ -4546,10 +4556,12 @@ where
                         &[
                             0,
                             i32::try_from(unit.output_width()).map_err(|_| {
-                                eredu_nn::Error::backend("expert output width exceeds i32")
+                                oi_kit_inference_nn::Error::backend(
+                                    "expert output width exceeds i32",
+                                )
                             })?,
                         ],
-                        eredu_core::communication::BoundaryTensorDtype::Activation,
+                        oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                         activation_dtype,
                         context,
                     )?;
@@ -4558,7 +4570,7 @@ where
                         counts.reverse(),
                         empty,
                     )
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 }
                 RoutedExpertWaveOperation::ReverseRouteTags => {
                     crate::ExpertRouteExchange::exchange_indices(
@@ -4566,7 +4578,7 @@ where
                         counts.reverse(),
                         Vec::new(),
                     )
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 }
             }
         }
@@ -4579,14 +4591,14 @@ where
     {
         if let Some((tensor, group)) = tensor {
             let local_width = *tensor.vocabulary_widths.get(tensor.rank).ok_or_else(|| {
-                eredu_nn::Error::backend("routed tensor rank has no vocabulary width")
+                oi_kit_inference_nn::Error::backend("routed tensor rank has no vocabulary width")
             })?;
             let local_width = i32::try_from(local_width).map_err(|_| {
-                eredu_nn::Error::backend("routed local vocabulary width exceeds i32")
+                oi_kit_inference_nn::Error::backend("routed local vocabulary width exceeds i32")
             })?;
             let value = allocator.tensor_placeholder(
                 &[batch, sequence, local_width],
-                eredu_core::communication::BoundaryTensorDtype::Activation,
+                oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                 activation_dtype,
                 context,
             )?;
@@ -4598,7 +4610,7 @@ where
                     group,
                     communication_executor,
                 )
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
         }
     }
     Ok(())
@@ -4608,10 +4620,10 @@ where
 pub struct RoutedPipelinePartitionUnitStrategy<Provider, Movement> {
     provider: Provider,
     realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-    expert_group: Option<eredu_core::CollectiveGroupId>,
+    expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     movement: Movement,
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
-    wave_group: Option<eredu_core::CollectiveGroupId>,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    wave_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     collective_waves: Option<RoutedExpertCollectiveWaveSchedule>,
 }
 
@@ -4620,8 +4632,8 @@ impl<Provider, Movement> RoutedPipelinePartitionUnitStrategy<Provider, Movement>
     pub fn from_grouped_plans(
         provider: Provider,
         realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-        expert_group: Option<eredu_core::CollectiveGroupId>,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         movement: Movement,
     ) -> Self {
         Self {
@@ -4639,10 +4651,10 @@ impl<Provider, Movement> RoutedPipelinePartitionUnitStrategy<Provider, Movement>
     pub fn from_grouped_plans_with_collective_waves(
         provider: Provider,
         realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
-        expert_group: eredu_core::CollectiveGroupId,
+        expert_group: oi_kit_inference_core::CollectiveGroupId,
         movement: Movement,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
-        wave_group: eredu_core::CollectiveGroupId,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        wave_group: oi_kit_inference_core::CollectiveGroupId,
         collective_waves: RoutedExpertCollectiveWaveSchedule,
     ) -> Result<Self, String> {
         if realizations.is_empty()
@@ -4680,8 +4692,8 @@ impl<Provider, Movement> RoutedPipelinePartitionUnitStrategy<Provider, Movement>
     pub fn new<E>(
         provider: Provider,
         realization: crate::expert_residency::ExpertRealizationPlan<E>,
-        expert_group: Option<eredu_core::CollectiveGroupId>,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         movement: Movement,
     ) -> Self
     where
@@ -4700,10 +4712,10 @@ impl<Provider, Movement> RoutedPipelinePartitionUnitStrategy<Provider, Movement>
     pub fn new_with_collective_waves<E>(
         provider: Provider,
         realization: crate::expert_residency::ExpertRealizationPlan<E>,
-        expert_group: eredu_core::CollectiveGroupId,
+        expert_group: oi_kit_inference_core::CollectiveGroupId,
         movement: Movement,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
-        wave_group: eredu_core::CollectiveGroupId,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        wave_group: oi_kit_inference_core::CollectiveGroupId,
         collective_waves: RoutedExpertCollectiveWaveSchedule,
     ) -> Result<Self, String>
     where
@@ -4735,29 +4747,29 @@ impl<Provider, Movement> RoutedPipelinePartitionUnitStrategy<Provider, Movement>
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: Option<&mut O>,
     ) -> Result<B::Tensor, A::Error>
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-            > + eredu_core::communication::CommunicationBackend
-            + eredu_nn::TensorParallelGroupedNeuralBackend
-            + eredu_core::communication::EvenGatherBackend
-            + eredu_core::communication::VariableAllToAllBackend
-            + eredu_core::communication::FailureAgreementBackend,
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+            > + oi_kit_inference_core::communication::CommunicationBackend
+            + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_core::communication::EvenGatherBackend
+            + oi_kit_inference_core::communication::VariableAllToAllBackend
+            + oi_kit_inference_core::communication::FailureAgreementBackend,
         S: crate::RuntimeState<B>,
-        A: crate::ParallelRoutedLayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::ParallelRoutedLayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         Provider: crate::TensorParallelParameterProvider<B>,
         Provider::Error: std::fmt::Display,
-        Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+        Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
         Movement::Error: std::fmt::Display,
         B::ParallelContext: Sized,
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
-    {
+{
         let tensor_group = self.tensor_group;
         let plain_group = self
             .expert_group
@@ -4776,7 +4788,7 @@ impl<Provider, Movement> RoutedPipelinePartitionUnitStrategy<Provider, Movement>
         if self.tensor_group.is_some()
             && !parallel.is_some_and(|parallel| B::parallel_size(parallel) > 1)
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "routed tensor collective schedule has no active TP context",
             ));
         }
@@ -4828,20 +4840,20 @@ impl<Provider, Movement> RoutedPipelinePartitionUnitStrategy<Provider, Movement>
 impl<A, B, S, Provider, Movement> PipelinePartitionUnitStrategy<A, B, S>
     for RoutedPipelinePartitionUnitStrategy<Provider, Movement>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     S: crate::RuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::ParallelRoutedLayeredArchitecture<B, S>,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     B::ParallelContext: Sized,
 {
@@ -4877,12 +4889,12 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         self.forward_selected_unit::<A, B, S, _, _, _, _>(
             architecture,
@@ -4912,13 +4924,13 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         self.forward_selected_unit::<A, B, S, _, _, _, _>(
@@ -4948,21 +4960,21 @@ where
         activation_dtype: PipelineActivationDtype,
         batch: i32,
         sequence: i32,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), A::Error>
     where
-        B: eredu_core::communication::SumReductionBackend
-            + eredu_core::communication::UnevenGatherBackend,
+        B: oi_kit_inference_core::communication::SumReductionBackend
+            + oi_kit_inference_core::communication::UnevenGatherBackend,
         F: PartitionTensorAllocator<B>,
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         let (expert_group, collective_waves) = match (self.expert_group, &self.collective_waves) {
             (None, None) => return Ok(()),
             (Some(expert_group), Some(collective_waves)) => (expert_group, collective_waves),
             _ => {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "routed pipeline expert group and collective schedule differ",
                 ));
             }
@@ -4973,7 +4985,7 @@ where
             collective_waves,
             self.tensor_group,
             self.wave_group.ok_or_else(|| {
-                eredu_nn::Error::backend("routed wave has no selected agreement group")
+                oi_kit_inference_nn::Error::backend("routed wave has no selected agreement group")
             })?,
             wave,
             communication,
@@ -4993,19 +5005,19 @@ where
 impl<A, B, S, Provider, Movement> CompositePartitionUnitStrategy<A, B, S>
     for RoutedPipelinePartitionUnitStrategy<Provider, Movement>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_core::communication::FailureAgreementBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend,
     S: crate::RuntimeState<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::ParallelRoutedLayeredArchitecture<B, S>,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     B::ParallelContext: Sized,
 {
@@ -5037,12 +5049,12 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     {
         self.forward_selected_unit::<A, B, S, _, _, _, _>(
             architecture,
@@ -5072,13 +5084,13 @@ where
         parallel: Option<&B::ParallelContext>,
         communication: &crate::PartitionCommunication<B, G, R, I>,
         communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, A::Error>
     where
         G: Borrow<B::CommunicationGroup>,
         R: Borrow<B::CommunicationRoute>,
-        I: eredu_core::communication::CommunicationTensorMetadata<B>,
+        I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
         O: crate::ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
         self.forward_selected_unit::<A, B, S, _, _, _, _>(
@@ -5146,9 +5158,9 @@ use crate::parameter_operations::LayeredParameterOwner;
 impl<A, B, S, P, Provider, Movement> LayeredParameterOwner<B, S>
     for RoutedPartitionExecutor<A, B, S, P, Provider, Movement>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -5167,10 +5179,10 @@ where
 
 impl<A, B, S, P, F, U> LayeredParameterOwner<B, S> for CompositePartitionExecutor<A, B, S, P, F, U>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     S: crate::RuntimeState<B>,
     A: crate::composite_execution::CompositeArchitecture<B, S> + 'static,
     A::InputPartPlan: 'static,
@@ -5196,18 +5208,18 @@ pub enum PreparedRoutedUnitStrategy {
         /// Grouped equation and ownership for each bank.
         realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
         /// Expert exchange group.
-        expert_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         /// Tensor reduction group.
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     },
     /// Pipelined execution, including the selected collective schedule.
     Pipeline {
         /// Grouped equation and ownership for each bank.
         realizations: BTreeMap<crate::RoutedBankId, crate::expert_residency::RoutedGroupedPlan>,
         /// Expert exchange group.
-        expert_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         /// Tensor reduction group.
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         /// Selected collective waves by pipeline stage.
         collective_waves: Option<RoutedExpertCollectiveWaveSchedule>,
     },
@@ -5221,9 +5233,9 @@ pub enum PreparedRoutedUnitStrategy {
 /// communication, provider, movement, allocation, and execution mechanisms.
 pub struct PreparedRoutedExecutionHandoff {
     execution_plan: crate::PartitionedExecutionPlan,
-    communication_tensor_group: Option<eredu_core::CollectiveGroupId>,
-    sampling_group: eredu_core::CollectiveGroupId,
-    activation_dtype: eredu_core::communication::PipelineActivationDtype,
+    communication_tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    sampling_group: oi_kit_inference_core::CollectiveGroupId,
+    activation_dtype: oi_kit_inference_core::communication::PipelineActivationDtype,
     strategy: PreparedRoutedUnitStrategy,
 }
 
@@ -5231,9 +5243,9 @@ impl PreparedRoutedExecutionHandoff {
     /// Retains opaque execution and communication plans for native realization.
     pub fn new(
         execution_plan: crate::PartitionedExecutionPlan,
-        communication_tensor_group: Option<eredu_core::CollectiveGroupId>,
-        sampling_group: eredu_core::CollectiveGroupId,
-        activation_dtype: eredu_core::communication::PipelineActivationDtype,
+        communication_tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        sampling_group: oi_kit_inference_core::CollectiveGroupId,
+        activation_dtype: oi_kit_inference_core::communication::PipelineActivationDtype,
         strategy: PreparedRoutedUnitStrategy,
     ) -> Result<Self, String> {
         if let PreparedRoutedUnitStrategy::Pipeline {
@@ -5264,8 +5276,8 @@ impl PreparedRoutedExecutionHandoff {
     }
 
     fn validate_pipeline_recipe(
-        expert_group: Option<eredu_core::CollectiveGroupId>,
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         collective_waves: Option<&RoutedExpertCollectiveWaveSchedule>,
     ) -> Result<(), String> {
         if expert_group.is_some() != collective_waves.is_some() {
@@ -5284,13 +5296,15 @@ impl PreparedRoutedExecutionHandoff {
     }
 
     /// Opaque tensor-group identity used only to realize communication.
-    pub const fn communication_tensor_group(&self) -> Option<eredu_core::CollectiveGroupId> {
+    pub const fn communication_tensor_group(
+        &self,
+    ) -> Option<oi_kit_inference_core::CollectiveGroupId> {
         self.communication_tensor_group
     }
 
     /// Complete group coordinating row-provider failures across expert ranks and idle stages.
     /// Execution without expert exchange uses the ordinary tensor group instead.
-    pub fn row_lookup_status_group(&self) -> Option<eredu_core::CollectiveGroupId> {
+    pub fn row_lookup_status_group(&self) -> Option<oi_kit_inference_core::CollectiveGroupId> {
         match &self.strategy {
             PreparedRoutedUnitStrategy::Local {
                 expert_group: Some(_),
@@ -5305,12 +5319,14 @@ impl PreparedRoutedExecutionHandoff {
     }
 
     /// Opaque publication group identity used only to realize communication.
-    pub const fn sampling_group(&self) -> eredu_core::CollectiveGroupId {
+    pub const fn sampling_group(&self) -> oi_kit_inference_core::CollectiveGroupId {
         self.sampling_group
     }
 
     /// Selected physical boundary dtype for the generic pipeline allocator.
-    pub const fn activation_dtype(&self) -> eredu_core::communication::PipelineActivationDtype {
+    pub const fn activation_dtype(
+        &self,
+    ) -> oi_kit_inference_core::communication::PipelineActivationDtype {
         self.activation_dtype
     }
 
@@ -5338,14 +5354,14 @@ impl PreparedRoutedExecutionHandoff {
         movement: Movement,
     ) -> Result<RoutedPartitionExecutor<A, B, S, P, Provider, Movement>, String>
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-            > + eredu_core::communication::CommunicationBackend,
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+            > + oi_kit_inference_core::communication::CommunicationBackend,
         S: crate::RuntimeState<B>,
         A: crate::LayeredArchitecture<B, S>,
         P: crate::LayerwisePolicy<B, A::Unit>,
         B::ParallelContext: Sized,
-    {
+{
         let PreparedRoutedUnitStrategy::Local {
             realizations,
             expert_group,
@@ -5414,9 +5430,9 @@ impl PreparedRoutedExecutionHandoff {
 /// backend supplies only its unit policy, parallel context, tensor allocator,
 /// and route-movement mechanism.
 pub struct PreparedCompositeExecutorPlan {
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
-    active_tensor_group: Option<eredu_core::CollectiveGroupId>,
-    row_lookup_status_group: Option<eredu_core::CollectiveGroupId>,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    active_tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    row_lookup_status_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     structure: PreparedCompositeExecutorStructure,
     strategy: PreparedCompositeUnitStrategy,
 }
@@ -5430,18 +5446,18 @@ pub enum PreparedCompositeUnitStrategy {
         /// Selected grouped equation and ownership.
         plan: crate::expert_residency::RoutedGroupedPlan,
         /// Expert exchange group.
-        expert_group: Option<eredu_core::CollectiveGroupId>,
+        expert_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     },
     /// Grouped execution with synchronized pipeline waves.
     RoutedCollective {
         /// Selected grouped equation and ownership.
         plan: crate::expert_residency::RoutedGroupedPlan,
         /// Expert exchange group.
-        expert_group: eredu_core::CollectiveGroupId,
+        expert_group: oi_kit_inference_core::CollectiveGroupId,
         /// Tensor reduction group.
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         /// Collective wave agreement group.
-        wave_group: eredu_core::CollectiveGroupId,
+        wave_group: oi_kit_inference_core::CollectiveGroupId,
         /// Selected collective waves by pipeline stage.
         waves: RoutedExpertCollectiveWaveSchedule,
     },
@@ -5450,9 +5466,9 @@ pub enum PreparedCompositeUnitStrategy {
 impl PreparedCompositeExecutorPlan {
     /// Retains the complete selected strategy and communication requirements.
     pub fn new(
-        tensor_group: Option<eredu_core::CollectiveGroupId>,
-        active_tensor_group: Option<eredu_core::CollectiveGroupId>,
-        row_lookup_status_group: Option<eredu_core::CollectiveGroupId>,
+        tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        active_tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+        row_lookup_status_group: Option<oi_kit_inference_core::CollectiveGroupId>,
         structure: PreparedCompositeExecutorStructure,
         strategy: PreparedCompositeUnitStrategy,
     ) -> Self {
@@ -5466,13 +5482,17 @@ impl PreparedCompositeExecutorPlan {
     }
 
     /// Opaque tensor group needed by the backend communication realizer.
-    pub const fn communication_tensor_group(&self) -> Option<eredu_core::CollectiveGroupId> {
+    pub const fn communication_tensor_group(
+        &self,
+    ) -> Option<oi_kit_inference_core::CollectiveGroupId> {
         self.tensor_group
     }
 
     /// Complete routed wave group used for row-provider success or failure.
     /// The data lookup continues to use the independently retained tensor group.
-    pub const fn row_lookup_status_group(&self) -> Option<eredu_core::CollectiveGroupId> {
+    pub const fn row_lookup_status_group(
+        &self,
+    ) -> Option<oi_kit_inference_core::CollectiveGroupId> {
         self.row_lookup_status_group
     }
 
@@ -5495,25 +5515,25 @@ impl PreparedCompositeExecutorPlan {
             F,
             SelectedCompositePartitionUnitStrategy<Provider, Movement>,
         >,
-        eredu_nn::Error,
+        oi_kit_inference_nn::Error,
     >
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context,
-            > + eredu_core::communication::CommunicationBackend
-            + eredu_nn::TensorParallelGroupedNeuralBackend
-            + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+            > + oi_kit_inference_core::communication::CommunicationBackend
+            + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
         S: crate::RuntimeState<B>,
         A: crate::composite_execution::CompositeArchitecture<B, S>
             + crate::ParallelRoutedLayeredArchitecture<B, S>,
         P: crate::LayerwisePolicy<B, A::Unit>,
-        F: eredu_core::communication::PartitionTensorAllocator<B>,
+        F: oi_kit_inference_core::communication::PartitionTensorAllocator<B>,
         B::ParallelContext: Sized,
     {
         let strategy = match self.strategy {
             PreparedCompositeUnitStrategy::Direct => {
                 if provider.is_some() {
-                    return Err(eredu_nn::Error::backend(
+                    return Err(oi_kit_inference_nn::Error::backend(
                         "dense composite execution received an unselected bank provider",
                     ));
                 }
@@ -5522,7 +5542,9 @@ impl PreparedCompositeExecutorPlan {
             PreparedCompositeUnitStrategy::Routed { plan, expert_group } => {
                 SelectedCompositePartitionUnitStrategy::routed_from_prepared_grouped_plan(
                     provider.ok_or_else(|| {
-                        eredu_nn::Error::backend("routed composite provider was not constructed")
+                        oi_kit_inference_nn::Error::backend(
+                            "routed composite provider was not constructed",
+                        )
                     })?,
                     std::collections::BTreeMap::from([(crate::RoutedBankId::new(0), plan)]),
                     expert_group,
@@ -5538,7 +5560,9 @@ impl PreparedCompositeExecutorPlan {
                 waves,
             } => SelectedCompositePartitionUnitStrategy::routed_with_prepared_collective_waves(
                 provider.ok_or_else(|| {
-                    eredu_nn::Error::backend("routed composite provider was not constructed")
+                    oi_kit_inference_nn::Error::backend(
+                        "routed composite provider was not constructed",
+                    )
                 })?,
                 std::collections::BTreeMap::from([(crate::RoutedBankId::new(0), plan)]),
                 expert_group,

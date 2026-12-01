@@ -1,9 +1,9 @@
 //! Exact host PCM queue copies; external admissions cannot be rewound.
 
 use super::*;
-use eredu_core::execution_control::SnapshotRetention;
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{
+use oi_kit_inference_core::execution_control::SnapshotRetention;
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
     snapshot_value_estimate, SnapshotReservation, SnapshotValue,
 };
 

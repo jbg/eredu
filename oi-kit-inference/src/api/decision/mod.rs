@@ -1,6 +1,6 @@
 //! Finite, non-autoregressive decisions.
 
-pub use eredu_core::decision::{
+pub use oi_kit_inference_core::decision::{
     BoxDetection, ChoiceAnswer, ChoiceEvaluation, ChoiceOption, ChoiceProbability, ChoiceQuestion,
     DecisionAnswer, DecisionEvaluation, DecisionQuestion, ImageBox, SpanExtraction, TextSpan,
 };
@@ -16,7 +16,7 @@ pub struct DecisionItem {
     /// Typed readout and written instructions.
     pub question: DecisionQuestion,
     /// Spoken instructions that replace the written instructions.
-    pub spoken: Option<eredu_core::Audio>,
+    pub spoken: Option<oi_kit_inference_core::Audio>,
 }
 
 /// Decoded input for a finite decision operation.
@@ -25,7 +25,7 @@ pub struct DecisionRequest {
     /// Shared textual evidence.
     pub state: Option<String>,
     /// Shared media in input order.
-    pub media: Vec<eredu_core::Media>,
+    pub media: Vec<oi_kit_inference_core::Media>,
     /// Questions in answer order.
     pub questions: Vec<DecisionItem>,
     /// Optional denoising steps for refinement models.
@@ -78,5 +78,5 @@ pub struct DecisionResponse {
 }
 
 mod task;
-pub use eredu_architectures::decision_task::DecisionBackendFactory;
+pub use oi_kit_inference_architectures::decision_task::DecisionBackendFactory;
 pub use task::evaluate_decisions;

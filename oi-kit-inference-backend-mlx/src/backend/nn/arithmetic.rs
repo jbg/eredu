@@ -4,7 +4,7 @@ pub(crate) fn metal_arithmetic_header() -> &'static str {
     static HEADER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     HEADER.get_or_init(|| {
         [
-            eredu_nn::arithmetic::STABLE_EXP_SOURCE,
+            oi_kit_inference_nn::arithmetic::STABLE_EXP_SOURCE,
             include_str!("bf16_softmax_inverse.metal"),
         ]
         .concat()

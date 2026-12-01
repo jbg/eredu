@@ -4,11 +4,13 @@
 //! First-decision blank evidence is retained separately from the label-loop stop.
 //! PCM processing, perception, punctuation bias and turn policy are separate owners.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_nn::RetainedTensorRoots;
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_nn::RetainedTensorRoots;
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     recurrent::{Lstm, LstmLayerState, LstmState},
     NeuralBackend, Parameterized, Tensor,
 };
@@ -80,31 +82,31 @@ impl RnntDimensions {
 pub enum RnntError {
     /// Selected physical parameter placement differs from the tensor communicator.
     #[error(transparent)]
-    TensorLayout(#[from] eredu_runtime::TensorParallelLayoutError),
+    TensorLayout(#[from] oi_kit_inference_runtime::TensorParallelLayoutError),
     /// Shared component declaration or invocation failed.
     #[error(transparent)]
-    Component(#[from] eredu_runtime::ComponentDefinitionError),
+    Component(#[from] oi_kit_inference_runtime::ComponentDefinitionError),
     /// Portable execution graph, layout or ownership is invalid.
     #[error(transparent)]
-    Graph(#[from] eredu_runtime::ExecutionGraphError),
+    Graph(#[from] oi_kit_inference_runtime::ExecutionGraphError),
     /// Unit ordering is invalid.
     #[error(transparent)]
-    UnitLayout(#[from] eredu_runtime::ExecutionUnitLayoutError),
+    UnitLayout(#[from] oi_kit_inference_runtime::ExecutionUnitLayoutError),
     /// Runtime state geometry is invalid.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
     /// State schedule is invalid.
     #[error(transparent)]
-    Schedule(#[from] eredu_core::LayerScheduleError),
+    Schedule(#[from] oi_kit_inference_core::LayerScheduleError),
     /// Parameter geometry is invalid.
     #[error(transparent)]
-    Parameters(#[from] eredu_runtime::ParallelPlanError),
+    Parameters(#[from] oi_kit_inference_runtime::ParallelPlanError),
     /// Parameter ownership is invalid.
     #[error(transparent)]
-    Ownership(#[from] eredu_runtime::ArchitectureParameterError),
+    Ownership(#[from] oi_kit_inference_runtime::ArchitectureParameterError),
     /// State identity is invalid.
     #[error(transparent)]
-    Identity(#[from] eredu_core::cache::PromptCacheError),
+    Identity(#[from] oi_kit_inference_core::cache::PromptCacheError),
     /// Provider or submission failure retains its native source.
     #[error(transparent)]
     Backend(#[from] BackendFailure),
@@ -132,13 +134,13 @@ pub enum RnntError {
     #[error("RNNT predictor expected committed epoch {expected:?}, observed {observed:?}")]
     PredictorCommit {
         /// Epoch reserved before any model reads.
-        expected: eredu_core::DistributedCommitEpoch,
+        expected: oi_kit_inference_core::DistributedCommitEpoch,
         /// Exact observed outcome, including indeterminate completion.
-        observed: eredu_core::DistributedCommitOutcome,
+        observed: oi_kit_inference_core::DistributedCommitOutcome,
     },
     /// A backend mechanism failed; the original error remains its source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }
 
 /// Explicit bounds for one frame transition.
@@ -228,10 +230,10 @@ impl<T: Tensor> RnntPredictionState<T> {
             value.element_type().is_some_and(|dtype| {
                 !matches!(
                     dtype,
-                    eredu_nn::TensorElementType::F16
-                        | eredu_nn::TensorElementType::Bf16
-                        | eredu_nn::TensorElementType::F32
-                        | eredu_nn::TensorElementType::F64
+                    oi_kit_inference_nn::TensorElementType::F16
+                        | oi_kit_inference_nn::TensorElementType::Bf16
+                        | oi_kit_inference_nn::TensorElementType::F32
+                        | oi_kit_inference_nn::TensorElementType::F64
                 )
             })
         };
@@ -288,7 +290,7 @@ impl<T: SnapshotValue> SnapshotValue for RnntPredictionState<T> {
             .and_then(|bytes| u64::try_from(bytes).ok())
             .ok_or_else(|| {
                 BackendFailure::from_error(
-                    eredu_core::execution_control::ExecutionControlError::Overflow,
+                    oi_kit_inference_core::execution_control::ExecutionControlError::Overflow,
                 )
             })?;
         snapshot_value_estimate::<Self>(
@@ -414,13 +416,13 @@ pub struct RnntFrame<T> {
 
 /// VoiceChat RNNT prediction and joint networks using ordinary parameter operators.
 pub struct Rnnt<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             super::rnnt_layered::RnntKernel<B>,
         >,
         B,
-        eredu_runtime::StatelessComponentState,
+        oi_kit_inference_runtime::StatelessComponentState,
     >,
 }
 impl<B: NeuralBackend> std::fmt::Debug for Rnnt<B> {
@@ -435,7 +437,7 @@ impl<B: NeuralBackend> std::fmt::Debug for Rnnt<B> {
     }
 }
 impl<B: NeuralBackend> Parameterized<B::Tensor> for Rnnt<B> {
-    fn visit_parameters<'a, V: eredu_nn::ParameterVisitor<'a, B::Tensor>>(
+    fn visit_parameters<'a, V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>>(
         &'a self,
         visitor: &mut V,
     ) {
@@ -443,7 +445,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for Rnnt<B> {
             unit.visit_parameters(visitor);
         }
     }
-    fn visit_parameters_mut<'a, V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>>(
+    fn visit_parameters_mut<'a, V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>>(
         &'a mut self,
         visitor: &mut V,
     ) {
@@ -465,11 +467,11 @@ impl<B: NeuralBackend> Rnnt<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, RnntError> {
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::new(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::new(
                 super::rnnt_layered::RnntKernel::new(declaration)?.into_component()?,
                 context,
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
 }
@@ -803,16 +805,16 @@ pub trait RnntExecution<B: NeuralBackend> {
 // arithmetic type; generic linear promotion must not choose this policy.
 pub(super) fn encoder_projection_input<B: NeuralBackend>(
     projection: &B::Linear,
-    weight: &eredu_nn::ParameterId,
+    weight: &oi_kit_inference_nn::ParameterId,
     encoder: &B::Tensor,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<B::Tensor, RnntError> {
     struct Dtype<'p>(
-        &'p eredu_nn::ParameterId,
-        Option<eredu_nn::TensorElementType>,
+        &'p oi_kit_inference_nn::ParameterId,
+        Option<oi_kit_inference_nn::TensorElementType>,
     );
-    impl<'a, T: Tensor> eredu_nn::ParameterVisitor<'a, T> for Dtype<'_> {
-        fn visit(&mut self, metadata: eredu_nn::ParameterMetadata, tensor: &'a T) {
+    impl<'a, T: Tensor> oi_kit_inference_nn::ParameterVisitor<'a, T> for Dtype<'_> {
+        fn visit(&mut self, metadata: oi_kit_inference_nn::ParameterMetadata, tensor: &'a T) {
             if &metadata.id == self.0 {
                 self.1 = tensor.element_type();
             }
@@ -825,10 +827,10 @@ pub(super) fn encoder_projection_input<B: NeuralBackend>(
         .filter(|d| {
             matches!(
                 d,
-                eredu_nn::TensorElementType::F16
-                    | eredu_nn::TensorElementType::Bf16
-                    | eredu_nn::TensorElementType::F32
-                    | eredu_nn::TensorElementType::F64
+                oi_kit_inference_nn::TensorElementType::F16
+                    | oi_kit_inference_nn::TensorElementType::Bf16
+                    | oi_kit_inference_nn::TensorElementType::F32
+                    | oi_kit_inference_nn::TensorElementType::F64
             )
         })
         .ok_or(RnntError::InvalidState(
@@ -878,7 +880,7 @@ impl<B: NeuralBackend> RnntExecution<B> for Rnnt<B> {
     ) -> Result<B::Tensor, RnntError> {
         self.runtime.forward(
             super::rnnt_layered::RnntInput::Embed(token),
-            &mut eredu_runtime::StatelessComponentState::new()?,
+            &mut oi_kit_inference_runtime::StatelessComponentState::new()?,
             context,
         )
     }
@@ -891,7 +893,7 @@ impl<B: NeuralBackend> RnntExecution<B> for Rnnt<B> {
         self.runtime
             .forward_with_context(
                 super::rnnt_layered::RnntInput::Predict { input, previous },
-                &mut eredu_runtime::StatelessComponentState::new()?,
+                &mut oi_kit_inference_runtime::StatelessComponentState::new()?,
                 context,
             )?
             .1
@@ -905,7 +907,7 @@ impl<B: NeuralBackend> RnntExecution<B> for Rnnt<B> {
         self.validate_frame(input)?;
         self.runtime.forward(
             super::rnnt_layered::RnntInput::Encode(input),
-            &mut eredu_runtime::StatelessComponentState::new()?,
+            &mut oi_kit_inference_runtime::StatelessComponentState::new()?,
             context,
         )
     }
@@ -916,7 +918,7 @@ impl<B: NeuralBackend> RnntExecution<B> for Rnnt<B> {
     ) -> Result<B::Tensor, RnntError> {
         self.runtime.forward(
             super::rnnt_layered::RnntInput::Prediction(input),
-            &mut eredu_runtime::StatelessComponentState::new()?,
+            &mut oi_kit_inference_runtime::StatelessComponentState::new()?,
             context,
         )
     }
@@ -927,7 +929,7 @@ impl<B: NeuralBackend> RnntExecution<B> for Rnnt<B> {
     ) -> Result<B::Tensor, RnntError> {
         self.runtime.forward(
             super::rnnt_layered::RnntInput::Output(input),
-            &mut eredu_runtime::StatelessComponentState::new()?,
+            &mut oi_kit_inference_runtime::StatelessComponentState::new()?,
             context,
         )
     }

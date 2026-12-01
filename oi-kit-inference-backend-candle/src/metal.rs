@@ -30,7 +30,7 @@ fn pipeline(device: &MetalDevice, name: &'static str) -> Result<ComputePipeline>
                 .new_library_with_source(
                     &[
                         "#include <metal_stdlib>\nusing namespace metal;\n",
-                        eredu_nn::arithmetic::STABLE_EXP_SOURCE,
+                        oi_kit_inference_nn::arithmetic::STABLE_EXP_SOURCE,
                         include_str!("metal_bf16.metal"),
                         include_str!("metal_quantized.metal"),
                         include_str!("metal_f32.metal"),

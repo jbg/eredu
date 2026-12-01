@@ -10,7 +10,7 @@ use crate::{
     artifact_preparation::{ArtifactSourceRole, PhysicalArtifactPreparation},
     processor_plan::{MuseProcessorPlan, ProcessorPlanError},
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     artifact::{ArtifactFile, ArtifactFingerprintSource},
     recipe::{DerivedWeightRecipe, RecipeCatalog},
     safetensors::{checkpoint_member_path, SafetensorsMetadataCatalog, SafetensorsShardError},
@@ -20,7 +20,7 @@ use eredu_checkpoint::{
         resolve_safetensors_plan, CatalogTensorMetadata, ResolvedCheckpointPlan, SafetensorsCatalog,
     },
 };
-use eredu_core::ArtifactCompanionRole;
+use oi_kit_inference_core::ArtifactCompanionRole;
 
 /// A media source fails before its parameters can be bound.
 #[derive(Debug, thiserror::Error)]
@@ -99,7 +99,7 @@ impl Bf16MediaCompanion {
     /// both roles resolve to the same directory. An empty selection opens nothing.
     pub fn admit_selected(
         target: &DecoderConfig,
-        sources: &eredu_core::MediaCompanionSources,
+        sources: &oi_kit_inference_core::MediaCompanionSources,
     ) -> Result<Vec<Self>, MediaCompanionError> {
         let mut grouped = BTreeMap::<PathBuf, BTreeSet<ArtifactCompanionRole>>::new();
         for (role, path) in [
@@ -283,8 +283,10 @@ impl Bf16MediaCompanion {
     }
     pub(crate) fn tensor_catalog(
         &self,
-    ) -> Result<eredu_core::checkpoint::TensorCatalog, MediaCompanionError> {
-        use eredu_core::checkpoint::{TensorCatalog, TensorDescriptor, TensorDtype, TensorStorage};
+    ) -> Result<oi_kit_inference_core::checkpoint::TensorCatalog, MediaCompanionError> {
+        use oi_kit_inference_core::checkpoint::{
+            TensorCatalog, TensorDescriptor, TensorDtype, TensorStorage,
+        };
         TensorCatalog::new(self.resolution.source_keys().iter().map(|name| {
             let metadata = &self.catalog.tensors()[name];
             TensorDescriptor {

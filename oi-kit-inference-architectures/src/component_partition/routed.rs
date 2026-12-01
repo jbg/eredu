@@ -1,6 +1,6 @@
 //! Exact routed coordinates from retained bank ownership and physical write layout.
 use super::*;
-use eredu_core::component::{
+use oi_kit_inference_core::component::{
     RoutedComponentCoordinateMap, RoutedComponentGroup, RoutedComponentParameter,
 };
 

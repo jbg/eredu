@@ -1,16 +1,18 @@
 //! One causal perception invocation supplies both RNNT and language-model features.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
 use super::{
     config::PerceptionConfig,
     conformer::{ConformerBlock, ConformerDimensions, ConformerError, ConformerState},
     subsampling::{CausalSubsampling, SubsamplingDimensions, SubsamplingError},
 };
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 /// Geometry of the subsampler, independently materializable layers and final projection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,31 +69,31 @@ impl PerceptionDimensions {
 pub enum PerceptionError {
     /// Shared component declaration or selected ownership is invalid.
     #[error(transparent)]
-    Component(#[from] eredu_runtime::ComponentDefinitionError),
+    Component(#[from] oi_kit_inference_runtime::ComponentDefinitionError),
     /// Shared traversal, residency or native mechanism failure with its source preserved.
     #[error(transparent)]
     Backend(#[from] BackendFailure),
     /// Portable execution graph declarations are inconsistent.
     #[error(transparent)]
-    Graph(#[from] eredu_runtime::ExecutionGraphError),
+    Graph(#[from] oi_kit_inference_runtime::ExecutionGraphError),
     /// Execution groups cannot be assigned exact unit ordinals.
     #[error(transparent)]
-    UnitLayout(#[from] eredu_runtime::ExecutionUnitLayoutError),
+    UnitLayout(#[from] oi_kit_inference_runtime::ExecutionUnitLayoutError),
     /// Architecture state geometry or a requested state slot is invalid.
     #[error(transparent)]
-    StateLayout(#[from] eredu_runtime::StateError),
+    StateLayout(#[from] oi_kit_inference_runtime::StateError),
     /// Ordered layer state policy is invalid.
     #[error(transparent)]
-    LayerSchedule(#[from] eredu_core::LayerScheduleError),
+    LayerSchedule(#[from] oi_kit_inference_core::LayerScheduleError),
     /// Symbolic parameter group shapes or placement are invalid.
     #[error(transparent)]
-    ParameterPlan(#[from] eredu_runtime::ParallelPlanError),
+    ParameterPlan(#[from] oi_kit_inference_runtime::ParallelPlanError),
     /// Parameters do not have exact execution-unit ownership.
     #[error(transparent)]
-    ParameterDescription(#[from] eredu_runtime::ArchitectureParameterError),
+    ParameterDescription(#[from] oi_kit_inference_runtime::ArchitectureParameterError),
     /// Portable state identity or topology is invalid.
     #[error(transparent)]
-    Identity(#[from] eredu_core::cache::PromptCacheError),
+    Identity(#[from] oi_kit_inference_core::cache::PromptCacheError),
     /// The pinned streaming wrapper keeps perception parameters and activations in float32.
     #[error("{0}")]
     Precision(&'static str),
@@ -109,7 +111,7 @@ pub enum PerceptionError {
     Conformer(#[from] ConformerError),
     /// An ordinary neural operation failed, preserving its original source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }
 
 /// Encoder caches and the output-frame frontier, separate from PCM and tool clocks.
@@ -173,9 +175,9 @@ pub struct PerceptionOutput<T> {
 
 /// Portable resident perception using the shared layered traversal.
 pub struct Perception<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             super::perception_layered::PerceptionKernel<B>,
         >,
         B,
@@ -192,7 +194,7 @@ impl<B: NeuralBackend> std::fmt::Debug for Perception<B> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for Perception<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for group in self.runtime.units() {
             for unit in group {
@@ -202,7 +204,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for Perception<B> {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for group in self.runtime.units_mut() {
             for unit in group {
@@ -225,11 +227,11 @@ impl<B: NeuralBackend> Perception<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, PerceptionError> {
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::new(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::new(
                 super::perception_layered::PerceptionKernel::new(declaration)?.into_component()?,
                 context,
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Adopts independently materialized units without replacement allocations.
@@ -247,8 +249,8 @@ impl<B: NeuralBackend> Perception<B> {
             vec![PerceptionUnit::Projection(projection)],
         ];
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::from_units(architecture, units)
-                .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            runtime: oi_kit_inference_runtime::ResidentRuntime::from_units(architecture, units)
+                .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Connected perception geometry, independent of residency policy.
@@ -265,7 +267,7 @@ impl<B: NeuralBackend> Perception<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<PerceptionOutput<B::Tensor>, PerceptionError> {
         use super::perception_layered::{output, PerceptionInput, PerceptionRuntimeState};
-        use eredu_runtime::LayeredInvocation;
+        use oi_kit_inference_runtime::LayeredInvocation;
         let mut state = PerceptionRuntimeState::from_state(self.dimensions(), previous)?;
         let (projected, forward) = self.runtime.invoke_with_context(
             PerceptionInput {

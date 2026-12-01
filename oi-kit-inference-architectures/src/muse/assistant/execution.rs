@@ -8,8 +8,12 @@ use super::{
     candidate_selector::{CandidateSelectorDefinition, CandidateSelectorUnit},
     dspark::{DsparkHeadDefinition, DsparkHeadUnit},
 };
-use eredu_nn::{DistributedNeuralBackend, Error, GroupedNeuralBackend, Parameterized, Tensor};
-use eredu_runtime::{ExecutionGraph, ExecutionUnitLayout, UnitPolicyView, UnitProjection};
+use oi_kit_inference_nn::{
+    DistributedNeuralBackend, Error, GroupedNeuralBackend, Parameterized, Tensor,
+};
+use oi_kit_inference_runtime::{
+    ExecutionGraph, ExecutionUnitLayout, UnitPolicyView, UnitProjection,
+};
 
 #[derive(Debug, Clone)]
 pub(super) enum Equation {
@@ -32,7 +36,7 @@ pub enum MuseAssistantPlacement {
     /// Complete ordinary local execution.
     Replicated,
     /// Body projections are partitioned; scoring parameters are complete replicas.
-    TensorParallel(eredu_core::ParallelRankTopology),
+    TensorParallel(oi_kit_inference_core::ParallelRankTopology),
 }
 
 /// Complete validated assistant construction, independent of parameter residency.
@@ -41,7 +45,7 @@ pub struct MuseAssistantDefinition {
     pub(super) equation: Equation,
     layout: ExecutionUnitLayout,
     pub(super) placement: MuseAssistantPlacement,
-    pub(super) compute_precisions: Vec<eredu_core::checkpoint::TensorDtype>,
+    pub(super) compute_precisions: Vec<oi_kit_inference_core::checkpoint::TensorDtype>,
 }
 /// One independently populated body or head unit, never a complete assistant.
 #[derive(Debug, Clone, Parameterized)]
@@ -133,8 +137,9 @@ impl MuseAssistantDefinition {
     /// Pure context, fixed-block and scoring geometry from the selected equations.
     pub fn memory_topology(
         &self,
-    ) -> Result<eredu_runtime::memory_forecast::ConditionedPredictionTopology, Error> {
-        use eredu_runtime::memory_forecast::{
+    ) -> Result<oi_kit_inference_runtime::memory_forecast::ConditionedPredictionTopology, Error>
+    {
+        use oi_kit_inference_runtime::memory_forecast::{
             ConditionedPredictionScoring as Scoring, ConditionedPredictionTopology,
         };
         let (body, scoring) = match &self.equation {
@@ -209,9 +214,9 @@ impl MuseAssistantDefinition {
             layout,
             placement: MuseAssistantPlacement::Replicated,
             compute_precisions: vec![
-                eredu_core::checkpoint::TensorDtype::F16,
-                eredu_core::checkpoint::TensorDtype::Bf16,
-                eredu_core::checkpoint::TensorDtype::F32,
+                oi_kit_inference_core::checkpoint::TensorDtype::F16,
+                oi_kit_inference_core::checkpoint::TensorDtype::Bf16,
+                oi_kit_inference_core::checkpoint::TensorDtype::F32,
             ],
         })
     }

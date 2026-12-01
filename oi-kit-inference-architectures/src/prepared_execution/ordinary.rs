@@ -1,12 +1,12 @@
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentRankMechanisms, DecoderPipelineState, LayerRuntimeState, LocalComponentMechanisms,
     SelectedReplicatedTextRealization,
 };
 
 use super::*;
 use crate::{replicated_text::*, routed_text::*};
-use eredu_runtime::executable_binding::{
+use oi_kit_inference_runtime::executable_binding::{
     routed_session::{construct_retained_routed_prediction, RetainedRoutedTextPrediction},
     ReplicatedTextProfileDispatcher,
 };
@@ -16,9 +16,11 @@ impl<B: NeuralBackend, S, V> sealed::Sealed for KeyValueRoute<'_, B, S, V> {}
 impl<B, S, V, C, E, F> PreparedExecutionRoute<SelectedReplicatedTextRealization, C, E, F>
     for KeyValueRoute<'_, B, S, V>
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>,
     V: ReplicatedTextArchitectureVisitor<B, S, Output = E, Error = F>,
 {
     fn construct(
@@ -44,21 +46,26 @@ impl<B: NeuralBackend, D, P> sealed::Sealed for ReplicatedRoute<'_, B, D, P> {}
 impl<B, D, P, C, E, F> PreparedExecutionRoute<SelectedReplicatedTextRealization, C, E, F>
     for ReplicatedRoute<'_, B, D, P>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+        >,
     D: ReplicatedTextProfileDispatcher<B, Output = E, Error = F>,
     <D::AttentionState as LayerRuntimeState<B>>::LayerState:
-        eredu_nn::AttentionCache<B::Tensor> + eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+        oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     <D::ComponentState as LayerRuntimeState<B>>::LayerState:
-        eredu_runtime::RuntimeStateComponents<B>,
+        oi_kit_inference_runtime::RuntimeStateComponents<B>,
     <D::AttentionComponentState as LayerRuntimeState<B>>::LayerState:
-        eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     <D::CompressedState as LayerRuntimeState<B>>::LayerState:
-        eredu_nn::CompressedAttentionCache<B::Tensor>,
+        oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
     <D::CompressedComponentState as LayerRuntimeState<B>>::LayerState:
-        eredu_nn::CompressedAttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     P: PredictionConstruction<B, SelectedReplicatedTextRealization, C, E, F>,
 {
     fn construct(
@@ -109,18 +116,18 @@ fn construct_retained_routed<B, SS, U>(
     prediction: Option<RetainedPredictionBinding>,
 ) -> Result<U::Output, PreparedExecutionError<U::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
     SS: LayerRuntimeState<B>
-        + eredu_runtime::PredictionModelState<B, LayerState: eredu_runtime::RuntimeAppendStreams<B>>,
-    <SS as LayerRuntimeState<B>>::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_runtime::RuntimeAppendStreams<B>,
+        + oi_kit_inference_runtime::PredictionModelState<B, LayerState: oi_kit_inference_runtime::RuntimeAppendStreams<B>>,
+    <SS as LayerRuntimeState<B>>::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     U: RetainedRoutedTextPrediction<B, SS, SelectedRoutedBank>,
 {
     match retained {
@@ -151,14 +158,16 @@ where
                     (),
                     binding.into_facts(),
                 )?;
-                return Ok(eredu_runtime::executable_binding::install_text_route::<
-                    U::BoundRetainedPrediction<
+                return Ok(
+                    oi_kit_inference_runtime::executable_binding::install_text_route::<
+                        U::BoundRetainedPrediction<
+                            _,
+                            crate::prediction_extension::PreparedQwen4PredictionWeights<B>,
+                        >,
                         _,
-                        crate::prediction_extension::PreparedQwen4PredictionWeights<B>,
-                    >,
-                    _,
-                    _,
-                >(executable));
+                        _,
+                    >(executable),
+                );
             }
             if selected.prediction_state().is_some() {
                 return Err(PreparedExecutionError::PredictionSourceMismatch);
@@ -179,25 +188,25 @@ impl<B, S, PS, SS, G, R, T, U, P, C, E, F>
     PreparedExecutionRoute<SelectedRoutedTextRealization, C, E, F>
     for RoutedRoute<'_, B, S, PS, SS, G, R, T, U, P>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>
-        + eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+        + oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     PS: LayerRuntimeState<B>,
-    PS::LayerState: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    PS::LayerState: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
     SS: LayerRuntimeState<B>
-        + eredu_runtime::PredictionModelState<B, LayerState: eredu_runtime::RuntimeAppendStreams<B>>,
-    <SS as LayerRuntimeState<B>>::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_runtime::RuntimeAppendStreams<B>,
+        + oi_kit_inference_runtime::PredictionModelState<B, LayerState: oi_kit_inference_runtime::RuntimeAppendStreams<B>>,
+    <SS as LayerRuntimeState<B>>::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     G: RoutedTextArchitectureVisitor<B, S, SelectedRoutedBank, Output = E, Error = F>,
     R: RoutedTextArchitectureVisitor<B, S, SelectedRoutedBank, Output = E, Error = F>,
     T: RoutedTextArchitectureVisitor<B, PS, SelectedRoutedBank, Output = E, Error = F>,
@@ -252,8 +261,8 @@ where
             .any(|component| {
                 matches!(
                     component.component().role(),
-                    eredu_core::cache::StateComponentRole::Fixed(
-                        eredu_core::cache::StateTensorRole::Pooling { .. }
+                    oi_kit_inference_core::cache::StateComponentRole::Fixed(
+                        oi_kit_inference_core::cache::StateTensorRole::Pooling { .. }
                     )
                 )
             });
@@ -283,7 +292,7 @@ where
 type RealizedVlRank<B, S, C, M> = crate::lfm3::vision::BoundVlRankSession<
     crate::lfm3::vision::PolicyVision<
         B,
-        <M as eredu_runtime::ParameterUnitMechanisms<B>>::UnitPolicy<
+        <M as oi_kit_inference_runtime::ParameterUnitMechanisms<B>>::UnitPolicy<
             crate::lfm3::vision::VisionModule<B>,
         >,
     >,
@@ -293,7 +302,7 @@ type RealizedVlRank<B, S, C, M> = crate::lfm3::vision::BoundVlRankSession<
     S,
 >;
 
-pub use eredu_runtime::executable_binding::retained_session::RetainedCompositeVisitor;
+pub use oi_kit_inference_runtime::executable_binding::retained_session::RetainedCompositeVisitor;
 
 /// Constructs the retained rank using generic native mechanisms.
 pub fn construct_vl_rank<B, S, C, M>(
@@ -303,13 +312,16 @@ pub fn construct_vl_rank<B, S, C, M>(
     mechanisms: &M,
 ) -> Result<
     super::RealizedRank<impl super::PreparedRetainedTextSession<B::Tensor, S> + 'static>,
-    eredu_core::BackendFailure,
+    oi_kit_inference_core::BackendFailure,
 >
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + 'static,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + 'static,
     B::Tensor: 'static,
     S: DecoderPipelineState<B> + 'static,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     M: ComponentRankMechanisms<B, S, C>,
 {
     let mut bound: RealizedVlRank<B, S, C, M> = prepared.construct_session::<B, S, _, _>(
@@ -335,20 +347,20 @@ impl<B: NeuralBackend, S, V, P> sealed::Sealed for CompositeRoute<'_, B, S, V, P
 impl<B, S, V, P, C, E, F> PreparedExecutionRoute<SelectedCompositeTextRealization, C, E, F>
     for CompositeRoute<'_, B, S, V, P>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + Clone
         + 'static,
     S: DecoderPipelineState<B>
-        + eredu_runtime::PredictionModelState<B, LayerState: eredu_runtime::RuntimeAppendStreams<B>>,
-    <S as LayerRuntimeState<B>>::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_runtime::RuntimeAppendStreams<B>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+        + oi_kit_inference_runtime::PredictionModelState<B, LayerState: oi_kit_inference_runtime::RuntimeAppendStreams<B>>,
+    <S as LayerRuntimeState<B>>::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_runtime::RuntimeAppendStreams<B>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     B::Tensor: 'static,
     S: 'static,
     C: 'static,
@@ -361,15 +373,15 @@ where
             Output = E,
             Error = F,
         > + RetainedCompositeVisitor<B, S, C, F>
-        + eredu_runtime::executable_binding::routed_session::RetainedCompositePrediction<
+        + oi_kit_inference_runtime::executable_binding::routed_session::RetainedCompositePrediction<
             B,
             S,
             crate::SelectedRoutedBank,
             Published = E,
         >,
-    <B::Tensor as eredu_nn::Tensor>::Context: Sized + 'static,
+    <B::Tensor as oi_kit_inference_nn::Tensor>::Context: Sized + 'static,
     E: From<
-        eredu_runtime::executable_binding::InstalledTextExecutable<
+        oi_kit_inference_runtime::executable_binding::InstalledTextExecutable<
             <V as RetainedCompositeVisitor<B, S, C, F>>::RetainedTypes,
         >,
     >,
@@ -387,44 +399,44 @@ where
                 RetainedArchitectureConstruction::Lfm3Vl(prepared) => {
                     let admission = prepared
                         .prompt_admission()
-                        .map_err(eredu_core::BackendFailure::from_error)
+                        .map_err(oi_kit_inference_core::BackendFailure::from_error)
                         .map_err(PreparedExecutionError::Binding)?;
                     let capabilities = prepared
                         .capabilities()
-                        .map_err(eredu_core::BackendFailure::from_error)
+                        .map_err(oi_kit_inference_core::BackendFailure::from_error)
                         .map_err(PreparedExecutionError::Binding)?;
                     let execution = prepared.selected().execution();
                     if execution.prompt_cache() {
                         return Err(PreparedExecutionError::UnavailableExecution);
                     }
-                    eredu_core::SessionAdmission::new(execution.session())
+                    oi_kit_inference_core::SessionAdmission::new(execution.session())
                         .validate(crate::lfm3::vision::VL_SESSION_CAPABILITIES)
-                        .map_err(eredu_core::BackendFailure::from_error)
+                        .map_err(oi_kit_inference_core::BackendFailure::from_error)
                         .map_err(PreparedExecutionError::Binding)?;
                     let processor = prepared.selected().processor().clone();
                     let residency = execution.residency();
                     let state = execution.state().clone();
                     let conversion_retention = execution.parameter_conversion_retention();
                     let components = self.visitor.components();
-                    use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+                    use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
                     let scope = components
                         .begin_local_preparation()
                         .map_err(PreparedExecutionError::Binding)?;
                     let prepared = (|| {
                         let (architecture, component, _, _) = prepared
                             .into_layerwise::<B>(self.context)
-                            .map_err(eredu_core::BackendFailure::from_error)?;
-                        eredu_runtime::PreparedLocalComponent::new(
+                            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
+                        oi_kit_inference_runtime::PreparedLocalComponent::new(
                             architecture,
                             component,
-                            eredu_runtime::LocalComponentPolicy {
+                            oi_kit_inference_runtime::LocalComponentPolicy {
                                 residency,
                                 state: Some(state),
                                 conversion_retention,
-                                conversion_eligibility: eredu_core::residency::ParameterConversionRetentionEligibility::Eligible,
+                                conversion_eligibility: oi_kit_inference_core::residency::ParameterConversionRetentionEligibility::Eligible,
                             },
                         )
-                        .map_err(eredu_core::BackendFailure::from_error)
+                        .map_err(oi_kit_inference_core::BackendFailure::from_error)
                     })();
                     let prepared = scope
                         .finish(prepared)
@@ -440,12 +452,12 @@ where
                         residency,
                     )
                     .map_err(PreparedExecutionError::Binding)?;
-                    eredu_runtime::executable_binding::retained_executable::install::<
+                    oi_kit_inference_runtime::executable_binding::retained_executable::install::<
                         V::RetainedTypes,
                         _,
                     >(session, None, self.visitor.retained_context())
                     .map(E::from)
-                    .map_err(eredu_core::BackendFailure::from_error)
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)
                     .map_err(PreparedExecutionError::Binding)
                 }
                 RetainedArchitectureConstruction::Qwen4Conditional(selected) => {
@@ -491,21 +503,26 @@ where
 }
 
 use crate::lfm3::vision::PreparedVlRankGraph;
-use eredu_runtime::executable_binding::route_assembly::RetainedCompositeRank;
+use oi_kit_inference_runtime::executable_binding::route_assembly::RetainedCompositeRank;
 
 impl<B: NeuralBackend, S, V> sealed::Sealed for RetainedCompositeRank<'_, B, S, V> {}
 
 impl<B, S, V, C, E, F> PreparedExecutionRoute<PreparedVlRankGraph, C, E, F>
     for RetainedCompositeRank<'_, B, S, V>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + 'static,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + 'static,
     B::Tensor: 'static,
     S: DecoderPipelineState<B> + 'static,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     C: 'static,
     V: RetainedCompositeVisitor<B, S, C, F, Components: ComponentRankMechanisms<B, S, C>>,
-    <B::Tensor as eredu_nn::Tensor>::Context: Sized + 'static,
-    E: From<eredu_runtime::executable_binding::InstalledTextExecutable<V::RetainedTypes>>,
+    <B::Tensor as oi_kit_inference_nn::Tensor>::Context: Sized + 'static,
+    E: From<
+        oi_kit_inference_runtime::executable_binding::InstalledTextExecutable<V::RetainedTypes>,
+    >,
 {
     fn construct(
         self,
@@ -525,13 +542,16 @@ where
             &self.visitor.components(),
         )
         .map_err(PreparedExecutionError::Binding)?;
-        eredu_runtime::executable_binding::retained_executable::install::<V::RetainedTypes, _>(
+        oi_kit_inference_runtime::executable_binding::retained_executable::install::<
+            V::RetainedTypes,
+            _,
+        >(
             session.session,
             Some(communication),
             self.visitor.retained_context(),
         )
         .map(E::from)
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
         .map_err(PreparedExecutionError::Binding)
     }
 }

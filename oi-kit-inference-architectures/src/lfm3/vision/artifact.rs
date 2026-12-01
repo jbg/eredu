@@ -6,7 +6,7 @@ use std::{
     sync::Arc,
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     schema::{CatalogPolicy, SafetensorsCheckpointPlan},
     store::{
@@ -14,7 +14,7 @@ use eredu_checkpoint::{
         TensorSelection,
     },
 };
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -99,7 +99,9 @@ pub struct MediaTokens {
 /// Cold decoder construction for one admitted VL artifact.
 pub struct PreparedVlDecoder {
     declaration: Arc<crate::lfm3::Declaration>,
-    parameters: eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>>,
+    parameters: oi_kit_inference_runtime::PreparedComponent<
+        Arc<oi_kit_inference_runtime::ComponentDefinition>,
+    >,
 }
 
 impl PreparedVlDecoder {
@@ -110,16 +112,18 @@ impl PreparedVlDecoder {
         recipes: &BTreeMap<String, DerivedWeightRecipe>,
         dtype: RecipeDtype,
     ) -> Result<Self, Error> {
-        let parameters = eredu_runtime::PreparedComponent::prepare(
+        let parameters = oi_kit_inference_runtime::PreparedComponent::prepare(
             identity,
             declaration.definition().clone(),
             source,
-            |member| -> Result<_, eredu_runtime::ComponentPreparationError> {
+            |member| -> Result<_, oi_kit_inference_runtime::ComponentPreparationError> {
                 let recipe = recipes.get(member.target()).cloned().ok_or_else(|| {
-                    eredu_runtime::ComponentPreparationError::ArchitectureMismatch(format!(
-                        "missing LFM3 conditional decoder parameter {}",
-                        member.target()
-                    ))
+                    oi_kit_inference_runtime::ComponentPreparationError::ArchitectureMismatch(
+                        format!(
+                            "missing LFM3 conditional decoder parameter {}",
+                            member.target()
+                        ),
+                    )
                 })?;
                 Ok(crate::lfm3::checkpoint::language_storage_recipe(
                     member,
@@ -138,16 +142,18 @@ impl PreparedVlDecoder {
     /// Exact retained bindings and addresses for residency sizing.
     pub fn parameters(
         &self,
-    ) -> &eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>> {
+    ) -> &oi_kit_inference_runtime::PreparedComponent<
+        Arc<oi_kit_inference_runtime::ComponentDefinition>,
+    > {
         &self.parameters
     }
 
     /// Selects rank-local pipeline resources with vocabulary output.
     pub fn select_pipeline_rank(
         self,
-        rank: eredu_core::ParallelRankTopology,
+        rank: oi_kit_inference_core::ParallelRankTopology,
         prefix: std::num::NonZeroUsize,
-    ) -> Result<crate::lfm3::PreparedLanguagePartition, eredu_core::BackendFailure> {
+    ) -> Result<crate::lfm3::PreparedLanguagePartition, oi_kit_inference_core::BackendFailure> {
         crate::lfm3::PreparedLanguagePartition::select(
             self.declaration,
             self.parameters,
@@ -158,7 +164,7 @@ impl PreparedVlDecoder {
 
     pub(super) fn select_rank_placement(
         &self,
-        rank: eredu_core::ParallelRankTopology,
+        rank: oi_kit_inference_core::ParallelRankTopology,
         prefix: std::num::NonZeroUsize,
     ) -> Result<super::SelectedVlRankPlacement, Error> {
         super::SelectedVlRankPlacement::select(self.declaration.clone(), rank, prefix)
@@ -181,16 +187,19 @@ impl PreparedVlDecoder {
     /// Constructs the architecture with its retained resource and state geometry.
     pub fn into_layerwise<B>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         (
             crate::lfm3::LayeredModel<B>,
-            eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>>,
+            oi_kit_inference_runtime::PreparedComponent<
+                Arc<oi_kit_inference_runtime::ComponentDefinition>,
+            >,
         ),
         Error,
     >
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         let architecture = crate::lfm3::CompleteLfm3Kernel::<B>::from_selected_declaration(
             self.declaration,
@@ -226,7 +235,7 @@ pub struct PreparedVisionLanguage {
     /// Canonical decoder names mapped to the checkpoint's nested language scope.
     pub language_recipes: BTreeMap<String, DerivedWeightRecipe>,
     processor: QwenProcessorPlan,
-    component: Arc<eredu_runtime::ComponentDefinition>,
+    component: Arc<oi_kit_inference_runtime::ComponentDefinition>,
     architecture_fingerprint: String,
 }
 
@@ -239,7 +248,7 @@ pub struct VisionLanguageDeclaration {
     language_recipes: BTreeMap<String, DerivedWeightRecipe>,
     checkpoint: SafetensorsCheckpointPlan,
     vision_keys: BTreeSet<String>,
-    component: Arc<eredu_runtime::ComponentDefinition>,
+    component: Arc<oi_kit_inference_runtime::ComponentDefinition>,
     architecture_fingerprint: String,
 }
 
@@ -269,7 +278,7 @@ impl VisionLanguageDeclaration {
         ),
         Error,
     > {
-        use eredu_checkpoint::{
+        use oi_kit_inference_checkpoint::{
             safetensors::SafetensorsMetadataCatalog, store::open_validated_safetensors_source,
             validation::resolve_safetensors_plan,
         };
@@ -381,14 +390,16 @@ impl VisionLanguageDeclaration {
     }
 
     pub(in crate::lfm3) fn prepare_decision_gguf(
-        checkpoint: eredu_gguf::Checkpoint,
+        checkpoint: oi_kit_inference_gguf::Checkpoint,
         projector: Option<(&Path, &[u8])>,
         config: &Value,
         omni_tokens: Option<MediaTokens>,
         audio_processor: Option<crate::lfm3::decision::DecisionAudioProcessor>,
         dtype: RecipeDtype,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<
         (
             PreparedVlDecoder,
@@ -547,8 +558,8 @@ impl VisionLanguageDeclaration {
 
     pub(crate) fn select_gguf_formats(
         &mut self,
-        backbone: &eredu_gguf::Checkpoint,
-        projector: &eredu_gguf::Checkpoint,
+        backbone: &oi_kit_inference_gguf::Checkpoint,
+        projector: &oi_kit_inference_gguf::Checkpoint,
     ) -> Result<(), Error> {
         self.language =
             crate::lfm3::checkpoint::gguf_language_declaration(backbone, &self.language)?;
@@ -558,7 +569,7 @@ impl VisionLanguageDeclaration {
     }
 
     /// Combined logical graph, storage ownership and decoder state layout.
-    pub fn component(&self) -> &Arc<eredu_runtime::ComponentDefinition> {
+    pub fn component(&self) -> &Arc<oi_kit_inference_runtime::ComponentDefinition> {
         &self.component
     }
 
@@ -687,7 +698,7 @@ impl PreparedVisionLanguage {
 
     /// Uses the ordinary loader's admitted tensor catalog and retained processor.
     pub fn from_inspection(
-        inspection: &eredu_core::ArtifactInspection<
+        inspection: &oi_kit_inference_core::ArtifactInspection<
             crate::processor_plan::ArtifactArchitecturePlan,
         >,
         max_cached_shards: usize,
@@ -761,14 +772,18 @@ impl PreparedVisionLanguage {
     pub fn prepare_component(
         &self,
         dtype: RecipeDtype,
-    ) -> Result<eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>>, Error>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::PreparedComponent<
+            Arc<oi_kit_inference_runtime::ComponentDefinition>,
+        >,
+        Error,
+    > {
         let source = self.component_source()?;
-        eredu_runtime::PreparedComponent::prepare(
+        oi_kit_inference_runtime::PreparedComponent::prepare(
             self.component.id(),
             self.component.clone(),
             source,
-            |member| -> Result<_, eredu_runtime::ComponentPreparationError> {
+            |member| -> Result<_, oi_kit_inference_runtime::ComponentPreparationError> {
                 let target = member.target();
                 let recipe = self
                     .language_recipes
@@ -799,16 +814,19 @@ impl PreparedVisionLanguage {
     pub fn prepare_layerwise<B>(
         &self,
         dtype: RecipeDtype,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         (
             super::VlLayeredModel<B>,
-            eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>>,
+            oi_kit_inference_runtime::PreparedComponent<
+                Arc<oi_kit_inference_runtime::ComponentDefinition>,
+            >,
         ),
         Error,
     >
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         let prepared = self.prepare_component(dtype)?;
         let architecture = self.layerwise_for::<B>(&prepared, context)?;
@@ -817,11 +835,14 @@ impl PreparedVisionLanguage {
 
     pub(super) fn layerwise_for<B>(
         &self,
-        prepared: &eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        prepared: &oi_kit_inference_runtime::PreparedComponent<
+            Arc<oi_kit_inference_runtime::ComponentDefinition>,
+        >,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<super::VlLayeredModel<B>, Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         if prepared.declaration() != &self.component {
             return Err(Error::backend("VL bindings differ from the admitted graph"));
@@ -844,7 +865,9 @@ impl PreparedVisionLanguage {
 
     pub(super) fn project_weight_components(
         &self,
-        component: eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>>,
+        component: oi_kit_inference_runtime::PreparedComponent<
+            Arc<oi_kit_inference_runtime::ComponentDefinition>,
+        >,
     ) -> Result<(super::PreparedVisionExecution, PreparedVlDecoder), Error> {
         let vision = super::PreparedVisionExecution::from_component(
             self.vision.clone(),

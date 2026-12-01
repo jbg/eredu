@@ -2,14 +2,14 @@
 
 use std::collections::VecDeque;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     prepared_cache::{
         prepared_checkpoint_recipe_key, PreparedCheckpointEntry, PreparedCheckpointWriter,
     },
     quantization::{BoundedQuantizationPlan, WeightMaterializationReport},
     store::{CheckpointSource, SharedCheckpointSource, StoreError},
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::bounded_quantization::{
         BoundedQuantizationBackend, QuantizationTileCompletion,
     },
@@ -155,7 +155,7 @@ impl<'targets> Window<'_, 'targets> {
         source: &dyn CheckpointSource,
         target: &'targets Target<'targets>,
         tile: tiles::Tile,
-        encoding: eredu_checkpoint::WeightQuantization,
+        encoding: oi_kit_inference_checkpoint::WeightQuantization,
         report: &mut WeightMaterializationReport,
     ) -> Result<(), BackendFailure> {
         tile.recipe

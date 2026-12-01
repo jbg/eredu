@@ -2,15 +2,17 @@
 
 use std::path::Path;
 
-use eredu_checkpoint::{prepared_cache::PreparedCheckpointCachePolicy, recipe::RecipeDtype};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{
+    prepared_cache::PreparedCheckpointCachePolicy, recipe::RecipeDtype,
+};
+use oi_kit_inference_core::{
     decision::{DecisionBinding, DecisionBindingFactory, DecisionEvaluation, DecisionQuestion},
     Audio, BackendFailure, DevicePlan, ExecutionPlanBackendFactory, Media, MediaCompanionSources,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     decision_binding::PreparedDecisionProgram, ComponentRankMechanisms, DecoderPipelineState,
     LayerWeightResidency, LocalComponentMechanisms, RuntimeStateComponents,
 };
@@ -37,11 +39,11 @@ where
     D: DecisionBinding,
     F: ExecutionPlanBackendFactory<crate::processor_plan::ArtifactArchitecturePlan>
         + DecisionBindingFactory<Binding = D>,
-    <D::Backend as eredu_core::backend::LocalComponentStorage>::CacheStorage:
-        eredu_runtime::state::HybridCacheStorage,
+    <D::Backend as oi_kit_inference_core::backend::LocalComponentStorage>::CacheStorage:
+        oi_kit_inference_runtime::state::HybridCacheStorage,
     PreparedDecisionModel: PreparedDecisionProgram<
         D::Backend,
-        eredu_runtime::decision_binding::DecisionState<D::Backend>,
+        oi_kit_inference_runtime::decision_binding::DecisionState<D::Backend>,
         D,
         D::Parallel,
         D::InputLowering,
@@ -56,7 +58,7 @@ where
         residency: LayerWeightResidency,
         synchronize_load: bool,
     ) -> Result<Box<dyn BoundDecisionModel>, DecisionTaskError> {
-        eredu_runtime::decision_binding::bind_decision_model(
+        oi_kit_inference_runtime::decision_binding::bind_decision_model(
             self,
             model,
             device,
@@ -272,7 +274,8 @@ impl PreparedDecisionModel {
     }
 }
 
-impl<B, S, M, C, I> eredu_runtime::decision_binding::PreparedDecisionProgram<B, S, M, C, I>
+impl<B, S, M, C, I>
+    oi_kit_inference_runtime::decision_binding::PreparedDecisionProgram<B, S, M, C, I>
     for PreparedDecisionModel
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend + 'static,
@@ -306,7 +309,7 @@ where
 
 /// Input lowering required by the configured decision media features.
 #[cfg(feature = "image")]
-pub use eredu_core::input::MediaInputLowering as DecisionInputLowering;
+pub use oi_kit_inference_core::input::MediaInputLowering as DecisionInputLowering;
 
 /// Text-only decisions require no native media ingress mechanisms.
 #[cfg(not(feature = "image"))]

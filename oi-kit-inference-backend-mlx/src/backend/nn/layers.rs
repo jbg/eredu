@@ -70,10 +70,10 @@ pub fn relu2(x: Array, stream: &Stream) -> Result<Array, Exception> {
 pub(crate) fn gated_product(
     mut gate: Array,
     mut up: Array,
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    use eredu_nn::GatedProductActivation;
+    use oi_kit_inference_nn::GatedProductActivation;
     policy
         .validate()
         .map_err(|error| Exception::custom(error.to_string()))?;
@@ -93,7 +93,7 @@ pub(crate) fn gated_product(
             .map(crate::MlxTensor::into_array)
             .map_err(|error| Exception::custom(error.to_string()));
     }
-    if policy == eredu_nn::GatedProductPolicy::ordinary_silu() {
+    if policy == oi_kit_inference_nn::GatedProductPolicy::ordinary_silu() {
         if let Some(output) = super::arithmetic::bf16_pointwise(&gate, Some(&up), stream)? {
             return Ok(output);
         }
@@ -248,7 +248,7 @@ pub(crate) fn gelu_approximate_f16(x: impl AsRef<Array>, stream: &Stream) -> Mlx
     }
     let table = TABLE.with(|slot| {
         slot.get_or_init(|| {
-            let values = eredu_nn::activations::gelu_approximate_f16_table();
+            let values = oi_kit_inference_nn::activations::gelu_approximate_f16_table();
             Array::from_slice(values, &[values.len() as i32])
         })
         .clone()

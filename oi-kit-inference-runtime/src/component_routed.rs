@@ -1,13 +1,13 @@
 //! Provider-aware equation capabilities for shared component execution.
 #![allow(clippy::too_many_arguments)]
 use crate::*;
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 use std::borrow::Borrow;
 
 /// Explicit provider-aware component equations.
 pub trait RoutedComponentKernel<B, S>: ComponentEquations<B, S>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     S: RuntimeState<B>,
 {
     /// Classifies the semantic provider pass for one validated invocation.
@@ -105,7 +105,7 @@ where
 
 impl<B, D, K, S, R> RoutedLayeredArchitecture<B, S> for ComponentAdapter<D, K, R>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     D: Borrow<ComponentDefinition> + 'static,
     S: RuntimeState<B>,
     R: ComponentResourceAccess<B, K> + 'static,
@@ -194,7 +194,7 @@ where
 pub trait ParallelRoutedComponentKernel<B, S>:
     RoutedComponentKernel<B, S> + ParallelComponentKernel<B, S>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     S: RuntimeState<B>,
 {
     /// Reports internal component hooks on the parallel provider call.
@@ -268,7 +268,7 @@ where
 
 impl<B, D, K, S, R> ParallelRoutedLayeredArchitecture<B, S> for ComponentAdapter<D, K, R>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     D: Borrow<ComponentDefinition> + 'static,
     S: RuntimeState<B>,
     R: ComponentResourceAccess<B, K> + 'static,

@@ -288,10 +288,10 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         layer: usize,
         lane: u32,
         rank: Option<CacheRankIdentity>,
-        spec: &eredu_core::cache::append_stream::AppendStreamSpec,
-        limits: eredu_core::cache::append_stream::AppendStreamLimits,
+        spec: &oi_kit_inference_core::cache::append_stream::AppendStreamSpec,
+        limits: oi_kit_inference_core::cache::append_stream::AppendStreamLimits,
     ) -> Result<(), CacheResidencyError> {
-        use eredu_nn::TensorElementType as T;
+        use oi_kit_inference_nn::TensorElementType as T;
         let dtype = dtype_name(match spec.element {
             T::Bool => StoredDtype::Bool,
             T::F16 => StoredDtype::F16,

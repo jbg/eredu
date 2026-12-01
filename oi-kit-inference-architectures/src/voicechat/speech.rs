@@ -12,18 +12,20 @@ use super::tts_rvq::RvqRefinement;
 use super::tts_rvq_layered::{
     agree_result, RefinementPhase, RefinementSampling, RefinementStage, RvqExecution,
 };
-use eredu_codec::ear::AudioDecoderExecution;
-use eredu_codec::ear_decoder::DecoderState;
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_nn::RetainedTensorRoots;
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_codec::ear::AudioDecoderExecution;
+use oi_kit_inference_codec::ear_decoder::DecoderState;
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_nn::RetainedTensorRoots;
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
 use std::sync::Arc;
 
 use super::tts_transformer::TtsTransformer;
 use super::tts_transformer_layered::{CausalTransformerExecution, TransformerExecution};
-use eredu_codec::ear::{AudioDecoder, AudioDecoderConfig, AudioDecoderState};
-use eredu_nn::{Index, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_codec::ear::{AudioDecoder, AudioDecoderConfig, AudioDecoderState};
+use oi_kit_inference_nn::{Index, NeuralBackend, Tensor, TensorElementType};
 
 use super::{
     config::TtsConfig,
@@ -320,7 +322,7 @@ impl<
     {
         self.validate_state(state)?;
         if state.codec.is_finished() {
-            return Err(eredu_codec::Error::StreamFinished.into());
+            return Err(oi_kit_inference_codec::Error::StreamFinished.into());
         }
         self.controls
             .validate_step(&state.feedback, current_subword)?;

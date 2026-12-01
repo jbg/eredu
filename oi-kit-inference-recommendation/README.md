@@ -1,10 +1,10 @@
-# eredu-recommendation
+# oi-kit-inference-recommendation
 
 Revision-pinned checkpoint discovery, benchmark attribution, metadata-only
-Eredu assessment, and offline recommendation catalogues.
+oi-kit-inference assessment, and offline recommendation catalogues.
 
 The crate owns recommendation policy and ordinary serializable Rust types.
-It consumes Eredu's inspection and forecasting APIs for model-family support,
+It consumes oi-kit-inference's inspection and forecasting APIs for model-family support,
 execution selection and memory accounting. It never loads checkpoint payloads,
 opens a device, or implements model-family memory formulas.
 
@@ -74,8 +74,8 @@ Applications supply a catalogue, the exact engine build identity they accept,
 and fresh budgets for each physical memory domain:
 
 ```rust,no_run
-use eredu_recommendation::{catalogue::Catalogue, forecast::DomainBudget, RecommendationPolicy};
-use eredu::api::{MemoryBudget, MemoryDomain};
+use oi_kit_inference_recommendation::{catalogue::Catalogue, forecast::DomainBudget, RecommendationPolicy};
+use oi_kit_inference::api::{MemoryBudget, MemoryDomain};
 
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let catalogue: Catalogue = serde_json::from_reader(std::fs::File::open("models.json")?)?;
@@ -127,7 +127,7 @@ With `hub`, credentials and disk-cache location are explicit:
 ```rust,no_run
 # #[cfg(feature = "hub")]
 # async fn example() -> anyhow::Result<()> {
-use eredu_recommendation::transport::Hub;
+use oi_kit_inference_recommendation::transport::Hub;
 let hub = Hub::new(None, None)?;
 let repositories = hub.search("SmolLM", 10).await?;
 let (repository, manifest) = hub.repository(&repositories[0], None).await?;
@@ -142,11 +142,11 @@ for variant in &repository.variants {
 
 A moving reference is resolved once; discovery then reads an immutable manifest.
 Model sizes, shard grouping and encoding preferences are discovery hints.
-Compatibility comes from the explicit Eredu backend inspection. Only complete
+Compatibility comes from the explicit oi-kit-inference backend inspection. Only complete
 GGUF shard groups are enumerated. A single unambiguous media projector in the
 same directory is retained; ambiguous companions require an explicit artifact
 selection before inspection. SafeTensors shard completeness is validated by
-Eredu using the pinned index and headers.
+oi-kit-inference using the pinned index and headers.
 
 HTTP responses and container headers have byte limits, range responses must
 match the requested interval, and pagination stays on the Hub origin. Retry
@@ -183,8 +183,8 @@ The crate contains no bundled benchmark dataset or API credential.
 Build the portable tools:
 
 ```sh
-cargo build -p eredu-recommendation --features cli
-cargo run -p eredu-recommendation --features cli -- search SmolLM --limit 10
+cargo build -p oi-kit-inference-recommendation --features cli
+cargo run -p oi-kit-inference-recommendation --features cli -- search SmolLM --limit 10
 ```
 
 Live inspection and building require the selected adapter. For MLX on Apple
@@ -206,24 +206,24 @@ A builder profile is explicit JSON. For example:
 ```
 
 The builder profile describes text-only, cold, fully resident preparation with
-Eredu's default forecast calibration. The direct library API accepts arbitrary
+oi-kit-inference's default forecast calibration. The direct library API accepts arbitrary
 facade inspection options, normalized preparation requests, memory options and
 calibration. Catalogues retain their actual descriptive forecasts.
 
 ```sh
-target/debug/eredu-recommendation inspect owner/model \
+target/debug/oi-kit-inference-recommendation inspect owner/model \
   --profile profile.json --engine-revision exact-engine-build
 
-target/debug/eredu-recommendation build \
+target/debug/oi-kit-inference-recommendation build \
   --index benchmark-index.json --profile profile.json \
   --engine-revision exact-engine-build --output models.json --report report.json
 
-target/debug/eredu-recommendation refresh models.json \
+target/debug/oi-kit-inference-recommendation refresh models.json \
   --profile profile.json --engine-revision new-exact-engine-build --report report.json
 
-target/debug/eredu-recommendation check models.json --engine-revision exact-engine-build
+target/debug/oi-kit-inference-recommendation check models.json --engine-revision exact-engine-build
 
-target/debug/eredu-recommendation rank models.json \
+target/debug/oi-kit-inference-recommendation rank models.json \
   --engine-revision exact-engine-build --budgets budgets.json
 ```
 
@@ -269,9 +269,9 @@ atomic replacement, and an empty result never replaces an existing catalogue.
 Portable boundary and public APIs:
 
 ```sh
-cargo check -p eredu-recommendation --no-default-features
-cargo clippy -p eredu-recommendation --features cli --all-targets --no-deps -- -D warnings
-cargo test -p eredu-recommendation --doc --features hub
+cargo check -p oi-kit-inference-recommendation --no-default-features
+cargo clippy -p oi-kit-inference-recommendation --features cli --all-targets --no-deps -- -D warnings
+cargo test -p oi-kit-inference-recommendation --doc --features hub
 ```
 
 Native feature checks compile the selected adapter separately. Recommendation

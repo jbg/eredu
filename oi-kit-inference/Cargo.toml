@@ -1,6 +1,8 @@
 [package]
-name = "eredu"
-version = "0.5.0"
+publish = ["crates-io"]
+documentation = "https://docs.rs/oi-kit-inference"
+name = "oi-kit-inference"
+version = "0.1.0"
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -308,49 +310,49 @@ features = ["mlx", "metal", "image", "audio"]
 
 [features]
 tensor-capture = [
-    "eredu-core/tensor-capture",
-    "eredu-runtime/tensor-capture",
-    "eredu-architectures/tensor-capture",
-    "eredu-backend-mlx?/tensor-capture",
-    "eredu-evaluation/tensor-capture",
+    "oi-kit-inference-core/tensor-capture",
+    "oi-kit-inference-runtime/tensor-capture",
+    "oi-kit-inference-architectures/tensor-capture",
+    "oi-kit-inference-backend-mlx?/tensor-capture",
+    "oi-kit-inference-evaluation/tensor-capture",
 ]
 default = ["mlx", "metal", "distributed", "onig", "esaxx_fast"]
 
-distributed = ["eredu-backend-mlx?/distributed"]
+distributed = ["oi-kit-inference-backend-mlx?/distributed"]
 
-mlx = ["dep:eredu-backend-mlx", "dep:safemlx"]
-candle = ["dep:eredu-backend-candle"]
-candle-metal = ["candle", "eredu-backend-candle/metal"]
-candle-cuda = ["candle", "eredu-backend-candle/cuda"]
-accelerate = ["eredu-backend-mlx?/accelerate"]
-projection-profiling = ["mlx", "eredu-backend-mlx/projection-profiling"]
+mlx = ["dep:oi-kit-inference-backend-mlx", "dep:safemlx"]
+candle = ["dep:oi-kit-inference-backend-candle"]
+candle-metal = ["candle", "oi-kit-inference-backend-candle/metal"]
+candle-cuda = ["candle", "oi-kit-inference-backend-candle/cuda"]
+accelerate = ["oi-kit-inference-backend-mlx?/accelerate"]
+projection-profiling = ["mlx", "oi-kit-inference-backend-mlx/projection-profiling"]
 metal = [
     "accelerate",
-    "eredu-backend-mlx?/metal",
+    "oi-kit-inference-backend-mlx?/metal",
 ]
-cuda = ["eredu-backend-mlx?/cuda"]
-esaxx_fast = ["tokenizers/esaxx_fast", "eredu-text/esaxx_fast"]
-onig = ["tokenizers/onig", "eredu-text/onig"]
-nccl = ["cuda", "distributed", "eredu-backend-mlx?/nccl"]
-image = ["eredu-architectures/image", "eredu-backend-mlx?/image", "eredu-backend-candle?/image"]
-audio = ["eredu-architectures/audio", "eredu-backend-mlx?/audio", "eredu-backend-candle?/audio"]
+cuda = ["oi-kit-inference-backend-mlx?/cuda"]
+esaxx_fast = ["tokenizers/esaxx_fast", "oi-kit-inference-text/esaxx_fast"]
+onig = ["tokenizers/onig", "oi-kit-inference-text/onig"]
+nccl = ["cuda", "distributed", "oi-kit-inference-backend-mlx?/nccl"]
+image = ["oi-kit-inference-architectures/image", "oi-kit-inference-backend-mlx?/image", "oi-kit-inference-backend-candle?/image"]
+audio = ["oi-kit-inference-architectures/audio", "oi-kit-inference-backend-mlx?/audio", "oi-kit-inference-backend-candle?/audio"]
 
 [lints]
 workspace = true
 
 [dependencies]
 # Local dependencies
-eredu-backend-mlx = { workspace = true, optional = true }
-eredu-backend-candle = { workspace = true, optional = true }
+oi-kit-inference-backend-mlx = { workspace = true, optional = true }
+oi-kit-inference-backend-candle = { workspace = true, optional = true }
 safemlx = { workspace = true, optional = true, features = ["safetensors"] }
-eredu-core.workspace = true
-eredu-checkpoint.workspace = true
-eredu-nn.workspace = true
-eredu-text = { workspace = true, default-features = false }
-eredu-gguf.workspace = true
-eredu-runtime.workspace = true
-eredu-architectures.workspace = true
-eredu-media = { workspace = true, default-features = false }
+oi-kit-inference-core.workspace = true
+oi-kit-inference-checkpoint.workspace = true
+oi-kit-inference-nn.workspace = true
+oi-kit-inference-text = { workspace = true, default-features = false }
+oi-kit-inference-gguf.workspace = true
+oi-kit-inference-runtime.workspace = true
+oi-kit-inference-architectures.workspace = true
+oi-kit-inference-media = { workspace = true, default-features = false }
 
 # External dependencies
 serde = { version = "1", features = ["derive"] }
@@ -366,7 +368,7 @@ anyhow = "1"
 [dev-dependencies]
 half.workspace = true
 tempfile.workspace = true
-eredu-evaluation.workspace = true
-eredu-codec.workspace = true
+oi-kit-inference-evaluation.workspace = true
+oi-kit-inference-codec.workspace = true
 clap = { version = "4", features = ["derive"] }
 safetensors = "0.8"

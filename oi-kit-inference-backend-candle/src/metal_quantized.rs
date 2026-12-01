@@ -1,8 +1,8 @@
 //! Packed Metal projections and lookups over native checkpoint byte buffers.
 
 use candle_core::{DType, Result, Tensor};
-use eredu_checkpoint::GgmlType;
 use objc2_metal::MTLSize;
+use oi_kit_inference_checkpoint::GgmlType;
 
 use crate::metal::{size, Launch};
 

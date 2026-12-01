@@ -1,6 +1,6 @@
 //! Exact geometry and operations for native append-stream storage.
 
-use eredu_nn::{Error, Tensor, TensorElementType};
+use oi_kit_inference_nn::{Error, Tensor, TensorElementType};
 use std::ops::Range;
 
 /// Exact lane count and finite storage limits bound before native state allocation.

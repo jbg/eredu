@@ -2,12 +2,12 @@
 
 use std::num::NonZeroUsize;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::{stored_dtype_from_safetensors, CheckpointSource},
     StoredDtype, WeightQuantization,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::bounded_quantization::{
         BoundedQuantizationBackend, EncodedQuantizationTile, QuantizationTileCompletion,
         QuantizationTileLimits,

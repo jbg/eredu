@@ -56,7 +56,12 @@ pub(super) enum WeightLeaseSource {
 pub(super) struct GgufLeaseSource {
     pub(super) lease: NeutralGgufLease,
     converted_groups: Arc<
-        Mutex<BTreeMap<eredu_checkpoint::gguf_store::GgufLeaseIdentity, Weak<CachedGgufGroup>>>,
+        Mutex<
+            BTreeMap<
+                oi_kit_inference_checkpoint::gguf_store::GgufLeaseIdentity,
+                Weak<CachedGgufGroup>,
+            >,
+        >,
     >,
 }
 
@@ -78,7 +83,12 @@ impl WeightLease {
     pub(super) fn from_checkpoint_lease(
         lease: CheckpointLease,
         converted_groups: Arc<
-            Mutex<BTreeMap<eredu_checkpoint::gguf_store::GgufLeaseIdentity, Weak<CachedGgufGroup>>>,
+            Mutex<
+                BTreeMap<
+                    oi_kit_inference_checkpoint::gguf_store::GgufLeaseIdentity,
+                    Weak<CachedGgufGroup>,
+                >,
+            >,
         >,
     ) -> Result<Self, CheckpointMaterializationError> {
         let key = lease.metadata().name.clone();

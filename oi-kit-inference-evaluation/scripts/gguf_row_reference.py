@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Freeze small row-decoder fixtures using hash-pinned upstream C equations.
 
-Inputs are downloaded outside the source tree. No Eredu implementation is imported.
+Inputs are downloaded outside the source tree. No oi-kit-inference implementation is imported.
 Requires a little-endian host and clang with _Float16 support. Output comparisons
 use exact F32 bits with contraction disabled, including signed zero and infinity.
 """

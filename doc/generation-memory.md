@@ -73,12 +73,12 @@ The allocator's separate adaptive cache setting plus the conversion default is
 **not a combined 256 MiB ceiling**. Neither limits total process memory, padding,
 or RSS, and retained native backing capacity can exceed its payload.
 
-The [conversion_retention facade example](../eredu/examples/conversion_retention.rs)
+The [conversion_retention facade example](../oi-kit-inference/examples/conversion_retention.rs)
 configures 32 MiB, generates tokens, prints policy and usage, trims safely, then
 resets and forecasts a fresh request using public APIs:
 
 ```sh
-cargo run -p eredu --example conversion_retention -- \
+cargo run -p oi-kit-inference --example conversion_retention -- \
   /path/to/model-with-tokenizer "Explain gravity briefly."
 ```
 
@@ -90,7 +90,7 @@ prints full observations and forecasts, including unknown values.
 
 ## Neutral resource-description contract
 
-`eredu_core::resources` describes resources from ordinary execution contracts.
+`oi_kit_inference_core::resources` describes resources from ordinary execution contracts.
 Target workspace forecasts compose reusable mechanism descriptions with
 explicit evaluation lifetimes. Parameter/state producers and native mechanism
 inventories remain descriptive contracts; their unknown allocation capacities
@@ -127,7 +127,7 @@ must not advance or synchronize execution or consume admission budgets. Existing
 `GenerationMemoryEstimate` reports retain their format; target workspace values
 reflect the generic composition described below.
 
-`eredu_runtime::execution_resources::PreparedResourceQuery` gives an execution
+`oi_kit_inference_runtime::execution_resources::PreparedResourceQuery` gives an execution
 instance namespace, batch extent, hypothetical persisted prefix, additional
 positions, and an optional authoritative device-pool observation. Call
 `describe_prepared_resources` on the selected realization, prepared construction
@@ -172,7 +172,7 @@ removed. Session conformance checks preserve materialization, state-allocation a
 execution counters and distinguish local stateless partitions. Reproduce with:
 
 ```sh
-cargo test -p eredu-core -p eredu-runtime
+cargo test -p oi-kit-inference-core -p oi-kit-inference-runtime
 ```
 
 ## CLI
@@ -181,7 +181,7 @@ Inspect a model before allocating weights, using the number of model input
 positions (including any chat-template positions):
 
 ```sh
-eredu --model /path/to/model --no-auto --estimate-memory-tokens 2000 \
+oi-kit-inference --model /path/to/model --no-auto --estimate-memory-tokens 2000 \
   --max-tokens 32 --prefill-chunk-size 512 \
   --memory-budget-bytes 2147483648 > memory.json
 ```
@@ -195,7 +195,7 @@ ordinary checkpoint/default output allowance.
 Report the exact tokenized generation request:
 
 ```sh
-eredu --model /path/to/model --raw --max-tokens 32 \
+oi-kit-inference --model /path/to/model --raw --max-tokens 32 \
   --memory-report request-memory.json --memory-budget-bytes 2147483648 \
   --memory-policy refuse 'Explain memory locality.'
 ```
@@ -224,7 +224,7 @@ native default, preserving smaller defaults. If available memory is unknown, the
 ceiling is 256 MiB. This is a one-time process policy; later memory pressure does
 not resize the cache. Explicit limits remain authoritative. Pure cold queries still observe
 the current policy; they do not apply runtime configuration. To apply the managed default before a forecast, call
-`eredu_runtime::automatic_support::initialize_allocator_defaults(Some(&eredu_backend_mlx::MlxAllocatorCacheDefaults))`. `--allocator-cache-limit-bytes 0` disables allocator-cache retention when desired.
+`oi_kit_inference_runtime::automatic_support::initialize_allocator_defaults(Some(&oi_kit_inference_backend_mlx::MlxAllocatorCacheDefaults))`. `--allocator-cache-limit-bytes 0` disables allocator-cache retention when desired.
 
 On macOS, the MLX factory’s `discover_hardware` observes available host memory from Mach
 host VM statistics: free pages (which already include speculative pages) plus
@@ -333,7 +333,7 @@ It borrows the request without executing callbacks, advancing state or reopening
 checkpoint files:
 
 ```rust,ignore
-use eredu::api::{GenerationForecastOptions, MemoryBudget};
+use oi_kit_inference::api::{GenerationForecastOptions, MemoryBudget};
 
 let options = GenerationForecastOptions {
     budget: MemoryBudget {
@@ -397,8 +397,8 @@ usage and read-only continuation observations. Sufficient quotas do not change
 logical capture geometry. Run against a compatible local checkpoint with:
 
 ```sh
-EREDU_CONTINUATION_MODEL=/path/to/SmolLM2-135M-Instruct \
-  cargo test -p eredu --features mlx,metal --offline --test native_execution_control \
+OI_KIT_INFERENCE_CONTINUATION_MODEL=/path/to/SmolLM2-135M-Instruct \
+  cargo test -p oi-kit-inference --features mlx,metal --offline --test native_execution_control \
   native_capture_forecasts -- --ignored --nocapture --test-threads=1
 ```
 
@@ -470,8 +470,8 @@ The CLI can compare a target and independently loaded drafter on the same or
 separate streams. Set `MODEL` to a checkpoint directory with a chat template:
 
 ```sh
-cargo build -p eredu-cli --locked
-target/debug/eredu --no-auto --model "$MODEL" --draft-model "$MODEL" \
+cargo build -p oi-kit-inference-cli --locked
+target/debug/oi-kit-inference --no-auto --model "$MODEL" --draft-model "$MODEL" \
   --speculative-draft-device gpu:0 --speculative-draft-tokens 4 \
   --disable-speculative-adaptive-lookahead --max-tokens 32 \
   --temperature 0.8 --seed 42 --memory-report /tmp/speculative.json --verbose \
@@ -538,13 +538,13 @@ Set `MODEL` to a checkpoint directory with a compatible chat template, or omit
 the environment variables to use the nonzero native fixture:
 
 ```sh
-EREDU_SPECULATIVE_CONTINUATION_MODEL="$MODEL" \
-EREDU_SPECULATIVE_CONTINUATION_REPEAT=1 \
-cargo test -p eredu --features mlx,metal --test native_execution_control \
+OI_KIT_INFERENCE_SPECULATIVE_CONTINUATION_MODEL="$MODEL" \
+OI_KIT_INFERENCE_SPECULATIVE_CONTINUATION_REPEAT=1 \
+cargo test -p oi-kit-inference --features mlx,metal --test native_execution_control \
   native_speculative_continuation_forecasts -- --ignored --nocapture --test-threads=1
 ```
 
-Use `EREDU_SPECULATIVE_CONTINUATION_REPEAT=32` for the longer prompt. Each run
+Use `OI_KIT_INFERENCE_SPECULATIVE_CONTINUATION_REPEAT=32` for the longer prompt. Each run
 checks serial greedy and separate-stream stochastic lookahead, zero-token outlooks,
 read-only observation, snapshot/fork/exchange/restore and token parity. Structured
 semantic parsers currently retain an unknown staged-event bound; plain text has a
@@ -583,7 +583,7 @@ facade calls. `forecast_inspected_generation` applies the same calibration to
 cold selected geometry; its prefill contract comes from the selected preparation,
 before a native executor exists.
 
-`eredu::api::estimate_inspected_generation_memory` consumes a retained cold
+`oi_kit_inference::api::estimate_inspected_generation_memory` consumes a retained cold
 `ModelInspectionOutcome` and `GenerationMemoryOptions`.
 `inspect_generation_memory` combines metadata inspection and estimation using
 cold backend mechanism facts. Neither function creates a native device or tensor.
@@ -640,10 +640,10 @@ evicting cache. `set_allocator_cache_limit(bytes)` returns the previous value
 for restoration; the backend adapter preserves that result:
 
 ```rust,ignore
-let previous = eredu_backend_mlx::set_allocator_cache_limit(32 * 1024 * 1024)?;
-let options = eredu::api::GenerationMemoryOptions::for_backend(&factory, input, placement);
+let previous = oi_kit_inference_backend_mlx::set_allocator_cache_limit(32 * 1024 * 1024)?;
+let options = oi_kit_inference::api::GenerationMemoryOptions::for_backend(&factory, input, placement);
 // Inspect or run the request, then restore policy when appropriate.
-eredu_backend_mlx::set_allocator_cache_limit(previous)?;
+oi_kit_inference_backend_mlx::set_allocator_cache_limit(previous)?;
 ```
 
 Both policy and observations are process-global snapshots. Coordinate mutations
@@ -669,7 +669,7 @@ This is a process-wide performance/memory tradeoff, not a physical process cap.
 Applications can retain the native policy before any model is realized:
 
 ```rust,ignore
-eredu_backend_mlx::preserve_allocator_cache_policy()?;
+oi_kit_inference_backend_mlx::preserve_allocator_cache_policy()?;
 ```
 
 `set_allocator_cache_limit(bytes)` selects an explicit limit and can override
@@ -832,10 +832,10 @@ to account for independently resident host bytes too.
 Build the executable from the source under validation.
 
 ```sh
-cargo build -p eredu-cli --locked
+cargo build -p oi-kit-inference-cli --locked
 python3 validation/memory_estimation_matrix.py \
-  --model /tmp/eredu-memory-validation/SmolLM-135M \
-  --output /tmp/eredu-memory-validation/matrix
+  --model /tmp/oi-kit-inference-memory-validation/SmolLM-135M \
+  --output /tmp/oi-kit-inference-memory-validation/matrix
 ```
 
 The script runs fresh processes with original and 4-bit weights, short and long
@@ -873,8 +873,8 @@ state at settled boundaries. Hardware coverage is explicit in each evidence
 manifest; it does not establish universal allocator or process-memory bounds.
 
 ```sh
-cargo test -p eredu-core -p eredu-runtime --locked
-cargo test -p eredu --no-default-features --test portable_facade --test backend_conformance --locked
+cargo test -p oi-kit-inference-core -p oi-kit-inference-runtime --locked
+cargo test -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance --locked
 ```
 
 ## Mid-session continuation forecasts
@@ -964,10 +964,10 @@ only the fresh child's budget. Capture, restore and branch exchange preserve
 cumulative accounting.
 
 ```sh
-cargo test -p eredu --features mlx,metal --test native_execution_control \
+cargo test -p oi-kit-inference --features mlx,metal --test native_execution_control \
   native_continuation_forecasts -- --ignored --nocapture --test-threads=1
-EREDU_CONTINUATION_MODEL=/path/to/model-with-chat-template \
-  cargo test -p eredu --features mlx,metal --test native_execution_control \
+OI_KIT_INFERENCE_CONTINUATION_MODEL=/path/to/model-with-chat-template \
+  cargo test -p oi-kit-inference --features mlx,metal --test native_execution_control \
   native_continuation_forecasts -- --ignored --nocapture --test-threads=1
 ```
 
@@ -976,11 +976,11 @@ The fixture can also run with `--no-default-features --features mlx`, omitting
 
 ## Reusable mechanism descriptions
 
-Low-level consumers can obtain `eredu_nn::mechanism_memory::MechanismInvocation`
+Low-level consumers can obtain `oi_kit_inference_nn::mechanism_memory::MechanismInvocation`
 from ordinary projection/convolution/grouped-linear specs or actual attention and
 recurrent inputs. Runtime sampling producers derive it from the resolved config
 or existing sampler state. Backend `mechanism_memory` hooks then describe known
-storage, and `eredu_runtime::describe_mechanism_resources` binds owner identities
+storage, and `oi_kit_inference_runtime::describe_mechanism_resources` binds owner identities
 and physical pools into the neutral resource format. Querying these records does
 not allocate tensors, evaluate lazy graphs, advance caches or consume budgets.
 
@@ -1003,7 +1003,7 @@ native mechanism facts and resource lifetimes together.
 
 ## Generic lifetime composition
 
-`eredu_runtime::resource_lifetimes::compose_resource_peaks` accepts a
+`oi_kit_inference_runtime::resource_lifetimes::compose_resource_peaks` accepts a
 `ResourceLifetimePlan` containing acquisitions and explicit native-completion,
 evaluation and owner-release events. For example, two independent allocations
 of 10 and 20 MiB peak at 20 MiB when the first is released before the second is
@@ -1082,11 +1082,11 @@ owners, invalidation, replacement and final-owner eviction.
 Reproducible commands:
 
 ```sh
-cargo test -p eredu --no-default-features --test portable_facade --test backend_conformance --locked
-cargo clippy -p eredu-runtime -p eredu-architectures -p eredu --no-default-features --lib --tests --locked -- -D warnings
-cargo clippy -p eredu-backend-mlx --features metal --lib --tests --locked -- -D warnings
-cargo test -p eredu --no-default-features --features mlx,metal --test native_execution_control internal_activations_match_continuous_and_controlled_metal --locked -- --ignored --nocapture --test-threads=1
-cargo test -p eredu --no-default-features --features mlx,metal --test native_execution_control public_pooling_prediction_snapshots_metal --locked -- --ignored --nocapture --test-threads=1
+cargo test -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance --locked
+cargo clippy -p oi-kit-inference-runtime -p oi-kit-inference-architectures -p oi-kit-inference --no-default-features --lib --tests --locked -- -D warnings
+cargo clippy -p oi-kit-inference-backend-mlx --features metal --lib --tests --locked -- -D warnings
+cargo test -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control internal_activations_match_continuous_and_controlled_metal --locked -- --ignored --nocapture --test-threads=1
+cargo test -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control public_pooling_prediction_snapshots_metal --locked -- --ignored --nocapture --test-threads=1
 ```
 
 Native prediction fixture coverage does not substitute for released-checkpoint
@@ -1147,7 +1147,7 @@ V3 and DSpark fixtures preserve explicit unknown prediction mechanisms.
 The native startup checks are reproducible with:
 
 ```sh
-cargo test -p eredu --no-default-features --features mlx,metal --test native_execution_control native_embedded_startup --locked -- --ignored --nocapture --test-threads=1
+cargo test -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control native_embedded_startup --locked -- --ignored --nocapture --test-threads=1
 ```
 
 These are synthetic fixtures. CUDA and native distributed prediction validation
@@ -1157,8 +1157,8 @@ resource-description section.
 Additional validation commands:
 
 ```sh
-cargo test -p eredu --no-default-features --features mlx,metal --test native_execution_control native_speculative_continuation_forecasts_cover_settled_state_without_advancement --locked -- --ignored --nocapture --test-threads=1
-cargo clippy -p eredu --no-default-features --features mlx,metal --test native_execution_control --locked -- -D warnings
+cargo test -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control native_speculative_continuation_forecasts_cover_settled_state_without_advancement --locked -- --ignored --nocapture --test-threads=1
+cargo clippy -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control --locked -- -D warnings
 ```
 
 ### Embedded continuation forecasts
@@ -1222,12 +1222,12 @@ test distinguishes canonical prediction state from the retained seed.
 Reproducible checks:
 
 ```sh
-cargo test -p eredu --no-default-features --test portable_facade --test backend_conformance --locked
-cargo clippy -p eredu-core -p eredu-runtime -p eredu-architectures -p eredu --no-default-features --lib --tests --locked -- -D warnings
-cargo clippy -p eredu-backend-mlx --features metal --lib --tests --locked -- -D warnings
-cargo clippy -p eredu --no-default-features --features mlx,metal --test native_execution_control --locked -- -D warnings
-cargo test -p eredu --no-default-features --features mlx,metal --test native_execution_control native_embedded_ --locked -- --ignored --nocapture --test-threads=1
-cargo test -p eredu --no-default-features --features mlx,metal --test native_execution_control native_speculative_continuation_forecasts --locked -- --ignored --nocapture --test-threads=1
+cargo test -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance --locked
+cargo clippy -p oi-kit-inference-core -p oi-kit-inference-runtime -p oi-kit-inference-architectures -p oi-kit-inference --no-default-features --lib --tests --locked -- -D warnings
+cargo clippy -p oi-kit-inference-backend-mlx --features metal --lib --tests --locked -- -D warnings
+cargo clippy -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control --locked -- -D warnings
+cargo test -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control native_embedded_ --locked -- --ignored --nocapture --test-threads=1
+cargo test -p oi-kit-inference --no-default-features --features mlx,metal --test native_execution_control native_speculative_continuation_forecasts --locked -- --ignored --nocapture --test-threads=1
 ```
 
 These are synthetic fixture checks, not released-checkpoint calibration.
@@ -1254,13 +1254,13 @@ Qwen3-MoE native fixtures set graph-driver overhead to zero so that allowance
 cannot hide an underestimate. They compare reset, uninterrupted and controlled
 generation and require forecasts to leave native allocation unchanged.
 
-Released LFM2 checks accept a pinned checkpoint via `EREDU_LFM2_MEMORY_MODEL` and
+Released LFM2 checks accept a pinned checkpoint via `OI_KIT_INFERENCE_LFM2_MEMORY_MODEL` and
 cover cold, loaded and settled continuation at selected lengths:
 
 
-Set `EREDU_LFM2_MEMORY_QUANTIZED=1` for affine 4-bit with group size 64. Numerical
+Set `OI_KIT_INFERENCE_LFM2_MEMORY_QUANTIZED=1` for affine 4-bit with group size 64. Numerical
 fixture export/comparison uses `native_lfm2_forecast_recalibration` and
-`EREDU_LFM2_PARITY_WRITE` / `EREDU_LFM2_PARITY_REFERENCE`. Select a matching
+`OI_KIT_INFERENCE_LFM2_PARITY_WRITE` / `OI_KIT_INFERENCE_LFM2_PARITY_REFERENCE`. Select a matching
 checkpoint, weight mode and reference. The [mixed-storage runner](mixed-storage-gemm.md)
 provides same-build reference comparison for the pinned BF16 GGUF.
 
@@ -1299,8 +1299,8 @@ these fixtures do not establish full-checkpoint throughput or process-memory bou
 Conversion retention can be selected without MLX-specific configuration:
 
 ```rust
-use eredu_core::{DevicePlan, ExecutionPlan};
-use eredu_core::residency::ParameterConversionRetentionPolicy;
+use oi_kit_inference_core::{DevicePlan, ExecutionPlan};
+use oi_kit_inference_core::residency::ParameterConversionRetentionPolicy;
 
 let plan = ExecutionPlan::fully_resident(DevicePlan::new("mlx", "gpu:0")?)
     .with_parameter_conversion_retention(Some(
@@ -1392,7 +1392,7 @@ epoch and budget preservation. Native fixtures check live graph references acros
 trim, shared backing, re-admission and the loaded-session hook. Reproduce with:
 
 ```sh
-cargo test -p eredu-core -p eredu-runtime -p eredu --no-default-features --lib --test portable_facade --test backend_conformance --locked
+cargo test -p oi-kit-inference-core -p oi-kit-inference-runtime -p oi-kit-inference --no-default-features --lib --test portable_facade --test backend_conformance --locked
 ```
 
 The [validation matrix](conversion-retention-validation.md) documents checkpoint
@@ -1455,10 +1455,10 @@ changing the frontier, output, sampling state or snapshot budgets. Restoring a
 snapshot does not restore a released conversion claim. Reproduce with:
 
 ```sh
-cargo test -p eredu-core -p eredu-runtime --lib --locked
-cargo test -p eredu --no-default-features --test portable_facade --test backend_conformance --locked
-cargo test -p eredu --no-default-features --lib api::forecast --locked
-cargo clippy -p eredu-core -p eredu-runtime -p eredu-architectures -p eredu-backend-mlx -p eredu --no-default-features --lib --locked -- -D warnings
+cargo test -p oi-kit-inference-core -p oi-kit-inference-runtime --lib --locked
+cargo test -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance --locked
+cargo test -p oi-kit-inference --no-default-features --lib api::forecast --locked
+cargo clippy -p oi-kit-inference-core -p oi-kit-inference-runtime -p oi-kit-inference-architectures -p oi-kit-inference-backend-mlx -p oi-kit-inference --no-default-features --lib --locked -- -D warnings
 ```
 
 
@@ -1496,8 +1496,8 @@ the uncovered blockwise-key path keeps conservative costs and portable boundary 
 Reproduce with each pinned checkpoint path:
 
 
-Repeat with `EREDU_LFM2_MEMORY_QUANTIZED=1` for affine 4-bit, or point
-`EREDU_LFM2_MEMORY_MODEL` to the pinned `.gguf` file for mixed-width BF16.
+Repeat with `OI_KIT_INFERENCE_LFM2_MEMORY_QUANTIZED=1` for affine 4-bit, or point
+`OI_KIT_INFERENCE_LFM2_MEMORY_MODEL` to the pinned `.gguf` file for mixed-width BF16.
 Run outside a sandbox that blocks Metal device access. The harness logs the
 same-request upper with the evaluation fact disabled as well as the selected estimate.
 

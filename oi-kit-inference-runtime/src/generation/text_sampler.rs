@@ -4,7 +4,7 @@ use super::{
     GenerationSampler, MirostatV2Sampler, Sampler, SamplingBackend, SamplingConfigurationError,
     SpeculativeSampler,
 };
-use eredu_core::{TextGenerationConfig, TextSamplingStrategy, TokenFilter};
+use oi_kit_inference_core::{TextGenerationConfig, TextSamplingStrategy, TokenFilter};
 
 /// Sampling policy selected from a resolved text generation request.
 #[derive(Clone)]

@@ -1,16 +1,16 @@
 //! MLX implementation of backend-neutral realtime loading and execution.
 
-use eredu_core::realtime_mechanisms::{
+use oi_kit_inference_core::realtime_mechanisms::{
     RealtimeCompletionCreationError, RealtimeFrameTensorMechanisms, RealtimeHostTokenMaterializer,
 };
 use std::{num::NonZeroUsize, sync::Arc};
 
-use eredu_checkpoint::lowering::WeightLoweringDescriptor;
-use eredu_checkpoint::{LinearFormat, SourceTensorEncoding};
-use eredu_core::cache::{StateComponentPolicy, StateComponentRole};
-use eredu_core::communication::CommunicationCompletionCapabilities;
-use eredu_core::{backend::Completion, CompletionCancellationMode};
-use eredu_core::{
+use oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor;
+use oi_kit_inference_checkpoint::{LinearFormat, SourceTensorEncoding};
+use oi_kit_inference_core::cache::{StateComponentPolicy, StateComponentRole};
+use oi_kit_inference_core::communication::CommunicationCompletionCapabilities;
+use oi_kit_inference_core::{backend::Completion, CompletionCancellationMode};
+use oi_kit_inference_core::{
     preparation::{StateComponentPlacement, StateLifecycleCapabilities, WeightResidencyMechanism},
     realtime_mechanisms::{
         RealtimeLoadSupport, RealtimeMechanism, RealtimeMechanismFacts, RealtimeMechanismSupport,

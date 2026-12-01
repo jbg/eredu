@@ -4,12 +4,14 @@ use crate::{
     qwen4_exp::target::parallel_geometry::{local_expert_spec, parallel_layout, Selections},
     ExpertRealizationPlan,
 };
-use eredu_checkpoint::store::TensorSelection;
-use eredu_core::ParallelRankTopology;
-use eredu_nn::{
+use oi_kit_inference_checkpoint::store::TensorSelection;
+use oi_kit_inference_core::ParallelRankTopology;
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, Error, GroupedGatedProductSpec, GroupedNeuralBackend, Tensor,
 };
-use eredu_runtime::{ArchitectureParameterDescription, ExecutionGroupId, LocalModelLayout};
+use oi_kit_inference_runtime::{
+    ArchitectureParameterDescription, ExecutionGroupId, LocalModelLayout,
+};
 use std::collections::BTreeMap;
 
 const OWNER: &str = super::PREDICTION_EXECUTION_GROUP;
@@ -49,8 +51,12 @@ impl PredictionTensorPartition {
         global: &ArchitectureParameterDescription,
         local: &ArchitectureParameterDescription,
     ) -> Result<LocalModelLayout, Error> {
-        eredu_runtime::project_parameter_selection_layout(&self.selections, global, Some(local))
-            .map_err(Error::from)
+        oi_kit_inference_runtime::project_parameter_selection_layout(
+            &self.selections,
+            global,
+            Some(local),
+        )
+        .map_err(Error::from)
     }
     /// Projects physical prediction coordinates without constructing native modules.
     /// Prediction replicas outside the tensor group retain every expert.
@@ -58,7 +64,7 @@ impl PredictionTensorPartition {
         &self,
         global: &ArchitectureParameterDescription,
     ) -> Result<LocalModelLayout, Error> {
-        eredu_runtime::project_parameter_selection_layout(&self.selections, global, None)
+        oi_kit_inference_runtime::project_parameter_selection_layout(&self.selections, global, None)
             .map_err(Error::from)
     }
     /// Composes tensor ranges with exact balanced packed-expert ownership.
@@ -71,7 +77,8 @@ impl PredictionTensorPartition {
         expert_ranks: usize,
     ) -> Result<LocalModelLayout, Error> {
         let tensor = self.local_layout(global, tensor_local)?;
-        let topology = eredu_core::ParallelTopology::new(1, 1, expert_ranks, 1).map_err(invalid)?;
+        let topology =
+            oi_kit_inference_core::ParallelTopology::new(1, 1, expert_ranks, 1).map_err(invalid)?;
         let rank = ParallelRankTopology::new(topology, expert_rank).map_err(invalid)?;
         let realization = self.local.expert_realization(rank)?;
         let groups = realization.local_global_group_indices();
@@ -149,7 +156,7 @@ impl PredictionSpec {
     ) -> Result<ExpertRealizationPlan<GroupedGatedProductSpec>, Error> {
         self.state_layout()?;
         let global = self.global_expert_count()?;
-        let groups = eredu_core::balanced_contiguous_range(
+        let groups = oi_kit_inference_core::balanced_contiguous_range(
             global,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
@@ -179,7 +186,7 @@ impl PredictionSpec {
     ) -> Result<Self, Error> {
         self.state_layout()?;
         let global = self.global_expert_count()?;
-        let groups = eredu_core::balanced_contiguous_range(
+        let groups = oi_kit_inference_core::balanced_contiguous_range(
             global,
             realization.expert_parallel_size(),
             realization.expert_parallel_rank(),

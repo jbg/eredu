@@ -1,6 +1,6 @@
 //! Typed binding inputs supplied by the backend to portable construction.
 
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::marker::PhantomData;
 
 /// Ordinary key/value construction requiring only the base neural backend.

@@ -50,12 +50,12 @@ jobs:
       - name: Cross-build the MLX stack and facade
         run: |
           cargo build --locked --release -p safemlx --target "${{ matrix.target }}"
-          cargo build --locked --release -p eredu-backend-mlx -p eredu --no-default-features \
-            --features eredu-backend-mlx/metal,eredu-backend-mlx/accelerate,eredu/mlx,eredu/metal \
+          cargo build --locked --release -p oi-kit-inference-backend-mlx -p oi-kit-inference --no-default-features \
+            --features oi-kit-inference-backend-mlx/metal,oi-kit-inference-backend-mlx/accelerate,oi-kit-inference/mlx,oi-kit-inference/metal \
             --target "${{ matrix.target }}" --timings
       - name: Cross-build the iOS example
         if: startsWith(matrix.target, 'aarch64-apple-ios')
-        run: cargo build --locked --release -p eredu-ios --target "${{ matrix.target }}"
+        run: cargo build --locked --release -p oi-kit-inference-ios --target "${{ matrix.target }}"
       - name: Verify Metal resource
         run: test -s "target/${{ matrix.target }}/release/safemlx-resources/mlx.metallib"
       - uses: actions/upload-artifact@v4

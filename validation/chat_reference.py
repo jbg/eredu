@@ -33,9 +33,9 @@ def main():
     prompt = tokenizer.apply_chat_template(
         report["messages"], tokenize=False, add_generation_prompt=True, enable_thinking=True,
     )
-    assert prompt == report["prompt"], "publisher/Eredu rendered prompts differ"
+    assert prompt == report["prompt"], "publisher/oi-kit-inference rendered prompts differ"
     input_ids = tokenizer.encode(prompt, add_special_tokens=False)
-    assert input_ids == report["prompt_ids"], "publisher/Eredu prompt token IDs differ"
+    assert input_ids == report["prompt_ids"], "publisher/oi-kit-inference prompt token IDs differ"
     model = transformers.AutoModelForCausalLM.from_pretrained(
         path, trust_remote_code=True, local_files_only=True,
         torch_dtype=getattr(torch, args.dtype), attn_implementation="eager",

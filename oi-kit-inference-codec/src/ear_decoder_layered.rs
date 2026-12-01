@@ -6,10 +6,10 @@ use crate::{
     streaming::StreamPhase,
     Error,
 };
-use eredu_core::SubmissionBackend;
-use eredu_core::{cache::LayerCachePolicy, BackendFailure, LayerSchedule};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_core::{cache::LayerCachePolicy, BackendFailure, LayerSchedule};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -20,7 +20,7 @@ use eredu_runtime::{
 };
 use std::marker::PhantomData;
 
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     StateResidencyClass, StateTensorDimension, StateTensorDtype, StateTensorPolicy,
     StateTensorPresence, StateTensorRole,
 };
@@ -47,16 +47,18 @@ pub(crate) fn declared_local_dimensions(
 ) -> Result<DecoderLocalDimensions, Error> {
     let description = declared_parameters(declaration)?;
     let mut units = Vec::new();
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |group| -> Result<_, Error> {
-            let range = eredu_runtime::logical_parameter_group_range(group, layout)?;
+            let range = oi_kit_inference_runtime::logical_parameter_group_range(group, layout)?;
             units.push(DecoderUnitLocalDimensions {
                 start: range.start as i32,
                 width: range.len() as i32,
             });
-            Ok(eredu_runtime::ParameterGroupSelection::Logical(Some(range)))
+            Ok(oi_kit_inference_runtime::ParameterGroupSelection::Logical(
+                Some(range),
+            ))
         },
     )?;
     Ok(DecoderLocalDimensions { units })
@@ -381,9 +383,9 @@ impl<B: NeuralBackend> ComponentKernel<B> for DecoderKernel<B> {
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Error> {
         let range = state.global_layers();
         if range.is_empty()
             || range.end > self.specs.len()
@@ -395,7 +397,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for DecoderKernel<B> {
         {
             return Err(invalid("EAR decoder state identity layout mismatch"));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "ear_codec",
             "decoder",
             format!("{:?}:{}", self.config, self.prefix),
@@ -491,13 +493,13 @@ impl<B: DistributedNeuralBackend> DecoderKernel<B> {
             .parallel
             .as_ref()
             .ok_or_else(|| invalid("parallel decoder requires rank-local construction"))?;
-        let topology = eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(B::parallel_size(parallel), 1, 1, 1)
+        let topology = oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(B::parallel_size(parallel), 1, 1, 1)
                 .map_err(|_| invalid("invalid decoder tensor degree"))?,
             B::parallel_rank(parallel),
         )
         .map_err(|_| invalid("invalid decoder tensor rank"))?;
-        let expected = eredu_runtime::derive_partitioned_local_layout(
+        let expected = oi_kit_inference_runtime::derive_partitioned_local_layout(
             &declared_parameters(&self.declaration)?,
             topology,
         )
@@ -602,16 +604,16 @@ impl<B: DistributedNeuralBackend>
     }
 }
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<Error, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<Error, P>,
 ) -> Error {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -647,7 +649,7 @@ where
 }
 
 /// Bound decoder weights with caller-owned convolution carry.
-pub type BoundEarDecoder<B, P, C> = eredu_runtime::BoundLayerwiseComponent<
+pub type BoundEarDecoder<B, P, C> = oi_kit_inference_runtime::BoundLayerwiseComponent<
     ComponentAdapter<ComponentDefinition, DecoderKernel<B>>,
     B,
     P,
@@ -661,7 +663,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, DecoderUnit<B::Tensor>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn config(&self) -> &DecoderConfig {
         self.architecture().kernel().config()

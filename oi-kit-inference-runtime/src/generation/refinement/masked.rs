@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU32;
 
-use eredu_core::refinement::{
+use oi_kit_inference_core::refinement::{
     MaskedRefinementConfig, MaskedSampling, RefinementBackend, RefinementCanvas,
 };
 

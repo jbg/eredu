@@ -10,12 +10,12 @@ Use Python 3.12 with PyTorch 2.13.0, SafeTensors 0.8.0 and Transformers at commi
 # In an active reference environment
 python -m pip install 'torch==2.13.0' 'safetensors==0.8.0' \
   'transformers @ git+https://github.com/huggingface/transformers.git@046bdb8cc2cee29d233964bb77fe6fd37cfe4aa3'
-export SCORES="$HOME/eredu-validation/inkling2-mini"
+export SCORES="$HOME/oi-kit-inference-validation/inkling2-mini"
 mkdir -p "$SCORES"
 MINI=$(hf download --quiet thinkingmachines/Inkling-2-Mini --revision ed40e7da625f594fc9c4990f5f66be24873c22d7)
 python validation/inkling2_mini_reference.py "$MINI" "$SCORES/reference" \
   --prompt 1,3,2 --fed-token-ids 1,68014,220,150644 --threads 8 --last-prefill-row
-cargo run --locked --release -p eredu --no-default-features --features mlx,metal,accelerate \
+cargo run --locked --release -p oi-kit-inference --no-default-features --features mlx,metal,accelerate \
   --example checkpoint_probe -- --model "$MINI" --device gpu --input-ids 1,3,2 \
   --teacher-forced-ids 1,68014,220,150644 --warmup-runs 0 --output "$SCORES/native"
 ```
@@ -54,25 +54,25 @@ python validation/inkling2_mini_reference.py "$MINI" "$SCORES/image" --prompt 1,
 To check the publisher RGB result on Metal, run the raw-image acceptance case:
 
 ```sh
-EREDU_MINI_VISION_RGB="$SCORES/image.rgb" EREDU_MINI_VISION_SAFETENSORS="$MINI" \
-  EREDU_MINI_VISION_SAFE_REFERENCE="$SCORES/image.safetensors" RUST_MIN_STACK=33554432 \
-  cargo test --profile conformance -p eredu --no-default-features --features mlx,metal,image \
+OI_KIT_INFERENCE_MINI_VISION_RGB="$SCORES/image.rgb" OI_KIT_INFERENCE_MINI_VISION_SAFETENSORS="$MINI" \
+  OI_KIT_INFERENCE_MINI_VISION_SAFE_REFERENCE="$SCORES/image.safetensors" RUST_MIN_STACK=33554432 \
+  cargo test --profile conformance -p oi-kit-inference --no-default-features --features mlx,metal,image \
   --test released_reference_acceptance inkling2_vision::released_inkling2_safetensors_vision -- --exact --ignored
 ```
 
-For GGUF, build `validation/gguf_image_reference.cpp` with `-DEREDU_MTMD_VIDEO_API`, the same llama.cpp include and library paths, `-I "$LLAMA_SOURCE/tools/mtmd"` and `-lmtmd -lllama -lggml-base`. Supply the text `<|startoftext|><__media__> Describe the colors.` as a prompt file. The exporter arguments are `MODEL PROJECTOR RGB WIDTH HEIGHT PROMPT_FILE OUTPUT.safetensors 5 --image-embeddings --decode-tokens=IDS`. Use `68014,27,91,2689` for the smaller image and `68014,371,150641,151600` for the larger one. The [native RGB fixture](../eredu/tests/support/inkling2_vision.rs) consumes the same pixels and both score exports.
+For GGUF, build `validation/gguf_image_reference.cpp` with `-DOI_KIT_INFERENCE_MTMD_VIDEO_API`, the same llama.cpp include and library paths, `-I "$LLAMA_SOURCE/tools/mtmd"` and `-lmtmd -lllama -lggml-base`. Supply the text `<|startoftext|><__media__> Describe the colors.` as a prompt file. The exporter arguments are `MODEL PROJECTOR RGB WIDTH HEIGHT PROMPT_FILE OUTPUT.safetensors 5 --image-embeddings --decode-tokens=IDS`. Use `68014,27,91,2689` for the smaller image and `68014,371,150641,151600` for the larger one. The [native RGB fixture](../oi-kit-inference/tests/support/inkling2_vision.rs) consumes the same pixels and both score exports.
 
-Both targets use the publisher's `mtp.safetensors` (SHA-256 `7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2`). The independent draft implementation is Neywa-Labs/mlx-vlm at `111ac668078e017c9db1eb3936f4d7a6e0a88f89` with MLX 0.32.4. [DSpark exporter](../validation/inkling2_mini_dspark_reference.py) · [Proposal and restore fixtures](../eredu/tests/released_reference_acceptance/inkling2_dspark.rs)
+Both targets use the publisher's `mtp.safetensors` (SHA-256 `7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2`). The independent draft implementation is Neywa-Labs/mlx-vlm at `111ac668078e017c9db1eb3936f4d7a6e0a88f89` with MLX 0.32.4. [DSpark exporter](../validation/inkling2_mini_dspark_reference.py) · [Proposal and restore fixtures](../oi-kit-inference/tests/released_reference_acceptance/inkling2_dspark.rs)
 
 ```sh
 python validation/inkling2_mini_dspark_reference.py "$MINI" "$SCORES/dspark"
-EREDU_MINI_DSPARK_CHECKPOINT="$MINI" EREDU_MINI_DSPARK_REFERENCE="$SCORES/dspark.safetensors" \
-  RUST_MIN_STACK=33554432 cargo test --profile conformance -p eredu --no-default-features \
+OI_KIT_INFERENCE_MINI_DSPARK_CHECKPOINT="$MINI" OI_KIT_INFERENCE_MINI_DSPARK_REFERENCE="$SCORES/dspark.safetensors" \
+  RUST_MIN_STACK=33554432 cargo test --profile conformance -p oi-kit-inference --no-default-features \
   --features mlx,metal,image,tensor-capture --test released_reference_acceptance \
   inkling2_dspark::released_inkling2_dspark_proposals -- --exact --ignored
 ```
 
-Use the MLX CPU test build (omit the `metal` feature) to reproduce the recorded image proposal scores. For publisher image proposals add `--image-rgb "$SCORES/image.rgb"` to the export, supply `EREDU_MINI_DSPARK_IMAGE_REFERENCE` and `EREDU_MINI_VISION_RGB`, and select `inkling2_dspark::released_inkling2_image_dspark_proposals`. For GGUF text proposals, export the DSpark prompt's greedy continuation with `gguf-reference MODEL TRACE.safetensors PROMPT_IDS 12 cpu --greedy-activations`. Put `$LLAMA_SOURCE/gguf-py` on `PYTHONPATH` and pass `--gguf-checkpoint "$GGUF" --gguf-trace TRACE.safetensors` to the DSpark exporter. The native case `inkling2_dspark::released_inkling2_gguf_dspark_proposals` takes `EREDU_MINI_DSPARK_GGUF` and `EREDU_MINI_DSPARK_GGUF_REFERENCE` alongside the publisher checkpoint.
+Use the MLX CPU test build (omit the `metal` feature) to reproduce the recorded image proposal scores. For publisher image proposals add `--image-rgb "$SCORES/image.rgb"` to the export, supply `OI_KIT_INFERENCE_MINI_DSPARK_IMAGE_REFERENCE` and `OI_KIT_INFERENCE_MINI_VISION_RGB`, and select `inkling2_dspark::released_inkling2_image_dspark_proposals`. For GGUF text proposals, export the DSpark prompt's greedy continuation with `gguf-reference MODEL TRACE.safetensors PROMPT_IDS 12 cpu --greedy-activations`. Put `$LLAMA_SOURCE/gguf-py` on `PYTHONPATH` and pass `--gguf-checkpoint "$GGUF" --gguf-trace TRACE.safetensors` to the DSpark exporter. The native case `inkling2_dspark::released_inkling2_gguf_dspark_proposals` takes `OI_KIT_INFERENCE_MINI_DSPARK_GGUF` and `OI_KIT_INFERENCE_MINI_DSPARK_GGUF_REFERENCE` alongside the publisher checkpoint.
 
 ## Measured scope
 
@@ -87,16 +87,16 @@ All ordinary fixture greedy IDs match. Both text DSpark targets match all 11 pro
 
 ### Native ranks and bounded residency
 
-Native multi-rank measurements use MLX CPU. The Ring text fixtures run TP=2 and combined TP=2/PP=2. Set `EREDU_MINI_EXPERT_PARALLEL=1` to exercise EP=2 and TP=2/PP=2/EP=2 with disk-streamed weights. Both releases match single-rank scores exactly on all five expert-parallel rows. Maximum relative L2 against the independent references is 0.000001373% for the publisher checkpoint and 0.000016025% for IQ4_NL. [Native text and assistant cases](../eredu/tests/native_ring/inkling2_mini.rs)
+Native multi-rank measurements use MLX CPU. The Ring text fixtures run TP=2 and combined TP=2/PP=2. Set `OI_KIT_INFERENCE_MINI_EXPERT_PARALLEL=1` to exercise EP=2 and TP=2/PP=2/EP=2 with disk-streamed weights. Both releases match single-rank scores exactly on all five expert-parallel rows. Maximum relative L2 against the independent references is 0.000001373% for the publisher checkpoint and 0.000016025% for IQ4_NL. [Native text and assistant cases](../oi-kit-inference/tests/native_ring/inkling2_mini.rs)
 
 ```sh
-EREDU_INKLING2_MINI_CHECKPOINT="$MINI" EREDU_INKLING2_MINI_REFERENCE="$SCORES/reference.safetensors" \
-  EREDU_MINI_EXPERT_PARALLEL=1 RUST_MIN_STACK=33554432 cargo test --profile conformance -p eredu \
+OI_KIT_INFERENCE_INKLING2_MINI_CHECKPOINT="$MINI" OI_KIT_INFERENCE_INKLING2_MINI_REFERENCE="$SCORES/reference.safetensors" \
+  OI_KIT_INFERENCE_MINI_EXPERT_PARALLEL=1 RUST_MIN_STACK=33554432 cargo test --profile conformance -p oi-kit-inference \
   --no-default-features --features mlx,image,distributed --test native_ring \
   inkling2_mini::released_mini_prefill_and_cached_decode -- --exact --ignored
 ```
 
-For IQ4_NL use the `EREDU_INKLING2_MINI_GGUF_CHECKPOINT` and `EREDU_INKLING2_MINI_GGUF_REFERENCE` variables and select `inkling2_mini::released_mini_gguf_prefill_and_cached_decode`. The RGB fixtures cover resident and disk-streamed vision at TP=2 and TP=2/PP=2. Maximum streamed cached error is 0.00000140% for publisher weights and 0.0000179% for IQ4_NL.
+For IQ4_NL use the `OI_KIT_INFERENCE_INKLING2_MINI_GGUF_CHECKPOINT` and `OI_KIT_INFERENCE_INKLING2_MINI_GGUF_REFERENCE` variables and select `inkling2_mini::released_mini_gguf_prefill_and_cached_decode`. The RGB fixtures cover resident and disk-streamed vision at TP=2 and TP=2/PP=2. Maximum streamed cached error is 0.00000140% for publisher weights and 0.0000179% for IQ4_NL.
 
 Image-conditioned DSpark matches all 12 ordinary greedy tokens on both targets at TP=2/PP=2 and reproduces the proposal blocks after snapshot restore. The publisher case passes all 18 proposal score rows at 1.969% or better across resident, host-layerwise and direct-disk assistant weights. One discarded proposal chooses the other token in an exact reference tie. The IQ4_NL multi-rank image case checks proposals against local execution.
 
@@ -105,4 +105,4 @@ Image-conditioned DSpark matches all 12 ordinary greedy tokens on both targets a
 At 4,096 and 8,192 prompt tokens, the last prefill row and 16 cached rows pass at 2% against the default-capacity CPU export. Two nearby lengths are sensitive to llama.cpp's physical K/V capacity. Use prompt IDs `1000 + (319*i) % 16000` and decode IDs `1000 + (173*i) % 16000`, starting at zero, for the long-context comparison.
 
 - At 1,538 tokens, cached step 6 differs by 2.700% with 512-token prefill chunks and 2.439% with full prefill. With `--context-capacity=1818`, the worst errors are 1.190% and 0.000015% respectively.
-- At 4,097 tokens, three cached rows exceed 2%, with a maximum of 2.3256%. Requesting `--context-capacity=4377` keeps llama.cpp on its native CPU attention value reduction instead of Apple BLAS. The same Eredu rows then agree within 0.000015%. All 17 greedy IDs match under both capacities.
+- At 4,097 tokens, three cached rows exceed 2%, with a maximum of 2.3256%. Requesting `--context-capacity=4377` keeps llama.cpp on its native CPU attention value reduction instead of Apple BLAS. The same oi-kit-inference rows then agree within 0.000015%. All 17 greedy IDs match under both capacities.

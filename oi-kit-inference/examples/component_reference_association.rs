@@ -1,15 +1,15 @@
 //! Three-prefix public parameter-edit consumer, checked against the independent oracle.
 use anyhow::{ensure, Context};
-use eredu::{api::*, runtime::chat::ChatTemplateRequest};
-use eredu_core::{
+use oi_kit_inference::{api::*, runtime::chat::ChatTemplateRequest};
+use oi_kit_inference_core::{
     capture::*, component::ComponentReadRole, parameters::*, ArchitectureDescriptor,
     GenerationConfigOverrides,
 };
 use std::{collections::BTreeMap, ops::ControlFlow};
 
 pub fn run<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + ParameterSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B> + ParameterSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     architecture: &ArchitectureDescriptor,
@@ -132,7 +132,7 @@ pub fn run<
                 settings,
                 CapturePlan {
                     schema_version: CAPTURE_SCHEMA_VERSION,
-                    provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+                    provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
                     selections,
                     limits: CaptureLimits {
                         per_step: usage,
@@ -155,7 +155,7 @@ pub fn run<
                     records.push(record);
                     ControlFlow::Continue(())
                 },
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )?;
             ensure!(
                 output.token_ids == [expected["winner"].as_u64().context("winner")? as u32],
@@ -183,7 +183,8 @@ pub fn run<
                         );
                         match capture.payload {
                             Some(CapturePayload::Tensor(tensor)) => {
-                                let eredu_core::TensorObservationData::F32(values) = tensor.data()
+                                let oi_kit_inference_core::TensorObservationData::F32(values) =
+                                    tensor.data()
                                 else {
                                     anyhow::bail!("dtype")
                                 };

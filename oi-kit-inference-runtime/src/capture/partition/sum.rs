@@ -1,7 +1,7 @@
 //! Complete selected floating terms, assembled before nonlinear observation transforms.
 use super::*;
-use eredu_core::capture::host::{transform_f32, CompensatedSum};
-use eredu_core::{
+use oi_kit_inference_core::capture::host::{transform_f32, CompensatedSum};
+use oi_kit_inference_core::{
     checkpoint::TensorDtype, ObservationDtype, ObservationPoint, ObservationValueType,
     TensorObservationData,
 };

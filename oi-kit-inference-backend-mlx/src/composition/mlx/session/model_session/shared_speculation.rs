@@ -1,10 +1,15 @@
 //! Native bindings for shared-backbone text transactions.
 use super::*;
 use crate::composition::mlx::speculative::autoregressive::MlxAutoregressiveMechanisms;
-use eredu_core::backend::SharedTextNative;
+use oi_kit_inference_core::backend::SharedTextNative;
 
-impl eredu_core::backend::CommittedTokenReadback<MlxTextToken, MlxTensor, Stream, Exception>
-    for MlxAutoregressiveMechanisms
+impl
+    oi_kit_inference_core::backend::CommittedTokenReadback<
+        MlxTextToken,
+        MlxTensor,
+        Stream,
+        Exception,
+    > for MlxAutoregressiveMechanisms
 {
     fn pending_token(token: &MlxTextToken, stream: &Stream) -> Result<u32, Exception> {
         token.value.clone().try_item::<u32>(stream)

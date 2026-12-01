@@ -4,7 +4,7 @@ use super::{
     depth::DepthConstruction, model::StaticConstruction, MoshiPolicy, MoshiTransformerConfig,
 };
 use crate::decoder::{topology, Config as _};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LogicalParameterDeclaration, NormalizationConstructionSpec,
 };
 
@@ -12,7 +12,7 @@ use eredu_nn::{
 pub(super) struct BlockConstruction {
     pub root: String,
     pub attention: topology::AttentionParameters,
-    pub gating: eredu_nn::FusedGatedProductSpec,
+    pub gating: oi_kit_inference_nn::FusedGatedProductSpec,
     pub norms: [NormalizationConstructionSpec; 2],
 }
 impl BlockConstruction {
@@ -24,8 +24,8 @@ impl BlockConstruction {
             root: root.clone(),
             attention: topology::AttentionParameters::new(config, layer)?,
             gating: match topology::gated_parameters(config, layer)? {
-                eredu_nn::GatedProductSpec::Fused(spec) => spec,
-                eredu_nn::GatedProductSpec::Split(_) => {
+                oi_kit_inference_nn::GatedProductSpec::Fused(spec) => spec,
+                oi_kit_inference_nn::GatedProductSpec::Split(_) => {
                     return Err(Error::backend("Moshi requires fused gated projections"));
                 }
             },
@@ -55,7 +55,7 @@ impl BlockConstruction {
     }
     pub(crate) fn localized(&self, heads: i32, gated: i32) -> Result<Self, Error> {
         let mut spec = self.clone();
-        let geometry = eredu_nn::AttentionHeadGeometry::new(
+        let geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
             heads,
             heads,
             self.attention.geometry.key_dimensions(),
@@ -68,7 +68,7 @@ impl BlockConstruction {
                 "Moshi local projection requires fused attention",
             ));
         };
-        *layout = eredu_nn::FusedProjectionLayout::new(
+        *layout = oi_kit_inference_nn::FusedProjectionLayout::new(
             layout
                 .segments()
                 .iter()
@@ -78,7 +78,7 @@ impl BlockConstruction {
                     geometry.value_width(),
                 ])
                 .map(|(segment, width)| {
-                    eredu_nn::FusedProjectionSegment::new(segment.name(), width)
+                    oi_kit_inference_nn::FusedProjectionSegment::new(segment.name(), width)
                 })
                 .collect::<Result<Vec<_>, Error>>()?,
         )?;
@@ -95,7 +95,9 @@ impl BlockConstruction {
     pub(crate) fn decoder_parameters(&self) -> topology::BlockParameters {
         topology::BlockParameters {
             attention: self.attention.clone(),
-            feed_forward: Some(eredu_nn::GatedProductSpec::Fused(self.gating.clone())),
+            feed_forward: Some(oi_kit_inference_nn::GatedProductSpec::Fused(
+                self.gating.clone(),
+            )),
             normalizations: topology::BlockNormalizations {
                 input: self.norms[0].clone(),
                 post_attention: self.norms[1].clone(),
@@ -108,7 +110,7 @@ impl BlockConstruction {
         }
     }
 
-    pub fn fused_attention(&self) -> &eredu_nn::LinearSpec {
+    pub fn fused_attention(&self) -> &oi_kit_inference_nn::LinearSpec {
         let topology::AttentionInputParameters::Fused { projection, .. } = &self.attention.input
         else {
             unreachable!("validated Moshi fused QKV declaration")
@@ -178,7 +180,7 @@ impl Declarations {
             depth,
         };
         let parameters = spec.logical_parameters()?;
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -212,11 +214,11 @@ impl DeclareLogicalParameters for Declarations {
 impl Declarations {
     pub(crate) fn with_format(
         &self,
-        format: eredu_checkpoint::LinearFormat,
+        format: oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         fn linear(
-            spec: &mut eredu_nn::LinearSpec,
-            format: eredu_checkpoint::LinearFormat,
+            spec: &mut oi_kit_inference_nn::LinearSpec,
+            format: oi_kit_inference_checkpoint::LinearFormat,
         ) -> Result<(), Error> {
             let mut selected =
                 crate::linear_format::standard_linear_format(spec.weight.id.as_str(), format)?
@@ -229,7 +231,7 @@ impl Declarations {
         }
         fn block(
             spec: &mut BlockConstruction,
-            format: eredu_checkpoint::LinearFormat,
+            format: oi_kit_inference_checkpoint::LinearFormat,
         ) -> Result<(), Error> {
             let topology::AttentionInputParameters::Fused { projection, .. } =
                 &mut spec.attention.input
@@ -265,7 +267,8 @@ impl Declarations {
         }
         let before = self.logical_parameters()?;
         let after = projected.logical_parameters()?;
-        eredu_nn::validate_logical_parameter_topology(&after).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&after)
+            .map_err(Error::backend_source)?;
         if before.len() != after.len()
             || before
                 .iter()

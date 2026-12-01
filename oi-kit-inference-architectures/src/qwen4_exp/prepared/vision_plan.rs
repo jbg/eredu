@@ -2,40 +2,40 @@
 use super::*;
 use crate::qwen::vision::{self, VisionConfig, VisionMode};
 use crate::qwen4_exp::config::MediaTokens;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::RecipeCatalog,
     store::{TensorMetadata, TensorSelection, TensorSourceProvenance},
 };
-use eredu_runtime::ReplicatedTextPhysicalSource;
+use oi_kit_inference_runtime::ReplicatedTextPhysicalSource;
 
 /// Exact projector source factory inputs, validated before opening payload sources.
 #[derive(Clone)]
 pub struct GgufVisionSourcePlan {
-    checkpoint: eredu_gguf::Checkpoint,
-    checkpoint_plan: eredu_checkpoint::schema::GgufCheckpointPlan,
-    mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
-    resolution: eredu_checkpoint::validation::ResolvedCheckpointPlan,
-    catalog: eredu_checkpoint::gguf_store::GgufCatalog,
+    checkpoint: oi_kit_inference_gguf::Checkpoint,
+    checkpoint_plan: oi_kit_inference_checkpoint::schema::GgufCheckpointPlan,
+    mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
+    resolution: oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan,
+    catalog: oi_kit_inference_checkpoint::gguf_store::GgufCatalog,
 }
 impl GgufVisionSourcePlan {
     /// Retained container headers and chosen representations.
-    pub fn checkpoint(&self) -> &eredu_gguf::Checkpoint {
+    pub fn checkpoint(&self) -> &oi_kit_inference_gguf::Checkpoint {
         &self.checkpoint
     }
     /// Exact architecture schema.
-    pub fn checkpoint_plan(&self) -> &eredu_checkpoint::schema::GgufCheckpointPlan {
+    pub fn checkpoint_plan(&self) -> &oi_kit_inference_checkpoint::schema::GgufCheckpointPlan {
         &self.checkpoint_plan
     }
     /// Admitted physical-to-canonical mapping.
-    pub fn mapping(&self) -> &[eredu_gguf::TranslatedTensorLayout] {
+    pub fn mapping(&self) -> &[oi_kit_inference_gguf::TranslatedTensorLayout] {
         &self.mapping
     }
     /// Resolved source contract used by the source factory.
-    pub fn resolution(&self) -> &eredu_checkpoint::validation::ResolvedCheckpointPlan {
+    pub fn resolution(&self) -> &oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan {
         &self.resolution
     }
     /// Canonical metadata only; no readable methods are available.
-    pub fn catalog(&self) -> &eredu_checkpoint::gguf_store::GgufCatalog {
+    pub fn catalog(&self) -> &oi_kit_inference_checkpoint::gguf_store::GgufCatalog {
         &self.catalog
     }
 }
@@ -103,8 +103,8 @@ impl VisionPlan {
                 // The released conversion excludes the vision tower from FP8.
                 // Preserve scalar geometry independently of a caller's byte declaration.
                 let scalar_bytes = match metadata.stored_dtype {
-                    eredu_checkpoint::StoredDtype::F32 => Some(4u64),
-                    eredu_checkpoint::StoredDtype::F16 | eredu_checkpoint::StoredDtype::BF16 => Some(2u64),
+                    oi_kit_inference_checkpoint::StoredDtype::F32 => Some(4u64),
+                    oi_kit_inference_checkpoint::StoredDtype::F16 | oi_kit_inference_checkpoint::StoredDtype::BF16 => Some(2u64),
                     _ => None,
                 };
                 let expected_bytes = scalar_bytes.and_then(|width| {
@@ -117,7 +117,7 @@ impl VisionPlan {
                     || expected_bytes != Some(metadata.encoded_byte_len) || metadata.encoded_byte_len != physical.encoded_byte_len()
                     || physical.catalog_key() != key
                     || metadata.backing_shard.as_deref().is_some_and(|path| path != physical.shard())
-                    || !matches!(physical.source_encoding(), eredu_checkpoint::SourceTensorEncoding::Safetensors(dtype) if dtype == &metadata.stored_dtype)
+                    || !matches!(physical.source_encoding(), oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(dtype) if dtype == &metadata.stored_dtype)
                 {
                     return Err(StoreError::PreparedCatalogMismatch { key });
                 }
@@ -434,10 +434,10 @@ impl GgufVisionPlan {
     /// Admits the published separate GGUF projector using retained headers only.
     pub fn prepare(
         target: &Config,
-        checkpoint: &eredu_gguf::Checkpoint,
+        checkpoint: &oi_kit_inference_gguf::Checkpoint,
     ) -> Result<Self, PreparationError> {
         let invalid = |e: String| PreparationError::Contract(e);
-        struct Catalog<'a>(&'a eredu_gguf::Checkpoint);
+        struct Catalog<'a>(&'a oi_kit_inference_gguf::Checkpoint);
         impl vision::VisionGgufCatalog for Catalog<'_> {
             fn shape(&self, name: &str) -> Option<Vec<usize>> {
                 self.0
@@ -456,11 +456,11 @@ impl GgufVisionPlan {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         if checkpoint.metadata().get("clip.use_gelu")
-            != Some(&eredu_gguf::MetadataValue::Bool(true))
+            != Some(&oi_kit_inference_gguf::MetadataValue::Bool(true))
             || checkpoint
                 .metadata()
                 .get("clip.vision.attention.layer_norm_epsilon")
-                .and_then(eredu_gguf::MetadataValue::as_f32)
+                .and_then(oi_kit_inference_gguf::MetadataValue::as_f32)
                 != Some(1e-6)
         {
             return Err(PreparationError::VisionMismatch {
@@ -493,13 +493,16 @@ impl GgufVisionPlan {
                 _ => vision::translate_gguf_weight_name(n, &[]),
             })
             .map_err(|e| invalid(e.to_string()))?;
-        let resolution = eredu_checkpoint::validation::resolve_gguf_plan(checkpoint, &plan)
-            .map_err(|error| invalid(format!("GGUF vision contract did not resolve: {error:?}")))?;
-        let catalog = eredu_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(
-            checkpoint,
-            &resolution,
-            &mapping,
-        )?;
+        let resolution = oi_kit_inference_checkpoint::validation::resolve_gguf_plan(
+            checkpoint, &plan,
+        )
+        .map_err(|error| invalid(format!("GGUF vision contract did not resolve: {error:?}")))?;
+        let catalog =
+            oi_kit_inference_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(
+                checkpoint,
+                &resolution,
+                &mapping,
+            )?;
         let mut recipes: BTreeMap<_, _> = catalog
             .keys()
             .into_iter()
@@ -533,7 +536,7 @@ impl GgufVisionPlan {
         {
             inputs = inputs.map(|input| DerivedWeightRecipe::Cast {
                 input: Box::new(input),
-                dtype: eredu_checkpoint::recipe::RecipeDtype::F32,
+                dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype::F32,
             });
         }
         recipes.insert(

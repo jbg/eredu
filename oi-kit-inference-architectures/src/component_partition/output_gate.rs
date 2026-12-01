@@ -1,6 +1,6 @@
 //! Exact ownership and replicated scalar geometry of post-projection gates.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::CaptureError,
     component::{ComponentReadRole, ComponentRowMapping},
     ObservationPosition as Position, SymbolicDimension, TensorAxis,

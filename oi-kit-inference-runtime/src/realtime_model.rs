@@ -1,20 +1,20 @@
 //! Family-blind construction of a selected layered realtime model.
 
-use eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::{collections::BTreeMap, marker::PhantomData};
 
-use eredu_checkpoint::quantization::BoundedQuantizationTarget;
-use eredu_checkpoint::recipe::{DerivedWeightRecipe, RecipeMetadata};
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_checkpoint::quantization::BoundedQuantizationTarget;
+use oi_kit_inference_checkpoint::recipe::{DerivedWeightRecipe, RecipeMetadata};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     LayeredArchitecture, LayerwisePolicy, LayerwiseRuntime, ParameterGroupOwner,
     RealtimeWeightComponentRequirement, RealtimeWeightComponentRole,
     RealtimeWeightLoweringRequirement, RuntimeState, SelectedRealtimeRealization,
 };
-use eredu_core::residency::parameter_binding::{WeightBinding, WeightBindingPlan};
+use oi_kit_inference_core::residency::parameter_binding::{WeightBinding, WeightBindingPlan};
 
 /// Architecture-issued identities that bind concrete modules to one selection.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -63,14 +63,16 @@ where
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct RealtimeMaterializationComponent {
     requirement: RealtimeWeightComponentRequirement,
-    source_provenance: Vec<eredu_checkpoint::store::TensorSourceProvenance>,
+    source_provenance: Vec<oi_kit_inference_checkpoint::store::TensorSourceProvenance>,
 }
 
 impl RealtimeMaterializationComponent {
     /// Pairs an exact selected component with its admission-time physical sources.
     pub fn new(
         requirement: RealtimeWeightComponentRequirement,
-        source_provenance: impl IntoIterator<Item = eredu_checkpoint::store::TensorSourceProvenance>,
+        source_provenance: impl IntoIterator<
+            Item = oi_kit_inference_checkpoint::store::TensorSourceProvenance,
+        >,
     ) -> Result<Self, RealtimeModelContractError> {
         let source_provenance = source_provenance.into_iter().collect::<Vec<_>>();
         if requirement.source_occurrences().len() != source_provenance.len()
@@ -106,7 +108,9 @@ impl RealtimeMaterializationComponent {
     }
 
     /// Returns exact physical source provenance in recipe traversal order.
-    pub fn source_provenance(&self) -> &[eredu_checkpoint::store::TensorSourceProvenance] {
+    pub fn source_provenance(
+        &self,
+    ) -> &[oi_kit_inference_checkpoint::store::TensorSourceProvenance] {
         &self.source_provenance
     }
 }
@@ -152,10 +156,14 @@ impl RealtimeMaterializationTask {
                 target: lowering.target().as_str().to_owned(),
             });
         }
-        if let (Some(output), eredu_checkpoint::SourceTensorEncoding::Safetensors(stored)) =
-            (primary.recipe_output(), lowering.descriptor().source())
+        if let (
+            Some(output),
+            oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(stored),
+        ) = (primary.recipe_output(), lowering.descriptor().source())
         {
-            if output.dtype != eredu_checkpoint::recipe::RecipeDtype::from(stored.clone()) {
+            if output.dtype
+                != oi_kit_inference_checkpoint::recipe::RecipeDtype::from(stored.clone())
+            {
                 return Err(RealtimeModelContractError::RecipeEncodingMismatch {
                     target: lowering.target().as_str().to_owned(),
                 });
@@ -193,7 +201,7 @@ struct RealtimeTaskBindingPlan {
 /// Projects the selected transforms into exact checkpoint recipes and output names.
 fn realtime_quantization_targets(
     tasks: &[RealtimeMaterializationTask],
-    quantization: eredu_checkpoint::WeightQuantization,
+    quantization: oi_kit_inference_checkpoint::WeightQuantization,
 ) -> Result<Vec<BoundedQuantizationTarget>, String> {
     let mut targets = BTreeMap::new();
     for lowering in tasks
@@ -240,7 +248,7 @@ fn realtime_quantization_targets(
 /// work publishes authoritative packed outputs.
 fn preflight_realtime_materialization_tasks<B: CheckpointParameterBackend>(
     tasks: &[RealtimeMaterializationTask],
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
 ) -> Result<(), RealtimeModelContractError> {
     for task in tasks {
         let transformed = task.lowering().kind().transforms_payload();
@@ -307,7 +315,7 @@ fn preflight_realtime_materialization_tasks<B: CheckpointParameterBackend>(
 /// Derives the singular canonical binding partitions from exact realtime tasks.
 fn realtime_task_binding_plan(
     tasks: &[RealtimeMaterializationTask],
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
 ) -> Result<RealtimeTaskBindingPlan, RealtimeModelContractError> {
     let mut pinned = Vec::new();
     let mut units = BTreeMap::<ParameterGroupOwner, Vec<WeightBinding>>::new();
@@ -340,7 +348,7 @@ fn realtime_task_binding_plan(
                 WeightBinding::new(
                     target,
                     target,
-                    eredu_checkpoint::store::TensorSelection::Full,
+                    oi_kit_inference_checkpoint::store::TensorSelection::Full,
                     metadata.encoded_byte_len,
                 )
             } else {
@@ -457,7 +465,7 @@ impl PreparedRealtimeModelContract {
 
 /// Generic mechanisms used only to materialize and store a selected model.
 pub trait RealtimeModelConstructionMechanisms<A, B>:
-    eredu_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>
+    oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     A: LayeredArchitecture<B, Self::State>,
@@ -483,23 +491,26 @@ where
             crate::ParameterUnitStorage<B, Self>,
         >;
     /// Mechanism failure.
-    type Error: From<eredu_core::BackendFailure>;
+    type Error: From<oi_kit_inference_core::BackendFailure>;
 
     /// Native storage geometry and encoding for exact portable targets.
-    type ParameterEncoding: eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<B>;
+    type ParameterEncoding: oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
+        B,
+    >;
 }
 
 impl<A, B, M> RealtimeModelConstructionMechanisms<A, B> for M
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    B: eredu_core::backend::LocalComponentStorage<
-        CacheStorage: eredu_core::cache::mechanisms::ResidentKeyValueStorage
-                          + eredu_core::cache::mechanisms::PagedKeyValueStorage,
+    B: oi_kit_inference_core::backend::LocalComponentStorage<
+        CacheStorage: oi_kit_inference_core::cache::mechanisms::ResidentKeyValueStorage
+                          + oi_kit_inference_core::cache::mechanisms::PagedKeyValueStorage,
     >,
     A: LayeredArchitecture<B, crate::state::KeyValueState<B::CacheStorage>, Unit: 'static>,
     M: crate::ParameterUnitMechanisms<B>,
-    M::Parameters: eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<B>,
-    M::UnitPolicy<A::Unit>: LayerwisePolicy<B, A::Unit, Error: From<eredu_core::BackendFailure>>,
+    M::Parameters: oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<B>,
+    M::UnitPolicy<A::Unit>:
+        LayerwisePolicy<B, A::Unit, Error: From<oi_kit_inference_core::BackendFailure>>,
 {
     type State = crate::state::KeyValueState<B::CacheStorage>;
     type PolicyError = <M::UnitPolicy<A::Unit> as LayerwisePolicy<B, A::Unit>>::Error;
@@ -524,8 +535,12 @@ pub trait PreparedRealtimeBinding<B, State, M>: Sized {
 }
 
 /// Realized transport for a selected tensor group.
-pub struct RealtimeTensorResources<B: eredu_core::communication::CommunicationBackend, G, R, I>
-where
+pub struct RealtimeTensorResources<
+    B: oi_kit_inference_core::communication::CommunicationBackend,
+    G,
+    R,
+    I,
+> where
     B::ParallelContext: Sized,
 {
     /// Communication manifest and authority.
@@ -622,9 +637,9 @@ pub fn construct_realtime_execution<A, B, M>(
     mut architecture: A,
     source_architecture: Option<A>,
     prepared: PreparedRealtimeModelContract,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     local_layout: Option<&crate::LocalModelLayout>,
-    transform: Option<eredu_checkpoint::WeightQuantization>,
+    transform: Option<oi_kit_inference_checkpoint::WeightQuantization>,
     mechanisms: &M,
     context: &<<B as NeuralBackend>::Tensor as Tensor>::Context,
 ) -> Result<
@@ -641,7 +656,7 @@ where
     A: LayeredArchitecture<B, M::State> + RealtimeArchitectureIdentity,
     A::Error: std::fmt::Display,
     M::PolicyError: std::fmt::Display,
-    M::Error: std::fmt::Display + From<eredu_core::BackendFailure>,
+    M::Error: std::fmt::Display + From<oi_kit_inference_core::BackendFailure>,
 {
     let (selected, tasks) = prepared.into_parts();
     let requires_source_architecture = selected
@@ -998,7 +1013,7 @@ where
     Mechanism(M),
     /// Native parameter storage preparation failed.
     #[error("realtime parameter storage failed: {0}")]
-    Storage(#[source] eredu_core::BackendFailure),
+    Storage(#[source] oi_kit_inference_core::BackendFailure),
     /// Resident/bounded policy failure reserved for execution-time composition.
     #[error("realtime residency policy failed: {0}")]
     Policy(P),

@@ -3,12 +3,12 @@
 use std::{path::PathBuf, str::FromStr};
 
 use clap::{Parser, ValueEnum};
-use eredu_backend_mlx::native::{ExecutionContext, MlxSafetensorsWeightPacker};
-use eredu_checkpoint::checkpoint_conversion::{
+use oi_kit_inference_backend_mlx::native::{ExecutionContext, MlxSafetensorsWeightPacker};
+use oi_kit_inference_checkpoint::checkpoint_conversion::{
     quantize_checkpoint, CheckpointQuantizationOptions, SafetensorsQuantizationPlan,
     SafetensorsQuantizationTarget,
 };
-use eredu_checkpoint::{AffineQuantization, WeightQuantization};
+use oi_kit_inference_checkpoint::{AffineQuantization, WeightQuantization};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum Mode {

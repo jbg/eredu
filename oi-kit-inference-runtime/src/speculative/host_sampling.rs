@@ -1,15 +1,15 @@
 //! Speculative sampling over host score rows with explicit role-separated randomness.
 
 #[cfg(feature = "tensor-capture")]
-use eredu_core::refinement::PredictionScoreKind;
+use oi_kit_inference_core::refinement::PredictionScoreKind;
 
-use eredu_core::sampling::{
+use oi_kit_inference_core::sampling::{
     host::{HostSampling, HostScores},
     host_random::HostRandomState,
 };
 use std::marker::PhantomData;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::SpeculativeCaptureTypes,
     sampling::{SamplingBackend, TokenDomain},
     speculative::SpeculativeControlError,
@@ -50,7 +50,7 @@ impl<Q: SpeculativeCaptureTypes> HostScoreSource<Q> for OwnedHostScores {
 /// Requests one native predictor row through the backend-neutral readout contract.
 pub struct NativeHostScores;
 
-impl<Q: eredu_core::backend::local_text::HostSpeculativeScoreRead> HostScoreSource<Q>
+impl<Q: oi_kit_inference_core::backend::local_text::HostSpeculativeScoreRead> HostScoreSource<Q>
     for NativeHostScores
 {
     type Logits = Q::Logits;
@@ -161,8 +161,8 @@ where
     #[cfg(feature = "tensor-capture")]
     fn enable_control_capture(
         &mut self,
-        plan: eredu_core::capture::AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        plan: oi_kit_inference_core::capture::AdmittedCapturePlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         super::autoregressive::validate_control_capture(&plan)?;
         if !plan.is_empty() {
             self.capture = Some(std::rc::Rc::new(std::cell::RefCell::new(
@@ -175,7 +175,7 @@ where
     #[cfg(feature = "tensor-capture")]
     fn take_control_captures(
         &mut self,
-    ) -> Vec<eredu_core::speculative::SpeculativePredictionCapture> {
+    ) -> Vec<oi_kit_inference_core::speculative::SpeculativePredictionCapture> {
         self.capture
             .as_ref()
             .map_or_else(Vec::new, |capture| capture.borrow_mut().drain())
@@ -268,7 +268,7 @@ where
         let scores = R::read(logits, placement, context)?;
         #[cfg(feature = "tensor-capture")]
         if let Some(capture) = &self.capture {
-            use eredu_core::speculative::SpeculativeCaptureRole;
+            use oi_kit_inference_core::speculative::SpeculativeCaptureRole;
             let role = match placement {
                 SamplingPlacement::Target => SpeculativeCaptureRole::Target,
                 SamplingPlacement::Draft => SpeculativeCaptureRole::Draft,
@@ -329,7 +329,7 @@ where
                     capture.borrow_mut().observe_read_only(
                         &mut score_capture::HostScoreCapture(_domain),
                         scores,
-                        eredu_core::speculative::SpeculativeCaptureRole::Target,
+                        oi_kit_inference_core::speculative::SpeculativeCaptureRole::Target,
                         history.len() as u64,
                         if mask_token_id.is_some() {
                             PredictionScoreKind::RefinementPosition
@@ -350,7 +350,7 @@ where
                 mask_token_id,
             }),
             domain,
-            &eredu_core::TokenFilter::All,
+            &oi_kit_inference_core::TokenFilter::All,
             &(),
         )
         .map_err(BackendFailure::from_error)?;

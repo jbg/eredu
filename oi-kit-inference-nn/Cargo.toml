@@ -1,20 +1,22 @@
 [package]
-name = "eredu-nn"
-version = "0.2.1"
+publish = ["crates-io"]
+documentation = "https://docs.rs/oi-kit-inference-nn"
+name = "oi-kit-inference-nn"
+version = "0.1.0"
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Backend-neutral neural computation contracts for Eredu architectures"
+description = "Backend-neutral neural computation contracts for oi-kit-inference architectures"
 
 [lints]
 workspace = true
 
 [dependencies]
-eredu-checkpoint.workspace = true
-eredu-gguf.workspace = true
-eredu-nn-macros.workspace = true
+oi-kit-inference-checkpoint.workspace = true
+oi-kit-inference-gguf.workspace = true
+oi-kit-inference-nn-macros.workspace = true
 thiserror.workspace = true
 half.workspace = true
 libm = "0.2"

@@ -11,8 +11,8 @@ use crate::{
     speculative::ExternalPredictionTargetOperationKind,
     ForwardCaptureBundle, PredictionTensorAssemblyPlan,
 };
-use eredu_core::BackendFailure;
-use eredu_nn::{Error, NeuralBackend, Tensor};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{Error, NeuralBackend, Tensor};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Retains source-free placement plans for a loaded external-assistant target.
@@ -62,7 +62,7 @@ impl ExternalTargetPlacements {
         &mut self,
         kind: ExternalPredictionTargetOperationKind,
         input_shape: &[i32],
-    ) -> Result<Option<PredictionTensorAssemblyPlan>, eredu_nn::Error> {
+    ) -> Result<Option<PredictionTensorAssemblyPlan>, oi_kit_inference_nn::Error> {
         if let std::collections::btree_map::Entry::Vacant(entry) = self.operations.entry(kind) {
             let placement = self
                 .discovery

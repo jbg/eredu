@@ -4,10 +4,10 @@ use crate::{
     ear_decoder_layered::{DecoderKernel, DecoderRuntimeState},
     ear_pipeline::DecoderPipelineExecution,
 };
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::StateLayout;
-use eredu_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::StateLayout;
+use oi_kit_inference_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
 
 /// Typed architecture retained by a selected stage.
 pub type EarDecoderPipelineArchitecture<B> =
@@ -50,7 +50,7 @@ where
 
 impl<B, P> DecoderPipelineExecution<B> for EarDecoderPipeline<B, P>
 where
-    B: eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::DistributedNeuralBackend,
     P: BoundComponentPipeline<EarDecoderPipelineArchitecture<B>, B, DecoderRuntimeState<B::Tensor>>,
 {
     type State = DecoderRuntimeState<B::Tensor>;

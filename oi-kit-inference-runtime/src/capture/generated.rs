@@ -4,10 +4,10 @@ use super::*;
 /// Converts neural source facts into capture metadata without materializing a
 /// tensor or inferring precision from a geometry-only prototype.
 pub fn generated_capture_source(
-    source: &eredu_nn::GeneratedTensorSource,
+    source: &oi_kit_inference_nn::GeneratedTensorSource,
 ) -> GeneratedCaptureSource {
-    use eredu_core::checkpoint::TensorDtype;
-    use eredu_nn::TensorElementType;
+    use oi_kit_inference_core::checkpoint::TensorDtype;
+    use oi_kit_inference_nn::TensorElementType;
     GeneratedCaptureSource {
         creation_bytes: source.creation_bytes,
         source_dtype: source.element_type.map(|element_type| match element_type {
@@ -53,7 +53,10 @@ pub(super) struct GeneratedCapture<'a, B: CaptureBackend + ?Sized> {
 impl<B: CaptureBackend + ?Sized> CaptureBackend for GeneratedCapture<'_, B> {
     type Tensor = B::Tensor;
     type Error = GeneratedFailure<B::Error>;
-    fn source_dtype(&self, _: &Self::Tensor) -> Option<eredu_core::checkpoint::TensorDtype> {
+    fn source_dtype(
+        &self,
+        _: &Self::Tensor,
+    ) -> Option<oi_kit_inference_core::checkpoint::TensorDtype> {
         match &self.value {
             Some(value) => self.backend.source_dtype(value),
             None => self.source.source_dtype.clone(),

@@ -1,6 +1,6 @@
 # Nemotron-Labs-Diffusion numerical evidence
 
-`eredu-architectures::nemotron_labs_diffusion` owns the explicit text geometry,
+`oi-kit-inference-architectures::nemotron_labs_diffusion` owns the explicit text geometry,
 SafeTensors source names, shared text invocation equations, Pixtral image layers,
 spatial projector, and image preparation policy. The neutral architecture registry
 admits SafeTensors text and VLM configurations and retains their prepared construction
@@ -65,14 +65,14 @@ its published mixed K-quant encodings; the selected bounded neural execution
 decodes projections to F32.
 
 ```sh
-CARGO_INCREMENTAL=0 cargo build -p eredu --release \
+CARGO_INCREMENTAL=0 cargo build -p oi-kit-inference --release \
   --no-default-features --features mlx,metal --example nemotron_generation_modes
 target/release/examples/nemotron_generation_modes \
   PINNED_SPIRITBUUN_14B_Q8_0_GGUF INDEPENDENT_REFERENCE_F32_SAFETENSORS disk
 ```
 
 ```sh
-cargo run -p eredu --no-default-features --features mlx,metal \
+cargo run -p oi-kit-inference --no-default-features --features mlx,metal \
   --example nemotron_generation_modes -- \
   PINNED_INTELLAGENTS_3B_Q4_K_M_GGUF INDEPENDENT_REFERENCE_F32_SAFETENSORS disk
 ```
@@ -86,7 +86,7 @@ parity is unvalidated unless explicitly recorded below.
 ## Pinned admission evidence
 
 The fixture catalog in
-`eredu-architectures/tests/fixtures/nemotron_labs_diffusion/releases.json` records
+`oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/releases.json` records
 the configuration digests, published tensor header shapes, weight sizes and LFS
 SHA256 digests for all seven official releases. Tokenizer, template and processor
 assets also record their published SHA256 or Git blob digest. Independent
@@ -110,7 +110,7 @@ layers, and learned spatial merger. The 3B and 14B query projection widths are
 ## Released 3B comparison
 
 The complete NVIDIA 3B artifact is outside tracked source at
-`/private/tmp/eredu-nemotron-reference/3B`. Its `model.safetensors` is
+`/private/tmp/oi-kit-inference-nemotron-reference/3B`. Its `model.safetensors` is
 7,663,347,000 bytes with SHA256
 `8c4beff3a8a2ec76708f33e67d18c8baecf099ebd5aa5a152ea1cce494b2b51c`.
 The independent reference executes the Python implementation from the pinned
@@ -120,13 +120,13 @@ MLX CPU with FP32 parameters; this evidence does not establish BF16 execution
 tolerances or native distributed correctness.
 
 ```sh
-python eredu-evaluation/scripts/nemotron_diffusion_reference.py \
-  /private/tmp/eredu-nemotron-reference/3B \
-  /private/tmp/eredu-nemotron-reference/3B/reference-f32.safetensors
-cargo run -p eredu --no-default-features --features mlx \
+python oi-kit-inference-evaluation/scripts/nemotron_diffusion_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B/reference-f32.safetensors
+cargo run -p oi-kit-inference --no-default-features --features mlx \
   --example nemotron_diffusion_reference -- \
-  /private/tmp/eredu-nemotron-reference/3B \
-  /private/tmp/eredu-nemotron-reference/3B/reference-f32.safetensors
+  /private/tmp/oi-kit-inference-nemotron-reference/3B \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B/reference-f32.safetensors
 ```
 
 The reference prefills `[1, 100, 200]`, then causally appends `[17]`, `[31]`, and
@@ -213,18 +213,18 @@ Minimum invocation cosine similarity is 0.99897828 for 8B and 0.99992731 for
 checkpoint directory in the commands below to reproduce those comparisons.
 
 ```sh
-python eredu-evaluation/scripts/nemotron_diffusion_reference.py \
-  /private/tmp/eredu-nemotron-reference/3B \
-  /private/tmp/eredu-nemotron-reference/3B/reference-adapter-bf16-components.safetensors \
+python oi-kit-inference-evaluation/scripts/nemotron_diffusion_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B/reference-adapter-bf16-components.safetensors \
   --draft-adapter --compute-dtype bf16 --trace-components
-EREDU_NEMOTRON_RELEASE_ROOT=/private/tmp/eredu-nemotron-reference/3B \
-  CARGO_INCREMENTAL=0 cargo test -p eredu \
+OI_KIT_INFERENCE_NEMOTRON_RELEASE_ROOT=/private/tmp/oi-kit-inference-nemotron-reference/3B \
+  CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference \
   --no-default-features --features mlx,metal --test released_reference_acceptance \
   normal_loader_released_adapter_matches_independent_causal_and_draft_rows \
   -- --ignored --nocapture --test-threads=1
-python eredu-evaluation/scripts/nemotron_adapter_precision.py \
-  /private/tmp/eredu-nemotron-reference/3B \
-  /private/tmp/eredu-nemotron-reference/3B/reference-adapter-bf16-components.safetensors
+python oi-kit-inference-evaluation/scripts/nemotron_adapter_precision.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B/reference-adapter-bf16-components.safetensors
 ```
 
 The same released-weight reference covers the other two distinct text geometries.
@@ -365,14 +365,14 @@ The common request table passes the same released image-conditioned sequence in
 70.21 seconds, with identical acknowledgement positions and resumed token 1278.
 It retains both prepared images through two full 32-position diffusion blocks,
 per-position finalization and causal append. Set
-`EREDU_NEMOTRON_IMAGE_REQUEST_TABLE=1` to select that execution in the test below.
+`OI_KIT_INFERENCE_NEMOTRON_IMAGE_REQUEST_TABLE=1` to select that execution in the test below.
 
 Processor agreement is measured separately before neural rounding. Maximum FP32
 pixel error is 0.000003934 under the 0.00001 bound; five of 14,112 values round
 to different BF16 values because scalar and OpenCV cubic accumulation orders
 differ. Bitwise neural evidence therefore applies to identical prepared inputs,
 not to end-to-end BF16 processing across those two resize implementations. With
-eredu's prepared pixels, the measured causal maximum logit difference is
+oi-kit-inference's prepared pixels, the measured causal maximum logit difference is
 0.35351562 and row KL divergence is 0.005835124; diffusion maxima are 0.25 and
 0.001542319. All 19 causal and 127 of 128 diffusion greedy rows agree. These
 differences remain separate from the identical-input network comparison.
@@ -383,38 +383,38 @@ gain and after gain. It checks native and published normalized embeddings;
 this numerical envelope does not replace the final-logit comparison.
 
 ```sh
-PYTHONPATH=/private/tmp/eredu-nemotron-reference/transformers-4.57.1 \
-  python eredu-evaluation/scripts/nemotron_pixtral_reference.py \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
-  /private/tmp/eredu-nemotron-reference/VLM-8B/reference-bf16-context.safetensors \
+PYTHONPATH=/private/tmp/oi-kit-inference-nemotron-reference/transformers-4.57.1 \
+  python oi-kit-inference-evaluation/scripts/nemotron_pixtral_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B/reference-bf16-context.safetensors \
   --text-context --compute-dtype bf16
-EREDU_NEMOTRON_RELEASE_ROOT=/private/tmp/eredu-nemotron-reference/VLM-8B \
-  CARGO_INCREMENTAL=0 cargo test -p eredu \
+OI_KIT_INFERENCE_NEMOTRON_RELEASE_ROOT=/private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference \
   --no-default-features --features mlx,metal,image --test released_reference_acceptance \
   normal_loader_released_pixtral_prepared_context_matches_independent_rows \
   -- --ignored --nocapture --test-threads=1
-python eredu-evaluation/scripts/nemotron_pixtral_precision.py \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
-  /private/tmp/eredu-nemotron-reference/VLM-8B/reference-bf16-context.safetensors
+python oi-kit-inference-evaluation/scripts/nemotron_pixtral_precision.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B/reference-bf16-context.safetensors
 ```
 
 ```sh
-python eredu-evaluation/scripts/nemotron_pixtral_reference.py \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
-  /private/tmp/eredu-nemotron-reference/VLM-8B/reference-vision-f32.safetensors
-cargo run -p eredu --no-default-features --features mlx \
+python oi-kit-inference-evaluation/scripts/nemotron_pixtral_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B/reference-vision-f32.safetensors
+cargo run -p oi-kit-inference --no-default-features --features mlx \
   --example nemotron_diffusion_reference -- \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
-  /private/tmp/eredu-nemotron-reference/VLM-8B/reference-vision-f32.safetensors \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B/reference-vision-f32.safetensors \
   --vision-only
-cargo run -p eredu-architectures --example nemotron_tokenizer_admission -- \
-  /private/tmp/eredu-nemotron-reference
+cargo run -p oi-kit-inference-architectures --example nemotron_tokenizer_admission -- \
+  /private/tmp/oi-kit-inference-nemotron-reference
 ```
 
 The complete released VLM also passes image-conditioned text prefill and three
 cached decode steps, with a 32-position transient canvas after each causal call.
 The published processor and tokenizer construct the full 16-position context;
-eredu's marker IDs agree exactly. The canonical frontiers are 16, 17, 18 and 19.
+oi-kit-inference's marker IDs agree exactly. The canonical frontiers are 16, 17, 18 and 19.
 Maximum causal logit error is 0.00008500 and maximum diffusion logit error is
 0.00006104. Every image and text layer passes the same FP32 tolerance above;
 maximum layer error is 0.00067139. Resident planned, current and peak parameter
@@ -430,16 +430,16 @@ retained KV cache and invocation activations. Source GGUF/SafeTensors payload
 sizes are distinct from decoded logical parameter bytes.
 
 ```sh
-PYTHONPATH=/private/tmp/eredu-nemotron-reference/transformers-4.57.1 \
-  /private/tmp/eredu-nemotron-reference/python-text/bin/python \
-  eredu-evaluation/scripts/nemotron_pixtral_reference.py \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
-  /private/tmp/eredu-nemotron-reference/VLM-8B/reference-context-f32.safetensors \
+PYTHONPATH=/private/tmp/oi-kit-inference-nemotron-reference/transformers-4.57.1 \
+  /private/tmp/oi-kit-inference-nemotron-reference/python-text/bin/python \
+  oi-kit-inference-evaluation/scripts/nemotron_pixtral_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B/reference-context-f32.safetensors \
   --text-context
-cargo run -p eredu --no-default-features --features mlx,metal \
+cargo run -p oi-kit-inference --no-default-features --features mlx,metal \
   --example nemotron_diffusion_reference -- \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
-  /private/tmp/eredu-nemotron-reference/VLM-8B/reference-context-f32.safetensors \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B/reference-context-f32.safetensors \
   --vision-context
 ```
 
@@ -448,7 +448,7 @@ corresponding bounded reference comparison. All image layers, text layers and
 logit rows pass the same tolerances in each policy.
 
 All seven fast-tokenizer vocabularies pass canonical extent, BOS, EOS and reserved
-mask checks through `eredu-text`. VLM additionally checks its image delimiters.
+mask checks through `oi-kit-inference-text`. VLM additionally checks its image delimiters.
 Encoding `Hello, world!` without added special tokens yields
 `[22177, 1044, 4304, 1033]` for every release.
 
@@ -488,14 +488,14 @@ handoff; a direct CPU comparison of every refinement position remains separate
 from these cached causal comparisons.
 
 ```sh
-python eredu-evaluation/scripts/nemotron_diffusion_reference.py \
-  /private/tmp/eredu-nemotron-reference/3B \
-  /private/tmp/eredu-nemotron-reference/mlx-3B-4bit/reference-affine-cpu-f32.safetensors \
-  --mlx-affine /private/tmp/eredu-nemotron-reference/mlx-3B-4bit \
+python oi-kit-inference-evaluation/scripts/nemotron_diffusion_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B \
+  /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit/reference-affine-cpu-f32.safetensors \
+  --mlx-affine /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit \
   --mlx-embedding-rounding bf16_cpu
 target/release/examples/nemotron_generation_modes \
-  /private/tmp/eredu-nemotron-reference/mlx-3B-4bit \
-  /private/tmp/eredu-nemotron-reference/mlx-3B-4bit/reference-affine-cpu-f32.safetensors disk
+  /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit \
+  /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit/reference-affine-cpu-f32.safetensors disk
 ```
 
 Comparison with official BF16 weights is a separate quality measurement. On the
@@ -508,21 +508,21 @@ The smaller native-versus-decoded errors above establish execution of the
 quantized artifact rather than equality to the official floating weights.
 
 ```sh
-python eredu-evaluation/scripts/nemotron_diffusion_reference.py \
-  /private/tmp/eredu-nemotron-reference/3B \
-  /private/tmp/eredu-nemotron-reference/mlx-3B-4bit/reference-f32.safetensors \
-  --mlx-affine /private/tmp/eredu-nemotron-reference/mlx-3B-4bit
-cargo run -p eredu --no-default-features --features mlx,metal \
+python oi-kit-inference-evaluation/scripts/nemotron_diffusion_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/3B \
+  /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit/reference-f32.safetensors \
+  --mlx-affine /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit
+cargo run -p oi-kit-inference --no-default-features --features mlx,metal \
   --example nemotron_diffusion_reference -- \
-  /private/tmp/eredu-nemotron-reference/mlx-3B-4bit \
-  /private/tmp/eredu-nemotron-reference/mlx-3B-4bit/reference-f32.safetensors \
+  /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit \
+  /private/tmp/oi-kit-inference-nemotron-reference/mlx-3B-4bit/reference-f32.safetensors \
   --device gpu
 ```
 
 ```sh
-python eredu-evaluation/scripts/nemotron_pixtral_fixture.py \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
-  eredu-evaluation/fixtures/nemotron_labs_diffusion/pixtral-numeric.json
+python oi-kit-inference-evaluation/scripts/nemotron_pixtral_fixture.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
+  oi-kit-inference-evaluation/fixtures/nemotron_labs_diffusion/pixtral-numeric.json
 ```
 
 ## Pinned GGUF execution
@@ -591,14 +591,14 @@ CRLF, combining marks, Greek, emoji and protocol tokens. Every official release
 and all four pinned GGUF language tokenizers agree on these IDs.
 
 ```sh
-PYTHONPATH=/private/tmp/eredu-nemotron-gguf/llama-cpp-reference/gguf-py \
-  /private/tmp/eredu-nemotron-reference/python-text/bin/python \
-  eredu-evaluation/scripts/nemotron_diffusion_reference.py \
-  /private/tmp/eredu-nemotron-reference/14B REFERENCE.safetensors \
+PYTHONPATH=/private/tmp/oi-kit-inference-nemotron-gguf/llama-cpp-reference/gguf-py \
+  /private/tmp/oi-kit-inference-nemotron-reference/python-text/bin/python \
+  oi-kit-inference-evaluation/scripts/nemotron_diffusion_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/14B REFERENCE.safetensors \
   --gguf PINNED.gguf
-cargo run -p eredu --no-default-features --features mlx,metal \
+cargo run -p oi-kit-inference --no-default-features --features mlx,metal \
   --example nemotron_diffusion_reference -- \
-  /private/tmp/eredu-nemotron-reference/14B REFERENCE.safetensors \
+  /private/tmp/oi-kit-inference-nemotron-reference/14B REFERENCE.safetensors \
   --gguf PINNED.gguf
 ```
 
@@ -676,9 +676,9 @@ decoded comparison and its residency figures above.
 
 ```sh
 PYTHONPATH=TRANSFORMERS_4_57_1:PINNED_LLAMA_CPP/gguf-py \
-  python eredu-evaluation/scripts/nemotron_pixtral_reference.py \
+  python oi-kit-inference-evaluation/scripts/nemotron_pixtral_reference.py \
   OFFICIAL_VLM_DIRECTORY REFERENCE.safetensors --text-context --gguf GGUF_DIRECTORY
-cargo run -p eredu --no-default-features --features mlx,metal \
+cargo run -p oi-kit-inference --no-default-features --features mlx,metal \
   --example nemotron_diffusion_reference -- \
   OFFICIAL_VLM_DIRECTORY REFERENCE.safetensors \
   --gguf GGUF_DIRECTORY/VLM8B-F16.gguf \
@@ -689,13 +689,13 @@ The normal-loader mixed-precision comparison and sampled handoffs use:
 
 ```sh
 PYTHONPATH=TRANSFORMERS_4_57_1:PINNED_LLAMA_CPP/gguf-py \
-  python eredu-evaluation/scripts/nemotron_pixtral_reference.py \
+  python oi-kit-inference-evaluation/scripts/nemotron_pixtral_reference.py \
   OFFICIAL_VLM_DIRECTORY GGUF_DIRECTORY/reference-context-mixed.safetensors \
   --text-context --gguf GGUF_DIRECTORY --compute-dtype mixed
-EREDU_NEMOTRON_RELEASE_ROOT=OFFICIAL_VLM_DIRECTORY \
-  EREDU_NEMOTRON_MODEL_SOURCE=GGUF_DIRECTORY/VLM8B-F16.gguf \
-  EREDU_NEMOTRON_IMAGE_REFERENCE=GGUF_DIRECTORY/reference-context-mixed.safetensors \
-  env CARGO_INCREMENTAL=0 cargo test -p eredu \
+OI_KIT_INFERENCE_NEMOTRON_RELEASE_ROOT=OFFICIAL_VLM_DIRECTORY \
+  OI_KIT_INFERENCE_NEMOTRON_MODEL_SOURCE=GGUF_DIRECTORY/VLM8B-F16.gguf \
+  OI_KIT_INFERENCE_NEMOTRON_IMAGE_REFERENCE=GGUF_DIRECTORY/reference-context-mixed.safetensors \
+  env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference \
   --no-default-features --features mlx,metal,image --test released_reference_acceptance \
   normal_loader_released_pixtral_prepared_context_matches_independent_rows \
   -- --ignored --nocapture --test-threads=1
@@ -728,9 +728,9 @@ logit bounds and host-layerwise residency measurements as its single-file source
 
 ```sh
 PYTHONPATH=PINNED_LLAMA_CPP/gguf-py \
-  python eredu-evaluation/scripts/nemotron_gguf_repack.py \
+  python oi-kit-inference-evaluation/scripts/nemotron_gguf_repack.py \
   PINNED_ARTIFACT.gguf OUTPUT_DIRECTORY --maximum-bytes 1000000000
-cargo run -p eredu-checkpoint --example gguf_catalog_fingerprint -- \
+cargo run -p oi-kit-inference-checkpoint --example gguf_catalog_fingerprint -- \
   OUTPUT_DIRECTORY/ARTIFACT-00001-of-00003.gguf
 ```
 
@@ -811,14 +811,14 @@ handoff on the independently compared quantized execution; it does not claim
 identical sampling output to the official BF16 weights.
 
 ```sh
-PYTHONPATH=/private/tmp/eredu-nemotron-reference/transformers-4.57.1 \
-  /private/tmp/eredu-nemotron-reference/python-text/bin/python \
-  eredu-evaluation/scripts/nemotron_pixtral_reference.py \
-  /private/tmp/eredu-nemotron-reference/VLM-8B \
+PYTHONPATH=/private/tmp/oi-kit-inference-nemotron-reference/transformers-4.57.1 \
+  /private/tmp/oi-kit-inference-nemotron-reference/python-text/bin/python \
+  oi-kit-inference-evaluation/scripts/nemotron_pixtral_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B \
   PINNED_FP8_DIRECTORY/reference-mixed-context.safetensors \
   --text-context --tensor-fp8 PINNED_FP8_DIRECTORY --compute-dtype mixed
-EREDU_NEMOTRON_RELEASE_ROOT=PINNED_FP8_DIRECTORY \
-  env CARGO_INCREMENTAL=0 cargo test -p eredu \
+OI_KIT_INFERENCE_NEMOTRON_RELEASE_ROOT=PINNED_FP8_DIRECTORY \
+  env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference \
   --no-default-features --features mlx,metal,image --test released_reference_acceptance \
   normal_loader_released_pixtral_prepared_context_matches_independent_rows \
   -- --ignored --nocapture --test-threads=1
@@ -835,12 +835,12 @@ bytes, with 583 ordinary unit evictions. These decoded parameter and conversion
 measurements exclude separately retained KV cache and invocation activations.
 
 ```sh
-PYTHONPATH=/private/tmp/eredu-nemotron-reference/transformers-4.57.1 \
-  /private/tmp/eredu-nemotron-reference/python-text/bin/python \
-  eredu-evaluation/scripts/nemotron_pixtral_reference.py \
-  /private/tmp/eredu-nemotron-reference/VLM-8B REFERENCE.safetensors \
+PYTHONPATH=/private/tmp/oi-kit-inference-nemotron-reference/transformers-4.57.1 \
+  /private/tmp/oi-kit-inference-nemotron-reference/python-text/bin/python \
+  oi-kit-inference-evaluation/scripts/nemotron_pixtral_reference.py \
+  /private/tmp/oi-kit-inference-nemotron-reference/VLM-8B REFERENCE.safetensors \
   --text-context --tensor-fp8 PINNED_FP8_DIRECTORY
-cargo run -p eredu --no-default-features --features mlx,metal \
+cargo run -p oi-kit-inference --no-default-features --features mlx,metal \
   --example nemotron_diffusion_reference -- \
   PINNED_FP8_DIRECTORY REFERENCE.safetensors --vision-context
 ```
@@ -861,7 +861,7 @@ cases, with causal RMS drift 0.219131–0.263460 and diffusion drift
 0.093945–0.112041. These cases do not establish task-level quantization quality.
 
 ```sh
-python eredu-evaluation/scripts/nemotron_quantized_quality.py \
+python oi-kit-inference-evaluation/scripts/nemotron_quantized_quality.py \
   QUANTIZED_REFERENCE.safetensors OFFICIAL_REFERENCE.safetensors \
   --output quality-vs-official.json
 ```
@@ -904,7 +904,7 @@ speculative conformance cases pass in 0.22 seconds; the focused diffusion table
 selection, EOS, cancellation and failed-publication cases pass in 0.01 seconds.
 
 ```sh
-env CARGO_INCREMENTAL=0 cargo test -p eredu-core --lib packed_media_extents -- --nocapture
+env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference-core --lib packed_media_extents -- --nocapture
 ```
 
 The shared neutral verification cursor passes the independently enumerable
@@ -955,7 +955,7 @@ pending command adds its retained workspace declaration to the forecast without
 advancing output or spending snapshot credits.
 
 ```sh
-env CARGO_INCREMENTAL=0 cargo test -p eredu --no-default-features --features mlx --test native_execution_control shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts -- --nocapture
+env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference --no-default-features --features mlx --test native_execution_control shared_target_prepared_modes_preserve_output_and_pending_adapter_forecasts -- --nocapture
 ```
 
 The masked selected-token, forced dependent-suffix and numerical-fork regression
@@ -999,10 +999,10 @@ forced choices, mode commands, capture, snapshots/forks and invalid-token failur
 The native adapter, portable families, public MLX tests/examples and CLI compile.
 
 ```sh
-env CARGO_INCREMENTAL=0 cargo test -p eredu-core --lib backend::tests
-env CARGO_INCREMENTAL=0 cargo test -p eredu-runtime --lib memory_forecast::
-env CARGO_INCREMENTAL=0 cargo test -p eredu --no-default-features --test backend_conformance
-env CARGO_INCREMENTAL=0 cargo test -p eredu --no-default-features --features mlx --test native_execution_control native_cpu_ -- --nocapture
+env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference-core --lib backend::tests
+env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference-runtime --lib memory_forecast::
+env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference --no-default-features --test backend_conformance
+env CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference --no-default-features --features mlx --test native_execution_control native_cpu_ -- --nocapture
 ```
 
 These Ring results validate local CPU participants. GPU collectives, multi-host

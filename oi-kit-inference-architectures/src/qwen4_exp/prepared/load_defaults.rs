@@ -1,7 +1,7 @@
 //! Practical ordinary-load defaults; explicit execution controls remain authoritative.
 use super::{Config, TargetLoadError};
-use eredu_core::cache::append_stream::AppendStreamLimits;
-use eredu_runtime::{
+use oi_kit_inference_core::cache::append_stream::AppendStreamLimits;
+use oi_kit_inference_runtime::{
     AppendStreamLoadPolicy, BoundedExecutionPolicy, BoundedExecutionPolicyError,
     CacheResidencyPolicy, DraftingLoadRequest, InvocationLimits, NormalizedLoadRequest,
     ParameterBankLoadOptions, RowLookupLimits, RowLookupLoadPolicy, TiledSelectionLimits,
@@ -115,7 +115,7 @@ fn default_policy(
     let bank = match request.weight_residency().parameter_bank_cache() {
         Some(explicit) => explicit,
         None => ParameterBankLoadOptions::new(
-            eredu_core::residency::OffloadConfig::new(
+            oi_kit_inference_core::residency::OffloadConfig::new(
                 Some((64 << 20).max(acquisition)),
                 Some(0),
                 1,

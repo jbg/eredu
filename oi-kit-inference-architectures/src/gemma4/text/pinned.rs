@@ -1,6 +1,6 @@
 //! Static text parameter ownership shared by construction and cold consumers.
 use crate::gemma4::ModelArgs;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, LinearSpec, LogicalParameterDeclaration,
     NormalizationConstructionSpec, ParameterSpec,
 };
@@ -28,7 +28,7 @@ impl PerLayerSpec {
             &self.projection.format,
             args.linear_format_for(self.projection.weight.id.as_str()),
         )?;
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projected)
     }
@@ -140,9 +140,9 @@ impl Declaration {
     pub(crate) fn project_formats(&self, args: &ModelArgs) -> Result<Self, Error> {
         fn format(
             weight: &ParameterSpec,
-            old: &eredu_nn::LinearFormatSpec,
+            old: &oi_kit_inference_nn::LinearFormatSpec,
             args: &ModelArgs,
-        ) -> Result<eredu_nn::LinearFormatSpec, Error> {
+        ) -> Result<oi_kit_inference_nn::LinearFormatSpec, Error> {
             let mut format = crate::linear_format::standard_linear_format(
                 weight.id.as_str(),
                 args.linear_format_for(weight.id.as_str()),
@@ -208,7 +208,7 @@ impl Declaration {
             }
         }
         let parameters = self.logical_parameters()?;
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         let embedding_name =
             crate::gemma4::config::canonical_weight_name(embedding.weight.id.as_str());

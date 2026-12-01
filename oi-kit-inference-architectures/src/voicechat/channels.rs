@@ -7,7 +7,7 @@
 use super::config::ChannelPolicy;
 use super::function_head_layered::FunctionHeadSpec;
 use crate::decoder::StaticModules;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, EmbeddingLookupPolicy, EmbeddingOperator, LinearFormatSpec,
     LinearOperator, NeuralBackend, Parameterized, Tensor, TensorElementType,
     VocabularyParallelRange,
@@ -27,10 +27,10 @@ pub const TEXT_PAD_ID: i32 = 12;
 pub enum ChannelError {
     /// Selected physical parameter placement differs from the tensor communicator.
     #[error(transparent)]
-    TensorLayout(#[from] eredu_runtime::TensorParallelLayoutError),
+    TensorLayout(#[from] oi_kit_inference_runtime::TensorParallelLayoutError),
     /// Shared component declaration or invocation is invalid.
     #[error(transparent)]
-    Component(#[from] eredu_runtime::ComponentDefinitionError),
+    Component(#[from] oi_kit_inference_runtime::ComponentDefinitionError),
     /// The configuration changes the released channel equations.
     #[error("{0}")]
     Configuration(&'static str),
@@ -50,31 +50,31 @@ pub enum ChannelError {
     },
     /// Portable execution graph is invalid.
     #[error(transparent)]
-    Graph(#[from] eredu_runtime::ExecutionGraphError),
+    Graph(#[from] oi_kit_inference_runtime::ExecutionGraphError),
     /// Graph units cannot map to one stable residency order.
     #[error(transparent)]
-    UnitLayout(#[from] eredu_runtime::ExecutionUnitLayoutError),
+    UnitLayout(#[from] oi_kit_inference_runtime::ExecutionUnitLayoutError),
     /// Runtime state geometry or indexing is invalid.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
     /// Ordered layer policy is invalid.
     #[error(transparent)]
-    Schedule(#[from] eredu_core::LayerScheduleError),
+    Schedule(#[from] oi_kit_inference_core::LayerScheduleError),
     /// Cold parameter dimensions or placement are invalid.
     #[error(transparent)]
-    Parameters(#[from] eredu_runtime::ParallelPlanError),
+    Parameters(#[from] oi_kit_inference_runtime::ParallelPlanError),
     /// Exact parameter ownership is invalid.
     #[error(transparent)]
-    Ownership(#[from] eredu_runtime::ArchitectureParameterError),
+    Ownership(#[from] oi_kit_inference_runtime::ArchitectureParameterError),
     /// Portable state identity is invalid.
     #[error(transparent)]
-    Identity(#[from] eredu_core::cache::PromptCacheError),
+    Identity(#[from] oi_kit_inference_core::cache::PromptCacheError),
     /// Parameter provider or submission failed with its original source retained.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
     /// A neural mechanism failed, retaining its original source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }
 
 /// Explicit repetition and allocation limit for an already tokenized system prompt.

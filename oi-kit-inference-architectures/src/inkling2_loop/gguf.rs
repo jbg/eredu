@@ -2,13 +2,13 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     gguf_store::GgufWeightStore,
     schema::{CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint},
     store::{PreparedCheckpointSource, SharedCheckpointSource, StoreError},
     validation::{resolve_gguf_plan, CheckpointValidation, ResolvedCheckpointPlan},
 };
-use eredu_gguf::{
+use oi_kit_inference_gguf::{
     Checkpoint, Endian, GgmlType, MetadataArray, MetadataValue, QuantizedTensorRepresentation,
 };
 
@@ -34,7 +34,7 @@ impl GgufDecoderConfig {
             .map(|tensor| tensor.descriptor())
             .find(|tensor| tensor.name == "token_embd_norm.weight")
             .ok_or_else(|| layout("missing Inkling 2 embedding normalization gain"))?;
-        use eredu_checkpoint::StoredDtype;
+        use oi_kit_inference_checkpoint::StoredDtype;
         let dtype = match gain.ggml_type {
             GgmlType::F16 => StoredDtype::F16,
             GgmlType::Bf16 => StoredDtype::BF16,
@@ -80,7 +80,7 @@ impl GgufDecoderConfig {
                     .then(|| {
                         (
                             tensor.name.clone(),
-                            eredu_checkpoint::LinearFormat::GgufIQuant {
+                            oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
                                 ggml_type: tensor.ggml_type,
                                 endian: shard.endian(),
                             },
@@ -125,30 +125,32 @@ impl Text {
         name: &str,
         input: i32,
         output: i32,
-    ) -> Result<Option<eredu_nn::LinearSpec>, eredu_nn::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::LinearSpec>, oi_kit_inference_nn::Error> {
         let Some(&endian) = self.packed_projections.get(name) else {
             return Ok(None);
         };
-        let mut format =
-            eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::GgufIQuant {
+        let mut format = oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
                 ggml_type: GgmlType::Q8_0,
                 endian,
-            })?;
+            },
+        )?;
         if endian == Endian::Little
             && (name == "output.weight" || self.arithmetic == DecoderArithmetic::OrderedFloat32)
         {
             let reduction = if name == "output.weight" {
-                eredu_nn::Q8BlockReduction::Pairs
+                oi_kit_inference_nn::Q8BlockReduction::Pairs
             } else {
-                eredu_nn::Q8BlockReduction::Serial
+                oi_kit_inference_nn::Q8BlockReduction::Serial
             };
-            format = format.with_arithmetic(eredu_nn::LinearArithmetic::Q8Blocks(reduction))?;
+            format = format
+                .with_arithmetic(oi_kit_inference_nn::LinearArithmetic::Q8Blocks(reduction))?;
         }
-        Ok(Some(eredu_nn::LinearSpec {
+        Ok(Some(oi_kit_inference_nn::LinearSpec {
             input,
             output,
-            weight: eredu_nn::ParameterSpec::trainable(name)
-                .map_err(eredu_nn::Error::backend_source)?,
+            weight: oi_kit_inference_nn::ParameterSpec::trainable(name)
+                .map_err(oi_kit_inference_nn::Error::backend_source)?,
             bias: None,
             format,
         }))
@@ -158,7 +160,7 @@ impl Text {
         &self,
         layout: DecoderLayout,
         name: &str,
-    ) -> Result<bool, eredu_nn::Error> {
+    ) -> Result<bool, oi_kit_inference_nn::Error> {
         if self.q8_input_projections.is_empty() {
             return Ok(false);
         }
@@ -196,7 +198,9 @@ fn admitted_decoder_config(metadata: &Metadata) -> Result<Text, CheckpointError>
     decoder_config(metadata)
 }
 
-pub(crate) fn prepare_projector(checkpoint: Checkpoint) -> Result<Checkpoint, eredu_gguf::Error> {
+pub(crate) fn prepare_projector(
+    checkpoint: Checkpoint,
+) -> Result<Checkpoint, oi_kit_inference_gguf::Error> {
     let packed = packed_projector_projections(&checkpoint);
     let checkpoint = checkpoint.into_tensor_representation(
         packed.keys().cloned(),
@@ -207,8 +211,8 @@ pub(crate) fn prepare_projector(checkpoint: Checkpoint) -> Result<Checkpoint, er
 
 fn decode_checkpoint_where(
     checkpoint: Checkpoint,
-    should_decode: impl Fn(&eredu_gguf::TensorDescriptor) -> bool,
-) -> Result<Checkpoint, eredu_gguf::Error> {
+    should_decode: impl Fn(&oi_kit_inference_gguf::TensorDescriptor) -> bool,
+) -> Result<Checkpoint, oi_kit_inference_gguf::Error> {
     let encoded = checkpoint
         .tensors()
         .map(|tensor| tensor.descriptor())
@@ -235,10 +239,10 @@ pub enum GgufArtifactError {
     },
     /// GGUF provenance or tensor mapping failed.
     #[error(transparent)]
-    Gguf(#[from] eredu_gguf::Error),
+    Gguf(#[from] oi_kit_inference_gguf::Error),
     /// The decoder component definition disagreed with the resolved layout.
     #[error(transparent)]
-    Definition(#[from] eredu_nn::Error),
+    Definition(#[from] oi_kit_inference_nn::Error),
     /// The retained store could not be constructed.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -247,7 +251,7 @@ pub enum GgufArtifactError {
 /// Target and optional projector with retained exact GGUF header resolutions.
 pub struct AdmittedGguf {
     text: Text,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
     target: (Checkpoint, ResolvedCheckpointPlan),
     projector: Option<((Checkpoint, ResolvedCheckpointPlan), Vision)>,
 }
@@ -464,8 +468,9 @@ fn sliding_pattern(metadata: &Metadata, count: usize) -> Result<&[bool], Checkpo
     }
 }
 
-pub(super) fn decoder_key(name: &str) -> Result<String, eredu_nn::Error> {
-    let missing = || eredu_nn::Error::backend(format!("no Inkling 2 GGUF tensor for {name}"));
+pub(super) fn decoder_key(name: &str) -> Result<String, oi_kit_inference_nn::Error> {
+    let missing =
+        || oi_kit_inference_nn::Error::backend(format!("no Inkling 2 GGUF tensor for {name}"));
     let name = name.strip_prefix("model.llm.").ok_or_else(missing)?;
     let pinned = match name {
         "embed.weight" => "token_embd.weight",
@@ -836,17 +841,19 @@ pub(super) fn packed_projector_spec(
     name: &str,
     bias: Option<&str>,
     rows: Option<i32>,
-) -> Result<Option<eredu_nn::LinearSpec>, eredu_nn::Error> {
-    use eredu_nn::{Error, LinearArithmetic, LinearFormatSpec, LinearSpec, ParameterSpec};
+) -> Result<Option<oi_kit_inference_nn::LinearSpec>, oi_kit_inference_nn::Error> {
+    use oi_kit_inference_nn::{
+        Error, LinearArithmetic, LinearFormatSpec, LinearSpec, ParameterSpec,
+    };
     let Some(&[input, output]) = projections.get(name) else {
         return Ok(None);
     };
     // The transformer always processes CLS plus whole patch groups. After
     // merging, the projection span depends on the admitted image grid.
     let arithmetic = if name.starts_with("v.blk.") || rows.is_some_and(|rows| rows % 2 != 0) {
-        LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Pairs)
+        LinearArithmetic::Q8Blocks(oi_kit_inference_nn::Q8BlockReduction::Pairs)
     } else {
-        LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Serial)
+        LinearArithmetic::Q8Blocks(oi_kit_inference_nn::Q8BlockReduction::Serial)
     };
     Ok(Some(LinearSpec {
         input: i32::try_from(input).map_err(Error::backend_source)?,
@@ -856,10 +863,12 @@ pub(super) fn packed_projector_spec(
             .map(ParameterSpec::trainable)
             .transpose()
             .map_err(Error::backend_source)?,
-        format: LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::GgufIQuant {
-            ggml_type: GgmlType::Q8_0,
-            endian: Endian::Little,
-        })?
+        format: LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
+                ggml_type: GgmlType::Q8_0,
+                endian: Endian::Little,
+            },
+        )?
         .with_arithmetic(arithmetic)?,
     }))
 }

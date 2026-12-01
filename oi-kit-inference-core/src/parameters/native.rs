@@ -6,8 +6,8 @@ use crate::{
     consensus::BoundedConsensusTransport,
     Completion, TextGenerationBackend,
 };
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::LinearCompanionRole;
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::LinearCompanionRole;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
@@ -23,7 +23,7 @@ pub struct EffectiveParameterLayout {
     /// Logical local shape of the decoded parameter.
     pub shape: Vec<u64>,
     /// Placement of logical rows within the encoded storage.
-    pub row_layout: eredu_nn::LinearRowLayout,
+    pub row_layout: oi_kit_inference_nn::LinearRowLayout,
     /// Apply the outer factor after decoding the E2M1 block value.
     pub nvfp4_outer_factor: bool,
     scale: Option<String>,
@@ -36,7 +36,7 @@ impl EffectiveParameterLayout {
         Self {
             format,
             shape,
-            row_layout: eredu_nn::LinearRowLayout::Contiguous,
+            row_layout: oi_kit_inference_nn::LinearRowLayout::Contiguous,
             nvfp4_outer_factor: false,
             scale: None,
             affine_bias: None,
@@ -83,7 +83,7 @@ pub trait ParameterNative<B: TextGenerationBackend>:
     TextSessionNative<
         B,
         TextValues: NativeTextValues<Tensor = Self::ParameterValue>,
-        ParameterValue: eredu_nn::Tensor,
+        ParameterValue: oi_kit_inference_nn::Tensor,
         ControlTransport: Clone
                               + BoundedConsensusTransport<
             Completion: Completion<Error: Send + Sync + 'static>,
@@ -91,21 +91,23 @@ pub trait ParameterNative<B: TextGenerationBackend>:
     > + TextTransactionMechanisms<Error = B::Error>
 {
     /// Reports the physical encoding of a native tensor.
-    fn parameter_dtype(value: &Self::ParameterValue) -> eredu_checkpoint::recipe::RecipeDtype;
+    fn parameter_dtype(
+        value: &Self::ParameterValue,
+    ) -> oi_kit_inference_checkpoint::recipe::RecipeDtype;
     /// Reports which physical encoding a selected checkpoint dtype uses on this backend.
     fn prepared_parameter_dtype(
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
-    ) -> Result<eredu_checkpoint::recipe::RecipeDtype, ParameterError>;
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
+    ) -> Result<oi_kit_inference_checkpoint::recipe::RecipeDtype, ParameterError>;
     /// Reports support for one exact layout with its declared companions.
     fn effective_parameter_supported(
         layout: &EffectiveParameterLayout,
         shape: &[u64],
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> bool;
     /// Reports the input arithmetic for the selected effective projection.
     fn parameter_input_transform(
         layout: &EffectiveParameterLayout,
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> ProjectionInputTransform;
 
     /// Translates a rejected portable selection.

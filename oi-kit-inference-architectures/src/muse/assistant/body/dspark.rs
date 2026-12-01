@@ -11,7 +11,7 @@ use crate::{
     decoder::ComponentInstrumentation,
     muse::{AttentionEquation, DecoderPolicy, LearnedRmsNorm, TransformerBlock, WeightConvention},
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, Error, GroupedNeuralBackend, Parameterized, Tensor, TensorElementType,
 };
 
@@ -138,11 +138,11 @@ impl DsparkBodyDefinition {
 
     pub(in crate::muse::assistant) fn memory_body(
         &self,
-    ) -> eredu_runtime::memory_forecast::ConditionedPredictionBody {
+    ) -> oi_kit_inference_runtime::memory_forecast::ConditionedPredictionBody {
         let g = &self.geometry;
         let blocks = &self.selected_parameters().blocks;
         let heads = blocks[0].attention.projection.geometry;
-        eredu_runtime::memory_forecast::ConditionedPredictionBody {
+        oi_kit_inference_runtime::memory_forecast::ConditionedPredictionBody {
             hidden: g.hidden as u64,
             captures: g.captures as u64,
             layers: g.layers as u64,

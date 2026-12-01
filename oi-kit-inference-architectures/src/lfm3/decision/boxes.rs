@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use eredu_core::decision::{BoxDetection, DecisionAnswer, ImageBox};
+use oi_kit_inference_core::decision::{BoxDetection, DecisionAnswer, ImageBox};
 
 use super::{
     readout::{interpolate, ChoiceReadout},

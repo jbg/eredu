@@ -6,7 +6,7 @@ pub(in crate::discovery) mod prediction;
 pub(in crate::discovery) fn shared_units(
     g: &mut Builder,
     spec: &crate::nemotron_h::mlp::SparseMoeSpec,
-    norm: &eredu_nn::NormalizationConstructionSpec,
+    norm: &oi_kit_inference_nn::NormalizationConstructionSpec,
     layer: usize,
     path: &str,
     operator: &str,

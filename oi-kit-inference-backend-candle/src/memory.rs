@@ -1,13 +1,13 @@
 //! Host and device memory observations for Candle placements.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capability::{ExecutionMemoryPlacement, NativeMemoryFacts, ParameterMemoryFacts},
     AllocatorCachePolicyReport, AllocatorCachePolicySource, AllocatorObservation,
     AllocatorTelemetry, AvailableMemory, BackendFailure, Observed, PhysicalMemorySemantics,
 };
 
 #[cfg(any(feature = "cuda", all(feature = "metal", target_os = "macos")))]
-use eredu_core::{capability::DeviceMemoryCapacity, ObservationKind};
+use oi_kit_inference_core::{capability::DeviceMemoryCapacity, ObservationKind};
 
 use crate::{CandleContext, CandlePlacement};
 
@@ -30,7 +30,7 @@ fn metal_semantics(device: &candle_metal_kernels::metal::Device) -> PhysicalMemo
 
 #[cfg(all(feature = "metal", target_os = "macos"))]
 fn metal_memory(device: &candle_metal_kernels::metal::Device) -> AvailableMemory {
-    let mut memory = eredu_core::host_memory::observe(metal_semantics(device));
+    let mut memory = oi_kit_inference_core::host_memory::observe(metal_semantics(device));
     if memory.physical_semantics == PhysicalMemorySemantics::SeparateTiers {
         let recommended = device.recommended_max_working_set_size() as u64;
         let allocated = device.current_allocated_size() as u64;
@@ -65,7 +65,7 @@ fn cuda_semantics(context: &CudaContext) -> PhysicalMemorySemantics {
 
 #[cfg(feature = "cuda")]
 fn cuda_memory(context: &CudaContext) -> AvailableMemory {
-    let mut memory = eredu_core::host_memory::observe(cuda_semantics(context));
+    let mut memory = oi_kit_inference_core::host_memory::observe(cuda_semantics(context));
     if memory.physical_semantics == PhysicalMemorySemantics::SeparateTiers {
         memory.device = Some(DeviceMemoryCapacity {
             total_bytes: context.total_mem().map_or_else(
@@ -89,7 +89,7 @@ pub(crate) fn discover_memory(
     placement: CandlePlacement,
 ) -> Result<AvailableMemory, BackendFailure> {
     match placement {
-        CandlePlacement::Cpu => Ok(eredu_core::host_memory::observe(
+        CandlePlacement::Cpu => Ok(oi_kit_inference_core::host_memory::observe(
             PhysicalMemorySemantics::Unified,
         )),
         #[cfg(all(feature = "metal", target_os = "macos"))]
@@ -190,7 +190,7 @@ pub(crate) fn placement_memory(context: &CandleContext) -> ParameterMemoryFacts 
         candle_core::Device::Metal(device) => metal_memory(device.device()),
         #[cfg(feature = "cuda")]
         candle_core::Device::Cuda(device) => cuda_memory(device.cuda_stream().context()),
-        _ => eredu_core::host_memory::observe(native.physical_semantics),
+        _ => oi_kit_inference_core::host_memory::observe(native.physical_semantics),
     };
     let allocator = match &context.device {
         candle_core::Device::Cpu => Some("candle:cpu".into()),

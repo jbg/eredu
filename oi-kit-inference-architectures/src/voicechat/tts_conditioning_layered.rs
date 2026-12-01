@@ -11,12 +11,12 @@ use super::{
     tts_mog::{f32_shape, TtsError},
     tts_rvq_layered::RvqExecution,
 };
-use eredu_core::BackendFailure;
-use eredu_core::SubmissionBackend;
-use eredu_nn::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, DistributedNeuralBackend, NeuralBackend, Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -112,11 +112,11 @@ pub(crate) fn declared_local_dimensions(
             "empty conditioning feature partition",
         ));
     }
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |group| {
-            Ok::<_, TtsError>(eredu_runtime::ParameterGroupSelection::Logical(
+            Ok::<_, TtsError>(oi_kit_inference_runtime::ParameterGroupSelection::Logical(
                 group.partition_units().map(|_| {
                     if group.logical_name() == format!("{CHARACTER}.tokens") {
                         character.clone()
@@ -143,7 +143,7 @@ pub trait ConditioningExecution<B: NeuralBackend> {
     fn immutable_parameters_identity(
         &self,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Option<&eredu_core::resources::ResourceIdentity> {
+    ) -> Option<&oi_kit_inference_core::resources::ResourceIdentity> {
         None
     }
 
@@ -497,7 +497,7 @@ pub(super) fn declared_parameters(
     let f = &d.fusion;
     push(
         0,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{CHARACTER}.tokens"),
             ParameterRole::Channels,
             Some(c.tokens.dimensions as usize),
@@ -507,7 +507,7 @@ pub(super) fn declared_parameters(
     );
     push(
         0,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{CHARACTER}.projection"),
             ParameterRole::ColumnProjection,
             Some(c.projection.output as usize),
@@ -522,7 +522,7 @@ pub(super) fn declared_parameters(
     if !flags.is_empty() {
         push(
             0,
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 format!("{CHARACTER}.flags"),
                 ParameterRole::Replicated,
                 None,
@@ -533,7 +533,7 @@ pub(super) fn declared_parameters(
     }
     push(
         1,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{INGRESS}.projection"),
             ParameterRole::ColumnProjection,
             Some(i.projection.shape[1] as usize),
@@ -547,7 +547,7 @@ pub(super) fn declared_parameters(
     }
     push(
         1,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{INGRESS}.controls"),
             ParameterRole::Replicated,
             None,
@@ -559,7 +559,7 @@ pub(super) fn declared_parameters(
     projections.extend(f.text.logical_parameters()?);
     push(
         2,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{FUSION}.projections"),
             ParameterRole::ColumnProjection,
             Some(f.audio.output as usize),
@@ -572,7 +572,7 @@ pub(super) fn declared_parameters(
     controls.extend(f.norm.logical_parameters()?);
     push(
         2,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{FUSION}.controls"),
             ParameterRole::Replicated,
             None,
@@ -597,9 +597,9 @@ impl<B: NeuralBackend> ComponentKernel<B> for ConditioningKernel<B> {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, TtsError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, TtsError> {
         if state.global_layer_offset() != 0
             || *state.layout() != StatelessComponentState::state_layout()?
         {
@@ -607,7 +607,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for ConditioningKernel<B> {
                 "conditioning stateless layout differs from selected identity",
             ));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "nemotron_voicechat",
             "voicechat_conditioning",
             format!("{:?}", self.dimensions),
@@ -702,7 +702,7 @@ impl<B: NeuralBackend> ComponentEquations<B, StatelessComponentState> for Condit
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut StatelessComponentState,
         _: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -788,16 +788,16 @@ impl<B: NeuralBackend> ComponentEquations<B, StatelessComponentState> for Condit
 }
 
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<TtsError, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<TtsError, P>,
 ) -> TtsError {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -850,7 +850,7 @@ impl<B: NeuralBackend> ResidentConditioning<B> {
                 vec![ConditioningUnit::Fusion(fusion)],
             ],
         )
-        .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?;
+        .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?;
         Ok(Self { runtime })
     }
 }
@@ -867,7 +867,7 @@ impl<B: NeuralBackend> std::fmt::Debug for ResidentConditioning<B> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for ResidentConditioning<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for group in self.runtime.units() {
             for unit in group {
@@ -877,7 +877,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for ResidentConditioning<B> {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for group in self.runtime.units_mut() {
             for unit in group {
@@ -1018,7 +1018,7 @@ impl<B: DistributedNeuralBackend> ConditioningKernel<B> {
             "parallel conditioning requires rank-local construction",
         ))?;
         let description = self.definition.parameters();
-        eredu_runtime::validate_tensor_parallel_layout(
+        oi_kit_inference_runtime::validate_tensor_parallel_layout(
             "voicechat.tts.conditioning",
             description,
             selected,
@@ -1071,7 +1071,8 @@ fn gather_features<B: DistributedNeuralBackend>(
     Ok(B::sum_parallel(padded, parallel, context)?)
 }
 
-impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::StatelessComponentState>
+impl<B: DistributedNeuralBackend>
+    ParallelComponentKernel<B, oi_kit_inference_runtime::StatelessComponentState>
     for ConditioningKernel<B>
 {
     fn begin_parallel<'a>(
@@ -1196,7 +1197,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, ConditioningUnit<B>>,
 {
-    units: eredu_runtime::BoundStatelessComponent<
+    units: oi_kit_inference_runtime::BoundStatelessComponent<
         ComponentAdapter<ComponentDefinition, ConditioningKernel<B>>,
         B,
         P,
@@ -1210,7 +1211,7 @@ where
     P: LayerwisePolicy<B, ConditioningUnit<B>>,
 {
     pub(super) fn new(
-        units: eredu_runtime::BoundStatelessComponent<
+        units: oi_kit_inference_runtime::BoundStatelessComponent<
             ComponentAdapter<ComponentDefinition, ConditioningKernel<B>>,
             B,
             P,
@@ -1221,19 +1222,19 @@ where
     }
 }
 
-impl<B, P, C> eredu_runtime::UnitPolicyResidency for BoundConditioning<B, P, C>
+impl<B, P, C> oi_kit_inference_runtime::UnitPolicyResidency for BoundConditioning<B, P, C>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    P: LayerwisePolicy<B, ConditioningUnit<B>> + eredu_runtime::UnitPolicyResidency,
+    P: LayerwisePolicy<B, ConditioningUnit<B>> + oi_kit_inference_runtime::UnitPolicyResidency,
     P::Error: std::fmt::Display,
 {
-    fn residency(&self) -> Result<eredu_runtime::ResidencyReport, BackendFailure> {
+    fn residency(&self) -> Result<oi_kit_inference_runtime::ResidencyReport, BackendFailure> {
         self.units.residency()
     }
 
     fn dense_stream_report(
         &self,
-    ) -> Result<Option<eredu_runtime::DenseDiskStreamReport>, BackendFailure> {
+    ) -> Result<Option<oi_kit_inference_runtime::DenseDiskStreamReport>, BackendFailure> {
         self.units.dense_stream_report()
     }
 }
@@ -1244,7 +1245,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, ConditioningUnit<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn execute(
         &mut self,
@@ -1332,14 +1333,15 @@ impl<B, P, C> ConditioningExecution<B> for BoundConditioning<B, P, C>
 where
     B: DistributedNeuralBackend
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    P: LayerwisePolicy<B, ConditioningUnit<B>> + eredu_runtime::ImmutableParameterPolicy<B>,
+    P: LayerwisePolicy<B, ConditioningUnit<B>>
+        + oi_kit_inference_runtime::ImmutableParameterPolicy<B>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn immutable_parameters_identity(
         &self,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Option<&eredu_core::resources::ResourceIdentity> {
+    ) -> Option<&oi_kit_inference_core::resources::ResourceIdentity> {
         self.units.immutable_parameters_identity(context)
     }
 

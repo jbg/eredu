@@ -1,4 +1,4 @@
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -51,20 +51,23 @@ fn publisher_templates_match_python_jinja_exactly() {
 }
 
 #[test]
-#[ignore = "requires verified pinned artifacts; set EREDU_K2_ARTIFACT_ROOT"]
+#[ignore = "requires verified pinned artifacts; set OI_KIT_INFERENCE_K2_ARTIFACT_ROOT"]
 fn released_tokenizers_match_publisher_token_ids() {
-    let root = std::path::PathBuf::from(std::env::var("EREDU_K2_ARTIFACT_ROOT").unwrap());
+    let root =
+        std::path::PathBuf::from(std::env::var("OI_KIT_INFERENCE_K2_ARTIFACT_ROOT").unwrap());
     for (family, filename) in [
         ("dense", "K2-Horizon-1B-BF16.gguf"),
         ("mova", "K2-Horizon-36B-BF16.gguf"),
     ] {
         let tokenizer = Tokenizer::from_file(root.join(family).join("tokenizer.json")).unwrap();
         let reader =
-            eredu_gguf::Reader::open(root.join(format!("{family}-gguf")).join(filename)).unwrap();
-        let gguf =
-            eredu_text::gguf::from_metadata(&reader.metadata().clone().into_iter().collect())
-                .unwrap()
+            oi_kit_inference_gguf::Reader::open(root.join(format!("{family}-gguf")).join(filename))
                 .unwrap();
+        let gguf = oi_kit_inference_text::gguf::from_metadata(
+            &reader.metadata().clone().into_iter().collect(),
+        )
+        .unwrap()
+        .unwrap();
         for case in cases()
             .into_iter()
             .filter(|case| case.template.starts_with(family))

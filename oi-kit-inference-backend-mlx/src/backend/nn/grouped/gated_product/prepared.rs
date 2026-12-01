@@ -3,8 +3,8 @@
 use super::super::super::{gated_arithmetic, matrix};
 use super::*;
 use crate::native_quantization::{routed_decode_projection, RoutedDecodeActivation};
-use eredu_checkpoint::GgmlType;
-use eredu_nn::LinearRowLayout;
+use oi_kit_inference_checkpoint::GgmlType;
+use oi_kit_inference_nn::LinearRowLayout;
 use safemlx::{transforms::graph_replay::ReplayGraph, DeviceType};
 use std::sync::Arc;
 
@@ -88,7 +88,7 @@ impl PackedGatedProductGroups {
             || !(1..=32).contains(&indices.dim(1))
             || coefficients.shape() != indices.shape()
             || coefficients.dtype() != Dtype::Float32
-            || self.reduction != eredu_nn::GroupReduction::Sum
+            || self.reduction != oi_kit_inference_nn::GroupReduction::Sum
             || self.gate_up_proj_bias.as_ref().is_some()
             || self.down_proj_bias.as_ref().is_some()
             || self.native_fp8

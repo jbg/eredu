@@ -1,6 +1,6 @@
 //! Capture coordinates follow declared equations and retained parameter placement.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::CaptureError,
     component::{ComponentTensorTransform, ComponentTensorTransformEquation as Equation},
     speculative::SpeculativeCaptureScope,
@@ -161,7 +161,7 @@ fn register_one(
             input_width,
             output_width,
         } => {
-            let token_axes = |axes: &[eredu_core::TensorAxis]| {
+            let token_axes = |axes: &[oi_kit_inference_core::TensorAxis]| {
                 matches!(axes, [token, _] if token.dimension == SymbolicDimension::TokenRows)
                     || matches!(axes, [batch, sequence, _] if batch.dimension == SymbolicDimension::Batch && sequence.dimension == SymbolicDimension::Sequence)
             };

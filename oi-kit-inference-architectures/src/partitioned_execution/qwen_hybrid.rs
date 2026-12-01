@@ -8,19 +8,20 @@ fn architecture<E>(error: impl std::fmt::Display) -> DenseDecoderPartitionedDisp
 pub(super) fn prepare<B, S, V>(
     args: &crate::qwen::hybrid::HybridConfig,
     selected: SelectedPartitionedAdmission<
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ReplicatedTextRequirements,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ReplicatedTextRequirements,
     >,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     V: PartitionedArchitectureVisitor<B, S>,
 {
     prepare_with::<B, S, _, _, _>(args, selected, store, context, |prepared, store| {
@@ -31,27 +32,28 @@ where
 fn prepare_with<B, S, F, O, E>(
     args: &crate::qwen::hybrid::HybridConfig,
     selected: SelectedPartitionedAdmission<
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ReplicatedTextRequirements,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ReplicatedTextRequirements,
     >,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     finish: F,
 ) -> Result<O, DenseDecoderPartitionedDispatchError<E>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     F: FnOnce(
         PreparedPartitionedArchitecture<
             B,
             crate::qwen::hybrid::LayeredModel<B>,
             crate::qwen::hybrid::LocalGeometry,
-            eredu_runtime::NoAuxiliaryBoundarySchema,
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
         >,
-        eredu_checkpoint::store::SharedCheckpointSource,
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<O, E>,
 {
     if args.is_moe() || args.mtp_num_hidden_layers != 0 {
@@ -92,10 +94,10 @@ where
             &complete_state,
             &state_plan,
             geometry.clone(),
-            eredu_runtime::NoAuxiliaryBoundarySchema::new(selected_args.hidden_size),
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(selected_args.hidden_size),
         )
         .map_err(architecture)?;
-    let tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
+    let tasks = oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
         selected.materialization_tasks(),
         &parameters,
         &partition,
@@ -123,7 +125,7 @@ where
                 &complete_state,
                 &state_plan,
                 source_geometry.clone(),
-                eredu_runtime::NoAuxiliaryBoundarySchema::new(source_args.hidden_size),
+                oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(source_args.hidden_size),
             )
             .map_err(architecture)?;
         let model = crate::qwen::hybrid::QwenKernel::<B>::from_partition(
@@ -166,21 +168,22 @@ where
 pub(super) fn prepare_prediction<B, S, M, V>(
     args: &crate::qwen::hybrid::HybridConfig,
     selected: SelectedPartitionedAdmission<
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ReplicatedTextRequirements,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ReplicatedTextRequirements,
     >,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
     V: PartitionedPredictionTargetVisitor<B, S, M>,
 {
@@ -193,16 +196,17 @@ where
 pub(super) fn prepare_routed<B, S, V>(
     args: &crate::qwen::hybrid::HybridConfig,
     selected: SelectedPartitionedAdmission<SelectedRoutedTextRealization, RoutedTextRequirements>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     V: FamilyRoutedPartitionVisitor<B, S, crate::qwen::hybrid::LayeredModel<B>>,
 {
     if !args.is_moe() || args.mtp_num_hidden_layers != 0 {
@@ -248,7 +252,7 @@ where
             &complete_state,
             &state_plan,
             geometry.clone(),
-            eredu_runtime::NoAuxiliaryBoundarySchema::new(selected_args.hidden_size),
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(selected_args.hidden_size),
         )
         .map_err(architecture)?;
     let source_architecture = if selected.base().text().uses_weight_transform() {
@@ -276,7 +280,7 @@ where
                 &complete_state,
                 &state_plan,
                 source_geometry.clone(),
-                eredu_runtime::NoAuxiliaryBoundarySchema::new(args.hidden_size),
+                oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(args.hidden_size),
             )
             .map_err(architecture)?;
         let mut model = crate::qwen::hybrid::QwenKernel::<B>::from_partition(

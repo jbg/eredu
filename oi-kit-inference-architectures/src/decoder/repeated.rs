@@ -4,8 +4,8 @@
 //! Logical invocations retain independent state while declared canonical owners
 //! determine residency, pipeline replicas and materialization.
 
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
-use eredu_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
 use std::{collections::BTreeMap, ops::Range};
 
 /// One execution and state index, with an independent checkpoint block identity.
@@ -130,7 +130,7 @@ impl RepeatedDecoderSchedule {
 /// Self aliases keep shared originals in the executable catalog when another
 /// invocation consumes them through a recipe.
 pub fn recipes(
-    parameters: &eredu_runtime::ArchitectureParameterDescription,
+    parameters: &oi_kit_inference_runtime::ArchitectureParameterDescription,
 ) -> BTreeMap<String, DerivedWeightRecipe> {
     let mut result = BTreeMap::new();
     if parameters.invocations().logical_addresses().len()
@@ -141,7 +141,7 @@ pub fn recipes(
     for group in parameters.groups() {
         if !matches!(
             group.owner(),
-            eredu_runtime::ParameterGroupOwner::ExecutionUnit { .. }
+            oi_kit_inference_runtime::ParameterGroupOwner::ExecutionUnit { .. }
         ) {
             continue;
         }

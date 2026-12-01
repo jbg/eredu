@@ -10,9 +10,9 @@ use super::config::GemmaConfig;
 use crate::decoder::{
     AttentionProjection, BlockParameterFields, Config, PartitionedConfig, TransformerBlock,
 };
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, Error, GatedProductPolicy, NeuralBackend, RotaryAlgorithm,
     RotaryArithmetic, RotarySpec, Tensor, TensorElementType,
 };
@@ -111,7 +111,7 @@ impl TransformerConfig {
     /// Resolves storage extensions against one exact retained stack before allocation.
     pub(crate) fn validate_formats(
         &self,
-        declaration: &impl eredu_nn::DeclareLogicalParameters,
+        declaration: &impl oi_kit_inference_nn::DeclareLogicalParameters,
     ) -> Result<(), Error> {
         let parameters = declaration.logical_parameters()?;
         let slots = parameters
@@ -126,7 +126,7 @@ impl TransformerConfig {
                 ))
             })?;
             if *format != LinearFormat::Dense
-                && (slot.role != eredu_nn::LogicalParameterRole::LinearWeight
+                && (slot.role != oi_kit_inference_nn::LogicalParameterRole::LinearWeight
                     || slot.shape.len() != 2
                     || slot.linear_format.is_none())
             {
@@ -143,7 +143,7 @@ impl TransformerConfig {
     }
 }
 impl Config for TransformerConfig {
-    fn linear_compute_element(&self) -> Option<eredu_nn::TensorElementType> {
+    fn linear_compute_element(&self) -> Option<oi_kit_inference_nn::TensorElementType> {
         self.precision.projection_element()
     }
     fn model_family(&self) -> &'static str {
@@ -215,8 +215,8 @@ impl Config for TransformerConfig {
             self.geometry.attn_logit_softcapping.map(|n| n as f32)
         }
     }
-    fn attention_arithmetic(&self) -> eredu_nn::AttentionArithmetic {
-        eredu_nn::AttentionArithmetic::InputScores
+    fn attention_arithmetic(&self) -> oi_kit_inference_nn::AttentionArithmetic {
+        oi_kit_inference_nn::AttentionArithmetic::InputScores
     }
     fn vocabulary_size(&self) -> i32 {
         // No vocabulary axis: full language-model static construction rejects
@@ -306,19 +306,19 @@ impl PartitionedConfig for TransformerConfig {
 
 /// Resident component assembly using the same layered equations as bounded execution.
 pub struct TtsTransformer<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             super::tts_transformer_layered::TransformerKernel<B>,
         >,
         B,
         super::tts_transformer_layered::TransformerStateMarker<B>,
     >,
 }
-impl<B: NeuralBackend> eredu_nn::Parameterized<B::Tensor> for TtsTransformer<B> {
+impl<B: NeuralBackend> oi_kit_inference_nn::Parameterized<B::Tensor> for TtsTransformer<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for group in self.runtime.units() {
             for unit in group {
@@ -328,7 +328,7 @@ impl<B: NeuralBackend> eredu_nn::Parameterized<B::Tensor> for TtsTransformer<B> 
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for group in self.runtime.units_mut() {
             for unit in group {
@@ -351,12 +351,12 @@ impl<B: NeuralBackend> TtsTransformer<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, super::tts_transformer_layered::TransformerError> {
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::new(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::new(
                 super::tts_transformer_layered::TransformerKernel::new(declaration)?
                     .into_component()?,
                 context,
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Adopts independently materialized blocks and normalization without replacements.
@@ -371,11 +371,11 @@ impl<B: NeuralBackend> TtsTransformer<B> {
             vec![TransformerUnit::Norm(norm)],
         ];
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::from_units(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::from_units(
                 TransformerKernel::new(declaration)?.into_component()?,
                 units,
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Exact retained transformer equations and physical formats.
@@ -421,8 +421,10 @@ impl<B: NeuralBackend> super::tts_transformer_layered::TransformerExecution<B>
     }
 }
 
-impl<B: NeuralBackend, C: AttentionCache<B::Tensor> + eredu_runtime::RuntimeLayerState<B>>
-    super::tts_transformer_layered::CausalTransformerExecution<B, [C]> for TtsTransformer<B>
+impl<
+        B: NeuralBackend,
+        C: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeLayerState<B>,
+    > super::tts_transformer_layered::CausalTransformerExecution<B, [C]> for TtsTransformer<B>
 {
     fn causal_position(
         &self,
@@ -518,7 +520,7 @@ impl<B: NeuralBackend> AttentionCache<B::Tensor> for NoTransformerCache<B> {
     }
 }
 
-impl<B: NeuralBackend> eredu_runtime::RuntimeLayerState<B> for NoTransformerCache<B> {
+impl<B: NeuralBackend> oi_kit_inference_runtime::RuntimeLayerState<B> for NoTransformerCache<B> {
     type RetainedValues<'a>
         = std::iter::Empty<&'a B::Tensor>
     where

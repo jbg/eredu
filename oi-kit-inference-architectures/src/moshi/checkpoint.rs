@@ -1,6 +1,6 @@
 //! Strict physical catalogs and canonical recipes for Moshi-family checkpoints.
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{
         AtomicRecipeSet, DerivedWeightRecipe, MatrixRecipeMember, RecipeAlias, RecipeCatalog,
     },
@@ -97,7 +97,7 @@ struct PhysicalSource {
     flattened: bool,
 }
 struct StorageExtension<'a> {
-    parameter: &'a eredu_nn::ParameterSpec,
+    parameter: &'a oi_kit_inference_nn::ParameterSpec,
     source: Option<PhysicalSource>,
     rows: Option<std::ops::Range<usize>>,
 }
@@ -106,7 +106,7 @@ fn storage_extensions<'a>(
     config: &MoshiConfig,
     declarations: &'a super::declarations::Declarations,
 ) -> Result<Vec<StorageExtension<'a>>, String> {
-    use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+    use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
     declarations
         .logical_parameters()
         .map_err(|e| e.to_string())?
@@ -233,7 +233,7 @@ fn matrix_constraint(
         out.push(
             SafetensorsTensorConstraint::required(name, shape, StoredDtypeConstraint::Floating)
                 .with_aliases(aliases)
-                .with_linear_format(eredu_checkpoint::LinearFormat::Dense),
+                .with_linear_format(oi_kit_inference_checkpoint::LinearFormat::Dense),
         );
         return Ok(());
     };
@@ -254,14 +254,19 @@ fn matrix_constraint(
             WeightQuantization::GgufIQuant { .. } => unreachable!(),
         },
     };
-    let mut constraints =
-        eredu_checkpoint::schema::matrix_for_packed_words(name, aliases, shape, quantization, None)
-            .map_err(|error| error.to_string())?;
+    let mut constraints = oi_kit_inference_checkpoint::schema::matrix_for_packed_words(
+        name,
+        aliases,
+        shape,
+        quantization,
+        None,
+    )
+    .map_err(|error| error.to_string())?;
     for constraint in &mut constraints {
         match &constraint.linear_companion {
             None => constraint.linear_format = Some(quantization.into()),
             Some(companion) => {
-                use eredu_checkpoint::schema::LinearCompanionKind;
+                use oi_kit_inference_checkpoint::schema::LinearCompanionKind;
                 let suffix = match companion.kind {
                     LinearCompanionKind::Scale => "scales",
                     LinearCompanionKind::AffineBias => "biases",

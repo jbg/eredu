@@ -1,18 +1,18 @@
 //! Architecture-owned speech startup and invocation over native mechanisms.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     realtime_mechanisms::{RealtimeQueue, SpeechRealtimeNative},
     sampling::{host_random::HostRandomState, host_tensor::HostTensorSampling},
 };
 use std::sync::Arc;
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     components::{BoundVoiceChatComponents, LocalInvocationBranch},
     observation::VoiceChatHostObserver,
     preparation::Generation,
 };
-use eredu_core::RealtimeDecisionDiagnostics;
-use eredu_runtime::{SharedRealtimeExecution, SpeechRealtimeMechanisms};
+use oi_kit_inference_core::RealtimeDecisionDiagnostics;
+use oi_kit_inference_runtime::{SharedRealtimeExecution, SpeechRealtimeMechanisms};
 
 use super::{
     VoiceChatExecutionError, VoiceChatExecutionInputs, VoiceChatExecutor,
@@ -21,24 +21,25 @@ use super::{
 };
 use crate::api::realtime::{PreparedSpeechSelection, ShareSpeechExecution, SpeechRealtimeSession};
 
-type NativeTensor<M> = <<M as SpeechRealtimeNative>::Neural as eredu_nn::NeuralBackend>::Tensor;
+type NativeTensor<M> =
+    <<M as SpeechRealtimeNative>::Neural as oi_kit_inference_nn::NeuralBackend>::Tensor;
 
 type Completion<M> = <<M as SpeechRealtimeNative>::Queue as RealtimeQueue>::Completion;
 type Components<M> = BoundVoiceChatComponents<
     <M as SpeechRealtimeNative>::Neural,
-    eredu_runtime::state::HybridState<<M as SpeechRealtimeNative>::CacheBackend>,
+    oi_kit_inference_runtime::state::HybridState<<M as SpeechRealtimeNative>::CacheBackend>,
     <M as SpeechRealtimeNative>::Components,
     std::convert::Infallible,
 >;
 type SpeechGeneration<M> = Generation<
     NativeTensor<M>,
-    eredu_runtime::SpeechRealtimeState<M>,
+    oi_kit_inference_runtime::SpeechRealtimeState<M>,
     HostRandomState,
     Completion<M>,
 >;
 type SpeechBranch<M> = LocalInvocationBranch<
     NativeTensor<M>,
-    eredu_runtime::SpeechRealtimeStateBranch<M>,
+    oi_kit_inference_runtime::SpeechRealtimeStateBranch<M>,
     HostRandomState,
     Completion<M>,
 >;
@@ -78,13 +79,13 @@ impl<M: SpeechRealtimeMechanisms>
             speech: self.inputs.speech,
         };
         work.submit(branch, &inputs, |branch, invocation| {
-            eredu_runtime::submit_speech_realtime_frame::<M, _, _, _, _, _, _, _, _>(
+            oi_kit_inference_runtime::submit_speech_realtime_frame::<M, _, _, _, _, _, _, _, _>(
                 &self.execution,
                 branch,
                 invocation,
                 |state| &state.neural,
                 |state, visit| state.visit_component_tensors(visit),
-                VoiceChatHostObserver::new(eredu_runtime::RealtimeChannelObserver::new(
+                VoiceChatHostObserver::new(oi_kit_inference_runtime::RealtimeChannelObserver::new(
                     self.execution.queue().readback(),
                 )),
                 |components, branch, context, begin| {
@@ -109,24 +110,27 @@ pub(crate) fn bind_speech<M: SpeechRealtimeMechanisms>(
 ) -> Result<Box<dyn SpeechRealtimeSession>, VoiceChatStartError> {
     let (prepared, resources) = selected.into_startup();
     let binder = mechanisms.components();
-    let session = prepared.start(
-        resources.parameters(),
-        resources.startup(),
-        mechanisms,
-        |construction, frontend, residency| {
-            let (components, input) = construction
-                .materialize::<M::Neural, eredu_runtime::state::HybridState<M::CacheBackend>, _, std::convert::Infallible>(
-                    frontend, residency, &binder,
+    let session =
+        prepared.start(
+            resources.parameters(),
+            resources.startup(),
+            mechanisms,
+            |construction, frontend, residency| {
+                let (components, input) = construction
+                    .materialize::<M::Neural, oi_kit_inference_runtime::state::HybridState<
+                    M::CacheBackend,
+                >, _, std::convert::Infallible>(
+                    frontend, residency, &binder
                 )?;
-            Ok((
-                SharedRealtimeExecution::new(components, mechanisms.speech_queue()),
-                input,
-            ))
-        },
-        |execution, inputs| SpeechExecutor::<M> {
-            execution,
-            inputs: Arc::new(inputs),
-        },
-    )?;
+                Ok((
+                    SharedRealtimeExecution::new(components, mechanisms.speech_queue()),
+                    input,
+                ))
+            },
+            |execution, inputs| SpeechExecutor::<M> {
+                execution,
+                inputs: Arc::new(inputs),
+            },
+        )?;
     Ok(Box::new(session))
 }

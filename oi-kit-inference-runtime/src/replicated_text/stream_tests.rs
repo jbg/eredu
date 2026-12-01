@@ -1,14 +1,16 @@
 use super::*;
 use crate::PartitionState;
-use eredu_core::cache::append_stream::{AppendStreamBinding, AppendStreamLimits, AppendStreamSpec};
-use eredu_core::{cache::AppendStreamPolicy, AttentionPolicy, LayerSchedule};
+use oi_kit_inference_core::cache::append_stream::{
+    AppendStreamBinding, AppendStreamLimits, AppendStreamSpec,
+};
+use oi_kit_inference_core::{cache::AppendStreamPolicy, AttentionPolicy, LayerSchedule};
 
 fn layout(width: i32, layers: usize, cadence: i32) -> StateLayout {
     StateLayout::new(
         LayerSchedule::new(
             layers,
             vec![
-                eredu_core::cache::LayerCachePolicy::key_value_with_state(
+                oi_kit_inference_core::cache::LayerCachePolicy::key_value_with_state(
                     AttentionPolicy::Full,
                     1,
                     8,
@@ -16,7 +18,7 @@ fn layout(width: i32, layers: usize, cadence: i32) -> StateLayout {
                     vec![AppendStreamPolicy::new(
                         7,
                         width,
-                        eredu_core::cache::StateTensorDtype::Int32,
+                        oi_kit_inference_core::cache::StateTensorDtype::Int32,
                         cadence
                     )
                     .unwrap()],
@@ -80,7 +82,7 @@ fn fixture() -> (ReplicatedTextRequirements, BackendMechanismCapabilities) {
                 spec: AppendStreamSpec {
                     slot: 7,
                     width: 4,
-                    element: eredu_nn::TensorElementType::I32,
+                    element: oi_kit_inference_nn::TensorElementType::I32,
                 },
                 limits: AppendStreamLimits {
                     entries: 16,
@@ -177,7 +179,7 @@ fn stream_admission_rejects_missing_duplicate_changed_and_overflowing_bounds() {
             b[0].spec.width = 5;
         },
         |b| {
-            b[0].spec.element = eredu_nn::TensorElementType::F32;
+            b[0].spec.element = oi_kit_inference_nn::TensorElementType::F32;
         },
         |b| {
             b[0].lanes = 1;
@@ -231,15 +233,18 @@ fn paged_stream_admission_checks_page_geometry_and_device_capacity() {
 #[test]
 fn stream_selection_checks_concrete_floating_storage_before_construction() {
     let (mut requirements, mut capabilities) = fixture();
-    let policy = eredu_core::cache::LayerCachePolicy::key_value_with_state(
+    let policy = oi_kit_inference_core::cache::LayerCachePolicy::key_value_with_state(
         AttentionPolicy::Full,
         1,
         8,
         vec![],
-        vec![
-            AppendStreamPolicy::new(7, 4, eredu_core::cache::StateTensorDtype::Floating, 4)
-                .unwrap(),
-        ],
+        vec![AppendStreamPolicy::new(
+            7,
+            4,
+            oi_kit_inference_core::cache::StateTensorDtype::Floating,
+            4,
+        )
+        .unwrap()],
     )
     .unwrap();
     requirements.state_layout =
@@ -249,7 +254,7 @@ fn stream_selection_checks_concrete_floating_storage_before_construction() {
         .iter()
         .cloned()
         .map(|mut binding| {
-            binding.spec.element = eredu_nn::TensorElementType::Bf16;
+            binding.spec.element = oi_kit_inference_nn::TensorElementType::Bf16;
             binding
         })
         .collect();

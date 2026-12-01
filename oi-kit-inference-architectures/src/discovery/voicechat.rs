@@ -17,7 +17,11 @@ fn attach_identity(g: &mut Builder, node: &str, identity: &str, owner: Option<&s
     }
 }
 
-fn attach(g: &mut Builder, node: &str, spec: &(impl eredu_nn::DeclareLogicalParameters + ?Sized)) {
+fn attach(
+    g: &mut Builder,
+    node: &str,
+    spec: &(impl oi_kit_inference_nn::DeclareLogicalParameters + ?Sized),
+) {
     for declared in spec
         .logical_parameters()
         .expect("admitted VoiceChat declarations")
@@ -39,7 +43,7 @@ pub(super) fn describe(g: &mut Builder, c: &VoiceChatConfig) {
         rnnt_specs::{self, UnitSpec},
         tts_conditioning_specs, tts_mog_specs, tts_rvq_specs, tts_transformer_specs,
     };
-    use eredu_codec::ear_specs::EncoderParameters;
+    use oi_kit_inference_codec::ear_specs::EncoderParameters;
     use ArchitectureNodeKind as K;
     let perception = perception_specs::released_declaration()
         .expect("admitted perception declarations")
@@ -193,7 +197,7 @@ pub(super) fn describe(g: &mut Builder, c: &VoiceChatConfig) {
             let metadata = member
                 .parameter_metadata()
                 .expect("declared backbone identity");
-            let canonical = |id: &eredu_nn::ParameterId| {
+            let canonical = |id: &oi_kit_inference_nn::ParameterId| {
                 crate::voicechat::backbone::checkpoint_parameter_name(backbone.args(), id.as_str())
                     .expect("declared backbone source extension")
             };

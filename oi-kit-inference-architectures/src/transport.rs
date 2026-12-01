@@ -1,6 +1,6 @@
 //! Shared architecture-owned execution-group transport policies.
 
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParallelSubgroup, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, StateLayout,

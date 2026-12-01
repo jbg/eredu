@@ -1,7 +1,7 @@
 //! Typed component views into a single completion-owned parameter policy.
 
 use crate::{ExecutionUnitAddress, ExecutionUnitLayout, LayerwiseAcquireError, LayerwisePolicy};
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::{
     marker::PhantomData,
     ops::{Deref, DerefMut},

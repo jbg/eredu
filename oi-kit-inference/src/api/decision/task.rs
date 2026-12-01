@@ -1,9 +1,11 @@
 use std::path::Path;
 
 use anyhow::{ensure, Result};
-use eredu_architectures::decision_task::{DecisionInput, DecisionMedia, PreparedDecisionModel};
-use eredu_core::{ExecutionPlan, Media, ModelLoadingBackend, WeightTransformationPlan};
-use eredu_runtime::{execution_plan_layer_residency, ResidencyDiagnostics};
+use oi_kit_inference_architectures::decision_task::{
+    DecisionInput, DecisionMedia, PreparedDecisionModel,
+};
+use oi_kit_inference_core::{ExecutionPlan, Media, ModelLoadingBackend, WeightTransformationPlan};
+use oi_kit_inference_runtime::{execution_plan_layer_residency, ResidencyDiagnostics};
 
 use super::*;
 
@@ -19,10 +21,10 @@ pub fn evaluate_decisions<F>(
 ) -> Result<DecisionResponse>
 where
     F: DecisionBackendFactory<
-        DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             F::Backend,
-            Inspection = eredu_architectures::ExternalDraftPreparation,
+            Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
         >,
     >,
     F::Backend: ModelLoadingBackend

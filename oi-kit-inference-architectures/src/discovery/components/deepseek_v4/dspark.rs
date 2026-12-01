@@ -1,7 +1,7 @@
 //! Fused proposal equations and separate accepted-context cache invocations.
 use super::*;
 use crate::discovery::routed_components::{self as routed_units, Site as RoutedUnitSite};
-use eredu_core::speculative::{SpeculativeCaptureBinding, SpeculativeCaptureScope};
+use oi_kit_inference_core::speculative::{SpeculativeCaptureBinding, SpeculativeCaptureScope};
 
 pub(in crate::discovery) fn declare(g: &mut Builder, c: &V4Args, target_output: &str) {
     let text = &c.parameters().statics;

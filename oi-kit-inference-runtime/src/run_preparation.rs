@@ -1,6 +1,6 @@
 //! Bounded all-rank preparation using retained session transport and identity.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     communication::CommunicationSessionIdentity,
     run_preparation::{
         TextPreparationAdmission, TextPreparationOutcome, TextPreparationStage,
@@ -23,7 +23,7 @@ pub const TEXT_PREPARATION_WORDS: usize = 18;
 pub enum TextPreparationAgreementError {
     /// Exact distributed mode, commitment or prospective command admission failed.
     #[error(transparent)]
-    Decoding(#[from] eredu_core::decoding::DecodingModeError),
+    Decoding(#[from] oi_kit_inference_core::decoding::DecodingModeError),
     /// No compatible finite native/host bound was admitted at setup.
     #[error("invalid text preparation admission: {0}")]
     Admission(&'static str),

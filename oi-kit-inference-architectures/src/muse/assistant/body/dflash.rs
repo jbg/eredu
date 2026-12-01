@@ -7,7 +7,7 @@ use super::{
     parameter_projection, AssistantBodyDefinition, AssistantBodyGeometry, AssistantBodyState,
 };
 use crate::decoder::ComponentInstrumentation;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, DistributedNeuralBackend, Error, LogicalParameterDeclaration,
     NeuralBackend, NormalizationOperator, Parameterized, Tensor,
 };
@@ -22,8 +22,11 @@ pub struct DFlashBodyDefinition {
 impl DFlashBodyDefinition {
     pub(in crate::muse::assistant) fn project_formats(
         &self,
-        formats: &std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
-        uniform: Option<eredu_checkpoint::WeightQuantization>,
+        formats: &std::collections::HashMap<
+            String,
+            oi_kit_inference_checkpoint::WeightQuantization,
+        >,
+        uniform: Option<oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self, Error> {
         let mut projected = self.clone();
         projected.config.quantization = uniform;
@@ -71,8 +74,8 @@ impl DFlashBodyDefinition {
 
     pub(in crate::muse::assistant) fn memory_body(
         &self,
-    ) -> eredu_runtime::memory_forecast::ConditionedPredictionBody {
-        use eredu_runtime::memory_forecast::{
+    ) -> oi_kit_inference_runtime::memory_forecast::ConditionedPredictionBody {
+        use oi_kit_inference_runtime::memory_forecast::{
             ConditionedBlockConvolution, ConditionedPredictionBody,
         };
         let g = &self.geometry;
@@ -245,9 +248,9 @@ impl<B: NeuralBackend + DistributedNeuralBackend> AssistantBodyDefinition<B>
         let input = match &state.residual {
             Some(residual) => state
                 .hidden
-                .cast_float(eredu_nn::TensorElementType::F32, context)?
+                .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                 .add(
-                    &residual.cast_float(eredu_nn::TensorElementType::F32, context)?,
+                    &residual.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?,
                     context,
                 )?,
             None => state.hidden.clone(),

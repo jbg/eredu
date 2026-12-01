@@ -1,6 +1,6 @@
 //! Immutable LFM3 neural scopes and their ownership projection.
 use super::{FeedForwardPolicy, ModelArgs, OperatorPolicy};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LogicalParameterDeclaration, NormalizationConstructionSpec,
 };
 use std::sync::Arc;
@@ -8,9 +8,9 @@ use std::sync::Arc;
 pub(crate) enum MixerParameters {
     Attention(
         super::block::AttentionParameters,
-        eredu_core::AttentionPolicy,
+        oi_kit_inference_core::AttentionPolicy,
     ),
-    Convolution(eredu_nn::GatedShortConvolutionSpec),
+    Convolution(oi_kit_inference_nn::GatedShortConvolutionSpec),
 }
 impl MixerParameters {
     fn at(
@@ -32,8 +32,10 @@ impl MixerParameters {
             ),
         })
     }
-    pub(crate) fn state_policy(&self) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
-        use eredu_core::cache::{
+    pub(crate) fn state_policy(
+        &self,
+    ) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
+        use oi_kit_inference_core::cache::{
             LayerCachePolicy, MutableStateResidency, StateTensorDimension as D, StateTensorDtype,
             StateTensorPolicy, StateTensorRole,
         };
@@ -64,7 +66,7 @@ impl MixerParameters {
 }
 #[derive(Debug, Clone)]
 pub(crate) enum FeedForwardParameters {
-    Dense(eredu_nn::SplitGatedProductSpec),
+    Dense(oi_kit_inference_nn::SplitGatedProductSpec),
 }
 #[derive(Debug, Clone)]
 pub(crate) struct BlockParameters {
@@ -150,7 +152,7 @@ impl BlockParameters {
                         "local LFM3 attention exceeds declared geometry",
                     ));
                 }
-                let heads = eredu_nn::AttentionHeadGeometry::new(
+                let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
                     geometry.query_heads,
                     geometry.key_value_heads,
                     old.key_dimensions(),
@@ -172,7 +174,8 @@ impl BlockParameters {
                     ));
                 }
                 spec.input_projection.output =
-                    eredu_nn::GatedShortConvolutionSpec::input_layout(channels)?.output_width();
+                    oi_kit_inference_nn::GatedShortConvolutionSpec::input_layout(channels)?
+                        .output_width();
                 spec.output_projection.input = channels;
                 spec.convolution.channels = channels;
                 spec.channels = channels;
@@ -193,7 +196,7 @@ impl BlockParameters {
                 FeedForwardParameters::Dense(spec)
             }
         };
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(self)
     }
@@ -203,9 +206,9 @@ impl BlockParameters {
 
     pub(super) fn select_formats(
         mut self,
-        format: impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
-        let project = |spec: &mut eredu_nn::LinearSpec| -> Result<(), Error> {
+        let project = |spec: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             spec.format = crate::linear_format::project_matrix_format(
                 &spec.weight,
                 &spec.format,
@@ -233,12 +236,12 @@ impl BlockParameters {
                 project(&mut spec.down)?;
                 if matches!(
                     spec.down.format.encoding(),
-                    eredu_checkpoint::LinearFormat::GgufIQuant {
-                        ggml_type: eredu_gguf::GgmlType::NvFp4,
+                    oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
+                        ggml_type: oi_kit_inference_gguf::GgmlType::NvFp4,
                         ..
                     }
                 ) {
-                    spec.policy = eredu_nn::GatedProductPolicy::product_first_silu();
+                    spec.policy = oi_kit_inference_nn::GatedProductPolicy::product_first_silu();
                 }
             }
         }
@@ -271,7 +274,7 @@ pub struct Declaration {
     args: ModelArgs,
     pub(crate) statics: crate::decoder::StaticModuleConstruction,
     pub(crate) blocks: Vec<BlockParameters>,
-    definition: Arc<eredu_runtime::ComponentDefinition>,
+    definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
 }
 impl Declaration {
     /// Declares family parameters without artifact values or backend allocation.
@@ -297,7 +300,7 @@ impl Declaration {
         let mut statics = super::static_spec(&args).construction_specs()?;
         if eight_lane_rms {
             let mut norm = statics.normalization_spec().clone();
-            norm.reduction = eredu_nn::NormalizationReduction::EightLaneInputPrecision;
+            norm.reduction = oi_kit_inference_nn::NormalizationReduction::EightLaneInputPrecision;
             statics = crate::decoder::StaticModuleConstruction::new(
                 statics.embedding_spec().clone(),
                 statics.head_spec().cloned(),
@@ -309,13 +312,13 @@ impl Declaration {
                 let mut block = BlockParameters::new(&args, i)?;
                 if let MixerParameters::Attention(spec, _) = &mut block.mixer {
                     if decision {
-                        spec.arithmetic = eredu_nn::AttentionArithmetic::Float32;
+                        spec.arithmetic = oi_kit_inference_nn::AttentionArithmetic::Float32;
                     }
                     if eight_lane_rms {
                         spec.query_norm.reduction =
-                            eredu_nn::NormalizationReduction::EightLaneInputPrecision;
+                            oi_kit_inference_nn::NormalizationReduction::EightLaneInputPrecision;
                         spec.key_norm.reduction =
-                            eredu_nn::NormalizationReduction::EightLaneInputPrecision;
+                            oi_kit_inference_nn::NormalizationReduction::EightLaneInputPrecision;
                     }
                 }
                 if eight_lane_rms {
@@ -328,7 +331,8 @@ impl Declaration {
                     .into_iter()
                     .flatten()
                     {
-                        norm.reduction = eredu_nn::NormalizationReduction::EightLaneInputPrecision;
+                        norm.reduction =
+                            oi_kit_inference_nn::NormalizationReduction::EightLaneInputPrecision;
                     }
                 }
                 Ok(block)
@@ -348,8 +352,8 @@ impl Declaration {
             .iter()
             .map(|block| block.mixer.state_policy())
             .collect::<Result<Vec<_>, _>>()?;
-        let state = eredu_runtime::StateLayout::new(
-            eredu_core::LayerSchedule::new(blocks.len(), policies)
+        let state = oi_kit_inference_runtime::StateLayout::new(
+            oi_kit_inference_core::LayerSchedule::new(blocks.len(), policies)
                 .map_err(Error::backend_source)?,
         )
         .map_err(Error::backend_source)?;
@@ -360,7 +364,7 @@ impl Declaration {
             blocks,
             definition,
         };
-        eredu_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let formats = scope
             .args
@@ -391,7 +395,7 @@ impl Declaration {
     pub fn state_layout_with_geometry(
         &self,
         geometry: &[super::BlockGeometry],
-    ) -> Result<eredu_runtime::StateLayout, Error> {
+    ) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
         if geometry.len() != self.blocks.len() {
             return Err(Error::backend(
                 "LFM3 state geometry differs from declared invocation count",
@@ -404,8 +408,8 @@ impl Declaration {
             .zip(geometry)
             .map(|(scope, geometry)| scope.local(*geometry)?.mixer.state_policy())
             .collect::<Result<Vec<_>, _>>()?;
-        eredu_runtime::StateLayout::new(
-            eredu_core::LayerSchedule::new(self.blocks.len(), policies)
+        oi_kit_inference_runtime::StateLayout::new(
+            oi_kit_inference_core::LayerSchedule::new(self.blocks.len(), policies)
                 .map_err(Error::backend_source)?,
         )
         .map_err(Error::backend_source)
@@ -416,7 +420,7 @@ impl Declaration {
         &self,
         _unit_path: &str,
         _layer: usize,
-    ) -> Option<eredu_runtime::RoutedObservationPoints> {
+    ) -> Option<oi_kit_inference_runtime::RoutedObservationPoints> {
         None
     }
     /// Normalized family and storage policy.
@@ -424,7 +428,7 @@ impl Declaration {
         &self.args
     }
     /// Parameter ownership, invocations and mutable state projected from the scope.
-    pub fn definition(&self) -> &Arc<eredu_runtime::ComponentDefinition> {
+    pub fn definition(&self) -> &Arc<oi_kit_inference_runtime::ComponentDefinition> {
         &self.definition
     }
     /// Projects selected formats without rebuilding identities or logical dimensions.

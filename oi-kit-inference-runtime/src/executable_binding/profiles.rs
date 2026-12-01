@@ -3,7 +3,7 @@
 use std::marker::PhantomData;
 
 use crate::{LayerRuntimeState, RuntimeAppendStreams, RuntimeStateComponents};
-use eredu_nn::{AttentionCache, BlockwiseAttentionBackend, CompressedAttentionCache};
+use oi_kit_inference_nn::{AttentionCache, BlockwiseAttentionBackend, CompressedAttentionCache};
 
 use super::ReplicatedTextArchitectureVisitor;
 
@@ -14,9 +14,9 @@ use super::ReplicatedTextArchitectureVisitor;
 ///
 /// ```compile_fail
 /// use std::marker::PhantomData;
-/// use eredu_runtime::executable_binding::ReplicatedTextStateProfiles;
-/// use eredu_nn::BlockwiseAttentionBackend;
-/// use eredu_runtime::LayerRuntimeState;
+/// use oi_kit_inference_runtime::executable_binding::ReplicatedTextStateProfiles;
+/// use oi_kit_inference_nn::BlockwiseAttentionBackend;
+/// use oi_kit_inference_runtime::LayerRuntimeState;
 /// struct UncheckedProfiles<B, S>(PhantomData<(B, S)>);
 /// impl<B, S> ReplicatedTextStateProfiles<B> for UncheckedProfiles<B, S>
 /// where
@@ -95,8 +95,8 @@ impl<P, V> SharedReplicatedTextVisitor<P, V> {
 impl<B, P, V, O, E> ReplicatedTextProfileDispatcher<B> for SharedReplicatedTextVisitor<P, V>
 where
     B: BlockwiseAttentionBackend
-        + eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        + oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         >,
     P: ReplicatedTextStateProfiles<B>,
     V: ReplicatedTextArchitectureVisitor<B, P::StatelessState, Output = O, Error = E>
@@ -159,9 +159,9 @@ where
 /// each portable access profile.
 pub trait ReplicatedTextProfileDispatcher<B>: Sized
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         >,
 {
     /// Completed construction output.

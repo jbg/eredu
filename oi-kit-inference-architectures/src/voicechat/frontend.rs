@@ -1,15 +1,15 @@
 //! VoiceChat's released 80 ms mel-window schedule over bounded portable host audio.
 
 use super::{artifact::RetainedVoiceChatArtifacts, config::PreprocessingConfig};
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_media::audio::{
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_media::audio::{
     streaming::{
         AudioStreamError, CenteredSlaneyLogMelConfig, FinalPcmFrame, MelWindowBoundary,
         PcmFinishPolicy, PcmFrameQueue, PcmFrameSource, StreamingLogMelWindow,
     },
     LogMelFeatures,
 };
-use eredu_runtime::execution_control::{SnapshotRetention, SnapshotValue};
+use oi_kit_inference_runtime::execution_control::{SnapshotRetention, SnapshotValue};
 
 /// Released input cadence in samples at 16 kHz.
 pub const INPUT_FRAME_SAMPLES: usize = 1280;

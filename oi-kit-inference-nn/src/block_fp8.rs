@@ -1,6 +1,6 @@
 //! Scalar realization of the block-FP8 activation arithmetic.
 
-use eredu_checkpoint::fp8::decode_e4m3;
+use oi_kit_inference_checkpoint::fp8::decode_e4m3;
 
 /// Rounds a finite E4M3 value to the nearest code, ties to even, with saturation.
 fn encode_e4m3_saturating(value: f32) -> u8 {

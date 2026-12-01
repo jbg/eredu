@@ -2,11 +2,11 @@
 use super::*;
 
 #[test]
-#[ignore = "requires pinned DiffusionGemma sidecars in EREDU_DIFFUSION_TOKENIZER_DIR"]
+#[ignore = "requires pinned DiffusionGemma sidecars in OI_KIT_INFERENCE_DIFFUSION_TOKENIZER_DIR"]
 fn released_diffusion_gemma_chat_preparation() {
     let root = std::path::PathBuf::from(
-        std::env::var_os("EREDU_DIFFUSION_TOKENIZER_DIR")
-            .expect("set EREDU_DIFFUSION_TOKENIZER_DIR"),
+        std::env::var_os("OI_KIT_INFERENCE_DIFFUSION_TOKENIZER_DIR")
+            .expect("set OI_KIT_INFERENCE_DIFFUSION_TOKENIZER_DIR"),
     );
     // Pin the sidecars used for the reproducible preparation measurement.
     use sha2::{Digest, Sha256};

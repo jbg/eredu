@@ -10,7 +10,7 @@ The matching command is:
   cargo run --example moshi_token_parity -- \
     MODEL_DIR OUTPUT.safetensors
 
-Run both commands from the ``eredu-backend-mlx`` crate directory.
+Run both commands from the ``oi-kit-inference-backend-mlx`` crate directory.
 """
 
 import argparse

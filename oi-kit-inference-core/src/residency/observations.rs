@@ -25,7 +25,7 @@ pub struct NativeResidencyObservations {
 /// Native transfer and physical observation operations for resident weight storage.
 pub trait DenseResidencyMechanisms:
     super::ResidencyStorageMechanisms<
-    Error: From<eredu_checkpoint::store::StoreError> + From<ResourceDescriptionError>,
+    Error: From<oi_kit_inference_checkpoint::store::StoreError> + From<ResourceDescriptionError>,
 >
 {
     /// Identity of the selected native transfer stream.

@@ -26,15 +26,15 @@ impl CheckpointParameterBackend for MlxNeuralBackend {
     type ParameterError = MlxParameterError;
 
     fn preflight_recipe(
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<(), Self::ParameterError> {
         crate::backend::runtime::checkpoint::recipe::preflight_mlx_recipe(recipe, source)?;
         Ok(())
     }
 
     fn materialize(
-        lease: eredu_checkpoint::store::CheckpointLease,
+        lease: oi_kit_inference_checkpoint::store::CheckpointLease,
         context: &Self::MaterializationContext,
     ) -> Result<Self::Materialization, Self::ParameterError> {
         Ok(context
@@ -43,8 +43,8 @@ impl CheckpointParameterBackend for MlxNeuralBackend {
     }
 
     fn materialize_recipe(
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
         context: &Self::MaterializationContext,
     ) -> Result<Self::Materialization, Self::ParameterError> {
         use crate::backend::runtime::checkpoint::recipe::MlxWeightRecipeExt;
@@ -65,9 +65,9 @@ impl CheckpointParameterBackend for MlxNeuralBackend {
     }
 
     fn materialize_recipe_with_layout(
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
-        layout: eredu_nn::ParameterStorageLayout,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+        layout: oi_kit_inference_nn::ParameterStorageLayout,
         context: &Self::MaterializationContext,
     ) -> Result<Self::Materialization, Self::ParameterError> {
         use crate::backend::runtime::checkpoint::{
@@ -126,9 +126,9 @@ impl CheckpointParameterBackend for MlxNeuralBackend {
 
 impl NeuralBackend for MlxNeuralBackend {
     fn mechanism_memory_in_context(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
         context: &Stream,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
         let device = context
             .get_device()
             .and_then(|device| device.get_type())
@@ -137,9 +137,9 @@ impl NeuralBackend for MlxNeuralBackend {
     }
 
     fn segmented_attention_memory(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
         context: &Stream,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
         // The ordinary MLX segmented primitive invokes native SDPA for each
         // segment. Slicing and final concatenation are outside this contract.
         let device = context
@@ -150,13 +150,13 @@ impl NeuralBackend for MlxNeuralBackend {
     }
 
     fn mechanism_memory(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
         crate::backend::nn::memory::describe(invocation)
     }
 
-    const OPERATOR_CAPABILITIES: eredu_nn::NeuralOperatorCapabilities =
-        eredu_nn::NeuralOperatorCapabilities::ALL;
+    const OPERATOR_CAPABILITIES: oi_kit_inference_nn::NeuralOperatorCapabilities =
+        oi_kit_inference_nn::NeuralOperatorCapabilities::ALL;
 
     type Tensor = MlxTensor;
     type Linear = MlxLinear;
@@ -185,17 +185,17 @@ impl NeuralBackend for MlxNeuralBackend {
             && spec
                 .format
                 .compute_element()
-                .is_none_or(|element| element == eredu_nn::TensorElementType::F32);
+                .is_none_or(|element| element == oi_kit_inference_nn::TensorElementType::F32);
         module.q8_reduction = spec.format.arithmetic().q8_reduction();
         module.nvfp4_outer_factor = spec.format.nvfp4_outer_factor();
         let mut topology = parameter_topology(&module, spec.weight, spec.bias, &spec.format)?;
-        if spec.format.encoding() == eredu_checkpoint::LinearFormat::Dense
-            && spec.format.compute_element() == Some(eredu_nn::TensorElementType::Bf16)
+        if spec.format.encoding() == oi_kit_inference_checkpoint::LinearFormat::Dense
+            && spec.format.compute_element() == Some(oi_kit_inference_nn::TensorElementType::Bf16)
         {
             if let Some(weight) = topology.get_mut("weight").filter(|weight| {
-                weight.storage_layout == eredu_nn::ParameterStorageLayout::Canonical
+                weight.storage_layout == oi_kit_inference_nn::ParameterStorageLayout::Canonical
             }) {
-                weight.storage_layout = eredu_nn::ParameterStorageLayout::ProjectionRows;
+                weight.storage_layout = oi_kit_inference_nn::ParameterStorageLayout::ProjectionRows;
             }
         }
         if module.prefers_transposed_storage()
@@ -207,7 +207,8 @@ impl NeuralBackend for MlxNeuralBackend {
         {
             for (local, parameter) in &mut topology {
                 if matches!(local.as_str(), "weight" | "scales" | "biases") {
-                    parameter.storage_layout = eredu_nn::ParameterStorageLayout::TransposedMatrix;
+                    parameter.storage_layout =
+                        oi_kit_inference_nn::ParameterStorageLayout::TransposedMatrix;
                 }
             }
         }
@@ -270,11 +271,11 @@ impl NeuralBackend for MlxNeuralBackend {
     }
 
     fn rotary(
-        spec: eredu_nn::PreparedRotarySpec,
+        spec: oi_kit_inference_nn::PreparedRotarySpec,
         context: &Stream,
     ) -> Result<MlxRotary, ComputeError> {
         let native = compute(rope::initialize_rope(&spec, context))?;
-        let explicit = if spec.arithmetic != eredu_nn::RotaryArithmetic::Native {
+        let explicit = if spec.arithmetic != oi_kit_inference_nn::RotaryArithmetic::Native {
             Some(compute(rope::ElementwiseRotary::new(
                 &spec, &native, context,
             ))?)
@@ -304,7 +305,7 @@ impl NeuralBackend for MlxNeuralBackend {
 
     #[cfg(unix)]
     fn ordered_f32_gelu(input: &MlxTensor, context: &Stream) -> Result<MlxTensor, ComputeError> {
-        eredu_nn::arithmetic::ordered_f32::gelu_with_erf(
+        oi_kit_inference_nn::arithmetic::ordered_f32::gelu_with_erf(
             input,
             context,
             safemlx::ops::scalar_erf_f32,
@@ -367,7 +368,7 @@ impl NeuralBackend for MlxNeuralBackend {
         let weight = weight.as_array();
         let dtype = input.dtype();
         let shape = input.shape().to_vec();
-        let geometry = eredu_nn::operation_geometry::GroupedNormalizationGeometry::new(
+        let geometry = oi_kit_inference_nn::operation_geometry::GroupedNormalizationGeometry::new(
             &shape,
             gate.shape(),
             groups,
@@ -412,7 +413,10 @@ impl NeuralBackend for MlxNeuralBackend {
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
         let input = input.as_array();
-        eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+        oi_kit_inference_nn::operation_geometry::NormalizationGeometry::new(
+            input.shape(),
+            epsilon,
+        )?;
         let squared = compute(input.square(context))?;
         let sum = compute(safemlx::ops::sum_axis(&squared, -1, true, context))?;
         let denominator = compute(sum.add(Array::from_f32(epsilon), context))?;
@@ -425,8 +429,8 @@ impl NeuralBackend for MlxNeuralBackend {
         weight: &MlxTensor,
         groups: i32,
         epsilon: f32,
-        activation: eredu_nn::OutputGateActivation,
-        arithmetic: eredu_nn::OutputGatedNormArithmetic,
+        activation: oi_kit_inference_nn::OutputGateActivation,
+        arithmetic: oi_kit_inference_nn::OutputGatedNormArithmetic,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
         let input = input.as_array();
@@ -434,7 +438,7 @@ impl NeuralBackend for MlxNeuralBackend {
         let weight = weight.as_array();
         let dtype = input.dtype();
         let shape = input.shape().to_vec();
-        let geometry = eredu_nn::operation_geometry::GroupedNormalizationGeometry::new(
+        let geometry = oi_kit_inference_nn::operation_geometry::GroupedNormalizationGeometry::new(
             &shape,
             gate.shape(),
             groups,
@@ -461,8 +465,8 @@ impl NeuralBackend for MlxNeuralBackend {
         let normalized = compute(grouped.multiply(&scale, context))?;
         let normalized = compute(normalized.reshape(&shape, context))?;
         let normalized = match arithmetic {
-            eredu_nn::OutputGatedNormArithmetic::Float32 => normalized,
-            eredu_nn::OutputGatedNormArithmetic::RoundedNormalization => {
+            oi_kit_inference_nn::OutputGatedNormArithmetic::Float32 => normalized,
+            oi_kit_inference_nn::OutputGatedNormArithmetic::RoundedNormalization => {
                 compute(normalized.as_dtype(dtype, context))?
             }
         };
@@ -470,8 +474,10 @@ impl NeuralBackend for MlxNeuralBackend {
         let gate = compute(gate.as_dtype(Dtype::Float32, context))?;
         let activated = compute(safemlx::ops::sigmoid(&gate, context))?;
         let gate = match activation {
-            eredu_nn::OutputGateActivation::Silu => compute(gate.multiply(activated, context))?,
-            eredu_nn::OutputGateActivation::Sigmoid => activated,
+            oi_kit_inference_nn::OutputGateActivation::Silu => {
+                compute(gate.multiply(activated, context))?
+            }
+            oi_kit_inference_nn::OutputGateActivation::Sigmoid => activated,
         };
         compute(normalized.multiply(&gate, context))?
             .as_dtype(dtype, context)
@@ -691,8 +697,8 @@ impl NeuralBackend for MlxNeuralBackend {
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
         if policy == GatedProductPolicy::ordinary_silu()
-            && gate.arithmetic == eredu_nn::LinearArithmetic::Native
-            && up.arithmetic == eredu_nn::LinearArithmetic::Native
+            && gate.arithmetic == oi_kit_inference_nn::LinearArithmetic::Native
+            && up.arithmetic == oi_kit_inference_nn::LinearArithmetic::Native
         {
             if let Some(value) = compute(common::native_quantization::try_packed_gated_decode(
                 &gate.module,
@@ -768,7 +774,7 @@ impl NeuralBackend for MlxNeuralBackend {
         gates: &MlxTensor,
         gain: &MlxTensor,
         epsilon: f32,
-        profile: eredu_nn::arithmetic::GatedRmsArithmetic,
+        profile: oi_kit_inference_nn::arithmetic::GatedRmsArithmetic,
         context: &Stream,
     ) -> Result<Option<MlxTensor>, ComputeError> {
         compute(super::super::normalization::tanh_gated_rms(
@@ -786,7 +792,7 @@ impl NeuralBackend for MlxNeuralBackend {
     fn try_project_banks(
         input: &MlxTensor,
         weights: &[&MlxTensor],
-        arithmetic: eredu_nn::arithmetic::ProjectionArithmetic,
+        arithmetic: oi_kit_inference_nn::arithmetic::ProjectionArithmetic,
         context: &Stream,
     ) -> Result<Option<MlxTensor>, ComputeError> {
         let weights = weights.iter().map(|w| w.as_array()).collect::<Vec<_>>();
@@ -805,8 +811,8 @@ impl NeuralBackend for MlxNeuralBackend {
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
         use crate::backend::nn::ordered_f32;
-        use eredu_nn::arithmetic::ordered_f32 as portable;
-        let shape = eredu_nn::arithmetic::f32_projection_shape(input, weights)?;
+        use oi_kit_inference_nn::arithmetic::ordered_f32 as portable;
+        let shape = oi_kit_inference_nn::arithmetic::f32_projection_shape(input, weights)?;
         if portable::uses_matrix_dot(input.shape(), weights.dim(0)) {
             return match compute(ordered_f32::matrix_projection(
                 input.as_array(),
@@ -834,7 +840,7 @@ impl NeuralBackend for MlxNeuralBackend {
         weights: &MlxTensor,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
-        eredu_nn::arithmetic::independent_f32_projection_shape(input, weights)?;
+        oi_kit_inference_nn::arithmetic::independent_f32_projection_shape(input, weights)?;
         if let Some(output) = compute(super::super::matrix::independent_f32_projection(
             input.as_array(),
             weights.as_array(),
@@ -842,7 +848,7 @@ impl NeuralBackend for MlxNeuralBackend {
         ))? {
             return Ok(MlxTensor::from_array(output));
         }
-        eredu_nn::arithmetic::independent_f32_projection(input, weights, context)
+        oi_kit_inference_nn::arithmetic::independent_f32_projection(input, weights, context)
     }
 
     fn relative_attention(
@@ -881,7 +887,7 @@ impl NeuralBackend for MlxNeuralBackend {
             return Ok(MlxTensor::from_array(values));
         }
         let ordered_sink = input.sinks.filter(|_| {
-            input.arithmetic == eredu_nn::AttentionArithmetic::InputScores
+            input.arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores
                 && dtype == Dtype::Float32
                 && input.keys.as_array().dtype() == dtype
                 && input.values.as_array().dtype() == dtype
@@ -938,7 +944,7 @@ impl NeuralBackend for MlxNeuralBackend {
         let scale = Array::from_f32(input.scale);
         let input_scores_product = |lhs: &Array, rhs: &Array, columns: bool| {
             use super::super::matrix::{BatchedDotReduction, PreparedBf16BatchedProduct};
-            if input.arithmetic == eredu_nn::AttentionArithmetic::InputScores
+            if input.arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores
                 && lhs.dtype() == Dtype::Bfloat16
                 && rhs.dtype() == Dtype::Bfloat16
             {
@@ -960,22 +966,22 @@ impl NeuralBackend for MlxNeuralBackend {
             compute(matmul(lhs, rhs, context))
         };
         let scores = match input.arithmetic {
-            eredu_nn::AttentionArithmetic::Fused => {
+            oi_kit_inference_nn::AttentionArithmetic::Fused => {
                 let scaled = compute(relative.queries.multiply(scale, context))?;
                 compute(matmul(&scaled, &transposed, context))?
             }
-            eredu_nn::AttentionArithmetic::Float32 => {
+            oi_kit_inference_nn::AttentionArithmetic::Float32 => {
                 let queries = compute(relative.queries.as_dtype(Dtype::Float32, context))?;
                 let keys = compute(transposed.as_dtype(Dtype::Float32, context))?;
                 compute(compute(matmul(&queries, &keys, context))?.multiply(scale, context))?
             }
-            eredu_nn::AttentionArithmetic::InputScores => {
+            oi_kit_inference_nn::AttentionArithmetic::InputScores => {
                 let scores = input_scores_product(&relative.queries, &transposed, false)?;
                 let scores = compute(scores.as_dtype(dtype, context))?;
                 compute(compute(scores.multiply(scale, context))?.as_dtype(dtype, context))?
             }
         };
-        let bias = if input.arithmetic == eredu_nn::AttentionArithmetic::Fused {
+        let bias = if input.arithmetic == oi_kit_inference_nn::AttentionArithmetic::Fused {
             bias
         } else {
             compute(bias.as_dtype(scores.dtype(), context))?
@@ -993,29 +999,30 @@ impl NeuralBackend for MlxNeuralBackend {
         } else {
             scores
         };
-        let probabilities = if input.arithmetic == eredu_nn::AttentionArithmetic::InputScores {
-            let scores = compute(scores.as_dtype(Dtype::Float32, context))?;
-            let stable = if dtype == Dtype::Bfloat16 {
-                compute(super::super::arithmetic::softmax_last(
-                    &scores, true, context,
-                ))?
+        let probabilities =
+            if input.arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores {
+                let scores = compute(scores.as_dtype(Dtype::Float32, context))?;
+                let stable = if dtype == Dtype::Bfloat16 {
+                    compute(super::super::arithmetic::softmax_last(
+                        &scores, true, context,
+                    ))?
+                } else {
+                    None
+                };
+                let probabilities = match stable {
+                    Some(probabilities) => probabilities,
+                    None => compute(softmax_axis(scores, -1, true, context))?,
+                };
+                compute(probabilities.as_dtype(dtype, context))?
             } else {
-                None
+                compute(softmax_axis(scores, -1, true, context))?
             };
-            let probabilities = match stable {
-                Some(probabilities) => probabilities,
-                None => compute(softmax_axis(scores, -1, true, context))?,
-            };
-            compute(probabilities.as_dtype(dtype, context))?
-        } else {
-            compute(softmax_axis(scores, -1, true, context))?
-        };
         let probabilities = if input.sinks.is_some() {
             compute(probabilities.try_index_device((.., .., .., ..key_len), context))?
         } else {
             probabilities
         };
-        if input.arithmetic == eredu_nn::AttentionArithmetic::Float32 {
+        if input.arithmetic == oi_kit_inference_nn::AttentionArithmetic::Float32 {
             let values = compute(values.as_dtype(Dtype::Float32, context))?;
             let result = compute(matmul(probabilities, values, context))?;
             let values = compute_tensor(result.as_dtype(dtype, context))?;
@@ -1224,7 +1231,10 @@ impl NeuralBackend for MlxNeuralBackend {
         epsilon: f32,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
-        eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+        oi_kit_inference_nn::operation_geometry::NormalizationGeometry::new(
+            input.shape(),
+            epsilon,
+        )?;
         let output = compute(super::super::normalization::input_precision_rms(
             input.as_array(),
             weight.as_array(),
@@ -1238,10 +1248,13 @@ impl NeuralBackend for MlxNeuralBackend {
         input: &MlxTensor,
         weight: &MlxTensor,
         epsilon: f32,
-        output: eredu_nn::TensorElementType,
+        output: oi_kit_inference_nn::TensorElementType,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
-        eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+        oi_kit_inference_nn::operation_geometry::NormalizationGeometry::new(
+            input.shape(),
+            epsilon,
+        )?;
         if let Some(dtype) = crate::tensor::floating_dtype(output) {
             if let Some(result) = compute(super::super::normalization::f32_cascade_rms(
                 input.as_array(),
@@ -1254,7 +1267,7 @@ impl NeuralBackend for MlxNeuralBackend {
                 return Ok(MlxTensor::from_array(result));
             }
         }
-        eredu_nn::arithmetic::rms_norm_f32_with_weight::<Self>(
+        oi_kit_inference_nn::arithmetic::rms_norm_f32_with_weight::<Self>(
             input, weight, epsilon, output, context,
         )
     }
@@ -1264,7 +1277,10 @@ impl NeuralBackend for MlxNeuralBackend {
         epsilon: f32,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
-        eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+        oi_kit_inference_nn::operation_geometry::NormalizationGeometry::new(
+            input.shape(),
+            epsilon,
+        )?;
         if input.as_array().dtype() == Dtype::Float32
             && input.as_array().size() != 0
             && compute(crate::backend::nn::ordered_f32::supported(context))?
@@ -1276,7 +1292,7 @@ impl NeuralBackend for MlxNeuralBackend {
                 context,
             ));
         }
-        eredu_nn::arithmetic::ordered_f32::unit_rms::<Self>(input, epsilon, context)
+        oi_kit_inference_nn::arithmetic::ordered_f32::unit_rms::<Self>(input, epsilon, context)
     }
 
     fn sliding_window_attention(
@@ -1323,8 +1339,8 @@ impl NeuralBackend for MlxNeuralBackend {
         linear: &mut MlxLinear,
         input: &MlxTensor,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>>,
-    ) -> Result<eredu_nn::RowParallelProjection<MlxTensor>, ComputeError> {
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>>,
+    ) -> Result<oi_kit_inference_nn::RowParallelProjection<MlxTensor>, ComputeError> {
         linear.prepare_row_parallel(input, context, observer)
     }
 
@@ -1338,7 +1354,9 @@ impl NeuralBackend for MlxNeuralBackend {
         ready: bool,
         context: &Stream,
     ) -> Result<bool, ComputeError> {
-        use eredu_core::communication::{CommunicationOperation, FailureAgreementBackend};
+        use oi_kit_inference_core::communication::{
+            CommunicationOperation, FailureAgreementBackend,
+        };
         let operation = CommunicationOperation::FailureAgreement;
         let authority = parallel
             .readiness_authority()
@@ -1358,7 +1376,7 @@ impl NeuralBackend for MlxNeuralBackend {
     }
 
     fn validate_parallel_sum(value: &MlxTensor, parallel: &Group) -> Result<(), ComputeError> {
-        use eredu_core::communication::CommunicationOperation::AllReduceSum;
+        use oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum;
         let value = value.as_array();
         compute(parallel.validate_tensor(AllReduceSum, value, false))?;
         compute(parallel.validate_expected_output(
@@ -1374,7 +1392,7 @@ impl NeuralBackend for MlxNeuralBackend {
         parallel: &Group,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
-        use eredu_core::communication::CommunicationOperation::AllReduceSum;
+        use oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum;
         compute_tensor(
             crate::backend::runtime::distributed::all_sum(value.as_array(), parallel, context)
                 .map_err(|error| parallel.record_data_failure(AllReduceSum, error)),
@@ -1386,7 +1404,7 @@ impl NeuralBackend for MlxNeuralBackend {
     }
 }
 
-impl eredu_nn::DistributedNeuralBackend for MlxNeuralBackend {
+impl oi_kit_inference_nn::DistributedNeuralBackend for MlxNeuralBackend {
     fn parallel_rank(parallel: &Group) -> usize {
         parallel.rank()
     }
@@ -1432,7 +1450,7 @@ impl eredu_nn::DistributedNeuralBackend for MlxNeuralBackend {
             && spec
                 .format
                 .compute_element()
-                .is_none_or(|element| element == eredu_nn::TensorElementType::F32);
+                .is_none_or(|element| element == oi_kit_inference_nn::TensorElementType::F32);
         let mut topology = parameter_topology(&module, spec.weight, spec.bias, &spec.format)?;
         if module.prefers_transposed_storage()
             && context
@@ -1443,7 +1461,8 @@ impl eredu_nn::DistributedNeuralBackend for MlxNeuralBackend {
         {
             for (local, parameter) in &mut topology {
                 if matches!(local.as_str(), "weight" | "scales" | "biases") {
-                    parameter.storage_layout = eredu_nn::ParameterStorageLayout::TransposedMatrix;
+                    parameter.storage_layout =
+                        oi_kit_inference_nn::ParameterStorageLayout::TransposedMatrix;
                 }
             }
         }
@@ -1482,7 +1501,7 @@ impl eredu_nn::DistributedNeuralBackend for MlxNeuralBackend {
         parallel: &Group,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
-        use eredu_core::communication::CommunicationOperation::AllGatherUneven;
+        use oi_kit_inference_core::communication::CommunicationOperation::AllGatherUneven;
         compute_tensor(
             crate::backend::distributed::all_gather_uneven_axis(
                 local.as_array(),

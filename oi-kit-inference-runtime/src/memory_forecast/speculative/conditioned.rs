@@ -99,9 +99,9 @@ pub struct ConditionedAssistantMemoryProfile {
     /// Architecture-owned equations retained through construction.
     pub topology: ConditionedPredictionTopology,
     /// Authoritative parameter/allocator observations; conversion payload is included once.
-    pub parameters: eredu_core::speculative::SpeculativeParameterMemoryObservation,
+    pub parameters: oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation,
     /// Retained assistant execution and allocator placement.
-    pub placement: eredu_core::capability::ExecutionMemoryPlacement,
+    pub placement: oi_kit_inference_core::capability::ExecutionMemoryPlacement,
     /// Selected immutable parameter policy.
     pub residency: crate::LayerWeightResidency,
     /// Complete managed-pool bounds from retained exact units and native host
@@ -222,7 +222,7 @@ impl ConditionedAssistantMemoryProfile {
     /// Composes immutable parameter pools without fabricating an autoregressive state layout.
     pub fn into_request(
         self,
-        input: eredu_core::InputTokenCount,
+        input: oi_kit_inference_core::InputTokenCount,
         output: u64,
         options: &GenerationForecastOptions,
     ) -> Result<(GenerationMemoryRequest, ConditionedAssistantMemoryPlan), GenerationForecastError>

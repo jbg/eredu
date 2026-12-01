@@ -1,9 +1,11 @@
 //! Table mapping from llama.cpp 2145525a4081d66ff1a87cf43ef809f95a85ac0c.
 //! Decoder/vision mappings and public GGUF admission are separate from this owner.
 use super::*;
-use eredu_checkpoint::recipe::RecipeCatalog;
-use eredu_checkpoint::schema::{GgufTensorConstraint, GgufTypeConstraint, TensorOperation};
-use eredu_gguf::{Checkpoint, LogicalDtype, MetadataValue};
+use oi_kit_inference_checkpoint::recipe::RecipeCatalog;
+use oi_kit_inference_checkpoint::schema::{
+    GgufTensorConstraint, GgufTypeConstraint, TensorOperation,
+};
+use oi_kit_inference_gguf::{Checkpoint, LogicalDtype, MetadataValue};
 
 const TABLE: &str = "per_layer_token_embd.weight";
 
@@ -15,15 +17,15 @@ pub struct GgufTableSourcePlan {
     constraint: GgufTensorConstraint,
     controls: TableControls,
     layers: Vec<usize>,
-    metadata: eredu_checkpoint::store::TensorMetadata,
-    provenance: eredu_checkpoint::store::TensorSourceProvenance,
+    metadata: oi_kit_inference_checkpoint::store::TensorMetadata,
+    provenance: oi_kit_inference_checkpoint::store::TensorSourceProvenance,
     encoding: RowEncoding,
 }
 impl RecipeCatalog for GgufTableSourcePlan {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+    ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError> {
         if key != TABLE {
             return Err(StoreError::UnknownTensor { key: key.into() });
         }
@@ -54,7 +56,10 @@ impl GgufTableSourcePlan {
             .collect::<Vec<_>>();
         let checkpoint = checkpoint
             .clone()
-            .into_tensor_representation(encoded, eredu_gguf::QuantizedTensorRepresentation::Encoded)
+            .into_tensor_representation(
+                encoded,
+                oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded,
+            )
             .map_err(|e| invalid(e.to_string()))?;
         let (shard, tensor) = checkpoint
             .shards()
@@ -100,7 +105,7 @@ impl GgufTableSourcePlan {
                 .map(|&n| usize::try_from(n).map_err(|_| invalid("GGUF table dimension overflow")))
                 .collect::<Result<Vec<_>, _>>()
         };
-        let metadata = eredu_checkpoint::store::TensorMetadata {
+        let metadata = oi_kit_inference_checkpoint::store::TensorMetadata {
             name: TABLE.into(),
             logical_shape: shape(&output.shape)?,
             physical_shape: shape(&descriptor.row_major_shape())?,
@@ -112,12 +117,12 @@ impl GgufTableSourcePlan {
                 .ok_or_else(|| invalid("GGUF table byte length overflow"))?,
             backing_shard: Some(shard.path().to_path_buf()),
         };
-        let provenance = eredu_checkpoint::store::TensorSourceProvenance {
+        let provenance = oi_kit_inference_checkpoint::store::TensorSourceProvenance {
             catalog_key: TABLE.into(),
             physical_tensor: TABLE.into(),
             output: TABLE.into(),
             backing_shard: metadata.backing_shard.clone(),
-            source_encoding: eredu_checkpoint::SourceTensorEncoding::Gguf {
+            source_encoding: oi_kit_inference_checkpoint::SourceTensorEncoding::Gguf {
                 ggml_type: descriptor.ggml_type,
                 endian: shard.endian(),
             },
@@ -190,9 +195,9 @@ impl GgufTableSourcePlan {
         bank: usize,
         unit: usize,
         output_type: TensorElementType,
-        limits: eredu_runtime::RowLookupLimits,
-        policy: eredu_core::residency::ResidencyPolicy,
-    ) -> Result<eredu_runtime::RowLookupDescriptor, NGramArtifactError> {
+        limits: oi_kit_inference_runtime::RowLookupLimits,
+        policy: oi_kit_inference_core::residency::ResidencyPolicy,
+    ) -> Result<oi_kit_inference_runtime::RowLookupDescriptor, NGramArtifactError> {
         self.normalized(layer)?
             .row_descriptor(bank, unit, output_type, limits, policy)
     }

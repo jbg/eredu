@@ -1,10 +1,10 @@
 //! Contiguous and paged compressed-latent cache storage.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{mechanisms::CompressedCacheStorage, CacheRankIdentity, CacheRepresentation},
     BackendFailure,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     CompressedAttentionBlock, CompressedAttentionCache, CompressedAttentionHistory,
     CompressedAttentionScan, CompressedAttentionState, CompressedAttentionView,
     Error as ComputeError, NeuralBackend,
@@ -12,8 +12,8 @@ use eredu_nn::{
 
 use super::live::{CacheBlockArrays, CacheResidencyManager, CacheStreamState, LiveCacheStream};
 
-type Storage<M> = <M as eredu_core::cache::mechanisms::LiveCacheBackend>::Tensor;
-type Queue<M> = <M as eredu_core::cache::mechanisms::LiveCacheBackend>::Queue;
+type Storage<M> = <M as oi_kit_inference_core::cache::mechanisms::LiveCacheBackend>::Tensor;
+type Queue<M> = <M as oi_kit_inference_core::cache::mechanisms::LiveCacheBackend>::Queue;
 
 fn invalid(detail: &'static str) -> BackendFailure {
     BackendFailure::from_error(std::io::Error::new(

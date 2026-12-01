@@ -1,6 +1,6 @@
 //! A neutral block producer exercises facade delivery independently of native equations.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     refinement::GenerationPhase, PendingTextInput, TextOperationOutput, TextProgress,
 };
 
@@ -8,11 +8,11 @@ use eredu_core::{
 pub(super) fn submit(
     runtime: &mut ModelRuntime<MockBackend, MockSession>,
     input: PendingTextInput<Vec<u32>, MockToken>,
-    decision: Option<&eredu_core::TokenSamplingDecision<'_>>,
+    decision: Option<&oi_kit_inference_core::TokenSamplingDecision<'_>>,
     state: &mut observed_mock::State,
 ) -> Result<
     Submission<TextOperationOutput<Vec<u32>, MockToken>, MockSessionCompletion>,
-    eredu_core::TextOperationError<MockError>,
+    oi_kit_inference_core::TextOperationError<MockError>,
 > {
     let physical = state.sampling.physical;
     let slot = physical % 5;
@@ -21,7 +21,7 @@ pub(super) fn submit(
         .authority
         .begin_submission()
         .map_err(MockError::from)
-        .map_err(eredu_core::TextOperationError::Backend)?;
+        .map_err(oi_kit_inference_core::TextOperationError::Backend)?;
     let output = if slot < 3 {
         assert!(
             decision.is_none(),
@@ -50,7 +50,8 @@ pub(super) fn submit(
             },
         }
     } else {
-        let decision = decision.ok_or(eredu_core::TextOperationPolicyError::MissingDecision)?;
+        let decision =
+            decision.ok_or(oi_kit_inference_core::TextOperationPolicyError::MissingDecision)?;
         let token = apply_filter(
             state.sampling.iterative_first + state.sampling.prediction as u32,
             decision.filter(),
@@ -102,8 +103,8 @@ fn setup() -> (
 
 #[test]
 fn iterative_drafts_preserve_controlled_and_ordinary_unicode_and_eos_commitment() {
-    use eredu::api::ObservedGenerationEvent;
-    use eredu_core::refinement::DraftEvent;
+    use oi_kit_inference::api::ObservedGenerationEvent;
+    use oi_kit_inference_core::refinement::DraftEvent;
     use std::ops::ControlFlow;
     let (mut model, chat, mut settings) = setup();
     settings.overrides.max_new_tokens = None;
@@ -122,7 +123,7 @@ fn iterative_drafts_preserve_controlled_and_ordinary_unicode_and_eos_commitment(
                 ordinary.push(record);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     assert_eq!(output.token_ids.len(), 3);
@@ -138,7 +139,7 @@ fn iterative_drafts_preserve_controlled_and_ordinary_unicode_and_eos_commitment(
                 controlled.push(record);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     run.run(|record| {
@@ -195,8 +196,8 @@ fn iterative_facade_rejects_explicit_causal_sampling_overrides() {
     let result = model.prepare_observed_chat(
         &chat,
         settings,
-        eredu_core::capture::CapturePlan::none(),
-        eredu::api::TraceLimits {
+        oi_kit_inference_core::capture::CapturePlan::none(),
+        oi_kit_inference::api::TraceLimits {
             per_record_bytes: 65536,
             total_bytes: 1024 * 1024,
         },
@@ -204,15 +205,15 @@ fn iterative_facade_rejects_explicit_causal_sampling_overrides() {
     assert!(matches!(
         result,
         Err(PreparedChatError::Generation(
-            eredu_core::generation::GenerationError::RequiresCausalConditionalScores
+            oi_kit_inference_core::generation::GenerationError::RequiresCausalConditionalScores
         ))
     ));
 }
 
 #[test]
 fn iterative_active_draft_snapshot_restore_fork_and_cancel_preserve_commitment() {
-    use eredu::api::{GenerationBranchOptions, ObservedGenerationEvent, TraceLimits};
-    use eredu_core::{execution_control::SnapshotLimits, refinement::DraftEvent};
+    use oi_kit_inference::api::{GenerationBranchOptions, ObservedGenerationEvent, TraceLimits};
+    use oi_kit_inference_core::{execution_control::SnapshotLimits, refinement::DraftEvent};
     use std::ops::ControlFlow;
     let (mut model, chat, settings) = setup();
     let limits = TraceLimits {
@@ -231,7 +232,7 @@ fn iterative_active_draft_snapshot_restore_fork_and_cancel_preserve_commitment()
             &[],
             Default::default(),
             collect,
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {
@@ -319,14 +320,16 @@ fn iterative_target_rejects_causal_speculative_verification_before_backend_execu
     let request = (
         SpeculativeDraft::Embedded,
         GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::prepared_input(&chat, vec![3, 4]),
 
-            settings: eredu::api::PreparedChatGenerationSettings {
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                    Default::default(),
-                )),
+            settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                decoding_mode: Some(
+                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                        Default::default(),
+                    ),
+                ),
                 ..settings
             },
             caller_stop_sequences: &[],
@@ -337,24 +340,26 @@ fn iterative_target_rejects_causal_speculative_verification_before_backend_execu
     assert!(matches!(
         {
             let (drafting, mut request) = request;
-            request.output_mode = eredu::api::OutputMode::Semantic;
+            request.output_mode = oi_kit_inference::api::OutputMode::Semantic;
             model.drafting_session(drafting, None).generate(request)
         },
         Err(PreparedChatError::Generation(
-            eredu_core::generation::GenerationError::RequiresCausalConditionalScores
+            oi_kit_inference_core::generation::GenerationError::RequiresCausalConditionalScores
         ))
     ));
     let request = (
         SpeculativeDraft::Target,
         GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::prepared_input(&chat, vec![3, 4]),
 
             settings: PreparedChatGenerationSettings {
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                    Default::default(),
-                )),
+                decoding_mode: Some(
+                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                        Default::default(),
+                    ),
+                ),
                 ..settings
             },
             caller_stop_sequences: &[],
@@ -365,11 +370,11 @@ fn iterative_target_rejects_causal_speculative_verification_before_backend_execu
     assert!(matches!(
         {
             let (drafting, mut request) = request;
-            request.output_mode = eredu::api::OutputMode::Semantic;
+            request.output_mode = oi_kit_inference::api::OutputMode::Semantic;
             model.drafting_session(drafting, None).generate(request)
         },
         Err(PreparedChatError::Generation(
-            eredu_core::GenerationError::NoBackendDraftCapacity
+            oi_kit_inference_core::GenerationError::NoBackendDraftCapacity
         ))
     ));
 }

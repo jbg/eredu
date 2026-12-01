@@ -5,12 +5,14 @@ use crate::{
     AddressableStorageCapabilities, GroupedOperationRequirement, WeightLoweringDescriptor,
     WeightResidencyMechanism,
 };
-use eredu_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
-use eredu_core::cache::{StateComponentPolicy, StateResidencyClass};
+use oi_kit_inference_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
+use oi_kit_inference_core::cache::{StateComponentPolicy, StateResidencyClass};
 #[cfg(test)]
-use eredu_core::{cache::StateTensorDimension, checkpoint::TensorDtype, SessionCapabilities};
+use oi_kit_inference_core::{
+    cache::StateTensorDimension, checkpoint::TensorDtype, SessionCapabilities,
+};
 #[cfg(test)]
-use eredu_nn::NeuralOperatorCapabilities;
+use oi_kit_inference_nn::NeuralOperatorCapabilities;
 
 use crate::{
     BackendMechanismCapabilities, CacheResidencyPolicy, ReplicatedTextParameterRole,
@@ -19,7 +21,7 @@ use crate::{
     WeightLoweringCapability, WeightLoweringKind,
 };
 
-pub use eredu_core::preparation::{
+pub use oi_kit_inference_core::preparation::{
     BackendMechanismFacts, ReplicatedTextMechanismSupport, StateLifecycleCapabilities,
 };
 

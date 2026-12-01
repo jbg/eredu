@@ -1,8 +1,8 @@
 //! Portable invocation of installed text executables for independent and shared drafting.
 use std::rc::Rc;
 
-use eredu_core::refinement::RefinementBackend;
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_core::refinement::RefinementBackend;
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
 
 use crate::{
     capture::SpeculativeCaptureMechanisms,
@@ -11,8 +11,8 @@ use crate::{
     text_session_driver::TextPrefillInput,
     ActivationObserver,
 };
-use eredu_core::backend::TextExecutableTypes;
-use eredu_core::speculative::installed::InstalledSpeculationOperators;
+use oi_kit_inference_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::speculative::installed::InstalledSpeculationOperators;
 
 use super::{
     causal_invocation::InstalledCausalState, AutoregressiveMechanisms, AutoregressivePass,
@@ -54,7 +54,10 @@ pub trait SpeculativeTargetObserver<T, E, O> {
 }
 
 /// Portable borrow of target observation with a neutral tensor mapping.
-pub struct MappedSpeculativeTargetObserver<'a, M: eredu_core::observation::ObserverTensorMapping> {
+pub struct MappedSpeculativeTargetObserver<
+    'a,
+    M: oi_kit_inference_core::observation::ObserverTensorMapping,
+> {
     observer: std::cell::RefCell<
         crate::inspection::MappedActivationObserver<
             'a,
@@ -64,7 +67,9 @@ pub struct MappedSpeculativeTargetObserver<'a, M: eredu_core::observation::Obser
     >,
 }
 
-impl<'a, M: eredu_core::observation::ObserverTensorMapping> MappedSpeculativeTargetObserver<'a, M> {
+impl<'a, M: oi_kit_inference_core::observation::ObserverTensorMapping>
+    MappedSpeculativeTargetObserver<'a, M>
+{
     /// Binds observation to the already selected tensor mapping.
     pub fn new(
         observer: &'a mut dyn ActivationObserver<M::ObserverTensor, M::ObserverError>,
@@ -77,7 +82,7 @@ impl<'a, M: eredu_core::observation::ObserverTensorMapping> MappedSpeculativeTar
     }
 }
 
-impl<M: eredu_core::observation::ObserverTensorMapping, O>
+impl<M: oi_kit_inference_core::observation::ObserverTensorMapping, O>
     SpeculativeTargetObserver<M::InvocationTensor, M::InvocationError, O>
     for MappedSpeculativeTargetObserver<'_, M>
 {
@@ -167,22 +172,23 @@ impl<M: InstalledSpeculationPrimitives> AutoregressiveMechanisms for M {
     type Error = M::Error;
 
     fn coordinate_speculative_step(
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: Self::Context<'_>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, BackendFailure> {
+    ) -> Result<Vec<oi_kit_inference_core::SpeculativeScheduleState>, BackendFailure> {
         M::Capture::coordinate_speculative_step(&context, local)
     }
     fn agree_text_preparation(
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: Self::Context<'_>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::run_preparation::TextPreparationOutcome, BackendFailure>
+    {
         M::Capture::agree_text_preparation(&context, stage, status)
     }
     fn coordinate_decoding_control(
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: Self::Context<'_>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::decoding::DecodingCoordination, BackendFailure> {
         M::Capture::coordinate_decoding_control(&context, local)
     }
     fn verification_output_bytes(output: &Self::Output) -> Option<u64> {
@@ -280,15 +286,17 @@ impl<M: InstalledSpeculationPrimitives> AutoregressiveMechanisms for M {
     fn trim_parameter_conversions(
         model: &mut Self::Model,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         model.trim_parameter_conversions()
     }
     fn parameter_conversion_retention(
         model: &Self::Model,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
         BackendFailure,
     > {
         model.parameter_conversion_retention()
@@ -297,8 +305,10 @@ impl<M: InstalledSpeculationPrimitives> AutoregressiveMechanisms for M {
         model: &Self::Model,
         state: &Self::State,
         additional: u64,
-    ) -> Result<Option<eredu_core::speculative::SpeculativeModelMemoryObservation>, BackendFailure>
-    {
+    ) -> Result<
+        Option<oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation>,
+        BackendFailure,
+    > {
         super::memory_observation::model(
             state.cache.memory_bounds(additional)?,
             model
@@ -389,7 +399,7 @@ impl<M: InstalledSpeculationPrimitives> SharedBackboneMechanisms for M {
             model.attention_forward_with_observer(
                 &tokens,
                 None,
-                eredu_core::decoding::AttentionInvocation::CAUSAL,
+                oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL,
                 Some(&mut state.cache),
                 false,
                 &state.queue,
@@ -440,7 +450,7 @@ impl<M: InstalledSpeculationPrimitives> SharedBackboneMechanisms for M {
         canvas: &Token<M>,
         feedback: Option<&Refined<M>>,
         geometry: BlockRefinementGeometry,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         queue: &Self::Queue,
         observer: Option<&mut dyn ActivationObserver<Tensor<M>, Self::Error>>,
     ) -> Result<Refined<M>, Self::Error> {

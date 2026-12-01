@@ -9,7 +9,7 @@ pub struct Group {
     pub(super) logical: Option<LogicalSubgroup>,
     pub(super) contract: Option<ManifestGroupContract>,
     pub(super) completion: Option<CommunicationCompletionPolicy>,
-    readiness: Option<eredu_core::communication::CommunicationAuthority>,
+    readiness: Option<oi_kit_inference_core::communication::CommunicationAuthority>,
 }
 
 #[derive(Debug, Clone)]
@@ -47,7 +47,7 @@ impl Group {
 
     pub(crate) fn with_readiness_authority(
         mut self,
-        authority: eredu_core::communication::CommunicationAuthority,
+        authority: oi_kit_inference_core::communication::CommunicationAuthority,
     ) -> Self {
         self.readiness = Some(authority);
         self
@@ -55,7 +55,7 @@ impl Group {
 
     pub(crate) fn readiness_authority(
         &self,
-    ) -> Option<&eredu_core::communication::CommunicationAuthority> {
+    ) -> Option<&oi_kit_inference_core::communication::CommunicationAuthority> {
         self.readiness.as_ref()
     }
 

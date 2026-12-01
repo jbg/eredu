@@ -272,7 +272,7 @@ fn invocation_restore_never_refunds_generated_capture_or_intervention_work() {
             &value,
             &GeneratedCaptureSource {
                 creation_bytes: 24,
-                source_dtype: Some(eredu_core::checkpoint::TensorDtype::F32),
+                source_dtype: Some(oi_kit_inference_core::checkpoint::TensorDtype::F32),
             },
             &mut || {
                 generated.set(generated.get() + 1);

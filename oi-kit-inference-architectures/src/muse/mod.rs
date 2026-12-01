@@ -60,14 +60,17 @@ pub use vision::{
 pub fn expert_realization_plan(
     args: &DecoderConfig,
     geometry: Option<&LocalGeometry>,
-    topology: eredu_core::ParallelRankTopology,
-) -> Result<Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>, eredu_nn::Error>
-{
-    args.validate().map_err(eredu_nn::Error::backend_source)?;
+    topology: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<
+    Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
+    oi_kit_inference_nn::Error,
+> {
+    args.validate()
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(args)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
     }
     if !args.is_moe() {
         return Ok(None);
@@ -76,22 +79,24 @@ pub fn expert_realization_plan(
     let global_experts = declarations
         .values()
         .next()
-        .ok_or_else(|| eredu_nn::Error::backend("routed decoder has no declared expert banks"))?
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("routed decoder has no declared expert banks")
+        })?
         .bank()
         .group_count() as usize;
     let local_experts = i32::try_from(
-        eredu_core::balanced_contiguous_range(
+        oi_kit_inference_core::balanced_contiguous_range(
             global_experts,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
             false,
         )
-        .map_err(eredu_nn::Error::backend)?
+        .map_err(oi_kit_inference_nn::Error::backend)?
         .len(),
     )
-    .map_err(eredu_nn::Error::backend)?;
-    let owner_group = eredu_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
-        .map_err(eredu_nn::Error::backend)?;
+    .map_err(oi_kit_inference_nn::Error::backend)?;
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     let mut unit_specs = std::collections::BTreeMap::new();
     for (layer, declaration) in declarations {
         let bank = declaration.bank().clone();
@@ -107,16 +112,16 @@ pub fn expert_realization_plan(
     }
     crate::ExpertRealizationPlan::balanced(global_experts, topology, unit_specs)
         .map(Some)
-        .map_err(eredu_nn::Error::backend)
+        .map_err(oi_kit_inference_nn::Error::backend)
 }
 
 /// Declares Muse-Glimmer cache identity independently of concrete state storage.
 pub fn state_identity(
     args: &DecoderConfig,
-    layout: &eredu_runtime::StateLayout,
+    layout: &oi_kit_inference_runtime::StateLayout,
     global_layer_start: usize,
-    topology: eredu_core::cache::PromptCacheTopology,
-) -> Result<eredu_runtime::ModelStateIdentity, ConfigError> {
+    topology: oi_kit_inference_core::cache::PromptCacheTopology,
+) -> Result<oi_kit_inference_runtime::ModelStateIdentity, ConfigError> {
     args.validate()?;
     topology
         .validate()
@@ -132,7 +137,7 @@ pub fn state_identity(
             "Muse-Glimmer owns state layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         args.identity.model_type(),
         args.identity.text_model_type(),
         args.architecture_fingerprint(),

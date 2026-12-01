@@ -42,7 +42,7 @@ pub(crate) use image_processor::Inkling2ProcessorPlan;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     mxfp8::MxFp8MatrixFormat,
     nvfp4::NvFp4MatrixFormat,
     schema::{
@@ -129,9 +129,10 @@ pub(crate) struct Text {
     )]
     q8_input_projections: std::collections::BTreeSet<String>,
     #[serde(skip)]
-    packed_projections: std::collections::BTreeMap<String, eredu_gguf::Endian>,
+    packed_projections: std::collections::BTreeMap<String, oi_kit_inference_gguf::Endian>,
     #[serde(skip)]
-    packed_expert_projections: std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+    packed_expert_projections:
+        std::collections::BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
     #[serde(skip)]
     direct_nvfp4_experts: bool,
 }
@@ -147,9 +148,9 @@ pub(crate) enum DecoderArithmetic {
 
 impl DecoderArithmetic {
     pub(crate) fn from_gain(
-        dtype: &eredu_checkpoint::StoredDtype,
+        dtype: &oi_kit_inference_checkpoint::StoredDtype,
     ) -> Result<Self, CheckpointError> {
-        use eredu_checkpoint::StoredDtype;
+        use oi_kit_inference_checkpoint::StoredDtype;
         match dtype {
             StoredDtype::BF16 => Ok(Self::Bfloat16),
             StoredDtype::F16 | StoredDtype::F32 => Ok(Self::OrderedFloat32),
@@ -159,10 +160,10 @@ impl DecoderArithmetic {
         }
     }
 
-    pub(crate) const fn activation(self) -> eredu_nn::TensorElementType {
+    pub(crate) const fn activation(self) -> oi_kit_inference_nn::TensorElementType {
         match self {
-            Self::Bfloat16 => eredu_nn::TensorElementType::Bf16,
-            Self::OrderedFloat32 => eredu_nn::TensorElementType::F32,
+            Self::Bfloat16 => oi_kit_inference_nn::TensorElementType::Bf16,
+            Self::OrderedFloat32 => oi_kit_inference_nn::TensorElementType::F32,
         }
     }
 }
@@ -178,7 +179,7 @@ struct Loop {
 }
 
 pub(crate) fn prompt_cache_fingerprint(text: &Text) -> String {
-    eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+    oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
         "inkling2_loop",
         [
             (
@@ -320,7 +321,7 @@ pub(crate) fn target_plan(
 impl Config {
     pub(crate) fn resolve_decoder_arithmetic(
         &mut self,
-        catalog: &impl eredu_checkpoint::validation::SafetensorsCatalog,
+        catalog: &impl oi_kit_inference_checkpoint::validation::SafetensorsCatalog,
     ) -> Result<(), CheckpointError> {
         let gain = catalog
             .metadata("model.llm.embed_norm.weight")
@@ -332,10 +333,10 @@ impl Config {
                 let weight = text.expert_projection_name(physical, projection);
                 if text.arithmetic == DecoderArithmetic::Bfloat16
                     && catalog.metadata(&weight).map_err(layout)?.stored_dtype
-                        == eredu_checkpoint::StoredDtype::U8
+                        == oi_kit_inference_checkpoint::StoredDtype::U8
                 {
                     text.packed_expert_projections
-                        .insert(weight, eredu_checkpoint::LinearFormat::NvFp4);
+                        .insert(weight, oi_kit_inference_checkpoint::LinearFormat::NvFp4);
                 }
             }
         }
@@ -343,9 +344,9 @@ impl Config {
     }
     pub(crate) fn select_expert_representation(
         &mut self,
-        support: Option<&dyn eredu_runtime::ReplicatedTextMechanismSupport>,
+        support: Option<&dyn oi_kit_inference_runtime::ReplicatedTextMechanismSupport>,
     ) -> bool {
-        use eredu_checkpoint::{
+        use oi_kit_inference_checkpoint::{
             lowering::WeightLoweringDescriptor, LinearFormat, SourceTensorEncoding, StoredDtype,
         };
         let text = &mut self.text_config;
@@ -535,8 +536,9 @@ impl Text {
             && !self.packed_expert_projections.values().any(|format| {
                 matches!(
                     format,
-                    eredu_checkpoint::LinearFormat::GgufIQuant {
-                        ggml_type: eredu_gguf::GgmlType::IQ4NL | eredu_gguf::GgmlType::Q8_0,
+                    oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
+                        ggml_type: oi_kit_inference_gguf::GgmlType::IQ4NL
+                            | oi_kit_inference_gguf::GgmlType::Q8_0,
                         ..
                     }
                 )

@@ -1,8 +1,8 @@
 //! Released MoG source encodings and gain transforms referencing typed parameter slots.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::tts_mog_specs::MogDeclaration;
-use eredu_gguf::GgmlType;
-use eredu_nn::{
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, NormalizationConstructionSpec, NormalizationScale, ParameterSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};

@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{ArtifactCatalog, DerivedWeightRecipe},
     store::{CompositeCheckpointSource, SharedCheckpointSource, TensorSelection},
 };
-use eredu_nn::{DeclareLogicalParameters, Error};
-use eredu_runtime::{
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error};
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ComponentDefinition,
     ComponentUnit, ExecutionGraph, ExecutionGroupSpec, ExecutionUnitLayout, MemberSharding,
@@ -140,13 +140,13 @@ impl ArtifactArchitecturePlan {
 }
 
 fn packed_weight_member(
-    spec: &eredu_nn::LinearSpec,
+    spec: &oi_kit_inference_nn::LinearSpec,
     sharding: MemberSharding,
 ) -> Result<ParameterMemberSpec, Error> {
     let declarations = spec.logical_parameters()?;
     let primary = ParameterMemberSpec::from_logical_declaration(&declarations[0], sharding);
     Ok(
-        eredu_runtime::expand_linear_format_parameter(&primary, &spec.format)
+        oi_kit_inference_runtime::expand_linear_format_parameter(&primary, &spec.format)
             .map_err(Error::backend_source)?
             .into_iter()
             .next()
@@ -155,7 +155,7 @@ fn packed_weight_member(
 }
 
 pub(crate) fn routed_requirements(
-    inspection: &eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     image: bool,
 ) -> Result<
     crate::routed_text::RoutedTextRequirements,
@@ -163,7 +163,7 @@ pub(crate) fn routed_requirements(
 > {
     use crate::artifact_preparation::{source_declarations, ArtifactSourceRole};
     use crate::routed_text::RoutedTextRequirementsError as Failure;
-    use eredu_runtime::{
+    use oi_kit_inference_runtime::{
         ParameterTransformConstraint, ReplicatedTextParameterOwner,
         ReplicatedTextParameterPresence, ReplicatedTextParameterRequirement,
         ReplicatedTextParameterRole as Role, ReplicatedTextPhysicalSource,
@@ -183,7 +183,9 @@ pub(crate) fn routed_requirements(
     let vision = if image {
         let packed = inspection
             .validated_gguf()
-            .and_then(|gguf| gguf.companion(&eredu_core::ArtifactCompanionRole::MediaProjector))
+            .and_then(|gguf| {
+                gguf.companion(&oi_kit_inference_core::ArtifactCompanionRole::MediaProjector)
+            })
             .map(|projector| super::gguf::packed_projector_projections(projector.checkpoint()))
             .unwrap_or_default();
         let vision = raw
@@ -255,7 +257,7 @@ pub(crate) fn routed_requirements(
             if metadata.logical_shape != member.global_shape()
                 || (matches!(
                     format,
-                    Some(eredu_checkpoint::LinearFormat::GgufIQuant { .. })
+                    Some(oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { .. })
                 ) && metadata.physical_shape != logical_shape)
             {
                 return Err(Failure::Invalid(format!(
@@ -292,7 +294,7 @@ pub(crate) fn routed_requirements(
                 Some(encoding),
                 Some(metadata.physical_shape),
                 logical_shape.to_vec(),
-                format.unwrap_or(eredu_checkpoint::LinearFormat::Dense),
+                format.unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense),
                 role,
                 owner.clone(),
                 ReplicatedTextParameterPresence::Required,
@@ -313,7 +315,7 @@ pub(crate) fn routed_requirements(
             }) {
                 let ordinal = config.weight_ordinal(key).map_err(|error| invalid(&error))?;
                 parameter.with_auxiliary_residency(
-                    eredu_runtime::AuxiliaryModuleResidency::independent_sequence("inkling2.vision", ordinal)
+                    oi_kit_inference_runtime::AuxiliaryModuleResidency::independent_sequence("inkling2.vision", ordinal)
                         .map_err(|error| invalid(&error))?
                 )
             } else {
@@ -335,7 +337,7 @@ pub(crate) fn routed_requirements(
                 .clone()
         })
         .collect();
-    use eredu_nn::NeuralOperatorCapabilities as Operators;
+    use oi_kit_inference_nn::NeuralOperatorCapabilities as Operators;
     let mut operators = Operators::RELATIVE_ATTENTION
         .union(Operators::TO_I32_VEC)
         .union(Operators::CAST_FLOAT)
@@ -385,7 +387,7 @@ pub(crate) fn routed_requirements(
 
 pub(super) fn safetensors_definition(
     text: &Text,
-    plan: &eredu_checkpoint::schema::SafetensorsCheckpointPlan,
+    plan: &oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan,
 ) -> Result<ComponentDefinition, Error> {
     definition(
         text,
@@ -400,7 +402,7 @@ pub(super) fn safetensors_definition(
 
 pub(super) fn gguf_definition(
     text: &Text,
-    plan: &eredu_checkpoint::schema::GgufCheckpointPlan,
+    plan: &oi_kit_inference_checkpoint::schema::GgufCheckpointPlan,
 ) -> Result<ComponentDefinition, Error> {
     definition(
         text,
@@ -535,7 +537,7 @@ fn definition<'a>(
             .linear_format
             .expect("grouped down projection format");
         let block_values = match down_format.encoding() {
-            eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
+            oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
                 let (values, _) = ggml_type.block_and_bytes().map_err(Error::backend_source)?;
                 usize::try_from(values).map_err(Error::backend_source)?
             }
@@ -562,7 +564,7 @@ fn definition<'a>(
             let format = declaration
                 .linear_format
                 .expect("grouped projection format");
-            if format.encoding() == eredu_checkpoint::LinearFormat::Dense {
+            if format.encoding() == oi_kit_inference_checkpoint::LinearFormat::Dense {
                 experts.push(ParameterMemberSpec::new(
                     text.expert_cache_name(block, part),
                     *shape,
@@ -571,7 +573,7 @@ fn definition<'a>(
             } else {
                 let member = ParameterMemberSpec::from_logical_declaration(declaration, sharding);
                 experts.extend(
-                    eredu_runtime::expand_linear_format_parameter(&member, format)
+                    oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
                         .map_err(Error::backend_source)?,
                 );
             }
@@ -586,7 +588,9 @@ fn definition<'a>(
                 experts,
             )
             .and_then(|group| {
-                group.with_partition_unit_assignment(eredu_runtime::PartitionUnitAssignment::Even)
+                group.with_partition_unit_assignment(
+                    oi_kit_inference_runtime::PartitionUnitAssignment::Even,
+                )
             })
         } else {
             ParameterGroupSpec::new(path, role, experts)

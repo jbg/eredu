@@ -1,6 +1,6 @@
 # Native tool calling
 
-Eredu native tool calling accepts OpenAI-shaped function definitions and
+oi-kit-inference native tool calling accepts OpenAI-shaped function definitions and
 emits protocol-neutral semantic events. Applications do not need to build a
 grammar, inspect tokenizer internals, or parse a checkpoint-specific wire
 format.
@@ -12,11 +12,11 @@ Applications can encode `PreparedChat::rendered_prompt()` for raw token
 generation or pass the prepared chat to `session.generate` with semantic output.
 Backend authors can use the generic `LoadedModel<B, S>` surface instead.
 The complete semantic-generation example is
-[`eredu/examples/native_tool_calling.rs`](../eredu/examples/native_tool_calling.rs).
+[`oi-kit-inference/examples/native_tool_calling.rs`](../oi-kit-inference/examples/native_tool_calling.rs).
 
 ## Capability gating
 
-Tool support is behavioral and fail-closed. Eredu selects a template, checks
+Tool support is behavioral and fail-closed. oi-kit-inference selects a template, checks
 the tokenizer's required special tokens, renders bounded conversations, and
 independently verifies:
 
@@ -101,7 +101,7 @@ the typed result until making that decision, then prepare their text instruction
 and rewritten history without native tool declarations, using `ToolChoice::None`.
 The retry preserves the requested reasoning policy and is validated independently;
 its errors propagate. Required-call semantics must be enforced by the application
-when it chooses emulation. eredu does not automatically retry or weaken a request.
+when it chooses emulation. oi-kit-inference does not automatically retry or weaken a request.
 
 `ReasoningControl` and `ReasoningParsing` rejections are independent of native
 tools. Removing tool declarations does not establish support for them. Template,
@@ -164,7 +164,7 @@ change uncommitted work and diagnostics, but not committed tokens, event order,
 or finish reason.
 
 Multimodal requests bind processed media to the complete placeholder emitted by
-the selected checkpoint template. Eredu validates placeholder count and
+the selected checkpoint template. oi-kit-inference validates placeholder count and
 order, then lets the architecture processor insert its own boundary tokens and
 media tensors. Applications should not manually insert architecture media token
 IDs into rendered text.
@@ -187,7 +187,7 @@ event.
 ```rust,ignore
 let mut events = Vec::new();
 let output = session.generate(GenerationRequest {
-    output_mode: eredu::api::OutputMode::Semantic,
+    output_mode: oi_kit_inference::api::OutputMode::Semantic,
     input: PreparedChatInput::rendered_prompt(&prepared),
     settings: PreparedChatGenerationSettings::default(),
     caller_stop_sequences: &[],
@@ -231,7 +231,7 @@ profile when their observable byte protocol is equivalent.
 
 Qwen3.6 and Qwen3.8 calls contain a tagged function name and one repeated
 `<parameter=name>` block per top-level argument. String values are raw text;
-all other schema types are JSON encoded. Eredu retains the request's
+all other schema types are JSON encoded. oi-kit-inference retains the request's
 schemas in the parser plan so ambiguous text such as `true` becomes either the
 JSON string `"true"` or boolean `true` according to the selected parameter.
 For unions that allow strings and other values, valid JSON is interpreted first,

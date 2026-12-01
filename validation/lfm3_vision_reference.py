@@ -42,7 +42,7 @@ def main():
     output = args.output.resolve()
     if output.is_relative_to(checkout):
         parser.error('reference payloads must live outside the repository')
-    manifest = json.loads((checkout / 'validation/fixtures/lfm3/vision-sources.json').read_text())
+    manifest = json.loads((checkout / 'oi-kit-inference/examples/support/lfm3/vision-sources.json').read_text())
     if digest(source / 'model.safetensors') != manifest['weights_sha256']:
         parser.error('released checkpoint digest differs from the pinned source')
     for name, expected in manifest['source_sha256'].items():

@@ -4,14 +4,14 @@ use super::input::MlxInputInspector;
 use crate::backend::error::Error;
 use safemlx::{Array, Stream};
 
-impl eredu_core::input::InputTensorTransfer for MlxInputInspector {
+impl oi_kit_inference_core::input::InputTensorTransfer for MlxInputInspector {
     type Tensor = Array;
     type Context = Stream;
     type Error = Error;
 
     fn host_staging_capacity(&self, payload_bytes: u64) -> Result<u64, Error> {
-        let bytes =
-            usize::try_from(payload_bytes).map_err(eredu_core::BackendFailure::from_error)?;
+        let bytes = usize::try_from(payload_bytes)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         safemlx::host_transfer_capacity_upper_bound(bytes, safemlx::HostTransferPolicy::Transfer)
             .map(|bytes| bytes as u64)
             .map_err(Into::into)

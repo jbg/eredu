@@ -1,6 +1,6 @@
-# eredu-gguf
+# oi-kit-inference-gguf
 
-`eredu-gguf` is a bounded, framework-independent GGUF reader, writer, and
+`oi-kit-inference-gguf` is a bounded, framework-independent GGUF reader, writer, and
 tensor converter written in safe Rust. It can inspect a complete sharded
 checkpoint without loading tensor payloads, then materialize individual
 tensors or selections on demand.
@@ -20,14 +20,14 @@ for a runtime. It does not depend on a concrete execution backend.
 - Deterministic seekable writing with byte-preserving quantized payloads.
 
 ```rust,no_run
-use eredu_gguf::Checkpoint;
+use oi_kit_inference_gguf::Checkpoint;
 
 let checkpoint = Checkpoint::open("model-00001-of-00004.gguf")?;
 checkpoint.for_each_converted_tensor(|tensor| {
     println!("{} -> {:?}", tensor.descriptor().name, tensor.output_names());
     Ok(())
 })?;
-# Ok::<(), eredu_gguf::Error>(())
+# Ok::<(), oi_kit_inference_gguf::Error>(())
 ```
 
 ## Tensor encodings

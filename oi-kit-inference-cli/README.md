@@ -1,7 +1,7 @@
-# Eredu CLI
+# oi-kit-inference CLI
 
-`eredu-cli` is the command-line interface for running local models with Eredu.
-The package installs an `eredu` executable and supports both interactive use
+`oi-kit-inference-cli` is the command-line interface for running local models with oi-kit-inference.
+The package installs an `oi-kit-inference` executable and supports both interactive use
 and script-friendly input, output, planning, and telemetry.
 
 It accepts a local Hugging Face-style model directory, a local GGUF file or
@@ -11,15 +11,15 @@ Face cache. It does not download models.
 ## Basic use
 
 ```sh
-eredu --model /path/to/model \
+oi-kit-inference --model /path/to/model \
   "Write a Rust function that adds two integers."
 ```
 
-From a workspace checkout, use `cargo run --release -p eredu-cli --` in place
-of `eredu`.
+From a workspace checkout, use `cargo run --release -p oi-kit-inference-cli --` in place
+of `oi-kit-inference`.
 
 The CLI budgets 32 GiB for prepared weights and uses
-`eredu/prepared-checkpoints-v1` under the user cache directory. It uses
+`oi-kit-inference/prepared-checkpoints-v1` under the user cache directory. It uses
 `XDG_CACHE_HOME` when set to an absolute path on Unix, otherwise
 `~/Library/Caches` on macOS or `~/.cache` on other Unix systems. On Windows
 it uses `LOCALAPPDATA`. If the user cache directory cannot be determined,
@@ -31,7 +31,7 @@ MLX defaults to a discovered GPU, then CPU. Candle defaults to CPU. Pin a
 device and select a sampling policy with command-line options:
 
 ```sh
-eredu --model /path/to/model --device cpu \
+oi-kit-inference --model /path/to/model --device cpu \
   --temperature 0.7 --top-p 0.9 --max-tokens 512 \
   "Tell me a short story."
 ```
@@ -51,7 +51,7 @@ The executable requires the `mlx` or `candle` feature. For a Candle CPU build,
 use:
 
 ```sh
-cargo run -p eredu-cli --no-default-features --features candle -- \
+cargo run -p oi-kit-inference-cli --no-default-features --features candle -- \
   --backend candle --device cpu --model /path/to/model.gguf "Tell me about the ocean."
 ```
 
@@ -63,7 +63,7 @@ Candle external drafts use the target context by default. With `candle-metal`,
 An explicit device creates a separate context even when both devices match.
 Use `--features candle,realtime` for the Candle audio subcommands. Add `candle-metal` and pass `--device metal:0`
 to select Metal for finite audio tasks and duplex realtime speech.
-In a build with both backends, use `eredu audio --backend candle …` to select
+In a build with both backends, use `oi-kit-inference audio --backend candle …` to select
 Candle. The `--decisions` command supports Candle and MLX.
 
 The `metal` and `cuda` features select MLX accelerators, and `nccl` implies
@@ -74,7 +74,7 @@ Converted checkpoints can select independently admitted tower sources with
 inspect a text-only Spark conversion with official BF16 media sources:
 
 ```sh
-eredu --model /path/to/spark-conversion \
+oi-kit-inference --model /path/to/spark-conversion \
   --vision-companion /path/to/spark-bf16 \
   --audio-companion /path/to/spark-bf16 \
   --auto plan
@@ -96,7 +96,7 @@ the response can be piped safely:
 
 ```sh
 printf 'Summarize the purpose of MLX.' | \
-  eredu --model /path/to/model > response.txt
+  oi-kit-inference --model /path/to/model > response.txt
 ```
 
 Chat templates are applied automatically. Use `--raw` for an untemplated text
@@ -118,7 +118,7 @@ PNG frames in filename order. Zero-pad numeric filenames to preserve temporal
 order. The checkpoint processor controls resizing, sampling and timestamps.
 
 ```sh
-eredu --model /path/to/vision-language-model \
+oi-kit-inference --model /path/to/vision-language-model \
   --image reference.png --video-frames ./frames --video-fps 6 \
   "Compare the image with the clip."
 ```
@@ -136,7 +136,7 @@ expert caching, and supported embedded drafting.
 Inspect the selected plan without loading the model:
 
 ```sh
-eredu --model /path/to/model --auto plan > plan.json
+oi-kit-inference --model /path/to/model --auto plan > plan.json
 ```
 
 Use `--auto benchmark` to evaluate admitted candidates in isolated child
@@ -154,7 +154,7 @@ flags and defaults.
 Eligible dense checkpoints can be quantized while loading:
 
 ```sh
-eredu --model /path/to/model --quantize 4 \
+oi-kit-inference --model /path/to/model --quantize 4 \
   "Explain quantization."
 ```
 
@@ -164,7 +164,7 @@ policies accept explicit host and device budgets and trade transfer or I/O work
 for a smaller resident parameter set. Eligible on-load quantization composes with
 these residency policies; exact architecture/backend admission checks support.
 
-See [Model loading, quantization, and memory](https://github.com/jbg/eredu/blob/main/doc/model-loading.md) for
+See [Model loading, quantization, and memory](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/model-loading.md) for
 the policy contracts and accounting model.
 
 ## Speculative generation
@@ -173,7 +173,7 @@ Supported embedded prediction heads are selected by the execution plan. Supply
 an external compatible assistant with `--draft-model`:
 
 ```sh
-eredu --model /path/to/target \
+oi-kit-inference --model /path/to/target \
   --draft-model /path/to/assistant \
   --speculative-draft-device cpu --speculative-draft-tokens 3 \
   "Explain speculative decoding."
@@ -181,12 +181,12 @@ eredu --model /path/to/target \
 
 Speculative generation requires a recognized executable chat protocol and is
 not available with `--raw`. See [Speculative decoding and
-MTP](https://github.com/jbg/eredu/blob/main/doc/speculative-decoding.md) for
+MTP](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/speculative-decoding.md) for
 compatibility and placement rules.
 
 ## Typed decision reads
 
-Use `eredu --model MODEL --decisions request.json` to evaluate typed questions.
+Use `oi-kit-inference --model MODEL --decisions request.json` to evaluate typed questions.
 Use `--decisions -` to read JSON from standard input. The decision task uses
 explicit device and residency settings. Use `--timing` to report model loading
 (`load_seconds`) and decision generation (`decision_seconds`) separately on
@@ -197,7 +197,7 @@ stderr. Decision generation includes any on-demand weight transfers.
 Use a local d1 checkpoint or a model identifier in the Hugging Face cache.
 
 ```sh
-eredu --model LiquidAI/d1-2B --device cpu --decisions - <<'JSON'
+oi-kit-inference --model LiquidAI/d1-2B --device cpu --decisions - <<'JSON'
 {
   "state": "Invoice total €1.234,50. The package arrived on March 4, 2026.",
   "questions": [
@@ -221,7 +221,7 @@ source span and its calibrated presence probability.
 ### Choose an option with DiffusionGemma
 
 Save the following as `request.json` and run
-`eredu --model /path/to/diffusiongemma --decisions request.json`.
+`oi-kit-inference --model /path/to/diffusiongemma --decisions request.json`.
 
 ```json
 {
@@ -281,13 +281,13 @@ enabled only when the checkpoint has a recognized rendering, constraint, and
 parsing profile.
 
 ```sh
-eredu --model /path/to/model \
+oi-kit-inference --model /path/to/model \
   --tools tools.json --tool-choice required \
   "Look up the weather in Bogota."
 ```
 
 Visible text and canonical tool events are written to standard output. See
-[Native tool calling](https://github.com/jbg/eredu/blob/main/doc/tool-calling.md) for schemas and event
+[Native tool calling](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/tool-calling.md) for schemas and event
 semantics.
 
 ## Request memory forecasts
@@ -306,14 +306,14 @@ preserve unknown costs and identify full-prompt fallbacks. See
 
 ## Turn-based audio
 
-`eredu audio` selects a task for one request. LFM3 Audio is available through
+`oi-kit-inference audio` selects a task for one request. LFM3 Audio is available through
 this command with resident MLX execution.
 
 ```sh
-eredu audio transcribe --model /models/audio --input speech.wav --timing
-eredu audio translate --model /models/audio --input speech.wav --source-language English --language French
-eredu audio speak --model /models/audio --text "Hello there." --output speech.wav
-eredu audio respond --model /models/audio --input question.wav --output answer.wav
+oi-kit-inference audio transcribe --model /models/audio --input speech.wav --timing
+oi-kit-inference audio translate --model /models/audio --input speech.wav --source-language English --language French
+oi-kit-inference audio speak --model /models/audio --text "Hello there." --output speech.wav
+oi-kit-inference audio respond --model /models/audio --input question.wav --output answer.wav
 ```
 
 Transcription streams text to stdout as blocks become available. Translation
@@ -327,7 +327,7 @@ the microphone. For `speak` and `respond`, `--play` plays the speech and
 can be combined with `--output`. Use `--output-device` to select the speaker.
 `--device cpu` or `--device gpu:0` selects model execution.
 
-Add `--timing` to any `eredu audio` subcommand for wall-clock timings on
+Add `--timing` to any `oi-kit-inference audio` subcommand for wall-clock timings on
 stderr. Turn-based commands report model load time, time to the first text
 fragment or PCM chunk, task time, and total execution time. Task time includes
 input capture or reading and output writing or playback. `realtime` reports
@@ -337,7 +337,7 @@ input pacing, the response tail, and output finalization.
 For a split GGUF, supply the backbone, projector, and publisher assets:
 
 ```sh
-eredu audio speak --model /models/audio-backbone.gguf \
+oi-kit-inference audio speak --model /models/audio-backbone.gguf \
   --projector /models/audio-projector.gguf --assets /models/audio-assets \
   --text "Hello there." --output speech.wav
 ```
@@ -348,9 +348,9 @@ operation or with `mlx,system-audio` for device I/O.
 
 ## Full-duplex audio
 
-`eredu audio realtime` runs a conversation with microphone and speaker active
+`oi-kit-inference audio realtime` runs a conversation with microphone and speaker active
 at the same time, or replays a WAV through the same session. Run
-`eredu audio --help` to see all audio tasks.
+`oi-kit-inference audio --help` to see all audio tasks.
 
 Build with `realtime,system-audio` for microphone/speaker conversations; both
 features are enabled by default. `system-audio` uses CPAL's native platform host.
@@ -367,9 +367,9 @@ bundled library downloads pinned Abseil sources when a suitable system dependenc
 is unavailable.
 
 ```sh
-eredu audio realtime --list-audio-devices
+oi-kit-inference audio realtime --list-audio-devices
 MLX_MAX_OPS_PER_BUFFER=25 MLX_MAX_MB_PER_BUFFER=256 \
-  eredu audio realtime --model /models/voicechat-official \
+  oi-kit-inference audio realtime --model /models/voicechat-official \
   --base-assets /models/nemotron-base --device gpu:0 \
   --quantize 8 --speech-weights f16 --speech-compute f16 \
   --seconds 60 --output speech.wav --events events.jsonl
@@ -378,7 +378,7 @@ MLX_MAX_OPS_PER_BUFFER=25 MLX_MAX_MB_PER_BUFFER=256 \
 Cached official repositories can be passed directly:
 
 ```sh
-eredu audio realtime --model nvidia/NVIDIA-NemotronLabs-VoiceChat-11B \
+oi-kit-inference audio realtime --model nvidia/NVIDIA-NemotronLabs-VoiceChat-11B \
   --base-assets nvidia/NVIDIA-Nemotron-Nano-9B-v2 \
   --quantize 8 --speech-weights f16 --speech-compute f16
 ```
@@ -461,7 +461,7 @@ includes silence and cannot identify a useful speech threshold by itself.
 For example:
 
 ```sh
-eredu audio realtime \
+oi-kit-inference audio realtime \
   --model nvidia/NVIDIA-NemotronLabs-VoiceChat-11B \
   --base-assets nvidia/NVIDIA-Nemotron-Nano-9B-v2 \
   --quantize 8 --speech-weights f16 --speech-compute f16 \
@@ -526,7 +526,7 @@ and base tokenizer/configuration sources described in
 Recorded input and unattended measurements use the same controlled driver:
 
 ```sh
-eredu audio realtime --config voicechat.json --input conversation.wav \
+oi-kit-inference audio realtime --config voicechat.json --input conversation.wav \
   --offline --no-playback --quantize 8 \
   --speech-weights f16 --speech-compute f16 \
   --output speech.wav --events events.jsonl
@@ -539,4 +539,4 @@ committed text, transcription, tools, turns, wall time and invocation execution
 time. Execution timing excludes input pacing and output delivery; it does not measure complete
 microphone-to-speaker latency.
 
-Run `eredu audio realtime --help` for the complete option list.
+Run `oi-kit-inference audio realtime --help` for the complete option list.

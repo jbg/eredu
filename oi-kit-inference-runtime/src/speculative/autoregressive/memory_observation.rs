@@ -1,6 +1,6 @@
 //! Portable continuation reporting from installed owners and allocator facts.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capability::ParameterMemoryFacts, speculative::SpeculativeModelMemoryObservation,
     BackendFailure,
 };

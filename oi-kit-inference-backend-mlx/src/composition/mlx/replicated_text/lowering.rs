@@ -58,16 +58,18 @@ pub(crate) fn supports_direct(descriptor: &WeightLoweringDescriptor) -> bool {
         (SourceTensorEncoding::Gguf { ggml_type, .. }, LinearFormat::Dense) => {
             matches!(
                 ggml_type,
-                eredu_gguf::GgmlType::F16 | eredu_gguf::GgmlType::F32 | eredu_gguf::GgmlType::Bf16
+                oi_kit_inference_gguf::GgmlType::F16
+                    | oi_kit_inference_gguf::GgmlType::F32
+                    | oi_kit_inference_gguf::GgmlType::Bf16
             ) || gguf_affine(*ggml_type).is_some()
-                || *ggml_type == eredu_gguf::GgmlType::MxFp4
+                || *ggml_type == oi_kit_inference_gguf::GgmlType::MxFp4
                 || NativeQuantizationFormat::from_ggml_type(*ggml_type).is_some()
         }
         (SourceTensorEncoding::Gguf { ggml_type, .. }, LinearFormat::Affine(format)) => {
             gguf_affine(*ggml_type).is_some_and(|native| native == format)
         }
         (SourceTensorEncoding::Gguf { ggml_type, .. }, LinearFormat::MxFp4) => {
-            *ggml_type == eredu_gguf::GgmlType::MxFp4
+            *ggml_type == oi_kit_inference_gguf::GgmlType::MxFp4
         }
         (
             SourceTensorEncoding::Gguf { ggml_type, endian },
@@ -86,8 +88,8 @@ pub(crate) fn supports_direct(descriptor: &WeightLoweringDescriptor) -> bool {
 }
 
 pub(super) fn gguf_affine(
-    ggml_type: eredu_gguf::GgmlType,
-) -> Option<eredu_checkpoint::AffineQuantization> {
-    let (bits, group_size) = eredu_gguf::affine_layout(ggml_type)?;
-    eredu_checkpoint::AffineQuantization::new(group_size as i32, i32::from(bits)).ok()
+    ggml_type: oi_kit_inference_gguf::GgmlType,
+) -> Option<oi_kit_inference_checkpoint::AffineQuantization> {
+    let (bits, group_size) = oi_kit_inference_gguf::affine_layout(ggml_type)?;
+    oi_kit_inference_checkpoint::AffineQuantization::new(group_size as i32, i32::from(bits)).ok()
 }

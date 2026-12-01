@@ -1,6 +1,6 @@
 //! A prepaid status vote on the ranks that execute one observation boundary.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     BackendFailure, BoundedCompletion, BoundedCompletionWait, BoundedSubmissionOutcome,
 };
 
@@ -112,7 +112,7 @@ impl CaptureSession {
             .get_mut(&work.key)
             .expect("checked selection");
         let mut digest = Sha256::new();
-        digest.update(b"eredu-partition-capture-hook-v1\0");
+        digest.update(b"oi-kit-inference-partition-capture-hook-v1\0");
         digest.update([u8::from(source_preflight)]);
         digest.update(*descriptor);
         digest.update((members.len() as u64).to_le_bytes());

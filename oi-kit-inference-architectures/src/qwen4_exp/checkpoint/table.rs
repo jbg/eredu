@@ -1,7 +1,7 @@
 //! Compact row recipes and typed hash-control declarations shared by containers.
 use super::*;
-use eredu_checkpoint::recipe::RecipeCatalog;
-use eredu_checkpoint::store::{TensorMetadata, TensorSourceProvenance};
+use oi_kit_inference_checkpoint::recipe::RecipeCatalog;
+use oi_kit_inference_checkpoint::store::{TensorMetadata, TensorSourceProvenance};
 
 #[derive(Clone)]
 pub(in crate::qwen4_exp) enum HashLiterals {
@@ -12,7 +12,7 @@ pub(in crate::qwen4_exp) enum HashLiterals {
     },
     Admitted {
         hash: NGramHashSpec,
-        metadata: BTreeMap<String, eredu_gguf::MetadataValue>,
+        metadata: BTreeMap<String, oi_kit_inference_gguf::MetadataValue>,
         table: TensorSourceProvenance,
     },
 }
@@ -66,10 +66,10 @@ impl TableDeclaration {
         bank: usize,
         unit: usize,
         output_type: TensorElementType,
-        limits: eredu_runtime::RowLookupLimits,
-        policy: eredu_core::residency::ResidencyPolicy,
-    ) -> Result<eredu_runtime::RowLookupDescriptor, NGramArtifactError> {
-        use eredu_runtime::{RowLookupDescriptor, RowScaleDescriptor, RowScaleSource};
+        limits: oi_kit_inference_runtime::RowLookupLimits,
+        policy: oi_kit_inference_core::residency::ResidencyPolicy,
+    ) -> Result<oi_kit_inference_runtime::RowLookupDescriptor, NGramArtifactError> {
+        use oi_kit_inference_runtime::{RowLookupDescriptor, RowScaleDescriptor, RowScaleSource};
         let lookup = self.lookup_spec(bank, unit, output_type)?;
         let metadata = self
             .recipe
@@ -84,7 +84,7 @@ impl TableDeclaration {
                     unreachable!("declared scalar encoding")
                 };
                 let metadata = self.tensor_metadata(name)?;
-                let encoding = eredu_checkpoint::SourceTensorEncoding::Safetensors(
+                let encoding = oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(
                     metadata.stored_dtype.clone(),
                 );
                 Ok::<_, NGramArtifactError>(RowScaleDescriptor::new(

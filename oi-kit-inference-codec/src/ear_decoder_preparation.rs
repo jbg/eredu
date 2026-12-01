@@ -1,19 +1,19 @@
 //! Cold exact binding plans for independently leased EAR neural decoder units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use crate::{
     ear_decoder::DecoderUnit,
     ear_decoder_layered::{BoundEarDecoder, DecoderKernel},
 };
-use eredu_checkpoint::{recipe::RecipeDtype, store::SharedCheckpointSource};
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::{recipe::RecipeDtype, store::SharedCheckpointSource};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentPreparationError, ComponentRecipeConversion, LocalModelLayout, PreparedComponent,
 };
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
 use crate::ear_decoder::DecoderConfig;
 
@@ -48,7 +48,10 @@ impl PreparedDecoderBindings {
     pub fn from_recipes<'a>(
         declaration: crate::declarations::DecoderDeclaration,
         source: SharedCheckpointSource,
-        parameters: impl FnMut(&str) -> Option<&'a eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        parameters: impl FnMut(
+            &str,
+        )
+            -> Option<&'a oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
     ) -> Result<Self, DecoderPreparationError> {
         let prepared = PreparedComponent::prepare_physical_recipes(
             "ear/decoder/leased-units",
@@ -67,14 +70,14 @@ impl PreparedDecoderBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundEarDecoder<B, H::UnitPolicy<DecoderUnit<B::Tensor>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -99,15 +102,18 @@ impl PreparedDecoderBindings {
                 })
                 .max()
                 .expect("validated nonempty decoder") as usize;
-            let sum = eredu_core::communication::CommunicationOperationRequirement::tensors(
-                eredu_core::communication::CommunicationOperation::AllReduceSum,
-                [eredu_core::checkpoint::TensorDtype::F32],
-                eredu_core::communication::CommunicationTensorLimits::new(1, 3, width, None)
+            let sum =
+                oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+                    oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum,
+                    [oi_kit_inference_core::checkpoint::TensorDtype::F32],
+                    oi_kit_inference_core::communication::CommunicationTensorLimits::new(
+                        1, 3, width, None,
+                    )
                     .map_err(BackendFailure::from_error)?,
-                true,
-            )
-            .map_err(BackendFailure::from_error)?;
-            eredu_runtime::replicated_execution::validate_collective_coordination(
+                    true,
+                )
+                .map_err(BackendFailure::from_error)?;
+            oi_kit_inference_runtime::replicated_execution::validate_collective_coordination(
                 manifest,
                 group,
                 [sum],
@@ -131,9 +137,9 @@ impl PreparedDecoderBindings {
             None => DecoderKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
-        eredu_runtime::BoundLayerwiseComponent::bind(
+        oi_kit_inference_runtime::BoundLayerwiseComponent::bind(
             architecture,
             source,
             invocations,
@@ -149,7 +155,7 @@ impl PreparedDecoderBindings {
     /// applying its recipes a second time. Source authority remains unchanged.
     pub fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), DecoderPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -171,7 +177,7 @@ impl PreparedDecoderBindings {
     /// Retains only the exact sources and canonical units owned by one pipeline stage.
     pub fn into_partition<G>(
         self,
-        partition: &eredu_runtime::ArchitecturePartition<
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             G,
             crate::ear_decoder_partition::DecoderBoundarySchema,
         >,
@@ -211,7 +217,7 @@ impl PreparedDecoderBindings {
     ) -> (
         crate::declarations::DecoderDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {
@@ -243,7 +249,7 @@ impl PreparedDecoderPartitionBindings {
         self.prepared.declaration().prefix()
     }
     /// Complete definition retained independently of the selected pipeline units.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
     /// Global TP declaration retained independently of selected pipeline units.
@@ -257,8 +263,12 @@ impl PreparedDecoderPartitionBindings {
     /// Global unit addresses and exact materialization recipes.
     pub fn unit_bindings(
         &self,
-    ) -> impl ExactSizeIterator<Item = (eredu_runtime::ExecutionUnitAddress, &[WeightBinding])>
-    {
+    ) -> impl ExactSizeIterator<
+        Item = (
+            oi_kit_inference_runtime::ExecutionUnitAddress,
+            &[WeightBinding],
+        ),
+    > {
         self.prepared.addressed_unit_bindings()
     }
     /// Consumes the retained stage selection without reopening artifacts.
@@ -268,9 +278,12 @@ impl PreparedDecoderPartitionBindings {
     ) -> (
         crate::declarations::DecoderDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
-        Vec<(eredu_runtime::ExecutionUnitAddress, Vec<WeightBinding>)>,
+        Vec<(
+            oi_kit_inference_runtime::ExecutionUnitAddress,
+            Vec<WeightBinding>,
+        )>,
     ) {
         let (definition, local_layout, invocations, source, units) = self
             .prepared

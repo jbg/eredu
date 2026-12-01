@@ -176,7 +176,8 @@ fn invalid_extents_and_overflow_never_turn_into_zero_or_finite_defaults() {
 
 #[test]
 fn quantized_projection_keeps_packed_format_and_companion_contract() {
-    let format = LinearFormat::Affine(eredu_checkpoint::AffineQuantization::new(64, 4).unwrap());
+    let format =
+        LinearFormat::Affine(oi_kit_inference_checkpoint::AffineQuantization::new(64, 4).unwrap());
     let spec = LinearSpec {
         input: 128,
         output: 64,
@@ -292,11 +293,11 @@ fn rotary_geometry_preserves_prefix_and_outputs_float32_for_all_layouts() {
 #[test]
 fn projection_bias_representation_requires_a_present_floating_parameter() {
     let invocation = |bias, bias_element| MechanismInvocation::Projection {
-        arithmetic: eredu_nn::LinearArithmetic::Native,
+        arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
         rows: 3,
         input: 5,
         output: 7,
-        format: eredu_checkpoint::LinearFormat::Dense,
+        format: oi_kit_inference_checkpoint::LinearFormat::Dense,
         element: TensorElementType::Bf16,
         weight_element: Some(TensorElementType::Bf16),
         bias,

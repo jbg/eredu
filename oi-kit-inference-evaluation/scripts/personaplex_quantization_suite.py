@@ -185,7 +185,7 @@ def build_command() -> list[str]:
         "build",
         "--release",
         "-p",
-        "eredu-backend-mlx",
+        "oi-kit-inference-backend-mlx",
         "--example",
         "personaplex_quantization_eval",
     ]

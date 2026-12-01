@@ -1,7 +1,7 @@
 //! Admission, publication and rollback of distributed parameter edits.
 
 use super::*;
-use eredu_core::capture::elements;
+use oi_kit_inference_core::capture::elements;
 use sha2::{Digest, Sha256};
 
 struct PreparedPartitionOverlay<V> {
@@ -169,7 +169,7 @@ where
 {
     let catalog = partition_catalog::<B, N>(session, None)?;
     let mut digest = Sha256::new();
-    digest.update(b"eredu-remove-parameter-overlay-v1\0");
+    digest.update(b"oi-kit-inference-remove-parameter-overlay-v1\0");
     if let Some(active) = &catalog.discovery.overlay_identity {
         digest.update(active.as_bytes());
     }

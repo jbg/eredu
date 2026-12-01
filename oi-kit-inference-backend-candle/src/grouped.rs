@@ -1,7 +1,7 @@
 //! Local selection and execution for resident grouped projections.
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     Error, GatedProductGroupLayout, GroupReduction, GroupScoring, GroupSelection,
     GroupSelectionOperator, GroupedGatedProductOperator, GroupedGatedProductSpec,
     GroupedLinearOperator, GroupedLinearSpec, GroupedNeuralBackend, GroupedProjectionSpec,
@@ -83,13 +83,13 @@ impl CandleSelector {
             transformed = CandleTensor::wrap(transformed.value.to_dtype(DType::F32))?;
         }
         let projected = if self.spec.uses_ordered_f32_routing() {
-            let value = eredu_nn::arithmetic::ordered_f32::project_rows(
-                &transformed.cast_float(eredu_nn::TensorElementType::F32, context)?,
+            let value = oi_kit_inference_nn::arithmetic::ordered_f32::project_rows(
+                &transformed.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?,
                 &self
                     .projection
                     .weight
                     .as_ref()
-                    .cast_float(eredu_nn::TensorElementType::F32, context)?,
+                    .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?,
                 context,
             )?;
             match &self.projection.bias {
@@ -122,7 +122,8 @@ impl CandleSelector {
         );
         let projected = CandleTensor::wrap(projected.value.to_dtype(dtype))?;
         if self.spec.uses_ordered_f32_routing() {
-            return eredu_nn::arithmetic::ScalarF32Activation::Sigmoid.apply(&projected, context);
+            return oi_kit_inference_nn::arithmetic::ScalarF32Activation::Sigmoid
+                .apply(&projected, context);
         }
         match self.spec.selection().scoring() {
             GroupScoring::Softmax => Self::softmax(&projected),
@@ -133,9 +134,10 @@ impl CandleSelector {
                     .into_iter()
                     .map(|x| {
                         if self.spec.selection().scoring() == GroupScoring::Sigmoid {
-                            eredu_nn::routing_selection::sigmoid(x)
+                            oi_kit_inference_nn::routing_selection::sigmoid(x)
                         } else {
-                            round_float(eredu_nn::routing_selection::softplus(x), dtype).sqrt()
+                            round_float(oi_kit_inference_nn::routing_selection::softplus(x), dtype)
+                                .sqrt()
                         }
                     })
                     .collect();
@@ -206,9 +208,11 @@ impl CandleSelector {
         let width = spec.group_count() as usize;
         let mut ids = Vec::with_capacity(scores.len() / width * spec.top_k() as usize);
         for row in scores.chunks_exact(width) {
-            ids.extend(eredu_nn::routing_selection::select_row(row, spec, |sum| {
-                round_float(sum, dtype)
-            })?);
+            ids.extend(oi_kit_inference_nn::routing_selection::select_row(
+                row,
+                spec,
+                |sum| round_float(sum, dtype),
+            )?);
         }
         Ok(ids)
     }
@@ -273,7 +277,7 @@ impl CandleSelector {
         for row in selected_scores.chunks_exact(slots) {
             let denominator = if spec.normalize_selected() {
                 let sum = if self.spec.uses_ordered_f32_routing() {
-                    eredu_nn::arithmetic::ordered_f32::sum_row(row)
+                    oi_kit_inference_nn::arithmetic::ordered_f32::sum_row(row)
                 } else if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
                     crate::float_cpu::sum_row(row)
                 } else {
@@ -350,10 +354,13 @@ impl GroupSelectionOperator<CandleTensor> for CandleSelector {
     fn select_intervened(
         &mut self,
         input: &CandleTensor,
-        control: &eredu_nn::routing_intervention::GroupSelectionControl,
+        control: &oi_kit_inference_nn::routing_intervention::GroupSelectionControl,
         context: &CandleContext,
-    ) -> Result<eredu_nn::routing_intervention::IntervenedGroupSelection<CandleTensor>, Error> {
-        eredu_nn::routing_intervention::execute_routing_intervention(
+    ) -> Result<
+        oi_kit_inference_nn::routing_intervention::IntervenedGroupSelection<CandleTensor>,
+        Error,
+    > {
+        oi_kit_inference_nn::routing_intervention::execute_routing_intervention(
             &mut routing::NativeRouting {
                 selector: self,
                 context,
@@ -402,7 +409,7 @@ impl GroupedProjection {
         columns: i32,
         context: &CandleContext,
     ) -> Result<Self, Error> {
-        if spec.format().arithmetic() != eredu_nn::LinearArithmetic::Native {
+        if spec.format().arithmetic() != oi_kit_inference_nn::LinearArithmetic::Native {
             return Err(Error::backend(
                 "grouped projection requires native arithmetic",
             ));
@@ -882,8 +889,10 @@ impl GroupedLinearOperator<CandleTensor> for CandleLinearGroups {
             None,
             |group, rows| {
                 let projected = self.projection.project(Some(group), rows, context)?;
-                if self.spec.activation() == eredu_nn::GroupedLinearActivation::Silu {
-                    <CandleNeuralBackend as eredu_nn::NeuralBackend>::silu(projected, context)
+                if self.spec.activation() == oi_kit_inference_nn::GroupedLinearActivation::Silu {
+                    <CandleNeuralBackend as oi_kit_inference_nn::NeuralBackend>::silu(
+                        projected, context,
+                    )
                 } else {
                     Ok(projected)
                 }
@@ -1003,9 +1012,16 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
         groups: i32,
         output_per_group: i32,
         context: &CandleContext,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<CandleTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<CandleTensor>>,
     ) -> Result<CandleTensor, Error> {
-        eredu_nn::project_group_diagonal(linear, input, groups, output_per_group, context, observer)
+        oi_kit_inference_nn::project_group_diagonal(
+            linear,
+            input,
+            groups,
+            output_per_group,
+            context,
+            observer,
+        )
     }
     fn top_k_group_selector(
         spec: TopKGroupSelectorSpec,
@@ -1022,7 +1038,7 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
             },
             context,
         )?;
-        let slot = |parameter: &eredu_nn::ParameterSpec, width| {
+        let slot = |parameter: &oi_kit_inference_nn::ParameterSpec, width| {
             CandleTensor::unloaded_f32(&[width], context)
                 .map(|value| Parameter::new(parameter.clone(), value))
         };
@@ -1148,7 +1164,10 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
                 .iter()
                 .zip(&bias)
                 .map(|(&logit, &bias)| {
-                    round_float(eredu_nn::routing_selection::sigmoid(logit), dtype) + bias
+                    round_float(
+                        oi_kit_inference_nn::routing_selection::sigmoid(logit),
+                        dtype,
+                    ) + bias
                 })
                 .collect();
             if ranking.iter().any(|score| !score.is_finite())
@@ -1158,7 +1177,7 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
             }
             let mut ranked: Vec<_> = (0..selectable).collect();
             let start = selectable - slots;
-            eredu_nn::routing_selection::partition_ids(&ranking, &mut ranked, start);
+            oi_kit_inference_nn::routing_selection::partition_ids(&ranking, &mut ranked, start);
             for &id in &ranked[start..] {
                 ids.push(id as i32);
             }
@@ -1167,7 +1186,7 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
                     .iter()
                     .map(|&id| row[id])
                     .chain(row[selectable..].iter().copied())
-                    .map(|logit| -eredu_nn::routing_selection::softplus(-logit)),
+                    .map(|logit| -oi_kit_inference_nn::routing_selection::softplus(-logit)),
             );
         }
         let logits = CandleTensor::wrap(
@@ -1210,7 +1229,7 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
     }
 }
 
-impl eredu_nn::TensorParallelGroupedGatedProductOperator<CandleTensor>
+impl oi_kit_inference_nn::TensorParallelGroupedGatedProductOperator<CandleTensor>
     for CandleGatedProductGroups
 {
     fn forward_grouped_tensor_parallel(
@@ -1219,28 +1238,28 @@ impl eredu_nn::TensorParallelGroupedGatedProductOperator<CandleTensor>
         selections: &GroupSelection<CandleTensor>,
         partitions: usize,
         context: &CandleContext,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<CandleTensor>, Error> {
+    ) -> Result<oi_kit_inference_nn::TensorParallelGroupedOutput<CandleTensor>, Error> {
         if partitions != 1 {
             return Err(unavailable());
         }
         self.forward_grouped(input, selections, context)
-            .map(|output| eredu_nn::TensorParallelGroupedOutput::new(output, None))
+            .map(|output| oi_kit_inference_nn::TensorParallelGroupedOutput::new(output, None))
     }
 }
 
-impl eredu_nn::TensorParallelGroupedRelu2Operator<CandleTensor> for CandleRelu2Groups {
+impl oi_kit_inference_nn::TensorParallelGroupedRelu2Operator<CandleTensor> for CandleRelu2Groups {
     fn forward_grouped_tensor_parallel(
         &mut self,
         input: &CandleTensor,
         selections: &GroupSelection<CandleTensor>,
         partitions: usize,
         context: &CandleContext,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<CandleTensor>, Error> {
+    ) -> Result<oi_kit_inference_nn::TensorParallelGroupedOutput<CandleTensor>, Error> {
         if partitions != 1 {
             return Err(unavailable());
         }
         self.forward_grouped(input, selections, context)
-            .map(|output| eredu_nn::TensorParallelGroupedOutput::new(output, None))
+            .map(|output| oi_kit_inference_nn::TensorParallelGroupedOutput::new(output, None))
     }
 }
 
@@ -1252,8 +1271,8 @@ fn compact_name(id: &str) -> &str {
 
 fn compact_names(bank: &impl Parameterized<CandleTensor>) -> Vec<String> {
     struct Slots(Vec<String>);
-    impl eredu_nn::ParameterVisitor<'_, CandleTensor> for Slots {
-        fn visit(&mut self, metadata: eredu_nn::ParameterMetadata, _: &CandleTensor) {
+    impl oi_kit_inference_nn::ParameterVisitor<'_, CandleTensor> for Slots {
+        fn visit(&mut self, metadata: oi_kit_inference_nn::ParameterMetadata, _: &CandleTensor) {
             self.0.push(compact_name(metadata.id.as_str()).to_owned());
         }
     }
@@ -1277,8 +1296,12 @@ fn bind_compact(
         return Err(unavailable());
     }
     struct Install<'a>(&'a std::collections::BTreeMap<String, CandleTensor>, bool);
-    impl eredu_nn::ParameterVisitorMut<'_, CandleTensor> for Install<'_> {
-        fn visit_mut(&mut self, metadata: eredu_nn::ParameterMetadata, slot: &mut CandleTensor) {
+    impl oi_kit_inference_nn::ParameterVisitorMut<'_, CandleTensor> for Install<'_> {
+        fn visit_mut(
+            &mut self,
+            metadata: oi_kit_inference_nn::ParameterMetadata,
+            slot: &mut CandleTensor,
+        ) {
             if let Some(value) = self
                 .0
                 .get(compact_name(metadata.id.as_str()))
@@ -1302,7 +1325,7 @@ fn bind_compact(
 
 macro_rules! compact_group_bindings {
     ($($bank:ty),+ $(,)?) => {$(
-        impl eredu_core::residency::CompactGroupBindings<CandleTensor> for $bank {
+        impl oi_kit_inference_core::residency::CompactGroupBindings<CandleTensor> for $bank {
             fn binding_names(&self) -> Vec<String> {
                 compact_names(self)
             }

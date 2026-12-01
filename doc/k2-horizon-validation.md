@@ -19,12 +19,12 @@ Extended speculative checks are recorded below.
 | IFM/K2-Horizon-MoVA-36B-A4B-GGUF | `c8dde8bc6afe5b28e75c7d78db4fbd65d5fcf679` |
 
 Reference files and checkpoint payloads reside outside the tracked tree at
-`/private/tmp/eredu-k2-horizon`. Downloads compare payload sizes and SHA-256
+`/private/tmp/oi-kit-inference-k2-horizon`. Downloads compare payload sizes and SHA-256
 against the immutable Hugging Face manifest before renaming partial files.
 The publisher GGUF converter is pinned to llama.cpp revision
 `35999d101cf2233fc54f09c3c8d599da7303ce02`.
 Sibling configuration fixtures retain their own revision and source hashes in
-`eredu-architectures/tests/fixtures/k2_horizon/siblings`.
+`oi-kit-inference-architectures/tests/fixtures/k2_horizon/siblings`.
 
 Validation host: Apple M3 Ultra, 256 GiB RAM, macOS 26.6.2, arm64.
 The isolated reference environment uses Python 3.14.7, PyTorch 2.14.0,
@@ -98,31 +98,31 @@ match the publisher.
 Reproducible commands, with `$K2` pointing to the external artifact directory:
 
 ```sh
-HF_MODULES_CACHE="$K2/modules" /private/tmp/eredu-qwen-reference-env/bin/python \
-  eredu-backend-mlx/validation/k2_horizon_reference.py \
+HF_MODULES_CACHE="$K2/modules" /private/tmp/oi-kit-inference-qwen-reference-env/bin/python \
+  oi-kit-inference-backend-mlx/validation/k2_horizon_reference.py \
   "$K2/artifacts/dense" "$K2/dense-reference.safetensors"
-cargo run --release -p eredu --no-default-features --features mlx,metal \
+cargo run --release -p oi-kit-inference --no-default-features --features mlx,metal \
   --example k2_checkpoint_parity --offline -- \
   "$K2/artifacts/dense" "$K2/dense-reference.safetensors"
-EREDU_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
+OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
   "$K2/artifacts/dense-gguf/K2-Horizon-1B-BF16.gguf" \
   "$K2/dense-reference-fp32.safetensors" float32
-EREDU_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
+OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
   "$K2/artifacts/mova-gguf/K2-Horizon-36B-BF16.gguf" \
   "$K2/mova-reference-fp32.safetensors" float32
-EREDU_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
+OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
   "$K2/artifacts/dense" "$K2/dense-reference.safetensors"
-EREDU_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
+OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
   "$K2/artifacts/mova" "$K2/mova-reference.safetensors"
-EREDU_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
+OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
   "$K2/artifacts/dense-gguf/K2-Horizon-1B-BF16.gguf" \
   "$K2/dense-reference.safetensors"
-EREDU_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
+OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu target/release/examples/k2_checkpoint_parity \
   "$K2/artifacts/mova-gguf/K2-Horizon-36B-BF16.gguf" \
   "$K2/mova-reference.safetensors"
 ```
 
-For CPU, omit `EREDU_VALIDATION_DEVICE=gpu`. Reference generation uses the
+For CPU, omit `OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu`. Reference generation uses the
 same script for dense and MoVA. Natural-text and tool cases retain exact prompt
 bytes, token IDs, reference settings and per-step metrics in the released-results
 manifest; its commands identify the retained validation binaries and their hashes.
@@ -149,10 +149,10 @@ Payloads, reference tensors and detailed output remain outside the repository.
 With `$K2` pointing to an external directory containing that pinned release:
 
 ```sh
-python eredu-backend-mlx/validation/k2_horizon_reference.py \
+python oi-kit-inference-backend-mlx/validation/k2_horizon_reference.py \
   "$K2/artifact" "$K2/transfer-reference.safetensors" --dtype float32
-EREDU_VALIDATION_DEVICE=gpu EREDU_VALIDATION_PAGED_CACHE=1 \
-  cargo run -p eredu --no-default-features --features mlx,metal --example k2_checkpoint_parity -- \
+OI_KIT_INFERENCE_VALIDATION_DEVICE=gpu OI_KIT_INFERENCE_VALIDATION_PAGED_CACHE=1 \
+  cargo run -p oi-kit-inference --no-default-features --features mlx,metal --example k2_checkpoint_parity -- \
   "$K2/artifact" "$K2/transfer-reference.safetensors" float32
 ```
 
@@ -183,29 +183,29 @@ reasoning; the two SafeTensors templates do not expose that control and return
 a typed preparation error for that request.
 
 Fixtures and reference versions/hashes are in
-`eredu-text/tests/fixtures/k2_horizon`. The pinned llama.cpp archive SHA-256 is
+`oi-kit-inference-text/tests/fixtures/k2_horizon`. The pinned llama.cpp archive SHA-256 is
 `7420149d96e3aeeb3be0ee050d9b9d0371fedce7fef002caf999247c6a41cf61`.
 The parser's partial type annotations participate in snapshot storage accounting.
 
 Both pinned publisher checkpoints produce a complete XML call to
 `get_weather` with `{"city":"Paris"}` from the same tool request. Exact rendered
 prompts, generated token IDs and reference hashes are recorded in
-`eredu-text/tests/fixtures/k2_horizon/tool-generation.json`. On both CPU and Metal, the dense
+`oi-kit-inference-text/tests/fixtures/k2_horizon/tool-generation.json`. On both CPU and Metal, the dense
 run matches all 22 greedy choices and the MoVA run matches all 21. Both models
 produce bit-exact logits for the complete tool prefill and every cached step.
 The short natural-text runs likewise match all five choices and all logits.
 Per-step metrics, commands, reference hashes and log hashes are retained in
-[`k2_horizon_tool_results.json`](../eredu-backend-mlx/validation/k2_horizon_tool_results.json)
-and [`k2_horizon_released_results.json`](../eredu-backend-mlx/validation/k2_horizon_released_results.json).
+[`k2_horizon_tool_results.json`](../oi-kit-inference-backend-mlx/validation/k2_horizon_tool_results.json)
+and [`k2_horizon_released_results.json`](../oi-kit-inference-backend-mlx/validation/k2_horizon_released_results.json).
 Every byte split of both publisher-generated calls passes the shared IFM parser.
 The generated-call check does not replace numerical conformance.
 
 ```sh
-HF_MODULES_CACHE="$K2/modules" /private/tmp/eredu-qwen-reference-env/bin/python \
-  eredu-backend-mlx/validation/k2_horizon_reference.py \
+HF_MODULES_CACHE="$K2/modules" /private/tmp/oi-kit-inference-qwen-reference-env/bin/python \
+  oi-kit-inference-backend-mlx/validation/k2_horizon_reference.py \
   "$K2/artifacts/mova" "$K2/mova-tool-reference.safetensors" \
   --chat-request "$K2/tool-request.json" --greedy --decode-steps 64 --stop-at-eos
-EREDU_VALIDATION_PREFILL_TOKENS=181 EREDU_VALIDATION_GREEDY=1 \
+OI_KIT_INFERENCE_VALIDATION_PREFILL_TOKENS=181 OI_KIT_INFERENCE_VALIDATION_GREEDY=1 \
   target/release/examples/k2_checkpoint_parity \
   "$K2/artifacts/mova" "$K2/mova-tool-reference.safetensors"
 ```
@@ -216,11 +216,11 @@ cmake -S "$K2/llama.cpp-35999d101cf2233fc54f09c3c8d599da7303ce02" \
   -B "$K2/llama-build" -DGGML_METAL=OFF -DGGML_ACCELERATE=OFF \
   -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON
 cmake --build "$K2/llama-build" --target llama-tokenize -j 12
-/private/tmp/eredu-qwen-reference-env/bin/python \
-  eredu-text/tests/fixtures/k2_horizon/generate_reference.py "$K2"
-EREDU_K2_ARTIFACT_ROOT="$K2/artifacts" cargo test -p eredu-text \
+/private/tmp/oi-kit-inference-qwen-reference-env/bin/python \
+  oi-kit-inference-text/tests/fixtures/k2_horizon/generate_reference.py "$K2"
+OI_KIT_INFERENCE_K2_ARTIFACT_ROOT="$K2/artifacts" cargo test -p oi-kit-inference-text \
   --test k2_horizon --offline -- --include-ignored
-cargo test -p eredu --no-default-features --lib ifm_ --offline
+cargo test -p oi-kit-inference --no-default-features --lib ifm_ --offline
 ```
 
 ## Controlled execution

@@ -1,11 +1,11 @@
 //! Exact pinned text conversions. Generic GGUF architecture aliases carry no authority.
 use super::{ConfigError, FamilyConfig};
 use crate::decoder::Config;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     artifact::ArtifactMemberFingerprint, schema::GgufCheckpointPlan,
     validation::ResolvedCheckpointPlan,
 };
-use eredu_gguf::{Checkpoint, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataValue};
 
 /// Content-backed semantic authority for a published conversion with incomplete metadata.
 /// Exact payload or complete encoded-catalog fingerprints construct this receipt.
@@ -168,13 +168,13 @@ impl TextConversionProvenance {
 /// Retained configuration, exact tensor contract and resolved physical naming.
 #[derive(Debug, Clone)]
 pub struct TextGgufPlan {
-    fingerprints: std::sync::Arc<eredu_checkpoint::artifact::ArtifactFingerprintSource>,
+    fingerprints: std::sync::Arc<oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource>,
     source: Checkpoint,
     config: FamilyConfig,
     text_config: FamilyConfig,
     checkpoint: GgufCheckpointPlan,
     resolution: ResolvedCheckpointPlan,
-    mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+    mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
     provenance: TextConversionProvenance,
 }
 impl TextGgufPlan {
@@ -182,20 +182,24 @@ impl TextGgufPlan {
     /// semantics. Quantized matrices use bounded F32 decoding; stored vectors
     /// retain their precision until the selected binding recipe casts them.
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<(Checkpoint, Self), ConfigError> {
-        let primary_guard = eredu_checkpoint::artifact::ArtifactFingerprintSource::new([
-            eredu_checkpoint::artifact::ArtifactFile::new("gguf.primary", path.as_ref()),
-        ])
-        .map_err(|e| ConfigError::Invalid(e.to_string()))?;
+        let primary_guard =
+            oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource::new([
+                oi_kit_inference_checkpoint::artifact::ArtifactFile::new(
+                    "gguf.primary",
+                    path.as_ref(),
+                ),
+            ])
+            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
         // The admitted 14B embedding/readout each decode to 2,684,354,560
         // bytes. Conversion stays bounded by a matrix, not the complete stack.
-        let limits = eredu_gguf::Limits {
+        let limits = oi_kit_inference_gguf::Limits {
             max_allocation_bytes: 3 << 30,
             ..Default::default()
         };
         let checkpoint = Checkpoint::open_with_representation(
             path.as_ref(),
             limits,
-            eredu_gguf::QuantizedTensorRepresentation::DecodedF32,
+            oi_kit_inference_gguf::QuantizedTensorRepresentation::DecodedF32,
         )
         .map_err(|e| ConfigError::Invalid(e.to_string()))?;
         primary_guard
@@ -226,17 +230,17 @@ impl TextGgufPlan {
             .clone()
             .into_tensor_representation(
                 names,
-                eredu_gguf::QuantizedTensorRepresentation::DecodedF32,
+                oi_kit_inference_gguf::QuantizedTensorRepresentation::DecodedF32,
             )
             .and_then(|source| source.into_allocation_limit(3 << 30))
             .map_err(|error| ConfigError::Invalid(error.to_string()))?;
-        let fingerprints = eredu_checkpoint::artifact::ArtifactFingerprintSource::new(
+        let fingerprints = oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource::new(
             checkpoint
                 .shards()
                 .iter()
                 .enumerate()
                 .map(|(index, shard)| {
-                    eredu_checkpoint::artifact::ArtifactFile::new(
+                    oi_kit_inference_checkpoint::artifact::ArtifactFile::new(
                         format!("gguf.shard.{index}"),
                         shard.path(),
                     )
@@ -253,8 +257,10 @@ impl TextGgufPlan {
             Ok(Some(provenance)) => provenance,
             _ => {
                 let digest =
-                    eredu_checkpoint::gguf_fingerprint::fingerprint_gguf_catalog(&checkpoint)
-                        .map_err(|e| ConfigError::Invalid(e.to_string()))?;
+                    oi_kit_inference_checkpoint::gguf_fingerprint::fingerprint_gguf_catalog(
+                        &checkpoint,
+                    )
+                    .map_err(|e| ConfigError::Invalid(e.to_string()))?;
                 TextConversionProvenance::from_catalog_digest(digest, members)?
             }
         };
@@ -268,7 +274,9 @@ impl TextGgufPlan {
     fn admit(
         checkpoint: &Checkpoint,
         provenance: TextConversionProvenance,
-        fingerprints: std::sync::Arc<eredu_checkpoint::artifact::ArtifactFingerprintSource>,
+        fingerprints: std::sync::Arc<
+            oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource,
+        >,
     ) -> Result<Self, ConfigError> {
         let invalid = |message: String| ConfigError::Invalid(message);
         let metadata = checkpoint.metadata();
@@ -434,8 +442,9 @@ impl TextGgufPlan {
             parameters.groups().iter().flat_map(|g| g.members()),
         )
         .map_err(invalid)?;
-        let resolution = eredu_checkpoint::validation::resolve_gguf_plan(checkpoint, &plan)
-            .map_err(|issues| invalid(format!("Nemotron GGUF tensor admission: {issues:?}")))?;
+        let resolution =
+            oi_kit_inference_checkpoint::validation::resolve_gguf_plan(checkpoint, &plan)
+                .map_err(|issues| invalid(format!("Nemotron GGUF tensor admission: {issues:?}")))?;
         let mapping = checkpoint
             .translated_outputs(crate::llama::translate_gguf_weight_name)
             .map_err(|e| invalid(e.to_string()))?;
@@ -456,8 +465,8 @@ impl TextGgufPlan {
         self,
         checkpoint: Checkpoint,
         max_cached_readers: usize,
-    ) -> Result<eredu_checkpoint::gguf_store::GgufWeightStore, ConfigError> {
-        let source = eredu_checkpoint::gguf_store::GgufWeightStoreBuilder::default()
+    ) -> Result<oi_kit_inference_checkpoint::gguf_store::GgufWeightStore, ConfigError> {
+        let source = oi_kit_inference_checkpoint::gguf_store::GgufWeightStoreBuilder::default()
             .max_cached_readers(max_cached_readers)
             .and_then(|builder| {
                 builder.add_resolved_checkpoint(checkpoint, &self.resolution, &self.mapping)
@@ -497,7 +506,7 @@ impl TextGgufPlan {
         &self.resolution
     }
     /// Canonical names over the retained physical source.
-    pub fn mapping(&self) -> &[eredu_gguf::TranslatedTensorLayout] {
+    pub fn mapping(&self) -> &[oi_kit_inference_gguf::TranslatedTensorLayout] {
         &self.mapping
     }
     /// Source evidence retained with the normalized equations.

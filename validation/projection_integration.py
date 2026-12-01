@@ -33,7 +33,7 @@ def main():
         parser.error('positive sample count and pinned checkpoint required')
     reference = json.loads(args.reference_manifest.read_text()) if args.reference_manifest else None
     args.output.mkdir(parents=True, exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('MLX_', 'EREDU_LFM2_'))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('MLX_', 'OI_KIT_INFERENCE_LFM2_'))}
     if args.disable_tf32:
         env['MLX_ENABLE_TF32'] = '0'
     manifest = {
@@ -46,12 +46,12 @@ def main():
         'runner_sha256': sha256(__file__),
         'reference_manifest_sha256': sha256(args.reference_manifest) if reference else None,
         'source_sha256': {name: sha256(name) for name in [
-            'eredu/examples/projection_parity.rs', 'eredu/examples/projection_baseline.rs',
-            'eredu/examples/projection_forecast.rs', 'eredu-runtime/src/projection_memory.rs',
-            'eredu-runtime/src/workspace_resources.rs',
-            'eredu-architectures/src/lfm2/block.rs',
-            'eredu-backend-mlx/src/backend/nn/mixed_projection.rs',
-            'eredu-backend-mlx/src/backend/runtime/residency/manager.rs',
+            'oi-kit-inference/examples/projection_parity.rs', 'oi-kit-inference/examples/projection_baseline.rs',
+            'oi-kit-inference/examples/projection_forecast.rs', 'oi-kit-inference-runtime/src/projection_memory.rs',
+            'oi-kit-inference-runtime/src/workspace_resources.rs',
+            'oi-kit-inference-architectures/src/lfm2/block.rs',
+            'oi-kit-inference-backend-mlx/src/backend/nn/mixed_projection.rs',
+            'oi-kit-inference-backend-mlx/src/backend/runtime/residency/manager.rs',
             'safemlx-sys/src/mlx-c/mlx/c/mixed_gemm.cpp',
             'safemlx-sys/src/mlx-c/patches/mlx-metal-mixed-storage-gemm.patch']},
         'samples': args.samples, 'runs': [], 'cases': [],
@@ -108,7 +108,7 @@ def main():
             assert all(c['observed_path'] == 'mixed_gemm' for c in case['classes'])
             for replay in case['replays']:
                 phases = {p['phase']: p for p in replay['phases']}
-                mixed = phases['eredu_dispatch']
+                mixed = phases['oi_kit_inference_dispatch']
                 native = phases['preconverted_gemm']
                 normalized = {k.replace('_storage_bfloat16', '').replace('_storage_float16', '') for k in mixed['kernel_selections']}
                 assert normalized == set(native['kernel_selections']), 'native arithmetic dispatch changed'

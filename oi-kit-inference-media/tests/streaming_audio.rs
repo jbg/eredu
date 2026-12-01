@@ -1,4 +1,4 @@
-use eredu_media::audio::streaming::{
+use oi_kit_inference_media::audio::streaming::{
     AudioStreamError, FinalPcmFrame, PcmFinishPolicy, PcmFrameInfo, PcmFrameQueue, PcmFrameSource,
 };
 
@@ -223,8 +223,8 @@ fn pcm_finish_rejects_overflow_before_closing_input_and_keeps_large_tails_virtua
     assert_eq!(empty.remaining_continuation_frames(), u64::MAX / 4 - 1);
 }
 
-fn config() -> eredu_media::audio::streaming::CenteredSlaneyLogMelConfig {
-    eredu_media::audio::streaming::CenteredSlaneyLogMelConfig {
+fn config() -> oi_kit_inference_media::audio::streaming::CenteredSlaneyLogMelConfig {
+    oi_kit_inference_media::audio::streaming::CenteredSlaneyLogMelConfig {
         sample_rate: 16_000,
         window_length: 400,
         fft_length: 512,
@@ -242,7 +242,7 @@ fn config() -> eredu_media::audio::streaming::CenteredSlaneyLogMelConfig {
 #[test]
 fn optional_fft_is_unavailable_without_audio_feature() {
     assert!(matches!(
-        eredu_media::audio::streaming::StreamingLogMelWindow::new(config()),
+        oi_kit_inference_media::audio::streaming::StreamingLogMelWindow::new(config()),
         Err(AudioStreamError::AudioFeatureDisabled)
     ));
 }
@@ -250,11 +250,11 @@ fn optional_fft_is_unavailable_without_audio_feature() {
 #[cfg(feature = "audio")]
 mod mel {
     use super::*;
-    use eredu_media::audio::streaming::{MelWindowBoundary, StreamingLogMelWindow};
+    use oi_kit_inference_media::audio::streaming::{MelWindowBoundary, StreamingLogMelWindow};
 
     #[test]
     fn retained_coefficients_control_centered_stft_and_survive_stream_forks() {
-        let config = eredu_media::audio::streaming::CenteredSlaneyLogMelConfig {
+        let config = oi_kit_inference_media::audio::streaming::CenteredSlaneyLogMelConfig {
             sample_rate: 8,
             window_length: 2,
             fft_length: 4,

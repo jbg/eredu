@@ -1,12 +1,12 @@
 //! Prepared input and retained-prefill policy for the selected VL session.
 
-use eredu_core::input::PreparedInputInspector;
+use oi_kit_inference_core::input::PreparedInputInspector;
 use std::num::NonZeroUsize;
 
-use eredu_core::PreparedModelInput;
-use eredu_core::{capture::CaptureRequestShape, BackendFailure, CapabilityError};
-use eredu_nn::{Error, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::PreparedModelInput;
+use oi_kit_inference_core::{capture::CaptureRequestShape, BackendFailure, CapabilityError};
+use oi_kit_inference_nn::{Error, Tensor};
+use oi_kit_inference_runtime::{
     composite_execution::validate_selected_composite_input, execution_control::SessionState,
     PreparedInputCacheIdentity, SelectedProcessorExecution,
 };
@@ -119,7 +119,7 @@ pub enum VlSessionPolicyError {
     EmptyChunk,
     /// Prefill batches and extents must fit the admitted capture request.
     #[error(transparent)]
-    Capture(#[from] eredu_core::capture::CaptureError),
+    Capture(#[from] oi_kit_inference_core::capture::CaptureError),
 }
 
 /// Validates a prefill request before any rank advances its installed state.

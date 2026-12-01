@@ -28,12 +28,14 @@ pub(in crate::discovery) fn unit(
     let nope = spec.geometry.non_positional_dimensions() as usize;
     let rope = spec.geometry.positional_dimensions() as usize;
     let latent = spec.geometry.latent_dimensions() as usize;
-    let read = |projection: &eredu_nn::LinearSpec, role, rows, input_projections| ComponentRead {
-        input_projections,
-        ..declared_component_read(projection, format!("parameters:{prefix}"), role, rows)
+    let read = |projection: &oi_kit_inference_nn::LinearSpec, role, rows, input_projections| {
+        ComponentRead {
+            input_projections,
+            ..declared_component_read(projection, format!("parameters:{prefix}"), role, rows)
+        }
     };
-    let stage = |projection: &eredu_nn::LinearSpec,
-                 normalization: &eredu_nn::NormalizationConstructionSpec,
+    let stage = |projection: &oi_kit_inference_nn::LinearSpec,
+                 normalization: &oi_kit_inference_nn::NormalizationConstructionSpec,
                  output: &str| {
         declared_input_projection(
             projection,

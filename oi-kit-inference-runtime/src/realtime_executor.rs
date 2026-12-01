@@ -4,12 +4,12 @@
 //! decisions, delayed payload history, and exact completion attachment. Model
 //! equations and native tensor operations remain behind narrow injected traits.
 
-use eredu_core::realtime_mechanisms::{
+use oi_kit_inference_core::realtime_mechanisms::{
     RealtimeCompletionCreationError, RealtimeFrameTensorMechanisms, RealtimeHostTokenMaterializer,
 };
 use std::{cell::RefCell, sync::Arc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::{DistributedTransitionOutput, TransitionOutput, WorkDescriptor},
     Completion, RealtimeInputFrame,
 };
@@ -22,7 +22,7 @@ use crate::{
     SequentialDecisionDriver, SequentialDecisionError, SequentialDecisionPlan,
     SequentialDecisionPlanError,
 };
-use eredu_core::sampling::SamplingBackend;
+use oi_kit_inference_core::sampling::SamplingBackend;
 
 /// Architecture-owned execution of one already interpreted realtime frame.
 ///
@@ -593,8 +593,8 @@ pub fn execute_realtime_frame<B, S, M, T, C, H, F, E, K, KE>(
     frame: &RealtimeInputFrame,
     branch: &mut RealtimeGenerationBranch<
         RealtimePayloadBranch<M, T>,
-        eredu_core::RealtimeFrameScheduleState,
-        eredu_core::RealtimeSampling,
+        oi_kit_inference_core::RealtimeFrameScheduleState,
+        oi_kit_inference_core::RealtimeSampling,
         S,
         B::RandomState,
         C,
@@ -818,7 +818,7 @@ pub enum RealtimeFrameCoordinatorError<H, F, E, B, K> {
 mod tests {
     use std::{cell::Cell, convert::Infallible, rc::Rc, time::Instant};
 
-    use eredu_core::{
+    use oi_kit_inference_core::{
         scheduler::{RequestId, Scheduler, SchedulerLimits, SemanticStateTransaction},
         Completion, RealtimeFrameConvention, RealtimeSpeechConfig, TokenFilter,
     };
@@ -828,7 +828,7 @@ mod tests {
         RealtimeGenerationState, RealtimePayloadGeneration, RealtimePayloadOwnerIdentity,
         RealtimePayloadState,
     };
-    use eredu_core::sampling::{PenaltyConfig, TokenDomain};
+    use oi_kit_inference_core::sampling::{PenaltyConfig, TokenDomain};
 
     #[derive(Debug, Clone, Eq, PartialEq)]
     struct Matrix {
@@ -1199,7 +1199,7 @@ mod tests {
                 Err(ObservationError)
             } else {
                 Ok(frame
-                    .value(eredu_core::RealtimeChannelId::new(0))
+                    .value(oi_kit_inference_core::RealtimeChannelId::new(0))
                     .unwrap()
                     .values
                     .clone())
@@ -1236,8 +1236,8 @@ mod tests {
 
     type Generation = RealtimeGenerationState<
         RealtimePayloadState<ModelState, Matrix>,
-        eredu_core::RealtimeFrameScheduleState,
-        eredu_core::RealtimeSampling,
+        oi_kit_inference_core::RealtimeFrameScheduleState,
+        oi_kit_inference_core::RealtimeSampling,
         TestSampler,
         usize,
         TestCompletion,
@@ -1263,8 +1263,8 @@ mod tests {
                 schedule.clone(),
                 schedule.depth_audio_codebooks() + 1,
             ),
-            eredu_core::RealtimeFrameScheduleState::new(schedule.clone()),
-            eredu_core::RealtimeSampling::greedy(),
+            oi_kit_inference_core::RealtimeFrameScheduleState::new(schedule.clone()),
+            oi_kit_inference_core::RealtimeSampling::greedy(),
             vec![TestSampler, TestSampler],
             Some(0),
         )
@@ -1368,7 +1368,7 @@ mod tests {
         assert_eq!(
             output
                 .frame()
-                .value(eredu_core::RealtimeChannelId::new(0))
+                .value(oi_kit_inference_core::RealtimeChannelId::new(0))
                 .unwrap()
                 .values,
             vec![3]
@@ -1376,7 +1376,7 @@ mod tests {
         assert_eq!(
             output
                 .frame()
-                .value(eredu_core::RealtimeChannelId::new(1))
+                .value(oi_kit_inference_core::RealtimeChannelId::new(1))
                 .unwrap()
                 .values,
             vec![6]
@@ -1545,7 +1545,7 @@ mod tests {
         assert_eq!(
             output
                 .frame()
-                .value(eredu_core::RealtimeChannelId::new(0))
+                .value(oi_kit_inference_core::RealtimeChannelId::new(0))
                 .unwrap()
                 .values,
             vec![9]
@@ -1623,8 +1623,8 @@ mod tests {
         let wrong_count = Generation::new(
             original.model_state().clone(),
             crate::RealtimeGenerationContract::new(schedule.clone(), 1),
-            eredu_core::RealtimeFrameScheduleState::new(schedule.clone()),
-            eredu_core::RealtimeSampling::greedy(),
+            oi_kit_inference_core::RealtimeFrameScheduleState::new(schedule.clone()),
+            oi_kit_inference_core::RealtimeSampling::greedy(),
             vec![TestSampler],
             None,
         )
@@ -1927,7 +1927,7 @@ mod tests {
             validate_completed_realtime_host_frame, RealtimeChannelIngressError,
             RealtimeFrameChannel, RealtimeHostChannelValues,
         };
-        use eredu_core::{
+        use oi_kit_inference_core::{
             RealtimeChannelCadence, RealtimeChannelDeclaration, RealtimeChannelId,
             RealtimeChannelLayout, RealtimeChannelPayload, RealtimeSlotCoordinate,
         };

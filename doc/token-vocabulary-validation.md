@@ -24,10 +24,10 @@ available. Low-level core callers without a tokenizer may explicitly use `All`.
 ## Automated validation
 
 ```sh
-cargo check -p eredu --no-default-features
-cargo test -p eredu-core -p eredu-runtime -p eredu-text --lib
-cargo test -p eredu --no-default-features --lib --test portable_facade --test backend_conformance
-cargo build -p eredu-cli
+cargo check -p oi-kit-inference --no-default-features
+cargo test -p oi-kit-inference-core -p oi-kit-inference-runtime -p oi-kit-inference-text --lib
+cargo test -p oi-kit-inference --no-default-features --lib --test portable_facade --test backend_conformance
+cargo build -p oi-kit-inference-cli
 cargo fmt --all --check
 git diff --check
 ```
@@ -47,7 +47,7 @@ execution-control and snapshot conformance tests cover the shared drivers.
 The released fixture uses unquantized official weights and sidecars:
 
 ```sh
-hf download LiquidAI/LFM2.5-1.2B-Instruct --revision 0f604ada3f766f9f257460c4c9f0b5d6f69d431b --local-dir /private/tmp/eredu-lfm2-vocabulary --include '*.json' --include '*.jinja' --include '*.safetensors'
+hf download LiquidAI/LFM2.5-1.2B-Instruct --revision 0f604ada3f766f9f257460c4c9f0b5d6f69d431b --local-dir /private/tmp/oi-kit-inference-lfm2-vocabulary --include '*.json' --include '*.jinja' --include '*.safetensors'
 ```
 
 The pinned revision is `0f604ada3f766f9f257460c4c9f0b5d6f69d431b`.
@@ -60,7 +60,7 @@ weights and speculative drafting disabled.
 Current semantic profile, without tools:
 
 ```sh
-target/debug/eredu --model /private/tmp/eredu-lfm2-vocabulary --no-auto --device gpu:0 --temperature 0 --max-tokens 16 --verbose 'Reply with the single word Hello.' > /private/tmp/eredu-lfm2-semantic.out 2> /private/tmp/eredu-lfm2-semantic.log
+target/debug/oi-kit-inference --model /private/tmp/oi-kit-inference-lfm2-vocabulary --no-auto --device gpu:0 --temperature 0 --max-tokens 16 --verbose 'Reply with the single word Hello.' > /private/tmp/oi-kit-inference-lfm2-semantic.out 2> /private/tmp/oi-kit-inference-lfm2-semantic.log
 ```
 
 The LFM2 semantic contract accepts ordinary reply text ending at `<|im_end|>` or
@@ -74,20 +74,20 @@ measurement of the no-tool semantic path.
 Ordinary raw text:
 
 ```sh
-target/debug/eredu --model /private/tmp/eredu-lfm2-vocabulary --no-auto --device gpu:0 --temperature 0 --max-tokens 16 --verbose --raw 'Hello, my name is' > /private/tmp/eredu-lfm2-raw.out 2> /private/tmp/eredu-lfm2-raw.log
+target/debug/oi-kit-inference --model /private/tmp/oi-kit-inference-lfm2-vocabulary --no-auto --device gpu:0 --temperature 0 --max-tokens 16 --verbose --raw 'Hello, my name is' > /private/tmp/oi-kit-inference-lfm2-raw.out 2> /private/tmp/oi-kit-inference-lfm2-raw.log
 ```
 
 Recorded result: 16 tokens with termination at the requested limit. Output:
 ` Alex, and I'm here to help you with your questions. How can I`.
 
-Required semantic tool generation uses this `/private/tmp/eredu-lfm2-tools.json`:
+Required semantic tool generation uses this `/private/tmp/oi-kit-inference-lfm2-tools.json`:
 
 ```json
 [{"type":"function","function":{"name":"get_weather","description":"Get weather for a city","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}]
 ```
 
 ```sh
-target/debug/eredu --model /private/tmp/eredu-lfm2-vocabulary --no-auto --device gpu:0 --temperature 0 --max-tokens 64 --verbose --tools /private/tmp/eredu-lfm2-tools.json --tool-choice required 'What is the weather in Madrid? Use get_weather.' > /private/tmp/eredu-lfm2-tools.out 2> /private/tmp/eredu-lfm2-tools.log
+target/debug/oi-kit-inference --model /private/tmp/oi-kit-inference-lfm2-vocabulary --no-auto --device gpu:0 --temperature 0 --max-tokens 64 --verbose --tools /private/tmp/oi-kit-inference-lfm2-tools.json --tool-choice required 'What is the weather in Madrid? Use get_weather.' > /private/tmp/oi-kit-inference-lfm2-tools.out 2> /private/tmp/oi-kit-inference-lfm2-tools.log
 ```
 
 Recorded result: `lfm2.python-tools.v1`, 13 generated tokens and termination at the

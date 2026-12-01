@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     ObservationSelector, ObservationSet, ObservationValue, TensorObservation, TensorObservationData,
 };
 use safetensors::{tensor::SafeTensors, Dtype};
@@ -325,7 +325,7 @@ pub enum CheckpointParityError {
     SafeTensors(#[from] safetensors::SafeTensorError),
     /// Portable observation data is invalid.
     #[error(transparent)]
-    Observation(#[from] eredu_core::ObservationError),
+    Observation(#[from] oi_kit_inference_core::ObservationError),
     /// General comparison failed before a report could be produced.
     #[error(transparent)]
     Parity(#[from] crate::ParityError),

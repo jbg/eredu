@@ -4,8 +4,8 @@
 //! materializes tensor payloads or creates a device/runtime object.
 
 use crate::checkpoint::{TensorCatalog, TensorDescriptor, TensorDtype, TensorStorage};
-pub use eredu_checkpoint::artifact::ArtifactFile;
-use eredu_checkpoint::{
+pub use oi_kit_inference_checkpoint::artifact::ArtifactFile;
+use oi_kit_inference_checkpoint::{
     artifact::{
         fingerprint_artifact_files, ArtifactFingerprintError, ArtifactFingerprintSource,
         ArtifactMemberFingerprint,
@@ -14,8 +14,8 @@ use eredu_checkpoint::{
     store::{SharedCheckpointSource, TensorMetadata},
     StoredDtype,
 };
-pub use eredu_gguf::QuantizedTensorRepresentation;
-use eredu_gguf::{Checkpoint as GgufCheckpoint, GgmlType, MetadataValue};
+pub use oi_kit_inference_gguf::QuantizedTensorRepresentation;
+use oi_kit_inference_gguf::{Checkpoint as GgufCheckpoint, GgmlType, MetadataValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -247,7 +247,7 @@ pub fn fingerprint_artifact(
     }
 
     let mut hasher = sha2::Sha256::new();
-    hash_identity_component(&mut hasher, b"eredu-checkpoint-artifact-v2");
+    hash_identity_component(&mut hasher, b"oi-kit-inference-checkpoint-artifact-v2");
     hash_identity_component(&mut hasher, domain.as_bytes());
     use sha2::Digest as _;
     hasher.update((members.len() as u64).to_le_bytes());
@@ -1070,11 +1070,11 @@ pub enum ModelArtifact {
 pub fn open_prepared_safetensors_artifact(
     tensors: &TensorCatalog,
     shards: SafetensorsShards,
-    resolution: eredu_checkpoint::validation::ResolvedCheckpointPlan,
+    resolution: oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan,
     max_cached_shards: usize,
 ) -> Result<SharedCheckpointSource, ArtifactError> {
     let catalog = prepared_safetensors_metadata(tensors)?;
-    eredu_checkpoint::store::open_prepared_safetensors_source(
+    oi_kit_inference_checkpoint::store::open_prepared_safetensors_source(
         shards,
         catalog,
         resolution,
@@ -1424,9 +1424,9 @@ fn resolve_selected_gguf_companions(
                     let dense = checkpoint.tensors().all(|tensor| {
                         matches!(
                             tensor.descriptor().ggml_type,
-                            eredu_gguf::GgmlType::F32
-                                | eredu_gguf::GgmlType::F16
-                                | eredu_gguf::GgmlType::Bf16
+                            oi_kit_inference_gguf::GgmlType::F32
+                                | oi_kit_inference_gguf::GgmlType::F16
+                                | oi_kit_inference_gguf::GgmlType::Bf16
                         )
                     });
                     candidates.push((path, checkpoint, dense));
@@ -1552,7 +1552,8 @@ fn inspect_safetensors<R: ModelConfigurationResolver>(
     let config_path = path.join("config.json");
     let json: Value = serde_json::from_reader(File::open(&config_path)?)?;
     let (configuration, resolved_plan) = resolver.resolve_safetensors(&json)?.into_parts();
-    let catalog = eredu_checkpoint::safetensors::SafetensorsMetadataCatalog::discover(path)?;
+    let catalog =
+        oi_kit_inference_checkpoint::safetensors::SafetensorsMetadataCatalog::discover(path)?;
     let shards = catalog.admitted_shards();
     let tensors =
         safetensors_tensor_catalog(catalog.tensors(), |name| catalog.tensor_offset(name))?;
@@ -1772,13 +1773,13 @@ pub enum ArtifactError {
     DuplicateTensor(String),
     /// Canonical SafeTensors shard discovery or path admission failed.
     #[error(transparent)]
-    SafetensorsShards(#[from] eredu_checkpoint::safetensors::SafetensorsShardError),
+    SafetensorsShards(#[from] oi_kit_inference_checkpoint::safetensors::SafetensorsShardError),
     /// Filesystem-backed stable content fingerprinting failed.
     #[error(transparent)]
     ArtifactFingerprint(#[from] ArtifactFingerprintError),
     /// Prepared checkpoint source validation or acquisition failed.
     #[error(transparent)]
-    CheckpointStore(#[from] eredu_checkpoint::store::StoreError),
+    CheckpointStore(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// Requested quantization transformation is unavailable for the artifact.
     #[error("unsupported model quantization policy: {0}")]
     UnsupportedQuantizationPolicy(String),
@@ -1796,7 +1797,7 @@ pub enum ArtifactError {
     Json(#[from] serde_json::Error),
     /// GGUF parsing/catalog error.
     #[error(transparent)]
-    Gguf(#[from] eredu_gguf::Error),
+    Gguf(#[from] oi_kit_inference_gguf::Error),
     /// Neutral tensor catalog error.
     #[error(transparent)]
     Catalog(#[from] crate::checkpoint::CatalogError),
@@ -1805,7 +1806,7 @@ pub enum ArtifactError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_gguf::{GgmlType, MetadataArray, TensorInput, Writer};
+    use oi_kit_inference_gguf::{GgmlType, MetadataArray, TensorInput, Writer};
     use std::io::Write;
 
     #[test]
@@ -1997,7 +1998,7 @@ mod tests {
 
     #[test]
     fn canonical_prepared_safetensors_open_rejects_substitution_without_payload_reads() {
-        use eredu_checkpoint::{
+        use oi_kit_inference_checkpoint::{
             schema::{
                 CatalogPolicy, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
                 StoredDtypeConstraint,
@@ -2022,7 +2023,8 @@ mod tests {
         .unwrap();
         let store = SafetensorsWeightStore::open_admitted(shards.clone(), 1).unwrap();
         let resolution =
-            eredu_checkpoint::validation::resolve_safetensors_plan(&store, &plan).unwrap();
+            oi_kit_inference_checkpoint::validation::resolve_safetensors_plan(&store, &plan)
+                .unwrap();
         let prepared = open_prepared_safetensors_artifact(
             inspection.tensors(),
             shards.clone(),
@@ -2050,12 +2052,12 @@ mod tests {
             [2, 2]
         );
         assert!(matches!(
-            prepared.acquire_lease(eredu_checkpoint::store::TensorReadRequest {
+            prepared.acquire_lease(oi_kit_inference_checkpoint::store::TensorReadRequest {
                 key: "token_embd.weight".into(),
-                selection: eredu_checkpoint::store::TensorSelection::Full,
-                policy: eredu_checkpoint::store::ReadPolicy::RequireBounded,
+                selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
+                policy: oi_kit_inference_checkpoint::store::ReadPolicy::RequireBounded,
             }),
-            Err(eredu_checkpoint::store::StoreError::AdmittedFileChanged { .. })
+            Err(oi_kit_inference_checkpoint::store::StoreError::AdmittedFileChanged { .. })
         ));
         assert_eq!(prepared.source_diagnostics().unwrap().physical_reads, 0);
     }
@@ -2418,7 +2420,7 @@ mod tests {
         assert!(matches!(
             inspect_artifact(root.path(), &FixtureResolver),
             Err(ArtifactError::SafetensorsShards(
-                eredu_checkpoint::safetensors::SafetensorsShardError::MalformedIndex { .. }
+                oi_kit_inference_checkpoint::safetensors::SafetensorsShardError::MalformedIndex { .. }
             ))
         ));
     }
@@ -2450,7 +2452,7 @@ mod tests {
         assert!(matches!(
             inspect_artifact(&checkpoint, &FixtureResolver),
             Err(ArtifactError::SafetensorsShards(
-                eredu_checkpoint::safetensors::SafetensorsShardError::UnsafeShardPath { .. }
+                oi_kit_inference_checkpoint::safetensors::SafetensorsShardError::UnsafeShardPath { .. }
             ))
         ));
     }
@@ -2637,7 +2639,7 @@ mod tests {
     }
     #[test]
     fn supplied_gguf_companions_preserve_roles_and_encoding_requirements() {
-        use eredu_gguf::{CheckpointHeader, Reader, TensorInput, Writer};
+        use oi_kit_inference_gguf::{CheckpointHeader, Reader, TensorInput, Writer};
         let root = tempfile::tempdir().unwrap();
         let primary = root.path().join("model.gguf");
         let metadata = BTreeMap::from([(

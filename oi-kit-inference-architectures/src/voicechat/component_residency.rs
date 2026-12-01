@@ -4,7 +4,7 @@
 //! coexist. These bounds describe logical parameter tiers and materialization
 //! scratch, excluding activations, recurrent state, and checkpoint source caches.
 
-use eredu_runtime::LayerWeightResidency;
+use oi_kit_inference_runtime::LayerWeightResidency;
 
 use super::{
     backbone::{BackbonePreparationError, PreparedBackboneParameters},

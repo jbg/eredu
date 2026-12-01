@@ -246,9 +246,12 @@ pub fn create_causal_mask(
     lengths: Option<Array>,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    let geometry =
-        eredu_nn::operation_geometry::CausalMaskGeometry::new(N, offset.unwrap_or(0), window_size)
-            .map_err(|error| Exception::custom(error.to_string()))?;
+    let geometry = oi_kit_inference_nn::operation_geometry::CausalMaskGeometry::new(
+        N,
+        offset.unwrap_or(0),
+        window_size,
+    )
+    .map_err(|error| Exception::custom(error.to_string()))?;
     let offset = geometry.offset();
 
     let rinds = arange!(stop = geometry.keys(), stream = stream)?;

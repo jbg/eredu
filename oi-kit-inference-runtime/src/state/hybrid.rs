@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         append_stream::{AppendStreamBacking, AppendStreamBinding, AppendStreamError},
         mechanisms::{CompressedCacheStorage, PagedKeyValueStorage, ResidentKeyValueStorage},
@@ -12,7 +12,7 @@ use eredu_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate},
     BackendFailure,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, CompressedAttentionCache, CompressedAttentionState,
     CompressedAttentionView, Error as ComputeError, NeuralBackend,
 };
@@ -196,11 +196,11 @@ impl<M: HybridCacheStorage> HybridLayerState<M> {
 
     fn allocate(
         layer: usize,
-        request: &eredu_core::cache::mechanisms::LayerStateAllocation,
+        request: &oi_kit_inference_core::cache::mechanisms::LayerStateAllocation,
         manager: Option<&CacheResidencyManager<M>>,
         rank: Option<CacheRankIdentity>,
     ) -> Result<Self, HybridStateError> {
-        use eredu_core::cache::mechanisms::AttentionStorageKind;
+        use oi_kit_inference_core::cache::mechanisms::AttentionStorageKind;
         let attention = match request.attention {
             None => None,
             Some((policy, false)) => Some(match policy {
@@ -290,7 +290,10 @@ where
 
     fn replace_fixed_components(
         &mut self,
-        values: Vec<(eredu_core::cache::StateTensorRole, Option<M::Value>)>,
+        values: Vec<(
+            oi_kit_inference_core::cache::StateTensorRole,
+            Option<M::Value>,
+        )>,
     ) -> Result<(), StateError> {
         self.replace_fixed_components(values)
     }
@@ -359,9 +362,9 @@ impl<M: HybridCacheStorage> AttentionCache<M::Value> for HybridLayerState<M> {
             stream,
         )
     }
-    fn indexed_attention<N: eredu_nn::NeuralBackend<Tensor = M::Value>>(
+    fn indexed_attention<N: oi_kit_inference_nn::NeuralBackend<Tensor = M::Value>>(
         &mut self,
-        request: eredu_nn::IndexedAttentionInput<'_, M::Value>,
+        request: oi_kit_inference_nn::IndexedAttentionInput<'_, M::Value>,
         stream: &M::Queue,
     ) -> Result<M::Value, ComputeError> {
         match self.attention.as_mut() {
@@ -373,9 +376,9 @@ impl<M: HybridCacheStorage> AttentionCache<M::Value> for HybridLayerState<M> {
             )),
         }
     }
-    fn relative_attention<N: eredu_nn::NeuralBackend<Tensor = M::Value>>(
+    fn relative_attention<N: oi_kit_inference_nn::NeuralBackend<Tensor = M::Value>>(
         &mut self,
-        request: eredu_nn::RelativeAttentionInput<'_, M::Value>,
+        request: oi_kit_inference_nn::RelativeAttentionInput<'_, M::Value>,
         stream: &M::Queue,
     ) -> Result<M::Value, ComputeError> {
         match self.attention.as_mut() {
@@ -389,7 +392,9 @@ impl<M: HybridCacheStorage> AttentionCache<M::Value> for HybridLayerState<M> {
     }
 }
 
-impl<M: HybridCacheStorage> eredu_nn::ReadOnlyAttentionCache<M::Value> for HybridLayerState<M> {
+impl<M: HybridCacheStorage> oi_kit_inference_nn::ReadOnlyAttentionCache<M::Value>
+    for HybridLayerState<M>
+{
     fn attention_with_transient(
         &mut self,
         request: AttentionRequest<'_, M::Value>,
@@ -397,7 +402,9 @@ impl<M: HybridCacheStorage> eredu_nn::ReadOnlyAttentionCache<M::Value> for Hybri
     ) -> Result<M::Value, ComputeError> {
         match self.attention.as_mut() {
             Some(HybridAttentionState::KeyValue(cache)) => {
-                eredu_nn::ReadOnlyAttentionCache::attention_with_transient(cache, request, stream)
+                oi_kit_inference_nn::ReadOnlyAttentionCache::attention_with_transient(
+                    cache, request, stream,
+                )
             }
             _ => Err(ComputeError::backend(
                 "layer has no key/value attention cache",
@@ -856,15 +863,17 @@ impl<M: HybridCacheStorage> HybridState<M> {
             .map(|policy| {
                 let attention = super::allocation::attention_storage_kind(policy)
                     .map_err(|error| invalid(error.to_string()))?;
-                Ok(eredu_core::cache::mechanisms::LayerStateAllocation {
-                    attention: attention.map(|kind| (kind, paged)),
-                    fixed: policy
-                        .fixed_state()
-                        .iter()
-                        .map(|tensor| tensor.role)
-                        .collect(),
-                    streams: Vec::new(),
-                })
+                Ok(
+                    oi_kit_inference_core::cache::mechanisms::LayerStateAllocation {
+                        attention: attention.map(|kind| (kind, paged)),
+                        fixed: policy
+                            .fixed_state()
+                            .iter()
+                            .map(|tensor| tensor.role)
+                            .collect(),
+                        streams: Vec::new(),
+                    },
+                )
             })
             .collect::<Result<Vec<_>, HybridStateError>>()?;
         for binding in bindings {
@@ -903,7 +912,7 @@ impl<M: HybridCacheStorage> HybridState<M> {
     }
 
     fn realize_layers(
-        requests: &[eredu_core::cache::mechanisms::LayerStateAllocation],
+        requests: &[oi_kit_inference_core::cache::mechanisms::LayerStateAllocation],
         manager: Option<&CacheResidencyManager<M>>,
         rank: Option<CacheRankIdentity>,
         global_layer_start: usize,
@@ -1382,7 +1391,7 @@ where
     }
 }
 
-impl<M: HybridCacheStorage> eredu_nn::RetainedTensorRoots<M::Value> for HybridState<M> {
+impl<M: HybridCacheStorage> oi_kit_inference_nn::RetainedTensorRoots<M::Value> for HybridState<M> {
     fn visit_retained_tensors<'a>(&'a self, visitor: &mut dyn FnMut(&'a M::Value)) {
         self.layers
             .iter()
@@ -1399,14 +1408,17 @@ where
     fn allocate_pipeline_state(
         layout: StateLayout,
         first_global_layer: usize,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Self::device_with_global_layer_start(layout, first_global_layer, &[])
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
-    fn fork_pipeline_state(&self, context: &M::Queue) -> Result<Self, eredu_core::BackendFailure> {
+    fn fork_pipeline_state(
+        &self,
+        context: &M::Queue,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         self.fork_prediction_target_state(context)
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn pipeline_offset(&self) -> i32 {
@@ -1439,7 +1451,9 @@ where
     }
 }
 
-impl<M: HybridCacheStorage> eredu_nn::AuxiliaryConvolutionState<M::Value> for HybridLayerState<M> {
+impl<M: HybridCacheStorage> oi_kit_inference_nn::AuxiliaryConvolutionState<M::Value>
+    for HybridLayerState<M>
+{
     fn convolution_state(&mut self, slot: u32) -> Result<&mut Option<M::Value>, ComputeError> {
         self.fixed_component(StateTensorRole::Convolution { slot })
             .map_err(ComputeError::backend)
@@ -1505,10 +1519,10 @@ impl<M: HybridCacheStorage> crate::text_session_driver::TextSnapshotStorage<M::Q
 
 impl<B, M> crate::PredictionModelState<B> for HybridState<M>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + NeuralBackend<Tensor = M::Value>,
     M: HybridCacheStorage,
 {

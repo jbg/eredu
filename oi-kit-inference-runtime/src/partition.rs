@@ -1,6 +1,6 @@
 //! Backend-neutral ownership of one rank-local architecture partition.
 
-use eredu_core::communication::{BoundaryTensorDtype, PipelineActivationDtype};
+use oi_kit_inference_core::communication::{BoundaryTensorDtype, PipelineActivationDtype};
 use std::ops::Deref;
 use std::{collections::BTreeMap, collections::BTreeSet, ops::Range};
 
@@ -324,7 +324,7 @@ pub struct ArchitectureParameterDescription {
     invocations: crate::ExecutionUnitAddressMap,
     groups: Vec<OwnedParameterGroupSpec>,
     partition_layout: Option<(
-        eredu_core::ParallelRankTopology,
+        oi_kit_inference_core::ParallelRankTopology,
         std::sync::Arc<crate::LocalModelLayout>,
     )>,
 }
@@ -383,22 +383,26 @@ impl ArchitectureParameterDescription {
                 continue;
             };
             let alias = || {
-                eredu_nn::ParameterId::new((*name).to_owned())
+                oi_kit_inference_nn::ParameterId::new((*name).to_owned())
                     .expect("validated parameter identity")
             };
             let Some((_, target)) = actual.get(destination.as_str()) else {
-                return Err(eredu_nn::ParameterTopologyError::MissingAliasDestination {
-                    alias: alias(),
-                    destination: destination.clone(),
-                }
-                .into());
+                return Err(
+                    oi_kit_inference_nn::ParameterTopologyError::MissingAliasDestination {
+                        alias: alias(),
+                        destination: destination.clone(),
+                    }
+                    .into(),
+                );
             };
             if target.alias_of().is_some() {
-                return Err(eredu_nn::ParameterTopologyError::AliasTargetsAlias {
-                    alias: alias(),
-                    destination: destination.clone(),
-                }
-                .into());
+                return Err(
+                    oi_kit_inference_nn::ParameterTopologyError::AliasTargetsAlias {
+                        alias: alias(),
+                        destination: destination.clone(),
+                    }
+                    .into(),
+                );
             }
             if member.global_shape() != target.global_shape()
                 || member.logical_shape() != target.logical_shape()
@@ -519,7 +523,7 @@ impl ArchitectureParameterDescription {
     /// not derive other ranks from member rules when this authority is present.
     pub fn with_partition_layout(
         mut self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
         layout: crate::LocalModelLayout,
     ) -> Result<Self, ArchitectureParameterError> {
         let mut count = 0;
@@ -556,7 +560,10 @@ impl ArchitectureParameterDescription {
     /// alone cannot reconstruct its rank semantics.
     pub fn partition_layout(
         &self,
-    ) -> Option<(eredu_core::ParallelRankTopology, &crate::LocalModelLayout)> {
+    ) -> Option<(
+        oi_kit_inference_core::ParallelRankTopology,
+        &crate::LocalModelLayout,
+    )> {
         self.partition_layout
             .as_ref()
             .map(|(rank, layout)| (*rank, layout.as_ref()))
@@ -584,7 +591,7 @@ impl ArchitectureParameterDescription {
         architecture: &M,
     ) -> Result<(), ArchitecturePartitionError>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: crate::RuntimeState<B>,
         M: crate::LayeredArchitecture<B, S>,
         M::Error: std::fmt::Display,
@@ -832,7 +839,7 @@ fn parameter_declarations(
 pub enum ArchitectureParameterError {
     /// Sharing references do not identify an authoritative member of this scope.
     #[error(transparent)]
-    ParameterTopology(#[from] eredu_nn::ParameterTopologyError),
+    ParameterTopology(#[from] oi_kit_inference_nn::ParameterTopologyError),
     /// Sharing slots disagree on geometry after the selected storage projection.
     #[error("parameter alias {alias} differs from authoritative storage geometry {destination}")]
     InconsistentSharing {
@@ -1545,11 +1552,12 @@ impl ArchitectureStatePartitionPlan {
         units: &ExecutionUnitLayout,
     ) -> Result<(), ArchitectureStatePartitionError> {
         if self.rules().is_empty() {
-            if complete
-                .layers()
-                .iter()
-                .all(|policy| matches!(policy, eredu_core::cache::LayerCachePolicy::NoState))
-            {
+            if complete.layers().iter().all(|policy| {
+                matches!(
+                    policy,
+                    oi_kit_inference_core::cache::LayerCachePolicy::NoState
+                )
+            }) {
                 return Ok(());
             }
             return Err(ArchitectureStatePartitionError::EmptyPlan);
@@ -1821,10 +1829,10 @@ impl PartitionState {
     pub fn prompt_cache_identity<B, M>(
         &self,
         architecture: &M,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_core::cache::PromptCacheModelIdentity, ArchitecturePartitionError>
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_core::cache::PromptCacheModelIdentity, ArchitecturePartitionError>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         M: crate::ArchitectureParameters<B>,
         M::DefinitionError: std::fmt::Display,
     {
@@ -1902,7 +1910,7 @@ impl<G, A> ArchitecturePartition<G, A> {
         parameters: &ArchitectureParameterDescription,
     ) -> Result<Self, ArchitecturePartitionError>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: crate::RuntimeState<B>,
         M: crate::LayeredArchitecture<B, S>,
         M::Error: std::fmt::Display,
@@ -2118,10 +2126,10 @@ impl<G, A> ArchitecturePartition<G, A> {
     pub fn prompt_cache_identity<B, M>(
         &self,
         architecture: &M,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_core::cache::PromptCacheModelIdentity, ArchitecturePartitionError>
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_core::cache::PromptCacheModelIdentity, ArchitecturePartitionError>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         M: crate::ArchitectureParameters<B>,
         M::DefinitionError: std::fmt::Display,
     {
@@ -2195,7 +2203,7 @@ impl<G, A> ArchitecturePartition<G, A> {
         architecture: &M,
     ) -> Result<(), ArchitecturePartitionError>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: crate::RuntimeState<B>,
         M: crate::LayeredArchitecture<B, S>,
         M::Error: std::fmt::Display,
@@ -2306,7 +2314,7 @@ impl LayeredPartitionDriver {
                                 .layout()
                                 .layers()
                                 .get(layer - state.global_layer_offset()),
-                            Some(eredu_core::cache::LayerCachePolicy::NoState)
+                            Some(oi_kit_inference_core::cache::LayerCachePolicy::NoState)
                         )
                 })
             {
@@ -2386,7 +2394,7 @@ impl LayeredPartitionDriver {
         executor: &B::Executor,
     ) -> Result<B::Tensor, B::CollectiveError>
     where
-        B: eredu_core::communication::CollectiveBackend,
+        B: oi_kit_inference_core::communication::CollectiveBackend,
     {
         B::all_to_all(value, group, executor)
     }
@@ -2408,13 +2416,13 @@ impl LayeredPartitionDriver {
         mask: Option<&B::Tensor>,
         state: &mut S,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         LayeredForwardState<B::Tensor, M::ForwardContext>,
         LayeredPartitionBeginError<M::Error>,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: RuntimeState<B>,
         M: PartitionedLayeredArchitecture<B, S>,
         M::Error: std::fmt::Display,
@@ -2435,14 +2443,14 @@ impl LayeredPartitionDriver {
         mask: Option<&B::Tensor>,
         state: &mut S,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<
         LayeredForwardState<B::Tensor, M::ForwardContext>,
         LayeredPartitionBeginError<M::Error>,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: RuntimeState<B>,
         M: PartitionedLayeredArchitecture<B, S>,
         M::Error: std::fmt::Display,
@@ -2472,14 +2480,14 @@ impl LayeredPartitionDriver {
         mask: Option<&B::Tensor>,
         state: &mut S,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, M::Error>>,
     ) -> Result<
         LayeredForwardState<B::Tensor, M::ForwardContext>,
         LayeredPartitionBeginError<M::Error>,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: RuntimeState<B>,
         M: PartitionedLayeredArchitecture<B, S>,
         M::Error: std::fmt::Display,
@@ -2515,14 +2523,14 @@ impl LayeredPartitionDriver {
         architecture: &mut M,
         state: &mut S,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         prepare: F,
     ) -> Result<
         LayeredForwardState<B::Tensor, M::ForwardContext>,
         LayeredPartitionBeginError<M::Error>,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: RuntimeState<B>,
         M: PartitionedLayeredArchitecture<B, S>,
         M::Error: std::fmt::Display,
@@ -2560,7 +2568,7 @@ impl LayeredPartitionDriver {
         state: &mut S,
         forward: &mut M::ForwardContext,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         LayeredPartitionOutput<
             B::Tensor,
@@ -2569,7 +2577,7 @@ impl LayeredPartitionDriver {
         M::Error,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: RuntimeState<B>,
         M: PartitionedLayeredArchitecture<B, S>,
     {
@@ -2593,7 +2601,7 @@ impl LayeredPartitionDriver {
         state: &mut S,
         forward: &mut M::ForwardContext,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<
         LayeredPartitionOutput<
@@ -2603,7 +2611,7 @@ impl LayeredPartitionDriver {
         M::Error,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: RuntimeState<B>,
         M: PartitionedLayeredArchitecture<B, S>,
         O: crate::ActivationObserver<B::Tensor, M::Error> + ?Sized,
@@ -2628,7 +2636,7 @@ impl LayeredPartitionDriver {
         state: &mut S,
         forward: &mut M::ForwardContext,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, M::Error>>,
     ) -> Result<
         LayeredPartitionOutput<
@@ -2638,7 +2646,7 @@ impl LayeredPartitionDriver {
         M::Error,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: RuntimeState<B>,
         M: PartitionedLayeredArchitecture<B, S>,
     {
@@ -2721,7 +2729,7 @@ fn canonical_architecture_layout<B, S, M>(
     architecture: &M,
 ) -> Result<(ExecutionGraph, ExecutionUnitLayout), ArchitecturePartitionError>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     M: crate::LayeredArchitecture<B, S>,
     M::Error: std::fmt::Display,
@@ -2930,7 +2938,7 @@ pub enum ArchitecturePartitionError {
 mod tests {
     use super::*;
     use crate::{MemberSharding, ParameterMemberSpec, ParameterRole};
-    use eredu_core::{cache::LayerCachePolicy, LayerSchedule};
+    use oi_kit_inference_core::{cache::LayerCachePolicy, LayerSchedule};
 
     #[derive(Debug, Clone, Eq, PartialEq)]
     struct Geometry(&'static str);
@@ -3095,7 +3103,12 @@ mod tests {
         let stateful = StateLayout::new(
             LayerSchedule::new(
                 1,
-                vec![LayerCachePolicy::key_value(eredu_core::AttentionPolicy::Full, 1, 8).unwrap()],
+                vec![LayerCachePolicy::key_value(
+                    oi_kit_inference_core::AttentionPolicy::Full,
+                    1,
+                    8,
+                )
+                .unwrap()],
             )
             .unwrap(),
         )
@@ -3180,7 +3193,7 @@ mod tests {
 
     #[test]
     fn architecture_state_plan_preserves_global_keys_without_allocating_unowned_state() {
-        use eredu_core::cache::{
+        use oi_kit_inference_core::cache::{
             LayerCachePolicy, StateResidencyClass, StateTensorDimension as Dim, StateTensorDtype,
             StateTensorPolicy, StateTensorPresence, StateTensorRole,
         };
@@ -3197,9 +3210,10 @@ mod tests {
                 residency: StateResidencyClass::AlwaysDeviceMutable,
             }],
         };
-        let kv = LayerCachePolicy::key_value(eredu_core::AttentionPolicy::Full, 2, 4).unwrap();
+        let kv = LayerCachePolicy::key_value(oi_kit_inference_core::AttentionPolicy::Full, 2, 4)
+            .unwrap();
         let complete = StateLayout::new(
-            eredu_core::LayerSchedule::new(
+            oi_kit_inference_core::LayerSchedule::new(
                 6,
                 vec![audio.clone(), audio, kv.clone(), kv.clone(), kv.clone(), kv],
             )
@@ -3233,7 +3247,7 @@ mod tests {
                 if owned {
                     complete.layer(layer).unwrap()
                 } else {
-                    &eredu_core::cache::LayerCachePolicy::NoState
+                    &oi_kit_inference_core::cache::LayerCachePolicy::NoState
                 }
             );
             if !owned {

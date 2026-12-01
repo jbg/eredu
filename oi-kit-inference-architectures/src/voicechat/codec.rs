@@ -1,6 +1,6 @@
 //! Released VoiceChat configuration projection onto the portable EAR codec.
 
-use eredu_codec::{
+use oi_kit_inference_codec::{
     ear::{AudioDecoderConfig, AudioEncoderConfig},
     ear_decoder::DecoderConfig,
     ear_encoder::EncoderConfig,
@@ -82,9 +82,9 @@ pub fn waveform_decoder_config(config: &CodecConfig) -> Result<AudioDecoderConfi
 /// Source-free neural codec scopes for the validated published VoiceChat profile.
 #[derive(Debug)]
 pub(crate) struct CodecDeclarations {
-    pub encoder: eredu_codec::declarations::EncoderDeclaration,
-    pub decoder: eredu_codec::declarations::DecoderDeclaration,
-    pub quantizer: eredu_codec::declarations::QuantizerDeclaration,
+    pub encoder: oi_kit_inference_codec::declarations::EncoderDeclaration,
+    pub decoder: oi_kit_inference_codec::declarations::DecoderDeclaration,
+    pub quantizer: oi_kit_inference_codec::declarations::QuantizerDeclaration,
 }
 /// Every admitted VoiceChat configuration validates against this exact released profile.
 /// These immutable scopes carry no artifact values, invocation state or backend resources.
@@ -97,17 +97,17 @@ pub(crate) fn released_declarations() -> Result<&'static CodecDeclarations, Erro
             let encoder = waveform_encoder_config(&config.codec).map_err(|e| e.to_string())?;
             let decoder = waveform_decoder_config(&config.codec).map_err(|e| e.to_string())?;
             Ok(CodecDeclarations {
-                encoder: eredu_codec::declarations::EncoderDeclaration::new(
+                encoder: oi_kit_inference_codec::declarations::EncoderDeclaration::new(
                     encoder.neural,
                     "tts_model.audio_codec.encoder",
                 )
                 .map_err(|e| e.to_string())?,
-                decoder: eredu_codec::declarations::DecoderDeclaration::new(
+                decoder: oi_kit_inference_codec::declarations::DecoderDeclaration::new(
                     decoder.neural,
                     "tts_model.audio_codec.decoder",
                 )
                 .map_err(|e| e.to_string())?,
-                quantizer: eredu_codec::declarations::QuantizerDeclaration::new(
+                quantizer: oi_kit_inference_codec::declarations::QuantizerDeclaration::new(
                     decoder.quantizer,
                     "tts_model.audio_codec.prvq",
                 )

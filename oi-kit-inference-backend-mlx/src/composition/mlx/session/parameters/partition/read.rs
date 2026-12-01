@@ -37,7 +37,7 @@ pub(super) fn parameter_read_cost(
         add(
             mul(
                 source,
-                if layout.format == eredu_checkpoint::LinearFormat::Dense {
+                if layout.format == oi_kit_inference_checkpoint::LinearFormat::Dense {
                     8
                 } else {
                     32
@@ -100,7 +100,7 @@ pub(super) fn local_read_cost(
             add(mul(directions, 8)?, mul(output, 16)?)?,
         ),
     };
-    let width = if layout.format == eredu_checkpoint::LinearFormat::Dense {
+    let width = if layout.format == oi_kit_inference_checkpoint::LinearFormat::Dense {
         8
     } else {
         32

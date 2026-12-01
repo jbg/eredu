@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     LinearOperator, NeuralBackend, NormalizationOperator, Parameter, Parameterized, Tensor,
 };
 
@@ -288,7 +288,7 @@ impl<B: NeuralBackend> CharacterEmbedding<B> {
         spec: super::tts_conditioning_specs::CharacterSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, TtsError> {
-        let table = |spec: eredu_nn::EmbeddingSpec| {
+        let table = |spec: oi_kit_inference_nn::EmbeddingSpec| {
             Parameter::unloaded(spec.weight, &[spec.vocabulary, spec.dimensions], context)
         };
         Ok(Self {

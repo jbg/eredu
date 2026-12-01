@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use eredu_gguf::GgmlType as GgufType;
+use oi_kit_inference_gguf::GgmlType as GgufType;
 
 use crate::{BlockFp8ScaleEncoding, LinearFormat, StoredDtype};
 

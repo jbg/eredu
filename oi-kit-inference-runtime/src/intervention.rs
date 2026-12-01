@@ -3,7 +3,7 @@
 
 use crate::capture::CaptureExecutionError;
 use crate::capture::{bounded_diagnostic, capture_value, metadata_reservation, CaptureSession};
-use eredu_core::{capture::*, intervention::*, ObservationPosition};
+use oi_kit_inference_core::{capture::*, intervention::*, ObservationPosition};
 
 mod activation;
 mod partition;
@@ -343,7 +343,7 @@ fn intervention_metadata(
 pub(crate) fn evidence_selections(
     operation: &InterventionOperation,
     point: &InterventionPoint,
-) -> Vec<(CaptureSelection, eredu_core::ObservationPoint)> {
+) -> Vec<(CaptureSelection, oi_kit_inference_core::ObservationPoint)> {
     let transform = match operation.evidence {
         InterventionEvidence::None => return vec![],
         InterventionEvidence::Preview { max_elements } => {
@@ -356,21 +356,22 @@ pub(crate) fn evidence_selections(
         ("before", ObservationPosition::BeforeIntervention),
         ("after", ObservationPosition::AfterIntervention),
     ] {
-        let fields: &[Option<eredu_core::RoutingObservationField>] = if point.routing.is_some() {
-            &[
-                Some(eredu_core::RoutingObservationField::SelectedExperts),
-                Some(eredu_core::RoutingObservationField::Coefficients),
-            ]
-        } else {
-            &[None]
-        };
+        let fields: &[Option<oi_kit_inference_core::RoutingObservationField>] =
+            if point.routing.is_some() {
+                &[
+                    Some(oi_kit_inference_core::RoutingObservationField::SelectedExperts),
+                    Some(oi_kit_inference_core::RoutingObservationField::Coefficients),
+                ]
+            } else {
+                &[None]
+            };
         for field in fields {
             let mut geometry = point.observation_geometry();
             geometry.position = position;
             if let Some(field) = field {
                 geometry.path = field.path(&point.path);
-                if *field == eredu_core::RoutingObservationField::SelectedExperts {
-                    geometry.dtype = eredu_core::ObservationDtype::Integer;
+                if *field == oi_kit_inference_core::RoutingObservationField::SelectedExperts {
+                    geometry.dtype = oi_kit_inference_core::ObservationDtype::Integer;
                 }
             }
             entries.push((
@@ -392,7 +393,7 @@ pub(crate) fn capture_evidence<B: CaptureBackend>(
     backend: &mut B,
     tensor: &B::Tensor,
     selection: &CaptureSelection,
-    point: &eredu_core::ObservationPoint,
+    point: &oi_kit_inference_core::ObservationPoint,
     record: &mut CaptureRecord,
     geometry: CaptureInvocationShape,
     ledger: &mut CaptureLedger,
@@ -572,8 +573,11 @@ impl CaptureSession {
         &mut self,
         path: &str,
         token_rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, CaptureError> {
-        use eredu_nn::routing_intervention::{
+    ) -> Result<
+        Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>,
+        CaptureError,
+    > {
+        use oi_kit_inference_nn::routing_intervention::{
             GroupScoreStage, GroupSelectionAction, GroupSelectionControl,
         };
         self.validate_ordinary_intervention()?;
@@ -648,14 +652,16 @@ impl CaptureSession {
                     ))
                 }
             };
-            let expected = eredu_nn::TopKGroupSelectionSpec::new(
+            let expected = oi_kit_inference_nn::TopKGroupSelectionSpec::new(
                 i32::try_from(policy.expert_count).map_err(|_| CaptureError::Overflow)?,
                 i32::try_from(policy.top_k).map_err(|_| CaptureError::Overflow)?,
                 match policy.scoring {
-                    RoutingScoring::Softmax => eredu_nn::GroupScoring::Softmax,
-                    RoutingScoring::SelectedSoftmax => eredu_nn::GroupScoring::SelectedSoftmax,
-                    RoutingScoring::Sigmoid => eredu_nn::GroupScoring::Sigmoid,
-                    RoutingScoring::SqrtSoftplus => eredu_nn::GroupScoring::SqrtSoftplus,
+                    RoutingScoring::Softmax => oi_kit_inference_nn::GroupScoring::Softmax,
+                    RoutingScoring::SelectedSoftmax => {
+                        oi_kit_inference_nn::GroupScoring::SelectedSoftmax
+                    }
+                    RoutingScoring::Sigmoid => oi_kit_inference_nn::GroupScoring::Sigmoid,
+                    RoutingScoring::SqrtSoftplus => oi_kit_inference_nn::GroupScoring::SqrtSoftplus,
                 },
                 policy.normalize_selected,
             )
@@ -665,11 +671,11 @@ impl CaptureSession {
             })
             .map(|spec| {
                 spec.with_order(match policy.selection_order {
-                    eredu_core::intervention::RoutingSelectionOrder::Ranked => {
-                        eredu_nn::GroupSelectionOrder::Ranked
+                    oi_kit_inference_core::intervention::RoutingSelectionOrder::Ranked => {
+                        oi_kit_inference_nn::GroupSelectionOrder::Ranked
                     }
-                    eredu_core::intervention::RoutingSelectionOrder::Partition => {
-                        eredu_nn::GroupSelectionOrder::Partition
+                    oi_kit_inference_core::intervention::RoutingSelectionOrder::Partition => {
+                        oi_kit_inference_nn::GroupSelectionOrder::Partition
                     }
                 })
             })

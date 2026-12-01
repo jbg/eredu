@@ -1,7 +1,7 @@
 //! Rotary position embedding initialization and variants.
 
-use eredu_backend_mlx_macros::PhysicalParameters;
-use eredu_nn::{PreparedRotaryAlgorithm, PreparedRotarySpec};
+use oi_kit_inference_backend_mlx_macros::PhysicalParameters;
+use oi_kit_inference_nn::{PreparedRotaryAlgorithm, PreparedRotarySpec};
 use safemlx::{
     error::Exception,
     ops::{
@@ -273,7 +273,7 @@ pub(super) struct ElementwiseRotary {
     traditional: bool,
     inverse_frequencies: Array,
     amplitude: f32,
-    arithmetic: eredu_nn::RotaryArithmetic,
+    arithmetic: oi_kit_inference_nn::RotaryArithmetic,
     recurrence: Option<(f32, f32)>,
 }
 
@@ -317,7 +317,7 @@ impl ElementwiseRotary {
         let recurrence = match (&spec.algorithm, spec.arithmetic) {
             (
                 PreparedRotaryAlgorithm::Standard { factor },
-                eredu_nn::RotaryArithmetic::RecurrentFloat32,
+                oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32,
             ) => Some((spec.base, factor.recip())),
             _ => None,
         };
@@ -354,15 +354,16 @@ impl ElementwiseRotary {
         let width = input.dim(-1);
         let x = input.reshape(&[-1, length, width], stream)?;
         let (cos, sin) = if let Some((base, scale)) = self.recurrence {
-            let (sin, cos): (Vec<f32>, Vec<f32>) = eredu_nn::arithmetic::recurrent_rotary_tables(
-                length as usize,
-                self.dimensions as usize,
-                base,
-                scale,
-                offset,
-            )
-            .into_iter()
-            .unzip();
+            let (sin, cos): (Vec<f32>, Vec<f32>) =
+                oi_kit_inference_nn::arithmetic::recurrent_rotary_tables(
+                    length as usize,
+                    self.dimensions as usize,
+                    base,
+                    scale,
+                    offset,
+                )
+                .into_iter()
+                .unzip();
             let shape = [length, self.dimensions / 2];
             (
                 Array::from_slice(&cos, &shape),
@@ -373,11 +374,12 @@ impl ElementwiseRotary {
                 .expand_dims(-1, stream)?;
             let angles = positions.multiply(&self.inverse_frequencies, stream)?;
             let amplitude = Array::from_f32(self.amplitude);
-            let table_type = if self.arithmetic == eredu_nn::RotaryArithmetic::Float32Products {
-                safemlx::Dtype::Float32
-            } else {
-                input.dtype()
-            };
+            let table_type =
+                if self.arithmetic == oi_kit_inference_nn::RotaryArithmetic::Float32Products {
+                    safemlx::Dtype::Float32
+                } else {
+                    input.dtype()
+                };
             (
                 cos(&angles, stream)?
                     .multiply(&amplitude, stream)?
@@ -388,9 +390,9 @@ impl ElementwiseRotary {
             )
         };
         let (cos, sin, rotary) = match self.arithmetic {
-            eredu_nn::RotaryArithmetic::InputTableFloat32Products
-            | eredu_nn::RotaryArithmetic::Float32Products
-            | eredu_nn::RotaryArithmetic::RecurrentFloat32 => (
+            oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products
+            | oi_kit_inference_nn::RotaryArithmetic::Float32Products
+            | oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32 => (
                 cos.as_dtype(safemlx::Dtype::Float32, stream)?,
                 sin.as_dtype(safemlx::Dtype::Float32, stream)?,
                 x.try_index_device((.., .., ..self.dimensions), stream)?

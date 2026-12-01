@@ -1,7 +1,7 @@
 //! Ordinary decoder attention ownership, head geometry and physical projection slots.
 
 use super::*;
-use eredu_nn::AttentionHeadGeometry;
+use oi_kit_inference_nn::AttentionHeadGeometry;
 
 /// Component-major Q/K/V or independent projections with a separately supplied value.
 #[derive(Debug, Clone)]
@@ -115,7 +115,7 @@ impl AttentionParameters {
                 config.attention_bias(AttentionProjection::Output),
             )?,
         };
-        eredu_nn::validate_logical_parameter_scope(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_scope(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -213,7 +213,9 @@ impl AttentionParameters {
     }
 }
 impl DeclareLogicalParameters for AttentionParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.validate_geometry()?;
         let mut parameters = Vec::new();
         for projection in self.projections() {

@@ -1,6 +1,6 @@
 //! Dynamic expert-row receipts under the ordinary partition delivery protocol.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     component::ComponentCoordinateMap, ObservationPoint, ObservationValueType, TensorObservation,
     TensorObservationData,
 };

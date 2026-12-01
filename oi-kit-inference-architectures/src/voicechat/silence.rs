@@ -5,11 +5,11 @@
 //! state and retains only its first projected frame. Streaming startup uses a
 //! different mel window and cannot substitute for this conditioning.
 
-use eredu_media::audio::{
+use oi_kit_inference_media::audio::{
     streaming::{CenteredSlaneyLogMelConfig, MelWindowBoundary, StreamingLogMelWindow},
     LogMelFeatures,
 };
-use eredu_nn::{Index, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_nn::{Index, NeuralBackend, Tensor, TensorElementType};
 
 use super::{
     artifact::RetainedVoiceChatArtifacts,
@@ -33,7 +33,7 @@ pub enum SilenceConditioningError {
     Perception(#[from] PerceptionError),
     /// Tensor mechanism failed with its original source retained.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }
 
 /// Exact host coefficients and geometry; cold preparation requires no FFT support.

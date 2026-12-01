@@ -1,14 +1,16 @@
 //! Portable Inkling 2 vision tower over normalized image tiles.
 
-use eredu_checkpoint::store::{CheckpointSource, ReadPolicy, TensorReadRequest, TensorSelection};
-use eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
-use eredu_nn::arithmetic::{ordered_f32, recurrent_rotary_tables};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::store::{
+    CheckpointSource, ReadPolicy, TensorReadRequest, TensorSelection,
+};
+use oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
+use oi_kit_inference_nn::arithmetic::{ordered_f32, recurrent_rotary_tables};
+use oi_kit_inference_nn::{
     publish_parameter_replacements, AttentionArithmetic, AttentionRequest, Error, Index,
     LayerNormalizationArithmetic, LinearArithmetic, LinearOperator, LinearSpec, NeuralBackend,
     ParameterSpec, Tensor, TensorElementType,
 };
-use eredu_runtime::vision_traversal::{VisionAdvance, VisionContinuation};
+use oi_kit_inference_runtime::vision_traversal::{VisionAdvance, VisionContinuation};
 
 use super::{PreparedGguf, PreparedSafetensors, Vision};
 
@@ -441,7 +443,7 @@ impl<'a, B: NeuralBackend> VisionOperators<'a, B> {
         } else {
             let weight = weight.cast_float(dtype, context)?;
             let input = if vision.q8_input_projections.contains(&key) {
-                eredu_nn::arithmetic::gguf_q8_dot_input(input, context)?
+                oi_kit_inference_nn::arithmetic::gguf_q8_dot_input(input, context)?
             } else {
                 input.clone()
             };
@@ -453,8 +455,8 @@ impl<'a, B: NeuralBackend> VisionOperators<'a, B> {
                 output: weight.dim(0),
                 weight: ParameterSpec::trainable(&key).map_err(Error::backend_source)?,
                 bias: Some(ParameterSpec::trainable(bias_name).map_err(Error::backend_source)?),
-                format: eredu_nn::LinearFormatSpec::unscaled(
-                    eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+                    oi_kit_inference_checkpoint::LinearFormat::Dense,
                 )?
                 .with_arithmetic(LinearArithmetic::RowMajorAffine)?,
             };

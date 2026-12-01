@@ -1,7 +1,7 @@
 use super::{TextSessionDriver, TextSessionMechanisms};
 use crate::text_session_driver::TextSessionResourcesFor;
-use eredu_core::backend::TextTransactionMechanisms;
-use eredu_core::{
+use oi_kit_inference_core::backend::TextTransactionMechanisms;
+use oi_kit_inference_core::{
     execution_control::{ControlSupport, NativeTextStateSession, SnapshotEstimate},
     BackendError, BackendFailure, BackendProvider, ModelRuntime,
 };
@@ -136,7 +136,7 @@ where
         let session = runtime.session_mut();
         session.ensure_no_submission_in_flight()?;
         let payload = session.exclusive_resources().ok_or_else(|| {
-            N::submission_authority_error(eredu_core::SessionAuthorityError::Busy)
+            N::submission_authority_error(oi_kit_inference_core::SessionAuthorityError::Busy)
         })?;
         // Partitioned executables settle their agreement before moving state.
         // A second scope could fail after the host exchange has already committed.

@@ -5,7 +5,7 @@ use crate::{
     LayeredPartitionError, LayeredPartitionOutput, LayerwiseAcquireError, LayerwisePolicy,
     LayerwisePolicyForward, PartitionedLayeredArchitecture, RuntimeState, StateError, StateLayout,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::marker::PhantomData;
 
 /// Rejected local stage geometry before any invocation or parameter acquisition.

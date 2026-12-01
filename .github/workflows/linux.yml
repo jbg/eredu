@@ -34,24 +34,24 @@ jobs:
           python3 -m pip install --user "cmake>=3.25" "meson>=0.63" ninja
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check the portable workspace with the locked MSRV
-        run: cargo check --locked --workspace --exclude eredu-cli --all-targets --no-default-features
+        run: cargo check --locked --workspace --exclude oi-kit-inference-cli --all-targets --no-default-features
       - name: Check standalone weak facade features with the locked MSRV
         run: |
-          cargo check --locked -p eredu --no-default-features --features metal
-          cargo check --locked -p eredu --no-default-features --features cuda
-          cargo check --locked -p eredu --no-default-features --features nccl
-          cargo check --locked -p eredu --no-default-features --features image
-          cargo check --locked -p eredu --no-default-features --features audio
+          cargo check --locked -p oi-kit-inference --no-default-features --features metal
+          cargo check --locked -p oi-kit-inference --no-default-features --features cuda
+          cargo check --locked -p oi-kit-inference --no-default-features --features nccl
+          cargo check --locked -p oi-kit-inference --no-default-features --features image
+          cargo check --locked -p oi-kit-inference --no-default-features --features audio
       - name: Check every CPU-compatible optional surface with the locked MSRV
         run: |
           cargo check --locked -p safemlx-sys --no-default-features --features "accelerate,metal,generate-bindings"
           cargo check --locked -p safemlx --all-targets --no-default-features --features "accelerate,metal,safetensors"
           cargo check --locked -p safemlx-tests --all-targets --no-default-features --features metal
-          cargo check --locked -p eredu-text --all-targets --all-features
-          cargo check --locked -p eredu-backend-mlx --all-targets --no-default-features --features "accelerate,metal,image"
-          cargo check --locked -p eredu --all-targets --no-default-features --features "mlx,metal,distributed,image,audio,onig,esaxx_fast"
-          cargo check --locked -p eredu-cli --all-targets
-          cargo check --locked -p eredu -p eredu-cli --no-default-features --features eredu/candle,eredu-cli/candle
+          cargo check --locked -p oi-kit-inference-text --all-targets --all-features
+          cargo check --locked -p oi-kit-inference-backend-mlx --all-targets --no-default-features --features "accelerate,metal,image"
+          cargo check --locked -p oi-kit-inference --all-targets --no-default-features --features "mlx,metal,distributed,image,audio,onig,esaxx_fast"
+          cargo check --locked -p oi-kit-inference-cli --all-targets
+          cargo check --locked -p oi-kit-inference -p oi-kit-inference-cli --no-default-features --features oi-kit-inference/candle,oi-kit-inference-cli/candle
 
   cpu:
     runs-on: ubuntu-22.04
@@ -70,9 +70,9 @@ jobs:
       - name: Test scoped architecture and portable consumers
         if: ${{ !inputs.full }}
         run: |
-          cargo test --locked -p eredu-architectures
-          cargo test --locked -p eredu --no-default-features --test portable_facade --test backend_conformance
-          cargo test --locked -p eredu-cli --no-default-features --features mlx
+          cargo test --locked -p oi-kit-inference-architectures
+          cargo test --locked -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance
+          cargo test --locked -p oi-kit-inference-cli --no-default-features --features mlx
       - name: Build and link safemlx tests
         if: inputs.full
         run: cargo test -p safemlx --lib --no-run
@@ -88,16 +88,16 @@ jobs:
       - name: Check the isolated audio feature
         if: inputs.full
         run: |
-          cargo check -p eredu-backend-mlx --no-default-features --features audio
-          cargo check -p eredu --no-default-features --features mlx,audio
+          cargo check -p oi-kit-inference-backend-mlx --no-default-features --features audio
+          cargo check -p oi-kit-inference --no-default-features --features mlx,audio
       - name: Test the portable facade without default features
         if: inputs.full
         run: |
-          cargo test --locked -p eredu --no-default-features --test portable_facade --test backend_conformance
+          cargo test --locked -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance
       - name: Test CPU-safe native tool calling
         if: inputs.full
         run: |
-          cargo test --locked -p eredu --lib -- \
+          cargo test --locked -p oi-kit-inference --lib -- \
             api::tests::production_ runtime::chat:: runtime::generation::streaming::tests::
 
   cuda-build:
@@ -153,11 +153,11 @@ jobs:
           cargo test -j 1 --locked -p safemlx-tests --no-default-features --features nccl --no-run
       - name: Build the CUDA facade, realtime benchmark, and residency example
         run: |
-          cargo test -j 1 --locked -p eredu --no-default-features --features "mlx,nccl,image,audio" --lib --no-run
-          cargo test -j 1 --locked -p eredu --no-default-features --features mlx,nccl,image --example mimi_realtime_bench --no-run --timings
-          cargo test -j 1 --locked -p eredu --no-default-features --features mlx,nccl --example llama_residency --no-run
+          cargo test -j 1 --locked -p oi-kit-inference --no-default-features --features "mlx,nccl,image,audio" --lib --no-run
+          cargo test -j 1 --locked -p oi-kit-inference --no-default-features --features mlx,nccl,image --example mimi_realtime_bench --no-run --timings
+          cargo test -j 1 --locked -p oi-kit-inference --no-default-features --features mlx,nccl --example llama_residency --no-run
       - name: Build and final-link the CUDA language-model CLI tests
-        run: cargo test -j 1 --locked -p eredu-cli --no-default-features --features nccl --no-run
+        run: cargo test -j 1 --locked -p oi-kit-inference-cli --no-default-features --features nccl --no-run
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -175,5 +175,5 @@ jobs:
         run: rustup toolchain install
       - name: Run CUDA device smoke test
         run: cargo run --release -p safemlx --no-default-features --features cuda --example cuda_smoke
-      - name: Run Eredu facade tests with CUDA enabled
-        run: cargo test --release -p eredu --no-default-features --features mlx,cuda
+      - name: Run oi-kit-inference facade tests with CUDA enabled
+        run: cargo test --release -p oi-kit-inference --no-default-features --features mlx,cuda

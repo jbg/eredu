@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     Error, FixedShapeReplay, GroupSelection, GroupSelectionOperator, ParameterId,
     ParameterMetadata, ParameterVisitor, Tensor,
 };

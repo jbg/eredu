@@ -1,16 +1,16 @@
 //! Kimi Delta Attention composed from neutral projection, convolution, and scan contracts.
 
-use eredu_core::cache::StateTensorRole;
-use eredu_nn::{
+use oi_kit_inference_core::cache::StateTensorRole;
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolution, Error, GatedDeltaScanInput, LinearOperator, NeuralBackend,
     NormalizationOperator, Parameter, Tensor,
 };
-use eredu_runtime::RuntimeStateComponents;
+use oi_kit_inference_runtime::RuntimeStateComponents;
 
 use crate::decoder::ComponentInstrumentation;
 
 /// Backend-neutral Kimi Delta Attention operator.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct KimiDeltaAttention<B: NeuralBackend> {
     #[parameter(skip)]
@@ -41,7 +41,7 @@ impl<B: NeuralBackend> KimiDeltaAttention<B> {
         spec: super::specs::KdaSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         spec.logical_parameters()?;
         let geometry = spec.geometry;
         let transition_shape = spec.transition_shape();
@@ -217,7 +217,7 @@ impl<B: NeuralBackend> KimiDeltaAttention<B> {
     }
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> KimiDeltaAttention<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> KimiDeltaAttention<B> {
     /// Executes the same KDA recurrence with a row-parallel output projection.
     pub fn forward_parallel<S>(
         &mut self,

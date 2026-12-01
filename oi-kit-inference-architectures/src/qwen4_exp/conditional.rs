@@ -4,11 +4,11 @@ use super::{
     target::{BoundTargetSpec, TargetForward, TargetInput, TargetKernel, Unit as TargetUnit},
 };
 use crate::qwen::vision::{VisionBlock, VisionState, VisionStatic};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, EmbeddingOperator, Error, GroupedNeuralBackend,
     Tensor,
 };
-use eredu_runtime::*;
+use oi_kit_inference_runtime::*;
 
 /// Stable optional encoder group, preceding the ordinary target group.
 pub const VISION_GROUP: &str = "vision";
@@ -145,7 +145,7 @@ pub(crate) fn validate_ingress(
 }
 
 /// Pinned modules. The target owns the single vocabulary and residual readout.
-#[derive(eredu_nn::Parameterized)]
+#[derive(oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct ConditionalStatic<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     target: TargetKernel<B>,
@@ -160,7 +160,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend + Clone> Clone for Condi
     }
 }
 /// One independently materialized encoder block or target execution unit.
-#[derive(eredu_nn::Parameterized)]
+#[derive(oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub enum ConditionalUnit<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     /// Shared Qwen vision equation.
@@ -467,7 +467,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
     }
     /// Exact selected target/vision parameter geometry and media semantics.
     pub fn state_fingerprint(&self) -> String {
-        eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+        oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
             "qwen4_exp.conditional.v2",
             [
                 ("target", self.modules.target.state_fingerprint().to_owned()),
@@ -562,7 +562,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B>
     fn state_identity(
         &self,
         state: &PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
     ) -> Result<ModelStateIdentity, Error> {
         self.modules
             .target
@@ -580,9 +580,12 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B>
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         let mut recipes = self.modules.target.static_parameter_recipes(source)?;
@@ -647,13 +650,13 @@ where
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn group_input_observation_path(&self, group: usize) -> Result<Option<String>, Error> {
         Ok((group == TARGET_INDEX)
-            .then(|| eredu_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.into()))
+            .then(|| oi_kit_inference_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.into()))
     }
     fn execute_observed<O>(
         &mut self,
@@ -792,7 +795,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         state: &mut S,
         forward: &mut Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,

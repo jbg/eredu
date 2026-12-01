@@ -1,12 +1,12 @@
 //! Independent host carry; the enclosing publication owns restore admission.
 
 use super::*;
-use eredu_core::execution_control::SnapshotRetention;
-use eredu_core::{
+use oi_kit_inference_core::execution_control::SnapshotRetention;
+use oi_kit_inference_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate},
     BackendFailure,
 };
-use eredu_runtime::execution_control::{
+use oi_kit_inference_runtime::execution_control::{
     snapshot_value_estimate, SnapshotReservation, SnapshotValue,
 };
 
@@ -35,7 +35,7 @@ impl ConversationSnapshot {
     /// the new request identity. No output is emitted and no tool is executed.
     pub(in crate::runtime::voicechat) fn fork_into(
         mut self,
-        request: eredu_core::scheduler::RequestId,
+        request: oi_kit_inference_core::scheduler::RequestId,
         retention: &SnapshotReservation,
     ) -> Result<VoiceChatConversation, BackendFailure> {
         let retained_growth =

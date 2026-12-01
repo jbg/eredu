@@ -4,7 +4,7 @@
 
 use std::num::NonZeroU8;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{StateTensorDimension, StateTensorPresence},
     estimate_runtime_state, AvailableMemory, CapabilityError, InputTokenCount, ObservationKind,
     Observed, PhysicalMemorySemantics, StateMemoryLayout, StaticMemoryReport,
@@ -105,7 +105,7 @@ impl MemoryBytes {
     }
 }
 
-pub use eredu_core::capability::MemoryDomain;
+pub use oi_kit_inference_core::capability::MemoryDomain;
 
 /// Compatibility input for serialized aggregate decoder forecasts.
 ///
@@ -162,7 +162,7 @@ pub struct InputScoreAttentionWorkspace {
     pub mechanism: Option<InputScoreAttentionMechanism>,
 }
 
-pub use eredu_core::attention::{FullKeyAttentionTiles, InputScoreAttentionMechanism};
+pub use oi_kit_inference_core::attention::{FullKeyAttentionTiles, InputScoreAttentionMechanism};
 
 /// Selected attention implementation's workspace behavior.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -530,7 +530,7 @@ pub(crate) fn phase(
             .unwrap_or(request.forecast_output_tokens);
         let sequence = mul(
             add(
-                std::mem::size_of::<eredu_core::GenerationSequence>() as u64,
+                std::mem::size_of::<oi_kit_inference_core::GenerationSequence>() as u64,
                 mul(output, 4)?,
             )?,
             request.batch_size,
@@ -927,7 +927,7 @@ pub(crate) fn select_prefill_chunk(
     request: &GenerationMemoryRequest,
     restored_positions: u64,
 ) -> Option<std::num::NonZeroUsize> {
-    let fallback = eredu_core::PrefillChunkPolicy::AUTOMATIC_FALLBACK.get() as u64;
+    let fallback = oi_kit_inference_core::PrefillChunkPolicy::AUTOMATIC_FALLBACK.get() as u64;
     let positions = request.input.model_positions;
     if positions == 0
         || !request.domains.iter().any(|plan| {
@@ -994,7 +994,7 @@ pub(crate) fn select_prefill_chunk(
 /// Loaded facade forecasts, including the CLI, use this rule with unknown overlap.
 pub fn static_parameter_placement(
     report: &StaticMemoryReport,
-    placement: &eredu_core::capability::ExecutionMemoryPlacement,
+    placement: &oi_kit_inference_core::capability::ExecutionMemoryPlacement,
     shared_backing_bytes: Option<u64>,
 ) -> Result<(MemoryDomain, Vec<(MemoryDomain, MemoryBytes)>), CapabilityError> {
     fn bytes(value: &Observed<u64>) -> MemoryBytes {

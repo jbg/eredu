@@ -5,10 +5,10 @@ use crate::{
     ear_encoder::{invalid, EncoderConfig, EncoderUnit, EncoderUnitSpec},
     Error,
 };
-use eredu_core::BackendFailure;
-use eredu_core::SubmissionBackend;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel, ComponentUnit,
@@ -40,16 +40,18 @@ pub(crate) fn declared_local_dimensions(
 ) -> Result<EncoderLocalDimensions, Error> {
     let description = declared_parameters(declaration)?;
     let mut units = Vec::new();
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |group| -> Result<_, Error> {
-            let range = eredu_runtime::logical_parameter_group_range(group, layout)?;
+            let range = oi_kit_inference_runtime::logical_parameter_group_range(group, layout)?;
             units.push(EncoderUnitLocalDimensions {
                 start: range.start as i32,
                 width: range.len() as i32,
             });
-            Ok(eredu_runtime::ParameterGroupSelection::Logical(Some(range)))
+            Ok(oi_kit_inference_runtime::ParameterGroupSelection::Logical(
+                Some(range),
+            ))
         },
     )?;
     Ok(EncoderLocalDimensions { units })
@@ -233,15 +235,15 @@ impl<B: NeuralBackend> ComponentKernel<B> for EncoderKernel<B> {
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Error> {
         if state.global_layer_offset() != 0
             || *state.layout() != StatelessComponentState::state_layout()?
         {
             return Err(invalid("EAR finite encoder stateless layout mismatch"));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "ear_codec",
             "finite_encoder",
             format!("{:?}:{}", self.config, self.prefix),
@@ -336,13 +338,13 @@ impl<B: DistributedNeuralBackend> EncoderKernel<B> {
             .parallel
             .as_ref()
             .ok_or_else(|| invalid("parallel encoder requires rank-local construction"))?;
-        let topology = eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(B::parallel_size(parallel), 1, 1, 1)
+        let topology = oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(B::parallel_size(parallel), 1, 1, 1)
                 .map_err(|_| invalid("invalid encoder tensor degree"))?,
             B::parallel_rank(parallel),
         )
         .map_err(|_| invalid("invalid encoder tensor rank"))?;
-        let expected = eredu_runtime::derive_partitioned_local_layout(
+        let expected = oi_kit_inference_runtime::derive_partitioned_local_layout(
             &declared_parameters(&self.declaration)?,
             topology,
         )
@@ -392,7 +394,8 @@ impl<B: DistributedNeuralBackend> EncoderKernel<B> {
         Ok(B::sum_parallel(full, parallel, context)?)
     }
 }
-impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::StatelessComponentState>
+impl<B: DistributedNeuralBackend>
+    ParallelComponentKernel<B, oi_kit_inference_runtime::StatelessComponentState>
     for EncoderKernel<B>
 {
     fn begin_parallel<'a>(
@@ -444,16 +447,16 @@ impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::Stat
     }
 }
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<Error, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<Error, P>,
 ) -> Error {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -486,7 +489,7 @@ where
 }
 
 /// Bound finite encoder units and their optional tensor cohort.
-pub type BoundEarEncoder<B, P, C> = eredu_runtime::BoundStatelessComponent<
+pub type BoundEarEncoder<B, P, C> = oi_kit_inference_runtime::BoundStatelessComponent<
     ComponentAdapter<ComponentDefinition, EncoderKernel<B>>,
     B,
     P,
@@ -499,7 +502,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, EncoderUnit<B::Tensor>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn config(&self) -> &EncoderConfig {
         self.architecture().kernel().config()

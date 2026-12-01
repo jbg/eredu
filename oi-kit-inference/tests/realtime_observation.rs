@@ -1,11 +1,11 @@
 //! Native mixed-channel observation through the public backend mechanism.
 
-use eredu_backend_mlx::{backend::runtime::realtime::MlxRealtimeReadback, MlxTensor};
-use eredu_core::{
+use oi_kit_inference_backend_mlx::{backend::runtime::realtime::MlxRealtimeReadback, MlxTensor};
+use oi_kit_inference_core::{
     RealtimeChannelCadence, RealtimeChannelDeclaration, RealtimeChannelId, RealtimeChannelLayout,
     RealtimeChannelPayload, RealtimeSlotCoordinate,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     validate_completed_realtime_host_frame, CompletedRealtimeFrame, RealtimeChannelObserver,
     RealtimeFrameChannel, RealtimeFrameHostObserver, RealtimeHostChannelValues,
 };

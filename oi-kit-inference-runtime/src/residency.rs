@@ -22,27 +22,29 @@ use std::{
     time::Duration,
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{RecipeCatalog, RecipeError},
     store::WeightStoreDiagnostics,
 };
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::{
     conversion_claim::ConversionRetentionBudget, EvictedResidencyCopy, MemoryTier, OffloadPlan,
     OffloadReport, OffloadUnitId, PrefetchOutcome, ResidencyLedger, ResidencyLedgerError,
     UnitResidencyReport,
 };
 
-use eredu_checkpoint::quantization::WeightMaterializationReport;
+use oi_kit_inference_checkpoint::quantization::WeightMaterializationReport;
 
-use eredu_core::residency::parameter_binding::{
+use oi_kit_inference_core::residency::parameter_binding::{
     physical_binding_bytes, OffloadUnit, ResidencyDeclarationError, WeightBinding,
 };
-pub use eredu_core::residency::{ResidentParameterConversion, ResidentParameterConversionBinding};
+pub use oi_kit_inference_core::residency::{
+    ResidentParameterConversion, ResidentParameterConversionBinding,
+};
 
 pub(crate) fn conversion_payload_bytes(
     conversions: &[ResidentParameterConversion],
-) -> Result<u64, eredu_core::resources::ResourceDescriptionError> {
-    use eredu_core::resources::{ResourceDescriptionError, ResourceSize};
+) -> Result<u64, oi_kit_inference_core::resources::ResourceDescriptionError> {
+    use oi_kit_inference_core::resources::{ResourceDescriptionError, ResourceSize};
     let invalid = |reason: &str| ResourceDescriptionError::Invalid(reason.into());
     let mut identities = BTreeSet::new();
     let mut bytes = 0u64;
@@ -62,7 +64,7 @@ pub(crate) fn conversion_payload_bytes(
             }
             if !conversion.allocation.uses.iter().any(|usage| {
                 usage.owner == binding.owner
-                    && usage.role == eredu_core::resources::ResourceRole::Parameters
+                    && usage.role == oi_kit_inference_core::resources::ResourceRole::Parameters
             }) {
                 return Err(invalid(
                     "cached conversion binding has no matching parameter owner",
@@ -70,7 +72,7 @@ pub(crate) fn conversion_payload_bytes(
             }
         }
         if conversion.allocation.uses.iter().any(|usage| {
-            usage.role != eredu_core::resources::ResourceRole::Parameters
+            usage.role != oi_kit_inference_core::resources::ResourceRole::Parameters
                 || !conversion
                     .bindings
                     .iter()
@@ -91,7 +93,8 @@ pub(crate) fn conversion_payload_bytes(
         if extent.payload.upper_bytes != Some(extent.payload.lower_bytes)
             || !matches!(
                 extent.payload.kind,
-                eredu_core::ObservationKind::Exact | eredu_core::ObservationKind::Observational
+                oi_kit_inference_core::ObservationKind::Exact
+                    | oi_kit_inference_core::ObservationKind::Observational
             )
         {
             return Err(invalid(
@@ -117,9 +120,10 @@ pub struct ResidencyReport {
     materialization: Option<WeightMaterializationReport>,
     device_parameter_conversion_bytes: u64,
     device_parameter_conversions: Option<Vec<ResidentParameterConversion>>,
-    host_storage_resources: Option<eredu_core::resources::ResourceDescription>,
+    host_storage_resources: Option<oi_kit_inference_core::resources::ResourceDescription>,
     detached_resources: Option<crate::detached_resources::DetachedResourceInventory>,
-    projection_storage: BTreeMap<String, eredu_core::residency::projection::ProjectionStorageFacts>,
+    projection_storage:
+        BTreeMap<String, oi_kit_inference_core::residency::projection::ProjectionStorageFacts>,
     f32_rms_normalization_gains: std::collections::BTreeSet<String>,
 }
 
@@ -170,7 +174,9 @@ impl ResidencyReport {
     /// Point-in-time native host allocations retained by the residency cache.
     /// Missing observations are not zero storage. This does not include detached
     /// transfers, device arrays, source-store caches or materialization scratch.
-    pub fn host_storage_resources(&self) -> Option<&eredu_core::resources::ResourceDescription> {
+    pub fn host_storage_resources(
+        &self,
+    ) -> Option<&oi_kit_inference_core::resources::ResourceDescription> {
         self.host_storage_resources.as_ref()
     }
 
@@ -178,8 +184,8 @@ impl ResidencyReport {
     /// logical offload ledger. The supplied scope and coverage must remain explicit.
     pub fn with_host_storage_resources(
         mut self,
-        resources: eredu_core::resources::ResourceDescription,
-    ) -> Result<Self, eredu_core::resources::ResourceDescriptionError> {
+        resources: oi_kit_inference_core::resources::ResourceDescription,
+    ) -> Result<Self, oi_kit_inference_core::resources::ResourceDescriptionError> {
         resources.validate()?;
         self.host_storage_resources = Some(resources);
         Ok(self)
@@ -188,13 +194,17 @@ impl ResidencyReport {
     /// Storage coverage established by current permanent native parameter bindings.
     pub fn projection_storage(
         &self,
-    ) -> &BTreeMap<String, eredu_core::residency::projection::ProjectionStorageFacts> {
+    ) -> &BTreeMap<String, oi_kit_inference_core::residency::projection::ProjectionStorageFacts>
+    {
         &self.projection_storage
     }
     /// Attaches allocation-free backend facts. Missing bindings remain uncovered.
     pub fn with_projection_storage(
         mut self,
-        facts: BTreeMap<String, eredu_core::residency::projection::ProjectionStorageFacts>,
+        facts: BTreeMap<
+            String,
+            oi_kit_inference_core::residency::projection::ProjectionStorageFacts,
+        >,
     ) -> Self {
         self.projection_storage = facts;
         self
@@ -239,7 +249,7 @@ impl ResidencyReport {
     pub fn with_device_parameter_conversions(
         mut self,
         conversions: Vec<ResidentParameterConversion>,
-    ) -> Result<Self, eredu_core::resources::ResourceDescriptionError> {
+    ) -> Result<Self, oi_kit_inference_core::resources::ResourceDescriptionError> {
         self.device_parameter_conversion_bytes = conversion_payload_bytes(&conversions)?;
         self.device_parameter_conversions = Some(conversions);
         Ok(self)
@@ -700,14 +710,14 @@ impl ResidencyController {
     /// Supplies the exact prepared declaration and retention identities for native observation.
     pub(crate) fn observation_bindings(
         &self,
-    ) -> eredu_core::residency::ResidencyObservationBindings<'_> {
+    ) -> oi_kit_inference_core::residency::ResidencyObservationBindings<'_> {
         let retention = self.conversion_retention();
-        eredu_core::residency::ResidencyObservationBindings {
+        oi_kit_inference_core::residency::ResidencyObservationBindings {
             units: &self.units,
             retention_group: retention.map(|budget| budget.group()),
             projection_storage_eligible: retention.is_some_and(|budget| {
                 budget.policy().eligibility
-                    == eredu_core::residency::ParameterConversionRetentionEligibility::Eligible
+                    == oi_kit_inference_core::residency::ParameterConversionRetentionEligibility::Eligible
             }),
         }
     }
@@ -842,7 +852,7 @@ impl ResidencyController {
         actual_bytes: u64,
         transferred_bytes: u64,
         transfer_generation: Option<u64>,
-        direction: eredu_core::residency::TransferDirection,
+        direction: oi_kit_inference_core::residency::TransferDirection,
         duration: Duration,
     ) -> Result<(), ResidencyLedgerError> {
         self.ledger
@@ -890,7 +900,7 @@ impl ResidencyController {
         active: &[OffloadUnitId],
         upcoming: &[OffloadUnitId],
         tier: MemoryTier,
-    ) -> Result<Vec<OffloadUnitId>, eredu_core::residency::ResidencyLedgerError> {
+    ) -> Result<Vec<OffloadUnitId>, oi_kit_inference_core::residency::ResidencyLedgerError> {
         self.ledger.require_initialized()?;
         for id in active.iter().chain(upcoming) {
             self.ledger.spec(id)?;
@@ -912,7 +922,7 @@ impl ResidencyController {
         group: &str,
         active: &[OffloadUnitId],
         tier: MemoryTier,
-    ) -> Result<(), eredu_core::residency::ResidencyLedgerError> {
+    ) -> Result<(), oi_kit_inference_core::residency::ResidencyLedgerError> {
         self.commit_group_window(group, active, &[], tier)
             .map(|_| ())
     }
@@ -1016,7 +1026,7 @@ pub enum ResidencyControllerError {
     },
     /// Bounded row planning failed before native materialization.
     #[error(transparent)]
-    RowRead(#[from] eredu_checkpoint::rows::RowReadError),
+    RowRead(#[from] oi_kit_inference_checkpoint::rows::RowReadError),
     /// Binding declarations, alias topology or physical byte accounting are invalid.
     #[error(transparent)]
     Declaration(#[from] ResidencyDeclarationError),
@@ -1078,7 +1088,7 @@ pub enum ResidencyControllerError {
 /// Backend-independent operations required by ordered residency windows.
 pub trait ResidencyWindowManager {
     /// Manager-specific failure including neutral window validation failures.
-    type Error: std::error::Error + From<eredu_core::BackendFailure>;
+    type Error: std::error::Error + From<oi_kit_inference_core::BackendFailure>;
 
     /// Replaces the default protected window and prepares bounded lookahead.
     fn prepare_window(
@@ -1170,7 +1180,7 @@ impl DeviceLayerWindow {
     ) -> Result<Vec<(OffloadUnitId, PrefetchOutcome)>, M::Error> {
         let desired = self
             .desired(current)
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let outcomes = manager.prepare_window(desired, desired, MemoryTier::Device)?;
         self.trim_to(manager, desired)?;
         Ok(outcomes)
@@ -1246,7 +1256,7 @@ impl ResidentLayerGroup {
         let desired = self
             .window
             .desired(current)
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let outcomes =
             manager.prepare_group_window(&self.id, desired, desired, MemoryTier::Device)?;
         self.window.trim_to(manager, desired)?;
@@ -1288,7 +1298,7 @@ impl ResidentLayerGroup {
                     .ok_or(ResidencyWindowError::ArithmeticOverflow {
                         context: "execution group host bytes",
                     })
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
             }
             if unit.device_resident() {
                 device_bytes = device_bytes
@@ -1296,7 +1306,7 @@ impl ResidentLayerGroup {
                     .ok_or(ResidencyWindowError::ArithmeticOverflow {
                         context: "execution group device bytes",
                     })
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 device_units += 1;
             }
         }
@@ -1395,23 +1405,25 @@ mod tests {
         sync::{Arc, Mutex},
     };
 
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::DerivedWeightRecipe,
         store::{TensorMetadata, TensorSelection},
         StoredDtype,
     };
-    use eredu_core::residency::{MemoryTier, OffloadConfig, OffloadUnitSpec, ResidencyPolicy};
+    use oi_kit_inference_core::residency::{
+        MemoryTier, OffloadConfig, OffloadUnitSpec, ResidencyPolicy,
+    };
 
     use super::*;
 
     #[test]
     fn conversion_payload_rejects_inexact_duplicate_and_overflowing_observations() {
-        use eredu_core::resources::{
+        use oi_kit_inference_core::resources::{
             ResourceAllocation, ResourceByteBounds, ResourceExtent, ResourceIdentity, ResourceRole,
             ResourceSize, ResourceUse,
         };
         let conversion = |key: &str, bytes| ResidentParameterConversion {
-            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
+            kind: oi_kit_inference_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: ResourceIdentity {
                     scope: "test".into(),
@@ -1424,7 +1436,7 @@ mod tests {
                     },
                     role: ResourceRole::Parameters,
                 }],
-                placement: eredu_core::Observed::Unavailable {
+                placement: oi_kit_inference_core::Observed::Unavailable {
                     reason: "unknown pool".into(),
                 },
                 size: ResourceSize::Fixed {
@@ -1474,7 +1486,7 @@ mod tests {
     #[test]
     fn conversion_resources_merge_backing_owners_and_reject_conflicts_atomically() {
         use crate::prediction_resources::include_resident_parameter_conversions;
-        use eredu_core::resources::{
+        use oi_kit_inference_core::resources::{
             ResourceAllocation, ResourceByteBounds, ResourceContext, ResourceCoverage,
             ResourceDescription, ResourceExtent, ResourceIdentity, ResourceRole, ResourceSize,
             ResourceUse, RESOURCE_DESCRIPTION_SCHEMA_VERSION,
@@ -1490,7 +1502,7 @@ mod tests {
                 owner: identity(owner),
                 role: ResourceRole::Parameters,
             }],
-            placement: eredu_core::Observed::exact(identity(pool), "test physical pool"),
+            placement: oi_kit_inference_core::Observed::exact(identity(pool), "test physical pool"),
             size: ResourceSize::Fixed {
                 extent: ResourceExtent {
                     payload: ResourceByteBounds::exact(bytes),
@@ -1499,7 +1511,7 @@ mod tests {
             },
         };
         let conversion = |allocation: ResourceAllocation| ResidentParameterConversion {
-            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
+            kind: oi_kit_inference_core::residency::ParameterConversionKind::Float32Promotion,
             bindings: allocation
                 .uses
                 .iter()
@@ -1515,11 +1527,11 @@ mod tests {
         };
         let report = ResidencyReport::new(
             true,
-            eredu_core::residency::OffloadTelemetry::default().snapshot(),
+            oi_kit_inference_core::residency::OffloadTelemetry::default().snapshot(),
             Vec::new(),
             Vec::new(),
             WeightStoreDiagnostics {
-                backend: eredu_checkpoint::store::WeightStoreBackend::Memory,
+                backend: oi_kit_inference_checkpoint::store::WeightStoreBackend::Memory,
                 cache_hits: 0,
                 cache_misses: 0,
                 evictions: 0,
@@ -1634,7 +1646,7 @@ mod tests {
 
     struct TestLeaseStorage(BTreeMap<String, u32>);
 
-    impl eredu_core::residency::ResidencyLeaseStorage for TestLeaseStorage {
+    impl oi_kit_inference_core::residency::ResidencyLeaseStorage for TestLeaseStorage {
         type DeviceValue = u32;
         type HostValue = u32;
         type Error = &'static str;
@@ -1667,7 +1679,7 @@ mod tests {
     #[derive(Default)]
     struct TestLeaseOwner(Mutex<Vec<(OffloadUnitId, MemoryTier)>>);
 
-    impl eredu_core::residency::ResidencyLeaseOwner for TestLeaseOwner {
+    impl oi_kit_inference_core::residency::ResidencyLeaseOwner for TestLeaseOwner {
         fn release_residency_pin(&self, id: &OffloadUnitId, tier: MemoryTier) {
             self.0.lock().unwrap().push((id.clone(), tier));
         }
@@ -1736,7 +1748,7 @@ mod tests {
     }
 
     impl ResidencyWindowManager for WindowManager {
-        type Error = eredu_core::BackendFailure;
+        type Error = oi_kit_inference_core::BackendFailure;
 
         fn prepare_window(
             &self,
@@ -1785,9 +1797,9 @@ mod tests {
         fn tensor_metadata(
             &self,
             key: &str,
-        ) -> Result<TensorMetadata, eredu_checkpoint::store::StoreError> {
+        ) -> Result<TensorMetadata, oi_kit_inference_checkpoint::store::StoreError> {
             self.0.get(key).cloned().ok_or_else(|| {
-                eredu_checkpoint::store::StoreError::UnknownTensor {
+                oi_kit_inference_checkpoint::store::StoreError::UnknownTensor {
                     key: key.to_owned(),
                 }
             })
@@ -1819,8 +1831,9 @@ mod tests {
     fn neutral_lease_exposes_native_storage_and_releases_exact_pin() {
         let owner = Arc::new(TestLeaseOwner::default());
         let id = OffloadUnitId::new("layer.0").unwrap();
-        let pin_owner: Arc<dyn eredu_core::residency::ResidencyLeaseOwner> = owner.clone();
-        let lease = eredu_core::residency::ResidencyLease::new(
+        let pin_owner: Arc<dyn oi_kit_inference_core::residency::ResidencyLeaseOwner> =
+            owner.clone();
+        let lease = oi_kit_inference_core::residency::ResidencyLease::new(
             id.clone(),
             MemoryTier::Device,
             TestLeaseStorage(BTreeMap::from([("weight".into(), 7)])),
@@ -2184,7 +2197,7 @@ mod tests {
                 4,
                 4,
                 None,
-                eredu_core::residency::TransferDirection::DiskToDevice,
+                oi_kit_inference_core::residency::TransferDirection::DiskToDevice,
                 Duration::from_millis(2),
             )
             .unwrap();
@@ -2196,7 +2209,7 @@ mod tests {
             controller
                 .ledger()
                 .telemetry()
-                .transfer(eredu_core::residency::TransferDirection::DiskToDevice)
+                .transfer(oi_kit_inference_core::residency::TransferDirection::DiskToDevice)
                 .bytes(),
             4
         );

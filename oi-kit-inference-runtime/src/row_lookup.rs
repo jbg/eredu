@@ -1,6 +1,6 @@
 //! Bounded, exact-integer row lookup over generic parameter-bank storage.
 use crate::{ParameterBank, ParameterBankAccess, ParameterBankAcquisition, ParameterBankKey};
-use eredu_nn::{NeuralBackend, ParameterId, Tensor, TensorElementType};
+use oi_kit_inference_nn::{NeuralBackend, ParameterId, Tensor, TensorElementType};
 
 mod demand;
 pub use demand::RowBankDemand;
@@ -29,7 +29,7 @@ pub use storage::{
 mod prepared;
 pub use prepared::{PreparedRowLookup, PreparedRowScale};
 
-pub use eredu_core::preparation::rows::RowEncoding;
+pub use oi_kit_inference_core::preparation::rows::RowEncoding;
 
 /// Exact logical geometry and generic bank ownership for one row source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,8 +72,8 @@ impl RowLookupSpec {
         }
         Ok(())
     }
-    fn decode_geometry(&self) -> eredu_core::preparation::rows::RowDecodeGeometry<'_> {
-        eredu_core::preparation::rows::RowDecodeGeometry {
+    fn decode_geometry(&self) -> oi_kit_inference_core::preparation::rows::RowDecodeGeometry<'_> {
+        oi_kit_inference_core::preparation::rows::RowDecodeGeometry {
             dimensions: self.dimensions,
             encoding: &self.encoding,
             output_type: self.output_type,
@@ -159,14 +159,16 @@ pub enum RowLookupError {
     ParallelPeerFailure,
     /// Native storage, decoding or completion failure.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
     /// Neutral tensor operation failed.
     #[error(transparent)]
-    Tensor(#[from] eredu_nn::Error),
+    Tensor(#[from] oi_kit_inference_nn::Error),
 }
 impl RowLookupError {
     fn bank(error: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self::Backend(eredu_core::BackendFailure::from_error(error).with_operation("row lookup"))
+        Self::Backend(
+            oi_kit_inference_core::BackendFailure::from_error(error).with_operation("row lookup"),
+        )
     }
 }
 
@@ -203,7 +205,7 @@ pub fn acquire_row_bank<B: NeuralBackend, K: RowLookupBank<B>>(
 ) -> Result<K::Acquisition, RowLookupError> {
     use crate::expert::BankTransfer;
     use crate::residency::ResidencyAccess;
-    use eredu_core::residency::{MemoryTier, ResidencyTransferOrdering};
+    use oi_kit_inference_core::residency::{MemoryTier, ResidencyTransferOrdering};
 
     let demand = bank
         .descriptor()

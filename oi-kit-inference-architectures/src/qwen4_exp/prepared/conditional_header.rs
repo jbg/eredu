@@ -7,7 +7,7 @@ use crate::qwen4_exp::{
 use crate::routed_text::{
     RoutedTextRequirements, RoutedTextSelectionRequest, SelectedRoutedTextRealization,
 };
-use eredu_checkpoint::recipe::RecipeCatalog;
+use oi_kit_inference_checkpoint::recipe::RecipeCatalog;
 
 pub(super) struct JointCatalog<'a> {
     pub(super) target: &'a dyn RecipeCatalog,
@@ -17,7 +17,7 @@ impl RecipeCatalog for JointCatalog<'_> {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+    ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError> {
         if self.vision.physical_sources().contains_key(key) {
             self.vision.tensor_metadata(key)
         } else {
@@ -35,8 +35,8 @@ pub struct ConditionalHeaderExecutionPlan {
     policy: MediaAdmissionConfig,
     requirements: RoutedTextRequirements,
     capability: crate::capability::CapabilityEstimate,
-    load_processor: Option<eredu_runtime::ProcessorSelectionRequest>,
-    processor_budget: Option<eredu_runtime::processor_resources::ProcessorRequestBudget>,
+    load_processor: Option<oi_kit_inference_runtime::ProcessorSelectionRequest>,
+    processor_budget: Option<oi_kit_inference_runtime::processor_resources::ProcessorRequestBudget>,
 }
 
 /// All joint mechanisms selected before sources or integer controls are acquired.
@@ -45,7 +45,7 @@ pub struct SelectedConditionalHeaderExecution {
     plan: Box<ConditionalHeaderExecutionPlan>,
     selected: SelectedRoutedTextRealization,
     processor: SelectedMediaProcessor,
-    prediction_state: Option<eredu_runtime::SelectedStateRealization>,
+    prediction_state: Option<oi_kit_inference_runtime::SelectedStateRealization>,
 }
 
 impl ConditionalHeaderExecutionPlan {
@@ -94,8 +94,8 @@ impl ConditionalHeaderExecutionPlan {
 
     pub(crate) fn with_load_processor(
         mut self,
-        processor: eredu_runtime::ProcessorSelectionRequest,
-        budget: Option<eredu_runtime::processor_resources::ProcessorRequestBudget>,
+        processor: oi_kit_inference_runtime::ProcessorSelectionRequest,
+        budget: Option<oi_kit_inference_runtime::processor_resources::ProcessorRequestBudget>,
     ) -> Self {
         self.load_processor = Some(processor);
         self.processor_budget = budget;
@@ -105,12 +105,14 @@ impl ConditionalHeaderExecutionPlan {
     /// Optional coarse raw-request limits retained from ordinary load policy.
     pub fn processor_budget(
         &self,
-    ) -> Option<eredu_runtime::processor_resources::ProcessorRequestBudget> {
+    ) -> Option<oi_kit_inference_runtime::processor_resources::ProcessorRequestBudget> {
         self.processor_budget
     }
 
     /// Exact input intent retained from normalized conditional preparation.
-    pub fn load_processor_request(&self) -> Option<&eredu_runtime::ProcessorSelectionRequest> {
+    pub fn load_processor_request(
+        &self,
+    ) -> Option<&oi_kit_inference_runtime::ProcessorSelectionRequest> {
         self.load_processor.as_ref()
     }
 
@@ -133,7 +135,7 @@ impl ConditionalHeaderExecutionPlan {
     /// Independent mutable predictor state, selected alongside the conditional target.
     pub fn prediction_state_requirements(
         &self,
-    ) -> Option<&eredu_runtime::StateRealizationRequirements> {
+    ) -> Option<&oi_kit_inference_runtime::StateRealizationRequirements> {
         self.target.prediction_state_requirements()
     }
     /// Retained predictor geometry before parameter transformations.
@@ -155,18 +157,20 @@ impl ConditionalHeaderExecutionPlan {
     /// Raw, prepared and projected input requirements from retained processor artifacts.
     pub fn processor_requirements(
         &self,
-    ) -> Result<eredu_runtime::ProcessorExecutionRequirements, eredu_runtime::ProcessorSelectionError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::ProcessorExecutionRequirements,
+        oi_kit_inference_runtime::ProcessorSelectionError,
+    > {
         self.policy.processor_requirements(self.vision.processor())
     }
     /// Selects combined weight/state and processor mechanisms with no source access.
     pub fn select(
         self,
         request: &RoutedTextSelectionRequest,
-        mechanisms: &eredu_runtime::BackendMechanismCapabilities,
-        prediction_mechanisms: Option<&eredu_runtime::StateMechanismCapabilities>,
-        inputs: &eredu_runtime::ProcessorSelectionRequest,
-        media: &eredu_runtime::MediaPrimitiveCapabilities,
+        mechanisms: &oi_kit_inference_runtime::BackendMechanismCapabilities,
+        prediction_mechanisms: Option<&oi_kit_inference_runtime::StateMechanismCapabilities>,
+        inputs: &oi_kit_inference_runtime::ProcessorSelectionRequest,
+        media: &oi_kit_inference_runtime::MediaPrimitiveCapabilities,
     ) -> Result<SelectedConditionalHeaderExecution, TargetSelectionError> {
         if self
             .load_processor
@@ -186,11 +190,13 @@ impl ConditionalHeaderExecutionPlan {
             .policy
             .select_processor(self.vision.processor(), inputs, media)?;
         let prediction_state = match (self.prediction_state_requirements(), prediction_mechanisms) {
-            (Some(state), Some(mechanisms)) => Some(eredu_runtime::select_state_realization(
-                state,
-                request.text(),
-                mechanisms,
-            )?),
+            (Some(state), Some(mechanisms)) => {
+                Some(oi_kit_inference_runtime::select_state_realization(
+                    state,
+                    request.text(),
+                    mechanisms,
+                )?)
+            }
             (None, None) => None,
             _ => return Err(TargetSelectionError::PredictionStatePresence),
         };
@@ -214,7 +220,7 @@ impl SelectedConditionalHeaderExecution {
         &self.selected
     }
     /// Independent predictor state retained through ordinary source binding.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.prediction_state.as_ref()
     }
     /// Predictor geometry after selected parameter transformations.
@@ -223,7 +229,7 @@ impl SelectedConditionalHeaderExecution {
     }
     pub(crate) fn prediction_descriptor(
         &self,
-    ) -> Result<eredu_core::ArchitectureDescriptor, PreparationError> {
+    ) -> Result<oi_kit_inference_core::ArchitectureDescriptor, PreparationError> {
         let target = self.plan.target.target_spec()?;
         let prediction = self.prediction_spec()?;
         super::graph::Graph::new(&target, &prediction)
@@ -241,7 +247,7 @@ impl SelectedConditionalHeaderExecution {
     pub fn parameter_materialization_workspace(
         &self,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         crate::SelectedExecution::routed(self.selected.clone()).parameter_materialization_workspace(
             &JointCatalog {
                 target: &self.plan.target,

@@ -4,10 +4,10 @@ use super::{
     tts_causal_pipeline::CausalTransformerPipelineExecution,
     tts_transformer_layered::{OwnedTransformerRuntimeState, TransformerInput, TransformerKernel},
 };
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::Tensor;
-use eredu_runtime::StateLayout;
-use eredu_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::StateLayout;
+use oi_kit_inference_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
 use std::marker::PhantomData;
 
 /// Typed architecture retained by a selected stage.
@@ -57,13 +57,15 @@ impl<P, C> TtsTransformerPipeline<P, C> {
         stream: &<B::Tensor as Tensor>::Context,
     ) -> Result<(B::Tensor, DistributedCommitOutcome), BackendFailure>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
         P: BoundComponentPipeline<
             TtsTransformerPipelineArchitecture<B>,
             B,
             OwnedTransformerRuntimeState<B, C>,
         >,
-        C: eredu_runtime::RuntimeLayerState<B> + eredu_nn::AttentionCache<B::Tensor> + 'static,
+        C: oi_kit_inference_runtime::RuntimeLayerState<B>
+            + oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + 'static,
     {
         let roots = std::iter::once(input.embedded.clone())
             .chain(input.key_mask.cloned())
@@ -75,13 +77,15 @@ impl<P, C> TtsTransformerPipeline<P, C> {
 
 impl<B, C, P> CausalTransformerPipelineExecution<B> for TtsTransformerPipeline<P, C>
 where
-    B: eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::DistributedNeuralBackend,
     P: BoundComponentPipeline<
         TtsTransformerPipelineArchitecture<B>,
         B,
         OwnedTransformerRuntimeState<B, C>,
     >,
-    C: eredu_runtime::RuntimeLayerState<B> + eredu_nn::AttentionCache<B::Tensor> + 'static,
+    C: oi_kit_inference_runtime::RuntimeLayerState<B>
+        + oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + 'static,
 {
     type State = OwnedTransformerRuntimeState<B, C>;
 

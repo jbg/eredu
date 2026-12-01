@@ -1,7 +1,7 @@
 //! Publication-free replacement accounting for independently stored bank members.
 use super::PreparedBankParameterMember;
 use crate::ParameterBankKey;
-use eredu_nn::TensorElementType;
+use oi_kit_inference_nn::TensorElementType;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Backend-observed geometry of an already admitted replacement tensor.

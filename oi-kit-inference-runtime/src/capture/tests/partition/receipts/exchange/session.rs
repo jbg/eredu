@@ -2,7 +2,7 @@
 #![allow(clippy::drop_non_drop)]
 
 use super::*;
-use eredu_core::DistributedCommitEpoch;
+use oi_kit_inference_core::DistributedCommitEpoch;
 mod invocation;
 mod observer;
 mod routed;

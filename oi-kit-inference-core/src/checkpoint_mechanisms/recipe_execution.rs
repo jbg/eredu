@@ -1,6 +1,6 @@
 //! Bounded checkpoint recipe execution over native operations.
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeError, RecipeMetadata},
     store::{
         CheckpointLease, CheckpointSource, ReadPolicy, StoreError, TensorReadRequest,

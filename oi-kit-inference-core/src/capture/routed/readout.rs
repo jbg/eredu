@@ -1,7 +1,7 @@
 //! Checked host coordinates and record assembly for prepaid routed evidence.
 use super::*;
 use crate::intervention::{RoutedUnitLocation, RoutedUnitLocations};
-use eredu_nn::{Tensor, TensorElementType};
+use oi_kit_inference_nn::{Tensor, TensorElementType};
 
 /// Native copies of only the coordinates, route coefficients and selected scalars.
 pub trait RoutedReadout<T> {

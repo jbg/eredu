@@ -3,8 +3,8 @@
 use std::path::Path;
 
 #[cfg(feature = "audio")]
-use eredu_checkpoint::recipe::RecipeDtype;
-use eredu_nn::{Error, Tensor};
+use oi_kit_inference_checkpoint::recipe::RecipeDtype;
+use oi_kit_inference_nn::{Error, Tensor};
 use serde_json::Value;
 
 #[cfg(feature = "audio")]
@@ -49,7 +49,7 @@ fn vision_declaration(config: &Value) -> Result<Declaration, ArtifactError> {
 
 pub(super) fn marker_id(
     processor: &Value,
-    tokenizer: &eredu_text::tokenizer::Tokenizer,
+    tokenizer: &oi_kit_inference_text::tokenizer::Tokenizer,
     key: &str,
 ) -> Result<i32, Error> {
     processor[key]
@@ -62,7 +62,7 @@ pub(super) fn marker_id(
 pub(super) fn vision_tokens(
     config: &Value,
     processor: &Value,
-    tokenizer: &eredu_text::tokenizer::Tokenizer,
+    tokenizer: &oi_kit_inference_text::tokenizer::Tokenizer,
 ) -> Result<MediaTokens, Error> {
     let tokens = MediaTokens {
         image_token_id: marker_id(processor, tokenizer, "image_token")?,
@@ -116,7 +116,9 @@ impl PreparedOmni {
         projector: &Path,
         assets: &Path,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<Self, ArtifactError> {
         Self::open_source(
             assets,
@@ -131,7 +133,7 @@ impl PreparedOmni {
         gguf: Option<(
             &Path,
             &Path,
-            Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+            Option<&oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
         )>,
     ) -> Result<Self, ArtifactError> {
         fn read(root: &Path, name: &str) -> Result<Vec<u8>, ArtifactError> {
@@ -174,8 +176,9 @@ impl PreparedOmni {
                 Some((&vision.safetensors_plan()?, audio_processor)),
             )?,
         };
-        let tokenizer = eredu_text::tokenizer::Tokenizer::from_bytes(&speech.text_assets.tokenizer)
-            .map_err(checkpoint)?;
+        let tokenizer =
+            oi_kit_inference_text::tokenizer::Tokenizer::from_bytes(&speech.text_assets.tokenizer)
+                .map_err(checkpoint)?;
         let tokens = vision_tokens(&config, &source, &tokenizer)?;
         let mut ids = [
             tokens.image_token_id,
@@ -264,11 +267,11 @@ impl PreparedOmni {
     }
 
     /// Exact framed placeholder for one item in the checkpoint chat template.
-    pub fn placeholder(&self, media: &eredu_core::Media) -> &str {
+    pub fn placeholder(&self, media: &oi_kit_inference_core::Media) -> &str {
         &self.placeholders[match media {
-            eredu_core::Media::Image(_) => 0,
-            eredu_core::Media::Video(_) => 1,
-            eredu_core::Media::Audio(_) => 2,
+            oi_kit_inference_core::Media::Image(_) => 0,
+            oi_kit_inference_core::Media::Video(_) => 1,
+            oi_kit_inference_core::Media::Audio(_) => 2,
         }]
     }
 
@@ -330,7 +333,7 @@ impl OmniVideoPrompt {
     /// Soundtrack positions address the projection of the entire clip, in order.
     fn expand(
         &self,
-        video: &eredu_core::Video,
+        video: &oi_kit_inference_core::Video,
         visual_ids: &[i32],
         audio_positions: usize,
     ) -> Result<Vec<i32>, Error> {

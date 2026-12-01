@@ -2,8 +2,8 @@
 use super::*;
 use crate::inspection::SpeculativeActivationObserver;
 pub use control::{PreparedSpeculativeActivationRestore, SpeculativeActivationCheckpoint};
-use eredu_core::intervention::InterventionBackend;
-use eredu_core::speculative::{
+use oi_kit_inference_core::intervention::InterventionBackend;
+use oi_kit_inference_core::speculative::{
     SpeculativeActivationCapture, SpeculativeActivationOrigin, SpeculativeActivationPhase,
     SpeculativeControlError,
 };
@@ -57,7 +57,7 @@ pub trait CaptureBackendProvider {
         &mut self,
         session: &mut CaptureSession,
         map_error: impl Fn(CaptureExecutionError<Self::Error>) -> E,
-        routed_error: &dyn Fn(eredu_nn::Error) -> eredu_nn::Error,
+        routed_error: &dyn Fn(oi_kit_inference_nn::Error) -> oi_kit_inference_nn::Error,
         operation: &mut dyn FnMut(
             &mut dyn crate::ActivationObserver<Self::Tensor, E>,
         ) -> Result<(), E>,
@@ -69,20 +69,21 @@ pub trait CaptureBackendProvider {
     }
 }
 
-pub use eredu_core::speculative::SpeculativeCaptureScope;
+pub use oi_kit_inference_core::speculative::SpeculativeCaptureScope;
 
 /// One explicitly admitted scheduler request. Every internal invocation shares
 /// its capture/intervention ledger. A bounded queue bridges multiple forwards
 /// within one scheduler action; all envelopes are reserved before native work.
 pub struct SpeculativeCaptureObserver<P: CaptureBackendProvider, F> {
     control_owner: std::sync::Arc<()>,
-    admitted: Option<eredu_core::speculative::AdmittedSpeculativeActivations>,
-    estimator: Option<std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator>>,
+    admitted: Option<oi_kit_inference_core::speculative::AdmittedSpeculativeActivations>,
+    estimator:
+        Option<std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator>>,
     admission_identity: Option<String>,
     session: CaptureSession,
     provider: P,
     map_error: F,
-    request: eredu_core::SpeculativeRequestId,
+    request: oi_kit_inference_core::SpeculativeRequestId,
     capture_scopes: Vec<SpeculativeCaptureScope>,
     intervention_scopes: Vec<SpeculativeCaptureScope>,
     origin: Option<SpeculativeActivationOrigin>,
@@ -98,11 +99,11 @@ impl<P: CaptureBackendProvider, F> SpeculativeCaptureObserver<P, F> {
     /// Empty authority preserves an absent observer. Existing native estimators
     /// preflight the shared capture/edit plan before any callback can execute.
     pub fn from_admitted(
-        plan: &eredu_core::speculative::AdmittedSpeculativeActivations,
+        plan: &oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
         provider: P,
         map_error: F,
-        request: eredu_core::SpeculativeRequestId,
-        estimator: std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator>,
+        request: oi_kit_inference_core::SpeculativeRequestId,
+        estimator: std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator>,
     ) -> Result<Option<Self>, CaptureError> {
         if plan.is_empty() {
             return Ok(None);
@@ -137,7 +138,7 @@ impl<P: CaptureBackendProvider, F> SpeculativeCaptureObserver<P, F> {
         mut session: CaptureSession,
         provider: P,
         map_error: F,
-        request: eredu_core::SpeculativeRequestId,
+        request: oi_kit_inference_core::SpeculativeRequestId,
         capture_scopes: Vec<SpeculativeCaptureScope>,
         intervention_scopes: Vec<SpeculativeCaptureScope>,
     ) -> Result<Self, CaptureError> {
@@ -330,7 +331,7 @@ where
     }
     fn readmit_activation_interventions(
         &mut self,
-        plan: eredu_core::speculative::AdmittedSpeculativeActivations,
+        plan: oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
     ) -> Result<(), SpeculativeControlError> {
         self.readmit_control(plan).map_err(Into::into)
     }

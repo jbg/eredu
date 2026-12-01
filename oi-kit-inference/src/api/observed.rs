@@ -6,8 +6,10 @@ use super::{
 };
 use crate::runtime::chat::PreparedChat;
 #[cfg(feature = "tensor-capture")]
-use eredu_core::intervention::{AdmittedInterventionPlan, InterventionDiscovery, InterventionPlan};
-use eredu_core::{
+use oi_kit_inference_core::intervention::{
+    AdmittedInterventionPlan, InterventionDiscovery, InterventionPlan,
+};
+use oi_kit_inference_core::{
     capture::*,
     generation::{
         FinishReason, GenerationCancellationToken, ResolvedGenerationConfig, SemanticEvent,
@@ -41,8 +43,8 @@ pub(super) fn new_identity(kind: &str) -> String {
     )
 }
 
-pub(super) use eredu_runtime::execution_control::TraceBudget;
-pub use eredu_runtime::execution_control::TraceLimits;
+pub(super) use oi_kit_inference_runtime::execution_control::TraceBudget;
+pub use oi_kit_inference_runtime::execution_control::TraceLimits;
 
 /// Prepared prompt and capture admission. Dropping this value submits no work.
 /// Generation consumes it, preventing accidental reuse with different settings.
@@ -51,12 +53,13 @@ pub use eredu_runtime::execution_control::TraceLimits;
 pub struct PreparedObservedGeneration<P> {
     pub(super) cancellation: Option<GenerationCancellationToken>,
     pub(super) preparation_elapsed: std::time::Duration,
-    pub(super) control_handle: Option<eredu_core::execution_control::GenerationControlHandle>,
+    pub(super) control_handle:
+        Option<oi_kit_inference_core::execution_control::GenerationControlHandle>,
     pub(super) prompt: Option<P>,
     pub(super) chat: PreparedChat,
     pub(super) prompt_token_ids: Vec<u32>,
     pub(super) settings: PreparedChatGenerationSettings,
-    pub(super) canvas: Option<std::sync::Arc<eredu_core::refinement::RefinementCanvas>>,
+    pub(super) canvas: Option<std::sync::Arc<oi_kit_inference_core::refinement::RefinementCanvas>>,
     pub(super) resolved: ResolvedGenerationConfig,
     #[cfg(feature = "tensor-capture")]
     pub(super) plan: AdmittedCapturePlan,
@@ -72,7 +75,7 @@ impl<P> PreparedObservedGeneration<P> {
     /// Supplies mode commands to the same physical driver used by controlled runs.
     pub fn with_control_handle(
         mut self,
-        control: eredu_core::execution_control::GenerationControlHandle,
+        control: oi_kit_inference_core::execution_control::GenerationControlHandle,
     ) -> Self {
         self.control_handle = Some(control);
         self
@@ -80,7 +83,7 @@ impl<P> PreparedObservedGeneration<P> {
     /// Installs generic seed/pin controls. The loaded session validates them before execution.
     pub fn with_refinement_canvas(
         mut self,
-        canvas: eredu_core::refinement::RefinementCanvas,
+        canvas: oi_kit_inference_core::refinement::RefinementCanvas,
     ) -> Self {
         self.canvas = Some(std::sync::Arc::new(canvas));
         self
@@ -137,9 +140,9 @@ pub enum ObservedGenerationEvent {
     /// Tentative output is cleared and canonical state settled before this record.
     ModeChanged {
         /// Effective generated-token position and policies on both sides.
-        acknowledgement: eredu_core::decoding::ModeChangeAcknowledgement,
+        acknowledgement: oi_kit_inference_core::decoding::ModeChangeAcknowledgement,
         /// Physical handoff and authoritative commitment coordinates.
-        position: eredu_core::refinement::GenerationPosition,
+        position: oi_kit_inference_core::refinement::GenerationPosition,
         /// Bounded records from settling the committed causal suffix.
         #[cfg(feature = "tensor-capture")]
         captures: Option<CapturedStep>,
@@ -177,26 +180,26 @@ pub enum ObservedGenerationEvent {
         /// First absolute prediction using this change.
         next_prediction: u64,
         /// Explicit request, including any new seed.
-        request: eredu_runtime::execution_control::SamplingOverride,
+        request: oi_kit_inference_runtime::execution_control::SamplingOverride,
         /// Retained sampling compatibility before the change.
-        before: eredu_runtime::execution_control::SamplingStateFacts,
+        before: oi_kit_inference_runtime::execution_control::SamplingStateFacts,
         /// Sampling compatibility after the change.
-        after: eredu_runtime::execution_control::SamplingStateFacts,
+        after: oi_kit_inference_runtime::execution_control::SamplingStateFacts,
     },
     /// Quiescent or terminal state of a controllable run. Ordinary one-shot
     /// generation retains its existing event stream.
     Lifecycle {
         /// Completed-token execution state.
-        status: eredu_core::execution_control::GenerationStatus,
+        status: oi_kit_inference_core::execution_control::GenerationStatus,
         /// Absolute prediction that would execute next.
         next_prediction: u64,
     },
     /// One completed context or refinement operation without authoritative commitment.
     Progress {
         /// Physical phase and tentative block state.
-        progress: eredu_core::TextProgress,
+        progress: oi_kit_inference_core::TextProgress,
         /// Independent completed-work and authoritative-output coordinates.
-        position: eredu_core::refinement::GenerationPosition,
+        position: oi_kit_inference_core::refinement::GenerationPosition,
         /// Physical chunk geometry and captures, if observation was requested.
         #[cfg(feature = "tensor-capture")]
         captures: Option<CapturedStep>,
@@ -207,9 +210,9 @@ pub enum ObservedGenerationEvent {
     /// as authoritative text or a tool call.
     Draft {
         /// Branch/epoch reconciliation of the active tentative block.
-        event: eredu_core::refinement::DraftEvent,
+        event: oi_kit_inference_core::refinement::DraftEvent,
         /// Completed physical and committed-output coordinates.
-        position: eredu_core::refinement::GenerationPosition,
+        position: oi_kit_inference_core::refinement::GenerationPosition,
     },
     /// Captures from an operation that failed before a token was committed.
     #[cfg(feature = "tensor-capture")]
@@ -238,9 +241,9 @@ pub enum ObservedGenerationEvent {
         /// Canonical token identifier, including special/EOS tokens.
         token_id: u32,
         /// Meaning of the scores used for this commitment.
-        score_kind: eredu_core::refinement::PredictionScoreKind,
+        score_kind: oi_kit_inference_core::refinement::PredictionScoreKind,
         /// Independent completed-work and authoritative-output coordinates.
-        position: eredu_core::refinement::GenerationPosition,
+        position: oi_kit_inference_core::refinement::GenerationPosition,
         /// This decision was restricted to one validated canonical token by
         /// execution control. Ordinary callers always emit false.
         #[serde(default, skip_serializing_if = "is_false")]
@@ -295,7 +298,7 @@ struct Delivery<F> {
     closed: bool,
     prediction: u64,
     drafts: super::draft::DraftJournal,
-    position: eredu_core::refinement::GenerationPosition,
+    position: oi_kit_inference_core::refinement::GenerationPosition,
     iterative: bool,
 }
 
@@ -369,7 +372,9 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         mut prepared: PreparedObservedGeneration<S::Prompt>,
         intervention: InterventionPlan,
     ) -> Result<PreparedObservedGeneration<S::Prompt>, PreparedChatError> {
-        if intervention.schema_version != eredu_core::intervention::INTERVENTION_SCHEMA_VERSION {
+        if intervention.schema_version
+            != oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION
+        {
             return Err(CaptureError::Invalid("unsupported intervention schema".into()).into());
         }
         if intervention.operations.is_empty() {
@@ -400,7 +405,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
     #[cfg(feature = "tensor-capture")]
     pub fn capture_declarations(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDeclarations, CaptureError> {
+    ) -> Result<oi_kit_inference_core::capture::CaptureDeclarations, CaptureError> {
         self.runtime.session().capture_declarations()
     }
 
@@ -422,14 +427,14 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
             .text_capture_invocation_bounds(request)?;
         let provenance = plan.provenance;
         let declarations = if plan.selections.is_empty() {
-            eredu_core::capture::CaptureDeclarations {
-                catalog: eredu_core::ObservationCatalog {
-                    schema_version: eredu_core::DISCOVERY_SCHEMA_VERSION,
+            oi_kit_inference_core::capture::CaptureDeclarations {
+                catalog: oi_kit_inference_core::ObservationCatalog {
+                    schema_version: oi_kit_inference_core::DISCOVERY_SCHEMA_VERSION,
                     points: Vec::new(),
-                    completeness: eredu_core::DescriptionCompleteness::Complete,
+                    completeness: oi_kit_inference_core::DescriptionCompleteness::Complete,
                 },
-                support: eredu_core::ObservationSupportReport {
-                    schema_version: eredu_core::DISCOVERY_SCHEMA_VERSION,
+                support: oi_kit_inference_core::ObservationSupportReport {
+                    schema_version: oi_kit_inference_core::DISCOVERY_SCHEMA_VERSION,
                     points: Vec::new(),
                     capture: Default::default(),
                 },
@@ -453,8 +458,8 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         };
         self.runtime.session().validate_text_capture(&admitted)?;
         let artifact_identity = match provenance {
-            eredu_core::capture::CaptureProvenance::Session => None,
-            eredu_core::capture::CaptureProvenance::ContentExact => {
+            oi_kit_inference_core::capture::CaptureProvenance::Session => None,
+            oi_kit_inference_core::capture::CaptureProvenance::ContentExact => {
                 Some(self.capture_discovery()?.artifact_identity)
             }
         };
@@ -489,7 +494,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         settings: PreparedChatGenerationSettings,
     ) -> Result<PreparedObservedGeneration<S::Prompt>, PreparedChatError>
     where
-        S: eredu_core::ModelCapabilitySession<B>,
+        S: oi_kit_inference_core::ModelCapabilitySession<B>,
     {
         self.prepare_generation_input(
             chat,
@@ -510,7 +515,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         #[cfg(feature = "tensor-capture")] plan: CapturePlan,
     ) -> Result<PreparedObservedGeneration<S::Prompt>, PreparedChatError>
     where
-        S: eredu_core::ModelCapabilitySession<B>,
+        S: oi_kit_inference_core::ModelCapabilitySession<B>,
     {
         let count = S::count_prepared_input(&self.runtime, &prompt)?;
         let ids = S::prepared_input_token_ids(&self.runtime, &prompt)
@@ -656,7 +661,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         trace_limits: TraceLimits,
     ) -> Result<PreparedObservedGeneration<S::Prompt>, PreparedChatError>
     where
-        S: eredu_core::ModelCapabilitySession<B>,
+        S: oi_kit_inference_core::ModelCapabilitySession<B>,
     {
         self.prepare_generation_input(chat, prompt, settings, trace_limits, plan)
     }
@@ -683,7 +688,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
             Ok(())
         };
         self.runtime.finish_text_preparation(
-            eredu_core::run_preparation::TextPreparationStage::Request,
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Request,
             identity,
             PreparedChatError::Backend,
         )?;
@@ -755,7 +760,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
                     }
                     delivery.iterative = matches!(
                         acknowledgement.active,
-                        eredu_core::decoding::DecodingMode::Diffusion { .. }
+                        oi_kit_inference_core::decoding::DecodingMode::Diffusion { .. }
                     );
                     delivery.send(ObservedGenerationEvent::ModeChanged {
                         acknowledgement,
@@ -877,7 +882,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         // a best-effort Failed record cannot replace it or start a new phase.
         let output = result?;
         self.runtime.finish_text_preparation_cancellable(
-            eredu_core::run_preparation::TextPreparationStage::Delivery,
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Delivery,
             match delivery.failure {
                 Some(error) => Err(PreparedChatError::from(error)),
                 None => Ok((!delivery.cancellation.is_cancelled()).then_some(())),

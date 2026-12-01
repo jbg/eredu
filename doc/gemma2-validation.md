@@ -1,6 +1,6 @@
 # Gemma 2 support and validation
 
-Gemma 2 uses `eredu-architectures::gemma2` and the shared dense decoder. Its
+Gemma 2 uses `oi-kit-inference-architectures::gemma2` and the shared dense decoder. Its
 configuration, checkpoint names, normalization conventions, attention schedule,
 parameter placement and cache identity are portable. Backend changes add only
 general attention score soft-capping and propagation through paged attention.
@@ -52,11 +52,11 @@ seed 20260909. It uses hidden size 32, four query heads, two KV heads, head size
 `[1, 3, 2]`; four cached decode inputs are `[4, 5, 6, 7]`.
 
 ```sh
-export GEMMA2_VALIDATION=/private/tmp/eredu-gemma2
+export GEMMA2_VALIDATION=/private/tmp/oi-kit-inference-gemma2
 HF_HOME="$GEMMA2_VALIDATION/hf-cache" python \
-  eredu-architectures/tests/fixtures/gemma2/transformers_reference.py \
+  oi-kit-inference-architectures/tests/fixtures/gemma2/transformers_reference.py \
   "$GEMMA2_VALIDATION"
-cargo run -p eredu --no-default-features --features mlx --example checkpoint_probe -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx --example checkpoint_probe -- \
   --model "$GEMMA2_VALIDATION/synthetic-transformers" --device cpu \
   --input-ids 1,3,2 --teacher-forced-ids 4,5,6,7 --warmup-runs 0 \
   --output "$GEMMA2_VALIDATION/native"
@@ -64,7 +64,7 @@ HF_HOME="$GEMMA2_VALIDATION/hf-cache" python validation/reference_runner.py \
   --probe "$GEMMA2_VALIDATION/native.json" --device cpu --dtype float32 \
   --attn-implementation eager --local-files-only --warmup-runs 0 \
   --output "$GEMMA2_VALIDATION/reference"
-cargo run -p eredu-evaluation --bin eredu-parity -- \
+cargo run -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
   --actual "$GEMMA2_VALIDATION/native.json" \
   --reference "$GEMMA2_VALIDATION/reference.json" \
   --output "$GEMMA2_VALIDATION/parity.json"
@@ -78,7 +78,7 @@ computed cached and fresh full-prefix logits differ by at most `2.08617e-7`.
 ## Released-checkpoint validation
 
 On 2026-09-09, the official `google/gemma-2-2b-it` checkpoint was downloaded to
-`/private/tmp/eredu-gemma2/hf-cache` at revision
+`/private/tmp/oi-kit-inference-gemma2/hf-cache` at revision
 `299a8560bedf22ed1c72a8a11e7dce4a7f9f51f8`. Every downloaded file's size was
 verified. The SHA-256 of both weight shards and both tokenizer payloads matched
 the publisher's Hugging Face LFS metadata:
@@ -118,14 +118,14 @@ cached reference logits were also verified bit-for-bit against a fresh full
 Reproduce after accepting the publisher's access terms:
 
 ```sh
-export GEMMA2_VALIDATION=/private/tmp/eredu-gemma2
+export GEMMA2_VALIDATION=/private/tmp/oi-kit-inference-gemma2
 export GEMMA2_REVISION=299a8560bedf22ed1c72a8a11e7dce4a7f9f51f8
 hf download google/gemma-2-2b-it --revision "$GEMMA2_REVISION" \
   --cache-dir "$GEMMA2_VALIDATION/hf-cache"
 export GEMMA2_MODEL="$GEMMA2_VALIDATION/hf-cache/models--google--gemma-2-2b-it/snapshots/$GEMMA2_REVISION"
 shasum -a 256 "$GEMMA2_MODEL"/model-*.safetensors \
   "$GEMMA2_MODEL"/tokenizer.json "$GEMMA2_MODEL"/tokenizer.model
-cargo run -p eredu --no-default-features --features mlx --example checkpoint_probe -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx --example checkpoint_probe -- \
   --model "$GEMMA2_MODEL" --device cpu --add-special-tokens \
   --prompt '<start_of_turn>user
 What is the capital of France?<end_of_turn>
@@ -135,7 +135,7 @@ HF_HOME="$GEMMA2_VALIDATION/hf-cache" OMP_NUM_THREADS=8 python validation/refere
   --probe "$GEMMA2_VALIDATION/official-native.json" --device cpu --dtype bfloat16 \
   --attn-implementation eager --local-files-only --warmup-runs 0 \
   --output "$GEMMA2_VALIDATION/official-reference"
-cargo run -p eredu-evaluation --bin eredu-parity -- \
+cargo run -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
   --actual "$GEMMA2_VALIDATION/official-native.json" \
   --reference "$GEMMA2_VALIDATION/official-reference.json" \
   --output "$GEMMA2_VALIDATION/official-parity.json"

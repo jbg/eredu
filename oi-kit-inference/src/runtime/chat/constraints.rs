@@ -4,13 +4,13 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{num::NonZeroUsize, sync::Arc};
 
-use eredu_core::{SpeculativeTokenFilterController, TokenFilter, TokenFilterController};
-use eredu_runtime::execution_control::SnapshotTokenController;
-use eredu_text::tokenizer::Tokenizer as ChatTokenizer;
 use llguidance::{
     toktrie::{SimpleVob, TokEnv, TokenId},
     Matcher, ParserFactory,
 };
+use oi_kit_inference_core::{SpeculativeTokenFilterController, TokenFilter, TokenFilterController};
+use oi_kit_inference_runtime::execution_control::SnapshotTokenController;
+use oi_kit_inference_text::tokenizer::Tokenizer as ChatTokenizer;
 use serde_json::{json, Map, Value};
 
 pub(crate) use super::tool_schema::parse_tools;
@@ -245,9 +245,12 @@ impl TokenFilterController for ConstraintController {
         self.restrict(filter)
     }
 
-    fn current_decision(&mut self) -> Result<eredu_core::TokenSamplingDecision<'_>, Self::Error> {
+    fn current_decision(
+        &mut self,
+    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
         let filter = self.current_filter()?;
-        Ok(eredu_core::TokenSamplingDecision::new(filter).with_tokenizer_validity(&self.validity))
+        Ok(oi_kit_inference_core::TokenSamplingDecision::new(filter)
+            .with_tokenizer_validity(&self.validity))
     }
 
     fn commit_token(&mut self, token_id: u32) -> Result<(), Self::Error> {
@@ -259,7 +262,7 @@ impl TokenFilterController for ConstraintController {
     }
 }
 
-impl eredu_runtime::execution_control::SnapshotTokenController for ConstraintController {
+impl oi_kit_inference_runtime::execution_control::SnapshotTokenController for ConstraintController {
     fn snapshot_storage_bytes(&self) -> Option<u64> {
         let Self {
             runtime,
@@ -315,9 +318,9 @@ impl SpeculativeTokenFilterController for ConstraintController {
     fn decision_at(
         &self,
         history: &[u32],
-    ) -> Result<eredu_core::TokenSamplingDecision<'_>, Self::Error> {
+    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
         Ok(
-            eredu_core::TokenSamplingDecision::new(self.filter_at(history)?)
+            oi_kit_inference_core::TokenSamplingDecision::new(self.filter_at(history)?)
                 .with_tokenizer_validity(&self.validity),
         )
     }
@@ -1382,7 +1385,7 @@ mod tests {
             let mut parser = plan.create_parser().unwrap();
             parser.push(&value.to_string()).is_ok()
                 && parser
-                    .finish(eredu_core::generation::FinishReason::GrammarComplete)
+                    .finish(oi_kit_inference_core::generation::FinishReason::GrammarComplete)
                     .is_ok()
         }
     }
@@ -1839,7 +1842,7 @@ mod tests {
 
     #[test]
     fn completion_validation_survives_parser_forks_and_never_ends_invalid_calls() {
-        use eredu_core::generation::{FinishReason, SemanticEvent};
+        use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
         let plan = compiler().compile_tool_plan(
             &DECLARATIVE_DIALECT, SYNTHETIC_PARAMETERS,
             &[tool("check", json!({"properties": {"values": {"type": "array", "uniqueItems": true}}, "required": ["values"]}))],

@@ -2,13 +2,13 @@
 
 use std::num::NonZeroUsize;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::ParameterConversionRetentionEligibility, BackendFailure, DistributedCommitEpoch,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     BoundComponentPipeline, BoundLocalComponent, DecoderPipelineState, DenseDiskStreamReport,
     LayerWeightResidency, LocalComponentPolicy, NoopObserver, PreparedComponentPipeline,
     PreparedLocalComponent, ResidencyReport, RuntimeStateComponents,
@@ -199,7 +199,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Option<VlPrefillProgress<B::Tensor>>, BackendFailure>
     where
-        P: eredu_runtime::LayerwisePolicy<B, VisionModule<B>>,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, VisionModule<B>>,
         P::Error: std::error::Error + Send + Sync + 'static,
     {
         let distributed = matches!(self.execution, Execution::Partitioned { .. });

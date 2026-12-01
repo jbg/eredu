@@ -1,7 +1,7 @@
 //! Retained vocabulary and normalization ownership shared by cold and native consumers.
 use super::super::TextArgs;
 use crate::decoder::StaticModuleConstruction;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, LinearSpec, LogicalParameterDeclaration,
     NormalizationConstructionSpec, ParameterSpec,
 };
@@ -48,14 +48,16 @@ impl PinnedParameters {
     }
     fn validate(&self) -> Result<(), Error> {
         let parameters = self.logical_parameters()?;
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(())
     }
     pub(in crate::inkling) fn project_formats(&mut self, args: &TextArgs) -> Result<(), Error> {
         let mut embedding = self.ordinary.embedding_spec().clone();
         let mut head = self.ordinary.head_spec().cloned();
-        let project = |name: &str, previous: &eredu_nn::LinearFormatSpec| -> Result<_, Error> {
+        let project = |name: &str,
+                       previous: &oi_kit_inference_nn::LinearFormatSpec|
+         -> Result<_, Error> {
             let mut format =
                 crate::linear_format::standard_linear_format(name, args.linear_format_for(name))?
                     .with_arithmetic(previous.arithmetic())?;

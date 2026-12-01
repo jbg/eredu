@@ -1,7 +1,7 @@
 //! Owns source, bank, row, and prediction binding for composite partitions.
 
 use crate::executable_binding::session_erasure::TextErasureResources;
-use eredu_core::communication::RankCommunication;
+use oi_kit_inference_core::communication::RankCommunication;
 
 use super::{
     construct_composite_partition, AuthoritativeCompositePartitionPredictionTargetVisitor,
@@ -25,12 +25,12 @@ use crate::{
     },
     speculative::{PredictionExtensionMaterializer, PredictionTarget, PreparedRoutedPrediction},
 };
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::communication::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::communication::{
     BroadcastBackend, EvenGatherBackend, FailureAgreementBackend, PointToPointBackend,
     SumReductionBackend, UnevenGatherBackend, VariableAllToAllBackend,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, HyperNeuralBackend, NeuralBackend, Tensor,
     TensorParallelGroupedNeuralBackend,
 };
@@ -160,17 +160,17 @@ where
         + DistributedNeuralBackend,
     B::ParallelContext: Sized,
     S: crate::LayerRuntimeState<B>,
-    A: ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
+    A: ParallelCompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::PartitionedLayeredArchitecture<B, S, Boundary = W>
         + crate::ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     W: crate::ArchitectureBoundary,
     Bank: PartitionBankPlan,
-    R: RoutedPartitionResources<B, S, Error: From<eredu_nn::Error>>,
+    R: RoutedPartitionResources<B, S, Error: From<oi_kit_inference_nn::Error>>,
 {
     let facts = prepared.session_facts().map_err(|error| {
-        <R::Error as From<eredu_core::BackendFailure>>::from(
-            eredu_core::BackendFailure::from_error(std::io::Error::other(error)),
+        <R::Error as From<oi_kit_inference_core::BackendFailure>>::from(
+            oi_kit_inference_core::BackendFailure::from_error(std::io::Error::other(error)),
         )
     })?;
     let (rows, row_report) = bind_partition_rows::<B, S, _>(
@@ -211,7 +211,7 @@ where
             row_report.map(|(pool, requirements)| (pool.into(), requirements)),
         )
         .install_bank_catalog()
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
         .map_err(Into::into)
 }
 
@@ -234,7 +234,7 @@ where
     S: crate::LayerRuntimeState<B> + 'static,
     Bank: PartitionBankPlan,
     C: RankCommunication<Backend = B, Parallel = B::ParallelContext>,
-    R: RoutedPartitionResources<B, S, Communication = C, Error: From<eredu_nn::Error>> + PartitionPredictionResources<B, S>,
+    R: RoutedPartitionResources<B, S, Communication = C, Error: From<oi_kit_inference_nn::Error>> + PartitionPredictionResources<B, S>,
     <<R::Materializer as PredictionExtensionMaterializer<B>>::ModelState as crate::PredictionModelState<B>>::LayerState:
         crate::RuntimeAppendStreams<B>,
 {
@@ -245,7 +245,7 @@ where
         self, prepared: PreparedCompositePartition<A, G, W, Bank>,
     ) -> Result<Self::Output, Self::Error>
     where
-        A: ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
+        A: ParallelCompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::PartitionedLayeredArchitecture<B, S, Boundary = W>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
@@ -267,7 +267,7 @@ where
         binding: PredictionBinding,
     ) -> Result<Self::Output, CompositePartitionPreparationError<Self::Error>>
     where
-        A: ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
+        A: ParallelCompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::PartitionedLayeredArchitecture<B, S, Boundary = W>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
@@ -283,7 +283,7 @@ where
             |_, state| {
                     crate::state::allocate_selected_prediction_state::<B, R::Materializer>(state)
                 },
-        ).map_err(|error| Visitor(eredu_core::BackendFailure::from_error(error)
+        ).map_err(|error| Visitor(oi_kit_inference_core::BackendFailure::from_error(error)
             .with_operation("composite partition prediction preparation").into()))?;
         let (mut provider, banks) = bind_banks::<_, B, S, _, _, _, _>(
             &self.resources, &prepared, provider_source,
@@ -303,7 +303,7 @@ where
         let (selected, capability) = binding.into_parts();
         let bound = bound.install_prediction::<R::Materializer, _>(
             SelectedPrediction { extension: prediction, selected }, capability,
-        ).map_err(|error| Visitor(eredu_core::BackendFailure::from_error(error).into()))?;
+        ).map_err(|error| Visitor(oi_kit_inference_core::BackendFailure::from_error(error).into()))?;
         Ok(bound.install())
     }
 }
@@ -328,7 +328,7 @@ where
     S: crate::LayerRuntimeState<B> + 'static,
     Bank: PartitionBankPlan,
     C: RankCommunication<Backend = B, Parallel = B::ParallelContext>,
-    R: RoutedPartitionResources<B, S, Communication = C, Error: From<eredu_nn::Error>> + PartitionPredictionResources<B, S>,
+    R: RoutedPartitionResources<B, S, Communication = C, Error: From<oi_kit_inference_nn::Error>> + PartitionPredictionResources<B, S>,
     <<R::Materializer as PredictionExtensionMaterializer<B>>::ModelState as crate::PredictionModelState<B>>::LayerState:
         crate::RuntimeAppendStreams<B>,
 {
@@ -341,7 +341,7 @@ where
         mut prediction: A::Extension<R::Materializer>,
     ) -> Result<Self::Output, Self::Error>
     where
-        A: ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
+        A: ParallelCompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::PartitionedLayeredArchitecture<B, S, Boundary = W>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
@@ -358,7 +358,7 @@ where
         let (selected, capability) = self.prediction.into_parts();
         let bound = bound.install_prediction::<R::Materializer, _>(
             SelectedPrediction { extension: prediction, selected }, capability,
-        ).map_err(|error| <R::Error as From<eredu_core::BackendFailure>>::from(eredu_core::BackendFailure::from_error(error)))?;
+        ).map_err(|error| <R::Error as From<oi_kit_inference_core::BackendFailure>>::from(oi_kit_inference_core::BackendFailure::from_error(error)))?;
         Ok(bound.install())
     }
 }

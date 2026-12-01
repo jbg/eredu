@@ -1,18 +1,18 @@
 //! Thin DeepSeek-V3/R1 architecture policy.
 
-use eredu_core::{cache::LayerCachePolicy, AttentionPolicy, LayerSchedule};
-use eredu_nn::{
+use oi_kit_inference_core::{cache::LayerCachePolicy, AttentionPolicy, LayerSchedule};
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, CompressedAttentionCache, EmbeddingLookupPolicy, EmbeddingOperator,
     Error, GroupedGatedProductOperator, GroupedNeuralBackend, NormalizationOperator, Parameterized,
     Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentEquations, ComponentKernel, ComponentPartitionContext,
     ComponentPinnedResources, ExecutionUnitAddress, KernelParameterModules,
     ParallelComponentKernel, ParallelRoutedComponentKernel, PartitionComponentKernel,
     PipelineComponentKernel, RoutedComponentKernel, TextComponentKernel,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     LayerRuntimeState, LayeredForwardState, LayeredPartitionInput, LayeredPartitionOutput,
     ModelStateIdentity, ParameterProvider, RuntimeStateComponents, StateLayout,
     StateSegmentLifetime, StateSegmentSpec,
@@ -29,15 +29,18 @@ use super::{
 };
 
 /// Shared runtime adapter over V3 equations and their validated semantic definition.
-pub type Model<B> =
-    ComponentAdapter<Arc<eredu_runtime::ComponentDefinition>, V3Kernel<B>, KernelParameterModules>;
+pub type Model<B> = ComponentAdapter<
+    Arc<oi_kit_inference_runtime::ComponentDefinition>,
+    V3Kernel<B>,
+    KernelParameterModules,
+>;
 
 /// Declares V3 cache identity independently of concrete state storage.
 pub fn state_identity(
     args: &V3Args,
     layout: &StateLayout,
     global_layer_start: usize,
-    topology: eredu_core::cache::PromptCacheTopology,
+    topology: oi_kit_inference_core::cache::PromptCacheTopology,
 ) -> Result<ModelStateIdentity, Error> {
     args.validate().map_err(Error::backend)?;
     topology.validate().map_err(Error::backend)?;
@@ -55,7 +58,7 @@ pub fn state_identity(
             "V3 owns state layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         "deepseek_v3",
         args.model_type.clone(),
         super::v3_architecture_fingerprint(args),
@@ -71,7 +74,9 @@ pub fn state_identity(
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub enum Unit<
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
 > {
     /// Ordinary target decoder block.
     Target(V3Block<B>),
@@ -79,11 +84,14 @@ pub enum Unit<
     Prediction(V3PredictionLayer<B>),
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend>
-    Unit<B>
+impl<
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
+    > Unit<B>
 {
     /// Returns the exact routed bank specification retained by this realized unit.
-    pub fn expert_bank_spec(&self) -> Option<&eredu_nn::GroupedGatedProductSpec> {
+    pub fn expert_bank_spec(&self) -> Option<&oi_kit_inference_nn::GroupedGatedProductSpec> {
         let feed_forward = match self {
             Self::Target(block) => &block.feed_forward,
             Self::Prediction(prediction) => &prediction.decoder.feed_forward,
@@ -177,25 +185,25 @@ impl<T> TargetBoundary<T> {
     }
 }
 
-impl eredu_runtime::ArchitectureBoundary for TargetBoundarySchema {
+impl oi_kit_inference_runtime::ArchitectureBoundary for TargetBoundarySchema {
     type Boundary<T> = TargetBoundary<T>;
 
     const IDENTITY: &'static str = "deepseek_v3.target";
 
-    fn primary_tensor_spec(&self) -> eredu_runtime::BoundaryTensorSpec {
-        eredu_runtime::BoundaryTensorSpec::primary_activation(self.hidden_size)
+    fn primary_tensor_spec(&self) -> oi_kit_inference_runtime::BoundaryTensorSpec {
+        oi_kit_inference_runtime::BoundaryTensorSpec::primary_activation(self.hidden_size)
     }
 
-    fn auxiliary_tensor_specs(&self) -> Vec<eredu_runtime::BoundaryTensorSpec> {
-        use eredu_core::communication::BoundaryTensorDtype as Dtype;
-        use eredu_runtime::BoundaryTensorDimension as Dim;
+    fn auxiliary_tensor_specs(&self) -> Vec<oi_kit_inference_runtime::BoundaryTensorSpec> {
+        use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+        use oi_kit_inference_runtime::BoundaryTensorDimension as Dim;
         vec![
-            eredu_runtime::BoundaryTensorSpec::new(
+            oi_kit_inference_runtime::BoundaryTensorSpec::new(
                 "tokens",
                 [Dim::Batch, Dim::Sequence],
                 Dtype::Uint32,
             ),
-            eredu_runtime::BoundaryTensorSpec::new(
+            oi_kit_inference_runtime::BoundaryTensorSpec::new(
                 "embedded",
                 [Dim::Batch, Dim::Sequence, Dim::Fixed(self.hidden_size)],
                 Dtype::Activation,
@@ -207,20 +215,23 @@ impl eredu_runtime::ArchitectureBoundary for TargetBoundarySchema {
         &self,
         boundary: Self::Boundary<T>,
     ) -> Result<
-        Vec<eredu_runtime::ArchitectureBoundaryValue<T>>,
-        eredu_runtime::ArchitectureBoundaryError,
+        Vec<oi_kit_inference_runtime::ArchitectureBoundaryValue<T>>,
+        oi_kit_inference_runtime::ArchitectureBoundaryError,
     > {
         Ok(vec![
-            eredu_runtime::ArchitectureBoundaryValue::new("tokens", boundary.tokens)?,
-            eredu_runtime::ArchitectureBoundaryValue::new("embedded", boundary.embedded)?,
+            oi_kit_inference_runtime::ArchitectureBoundaryValue::new("tokens", boundary.tokens)?,
+            oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                "embedded",
+                boundary.embedded,
+            )?,
         ])
     }
 
     fn decode<T>(
         &self,
         tensors: Vec<T>,
-    ) -> Result<Self::Boundary<T>, eredu_runtime::ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+    ) -> Result<Self::Boundary<T>, oi_kit_inference_runtime::ArchitectureBoundaryError> {
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         let mut tensors = tensors.into_iter();
         Ok(TargetBoundary {
             tokens: tensors.next().expect("validated target tokens"),
@@ -246,9 +257,10 @@ pub enum TargetPartitionInput<'a, T> {
 /// Complete models and independently leased prediction units share this factory.
 pub struct V3UnitFactory {
     args: V3Args,
-    definition: Arc<eredu_runtime::ComponentDefinition>,
+    definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
     parallel_geometry: Option<Arc<super::parallel::V3LocalGeometry>>,
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>,
+    expert_realization:
+        Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
 }
 
 impl V3UnitFactory {
@@ -256,7 +268,7 @@ impl V3UnitFactory {
     /// This step allocates no native modules.
     pub fn from_definition(
         args: V3Args,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Option<super::parallel::V3LocalGeometry>,
     ) -> Result<Self, Error> {
         let definition = select_definition(&args, definition, geometry.as_ref())?;
@@ -269,7 +281,9 @@ impl V3UnitFactory {
     }
 
     fn require_operators<
-        B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
     >(
         &self,
     ) -> Result<(), Error> {
@@ -277,7 +291,7 @@ impl V3UnitFactory {
             "DeepSeek-V3",
             if self.parallel_geometry.is_some() {
                 crate::operator_requirements::DEEPSEEK_V3
-                    .union(eredu_nn::NeuralOperatorCapabilities::SUM_PARALLEL)
+                    .union(oi_kit_inference_nn::NeuralOperatorCapabilities::SUM_PARALLEL)
             } else {
                 crate::operator_requirements::DEEPSEEK_V3
             },
@@ -292,7 +306,9 @@ impl V3UnitFactory {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Unit<B>, Error>
     where
-        B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
     {
         self.require_operators::<B>()?;
         self.definition.unit(group, index)?;
@@ -360,20 +376,25 @@ impl V3UnitFactory {
 /// Thin target-model architecture over the shared V3 block and generic
 /// resident/layerwise execution lifecycle.
 pub struct V3Kernel<
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
 > {
     construction: V3UnitFactory,
     static_modules: PartitionStaticModules<B>,
     partition_target_start: usize,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend>
-    V3Kernel<B>
+impl<
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
+    > V3Kernel<B>
 {
     /// Materializes ordinary modules from the cold retained declaration.
     pub fn from_definition(
         args: V3Args,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         Self::materialize(args, definition, None, |_| Ok(None), context)
@@ -381,7 +402,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     /// Materializes modules using the retained definition and authoritative local geometry.
     pub fn from_parallel_definition(
         args: V3Args,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: super::parallel::V3LocalGeometry,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
@@ -390,9 +411,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     /// Validates selected ownership before allocating its pinned resources.
     pub fn from_partition_definition<G, A>(
         args: V3Args,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: super::parallel::V3LocalGeometry,
-        partition: &eredu_runtime::ArchitecturePartition<G, A>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<G, A>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Model<B>, Error> {
         Self::materialize(
@@ -412,11 +433,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
 
     fn materialize(
         args: V3Args,
-        definition: Arc<eredu_runtime::ComponentDefinition>,
+        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Option<super::parallel::V3LocalGeometry>,
         select: impl FnOnce(
-            &eredu_runtime::ComponentDefinition,
-        ) -> Result<Option<eredu_runtime::ComponentSelection>, Error>,
+            &oi_kit_inference_runtime::ComponentDefinition,
+        )
+            -> Result<Option<oi_kit_inference_runtime::ComponentSelection>, Error>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let construction = V3UnitFactory::from_definition(args, definition, geometry)?;
@@ -436,8 +458,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
             }),
             |role| {
                 selection.as_ref().is_none_or(|selection| {
-                    selection
-                        .owns_storage(&eredu_runtime::ParameterStorageId::StaticRole(role.into()))
+                    selection.owns_storage(
+                        &oi_kit_inference_runtime::ParameterStorageId::StaticRole(role.into()),
+                    )
                 })
             },
             context,
@@ -455,7 +478,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     }
 
     /// Borrows the validated declaration retained before native construction.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.construction.definition
     }
 
@@ -467,7 +490,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     /// Installs the architecture-derived expert realization used by every unit factory.
     pub fn install_expert_realization(
         &mut self,
-        realization: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        realization: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     ) {
         self.construction.expert_realization = Some(realization);
     }
@@ -568,23 +591,23 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     /// Consumes exact partition ownership, retaining canonical resources and local state origin.
     pub fn into_partition_model<G, A>(
         mut self,
-        partition: &eredu_runtime::ArchitecturePartition<G, A>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<G, A>,
     ) -> Result<Model<B>, Error> {
         let selection = self.construction.definition.select_partition(partition)?;
         self.partition_target_start = selection
             .state()
             .map_or(0, |state| state.global_layer_offset());
-        if !selection.owns_storage(&eredu_runtime::ParameterStorageId::StaticRole(
+        if !selection.owns_storage(&oi_kit_inference_runtime::ParameterStorageId::StaticRole(
             "embedding".into(),
         )) {
             self.static_modules.embeddings = None;
         }
-        if !selection.owns_storage(&eredu_runtime::ParameterStorageId::StaticRole(
+        if !selection.owns_storage(&oi_kit_inference_runtime::ParameterStorageId::StaticRole(
             "norm".into(),
         )) {
             self.static_modules.norm = None;
         }
-        if !selection.owns_storage(&eredu_runtime::ParameterStorageId::StaticRole(
+        if !selection.owns_storage(&oi_kit_inference_runtime::ParameterStorageId::StaticRole(
             "output".into(),
         )) {
             self.static_modules.lm_head = None;
@@ -896,13 +919,13 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         hidden: &B::Tensor,
         tokens: &B::Tensor,
         cache: &mut C,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<super::mtp::PredictionOutput<B::Tensor>, Error>
     where
         C: CompressedAttentionCache<B::Tensor>,
-        P: eredu_runtime::ParameterProvider<B>,
+        P: oi_kit_inference_runtime::ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let embedded = self.embedding_mut()?.forward(tokens, context)?;
@@ -932,7 +955,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         let embedded = B::vocabulary_parallel_lookup(
             self.embedding_mut()?,
             tokens,
-            eredu_nn::EmbeddingLookupPolicy::Strict,
+            oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
             parallel,
             context,
         )?;
@@ -960,20 +983,20 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         hidden: &B::Tensor,
         tokens: &B::Tensor,
         cache: &mut C,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<super::mtp::PredictionOutput<B::Tensor>, Error>
     where
         C: CompressedAttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let embedded = B::vocabulary_parallel_lookup(
             self.embedding_mut()?,
             tokens,
-            eredu_nn::EmbeddingLookupPolicy::Strict,
+            oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
             parallel,
             context,
         )?;
@@ -1004,14 +1027,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         hidden: &B::Tensor,
         tokens: &B::Tensor,
         cache: &mut C,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
     ) -> Result<super::mtp::PredictionOutput<B::Tensor>, Error>
     where
         C: CompressedAttentionCache<B::Tensor>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.pipeline_prediction_observation(
             unit,
@@ -1039,7 +1062,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
                     tokens,
                     cache,
                     pass,
-                    &mut eredu_runtime::ResidentExpertProvider,
+                    &mut oi_kit_inference_runtime::ResidentExpertProvider,
                     context,
                     observer,
                 ),
@@ -1057,7 +1080,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         hidden: &B::Tensor,
         tokens: &B::Tensor,
         cache: &mut C,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
@@ -1065,9 +1088,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     ) -> Result<super::mtp::PredictionOutput<B::Tensor>, Error>
     where
         C: CompressedAttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.pipeline_prediction_observation(
             unit,
@@ -1110,7 +1133,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         forward: F,
     ) -> Result<super::mtp::PredictionOutput<B::Tensor>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
         F: FnOnce(
             &mut super::mtp::V3PredictionLayer<B>,
             &str,
@@ -1130,26 +1153,29 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
             .checked_add(depth)
             .ok_or_else(|| Error::backend("V3 prediction invocation index overflow"))?;
         let path = format!("model.layers.{layer}");
-        let hidden =
-            eredu_runtime::observe_and_intervene(observer, &format!("{path}.input"), hidden)?;
+        let hidden = oi_kit_inference_runtime::observe_and_intervene(
+            observer,
+            &format!("{path}.input"),
+            hidden,
+        )?;
         observer.observe(&format!("mtp.{depth}.capture"), &hidden)?;
         let embedded = match parallel {
             Some(parallel) => B::vocabulary_parallel_lookup(
                 self.embedding_mut()?,
                 tokens,
-                eredu_nn::EmbeddingLookupPolicy::Strict,
+                oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
                 parallel,
                 context,
             )?,
             None => self.embedding_mut()?.forward(tokens, context)?,
         };
         let mut output = forward(unit, &path, &hidden, &embedded, observer)?;
-        output.hidden = eredu_runtime::observe_and_intervene(
+        output.hidden = oi_kit_inference_runtime::observe_and_intervene(
             observer,
             &format!("mtp.{depth}.output"),
             &output.hidden,
         )?;
-        output.hidden = eredu_runtime::observe_and_intervene(
+        output.hidden = oi_kit_inference_runtime::observe_and_intervene(
             observer,
             &format!("{path}.output"),
             &output.hidden,
@@ -1167,14 +1193,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut ForwardContext<B::Tensor>,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error>
     where
         S: LayerRuntimeState<B>,
         S::LayerState: CompressedAttentionCache<B::Tensor>,
-        P: eredu_runtime::ParameterProvider<B>,
+        P: oi_kit_inference_runtime::ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.construction.definition.unit(group, index)?;
@@ -1229,7 +1255,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut ForwardContext<B::Tensor>,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         parallel: &B::ParallelContext,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
@@ -1237,7 +1263,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     where
         S: LayerRuntimeState<B>,
         S::LayerState: CompressedAttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.construction.definition.unit(group, index)?;
@@ -1298,7 +1324,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     where
         S: LayerRuntimeState<B>,
         S::LayerState: CompressedAttentionCache<B::Tensor>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.forward_unit_observed_with_provider(
             group,
@@ -1307,8 +1333,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
             hidden,
             state,
             forward,
-            eredu_runtime::ExpertPass::Decode,
-            &mut eredu_runtime::ResidentExpertProvider,
+            oi_kit_inference_runtime::ExpertPass::Decode,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
             observer,
         )
@@ -1324,7 +1350,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut ForwardContext<B::Tensor>,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
@@ -1332,8 +1358,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     where
         S: LayerRuntimeState<B>,
         S::LayerState: CompressedAttentionCache<B::Tensor>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
-        P: eredu_runtime::ParameterProvider<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        P: oi_kit_inference_runtime::ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         match unit {
@@ -1371,7 +1397,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
                     observer,
                 )?;
                 forward.draft_logits = Some(output.logits);
-                eredu_runtime::observe_and_intervene(
+                oi_kit_inference_runtime::observe_and_intervene(
                     observer,
                     &format!("mtp.{}.output", group - 1),
                     &output.hidden,
@@ -1402,7 +1428,7 @@ pub(super) fn declare_static_spec(args: &V3Args) -> StaticModuleSpec {
             .linear_formats
             .get("lm_head.weight")
             .copied()
-            .unwrap_or(eredu_checkpoint::LinearFormat::Dense),
+            .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense),
         tied_head: false,
     }
 }
@@ -1411,14 +1437,15 @@ pub(super) fn declare_static_spec(args: &V3Args) -> StaticModuleSpec {
 pub fn expert_bank_spec(
     args: &V3Args,
     layer: usize,
-) -> Result<eredu_nn::GroupedGatedProductSpec, Error> {
+) -> Result<oi_kit_inference_nn::GroupedGatedProductSpec, Error> {
     Ok(routed_spec(args, layer, None)?.parameters.experts)
 }
 
 /// Traverses the validated target and prediction schedule into construction-owned banks.
 pub(crate) fn expert_bank_specs(
     args: &V3Args,
-) -> Result<std::collections::BTreeMap<usize, eredu_nn::GroupedGatedProductSpec>, Error> {
+) -> Result<std::collections::BTreeMap<usize, oi_kit_inference_nn::GroupedGatedProductSpec>, Error>
+{
     args.validate().map_err(Error::backend)?;
     let target = usize::try_from(args.num_hidden_layers).map_err(Error::backend)?;
     let prediction = usize::try_from(args.num_nextn_predict_layers).map_err(Error::backend)?;
@@ -1435,7 +1462,7 @@ pub(crate) fn expert_bank_specs(
 
 /// Declares one sparse target or prediction invocation and its complete parameter scope.
 pub(super) fn declare_routed_spec(args: &V3Args, layer: usize) -> Result<RoutedSpec, Error> {
-    use eredu_nn::{
+    use oi_kit_inference_nn::{
         DeclareLogicalParameters, GatedProductPolicy, GroupScoring, LinearSpec, ParameterSpec,
         TopKGroupSelectionSpec, TopKGroupSelectorSpec,
     };
@@ -1462,7 +1489,7 @@ pub(super) fn declare_routed_spec(args: &V3Args, layer: usize) -> Result<RoutedS
         .linear_formats
         .get(&router_name)
         .copied()
-        .unwrap_or(eredu_checkpoint::LinearFormat::Dense);
+        .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense);
     let selector = TopKGroupSelectorSpec::new(
         args.hidden_size,
         parameter(router_name.clone())?,
@@ -1487,18 +1514,21 @@ pub(super) fn declare_routed_spec(args: &V3Args, layer: usize) -> Result<RoutedS
                 row_layout,
             )
         };
-        eredu_nn::GroupedGatedProductSpec::new(
+        oi_kit_inference_nn::GroupedGatedProductSpec::new(
             args.n_routed_experts,
             args.hidden_size,
             args.moe_intermediate_size,
             args.hidden_size,
             GatedProductPolicy::ordinary_silu(),
-            eredu_nn::GatedProductGroupLayout::Packed {
+            oi_kit_inference_nn::GatedProductGroupLayout::Packed {
                 gate_up: projection(
                     "gate_up_proj",
-                    eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                    oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
                 )?,
-                down: projection("down_proj", eredu_nn::LinearRowLayout::Contiguous)?,
+                down: projection(
+                    "down_proj",
+                    oi_kit_inference_nn::LinearRowLayout::Contiguous,
+                )?,
             },
         )?
     };
@@ -1520,8 +1550,8 @@ pub(super) fn declare_routed_spec(args: &V3Args, layer: usize) -> Result<RoutedS
         })
     };
     let spec = RoutedSpec {
-        parameters: eredu_nn::RoutedGatedProductSpec { selector, experts },
-        shared: eredu_nn::SplitGatedProductSpec::new(
+        parameters: oi_kit_inference_nn::RoutedGatedProductSpec { selector, experts },
+        shared: oi_kit_inference_nn::SplitGatedProductSpec::new(
             linear("gate_proj", args.hidden_size, width)?,
             linear("up_proj", args.hidden_size, width)?,
             linear("down_proj", width, args.hidden_size)?,
@@ -1584,7 +1614,7 @@ pub fn state_layout(args: &V3Args) -> Result<StateLayout, Error> {
 pub fn component_definition(
     args: &V3Args,
     geometry: Option<&super::parallel::V3LocalGeometry>,
-) -> Result<eredu_runtime::ComponentDefinition, Error> {
+) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
     args.validate().map_err(Error::backend_source)?;
     let state = component_state(args, geometry)?;
     let parameters = super::parallel::v3_parameters(args).map_err(Error::backend_source)?;
@@ -1612,8 +1642,8 @@ fn component_state(
 /// Selects executable formats while preserving logical consumers and observation seams.
 pub fn project_parameters(
     args: &V3Args,
-    definition: &Arc<eredu_runtime::ComponentDefinition>,
-) -> Result<Arc<eredu_runtime::ComponentDefinition>, Error> {
+    definition: &Arc<oi_kit_inference_runtime::ComponentDefinition>,
+) -> Result<Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     args.validate().map_err(Error::backend_source)?;
     super::component::project_parameters(
         "deepseek_v3",
@@ -1622,10 +1652,10 @@ pub fn project_parameters(
     )
 }
 fn invalid_definition(
-    definition: &eredu_runtime::ComponentDefinition,
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
     resource: impl Into<String>,
 ) -> Error {
-    eredu_runtime::ComponentDefinitionError::Invalid {
+    oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: definition.id().into(),
         resource: resource.into(),
     }
@@ -1633,9 +1663,9 @@ fn invalid_definition(
 }
 fn select_definition(
     args: &V3Args,
-    definition: Arc<eredu_runtime::ComponentDefinition>,
+    definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&super::parallel::V3LocalGeometry>,
-) -> Result<Arc<eredu_runtime::ComponentDefinition>, Error> {
+) -> Result<Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     args.validate().map_err(Error::backend_source)?;
     if definition.id() != "deepseek_v3" {
         return Err(invalid_definition(
@@ -1657,7 +1687,7 @@ fn select_definition(
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained =
             super::parallel::v3_local_geometry(args, layout).map_err(Error::backend_source)?;
-        let full = eredu_nn::VocabularyParallelRange {
+        let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.vocab_size as usize,
             local: 0..args.vocab_size as usize,
         };
@@ -1692,8 +1722,11 @@ fn select_definition(
     definition.select_state_layout(&state).map_err(Error::from)
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend>
-    ComponentKernel<B> for V3Kernel<B>
+impl<
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
+    > ComponentKernel<B> for V3Kernel<B>
 {
     type Input<'a>
         = EmbeddedInput<'a, B::Tensor>
@@ -1709,8 +1742,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
     ) -> Result<ModelStateIdentity, Self::Error> {
         state_identity(
             &self.construction.args,
@@ -1763,8 +1796,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         ]))
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend>
-    ComponentPinnedResources<B> for V3Kernel<B>
+impl<
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
+    > ComponentPinnedResources<B> for V3Kernel<B>
 {
     type Modules = PartitionStaticModules<B>;
     fn pinned_modules(&self) -> &Self::Modules {
@@ -1773,13 +1809,13 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     fn pinned_modules_mut(&mut self) -> &mut Self::Modules {
         &mut self.static_modules
     }
-    fn visit_pinned<V: eredu_runtime::StaticParameterVisitor<B>>(
+    fn visit_pinned<V: oi_kit_inference_runtime::StaticParameterVisitor<B>>(
         &self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
         self.static_modules.decoder_resources().visit(visitor)
     }
-    fn visit_pinned_mut<V: eredu_runtime::StaticParameterVisitorMut<B>>(
+    fn visit_pinned_mut<V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>>(
         &mut self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
@@ -1788,13 +1824,15 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
 }
 impl<B, S> ComponentEquations<B, S> for V3Kernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: CompressedAttentionCache<B::Tensor>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
         let target_only = self.construction.definition.prediction_groups().is_empty();
-        eredu_runtime::inspection::ObservationHookSupport::internal(
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(
             target_only,
             target_only,
             target_only,
@@ -1816,7 +1854,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let mut forward = self.begin(input, state, context)?;
         if matches!(forward.context.mode, ForwardMode::Target) {
@@ -1829,7 +1867,7 @@ where
         &mut self,
         _group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         _forward: &mut Self::ForwardContext,
         _context: &<B::Tensor as Tensor>::Context,
@@ -1888,7 +1926,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -1938,10 +1976,10 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if matches!(forward.mode, ForwardMode::Target) {
-            let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+            let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
             self.finish_target_instrumented(
                 hidden,
                 None,
@@ -1955,13 +1993,17 @@ where
 }
 impl<B, S> ParallelComponentKernel<B, S> for V3Kernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: CompressedAttentionCache<B::Tensor>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
         let target_only = self.construction.definition.prediction_groups().is_empty();
-        eredu_runtime::inspection::ObservationHookSupport::internal(
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(
             target_only,
             target_only,
             target_only,
@@ -1985,7 +2027,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let mut forward = self.begin_parallel(input, state, parallel, context)?;
         if matches!(forward.context.mode, ForwardMode::Target) {
@@ -2054,7 +2096,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -2091,7 +2133,7 @@ where
                     |value, context| B::sum_parallel(value, parallel, context),
                 )?;
                 forward.draft_logits = Some(output.logits);
-                eredu_runtime::observe_and_intervene(
+                oi_kit_inference_runtime::observe_and_intervene(
                     observer,
                     &format!("mtp.{}.output", group - 1),
                     &output.hidden,
@@ -2129,10 +2171,10 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if matches!(forward.mode, ForwardMode::Target) {
-            let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+            let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
             self.finish_target_instrumented(
                 hidden,
                 Some(parallel),
@@ -2146,7 +2188,9 @@ where
 }
 impl<B, S> RoutedComponentKernel<B, S> for V3Kernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: CompressedAttentionCache<B::Tensor>,
 {
@@ -2163,7 +2207,7 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
@@ -2184,7 +2228,7 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
@@ -2192,7 +2236,7 @@ where
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -2203,7 +2247,9 @@ where
 }
 impl<B, S> ParallelRoutedComponentKernel<B, S> for V3Kernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: CompressedAttentionCache<B::Tensor>,
 {
@@ -2220,13 +2266,13 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let group = address.group();
@@ -2242,16 +2288,16 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -2292,7 +2338,7 @@ where
                     |value, context| B::sum_parallel(value, parallel, context),
                 )?;
                 forward.draft_logits = Some(output.logits);
-                eredu_runtime::observe_and_intervene(
+                oi_kit_inference_runtime::observe_and_intervene(
                     observer,
                     &format!("mtp.{}.output", group - 1),
                     &output.hidden,
@@ -2306,8 +2352,8 @@ where
 }
 impl<B, S> PartitionComponentKernel<B, S> for V3Kernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: CompressedAttentionCache<B::Tensor> + RuntimeStateComponents<B>,
@@ -2316,9 +2362,9 @@ where
     fn partition_observation_hooks(
         &self,
         _tensor_parallel: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
         let target_only = self.construction.definition.prediction_groups().is_empty();
-        eredu_runtime::inspection::ObservationHookSupport::internal(
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(
             target_only,
             target_only,
             target_only,
@@ -2338,12 +2384,12 @@ where
         observer: &mut O,
     ) -> Result<LayeredPartitionOutput<B::Tensor, TargetBoundary<B::Tensor>>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if !owns_output {
             return self.finish_partition(hidden, state, forward, false, parallel, context);
         }
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let output = self.finish_target_instrumented(
             hidden,
             parallel,
@@ -2429,7 +2475,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let embedded = matches!(&input, LayeredPartitionInput::Tokens(_));
         let mut forward = self.begin_partition(input, mask, state, selected)?;
@@ -2453,8 +2499,8 @@ where
 }
 impl<B, S> PipelineComponentKernel<B, S> for V3Kernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + BlockwiseAttentionBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: CompressedAttentionCache<B::Tensor> + RuntimeStateComponents<B>,
@@ -2462,7 +2508,7 @@ where
     fn input_dimensions(&self, input: &Self::Input<'_>) -> Result<(i32, i32), Self::Error> {
         match input {
             EmbeddedInput::Target { tokens, .. } => Ok((tokens.dim(0), tokens.dim(1))),
-            _ => Err(eredu_nn::Error::backend(
+            _ => Err(oi_kit_inference_nn::Error::backend(
                 "target partition received prediction input",
             )),
         }
@@ -2482,7 +2528,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let (tokens, mask) = match input {
             EmbeddedInput::Target { tokens, mask } => (tokens, mask),
@@ -2495,8 +2541,11 @@ where
         self.begin_partition_observed(input, mask, state, selected, observer)
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend>
-    TextComponentKernel<B> for V3Kernel<B>
+impl<
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
+    > TextComponentKernel<B> for V3Kernel<B>
 {
     fn text_input<'a>(tokens: &'a B::Tensor, mask: Option<&'a B::Tensor>) -> Self::Input<'a> {
         EmbeddedInput::Target { tokens, mask }
@@ -2507,7 +2556,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
 pub(crate) fn routed_spec(
     args: &V3Args,
     layer: usize,
-    experts: Option<eredu_nn::GroupedGatedProductSpec>,
+    experts: Option<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<RoutedSpec, Error> {
     let mut spec = args
         .parameters()
@@ -2518,6 +2567,6 @@ pub(crate) fn routed_spec(
     if let Some(experts) = experts {
         spec.parameters.experts = experts;
     }
-    eredu_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
+    oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
     Ok(spec)
 }

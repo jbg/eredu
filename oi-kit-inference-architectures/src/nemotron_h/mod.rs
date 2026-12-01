@@ -44,13 +44,16 @@ pub use partitioned::{NemotronKernel, PartitionedForwardContext, PartitionedLaye
 pub fn expert_realization_plan(
     declaration: &Declaration,
     geometry: Option<&LocalGeometry>,
-    topology: eredu_core::ParallelRankTopology,
-) -> Result<Option<crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>>, eredu_nn::Error> {
+    topology: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<
+    Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>>,
+    oi_kit_inference_nn::Error,
+> {
     let args = declaration.args();
     if let Some(geometry) = geometry {
         geometry
             .validate_for(declaration)
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
     }
     if !args.has_sparse_moe_layers() {
         return Ok(None);
@@ -59,26 +62,28 @@ pub fn expert_realization_plan(
     let global_experts = banks
         .values()
         .next()
-        .ok_or_else(|| eredu_nn::Error::backend("Nemotron-H sparse schedule has no declared bank"))?
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Nemotron-H sparse schedule has no declared bank")
+        })?
         .group_count() as usize;
     let local_experts = i32::try_from(
-        eredu_core::balanced_contiguous_range(
+        oi_kit_inference_core::balanced_contiguous_range(
             global_experts,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
             false,
         )
-        .map_err(eredu_nn::Error::backend)?
+        .map_err(oi_kit_inference_nn::Error::backend)?
         .len(),
     )
-    .map_err(eredu_nn::Error::backend)?;
+    .map_err(oi_kit_inference_nn::Error::backend)?;
     let layout = declaration.definition().parameters().unit_layout();
     let target_layers = declaration.blocks.len();
     let mut unit_specs = std::collections::BTreeMap::new();
     for (identity, bank) in banks {
-        let address = layout
-            .address(identity)
-            .ok_or_else(|| eredu_nn::Error::backend("unresolved Nemotron-H expert invocation"))?;
+        let address = layout.address(identity).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("unresolved Nemotron-H expert invocation")
+        })?;
         let local = if address.group() == 0 {
             geometry.and_then(|geometry| geometry.target_unit(address.index()))
         } else {
@@ -87,7 +92,7 @@ pub fn expert_realization_plan(
         let width = match local {
             Some(LayerGeometry::SparseMoe { routed, .. }) => *routed,
             Some(_) => {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "Nemotron-H sparse schedule has non-sparse local geometry",
                 ));
             }
@@ -95,7 +100,9 @@ pub fn expert_realization_plan(
         };
         let owner = layout
             .group_id(address.group())
-            .ok_or_else(|| eredu_nn::Error::backend("unresolved Nemotron-H expert owner"))?
+            .ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("unresolved Nemotron-H expert owner")
+            })?
             .clone();
         unit_specs.insert(
             (owner, address.index()),
@@ -104,27 +111,30 @@ pub fn expert_realization_plan(
     }
     crate::ExpertRealizationPlan::balanced(global_experts, topology, unit_specs)
         .map(Some)
-        .map_err(eredu_nn::Error::backend)
+        .map_err(oi_kit_inference_nn::Error::backend)
 }
 
 /// Opaque identity-indexed expert provider descriptor selected by Nemotron-H.
 #[derive(Clone)]
 pub struct ExpertProviderDescriptor {
-    specs: std::collections::BTreeMap<usize, eredu_nn::GroupedRelu2Spec>,
+    specs: std::collections::BTreeMap<usize, oi_kit_inference_nn::GroupedRelu2Spec>,
 }
 
 impl ExpertProviderDescriptor {
     /// Returns the selected local grouped specification for one routed identity.
-    pub fn grouped_spec(&self, identity_layer: usize) -> Option<&eredu_nn::GroupedRelu2Spec> {
+    pub fn grouped_spec(
+        &self,
+        identity_layer: usize,
+    ) -> Option<&oi_kit_inference_nn::GroupedRelu2Spec> {
         self.specs.get(&identity_layer)
     }
 }
 
 fn realized_expert_bank_spec<'a>(
-    plan: &'a crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+    plan: &'a crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
     args: &ModelArgs,
     identity_layer: usize,
-) -> Option<&'a eredu_nn::GroupedRelu2Spec> {
+) -> Option<&'a oi_kit_inference_nn::GroupedRelu2Spec> {
     let target = usize::try_from(args.num_hidden_layers).ok()?;
     if identity_layer < target {
         return plan.unit_spec("target", identity_layer);
@@ -141,13 +151,20 @@ fn realized_expert_bank_spec<'a>(
 
 /// Projects the architecture realization into an opaque provider descriptor.
 pub(crate) fn expert_provider_descriptor(
-    plan: &crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+    plan: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
     args: &ModelArgs,
-) -> Result<ExpertProviderDescriptor, eredu_nn::Error> {
-    let target = usize::try_from(args.num_hidden_layers).map_err(eredu_nn::Error::backend)?;
+) -> Result<ExpertProviderDescriptor, oi_kit_inference_nn::Error> {
+    let target =
+        usize::try_from(args.num_hidden_layers).map_err(oi_kit_inference_nn::Error::backend)?;
     let total = target
-        .checked_add(args.mtp_policies().map_err(eredu_nn::Error::backend)?.len())
-        .ok_or_else(|| eredu_nn::Error::backend("Nemotron-H expert identity count overflowed"))?;
+        .checked_add(
+            args.mtp_policies()
+                .map_err(oi_kit_inference_nn::Error::backend)?
+                .len(),
+        )
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Nemotron-H expert identity count overflowed")
+        })?;
     let specs = (0..total)
         .filter_map(|identity| {
             realized_expert_bank_spec(plan, args, identity)
@@ -156,7 +173,7 @@ pub(crate) fn expert_provider_descriptor(
         })
         .collect::<std::collections::BTreeMap<_, _>>();
     if specs.len() != plan.unit_specs().len() {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "Nemotron-H expert provider descriptor omitted a realized unit",
         ));
     }
@@ -166,23 +183,32 @@ pub(crate) fn expert_provider_descriptor(
 /// Declares cache identity independently of its backend realization.
 pub fn state_identity(
     args: &ModelArgs,
-    layout: &eredu_runtime::StateLayout,
+    layout: &oi_kit_inference_runtime::StateLayout,
     global_layer_start: usize,
-    topology: eredu_core::cache::PromptCacheTopology,
-) -> Result<eredu_runtime::ModelStateIdentity, eredu_nn::Error> {
-    let target = usize::try_from(args.num_hidden_layers).map_err(eredu_nn::Error::backend)?;
+    topology: oi_kit_inference_core::cache::PromptCacheTopology,
+) -> Result<oi_kit_inference_runtime::ModelStateIdentity, oi_kit_inference_nn::Error> {
+    let target =
+        usize::try_from(args.num_hidden_layers).map_err(oi_kit_inference_nn::Error::backend)?;
     let total = target
-        .checked_add(args.mtp_policies().map_err(eredu_nn::Error::backend)?.len())
-        .ok_or_else(|| eredu_nn::Error::backend("Nemotron-H state layer count overflowed"))?;
+        .checked_add(
+            args.mtp_policies()
+                .map_err(oi_kit_inference_nn::Error::backend)?
+                .len(),
+        )
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Nemotron-H state layer count overflowed")
+        })?;
     let global_layer_end = global_layer_start
         .checked_add(layout.len())
-        .ok_or_else(|| eredu_nn::Error::backend("Nemotron-H owned state range overflowed"))?;
+        .ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Nemotron-H owned state range overflowed")
+        })?;
     if global_layer_end > total {
-        return Err(eredu_nn::Error::backend(format!(
+        return Err(oi_kit_inference_nn::Error::backend(format!(
             "Nemotron-H owns state layers {global_layer_start}..{global_layer_end}, outside {total} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         "nemotron_h",
         args.model_type.clone(),
         prompt_cache_architecture_fingerprint(args),
@@ -191,7 +217,7 @@ pub fn state_identity(
         0,
         topology,
     )
-    .map_err(eredu_nn::Error::backend)
+    .map_err(oi_kit_inference_nn::Error::backend)
 }
 
 pub(crate) fn static_spec(args: &ModelArgs) -> crate::decoder::StaticModuleSpec {

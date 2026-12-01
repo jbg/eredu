@@ -60,7 +60,7 @@ pub(super) fn geometry(
     receipt: &PartitionCaptureReceiptPlan,
 ) -> Result<RoutedUnitGeometry, CaptureError> {
     match receipt.plan.points()[receipt.context.selection_index].value_type {
-        eredu_core::ObservationValueType::RoutedUnits { geometry, .. } => Ok(geometry),
+        oi_kit_inference_core::ObservationValueType::RoutedUnits { geometry, .. } => Ok(geometry),
         _ => Err(invalid("partition selection is not routed-unit capture")),
     }
 }
@@ -188,8 +188,8 @@ impl CaptureSession {
         work: &mut SessionPartitionCapture<'_, T>,
         rows: u64,
         dtype: TensorDtype,
-        units: &eredu_core::component::ComponentCoordinateMap,
-        origins: Option<eredu_core::capture::RoutedUnitOrigins<'_>>,
+        units: &oi_kit_inference_core::component::ComponentCoordinateMap,
+        origins: Option<oi_kit_inference_core::capture::RoutedUnitOrigins<'_>>,
     ) -> Result<(), CaptureError>
     where
         T::Error: Send + Sync + 'static,
@@ -385,8 +385,8 @@ fn validate_invocation(
     receipt: &PartitionCaptureReceiptPlan,
     owned: &RoutedUnitCaptureOwnership,
     rows: u64,
-    units: &eredu_core::component::ComponentCoordinateMap,
-    origins: Option<eredu_core::capture::RoutedUnitOrigins<'_>>,
+    units: &oi_kit_inference_core::component::ComponentCoordinateMap,
+    origins: Option<oi_kit_inference_core::capture::RoutedUnitOrigins<'_>>,
 ) -> Result<(), CaptureError> {
     let bank = geometry(receipt)?;
     if units != owned.coordinates.units()

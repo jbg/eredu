@@ -5,7 +5,7 @@ use std::sync::{
     Arc,
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::mechanisms::{CacheCopyScope, CacheCopySubmission},
     execution_control::SnapshotEstimate,
     realtime_mechanisms::RealtimeJointStateParts,

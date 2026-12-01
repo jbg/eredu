@@ -1,6 +1,8 @@
 //! MLX realization of the backend-neutral layerwise unit policy.
 
-use eredu_core::residency::{NativeResidentUnits, ResidencyTransferOrdering, UnitRetirement};
+use oi_kit_inference_core::residency::{
+    NativeResidentUnits, ResidencyTransferOrdering, UnitRetirement,
+};
 
 use safemlx::{transforms::async_eval_with_event, Event, Stream};
 
@@ -96,7 +98,7 @@ fn resident_weights(lease: &ResidentUnitLease) -> Result<Vec<(String, MlxTensor)
         .map(|name| {
             let array = lease
                 .device_value(name)
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
             Ok((name.to_owned(), MlxTensor::from_array(array.clone())))
         })
         .collect()

@@ -1,6 +1,6 @@
 //! Facade-owned reconciliation of replaceable tentative output.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     refinement::{DraftEvent, DraftRevision, GenerationPosition},
     TextProgress,
 };
@@ -70,7 +70,7 @@ impl DraftJournal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::refinement::GenerationPhase;
+    use oi_kit_inference_core::refinement::GenerationPhase;
 
     #[test]
     fn restore_and_fork_reconcile_drafts_without_reusing_output_identity() {

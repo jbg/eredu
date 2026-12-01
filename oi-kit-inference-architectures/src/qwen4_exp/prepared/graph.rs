@@ -1,7 +1,7 @@
 //! Logical execution, parameter reuse and state ownership from retained family specs.
 use super::*;
 use crate::qwen4_exp::{mtp::PredictionSpec, target::MixerSpec};
-use eredu_core::{speculative::*, *};
+use oi_kit_inference_core::{speculative::*, *};
 use std::collections::BTreeMap;
 
 pub(super) struct Graph {
@@ -202,7 +202,7 @@ impl Graph {
                 "Residual and token embedding fusion",
                 None,
             );
-            use eredu_nn::DeclareLogicalParameters;
+            use oi_kit_inference_nn::DeclareLogicalParameters;
             for parameter in prediction
                 .shared
                 .fusion
@@ -429,7 +429,13 @@ impl Graph {
         self.edge(&id, owner, ArchitectureEdgeKind::State);
         self.edge(owner, &id, ArchitectureEdgeKind::State);
     }
-    fn readout(&mut self, root: &str, prefix: &str, input: &str, output: &eredu_nn::LinearSpec) {
+    fn readout(
+        &mut self,
+        root: &str,
+        prefix: &str,
+        input: &str,
+        output: &oi_kit_inference_nn::LinearSpec,
+    ) {
         use ArchitectureEdgeKind as E;
         use ArchitectureNodeKind as K;
         let readout = format!("{root}.readout");
@@ -575,10 +581,14 @@ impl Graph {
             shared_expert_gated: Some(true),
             granularity: Some(RoutingGranularity::Token),
             score_transform: Some(match policy.scoring() {
-                eredu_nn::GroupScoring::Softmax => RoutingScoreTransform::Softmax,
-                eredu_nn::GroupScoring::SelectedSoftmax => RoutingScoreTransform::SelectedSoftmax,
-                eredu_nn::GroupScoring::Sigmoid => RoutingScoreTransform::Sigmoid,
-                eredu_nn::GroupScoring::SqrtSoftplus => RoutingScoreTransform::SqrtSoftplus,
+                oi_kit_inference_nn::GroupScoring::Softmax => RoutingScoreTransform::Softmax,
+                oi_kit_inference_nn::GroupScoring::SelectedSoftmax => {
+                    RoutingScoreTransform::SelectedSoftmax
+                }
+                oi_kit_inference_nn::GroupScoring::Sigmoid => RoutingScoreTransform::Sigmoid,
+                oi_kit_inference_nn::GroupScoring::SqrtSoftplus => {
+                    RoutingScoreTransform::SqrtSoftplus
+                }
                 _ => RoutingScoreTransform::Identity,
             }),
             normalization: Some(if policy.normalize_selected() {
@@ -644,13 +654,13 @@ impl Graph {
     pub fn join(
         mut self,
         catalog: ObservationCatalog,
-        edits: &[eredu_core::intervention::InterventionPoint],
+        edits: &[oi_kit_inference_core::intervention::InterventionPoint],
         execution: &crate::speculative_execution::SpeculativeActivationExecution,
     ) -> Result<
         (ArchitectureDescriptor, Vec<SpeculativeCaptureBinding>),
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        use eredu_core::capture::CaptureError;
+        use oi_kit_inference_core::capture::CaptureError;
         let mut bindings = BTreeMap::new();
         for (node, path) in catalog
             .points

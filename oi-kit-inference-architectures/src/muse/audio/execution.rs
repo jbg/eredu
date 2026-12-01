@@ -2,16 +2,16 @@
 
 use std::{collections::BTreeMap, marker::PhantomData, num::NonZeroU32};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         LayerCachePolicy, StateResidencyClass, StateTensorDimension, StateTensorDtype,
         StateTensorPolicy, StateTensorPresence, StateTensorRole,
     },
     LayerSchedule,
 };
-use eredu_nn::{Error, NeuralBackend, Tensor};
-use eredu_runtime::ComponentEquations as _;
-use eredu_runtime::{
+use oi_kit_inference_nn::{Error, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::ComponentEquations as _;
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ExecutionGraph, ExecutionUnitLayout, LayerRuntimeState,
@@ -99,16 +99,16 @@ pub fn parameter_description(
 /// Validated waveform units, independently leased parameters, and convolution histories.
 pub fn component_definition(
     config: &AudioConfig,
-) -> Result<eredu_runtime::ComponentDefinition, Error> {
+) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
     let kinds = config.execution_units()?;
     let count = kinds.len();
-    eredu_runtime::ComponentDefinition::new(
+    oi_kit_inference_runtime::ComponentDefinition::new(
         "muse_audio",
         parameter_description(config)?,
         kinds
             .into_iter()
             .enumerate()
-            .map(|(index, kind)| eredu_runtime::ComponentUnit {
+            .map(|(index, kind)| oi_kit_inference_runtime::ComponentUnit {
                 path: kind.path(),
                 state: index..index + 1,
             })
@@ -173,11 +173,14 @@ pub struct AudioForward {
     segments: Vec<AudioSegment>,
 }
 
-impl eredu_runtime::execution_control::SnapshotValue for AudioForward {
+impl oi_kit_inference_runtime::execution_control::SnapshotValue for AudioForward {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
-        use eredu_core::{
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        use oi_kit_inference_core::{
             execution_control::{ExecutionControlError, SnapshotEstimate},
             BackendFailure,
         };
@@ -187,15 +190,17 @@ impl eredu_runtime::execution_control::SnapshotValue for AudioForward {
             .checked_mul(std::mem::size_of::<AudioSegment>())
             .and_then(|bytes| u64::try_from(bytes).ok())
             .ok_or_else(|| BackendFailure::from_error(ExecutionControlError::Overflow))?;
-        eredu_runtime::execution_control::snapshot_value_estimate::<Self>([Ok(SnapshotEstimate {
-            retained_bytes: bytes,
-            copy_bytes: bytes,
-        })])
+        oi_kit_inference_runtime::execution_control::snapshot_value_estimate::<Self>([Ok(
+            SnapshotEstimate {
+                retained_bytes: bytes,
+                copy_bytes: bytes,
+            },
+        )])
     }
     fn copy_snapshot_value(
         &self,
-        _: &eredu_runtime::execution_control::SnapshotRetention,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+        _: &oi_kit_inference_runtime::execution_control::SnapshotRetention,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Ok(self.clone())
     }
 }
@@ -302,9 +307,9 @@ pub(crate) fn execute_audio_unit<B: NeuralBackend, L: RuntimeStateComponents<B>>
                     let end = offset + segment.samples / divisor;
                     let input = hidden.index(
                         &[
-                            eredu_nn::Index::Full,
-                            eredu_nn::Index::Range(offset, end),
-                            eredu_nn::Index::Full,
+                            oi_kit_inference_nn::Index::Full,
+                            oi_kit_inference_nn::Index::Range(offset, end),
+                            oi_kit_inference_nn::Index::Full,
                         ],
                         context,
                     )?;
@@ -356,8 +361,8 @@ pub(crate) fn finish_audio_forward<T: Tensor>(
 }
 
 /// Shared execution contracts for the independently leased waveform units.
-pub type AudioArchitecture<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type AudioArchitecture<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     AudioKernel<B>,
 >;
 
@@ -365,7 +370,7 @@ pub type AudioArchitecture<B> = eredu_runtime::ComponentAdapter<
 pub struct AudioKernel<B: NeuralBackend> {
     config: AudioConfig,
     units: Vec<AudioUnitKind>,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     backend: PhantomData<fn() -> B>,
 }
 
@@ -384,7 +389,7 @@ impl<B: NeuralBackend> AudioKernel<B> {
             definition: std::sync::Arc::clone(&definition),
             backend: PhantomData,
         };
-        eredu_runtime::ComponentAdapter::new(definition, kernel).map_err(Error::from)
+        oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel).map_err(Error::from)
     }
 
     /// Exact selected physical formats and waveform geometry.
@@ -443,7 +448,7 @@ impl<B: NeuralBackend> AudioKernel<B> {
     }
 }
 
-impl<B: NeuralBackend> eredu_runtime::ComponentKernel<B> for AudioKernel<B> {
+impl<B: NeuralBackend> oi_kit_inference_runtime::ComponentKernel<B> for AudioKernel<B> {
     type Input<'a> = AudioInput<'a, B::Tensor>;
     type Unit = AudioUnit<B>;
     type ForwardContext = AudioForward;
@@ -454,9 +459,9 @@ impl<B: NeuralBackend> eredu_runtime::ComponentKernel<B> for AudioKernel<B> {
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Error> {
         let complete = self.definition.state_layout();
         let start = state.global_layer_offset();
         let end = start
@@ -468,7 +473,7 @@ impl<B: NeuralBackend> eredu_runtime::ComponentKernel<B> for AudioKernel<B> {
                 "Muse audio state partition changes declared history geometry",
             ));
         }
-        eredu_runtime::ModelStateIdentity::new(
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             "muse_spark",
             "muse_audio",
             self.fingerprint(),
@@ -479,12 +484,14 @@ impl<B: NeuralBackend> eredu_runtime::ComponentKernel<B> for AudioKernel<B> {
         )
         .map_err(Error::backend)
     }
-    fn output_score_kind(_: &AudioForward) -> Option<eredu_core::refinement::PredictionScoreKind> {
+    fn output_score_kind(
+        _: &AudioForward,
+    ) -> Option<oi_kit_inference_core::refinement::PredictionScoreKind> {
         None
     }
     fn build_unit(
         &self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<AudioUnit<B>, Error> {
         AudioUnit::new(&self.config, self.units[address.index()], context)
@@ -495,13 +502,13 @@ impl<B: NeuralBackend> eredu_runtime::ComponentKernel<B> for AudioKernel<B> {
     fn retained_values<'a>(
         &'a self,
         _: &'a AudioForward,
-        _: eredu_runtime::ExecutionUnitAddress,
+        _: oi_kit_inference_runtime::ExecutionUnitAddress,
     ) -> Self::RetainedContextValues<'a> {
         std::iter::empty()
     }
 }
 
-impl<B, S> eredu_runtime::ComponentEquations<B, S> for AudioKernel<B>
+impl<B, S> oi_kit_inference_runtime::ComponentEquations<B, S> for AudioKernel<B>
 where
     B: NeuralBackend,
     S: LayerRuntimeState<B>,
@@ -540,7 +547,7 @@ where
     }
     fn execute(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut AudioUnit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -573,7 +580,7 @@ where
     }
 }
 
-impl<B, S> eredu_runtime::ParallelComponentKernel<B, S> for AudioKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelComponentKernel<B, S> for AudioKernel<B>
 where
     B: NeuralBackend,
     S: LayerRuntimeState<B>,
@@ -590,7 +597,7 @@ where
     }
     fn execute_parallel(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut AudioUnit<B>,
         hidden: &B::Tensor,
         state: &mut S,

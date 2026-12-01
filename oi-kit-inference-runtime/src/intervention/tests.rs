@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::*;
+use oi_kit_inference_core::*;
 
 mod invocation;
 mod session;
@@ -7,7 +7,7 @@ mod sparse;
 
 #[test]
 fn global_component_masks_preserve_positions_and_empty_keep_semantics() {
-    use eredu_core::component::ComponentCoordinateMap;
+    use oi_kit_inference_core::component::ComponentCoordinateMap;
     let input = Value {
         shape: vec![1, 3, 8],
         data: (1..=24).map(|value| value as f32).collect(),
@@ -57,7 +57,7 @@ fn global_component_masks_preserve_positions_and_empty_keep_semantics() {
 
 #[test]
 fn global_component_mask_rejects_invalid_remote_indices_and_geometry() {
-    let map = eredu_core::component::ComponentCoordinateMap::range(8, 0..4).unwrap();
+    let map = oi_kit_inference_core::component::ComponentCoordinateMap::range(8, 0..4).unwrap();
     let slice = ResolvedCaptureSlice {
         starts: vec![0, 1, 0],
         ends: vec![1, 2, 8],
@@ -468,7 +468,7 @@ fn plans(
     };
     let geometry = point.observation_geometry();
     let discovery = InterventionDiscovery {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         artifact_identity: "source".into(),
         session_identity: Some("backend-session".into()),
         points: vec![point],
@@ -479,7 +479,7 @@ fn plans(
         max_predictions: 3,
     };
     let admitted = InterventionPlan {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         operations,
     }
     .admit(&discovery, request, "session")
@@ -521,8 +521,8 @@ fn plans(
         vec![]
     };
     let capture = CapturePlan {
-        schema_version: eredu_core::capture::CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        schema_version: oi_kit_inference_core::capture::CAPTURE_SCHEMA_VERSION,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections,
         limits: CaptureLimits {
             per_step: usage,

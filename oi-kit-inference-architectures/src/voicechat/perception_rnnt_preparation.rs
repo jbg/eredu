@@ -15,17 +15,17 @@ use super::{
     rnnt_projection_layered::RnntProjection,
     rnnt_projection_preparation::PreparedRnntProjectionBindings,
 };
-use eredu_core::communication::CommunicationOperation;
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::CommunicationOperation;
+use oi_kit_inference_core::communication::{
     CommunicationCapabilities, CommunicationCapabilityError, CommunicationGroupDescriptor,
     CommunicationManifest, CommunicationManifestError, CommunicationOperationRequirement,
     CommunicationTensorLimits,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::SubmissionBackend;
-use eredu_core::{checkpoint::TensorDtype, BackendFailure, CollectiveGroupId};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_core::{checkpoint::TensorDtype, BackendFailure, CollectiveGroupId};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     replicated_execution::{validate_coordination, CoordinationError, ReplicatedCoordinator},
     ComponentRankMechanisms, LayeredTensorCohort,
 };

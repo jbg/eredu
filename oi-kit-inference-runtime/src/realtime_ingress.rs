@@ -1,14 +1,14 @@
 //! Portable realtime-frame validation before opaque token materialization.
 
-use eredu_core::realtime_mechanisms::RealtimeHostTokenMaterializer;
-use eredu_core::{
+use oi_kit_inference_core::realtime_mechanisms::RealtimeHostTokenMaterializer;
+use oi_kit_inference_core::{
     RealtimeChannelCadence, RealtimeChannelDeclaration, RealtimeChannelFeedback, RealtimeChannelId,
     RealtimeChannelLayout, RealtimeChannelPayload, RealtimeFrameForcing, RealtimeInputFrame,
     RealtimeSpeechConfig,
 };
 
 use crate::RealtimeChannelIngressError;
-use eredu_core::sampling::TokenDomain;
+use oi_kit_inference_core::sampling::TokenDomain;
 
 /// Exact schedule and token domains used to validate portable realtime input.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -404,7 +404,7 @@ fn validate_token(
 pub enum RealtimeIngressError {
     /// Invalid channel declaration.
     #[error(transparent)]
-    Channels(eredu_core::RealtimeChannelError),
+    Channels(oi_kit_inference_core::RealtimeChannelError),
     /// Realtime input must contain at least one batch row.
     #[error("realtime input batch must be positive")]
     EmptyBatch,
@@ -453,7 +453,7 @@ pub enum RealtimeIngressError {
 mod tests {
     use std::convert::Infallible;
 
-    use eredu_core::{RealtimeFrameConvention, RealtimeInputFrame};
+    use oi_kit_inference_core::{RealtimeFrameConvention, RealtimeInputFrame};
 
     use super::*;
 

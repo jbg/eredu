@@ -1,8 +1,10 @@
 use super::*;
 use crate::{establish_communication_session, ExpertPass};
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::consensus::ConsensusTransport;
-use eredu_core::{DescriptionCompleteness, ObservationCatalog, ObservationSupportReport};
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::consensus::ConsensusTransport;
+use oi_kit_inference_core::{
+    DescriptionCompleteness, ObservationCatalog, ObservationSupportReport,
+};
 
 struct Singleton;
 impl ConsensusTransport for Singleton {
@@ -41,7 +43,7 @@ fn first_attempt_identity_survives_failure_restore_and_later_steps() {
             },
         };
         let plan = CapturePlan {
-            schema_version: eredu_core::capture::CAPTURE_SCHEMA_VERSION,
+            schema_version: oi_kit_inference_core::capture::CAPTURE_SCHEMA_VERSION,
             provenance,
             selections: vec![],
             limits: CaptureLimits {

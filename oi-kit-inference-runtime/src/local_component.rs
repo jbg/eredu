@@ -1,7 +1,7 @@
 //! Binding contract for one local layerwise component.
 
-use eredu_core::backend::LocalComponentStorage;
-use eredu_core::checkpoint_mechanisms::unit_binding::{
+use oi_kit_inference_core::backend::LocalComponentStorage;
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::{
     ComponentPreparationScope, LocalComponentBinding,
 };
 
@@ -10,14 +10,14 @@ pub use driver::{LocalComponentDriver, LocalParameterRetention};
 
 use std::{borrow::Borrow, sync::Arc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::{
         ParameterConversionRetentionEligibility, ParameterConversionRetentionPolicy,
         ParameterConversionRetentionTrimReport, ParameterConversionTrimError,
     },
     BackendFailure, SubmissionBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     ActivationObserver, ComponentAdapter, ComponentDefinition, DenseDiskStreamReport,
@@ -53,9 +53,9 @@ where
         architecture: ComponentAdapter<D, K, R>,
         component: PreparedComponent<Arc<ComponentDefinition>>,
         policy: LocalComponentPolicy,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         if architecture.definition() != component.declaration().as_ref() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "local component bindings differ from the constructed definition",
             ));
         }
@@ -72,13 +72,13 @@ impl<A> PreparedLocalComponent<A> {
     pub fn bind<B, S, M>(
         self,
         mechanisms: &M,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<M::Local<A>, BackendFailure>
     where
         B: NeuralBackend,
         S: RuntimeState<B>,
         M: LocalComponentMechanisms<B, S>,
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::Unit: 'static,
     {
         let scope = mechanisms.begin_local_preparation()?;
@@ -137,7 +137,7 @@ where
         observer: &mut dyn ActivationObserver<B::Tensor, A::Error>,
     ) -> Result<B::Tensor, A::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: crate::RoutedLayeredArchitecture<B, S>,
         P: crate::ParameterProvider<B>,
         P::Error: std::fmt::Display,
@@ -156,7 +156,7 @@ where
         observer: &mut dyn ActivationObserver<B::Tensor, A::Error>,
     ) -> Result<(B::Tensor, Option<B::Tensor>), A::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: crate::RoutedLayeredArchitecture<B, S>,
         P: crate::ParameterProvider<B>,
         P::Error: std::fmt::Display;
@@ -179,7 +179,7 @@ where
         &mut self,
         project: impl FnOnce(
             &mut A,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
     ) -> Result<B::Tensor, A::Error>;
 
@@ -218,7 +218,7 @@ pub trait LocalComponentMechanisms<B: NeuralBackend, S: RuntimeState<B>> {
             Error: std::error::Error + Send + Sync + 'static,
         > + 'static
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::Unit: 'static;
 
     /// Native storage of the admitted local component.
@@ -232,7 +232,7 @@ pub trait LocalComponentMechanisms<B: NeuralBackend, S: RuntimeState<B>> {
         policy: LocalComponentPolicy,
     ) -> Result<Self::Storage, BackendFailure>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::Unit: 'static;
 
     /// Populates supplied resident units, or adopts prepared bounded storage.
@@ -245,7 +245,7 @@ pub trait LocalComponentMechanisms<B: NeuralBackend, S: RuntimeState<B>> {
         state: Option<SelectedStateRealization>,
     ) -> Result<Self::Local<A>, BackendFailure>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::Unit: 'static;
 }
 
@@ -264,7 +264,7 @@ where
     type Local<A>
         = LocalComponentDriver<A, B, S, M::UnitPolicy<A::Unit>>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::Unit: 'static;
 
     fn begin_local_preparation(&self) -> Result<Self::PreparationScope, BackendFailure> {
@@ -278,7 +278,7 @@ where
         policy: LocalComponentPolicy,
     ) -> Result<Self::Storage, BackendFailure>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::Unit: 'static,
     {
         let (_, invocations, source, units, pinned) = prepared.into_parts();
@@ -304,7 +304,7 @@ where
         state: Option<SelectedStateRealization>,
     ) -> Result<Self::Local<A>, BackendFailure>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::Unit: 'static,
     {
         use crate::bounded_execution::units::{BindBoundedPolicy as _, BindResidentPolicy as _};

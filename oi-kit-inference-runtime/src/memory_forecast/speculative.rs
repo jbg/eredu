@@ -9,7 +9,9 @@ pub use conditioned::{
     ConditionedPredictionTopology,
 };
 pub use embedded::{apply_embedded_parameter_conversion_credit, EmbeddedPredictionMemoryPlan};
-use eredu_core::{generation::SpeculativeSchedulerOptions, ObservationKind, SpeculativeDraft};
+use oi_kit_inference_core::{
+    generation::SpeculativeSchedulerOptions, ObservationKind, SpeculativeDraft,
+};
 pub use shared_backbone::SharedBackboneMemoryPlan;
 
 /// Native/architecture facts about the selected speculative mechanism.
@@ -42,7 +44,7 @@ pub struct SpeculativeMemoryProfile {
 
 /// Backend projection borrowed from the exact target and selected draft. A report
 /// must not load artifacts, allocate caches, submit work or consume the drafter.
-pub trait SpeculativeForecastSession<B: eredu_core::TextGenerationBackend, D>:
+pub trait SpeculativeForecastSession<B: oi_kit_inference_core::TextGenerationBackend, D>:
     GenerationForecastSession<B>
 {
     /// Target selection for an isolated speculative lane. Backends with separate
@@ -217,7 +219,7 @@ pub struct SpeculativeContinuationMemoryPlan {
 pub struct SpeculativeContinuationForecast {
     /// Active and admitted pending policy at this read-only observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decoding: Option<eredu_core::decoding::DecodingState>,
+    pub decoding: Option<oi_kit_inference_core::decoding::DecodingState>,
     /// Total/additional peaks without completed loading or prefill.
     pub estimate: GenerationMemoryEstimate,
     /// Target physical pools and calibrated geometry.
@@ -327,7 +329,7 @@ fn interval(
 ) -> Result<MemoryBytes, CapabilityError> {
     let mut bound = scale(bytes, copies)?;
     bound.lower_bytes = 0;
-    bound.kind = eredu_core::ObservationKind::Estimated;
+    bound.kind = oi_kit_inference_core::ObservationKind::Estimated;
     bound.detail = detail.into();
     Ok(bound)
 }
@@ -439,7 +441,7 @@ fn estimate_speculative_inner(
     let ordinary = |request: &GenerationMemoryRequest| {
         let mut validation = request.clone();
         if continuation.is_some() {
-            validation.input = eredu_core::InputTokenCount::text(1);
+            validation.input = oi_kit_inference_core::InputTokenCount::text(1);
             validation.max_output_tokens = Some(0);
             validation.prefill_chunk_tokens = 1;
             for pool in &mut validation.domains {

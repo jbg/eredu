@@ -81,7 +81,7 @@ pub(crate) fn describe(args: &DecoderConfig) -> Result<ArchitectureParameterDesc
 pub fn component_definition(
     args: &DecoderConfig,
     geometry: Option<&LocalGeometry>,
-) -> Result<eredu_runtime::ComponentDefinition, Error> {
+) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
     args.validate().map_err(Error::backend_source)?;
     let parameters = describe(args)?;
     let state = match geometry {
@@ -94,7 +94,7 @@ pub fn component_definition(
     let units = component_units(args, &parameters)?;
     let transport = component_transport(args);
     let partition = state_partition_plan(args, &state);
-    eredu_runtime::ComponentDefinition::new(
+    oi_kit_inference_runtime::ComponentDefinition::new(
         args.identity.model_type(),
         parameters,
         units,
@@ -124,7 +124,7 @@ pub fn component_definition(
 fn component_units(
     args: &DecoderConfig,
     parameters: &ArchitectureParameterDescription,
-) -> Result<Vec<eredu_runtime::ComponentUnit>, Error> {
+) -> Result<Vec<oi_kit_inference_runtime::ComponentUnit>, Error> {
     let audio = args
         .audio_config
         .as_ref()
@@ -136,17 +136,17 @@ fn component_units(
             let address = layout.address(ordinal).expect("declared Muse unit");
             let index = address.index();
             match address.group() {
-                0 => eredu_runtime::ComponentUnit {
+                0 => oi_kit_inference_runtime::ComponentUnit {
                     path: format!("model.vision_tower.layers.{index}"),
                     state: 0..0,
                 },
-                1 => eredu_runtime::ComponentUnit {
+                1 => oi_kit_inference_runtime::ComponentUnit {
                     path: format!("model.layers.{index}"),
                     state: index..index + 1,
                 },
                 _ => {
                     let slot = args.num_hidden_layers as usize + index;
-                    eredu_runtime::ComponentUnit {
+                    oi_kit_inference_runtime::ComponentUnit {
                         path: audio.as_ref().expect("declared Muse audio group")[index].path(),
                         state: slot..slot + 1,
                     }
@@ -157,7 +157,9 @@ fn component_units(
     Ok(units)
 }
 
-fn component_transport(args: &DecoderConfig) -> Vec<eredu_runtime::ArchitectureGroupTransport> {
+fn component_transport(
+    args: &DecoderConfig,
+) -> Vec<oi_kit_inference_runtime::ArchitectureGroupTransport> {
     let mut transport = vec![vision_group_transport(args), crate::transport::decoder()];
     if args.audio_config.is_some() {
         transport.push(audio_group_transport());
@@ -168,8 +170,8 @@ fn component_transport(args: &DecoderConfig) -> Vec<eredu_runtime::ArchitectureG
 /// Selects executable parameter formats while retaining logical consumers and seams.
 pub fn project_parameters(
     args: &DecoderConfig,
-    definition: &std::sync::Arc<eredu_runtime::ComponentDefinition>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, Error> {
+    definition: &std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     args.validate().map_err(Error::backend_source)?;
     validate_identity(args, definition)?;
     let parameters = describe(args)?;
@@ -178,8 +180,11 @@ pub fn project_parameters(
         .map_err(Error::from)
 }
 
-fn invalid(definition: &eredu_runtime::ComponentDefinition, resource: impl Into<String>) -> Error {
-    eredu_runtime::ComponentDefinitionError::Invalid {
+fn invalid(
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+    resource: impl Into<String>,
+) -> Error {
+    oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: definition.id().into(),
         resource: resource.into(),
     }
@@ -187,7 +192,7 @@ fn invalid(definition: &eredu_runtime::ComponentDefinition, resource: impl Into<
 }
 fn validate_identity(
     args: &DecoderConfig,
-    definition: &eredu_runtime::ComponentDefinition,
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
 ) -> Result<(), Error> {
     if definition.id() != args.identity.model_type() {
         return Err(invalid(definition, "Muse component identity"));
@@ -197,9 +202,9 @@ fn validate_identity(
 
 pub(crate) fn select_definition(
     args: &DecoderConfig,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&LocalGeometry>,
-) -> Result<std::sync::Arc<eredu_runtime::ComponentDefinition>, Error> {
+) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     args.validate().map_err(Error::backend_source)?;
     validate_identity(args, &definition)?;
     definition.validate_parameter_topology(&describe(args)?)?;
@@ -212,7 +217,7 @@ pub(crate) fn select_definition(
     };
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained = super::super::local_geometry(args, layout).map_err(Error::backend_source)?;
-        let full = eredu_nn::VocabularyParallelRange {
+        let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.vocab_size as usize,
             local: 0..args.vocab_size as usize,
         };
@@ -260,12 +265,12 @@ pub(crate) fn select_definition(
     {
         let compatible = match (local, global) {
             (
-                eredu_core::cache::LayerCachePolicy::KeyValue {
+                oi_kit_inference_core::cache::LayerCachePolicy::KeyValue {
                     attention,
                     num_key_value_heads,
                     head_dim,
                 },
-                eredu_core::cache::LayerCachePolicy::KeyValue {
+                oi_kit_inference_core::cache::LayerCachePolicy::KeyValue {
                     attention: global_attention,
                     num_key_value_heads: global_heads,
                     head_dim: global_dim,
@@ -293,7 +298,7 @@ pub(crate) fn select_definition(
         |address, unit, boundaries| {
             if address.group() == 1 {
                 boundaries
-                    == &eredu_runtime::UnitObservationBoundaries::around(&unit.path)
+                    == &oi_kit_inference_runtime::UnitObservationBoundaries::around(&unit.path)
                         .with_kernel_ownership()
             } else {
                 !boundaries.is_kernel_owned()

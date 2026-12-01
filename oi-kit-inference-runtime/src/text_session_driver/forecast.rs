@@ -1,6 +1,6 @@
 //! Portable forecasting over installed executable facts and native memory observations.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capability::{NativeExecutionMemory, NativeWorkspaceEstimate, ParameterMemoryFacts},
     capture::CaptureWorkspace,
 };
@@ -16,7 +16,7 @@ use super::{
 use crate::executable_binding::ErasedTextExecutable;
 use crate::memory_estimation::{LogitsWorkspace, MemoryBudget, MemoryBytes};
 use crate::memory_forecast::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextOperationDriver, BackendFailure, CapabilityError, ModelCapabilitySession,
     ModelRuntime, TextGenerationBackend,
 };
@@ -38,7 +38,7 @@ pub trait DraftForecastFacts {
 }
 
 /// Projects an independent decoder from its own executable and retained queue.
-pub(crate) fn independent_draft_profile<E: eredu_core::backend::TextExecutableTypes>(
+pub(crate) fn independent_draft_profile<E: oi_kit_inference_core::backend::TextExecutableTypes>(
     model: &dyn crate::speculative::IndependentDraftModel<E>,
     memory: ParameterMemoryFacts,
 ) -> Result<LoadedMemoryProfile, GenerationForecastError> {
@@ -74,7 +74,7 @@ pub(crate) fn independent_draft_profile<E: eredu_core::backend::TextExecutableTy
 impl<B, N, G> GenerationForecastSession<B> for TextSessionDriver<N::Resources, N, G>
 where
     Self: TextOperationDriver<B, Prompt = TextPromptFor<B>>,
-    B: TextGenerationBackend + eredu_core::input::PlainTextTokens<B::InputTensor>,
+    B: TextGenerationBackend + oi_kit_inference_core::input::PlainTextTokens<B::InputTensor>,
     N: TextCapabilityMechanisms<B>
         + NativeExecutionMemory<B>
         + CaptureWorkspace
@@ -83,7 +83,7 @@ where
 {
     fn refinement_memory_plan(
         runtime: &ModelRuntime<B, Self>,
-        policy: Option<eredu_core::refinement::RefinementPolicy>,
+        policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
     ) -> Result<Option<crate::memory_forecast::RefinementMemoryPlan>, GenerationForecastError> {
         let session = runtime.session();
         if !session.supports_block_refinement() {
@@ -135,8 +135,8 @@ where
 
     fn capture_memory_projection(
         runtime: &ModelRuntime<B, Self>,
-        capture: &eredu_core::capture::AdmittedCapturePlan,
-        intervention: Option<&eredu_core::intervention::AdmittedInterventionPlan>,
+        capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+        intervention: Option<&oi_kit_inference_core::intervention::AdmittedInterventionPlan>,
         first_prediction: u64,
     ) -> Result<Option<crate::capture::CaptureUsageProjection>, GenerationForecastError> {
         // Partition transport and intervention evidence need their own complete
@@ -151,7 +151,7 @@ where
             capture,
             first_prediction,
             |shape, selection, slice| {
-                if selection.path != eredu_core::MODEL_LOGITS_OBSERVATION_PATH {
+                if selection.path != oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH {
                     return Ok(None);
                 }
                 N::estimate_capture(shape, selection, slice).map(Some)
@@ -273,7 +273,7 @@ where
     B: TextGenerationBackend,
     N: TextCapabilityMechanisms<B> + NativeExecutionMemory<B> + super::TextTransactionMechanisms,
 {
-    use eredu_core::{InputTokenCount, PrefillChunkPolicy};
+    use oi_kit_inference_core::{InputTokenCount, PrefillChunkPolicy};
     let fallback = PrefillChunkPolicy::AUTOMATIC_FALLBACK;
     let session = runtime.session();
     // A rank-local observation cannot select a different collective schedule.
@@ -325,14 +325,14 @@ where
 impl<B, N, G> ContinuationForecastSession<B> for TextSessionDriver<N::Resources, N, G>
 where
     Self: TextOperationDriver<B, Prompt = TextPromptFor<B>>,
-    B: TextGenerationBackend + eredu_core::input::PlainTextTokens<B::InputTensor>,
+    B: TextGenerationBackend + oi_kit_inference_core::input::PlainTextTokens<B::InputTensor>,
     N: TextCapabilityMechanisms<B>
         + NativeExecutionMemory<B>
         + CaptureWorkspace
         + super::TextTransactionMechanisms,
     Self: ModelCapabilitySession<B>,
     N::Model: InstalledTextState,
-    Self: eredu_core::execution_control::NativeTextStateSession<B>,
+    Self: oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
 {
     fn continuation_memory_profile(
         runtime: &ModelRuntime<B, Self>,
@@ -340,10 +340,10 @@ where
     ) -> Result<Option<crate::memory_forecast::ContinuationMemoryProfile>, GenerationForecastError>
     {
         use crate::memory_estimation::MemoryBytes;
-        use eredu_core::execution_control::NativeTextStateSession;
+        use oi_kit_inference_core::execution_control::NativeTextStateSession;
         // This read-only native observation validates backend identity and idle authority.
         let Some(current) = Self::estimate_native_text_state(runtime, None)
-            .map_err(eredu_core::BackendFailure::from_error)?
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?
         else {
             return Ok(None);
         };
@@ -351,7 +351,7 @@ where
         let Some(position) = model
             .as_ref()
             .forecast_state_offset()
-            .map_err(eredu_core::BackendFailure::from_error)?
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?
             .and_then(|n| u64::try_from(n).ok())
         else {
             return Ok(None);
@@ -399,7 +399,7 @@ where
 impl<B, N, G, D> SpeculativeForecastSession<B, D> for TextSessionDriver<N::Resources, N, G>
 where
     Self: TextOperationDriver<B, Prompt = TextPromptFor<B>>,
-    B: TextGenerationBackend + eredu_core::input::PlainTextTokens<B::InputTensor>,
+    B: TextGenerationBackend + oi_kit_inference_core::input::PlainTextTokens<B::InputTensor>,
     N: TextCapabilityMechanisms<B>
         + NativeExecutionMemory<B>
         + CaptureWorkspace
@@ -417,10 +417,10 @@ where
 
     fn speculative_memory_profile(
         runtime: &ModelRuntime<B, Self>,
-        drafting: &eredu_core::SpeculativeDraft<'_, D>,
+        drafting: &oi_kit_inference_core::SpeculativeDraft<'_, D>,
     ) -> Result<Option<crate::memory_forecast::SpeculativeMemoryProfile>, GenerationForecastError>
     {
-        if matches!(drafting, eredu_core::SpeculativeDraft::Target) {
+        if matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Target) {
             if <_ as TextOperationDriver<B>>::decoding_capabilities(runtime.session()).speculation {
                 return Self::shared_backbone_memory_profile(runtime);
             }
@@ -437,10 +437,13 @@ where
                 shared_allocator: false,
             }));
         }
-        if matches!(drafting, eredu_core::SpeculativeDraft::SharedBackbone) {
+        if matches!(
+            drafting,
+            oi_kit_inference_core::SpeculativeDraft::SharedBackbone
+        ) {
             return Self::shared_backbone_memory_profile(runtime);
         }
-        let eredu_core::SpeculativeDraft::External(drafter) = drafting else {
+        let oi_kit_inference_core::SpeculativeDraft::External(drafter) = drafting else {
             let Some(discovery) = runtime.session().model_discovery() else {
                 return Ok(None);
             };
@@ -458,7 +461,7 @@ where
                 parameter_conversions: runtime
                     .session()
                     .residency_report()
-                    .map_err(eredu_core::BackendFailure::from_error)?
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?
                     .and_then(|report| report.device_parameter_conversions().map(<[_]>::to_vec)),
                 draft: None,
                 auxiliary_bytes_per_position: crate::memory_estimation::MemoryBytes::exact(0),

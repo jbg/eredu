@@ -33,7 +33,7 @@ pub struct ResidencyCopyRequest<'a> {
     /// Unit receiving storage.
     pub id: &'a OffloadUnitId,
     /// Checkpoint data accessible to this unit.
-    pub source: &'a dyn eredu_checkpoint::store::CheckpointSource,
+    pub source: &'a dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     /// Recipes for the logical bindings.
     pub bindings: Vec<WeightBinding>,
     /// Canonical owner locations for logical aliases. External owners are already resident.
@@ -76,7 +76,7 @@ pub trait ResidencyStorage: Send + 'static {
         + Send
         + Sync
         + From<crate::BackendFailure>
-        + From<eredu_checkpoint::store::StoreError>
+        + From<oi_kit_inference_checkpoint::store::StoreError>
         + 'static;
 
     /// Ensures the native slots exist for a prepared unit.

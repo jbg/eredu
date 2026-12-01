@@ -1,6 +1,6 @@
 //! One Conformer parameter owner and its coherent head/intermediate projection.
 use crate::voicechat::conformer::{ConformerDimensions, ConformerError, ConformerLocalDimensions};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolutionSpec, DeclareLogicalParameters, Error,
     LayerNormalizationConstructionSpec, LinearSpec, LogicalParameterDeclaration,
     LogicalParameterRole, ParameterSpec,
@@ -9,11 +9,12 @@ use eredu_nn::{
 #[derive(Debug, Clone)]
 pub(crate) struct FeedForwardSpec {
     pub root: String,
-    pub network: eredu_nn::UnaryFeedForwardSpec,
+    pub network: oi_kit_inference_nn::UnaryFeedForwardSpec,
     pub residual_weight: f32,
 }
 impl FeedForwardSpec {
-    const ACTIVATION: eredu_nn::UnaryActivation = eredu_nn::UnaryActivation::Silu;
+    const ACTIVATION: oi_kit_inference_nn::UnaryActivation =
+        oi_kit_inference_nn::UnaryActivation::Silu;
     const RESIDUAL_WEIGHT: f32 = 0.5;
 }
 impl DeclareLogicalParameters for FeedForwardSpec {
@@ -37,7 +38,7 @@ pub(crate) struct HeadBiasSpec {
 #[derive(Debug, Clone)]
 pub(crate) struct AttentionSpec {
     pub root: String,
-    pub projection: eredu_nn::SelfAttentionProjectionSpec,
+    pub projection: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     pub position: LinearSpec,
     pub content_bias: HeadBiasSpec,
     pub position_bias: HeadBiasSpec,
@@ -64,7 +65,7 @@ impl DeclareLogicalParameters for AttentionSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         self.projection.validate_geometry()?;
         let heads = self.projection.geometry;
-        if self.projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || heads.query_heads() != heads.key_value_heads()
             || heads.key_dimensions() != heads.value_dimensions()
             || self.projection.output.output != self.projection.query.input
@@ -143,8 +144,8 @@ impl ConformerSpec {
                 output,
                 weight: parameter(&format!("{name}.weight"))?,
                 bias: None,
-                format: eredu_nn::LinearFormatSpec::unscaled(
-                    eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+                    oi_kit_inference_checkpoint::LinearFormat::Dense,
                 )?,
             })
         };
@@ -154,13 +155,13 @@ impl ConformerSpec {
                 epsilon: 1e-5,
                 weight: Some(parameter(&format!("{name}.weight"))?),
                 bias: Some(parameter(&format!("{name}.bias"))?),
-                arithmetic: eredu_nn::LayerNormalizationArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::LayerNormalizationArithmetic::Native,
             })
         };
         let ff = |name: &str| -> Result<FeedForwardSpec, Error> {
             Ok(FeedForwardSpec {
                 root: format!("{root}.{name}"),
-                network: eredu_nn::UnaryFeedForwardSpec {
+                network: oi_kit_inference_nn::UnaryFeedForwardSpec {
                     up: linear(&format!("{name}.linear1"), d.width, d.ff_hidden)?,
                     down: linear(&format!("{name}.linear2"), d.ff_hidden, d.width)?,
                     activation: FeedForwardSpec::ACTIVATION,
@@ -174,7 +175,7 @@ impl ConformerSpec {
                 role,
             })
         };
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             d.heads,
             d.heads,
             d.width / d.heads,
@@ -199,9 +200,9 @@ impl ConformerSpec {
             feed_forward: [ff("feed_forward1")?, ff("feed_forward2")?],
             attention: AttentionSpec {
                 root: format!("{root}.self_attn"),
-                projection: eredu_nn::SelfAttentionProjectionSpec::new(
+                projection: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                     heads,
-                    eredu_nn::AttentionQueryLayout::QueryOnly,
+                    oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                     linear("self_attn.linear_q", d.width, heads.query_width())?,
                     linear("self_attn.linear_k", d.width, heads.key_width())?,
                     linear("self_attn.linear_v", d.width, heads.value_width())?,
@@ -225,13 +226,13 @@ impl ConformerSpec {
                 ))?,
             },
             depthwise: CausalDepthwiseConvolutionSpec {
-                arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
                 dilation: 1,
                 channels: d.width,
                 kernel_size: d.conv_kernel,
                 weight: parameter("conv.depthwise_conv.weight")?,
                 bias: None,
-                activation: eredu_nn::ConvolutionActivation::Identity,
+                activation: oi_kit_inference_nn::ConvolutionActivation::Identity,
             },
             pointwise_output: PointwiseSpec {
                 weight: parameter("conv.pointwise_conv2.weight")?,
@@ -247,7 +248,7 @@ impl ConformerSpec {
         self.validate()?;
         local.validate(self.dimensions)?;
         let global = self.attention.projection.geometry;
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             local.heads,
             local.heads,
             global.key_dimensions(),
@@ -268,7 +269,7 @@ impl ConformerSpec {
         Ok(self)
     }
     pub(crate) fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
 }

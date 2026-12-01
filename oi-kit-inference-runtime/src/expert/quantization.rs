@@ -4,12 +4,12 @@ use super::{
     AddressableBindingTransform,
 };
 use crate::ParameterBankKey;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     quantization::{BoundedQuantizationPlan, BoundedQuantizationTarget},
     recipe::RecipeError,
     store::{CheckpointSource, StoreError, TensorSelection},
 };
-use eredu_core::residency::parameter_binding::{
+use oi_kit_inference_core::residency::parameter_binding::{
     OffloadUnit, ResidencyDeclarationError, WeightBinding,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,7 +48,7 @@ impl AddressableBankTransformGroup {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddressableBankTransformPlan {
     groups: Vec<AddressableBankTransformGroup>,
-    formats: Vec<eredu_checkpoint::WeightQuantization>,
+    formats: Vec<oi_kit_inference_checkpoint::WeightQuantization>,
 }
 
 impl AddressableBankTransformPlan {
@@ -79,7 +79,7 @@ impl AddressableBankTransformPlan {
         &self.groups
     }
     /// Distinct encodings in first-use order, independent of precision grouping.
-    pub fn formats(&self) -> &[eredu_checkpoint::WeightQuantization] {
+    pub fn formats(&self) -> &[oi_kit_inference_checkpoint::WeightQuantization] {
         &self.formats
     }
     /// Consumes the exact conversion batches.
@@ -166,7 +166,7 @@ pub fn prepare_addressable_bank_quantization(
             let recipe = binding.source_recipe();
             let metadata = recipe.infer(source)?;
             let prefix = format!(
-                "__eredu.entry.bank.{:05}.unit.{:05}.global.{:05}.{}",
+                "__oi_kit_inference.entry.bank.{:05}.unit.{:05}.global.{:05}.{}",
                 identity.bank(),
                 identity.unit(),
                 identity.member(),

@@ -1,13 +1,13 @@
 //! Portable resident key/value cache ownership and append policy.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::mechanisms::{ResidentAppendBacking, ResidentAppendStorage, ResidentKeyValueStorage},
     BackendFailure,
 };
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 
-type Storage<M> = <M as eredu_core::cache::mechanisms::LiveCacheBackend>::Tensor;
-type Queue<M> = <M as eredu_core::cache::mechanisms::LiveCacheBackend>::Queue;
+type Storage<M> = <M as oi_kit_inference_core::cache::mechanisms::LiveCacheBackend>::Tensor;
+type Queue<M> = <M as oi_kit_inference_core::cache::mechanisms::LiveCacheBackend>::Queue;
 
 fn invalid(detail: impl Into<String>) -> BackendFailure {
     BackendFailure::from_error(std::io::Error::new(
@@ -826,16 +826,21 @@ where
     }
 }
 
-impl<M: ResidentKeyValueStorage> eredu_nn::AttentionCache<M::Value> for ResidentKeyValueCache<M> {
+impl<M: ResidentKeyValueStorage> oi_kit_inference_nn::AttentionCache<M::Value>
+    for ResidentKeyValueCache<M>
+{
     fn memory_retained_positions(&self) -> Option<u64> {
         u64::try_from(self.length).ok()
     }
 
     fn update_memory_contract(
         &self,
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error> {
-        use eredu_nn::{mechanism_memory::MechanismInvocation, Error};
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    > {
+        use oi_kit_inference_nn::{mechanism_memory::MechanismInvocation, Error};
         let MechanismInvocation::CacheUpdate {
             previous,
             appended,
@@ -886,50 +891,50 @@ impl<M: ResidentKeyValueStorage> eredu_nn::AttentionCache<M::Value> for Resident
         keys: M::Value,
         values: M::Value,
         context: &Queue<M>,
-    ) -> Result<(M::Value, M::Value), eredu_nn::Error> {
+    ) -> Result<(M::Value, M::Value), oi_kit_inference_nn::Error> {
         let (keys, values) = self
             .update_and_fetch(M::into_storage(keys), M::into_storage(values), context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         Ok((M::into_value(keys), M::into_value(values)))
     }
 
     fn indexed_attention<B: NeuralBackend<Tensor = M::Value>>(
         &mut self,
-        request: eredu_nn::IndexedAttentionInput<'_, M::Value>,
+        request: oi_kit_inference_nn::IndexedAttentionInput<'_, M::Value>,
         context: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         request.validate()?;
         B::indexed_attention(request, context)
     }
 
     fn relative_attention<B: NeuralBackend<Tensor = M::Value>>(
         &mut self,
-        request: eredu_nn::RelativeAttentionInput<'_, M::Value>,
+        request: oi_kit_inference_nn::RelativeAttentionInput<'_, M::Value>,
         context: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         request.validate()?;
         B::relative_attention(request, context)
     }
 
     fn attention(
         &mut self,
-        request: eredu_nn::AttentionRequest<'_, M::Value>,
+        request: oi_kit_inference_nn::AttentionRequest<'_, M::Value>,
         context: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         request.validate()?;
         M::resident_attention(request, context)
     }
 }
 
-impl<M: ResidentKeyValueStorage> eredu_nn::ReadOnlyAttentionCache<M::Value>
+impl<M: ResidentKeyValueStorage> oi_kit_inference_nn::ReadOnlyAttentionCache<M::Value>
     for ResidentKeyValueCache<M>
 {
     fn attention_with_transient(
         &mut self,
-        request: eredu_nn::AttentionRequest<'_, M::Value>,
+        request: oi_kit_inference_nn::AttentionRequest<'_, M::Value>,
         context: &Queue<M>,
-    ) -> Result<M::Value, eredu_nn::Error> {
-        use eredu_nn::Error;
+    ) -> Result<M::Value, oi_kit_inference_nn::Error> {
+        use oi_kit_inference_nn::Error;
         request.validate()?;
         let (keys, values) = self
             .visible_with_transient(
@@ -939,7 +944,7 @@ impl<M: ResidentKeyValueStorage> eredu_nn::ReadOnlyAttentionCache<M::Value>
             )
             .map_err(Error::backend_source)?;
         M::resident_attention(
-            eredu_nn::AttentionRequest {
+            oi_kit_inference_nn::AttentionRequest {
                 keys: M::into_value(keys),
                 values: M::into_value(values),
                 ..request

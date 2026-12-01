@@ -1,11 +1,11 @@
 //! Typed component and mutable-state graphs for Gemma 4.
 
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     MutableStateResidency, StateTensorDimension, StateTensorDtype, StateTensorPolicy,
     StateTensorRole,
 };
-use eredu_core::LayerSchedule;
-use eredu_runtime::{
+use oi_kit_inference_core::LayerSchedule;
+use oi_kit_inference_runtime::{
     ComponentDomain, ComponentGraph, ComponentGraphError, ComponentKind, ComponentResidencyClass,
     ComponentSpec, StateError, StateLayout,
 };
@@ -132,7 +132,7 @@ pub fn state_layout(config: &super::FamilyConfig) -> Result<StateLayout, StateEr
 
 pub(crate) fn tensor_state_layout(
     config: &super::FamilyConfig,
-    rank: eredu_core::ParallelRankTopology,
+    rank: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<StateLayout, StateError> {
     declared_state_layout(&config.text, config.attention_scopes(), Some(rank))
 }
@@ -162,7 +162,7 @@ pub(crate) fn local_state_layout(
 fn declared_state_layout(
     args: &ModelArgs,
     attention: &[super::text::specs::AttentionSpec],
-    rank: Option<eredu_core::ParallelRankTopology>,
+    rank: Option<oi_kit_inference_core::ParallelRankTopology>,
 ) -> Result<StateLayout, StateError> {
     let layers = args
         .layer_schedule
@@ -193,7 +193,7 @@ fn declared_state_layout(
             };
             let range = rank
                 .map(|rank| {
-                    eredu_core::balanced_contiguous_range(
+                    oi_kit_inference_core::balanced_contiguous_range(
                         spec.geometry.key_value_heads() as usize,
                         rank.tensor_parallel_size(),
                         rank.tensor_parallel_rank(),

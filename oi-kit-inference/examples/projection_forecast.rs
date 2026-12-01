@@ -1,16 +1,18 @@
 //! Forecast mechanism facts against the released-checkpoint allocation envelope.
 use anyhow::{ensure, Context};
-use eredu::api::*;
-use eredu_backend_mlx::{allocator_memory, MlxBackendFactory};
-use eredu_core::{
+use oi_kit_inference::api::*;
+use oi_kit_inference_backend_mlx::{allocator_memory, MlxBackendFactory};
+use oi_kit_inference_core::{
     residency::ParameterConversionRetentionPolicy, ExecutionPlan, GenerationConfigOverrides,
     InputTokenCount, TextGenerationConfig,
 };
-use eredu_runtime::memory_estimation::estimate_generation_memory;
+use oi_kit_inference_runtime::memory_estimation::estimate_generation_memory;
 use serde_json::json;
 use std::path::PathBuf;
 
-fn binding_count(request: &eredu_runtime::memory_estimation::GenerationMemoryRequest) -> usize {
+fn binding_count(
+    request: &oi_kit_inference_runtime::memory_estimation::GenerationMemoryRequest,
+) -> usize {
     request
         .domains
         .iter()
@@ -35,13 +37,14 @@ fn main() -> anyhow::Result<()> {
             max_bytes: args[2].parse()?,
         }
     };
-    eredu_backend_mlx::set_allocator_cache_limit(0)?;
+    oi_kit_inference_backend_mlx::set_allocator_cache_limit(0)?;
     let factory = MlxBackendFactory::default();
-    let plan = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "metal:0")?)
-        .with_parameter_conversion_retention(Some(policy));
-    let inspection = eredu::api::inspect_execution(&factory, &path, &plan, None)?;
+    let plan =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "metal:0")?)
+            .with_parameter_conversion_retention(Some(policy));
+    let inspection = oi_kit_inference::api::inspect_execution(&factory, &path, &plan, None)?;
     let mut cold_options = GenerationMemoryOptions::for_backend_device(
-        &eredu_backend_mlx::MlxBackendFactory::default(),
+        &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
         InputTokenCount::text(positions as u64),
         plan.device(),
     )?;
@@ -127,7 +130,7 @@ fn main() -> anyhow::Result<()> {
             == outside_without.domains[0].generation_peak.upper_bytes,
         "unsupported prefill received conversion credit"
     );
-    eredu_backend_mlx::reset_allocator_peak()?;
+    oi_kit_inference_backend_mlx::reset_allocator_peak()?;
     let config = model.resolve_generation_config(settings.overrides)?;
     let mut tokens =
         model.generate_tokens(vec![1; positions], TextGenerationConfig::new(config))?;
@@ -146,7 +149,7 @@ fn main() -> anyhow::Result<()> {
     ensure!(ids.len() == 8, "incomplete cached generation");
     // Controlled continuation consumes the same facts without advancing tokens.
     model.reset()?;
-    let chat = model.prepare_chat(eredu::runtime::chat::ChatTemplateRequest {
+    let chat = model.prepare_chat(oi_kit_inference::runtime::chat::ChatTemplateRequest {
         messages: vec![json!({"role":"user","content":"hello"})],
         add_generation_prompt: true,
         ..Default::default()
@@ -155,7 +158,7 @@ fn main() -> anyhow::Result<()> {
         &chat,
         vec![1; positions],
         settings,
-        eredu_core::capture::CapturePlan::none(),
+        oi_kit_inference_core::capture::CapturePlan::none(),
         TraceLimits {
             per_record_bytes: 16384,
             total_bytes: 1 << 20,
@@ -166,7 +169,7 @@ fn main() -> anyhow::Result<()> {
         &[],
         Default::default(),
         |_| std::ops::ControlFlow::Continue(()),
-        eredu::api::OutputMode::Text,
+        oi_kit_inference::api::OutputMode::Text,
     )?;
     run.step(|_| std::ops::ControlFlow::Continue(()))?;
     let control_tokens = run.token_ids().to_vec();
@@ -179,10 +182,10 @@ fn main() -> anyhow::Result<()> {
     ensure!(run.token_ids() == ids, "controlled tokens changed");
     drop(run);
     drop(model);
-    let speculative_plan = plan.with_drafting(eredu_core::DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+    let speculative_plan = plan.with_drafting(oi_kit_inference_core::DraftingPlan::External {
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: path.display().to_string(),
-        placement: eredu_core::DraftPlacementPlan::Target,
+        placement: oi_kit_inference_core::DraftPlacementPlan::Target,
         max_draft_tokens: 2,
         lookahead: false,
         adaptive_lookahead: false,
@@ -190,7 +193,7 @@ fn main() -> anyhow::Result<()> {
     let mut loaded_spec =
         LoadedModel::load_execution_plan(&factory, &path, &speculative_plan, None)?;
     let request = GenerationRequest {
-        output_mode: eredu::api::OutputMode::Text,
+        output_mode: oi_kit_inference::api::OutputMode::Text,
         control_handle: None,
         input: PreparedChatInput::token_ids(&chat, vec![1; positions]),
         settings,
@@ -230,7 +233,7 @@ fn main() -> anyhow::Result<()> {
     let mut resources = Vec::new();
     for d in &loaded.request.domains {
         for e in &d.executions {
-            let plan = eredu_runtime::workspace_resources::describe_text_workspace(
+            let plan = oi_kit_inference_runtime::workspace_resources::describe_text_workspace(
                 e,
                 &loaded.request,
                 positions as u64,
@@ -238,7 +241,7 @@ fn main() -> anyhow::Result<()> {
                 0,
             )?;
             for event in plan.events {
-                if let eredu_runtime::resource_lifetimes::ResourceLifetimeEvent::Acquire(
+                if let oi_kit_inference_runtime::resource_lifetimes::ResourceLifetimeEvent::Acquire(
                     description,
                 ) = event
                 {

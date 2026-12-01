@@ -1,13 +1,13 @@
 //! Complete local facade workflow; bounded JSONL records go to stdout.
-use eredu::{
+use oi_kit_inference::{
     api::{
         ControlledGenerationRecord, GenerationBranchOptions, LoadedModel, ObservedGenerationEvent,
         PreparedChatGenerationSettings, SamplingOverride, TraceLimits,
     },
     runtime::chat::ChatTemplateRequest,
 };
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     capture::*, execution_control::*, intervention::*, ExecutionPlan, GenerationConfigOverrides,
     ObservationSupportStatus, SemanticEvent, SessionCapabilities,
 };
@@ -54,8 +54,9 @@ pub fn run_example(
     prompt: &str,
     dtype: InterventionDtype,
 ) -> anyhow::Result<()> {
-    let execution = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0")?)
-        .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
+    let execution =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0")?)
+            .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
     let (mut model, _) = LoadedModel::load_execution_plan(
         &MlxBackendFactory::default(),
         artifact,
@@ -91,7 +92,7 @@ pub fn run_example(
     };
     let capture = CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: vec![CaptureSelection {
             id: "raw-logits".into(),
             path: target.clone(),
@@ -145,7 +146,7 @@ pub fn run_example(
         &[],
         GenerationControlHandle::default(),
         output(&mut prefix),
-        eredu::api::OutputMode::Semantic,
+        oi_kit_inference::api::OutputMode::Semantic,
     )?;
     run.enable_snapshots(SnapshotLimits {
         max_snapshots: 1,

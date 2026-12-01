@@ -14,12 +14,12 @@ use crate::{
     },
     runtime::chat::{GenerationRuntimePlan, ParallelToolCallPolicy, ToolChoice},
 };
-use eredu_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
-use eredu_core::{
+use oi_kit_inference_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
+use oi_kit_inference_core::{
     generation::{FinishReason, SemanticEvent},
     TokenFilter,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ConstrainedSampler, DefaultSampler, GenerationSampler, MirostatV2Sampler, Sampler,
     SpeculativeSampler,
 };
@@ -730,8 +730,8 @@ fn speculative_history_uses_a_state_fork_without_early_activation() {
 
 #[test]
 fn tokenizer_validity_intersects_grammar_for_sampling_forcing_and_speculation() {
-    use eredu_core::TokenFilterController;
-    use eredu_runtime::execution_control::{TokenChoiceController, TokenChoiceError};
+    use oi_kit_inference_core::TokenFilterController;
+    use oi_kit_inference_runtime::execution_control::{TokenChoiceController, TokenChoiceError};
     use std::sync::Arc;
 
     let plan = synthetic_plan(ToolChoice::Required);
@@ -779,7 +779,7 @@ fn tokenizer_validity_intersects_grammar_for_sampling_forcing_and_speculation() 
             let domain = domain.expect("active grammar has exact domain provenance");
             assert_eq!(
                 domain.summary(270),
-                eredu_core::capture::CandidateDomain {
+                oi_kit_inference_core::capture::CandidateDomain {
                     allowed_tokens: 1,
                     vocabulary: 270,
                     constrained: true,
@@ -826,8 +826,8 @@ fn tokenizer_validity_intersects_grammar_for_sampling_forcing_and_speculation() 
 
 #[test]
 fn snapshot_forks_retain_validity_without_copying_or_loosening_it() {
-    use eredu_core::TokenFilterController;
-    use eredu_runtime::execution_control::SnapshotTokenController;
+    use oi_kit_inference_core::TokenFilterController;
+    use oi_kit_inference_runtime::execution_control::SnapshotTokenController;
     let plan = synthetic_plan(ToolChoice::None);
     let mut validity = vec![false; 256];
     validity[b'a' as usize] = true;
@@ -849,8 +849,10 @@ fn snapshot_forks_retain_validity_without_copying_or_loosening_it() {
 
 #[test]
 fn text_controller_excludes_dominant_padding_before_sampling_and_after_snapshot() {
-    use eredu_core::TokenFilterController;
-    use eredu_runtime::execution_control::{SnapshotTokenController, TokenChoiceController};
+    use oi_kit_inference_core::TokenFilterController;
+    use oi_kit_inference_runtime::execution_control::{
+        SnapshotTokenController, TokenChoiceController,
+    };
     let validity = std::sync::Arc::new(TokenFilter::allowed(vec![true, false, true]).unwrap());
     let mut controller = ConstraintController::text(validity);
     let before = controller.snapshot_storage_bytes().unwrap();
@@ -952,7 +954,7 @@ fn speculative_capture_reuses_domain_before_forcing_and_preserves_processing() {
             let domain = domain.expect("facade controller supplies exact provenance");
             assert_eq!(
                 domain.summary(4),
-                eredu_core::capture::CandidateDomain {
+                oi_kit_inference_core::capture::CandidateDomain {
                     allowed_tokens: 2,
                     vocabulary: 4,
                     constrained: false,

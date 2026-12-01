@@ -1,6 +1,6 @@
 use super::*;
 use crate::backend::submission_recovery::{Recovery, Retention, Status};
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     BarrierBackend, BroadcastBackend, CommunicationBackend, CommunicationPeerCounts,
     EvenGatherBackend, FailureAgreementBackend, PointToPointBackend, RoleExactBoundaryValue,
     SumReductionBackend, UnevenGatherBackend, VariableAllToAllBackend,
@@ -281,7 +281,7 @@ impl SubmissionBackend for MlxNeuralBackend {
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     fn bind_prefill_workspace(
         executor: &Stream,
-        grant: Rc<dyn eredu_core::backend::PrefillWorkspace>,
+        grant: Rc<dyn oi_kit_inference_core::backend::PrefillWorkspace>,
     ) -> Option<Box<dyn std::any::Any>> {
         crate::backend::nn::prefill_workspace::bind(executor, grant)
     }
@@ -470,7 +470,7 @@ impl CommunicationBackend for MlxNeuralBackend {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MlxCommunicationTensorMetadata;
 
-impl eredu_core::communication::CommunicationTensorMetadata<MlxNeuralBackend>
+impl oi_kit_inference_core::communication::CommunicationTensorMetadata<MlxNeuralBackend>
     for MlxCommunicationTensorMetadata
 {
     fn dtype(&self, tensor: &MlxTensor) -> TensorDtype {
@@ -685,7 +685,7 @@ impl BroadcastBackend for MlxNeuralBackend {
                 })?
         };
         let output = crate::backend::runtime::distributed::all_sum_for(
-            eredu_core::communication::CommunicationOperation::Broadcast,
+            oi_kit_inference_core::communication::CommunicationOperation::Broadcast,
             &contribution,
             group,
             executor,
@@ -716,7 +716,7 @@ impl BarrierBackend for MlxNeuralBackend {
         }
         let token = zeros_dtype(&[], Dtype::Float32, executor)?;
         let completed = crate::backend::runtime::distributed::payload_free_all_sum_for(
-            eredu_core::communication::CommunicationOperation::Barrier,
+            oi_kit_inference_core::communication::CommunicationOperation::Barrier,
             &token,
             group,
             executor,
@@ -772,7 +772,7 @@ impl FailureAgreementBackend for MlxNeuralBackend {
             Array::from_slice(&[i32::from(local_success)], &[1])
         };
         let output = crate::backend::runtime::distributed::payload_free_all_sum_for(
-            eredu_core::communication::CommunicationOperation::FailureAgreement,
+            oi_kit_inference_core::communication::CommunicationOperation::FailureAgreement,
             &input,
             group,
             executor,

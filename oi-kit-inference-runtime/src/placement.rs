@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{RecipeCatalog, RecipeError},
     store::{StoreError, TensorSelection},
 };
 
 use crate::{LocalModelLayout, LocalTensorLayout, TensorPlacement};
-use eredu_core::residency::parameter_binding::{
+use oi_kit_inference_core::residency::parameter_binding::{
     ResidencyDeclarationError, WeightBinding, WeightBindingSelectionError,
 };
 
@@ -26,7 +26,7 @@ pub enum RankPartitionError {
     DuplicateSource(String),
     /// The exact binding or its native realization failed.
     #[error(transparent)]
-    Binding(#[from] eredu_core::BackendFailure),
+    Binding(#[from] oi_kit_inference_core::BackendFailure),
 }
 
 /// Materialized local checkpoint values with their observed physical sources.
@@ -62,20 +62,20 @@ impl<T> RankPartition<T> {
 
 /// Resolves placement and validates the complete rank before acquiring any leases.
 pub fn load_rank_partition<B, T>(
-    store: &dyn eredu_checkpoint::store::CheckpointSource,
+    store: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     plan: &PlacementPlan,
     mut materialize: impl FnMut(
-        eredu_checkpoint::store::CheckpointLease,
-    ) -> Result<T, eredu_core::BackendFailure>,
+        oi_kit_inference_checkpoint::store::CheckpointLease,
+    ) -> Result<T, oi_kit_inference_core::BackendFailure>,
 ) -> Result<RankPartition<T>, RankPartitionError>
 where
-    B: eredu_core::checkpoint_mechanisms::CheckpointParameterBackend,
+    B: oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend,
 {
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::DerivedWeightRecipe,
         store::{EncodedTensorLease, ReadPolicy, TensorReadRequest},
     };
-    use eredu_core::{residency::parameter_binding::preflight_bindings, BackendFailure};
+    use oi_kit_inference_core::{residency::parameter_binding::preflight_bindings, BackendFailure};
 
     plan.validate()?;
     let mut loaded = BTreeSet::new();

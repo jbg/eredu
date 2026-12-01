@@ -1,7 +1,7 @@
 //! Qwen hybrid parameter identities and formats for the shared recurrent mixer.
 use super::{HybridPolicy, HybridVariant};
 use crate::gated_delta::{GatedDeltaArithmetic, GatedDeltaMixerSpec};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolutionSpec, ConvolutionActivation, Error, LinearSpec, OutputGateActivation,
     ParameterSpec,
 };
@@ -28,7 +28,7 @@ pub(super) fn recurrent_spec(
             format: crate::linear_format::standard_linear_format(
                 &weight,
                 if force_dense {
-                    eredu_checkpoint::LinearFormat::Dense
+                    oi_kit_inference_checkpoint::LinearFormat::Dense
                 } else {
                     config.linear_format(&weight)
                 },
@@ -57,7 +57,7 @@ pub(super) fn recurrent_spec(
             dense_ba,
         )?,
         convolution: CausalDepthwiseConvolutionSpec {
-            arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
             channels: qkv_width,
             kernel_size: config.linear_conv_kernel_dim,
             dilation: 1,
@@ -73,7 +73,7 @@ pub(super) fn recurrent_spec(
         l2_epsilon: epsilon,
         output_epsilon: epsilon,
         output_gate: OutputGateActivation::Silu,
-        output_arithmetic: eredu_nn::OutputGatedNormArithmetic::RoundedNormalization,
+        output_arithmetic: oi_kit_inference_nn::OutputGatedNormArithmetic::RoundedNormalization,
     };
     spec.validate()?;
     Ok(spec)

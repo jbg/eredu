@@ -1,7 +1,7 @@
 //! Semantic parameter placement for Gemma 4 components.
 
-use eredu_nn::VocabularyParallelRange;
-use eredu_runtime::{
+use oi_kit_inference_nn::VocabularyParallelRange;
+use oi_kit_inference_runtime::{
     ArchitecturePartition, LocalModelLayout, MemberSharding, ParallelPlanError, ParameterGroupSpec,
     ParameterRole, PartitionOwnership, StateLayout, TensorPlacement,
 };
@@ -26,9 +26,9 @@ pub fn vision_layer_parameter_groups(
 
 fn audio_parameter_groups(
     logical_name: &str,
-    spec: &impl eredu_nn::DeclareLogicalParameters,
+    spec: &impl oi_kit_inference_nn::DeclareLogicalParameters,
 ) -> Result<Vec<ParameterGroupSpec>, ParallelPlanError> {
-    Ok(vec![eredu_runtime::logical_parameter_group(
+    Ok(vec![oi_kit_inference_runtime::logical_parameter_group(
         logical_name,
         ParameterRole::Replicated,
         None,
@@ -655,7 +655,7 @@ fn partition_local_geometry_impl(
 pub fn local_block_args(
     config: &FamilyConfig,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<ModelArgs, ParallelPlanError> {
     let owner = config
         .text
@@ -751,7 +751,7 @@ pub(crate) fn local_block_args_at(
         .ok_or_else(|| {
             ParallelPlanError::InvalidTensor("local Gemma 4 dense width is zero".into())
         })?;
-    local.layer_schedule = eredu_core::LayerSchedule::new(layers.len(), layers)
+    local.layer_schedule = oi_kit_inference_core::LayerSchedule::new(layers.len(), layers)
         .map_err(|error| invalid(error.to_string()))?;
     if policy.feed_forward == FeedForwardPolicy::DenseWithSparseMoe {
         let fused = local_axis(
@@ -774,7 +774,7 @@ pub(crate) fn local_block_args_at(
 }
 
 fn local_axis(
-    tensor: &eredu_runtime::LocalTensorLayout,
+    tensor: &oi_kit_inference_runtime::LocalTensorLayout,
     axis: usize,
     label: &str,
 ) -> Result<i32, ParallelPlanError> {
@@ -823,7 +823,7 @@ pub(crate) fn pinned_parameter_groups(
             (
                 "per_layer_embedding",
                 format!("{root}.per_layer_embedding"),
-                &spec.embedding as &dyn eredu_nn::DeclareLogicalParameters,
+                &spec.embedding as &dyn oi_kit_inference_nn::DeclareLogicalParameters,
             ),
             (
                 "per_layer_projection",
@@ -838,7 +838,7 @@ pub(crate) fn pinned_parameter_groups(
         ] {
             extra.push((
                 role,
-                eredu_runtime::logical_parameter_group(
+                oi_kit_inference_runtime::logical_parameter_group(
                     name,
                     ParameterRole::Replicated,
                     None,
@@ -911,12 +911,12 @@ pub(crate) fn layer_parameter_groups_at(
                 .map_err(|e| invalid(e.to_string()))?,
         );
     }
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let mut replicated_members = block_spec
         .replicated_parameters()
         .map_err(|e| invalid(e.to_string()))?;
     if let Some(spec) = &routed {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         replicated_members.extend(
             spec.norms[..]
                 .logical_parameters()
@@ -930,7 +930,7 @@ pub(crate) fn layer_parameter_groups_at(
                 .map_err(|e| invalid(e.to_string()))?,
         );
     }
-    groups.push(eredu_runtime::logical_parameter_group(
+    groups.push(oi_kit_inference_runtime::logical_parameter_group(
         format!("{root}.replicated"),
         ParameterRole::Replicated,
         None,

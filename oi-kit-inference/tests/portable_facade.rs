@@ -1,13 +1,15 @@
-use eredu::api::{load_tokenizer, LoadedModel, LoadedTextModelConfig, TextInspectionOptions};
-use eredu_architectures::ModelKind;
-use eredu_core::{
+use oi_kit_inference::api::{
+    load_tokenizer, LoadedModel, LoadedTextModelConfig, TextInspectionOptions,
+};
+use oi_kit_inference_architectures::ModelKind;
+use oi_kit_inference_core::{
     BackendDescriptor, BackendProvider, BackendSession, BoundedCompletion,
     BoundedCompletionOutcome, BoundedCompletionWait, Completion, DeviceCapabilities,
     DeviceDescriptor, GenerationConfigOverrides, InspectionReadiness, ModelRuntime, ObservationSet,
     ObservationValue, PreparedModel, SessionCapabilities, Submission, TextGenerationBackend,
     TextGenerationConfig, TokenFilter, TokenOutput,
 };
-use eredu_text::tokenizer::Tokenizer as ChatTokenizer;
+use oi_kit_inference_text::tokenizer::Tokenizer as ChatTokenizer;
 use tokenizers::{models::wordlevel::WordLevel, AddedToken, Tokenizer};
 
 #[path = "portable_facade/sampling.rs"]
@@ -108,13 +110,13 @@ impl BackendProvider for MockBackend {
     }
 }
 
-impl eredu::api::TextSessionComposition for MockBackend {
+impl oi_kit_inference::api::TextSessionComposition for MockBackend {
     type Model = ();
     type Installed = MockSession;
     type Installer = MockSession;
 }
 
-impl eredu_core::backend::ModelSessionInstaller<MockBackend> for MockSession {
+impl oi_kit_inference_core::backend::ModelSessionInstaller<MockBackend> for MockSession {
     type Model = ();
     type Session = Self;
 
@@ -171,25 +173,34 @@ impl BackendSession<MockBackend> for MockSession {
     }
 }
 
-impl eredu_core::TextSessionLifecycle<MockBackend> for MockSession {
-    fn reset_session(&mut self, _: &MockBackend) -> Result<(), eredu_core::BackendFailure> {
+impl oi_kit_inference_core::TextSessionLifecycle<MockBackend> for MockSession {
+    fn reset_session(
+        &mut self,
+        _: &MockBackend,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         Ok(())
     }
 
-    fn synchronize_session(&self, _: &MockBackend) -> Result<(), eredu_core::BackendFailure> {
+    fn synchronize_session(
+        &self,
+        _: &MockBackend,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         Ok(())
     }
 }
 
-impl eredu_core::backend::CausalTextSession<MockBackend, Vec<u32>, MockToken, ()> for MockSession {}
+impl oi_kit_inference_core::backend::CausalTextSession<MockBackend, Vec<u32>, MockToken, ()>
+    for MockSession
+{
+}
 
-impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
+impl oi_kit_inference_core::backend::TextOperationDriver<MockBackend> for MockSession {
     type Prompt = Vec<u32>;
     fn prepare_text_prompt(
         backend: &MockBackend,
         ids: Vec<u32>,
     ) -> Result<
-        <MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+        <MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
         <MockBackend as BackendProvider>::Error,
     > {
         backend.calls.borrow_mut().prompts += 1;
@@ -203,68 +214,72 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
         backend: &MockBackend,
         config: TextGenerationConfig,
     ) -> Result<
-        <Self as eredu_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
+        <Self as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
         <MockBackend as BackendProvider>::Error,
-    > {
+    >{
         backend.calls.borrow_mut().configs.push(config);
         Ok(())
     }
 
     fn submit_specialized_text_operation(
         runtime: &mut ModelRuntime<MockBackend, MockSession>,
-        input: eredu_core::PendingTextInput<
-            <MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+        input: oi_kit_inference_core::PendingTextInput<
+            <MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
             <MockBackend as TextGenerationBackend>::Token,
         >,
-        decision: Option<&eredu_core::TokenSamplingDecision<'_>>,
-        _state: &mut <Self as eredu_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
+        decision: Option<&oi_kit_inference_core::TokenSamplingDecision<'_>>,
+        _state: &mut <Self as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
         _remaining_tokens: Option<usize>,
     ) -> Result<
         Submission<
-            eredu_core::TextOperationOutput<
-                <MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+            oi_kit_inference_core::TextOperationOutput<
+                <MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
                 <MockBackend as TextGenerationBackend>::Token,
             >,
             <MockBackend as TextGenerationBackend>::TextCompletion,
         >,
-        eredu_core::TextOperationError<<MockBackend as eredu_core::BackendProvider>::Error>,
-    > {
-        let decision = decision.ok_or(eredu_core::TextOperationPolicyError::MissingDecision)?;
+        oi_kit_inference_core::TextOperationError<<MockBackend as oi_kit_inference_core::BackendProvider>::Error>,
+    >{
+        let decision =
+            decision.ok_or(oi_kit_inference_core::TextOperationPolicyError::MissingDecision)?;
         let filter = decision.filter();
-        if matches!(&input, eredu_core::PendingTextInput::Continue) {
-            return Err(eredu_core::TextOperationPolicyError::UnsupportedContinuation.into());
+        if matches!(&input, oi_kit_inference_core::PendingTextInput::Continue) {
+            return Err(
+                oi_kit_inference_core::TextOperationPolicyError::UnsupportedContinuation.into(),
+            );
         }
         let submission =
-            || -> Result<Submission<<MockBackend as TextGenerationBackend>::Token, <MockBackend as TextGenerationBackend>::TextCompletion>, <MockBackend as eredu_core::BackendProvider>::Error> {
+            || -> Result<Submission<<MockBackend as TextGenerationBackend>::Token, <MockBackend as TextGenerationBackend>::TextCompletion>, <MockBackend as oi_kit_inference_core::BackendProvider>::Error> {
                 match input {
-                    eredu_core::PendingTextInput::Prefill(prompt) => {
+                    oi_kit_inference_core::PendingTextInput::Prefill(prompt) => {
                         let submission = runtime.prefill(prompt)?;
                         Ok(Submission {
                             output: runtime.backend().sample(filter)?,
                             completion: submission.completion,
                         })
                     }
-                    eredu_core::PendingTextInput::Decode(token) => {
+                    oi_kit_inference_core::PendingTextInput::Decode(token) => {
                         let submission = runtime.decode(token.0)?;
                         Ok(Submission {
                             output: runtime.backend().sample(filter)?,
                             completion: submission.completion,
                         })
                     }
-                    eredu_core::PendingTextInput::Continue => {
+                    oi_kit_inference_core::PendingTextInput::Continue => {
                         unreachable!("continuation is rejected before causal submission")
                     }
                 }
             };
-        let submission = submission().map_err(eredu_core::TextOperationError::Backend)?;
+        let submission =
+            submission().map_err(oi_kit_inference_core::TextOperationError::Backend)?;
         Ok(Submission {
-            output: eredu_core::TextOperationOutput::Token(submission.output),
+            output: oi_kit_inference_core::TextOperationOutput::Token(submission.output),
             completion: submission.completion,
         })
     }
 }
 
-impl eredu_core::AutomaticPromptCacheSession<MockBackend> for MockSession {}
+impl oi_kit_inference_core::AutomaticPromptCacheSession<MockBackend> for MockSession {}
 
 impl TextGenerationBackend for MockBackend {
     type InputTensor = u32;
@@ -275,16 +290,20 @@ impl TextGenerationBackend for MockBackend {
 }
 
 #[test]
-#[ignore = "requires EREDU_TOOL_CHECKPOINT; tokenizer/template only, no native backend"]
+#[ignore = "requires OI_KIT_INFERENCE_TOOL_CHECKPOINT; tokenizer/template only, no native backend"]
 fn lfm_checkpoint_native_tool_activation_with_portable_backend() {
-    use eredu::api::{GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput};
-    use eredu::runtime::chat::{ChatTemplateRequest, ParallelToolCallPolicy, ToolChoice};
-    use eredu_core::{FinishReason, SemanticEvent};
+    use oi_kit_inference::api::{
+        GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput,
+    };
+    use oi_kit_inference::runtime::chat::{
+        ChatTemplateRequest, ParallelToolCallPolicy, ToolChoice,
+    };
+    use oi_kit_inference_core::{FinishReason, SemanticEvent};
     use serde_json::json;
 
     let path = std::path::PathBuf::from(
-        std::env::var("EREDU_TOOL_CHECKPOINT")
-            .or_else(|_| std::env::var("EREDU_LFM2_TOOL_CHECKPOINT"))
+        std::env::var("OI_KIT_INFERENCE_TOOL_CHECKPOINT")
+            .or_else(|_| std::env::var("OI_KIT_INFERENCE_LFM2_TOOL_CHECKPOINT"))
             .unwrap(),
     );
     let config: serde_json::Value =
@@ -305,7 +324,7 @@ fn lfm_checkpoint_native_tool_activation_with_portable_backend() {
     )]));
     let start = tokenizer.token_to_id(start_text).unwrap();
     let eos = tokenizer.token_to_id("<|im_end|>").unwrap();
-    let extent = eredu_text::tokenizer::token_id_vocabulary(&tokenizer)
+    let extent = oi_kit_inference_text::tokenizer::token_id_vocabulary(&tokenizer)
         .last_key_value()
         .map(|(&id, _)| id as usize + 1)
         .unwrap();
@@ -406,7 +425,7 @@ fn lfm_checkpoint_native_tool_activation_with_portable_backend() {
         let output = model
             .session()
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&prepared),
                 settings: PreparedChatGenerationSettings {
@@ -475,9 +494,13 @@ fn lfm_checkpoint_native_tool_activation_with_portable_backend() {
 
 #[test]
 fn qwen_tool_generation_stops_at_eos_or_the_requested_call_limit() {
-    use eredu::api::{GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput};
-    use eredu::runtime::chat::{ChatTemplateRequest, ParallelToolCallPolicy, ToolChoice};
-    use eredu_core::{FinishReason, SemanticEvent};
+    use oi_kit_inference::api::{
+        GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput,
+    };
+    use oi_kit_inference::runtime::chat::{
+        ChatTemplateRequest, ParallelToolCallPolicy, ToolChoice,
+    };
+    use oi_kit_inference_core::{FinishReason, SemanticEvent};
     use serde_json::json;
     use std::num::NonZeroUsize;
     use tokenizers::{decoders::byte_level::ByteLevel, models::bpe::BPE};
@@ -596,7 +619,7 @@ fn qwen_tool_generation_stops_at_eos_or_the_requested_call_limit() {
                 let output = model
                     .session()
                     .generate(GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input: PreparedChatInput::rendered_prompt(&prepared),
                         settings: PreparedChatGenerationSettings {
@@ -654,7 +677,7 @@ fn qwen_tool_generation_stops_at_eos_or_the_requested_call_limit() {
 #[test]
 fn tokenizer_and_text_inspection_are_available_without_mlx() {
     let directory = std::env::temp_dir().join(format!(
-        "eredu-portable-inspection-{}-{:?}",
+        "oi-kit-inference-portable-inspection-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -693,10 +716,13 @@ fn tokenizer_and_text_inspection_are_available_without_mlx() {
     }
     std::fs::write(directory.join("model.safetensors"), weights).unwrap();
     assert_eq!(load_tokenizer(&directory).unwrap().get_vocab_size(false), 2);
-    let artifact =
-        eredu::api::inspect_artifact(&eredu::api::ArtifactSource::new(&directory)).unwrap();
+    let artifact = oi_kit_inference::api::inspect_artifact(
+        &oi_kit_inference::api::ArtifactSource::new(&directory),
+    )
+    .unwrap();
     let mut prepared =
-        eredu::api::PreparedTextModel::from_artifact(artifact, Default::default()).unwrap();
+        oi_kit_inference::api::PreparedTextModel::from_artifact(artifact, Default::default())
+            .unwrap();
     let report = prepared.inspect(TextInspectionOptions::default());
     assert_eq!(report.tokenizer, InspectionReadiness::Ready);
     assert_eq!(report.chat_template, InspectionReadiness::Missing);
@@ -728,9 +754,9 @@ fn portable_snapshot_checks_exact_membership_and_truncated_payloads() {
     )
     .unwrap();
     write_shard(first, "a");
-    assert!(eredu::api::inspect_safetensors_snapshot(directory.path()).is_err());
+    assert!(oi_kit_inference::api::inspect_safetensors_snapshot(directory.path()).is_err());
     write_shard(second, "b");
-    let snapshot = eredu::api::inspect_safetensors_snapshot(directory.path()).unwrap();
+    let snapshot = oi_kit_inference::api::inspect_safetensors_snapshot(directory.path()).unwrap();
     assert!(snapshot.tensor("a").is_some());
     assert!(snapshot.tensor("b").is_some());
     std::fs::write(
@@ -738,7 +764,7 @@ fn portable_snapshot_checks_exact_membership_and_truncated_payloads() {
         serde_json::json!({"weight_map":{"a":second,"b":first}}).to_string(),
     )
     .unwrap();
-    assert!(eredu::api::inspect_safetensors_snapshot(directory.path()).is_err());
+    assert!(oi_kit_inference::api::inspect_safetensors_snapshot(directory.path()).is_err());
     std::fs::write(
         &index,
         serde_json::json!({"weight_map":{"a":first,"b":second}}).to_string(),
@@ -749,7 +775,7 @@ fn portable_snapshot_checks_exact_membership_and_truncated_payloads() {
         .open(directory.path().join(second))
         .unwrap();
     file.set_len(file.metadata().unwrap().len() - 1).unwrap();
-    assert!(eredu::api::inspect_safetensors_snapshot(directory.path()).is_err());
+    assert!(oi_kit_inference::api::inspect_safetensors_snapshot(directory.path()).is_err());
 }
 
 fn sparse_vocabulary_model(logits: Vec<f32>) -> LoadedModel<MockBackend, MockSession> {
@@ -764,7 +790,9 @@ fn sparse_vocabulary_model(logits: Vec<f32>) -> LoadedModel<MockBackend, MockSes
 
 fn sparse_vocabulary_model_with_backend(
     backend: MockBackend,
-    checkpoint_generation_config: Option<eredu_core::generation::CheckpointGenerationConfig>,
+    checkpoint_generation_config: Option<
+        oi_kit_inference_core::generation::CheckpointGenerationConfig,
+    >,
 ) -> LoadedModel<MockBackend, MockSession> {
     let words = WordLevel::builder()
         .vocab(
@@ -807,8 +835,10 @@ fn sparse_vocabulary_model_with_backend(
 
 #[test]
 fn ordinary_and_semantic_generation_exclude_holes_and_padded_logits() {
-    use eredu::api::{GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput};
-    use eredu::runtime::chat::ChatTemplateRequest;
+    use oi_kit_inference::api::{
+        GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput,
+    };
+    use oi_kit_inference::runtime::chat::ChatTemplateRequest;
     for (logits, expected) in [
         (vec![0.0, 100.0, 10.0, 200.0, 300.0, 1.0, 400.0, 500.0], 2),
         // A shorter output prefix still intersects the sparse tokenizer domain.
@@ -838,7 +868,7 @@ fn ordinary_and_semantic_generation_exclude_holes_and_padded_logits() {
         let semantic = model
             .session()
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&chat),
                 settings: PreparedChatGenerationSettings {
@@ -856,7 +886,7 @@ fn ordinary_and_semantic_generation_exclude_holes_and_padded_logits() {
             // The Qwen parser also recognizes this EOS spelling as a profile stop.
             assert_eq!(
                 semantic.finish_reason,
-                eredu_core::FinishReason::StopSequence
+                oi_kit_inference_core::FinishReason::StopSequence
             );
         } else {
             assert_eq!(semantic.token_ids, [expected, expected]);

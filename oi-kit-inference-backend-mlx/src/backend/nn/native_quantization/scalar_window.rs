@@ -10,13 +10,13 @@ thread_local! {
 pub(crate) fn scope_scalar_projections(
     stream: &Stream,
     rows: i32,
-) -> Option<eredu_nn::ScalarProjectionScope> {
+) -> Option<oi_kit_inference_nn::ScalarProjectionScope> {
     if !(2..=8).contains(&rows) || !uses_metal_device(stream.get_device().ok()?.get_type().ok()?) {
         return None;
     }
     let index = stream.get_index().ok()?;
     let previous = ACTIVE_STREAM.replace(Some((index, rows)));
-    Some(eredu_nn::ScalarProjectionScope::new(move || {
+    Some(oi_kit_inference_nn::ScalarProjectionScope::new(move || {
         ACTIVE_STREAM.set(previous)
     }))
 }

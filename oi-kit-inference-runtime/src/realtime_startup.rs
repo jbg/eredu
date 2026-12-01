@@ -1,14 +1,14 @@
 //! Native mechanisms consumed by portable realtime startup.
 
-use eredu_core::sampling::DenseSamplingBackend;
+use oi_kit_inference_core::sampling::DenseSamplingBackend;
 
 use crate::state::{HybridCacheStorage, HybridState};
-use eredu_core::BackendFailure;
-use eredu_core::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_core::{
     backend::LocalComponentStorage, realtime_mechanisms::RealtimeGraphResources,
     sampling::SamplingBackend,
 };
-use eredu_nn::{AttentionCache, NeuralBackend, Tensor};
+use oi_kit_inference_nn::{AttentionCache, NeuralBackend, Tensor};
 
 use crate::{
     execution_control::SnapshotRetainedGrowth, LayerRuntimeState, ParameterUnitMechanisms,
@@ -68,8 +68,8 @@ pub trait CategoricalRealtimeState: Sized {
 
 impl<C> CategoricalRealtimeState for crate::state::KeyValueState<C>
 where
-    C: eredu_core::cache::mechanisms::ResidentKeyValueStorage
-        + eredu_core::cache::mechanisms::PagedKeyValueStorage,
+    C: oi_kit_inference_core::cache::mechanisms::ResidentKeyValueStorage
+        + oi_kit_inference_core::cache::mechanisms::PagedKeyValueStorage,
 {
     fn resident_categorical_state(layout: &StateLayout) -> Result<Self, BackendFailure> {
         Self::device(layout.clone()).map_err(BackendFailure::from_error)

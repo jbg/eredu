@@ -35,7 +35,7 @@ impl Hub {
     pub fn new(token: Option<String>, cache_dir: Option<std::path::PathBuf>) -> Result<Self> {
         Ok(Self {
             client: Client::builder()
-                .user_agent("eredu-recommendation-builder")
+                .user_agent("oi-kit-inference-recommendation-builder")
                 .connect_timeout(Duration::from_secs(15))
                 .timeout(Duration::from_secs(120))
                 .build()?,

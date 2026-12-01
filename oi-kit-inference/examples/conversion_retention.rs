@@ -3,9 +3,11 @@ mod device_selection;
 
 use std::path::PathBuf;
 
-use eredu::api::{GenerationForecastOptions, LoadedModel, PreparedChatGenerationSettings};
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference::api::{
+    GenerationForecastOptions, LoadedModel, PreparedChatGenerationSettings,
+};
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     residency::ParameterConversionRetentionPolicy, ExecutionPlan, GenerationConfigOverrides,
     TextGenerationConfig,
 };
@@ -14,7 +16,7 @@ fn main() -> anyhow::Result<()> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let artifact = arguments.first().map(PathBuf::from).ok_or_else(|| {
         anyhow::anyhow!(
-            "usage: cargo run -p eredu --example conversion_retention -- <artifact-with-tokenizer> [prompt]"
+            "usage: cargo run -p oi-kit-inference --example conversion_retention -- <artifact-with-tokenizer> [prompt]"
         )
     })?;
     let prompt = arguments

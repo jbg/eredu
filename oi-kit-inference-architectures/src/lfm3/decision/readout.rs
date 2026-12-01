@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use eredu_core::decision::{ChoiceAnswer, ChoiceProbability, DecisionAnswer};
+use oi_kit_inference_core::decision::{ChoiceAnswer, ChoiceProbability, DecisionAnswer};
 
 use super::{pointer::StatePositions, DecisionError};
 
@@ -78,7 +78,7 @@ impl Readout {
             let calibration = &found_calibration[index];
             let extraction = match state {
                 Some(state) => state.extract(start, end, cap, calibration)?,
-                None => eredu_core::decision::SpanExtraction {
+                None => oi_kit_inference_core::decision::SpanExtraction {
                     span: None,
                     found: interpolate(calibration, 0.0),
                 },

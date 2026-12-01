@@ -1,7 +1,7 @@
 //! Per-operation evidence using the ordinary bounded partition capture engine.
 use super::*;
 use crate::intervention::{evidence_selections, PartitionActivationLayout};
-use eredu_core::{
+use oi_kit_inference_core::{
     DescriptionCompleteness, ObservationCatalog, ObservationSupport, ObservationSupportReport,
 };
 
@@ -25,7 +25,9 @@ impl CaptureSession {
             .ok_or_else(|| invalid("no intervention admission"))?;
         let point = &run.plan.points()[operation];
         let operation_plan = &run.plan.plan().operations[operation];
-        if operation_plan.evidence == eredu_core::intervention::InterventionEvidence::None {
+        if operation_plan.evidence
+            == oi_kit_inference_core::intervention::InterventionEvidence::None
+        {
             return Ok(Vec::new());
         }
         // Price the temporary selections/catalogs, admitted copies and canonical
@@ -59,12 +61,12 @@ impl CaptureSession {
             // operation geometry. It never replaces the parent's capture plan.
             // The live operation key and shared intent bind it to that authority.
             let catalog = ObservationCatalog {
-                schema_version: eredu_core::DISCOVERY_SCHEMA_VERSION,
+                schema_version: oi_kit_inference_core::DISCOVERY_SCHEMA_VERSION,
                 completeness: DescriptionCompleteness::Complete,
                 points: vec![geometry],
             };
             let support = ObservationSupportReport {
-                schema_version: eredu_core::DISCOVERY_SCHEMA_VERSION,
+                schema_version: oi_kit_inference_core::DISCOVERY_SCHEMA_VERSION,
                 points: vec![ObservationSupport {
                     path: selection.path.clone(),
                     prefill: point.prefill.clone(),
@@ -78,7 +80,7 @@ impl CaptureSession {
             };
             let evidence = CapturePlan {
                 schema_version: CAPTURE_SCHEMA_VERSION,
-                provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+                provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
                 selections: vec![selection],
                 limits: self.plan.plan().limits.clone(),
             };

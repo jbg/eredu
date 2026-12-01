@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from validate_release_packages import (
-    copy_release_source, index_path, normalize_source_times,
+    index_path, normalize_source_times,
     stage_package, staging_directory, staging_root, validate_packaged_tests,
     validate_downstream_consumer, write_cargo_config,
 )
@@ -62,31 +62,6 @@ class ReleaseStagingTests(unittest.TestCase):
             self.assertEqual(record["deps"][0]["registry"], changed["index"].as_uri())
             leaf["features"] = {"extra": []}
             self.assertNotEqual(changed["index"], stage_package(leaf, leaf_archive, root / "registries", [])["index"])
-
-    def test_source_identity_ignores_mtime_but_covers_contents_modes_and_symlinks(self):
-        with tempfile.TemporaryDirectory() as temporary, redirect_stdout(io.StringIO()):
-            root = Path(temporary)
-            source = root / "source"
-            source.mkdir()
-            subprocess.run(["git", "init", "-q", str(source)], check=True)
-            file = source / "input.rs"
-            file.write_text("first")
-            def snapshot(number):
-                return copy_release_source(source, root / f"snapshot-{number}")
-            first = snapshot(1)
-            os.utime(file, (1, 1))
-            self.assertEqual(first, snapshot(2))
-            file.write_text("second")
-            second = snapshot(3)
-            self.assertNotEqual(first, second)
-            file.chmod(0o755)
-            self.assertNotEqual(second, snapshot(4))
-            link = source / "link"
-            link.symlink_to("input.rs")
-            linked = snapshot(5)
-            link.unlink()
-            link.symlink_to("missing.rs")
-            self.assertNotEqual(linked, snapshot(6))
 
     def test_real_cargo_reuses_identical_archives_and_loads_changed_same_version(self):
         with tempfile.TemporaryDirectory() as temporary, redirect_stdout(io.StringIO()):

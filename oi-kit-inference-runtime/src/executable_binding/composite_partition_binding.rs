@@ -5,14 +5,14 @@ pub use driver::*;
 
 use std::collections::BTreeSet;
 
-use eredu_core::ParallelRankTopology;
-use eredu_nn::Tensor;
+use oi_kit_inference_core::ParallelRankTopology;
+use oi_kit_inference_nn::Tensor;
 
 use crate::{
     derive_partitioned_local_layout, ArchitecturePartition, LocalModelLayout,
     PartitionedLayeredArchitecture, ReplicatedTextMaterializationTask,
 };
-use eredu_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::CommunicationManifest;
 
 use super::{
     partition_executors::PreparedCompositeExecutorPlan,
@@ -130,7 +130,7 @@ impl<A, G, W, Bank: PartitionBankPlan> PreparedCompositePartition<A, G, W, Bank>
     /// it cannot substitute a different family graph or reselect composite placement.
     fn prepare_session_runtime<B, S, R, E, F>(
         self,
-        topology: eredu_core::cache::PromptCacheTopology,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
         context: &<B::Tensor as Tensor>::Context,
         factory: F,
     ) -> Result<
@@ -138,7 +138,7 @@ impl<A, G, W, Bank: PartitionBankPlan> PreparedCompositePartition<A, G, W, Bank>
         crate::PartitionedSessionPreparationError<E>,
     >
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: crate::RuntimeState<B>,
         A: crate::composite_execution::ParallelCompositeArchitecture<B, S>
             + PartitionedLayeredArchitecture<B, S, Boundary = W>
@@ -242,7 +242,7 @@ impl<A, G, W, Bank: PartitionBankPlan> PreparedCompositePartition<A, G, W, Bank>
 /// visitor entry points.
 pub trait AuthoritativeCompositePartitionVisitor<B, S, Bank>: Sized
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: crate::RuntimeState<B>,
 {
     /// Completed neutral construction output.
@@ -256,14 +256,17 @@ where
         self,
         _prepared: PreparedCompositePartition<A, G, W, Bank>,
         _prediction: P,
-        _target_source: eredu_checkpoint::store::SharedCheckpointSource,
-        _provider_source: eredu_checkpoint::store::SharedCheckpointSource,
+        _target_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+        _provider_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         _binding: super::PredictionBinding,
     ) -> Result<Self::Output, CompositePartitionPreparationError<Self::Error>>
     where
-        B: eredu_nn::BlockwiseAttentionBackend + eredu_nn::HyperNeuralBackend,
-        A: crate::composite_execution::ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + PartitionedLayeredArchitecture<B, S, Boundary = W>
+        B: oi_kit_inference_nn::BlockwiseAttentionBackend + oi_kit_inference_nn::HyperNeuralBackend,
+        A: crate::composite_execution::ParallelCompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + PartitionedLayeredArchitecture<B, S, Boundary = W>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::Error: std::fmt::Display,
@@ -281,8 +284,11 @@ where
         prepared: PreparedCompositePartition<A, G, W, Bank>,
     ) -> Result<Self::Output, Self::Error>
     where
-        A: crate::composite_execution::ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + PartitionedLayeredArchitecture<B, S, Boundary = W>
+        A: crate::composite_execution::ParallelCompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + PartitionedLayeredArchitecture<B, S, Boundary = W>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::Error: std::fmt::Display,
@@ -292,10 +298,10 @@ where
 /// Backend-generic consumer for an exact composite partition and its paired prediction extension.
 pub trait AuthoritativeCompositePartitionPredictionTargetVisitor<B, S, M, Bank>: Sized
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::RuntimeState<B>,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
 {
@@ -311,8 +317,11 @@ where
         extension: <A as crate::speculative::PredictionTarget<B>>::Extension<M>,
     ) -> Result<Self::Output, Self::Error>
     where
-        A: crate::composite_execution::ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + PartitionedLayeredArchitecture<B, S, Boundary = W>
+        A: crate::composite_execution::ParallelCompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + PartitionedLayeredArchitecture<B, S, Boundary = W>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::Error: std::fmt::Display,
@@ -345,9 +354,9 @@ pub type CompositePartitionExecution<A, B, S, P, F, Movement, Provider, Rows, C>
                 Movement,
             >,
         >,
-        <C as eredu_core::communication::RankCommunication>::Group,
-        <C as eredu_core::communication::RankCommunication>::Route,
-        <C as eredu_core::communication::RankCommunication>::Metadata,
+        <C as oi_kit_inference_core::communication::RankCommunication>::Group,
+        <C as oi_kit_inference_core::communication::RankCommunication>::Route,
+        <C as oi_kit_inference_core::communication::RankCommunication>::Metadata,
         crate::OpaqueBoundaryTransport,
         crate::OpaqueOutputPublisher,
         crate::OpaqueFailureAgreement,
@@ -376,20 +385,23 @@ fn construct_composite_partition<A, B, S, G, W, Bank, M, C, P, F, Movement, Prov
     E,
 >
 where
-    B: eredu_core::communication::PointToPointBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context,
-        > + eredu_core::communication::BroadcastBackend
-        + eredu_core::communication::FailureAgreementBackend
-        + eredu_core::communication::EvenGatherBackend
-        + eredu_core::communication::UnevenGatherBackend
-        + eredu_core::communication::SumReductionBackend
-        + eredu_core::communication::VariableAllToAllBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_core::communication::PointToPointBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        > + oi_kit_inference_core::communication::BroadcastBackend
+        + oi_kit_inference_core::communication::FailureAgreementBackend
+        + oi_kit_inference_core::communication::EvenGatherBackend
+        + oi_kit_inference_core::communication::UnevenGatherBackend
+        + oi_kit_inference_core::communication::SumReductionBackend
+        + oi_kit_inference_core::communication::VariableAllToAllBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     B::ParallelContext: Sized,
     S: crate::RuntimeState<B>,
-    A: crate::composite_execution::ParallelCompositeArchitecture<B, S, Error = eredu_nn::Error>
-        + PartitionedLayeredArchitecture<B, S, Boundary = W>
+    A: crate::composite_execution::ParallelCompositeArchitecture<
+            B,
+            S,
+            Error = oi_kit_inference_nn::Error,
+        > + PartitionedLayeredArchitecture<B, S, Boundary = W>
         + crate::ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     W: crate::ArchitectureBoundary,
@@ -403,10 +415,13 @@ where
     >,
     M::Error: std::error::Error + Send + Sync + 'static,
     M::PolicyError: std::error::Error + Send + Sync + 'static,
-    C: eredu_core::communication::RankCommunication<Backend = B, Parallel = B::ParallelContext>,
+    C: oi_kit_inference_core::communication::RankCommunication<
+        Backend = B,
+        Parallel = B::ParallelContext,
+    >,
     P: crate::LayerwisePolicy<B, A::Unit, Error = M::PolicyError> + Clone,
-    F: eredu_core::communication::PartitionTensorAllocator<B>,
-    Movement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
+    F: oi_kit_inference_core::communication::PartitionTensorAllocator<B>,
+    Movement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>,
     Movement::Error: std::fmt::Display,
     Provider: crate::TensorParallelParameterProvider<B>,
     Provider::Error: std::fmt::Display,
@@ -415,8 +430,8 @@ where
         + Send
         + Sync
         + 'static
-        + From<eredu_core::BackendFailure>
-        + From<eredu_nn::Error>,
+        + From<oi_kit_inference_core::BackendFailure>
+        + From<oi_kit_inference_nn::Error>,
 {
     let admission = prepared.architecture().admission_config();
     let processor = prepared.processor().clone();
@@ -450,12 +465,12 @@ where
                         },
                         context,
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 let rows = row_binding
                     .map(|rows| rows.bind_rows(bound.parallel.as_ref(), bound.row_status.as_ref()))
                     .transpose()?;
                 if rows.is_some() && provider.is_none() {
-                    return Err(eredu_nn::Error::backend(
+                    return Err(oi_kit_inference_nn::Error::backend(
                         "row lookup requires a selected composite parameter provider",
                     )
                     .into());
@@ -470,7 +485,7 @@ where
                         movement,
                         provider,
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 let runtime = crate::PartitionedTextRuntime::new(
                     rank.execution_plan(),
                     executor,
@@ -482,14 +497,14 @@ where
                     rank.execution_residency(),
                     bound.bounded,
                 )
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 Ok::<_, E>((runtime, bound.state))
             },
         )
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let bound = rank
         .finish(binding, crate::PartitionedTextExecution::new())
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     Ok(super::partition_rank::BoundPartitionSession {
         session: bound.session,
         facts: PreparedCompositeSessionFacts::new(bound.facts, processor, admission),

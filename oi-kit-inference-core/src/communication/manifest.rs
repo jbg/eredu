@@ -904,7 +904,7 @@ fn boundary_frame_header(
         .map_err(|_| CommunicationManifestError::InvalidBoundaryContract)?;
     let payload_bytes = u64::try_from(payload_bytes)
         .map_err(|_| CommunicationManifestError::InvalidBoundaryContract)?;
-    let mut header = b"EREDUBND".to_vec();
+    let mut header = b"OIKITBND".to_vec();
     header.extend_from_slice(&1u16.to_le_bytes());
     header.extend_from_slice(&route.value().to_le_bytes());
     header.extend_from_slice(&ordinal.to_le_bytes());

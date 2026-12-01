@@ -1,9 +1,9 @@
 //! Group selection and packed grouped-projection implementations.
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_nn::{GatedProductPolicy, TensorParallelGroupedOutput};
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_nn::{GatedProductPolicy, TensorParallelGroupedOutput};
 
-use eredu_backend_mlx_macros::PhysicalParameters;
+use oi_kit_inference_backend_mlx_macros::PhysicalParameters;
 use safemlx::{
     error::Exception,
     ops::{

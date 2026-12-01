@@ -1,6 +1,6 @@
 //! Backend-neutral text, multimodal, and realtime model architectures.
 //!
-//! Architecture code is monomorphized over an [`eredu_nn::NeuralBackend`]. Concrete
+//! Architecture code is monomorphized over an [`oi_kit_inference_nn::NeuralBackend`]. Concrete
 //! backends retain their native tensors, packed weights, lazy graphs, fused
 //! kernels, caches, and collective implementations.
 
@@ -33,8 +33,6 @@ pub use configuration::{GgufArchitecture, ModelKind};
 /// Architecture-owned external assistant inspection and preparation.
 pub mod external_assistant;
 pub mod external_draft;
-/// Backend-neutral schedules and recipes for independent expert residency.
-pub use eredu_runtime::expert_residency;
 pub use external_assistant::{
     prepare_execution_plan_assistant, prepare_external_assistant, AssistantParameterDeclarations,
     CompatibleExternalAssistantPreparation, ExternalAssistantArchitecture,
@@ -50,6 +48,8 @@ pub use external_draft::{
     prepare_execution_plan_draft, prepare_external_draft, ExternalDraftPreparation,
     PreparedExternalDraft,
 };
+/// Backend-neutral schedules and recipes for independent expert residency.
+pub use oi_kit_inference_runtime::expert_residency;
 mod gguf_admission;
 mod gguf_catalog;
 pub use gguf_catalog::GgufTensorCatalog;

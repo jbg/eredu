@@ -1,16 +1,16 @@
 //! Strict nested Qwen3-VL dense/MoE configuration.
 
-use eredu_core::cache::PromptCacheTopology;
-use eredu_core::{
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_core::{
     attention::LayerSchedule,
     cache::{
         derive_prompt_cache_architecture_fingerprint, LayerCachePolicy, MutableStateResidency,
         StateTensorDimension, StateTensorDtype, StateTensorPolicy, StateTensorRole,
     },
 };
-use eredu_gguf::MetadataValue;
-use eredu_runtime::ModelStateIdentity;
-use eredu_runtime::StateLayout;
+use oi_kit_inference_gguf::MetadataValue;
+use oi_kit_inference_runtime::ModelStateIdentity;
+use oi_kit_inference_runtime::StateLayout;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -44,7 +44,8 @@ pub struct ModelArgs {
 impl ModelArgs {
     pub(super) fn rotary_spec(
         &self,
-    ) -> Result<eredu_nn::multimodal::MultiAxisRotarySpec, eredu_nn::Error> {
+    ) -> Result<oi_kit_inference_nn::multimodal::MultiAxisRotarySpec, oi_kit_inference_nn::Error>
+    {
         let mut spec = super::positions::mrope_spec(
             self.text.head_dim,
             self.text.rope_theta,
@@ -52,7 +53,7 @@ impl ModelArgs {
         )?;
         if self.mrope_zero_overflow {
             spec.layout =
-                eredu_nn::multimodal::MultiAxisRotaryLayout::RoundRobinSectionsWithZeroOverflow;
+                oi_kit_inference_nn::multimodal::MultiAxisRotaryLayout::RoundRobinSectionsWithZeroOverflow;
         }
         Ok(spec)
     }
@@ -438,7 +439,7 @@ pub fn state_identity(
             "Qwen3-VL owns layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         args.model_kind().canonical_name(),
         args.effective_model_type.clone(),
         prompt_cache_architecture_fingerprint(args),

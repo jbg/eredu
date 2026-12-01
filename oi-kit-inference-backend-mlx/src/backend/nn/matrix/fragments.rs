@@ -32,7 +32,7 @@ pub(crate) fn weight_payload(array: &Array) -> Option<u64> {
 pub(crate) fn retained_weight(weight: &Array, stream: &Stream) -> Result<Option<Array>, Exception> {
     super::super::parameter_conversion::retained_with(
         weight,
-        eredu_core::residency::ParameterConversionKind::ProjectionLayout,
+        oi_kit_inference_core::residency::ParameterConversionKind::ProjectionLayout,
         || pack(weight, weight.dim(0), weight.dim(1), true, stream),
     )
 }

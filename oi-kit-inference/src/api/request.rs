@@ -1,13 +1,15 @@
 //! Prepared-chat request types and semantic generation machinery.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     generation::{
         FinishReason, GenerationCancellationToken, GenerationConfigOverrides, SemanticEvent,
     },
     SpeculativeDraft, SpeculativeOutputError, SpeculativeSemanticState, TokenFilter,
     TokenFilterController,
 };
-use eredu_text::tokenizer::{ChatTemplateIdentity, ModelChatTemplate, Tokenizer as ChatTokenizer};
+use oi_kit_inference_text::tokenizer::{
+    ChatTemplateIdentity, ModelChatTemplate, Tokenizer as ChatTokenizer,
+};
 
 use super::{
     ChatCapabilityRejection, ChatRequestError, ConstraintError, ConstraintPreparationError,
@@ -38,7 +40,7 @@ pub struct PreparedChatGenerationSettings {
     /// context minus the prepared input's model positions. An unknown context
     /// or an initial diffusion mode uses a 256-token ceiling.
     pub overrides: GenerationConfigOverrides,
-    /// Sampling strategy; defaults to [`eredu_core::TextSamplingStrategy::Standard`].
+    /// Sampling strategy; defaults to [`oi_kit_inference_core::TextSamplingStrategy::Standard`].
     ///
     /// Mirostat V2 requires a positive effective temperature after checkpoint
     /// defaults and overrides are resolved. It retains penalties and replaces
@@ -46,15 +48,15 @@ pub struct PreparedChatGenerationSettings {
     /// before sampling; adaptive state tracks the constrained distribution.
     /// Prepared speculative generation retains adaptive state per lane and
     /// disables exact optimistic lookahead promotion for Mirostat V2.
-    pub strategy: eredu_core::TextSamplingStrategy,
+    pub strategy: oi_kit_inference_core::TextSamplingStrategy,
     /// Deterministic root seed used by the selected backend for stochastic sampling.
     pub seed: u64,
     /// Prompt chunking for eligible ordinary text execution (automatic by default).
     /// Media, bounded observations, and speculative execution retain their full pass.
-    pub prefill: eredu_core::PrefillChunkPolicy,
+    pub prefill: oi_kit_inference_core::PrefillChunkPolicy,
     /// Initial decoding policy. Absence inherits the session's drafting selection,
     /// or the target's trained default when no drafting policy is retained.
-    pub decoding_mode: Option<eredu_core::decoding::DecodingMode>,
+    pub decoding_mode: Option<oi_kit_inference_core::decoding::DecodingMode>,
     /// Emits replaceable tentative blocks through bounded observed delivery.
     /// Draft IDs never enter committed text, tool constraints, or semantic parsing.
     pub draft_events: bool,
@@ -136,7 +138,10 @@ impl<'a, P> PreparedChatInput<'a, P> {
         }
     }
 
-    pub(super) fn validate_session(&self, session: &str) -> Result<(), eredu_core::BackendFailure> {
+    pub(super) fn validate_session(
+        &self,
+        session: &str,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         if let Self::SessionBound {
             prepared_chat,
             payload,
@@ -176,7 +181,8 @@ pub struct GenerationRequest<'a, P, F> {
     /// One-shot cooperative-cancellation token for this request.
     pub cancellation: GenerationCancellationToken,
     /// Optional thread-safe mode commands shared with uninterrupted advancement.
-    pub control_handle: Option<&'a eredu_core::execution_control::GenerationControlHandle>,
+    pub control_handle:
+        Option<&'a oi_kit_inference_core::execution_control::GenerationControlHandle>,
     /// Called synchronously as each semantic event becomes available.
     pub on_event: F,
 }
@@ -198,10 +204,10 @@ impl<P, F> GenerationRequest<'_, P, F> {
 pub enum PreparedChatError {
     /// Prompt-cache format, storage or resource failure.
     #[error(transparent)]
-    PromptCache(#[from] eredu_core::cache::PromptCacheStoreError),
+    PromptCache(#[from] oi_kit_inference_core::cache::PromptCacheStoreError),
     /// Exact input accounting or capability observation failed.
     #[error(transparent)]
-    Capability(#[from] eredu_core::CapabilityError),
+    Capability(#[from] oi_kit_inference_core::CapabilityError),
     /// Observed decoder IDs do not cover the prepared model positions.
     #[error("prepared decoder alignment has {actual} IDs for {expected} model positions")]
     Alignment {
@@ -213,7 +219,7 @@ pub enum PreparedChatError {
 
     /// Requested decoding policy conflicts with the retained execution.
     #[error(transparent)]
-    Decoding(#[from] eredu_core::decoding::DecodingModeError),
+    Decoding(#[from] oi_kit_inference_core::decoding::DecodingModeError),
     /// Portable text preparation failed.
     #[error(transparent)]
     Text(#[from] TextModelError),
@@ -228,19 +234,19 @@ pub enum PreparedChatError {
 
     /// Neutral physical-operation or retained mode-admission failure.
     #[error(transparent)]
-    Operation(#[from] eredu_core::TextOperationPolicyError),
+    Operation(#[from] oi_kit_inference_core::TextOperationPolicyError),
     /// Capture admission, accounting, or transport bounds rejected the request.
     #[error(transparent)]
-    Capture(#[from] eredu_core::capture::CaptureError),
+    Capture(#[from] oi_kit_inference_core::capture::CaptureError),
     /// The selected backend failed submission, completion, or token extraction.
     #[error("selected backend failed prepared-chat generation: {0}")]
-    Backend(#[source] eredu_core::BackendFailure),
+    Backend(#[source] oi_kit_inference_core::BackendFailure),
     /// Portable constraint construction or advancement failed.
     #[error(transparent)]
     Constraint(#[from] ConstraintError),
     /// Portable generation lifecycle state was invalid.
     #[error(transparent)]
-    Generation(#[from] eredu_core::generation::GenerationError),
+    Generation(#[from] oi_kit_inference_core::generation::GenerationError),
     /// Prompt or incremental token decoding failed.
     #[error(transparent)]
     Tokenizer(#[from] TextDecoderError),
@@ -253,13 +259,13 @@ pub enum PreparedChatError {
 }
 
 #[cfg(feature = "tensor-capture")]
-impl From<eredu_core::run_preparation::TextCaptureSetupError> for PreparedChatError {
-    fn from(error: eredu_core::run_preparation::TextCaptureSetupError) -> Self {
+impl From<oi_kit_inference_core::run_preparation::TextCaptureSetupError> for PreparedChatError {
+    fn from(error: oi_kit_inference_core::run_preparation::TextCaptureSetupError) -> Self {
         match error {
-            eredu_core::run_preparation::TextCaptureSetupError::Capture(error) => {
+            oi_kit_inference_core::run_preparation::TextCaptureSetupError::Capture(error) => {
                 Self::Capture(error)
             }
-            eredu_core::run_preparation::TextCaptureSetupError::Preparation(error) => {
+            oi_kit_inference_core::run_preparation::TextCaptureSetupError::Preparation(error) => {
                 Self::Backend(error)
             }
         }
@@ -298,7 +304,8 @@ pub struct PreparedChatSpeculativeBatchLane<'a, P> {
     /// One-shot cooperative-cancellation token owned only by this lane.
     pub cancellation: GenerationCancellationToken,
     /// Independent command mailbox for this lane.
-    pub control_handle: Option<&'a eredu_core::execution_control::GenerationControlHandle>,
+    pub control_handle:
+        Option<&'a oi_kit_inference_core::execution_control::GenerationControlHandle>,
     /// Called synchronously for canonical events from only this lane.
     pub on_event: Box<dyn FnMut(SemanticEvent) + 'a>,
 }
@@ -338,7 +345,9 @@ impl TokenFilterController for PreparedChatSpeculativeConstraint {
         self.controller.current_filter()
     }
 
-    fn current_decision(&mut self) -> Result<eredu_core::TokenSamplingDecision<'_>, Self::Error> {
+    fn current_decision(
+        &mut self,
+    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
         self.controller.current_decision()
     }
 
@@ -351,16 +360,16 @@ impl TokenFilterController for PreparedChatSpeculativeConstraint {
     }
 }
 
-impl eredu_core::SpeculativeTokenFilterController for PreparedChatSpeculativeConstraint {
+impl oi_kit_inference_core::SpeculativeTokenFilterController for PreparedChatSpeculativeConstraint {
     fn continuation_storage_bytes(&self, additional_tokens: u64) -> Option<u64> {
-        eredu_core::SpeculativeTokenFilterController::continuation_storage_bytes(
+        oi_kit_inference_core::SpeculativeTokenFilterController::continuation_storage_bytes(
             &self.controller,
             additional_tokens,
         )
     }
 
     fn control_snapshot_bytes(&self) -> Option<u64> {
-        eredu_runtime::execution_control::SnapshotTokenController::snapshot_storage_bytes(
+        oi_kit_inference_runtime::execution_control::SnapshotTokenController::snapshot_storage_bytes(
             &self.controller,
         )
     }
@@ -372,8 +381,11 @@ impl eredu_core::SpeculativeTokenFilterController for PreparedChatSpeculativeCon
     fn decision_at(
         &self,
         history: &[u32],
-    ) -> Result<eredu_core::TokenSamplingDecision<'_>, Self::Error> {
-        eredu_core::SpeculativeTokenFilterController::decision_at(&self.controller, history)
+    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
+        oi_kit_inference_core::SpeculativeTokenFilterController::decision_at(
+            &self.controller,
+            history,
+        )
     }
 
     fn prefix_is_complete(&self, history: &[u32]) -> Result<bool, Self::Error> {
@@ -581,17 +593,17 @@ pub(super) fn prepared_text_control_runtime(
 
 pub(super) enum GenerationStepKind {
     ModeChanged {
-        acknowledgement: eredu_core::decoding::ModeChangeAcknowledgement,
-        position: eredu_core::refinement::GenerationPosition,
+        acknowledgement: oi_kit_inference_core::decoding::ModeChangeAcknowledgement,
+        position: oi_kit_inference_core::refinement::GenerationPosition,
     },
     Token {
         token: u32,
-        score_kind: eredu_core::refinement::PredictionScoreKind,
-        position: eredu_core::refinement::GenerationPosition,
+        score_kind: oi_kit_inference_core::refinement::PredictionScoreKind,
+        position: oi_kit_inference_core::refinement::GenerationPosition,
     },
     Progress {
-        progress: eredu_core::TextProgress,
-        position: eredu_core::refinement::GenerationPosition,
+        progress: oi_kit_inference_core::TextProgress,
+        position: oi_kit_inference_core::refinement::GenerationPosition,
     },
     #[cfg(feature = "tensor-capture")]
     Failed,
@@ -599,13 +611,14 @@ pub(super) enum GenerationStepKind {
 
 pub(super) struct BackendGenerationTokenSource<'a, 'delivery, B, S>
 where
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
 {
-    pub(super) generator: eredu_core::ControlledTextGeneration<'a, B, ConstraintController, S>,
+    pub(super) generator:
+        oi_kit_inference_core::ControlledTextGeneration<'a, B, ConstraintController, S>,
     pub(super) on_token: Option<&'delivery mut GenerationStepCallback<'delivery>>,
     pub(super) delivery_failure:
-        Option<&'delivery dyn Fn() -> Option<eredu_core::capture::CaptureError>>,
+        Option<&'delivery dyn Fn() -> Option<oi_kit_inference_core::capture::CaptureError>>,
     pub(super) generation_started: std::time::Instant,
     pub(super) time_to_first_token: Option<std::time::Duration>,
     pub(super) prompt_cache: Option<super::prompt_cache::PromptCacheRun<'a, B, S>>,
@@ -614,8 +627,8 @@ where
 
 impl<B, S> CommittedTokenSource for BackendGenerationTokenSource<'_, '_, B, S>
 where
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
 {
     type Error = PreparedChatError;
 
@@ -626,13 +639,13 @@ where
         map_source: impl FnOnce(Self::Error) -> E,
     ) -> Result<Option<T>, E> {
         self.generator.finish_text_preparation_cancellable(
-            eredu_core::run_preparation::TextPreparationStage::Delivery,
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Delivery,
             local.map(|value| (!cancelled).then_some(value)),
             |error| map_source(PreparedChatError::Backend(error)),
         )
     }
 
-    fn delivery_failure(&self) -> Option<eredu_core::capture::CaptureError> {
+    fn delivery_failure(&self) -> Option<oi_kit_inference_core::capture::CaptureError> {
         self.delivery_failure.and_then(|failure| failure())
     }
 
@@ -657,14 +670,14 @@ where
         };
         #[cfg(feature = "tensor-capture")]
         let capture = self.generator.take_captured_step().map_err(|error| {
-            PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error))
+            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
         })?;
         #[cfg(not(feature = "tensor-capture"))]
         self.generator.settle_step().map_err(|error| {
-            PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error))
+            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
         })?;
         let (outcome, record) = match advance {
-            Some(eredu_core::TextAdvancement::ModeChanged(acknowledgement)) => (
+            Some(oi_kit_inference_core::TextAdvancement::ModeChanged(acknowledgement)) => (
                 SourceAdvancement::Progress,
                 GenerationStepKind::ModeChanged {
                     acknowledgement,
@@ -672,14 +685,14 @@ where
                 },
             ),
             None => return Ok(SourceAdvancement::Finished),
-            Some(eredu_core::TextAdvancement::Progress(progress)) => (
+            Some(oi_kit_inference_core::TextAdvancement::Progress(progress)) => (
                 SourceAdvancement::Progress,
                 GenerationStepKind::Progress {
                     progress,
                     position: self.generator.position(),
                 },
             ),
-            Some(eredu_core::TextAdvancement::Token(token)) => {
+            Some(oi_kit_inference_core::TextAdvancement::Token(token)) => {
                 if self.time_to_first_token.is_none() {
                     self.time_to_first_token = Some(self.generation_started.elapsed());
                 }
@@ -710,7 +723,7 @@ where
             .filter(|cache| publishable && cache.publication_due(step, &self.cancellation))
         {
             if let Some(runtime) = self.generator.prefill_boundary().map_err(|error| {
-                PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error))
+                PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
             })? {
                 cache.publish(runtime, &self.cancellation)?;
             }
@@ -813,10 +826,10 @@ fn recognize_gemma_protocol(
         Ok(ids) => ids,
         Err(_) => return None,
     };
-    let reasoning_sentinel = "__eredu_reasoning_probe_7c91__";
-    let visible_sentinel = "__eredu_visible_probe_28ad__";
+    let reasoning_sentinel = "__oi_kit_inference_reasoning_probe_7c91__";
+    let visible_sentinel = "__oi_kit_inference_visible_probe_28ad__";
     let probe_messages = vec![
-        serde_json::json!({"role": "user", "content": "__eredu_user_probe__"}),
+        serde_json::json!({"role": "user", "content": "__oi_kit_inference_user_probe__"}),
         serde_json::json!({
             "role": "assistant",
             "reasoning_content": reasoning_sentinel,
@@ -846,7 +859,7 @@ fn recognize_gemma_protocol(
     let mut thinking_off = serde_json::Map::new();
     thinking_off.insert("enable_thinking".into(), serde_json::Value::Bool(false));
     let generation_messages =
-        vec![serde_json::json!({"role": "user", "content": "__eredu_prompt_probe__"})];
+        vec![serde_json::json!({"role": "user", "content": "__oi_kit_inference_prompt_probe__"})];
     for kwargs in [&thinking_on, &thinking_off] {
         let with_prompt = match tokenizer.apply_chat_template_json(
             selected_template.clone(),
@@ -876,7 +889,7 @@ fn recognize_gemma_protocol(
     let tools = vec![serde_json::json!({
         "type": "function",
         "function": {
-            "name": "eredu_probe",
+            "name": "oi_kit_inference_probe",
             "description": "protocol probe",
             "parameters": {
                 "type": "object",
@@ -907,7 +920,7 @@ fn recognize_gemma_protocol(
                 "id": "probe-call",
                 "type": "function",
                 "function": {
-                    "name": "eredu_probe",
+                    "name": "oi_kit_inference_probe",
                     "arguments": {"value": "probe-value"}
                 }
             }]
@@ -931,7 +944,7 @@ fn recognize_gemma_protocol(
             .ok()
             .and_then(|rendered| rendered.into_iter().next())
             .is_some_and(|rendered| {
-                rendered.contains(&format!("{TOOL_CALL_OPEN}call:eredu_probe{{"))
+                rendered.contains(&format!("{TOOL_CALL_OPEN}call:oi_kit_inference_probe{{"))
                     && rendered.contains(TOOL_CALL_CLOSE)
                     && rendered.contains(TOOL_RESPONSE_OPEN)
                     && rendered.contains("probe-response")
@@ -945,7 +958,7 @@ fn recognize_gemma_protocol(
                 "id": "probe-call",
                 "type": "function",
                 "function": {
-                    "name": "eredu_probe",
+                    "name": "oi_kit_inference_probe",
                     "arguments": "{\"value\":\"probe-value\"}"
                 }
             }]
@@ -969,7 +982,7 @@ fn recognize_gemma_protocol(
             .ok()
             .and_then(|rendered| rendered.into_iter().next())
             .is_some_and(|rendered| {
-                rendered.contains(&format!("{TOOL_CALL_OPEN}call:eredu_probe{{"))
+                rendered.contains(&format!("{TOOL_CALL_OPEN}call:oi_kit_inference_probe{{"))
                     && rendered.contains(TOOL_CALL_CLOSE)
                     && rendered.contains(TOOL_RESPONSE_OPEN)
                     && rendered.contains("probe-response")
@@ -1032,13 +1045,13 @@ fn recognize_inkling_protocol(
     .to_vec();
     resolve_structural_tokens(tokenizer, &structural_tokens).ok()?;
 
-    let reasoning_sentinel = "__eredu_inkling_reasoning_probe_7c91__";
-    let visible_sentinel = "__eredu_inkling_visible_probe_28ad__";
+    let reasoning_sentinel = "__oi_kit_inference_inkling_reasoning_probe_7c91__";
+    let visible_sentinel = "__oi_kit_inference_inkling_visible_probe_28ad__";
     let rendered = tokenizer
         .apply_chat_template_json(
             selected_template.clone(),
             [vec![
-                serde_json::json!({"role": "user", "content": "__eredu_inkling_user_probe__"}),
+                serde_json::json!({"role": "user", "content": "__oi_kit_inference_inkling_user_probe__"}),
                 serde_json::json!({
                     "role": "assistant",
                     "reasoning_content": reasoning_sentinel,
@@ -1060,7 +1073,7 @@ fn recognize_inkling_protocol(
         return None;
     }
 
-    let generation_probe = "__eredu_inkling_prompt_probe__";
+    let generation_probe = "__oi_kit_inference_inkling_prompt_probe__";
     let generation_messages =
         vec![serde_json::json!({"role": "user", "content": generation_probe})];
     let user_frame = format!("<|message_user|>{CONTENT_TEXT}{generation_probe}{END_MESSAGE}");
@@ -1128,14 +1141,14 @@ fn recognize_inkling_protocol(
             rendered.contains(concat!(
                 "<|message_system|>tool_declare<|content_xml|>",
                 "[{\"description\":\"protocol recognition probe\",\"name\":",
-                "\"eredu_probe_7c91\",\"parameters\":"
+                "\"oi_kit_inference_probe_7c91\",\"parameters\":"
             )) && rendered.contains(concat!(
-                "<|message_model|>eredu_probe_7c91<|content_invoke_tool_json|>",
-                "{\"name\":\"eredu_probe_7c91\",\"args\":{\"value\":\"probe-value\"}}",
+                "<|message_model|>oi_kit_inference_probe_7c91<|content_invoke_tool_json|>",
+                "{\"name\":\"oi_kit_inference_probe_7c91\",\"args\":{\"value\":\"probe-value\"}}",
                 "<|end_message|>"
             )) && rendered.contains(concat!(
-                "<|message_tool|>eredu_probe_7c91<|content_text|>",
-                "\"__eredu_tool_result_probe__\"<|end_message|>"
+                "<|message_tool|>oi_kit_inference_probe_7c91<|content_text|>",
+                "\"__oi_kit_inference_tool_result_probe__\"<|end_message|>"
             ))
         });
     let string_tool_arguments = tool_tokens_valid
@@ -1147,7 +1160,7 @@ fn recognize_inkling_protocol(
         )
         .is_some_and(|rendered| {
             rendered.contains(CONTENT_INVOKE_TOOL_JSON)
-                && rendered.contains("__eredu_tool_result_probe__")
+                && rendered.contains("__oi_kit_inference_tool_result_probe__")
         });
     let tool_output_protocol = mapping_tool_arguments || string_tool_arguments;
 
@@ -1199,15 +1212,15 @@ fn recognize_muse_atem_protocol(
 
     let rendered = render_reasoning_protocol_probe(tokenizer, selected_template, model_id)?;
     let expected = concat!(
-        "<|start|>assistant to=self<|message|>__eredu_reasoning_probe__<|eom|>",
-        "<|start|>assistant to=user<|message|>__eredu_visible_probe__<|eot|>"
+        "<|start|>assistant to=self<|message|>__oi_kit_inference_reasoning_probe__<|eom|>",
+        "<|start|>assistant to=user<|message|>__oi_kit_inference_visible_probe__<|eot|>"
     );
     if !rendered.contains(expected) {
         return None;
     }
 
     let generation_messages =
-        vec![serde_json::json!({"role": "user", "content": "__eredu_atem_prompt__"})];
+        vec![serde_json::json!({"role": "user", "content": "__oi_kit_inference_atem_prompt__"})];
     let protocols = [
         (
             "muse-glimmer.atem.v1",
@@ -1295,13 +1308,13 @@ fn recognize_muse_atem_protocol(
     );
     let mapping_tool_arguments = mapping.as_deref().is_some_and(|rendered| {
         [
-            "<|start|>assistant to=self<|message|>__eredu_reasoning_probe__<|eom|>",
-            "<|start|>assistant to=eredu_probe_7c91<|message|>",
+            "<|start|>assistant to=self<|message|>__oi_kit_inference_reasoning_probe__<|eom|>",
+            "<|start|>assistant to=oi_kit_inference_probe_7c91<|message|>",
             "<atem:function_calls>",
-            "<atem:invoke name=\"eredu_probe_7c91\">",
+            "<atem:invoke name=\"oi_kit_inference_probe_7c91\">",
             "<atem:parameter name=\"value\">probe-value</atem:parameter>",
-            "<|start|>tool eredu_probe_7c91<|message|><tool_output name=\"eredu_probe_7c91\">",
-            "__eredu_tool_result_probe__",
+            "<|start|>tool oi_kit_inference_probe_7c91<|message|><tool_output name=\"oi_kit_inference_probe_7c91\">",
+            "__oi_kit_inference_tool_result_probe__",
         ]
         .iter()
         .all(|marker| rendered.contains(marker))
@@ -1349,7 +1362,7 @@ fn render_protocol_probe(
     let tools = vec![serde_json::json!({
         "type": "function",
         "function": {
-            "name": "eredu_probe_7c91",
+            "name": "oi_kit_inference_probe_7c91",
             "description": "protocol recognition probe",
             "parameters": {
                 "type": "object",
@@ -1360,32 +1373,32 @@ fn render_protocol_probe(
         }
     })];
     let messages = vec![
-        serde_json::json!({"role": "user", "content": "__eredu_user_probe__"}),
+        serde_json::json!({"role": "user", "content": "__oi_kit_inference_user_probe__"}),
         serde_json::json!({
             "role": "assistant",
             "content": "",
-            "reasoning_content": "__eredu_reasoning_probe__",
-            "thinking": "__eredu_reasoning_probe__",
+            "reasoning_content": "__oi_kit_inference_reasoning_probe__",
+            "thinking": "__oi_kit_inference_reasoning_probe__",
             "tool_calls": [{
                 "id": "abc123456",
                 "type": "function",
                 "function": {
-                    "name": "eredu_probe_7c91",
+                    "name": "oi_kit_inference_probe_7c91",
                     "arguments": arguments
                 }
             }]
         }),
         serde_json::json!({
             "role": "tool",
-            "name": "eredu_probe_7c91",
+            "name": "oi_kit_inference_probe_7c91",
             "tool_call_id": "abc123456",
-            "content": "\"__eredu_tool_result_probe__\""
+            "content": "\"__oi_kit_inference_tool_result_probe__\""
         }),
         serde_json::json!({
             "role": "assistant",
-            "content": "__eredu_intermediate_assistant_probe__"
+            "content": "__oi_kit_inference_intermediate_assistant_probe__"
         }),
-        serde_json::json!({"role": "user", "content": "__eredu_followup_probe__"}),
+        serde_json::json!({"role": "user", "content": "__oi_kit_inference_followup_probe__"}),
     ];
     tokenizer
         .apply_chat_template_json(
@@ -1410,13 +1423,13 @@ fn render_reasoning_protocol_probe(
         .apply_chat_template_json(
             selected_template.clone(),
             [vec![
-                serde_json::json!({"role": "user", "content": "__eredu_user_probe__"}),
+                serde_json::json!({"role": "user", "content": "__oi_kit_inference_user_probe__"}),
                 serde_json::json!({
                     "role": "assistant",
-                    "reasoning_content": "__eredu_reasoning_probe__",
-                    "thinking": "__eredu_reasoning_probe__",
-                    "think": "__eredu_reasoning_probe__",
-                    "content": "__eredu_visible_probe__"
+                    "reasoning_content": "__oi_kit_inference_reasoning_probe__",
+                    "thinking": "__oi_kit_inference_reasoning_probe__",
+                    "think": "__oi_kit_inference_reasoning_probe__",
+                    "content": "__oi_kit_inference_visible_probe__"
                 }),
             ]],
             Some(&[]),
@@ -1501,13 +1514,15 @@ fn recognize_remaining_protocols(
         tokenizer,
         selected_template,
         model_id,
-        serde_json::json!({"value": "__eredu_mapping_argument_probe__"}),
+        serde_json::json!({"value": "__oi_kit_inference_mapping_argument_probe__"}),
     );
     let string = render_protocol_probe(
         tokenizer,
         selected_template,
         model_id,
-        serde_json::Value::String(r#"{"value":"__eredu_string_argument_probe__"}"#.into()),
+        serde_json::Value::String(
+            r#"{"value":"__oi_kit_inference_string_argument_probe__"}"#.into(),
+        ),
     );
     let supports = |rendered: &Option<String>, required: &[&str]| {
         rendered
@@ -1522,7 +1537,7 @@ fn recognize_remaining_protocols(
         "<|tool_call_end|>",
         "<|tool_calls_section_end|>",
         "## Return of abc123456",
-        "__eredu_tool_result_probe__",
+        "__oi_kit_inference_tool_result_probe__",
     ];
     let kimi_mapping = supports(&mapping, &kimi_markers);
     let kimi_string = supports(&string, &kimi_markers);
@@ -1541,23 +1556,24 @@ fn recognize_remaining_protocols(
         "<｜tool▁calls▁begin｜>",
         "<｜tool▁call▁begin｜>",
         "<｜tool▁sep｜>",
-        "eredu_probe_7c91",
+        "oi_kit_inference_probe_7c91",
         "<｜tool▁call▁end｜>",
         "<｜tool▁calls▁end｜>",
-        "__eredu_tool_result_probe__",
+        "__oi_kit_inference_tool_result_probe__",
     ];
     let deepseek_mapping = supports(&mapping, &deepseek_common);
     let deepseek_string = supports(&string, &deepseek_common);
     if deepseek_mapping || deepseek_string {
         let rendered = mapping.as_deref().or(string.as_deref())?;
-        let (identity, spec) = if rendered
-            .contains("<｜tool▁call▁begin｜>function<｜tool▁sep｜>eredu_probe_7c91\n```json\n")
-        {
+        let (identity, spec) = if rendered.contains(
+            "<｜tool▁call▁begin｜>function<｜tool▁sep｜>oi_kit_inference_probe_7c91\n```json\n",
+        ) {
             (
                 "deepseek.structural-json-tools.v1",
                 &DEEPSEEK_STRUCTURAL_JSON_TOOL_SPEC,
             )
-        } else if rendered.contains("<｜tool▁call▁begin｜>eredu_probe_7c91<｜tool▁sep｜>")
+        } else if rendered
+            .contains("<｜tool▁call▁begin｜>oi_kit_inference_probe_7c91<｜tool▁sep｜>")
         {
             (
                 "deepseek.structural-json-tools.v2",
@@ -1578,9 +1594,9 @@ fn recognize_remaining_protocols(
 
     let lfm2_markers = [
         "<|tool_call_start|>",
-        "eredu_probe_7c91(",
+        "oi_kit_inference_probe_7c91(",
         "<|tool_call_end|>",
-        "__eredu_tool_result_probe__",
+        "__oi_kit_inference_tool_result_probe__",
     ];
     let lfm2_mapping = supports(&mapping, &lfm2_markers);
     let lfm2_string = supports(&string, &lfm2_markers);
@@ -1597,21 +1613,21 @@ fn recognize_remaining_protocols(
 
     let qwen_markers = [
         "<tool_call>",
-        "eredu_probe_7c91",
+        "oi_kit_inference_probe_7c91",
         "<tool_response>",
-        "__eredu_tool_result_probe__",
+        "__oi_kit_inference_tool_result_probe__",
     ];
     let qwen_mapping = supports(&mapping, &qwen_markers);
     let qwen_string = supports(&string, &qwen_markers);
     if qwen_mapping || qwen_string {
         let tagged_mapping = mapping.as_deref().is_some_and(|rendered| {
             rendered.contains(
-                "<tool_call>\n<function=eredu_probe_7c91>\n<parameter=value>\n__eredu_mapping_argument_probe__\n</parameter>\n</function>\n</tool_call>",
+                "<tool_call>\n<function=oi_kit_inference_probe_7c91>\n<parameter=value>\n__oi_kit_inference_mapping_argument_probe__\n</parameter>\n</function>\n</tool_call>",
             )
         });
         let tagged_string = string.as_deref().is_some_and(|rendered| {
-            rendered.contains("<function=eredu_probe_7c91>\n<parameter=value>")
-                && rendered.contains("__eredu_string_argument_probe__")
+            rendered.contains("<function=oi_kit_inference_probe_7c91>\n<parameter=value>")
+                && rendered.contains("__oi_kit_inference_string_argument_probe__")
         });
         if tagged_mapping || tagged_string {
             let mut effort_kwargs = serde_json::Map::new();
@@ -1621,7 +1637,7 @@ fn recognize_remaining_protocols(
                     selected_template.clone(),
                     [vec![serde_json::json!({
                         "role": "user",
-                        "content": "__eredu_effort_probe__"
+                        "content": "__oi_kit_inference_effort_probe__"
                     })]],
                     Some(&[]),
                     model_id,
@@ -1655,7 +1671,7 @@ fn recognize_remaining_protocols(
         }
         let json_in_xml = |rendered: &Option<String>| {
             rendered.as_deref().is_some_and(|rendered| {
-                rendered.contains("\"name\": \"eredu_probe_7c91\"")
+                rendered.contains("\"name\": \"oi_kit_inference_probe_7c91\"")
                     && rendered.contains("\"arguments\":")
             })
         };
@@ -1667,7 +1683,7 @@ fn recognize_remaining_protocols(
         let reasoning = render_reasoning_protocol_probe(tokenizer, selected_template, model_id)
             .is_some_and(|rendered| {
                 rendered.contains(
-                    "<think>\n__eredu_reasoning_probe__\n</think>\n\n__eredu_visible_probe__",
+                    "<think>\n__oi_kit_inference_reasoning_probe__\n</think>\n\n__oi_kit_inference_visible_probe__",
                 )
             });
         let (identity, spec) = if reasoning {
@@ -1687,10 +1703,10 @@ fn recognize_remaining_protocols(
 
     let mistral_markers = [
         "[TOOL_CALLS]",
-        "eredu_probe_7c91",
+        "oi_kit_inference_probe_7c91",
         "abc123456",
         "[TOOL_RESULTS]",
-        "__eredu_tool_result_probe__",
+        "__oi_kit_inference_tool_result_probe__",
     ];
     let mistral_mapping = supports(&mapping, &mistral_markers);
     let mistral_string = supports(&string, &mistral_markers);
@@ -1718,9 +1734,9 @@ fn recognize_remaining_protocols(
 
     let nemotron_markers = [
         "<TOOLCALL>[",
-        "eredu_probe_7c91",
+        "oi_kit_inference_probe_7c91",
         "<TOOL_RESPONSE>[",
-        "__eredu_tool_result_probe__",
+        "__oi_kit_inference_tool_result_probe__",
     ];
     let nemotron_mapping = supports(&mapping, &nemotron_markers);
     let nemotron_string = supports(&string, &nemotron_markers);
@@ -1748,9 +1764,9 @@ fn recognize_remaining_protocols(
     }
 
     let llama_markers = [
-        "eredu_probe_7c91",
+        "oi_kit_inference_probe_7c91",
         "\"parameters\"",
-        "__eredu_tool_result_probe__",
+        "__oi_kit_inference_tool_result_probe__",
     ];
     let llama_mapping = supports(&mapping, &llama_markers);
     let llama_string = supports(&string, &llama_markers);
@@ -2330,7 +2346,7 @@ pub(super) fn prepare_chat_from_parts_with_history(
 
 #[cfg(feature = "tensor-capture")]
 pub(super) type GenerationStepCallback<'a> =
-    dyn FnMut(GenerationStepKind, Option<eredu_core::capture::CapturedStep>, f64) + 'a;
+    dyn FnMut(GenerationStepKind, Option<oi_kit_inference_core::capture::CapturedStep>, f64) + 'a;
 
 #[cfg(not(feature = "tensor-capture"))]
 pub(super) type GenerationStepCallback<'a> = dyn FnMut(GenerationStepKind, f64) + 'a;

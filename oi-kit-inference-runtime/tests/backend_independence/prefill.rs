@@ -1,5 +1,5 @@
 use super::*;
-use eredu_runtime::prefill::ChunkedPrefillRequest;
+use oi_kit_inference_runtime::prefill::ChunkedPrefillRequest;
 
 #[derive(Clone)]
 struct Request {
@@ -76,7 +76,11 @@ fn distributed_prefill_cursor_rejections_preserve_committed_prefix_and_retry() {
                         .unwrap();
                     let mut stale = cursor.clone();
                     session
-                        .advance_prefill(&mut cursor, &(), &mut eredu_runtime::NoopObserver)
+                        .advance_prefill(
+                            &mut cursor,
+                            &(),
+                            &mut oi_kit_inference_runtime::NoopObserver,
+                        )
                         .unwrap();
                     assert_eq!(cursor.position(), 1);
                     let baseline = session.report().unwrap().state_report().to_vec();
@@ -84,7 +88,7 @@ fn distributed_prefill_cursor_rejections_preserve_committed_prefix_and_retry() {
                     // One rank tries replaying an old cursor after a successful commit.
                     let wrong = if rank == 0 { &mut stale } else { &mut cursor };
                     assert!(session
-                        .advance_prefill(wrong, &(), &mut eredu_runtime::NoopObserver)
+                        .advance_prefill(wrong, &(), &mut oi_kit_inference_runtime::NoopObserver)
                         .is_err());
                     assert_eq!(counters.snapshot().forward_calls, forwards);
                     assert_eq!(
@@ -94,7 +98,11 @@ fn distributed_prefill_cursor_rejections_preserve_committed_prefix_and_retry() {
                     // A rank-local preparation error must meet the peers' normal input vote.
                     fail.set(rank == 0);
                     assert!(session
-                        .advance_prefill(&mut cursor, &(), &mut eredu_runtime::NoopObserver)
+                        .advance_prefill(
+                            &mut cursor,
+                            &(),
+                            &mut oi_kit_inference_runtime::NoopObserver
+                        )
                         .is_err());
                     assert_eq!(cursor.position(), 1);
                     assert_eq!(counters.snapshot().forward_calls, forwards);
@@ -105,13 +113,15 @@ fn distributed_prefill_cursor_rejections_preserve_committed_prefix_and_retry() {
                     fail.set(false);
                     // A local post-execution observation failure rolls every rank back.
                     let mut failing = FailingFinalOutputObserver;
-                    let mut passing = eredu_runtime::NoopObserver;
-                    let observer: &mut dyn eredu_runtime::ActivationObserver<FakeTensor, Error> =
-                        if rank == 0 {
-                            &mut failing
-                        } else {
-                            &mut passing
-                        };
+                    let mut passing = oi_kit_inference_runtime::NoopObserver;
+                    let observer: &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                        FakeTensor,
+                        Error,
+                    > = if rank == 0 {
+                        &mut failing
+                    } else {
+                        &mut passing
+                    };
                     let rejection = session
                         .advance_prefill(&mut cursor, &(), observer)
                         .err()
@@ -129,12 +139,16 @@ fn distributed_prefill_cursor_rejections_preserve_committed_prefix_and_retry() {
                     let mut foreign = other.start_prefill(Ok(request), 1, None, &()).unwrap();
                     let wrong = if rank == 0 { &mut foreign } else { &mut cursor };
                     assert!(session
-                        .advance_prefill(wrong, &(), &mut eredu_runtime::NoopObserver)
+                        .advance_prefill(wrong, &(), &mut oi_kit_inference_runtime::NoopObserver)
                         .is_err());
                     assert_eq!(cursor.position(), 1);
                     assert_eq!(counters.snapshot().forward_calls, forwards);
                     session
-                        .finish_prefill(&mut cursor, &(), &mut eredu_runtime::NoopObserver)
+                        .finish_prefill(
+                            &mut cursor,
+                            &(),
+                            &mut oi_kit_inference_runtime::NoopObserver,
+                        )
                         .unwrap();
                     assert_eq!(cursor.position(), 3);
                     assert!(cursor.is_complete());

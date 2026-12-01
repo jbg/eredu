@@ -10,7 +10,9 @@ use std::{
 };
 
 use candle_core::Device;
-use eredu_core::{AutomaticPlanningError, BackendFailure, BackendFailureKind, DevicePlan};
+use oi_kit_inference_core::{
+    AutomaticPlanningError, BackendFailure, BackendFailureKind, DevicePlan,
+};
 
 /// An exact Candle device selection that can be compared without opening a queue.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -27,7 +29,8 @@ pub enum CandlePlacement {
 impl CandlePlacement {
     /// Validates the canonical device identity and compiled feature support.
     pub fn from_plan(plan: &DevicePlan) -> Result<Self, AutomaticPlanningError> {
-        let (family, index) = eredu_core::automatic::parse_indexed_device(plan, "candle")?;
+        let (family, index) =
+            oi_kit_inference_core::automatic::parse_indexed_device(plan, "candle")?;
         match family {
             "cpu" if index == 0 => Ok(Self::Cpu),
             "metal" if cfg!(all(feature = "metal", target_os = "macos")) => Ok(Self::Metal(index)),

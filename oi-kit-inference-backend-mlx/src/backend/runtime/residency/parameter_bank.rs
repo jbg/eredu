@@ -4,8 +4,8 @@
 //! inspected once per grouped block, validated before acquisition, coalesced in
 //! deterministic global-id order, and rewritten to a temporary compact bank.
 
-use eredu_nn::tensor_movement::IndexedMovement;
-use eredu_nn::GroupedNeuralBackend;
+use oi_kit_inference_nn::tensor_movement::IndexedMovement;
+use oi_kit_inference_nn::GroupedNeuralBackend;
 
 use std::collections::BTreeMap;
 
@@ -21,7 +21,7 @@ use crate::{
     backend::nn::shared::MlxNeuralBackend,
     backend::runtime::residency::manager::{ResidencyError, ResidentTransfer},
 };
-use eredu_core::residency::{MemoryTier, ResidencyLedgerError};
+use oi_kit_inference_core::residency::{MemoryTier, ResidencyLedgerError};
 
 mod parameters;
 
@@ -115,7 +115,7 @@ pub enum AddressableParameterBankError {
     },
     /// Invalid offload plan configuration.
     #[error(transparent)]
-    Offload(#[from] eredu_core::residency::OffloadError),
+    Offload(#[from] oi_kit_inference_core::residency::OffloadError),
     /// Residency validation or materialization failed.
     #[error(transparent)]
     Residency(#[from] ResidencyError),

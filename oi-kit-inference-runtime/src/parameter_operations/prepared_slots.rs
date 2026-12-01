@@ -1,12 +1,12 @@
 //! Parameter ownership retained from the exact selected module/binding pair.
 use super::{PreparedParameterLocation, PreparedParameterSlot};
 use crate::{LayeredArchitecture, RuntimeState};
-use eredu_checkpoint::recipe::RecipeMetadata;
-use eredu_checkpoint::store::CheckpointSource;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
-use eredu_nn::NeuralBackend;
-use eredu_nn::{ParameterMetadata, ParameterVisitor, Parameterized};
+use oi_kit_inference_checkpoint::recipe::RecipeMetadata;
+use oi_kit_inference_checkpoint::store::CheckpointSource;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::NeuralBackend;
+use oi_kit_inference_nn::{ParameterMetadata, ParameterVisitor, Parameterized};
 
 struct Metadata(Vec<ParameterMetadata>);
 impl<'a, T: 'a> ParameterVisitor<'a, T> for Metadata {
@@ -144,5 +144,5 @@ where
 }
 
 fn invalid(detail: impl Into<String>) -> BackendFailure {
-    BackendFailure::from_error(eredu_nn::Error::backend(detail.into()))
+    BackendFailure::from_error(oi_kit_inference_nn::Error::backend(detail.into()))
 }

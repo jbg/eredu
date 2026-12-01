@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use eredu_core::speculative::{
+use oi_kit_inference_core::speculative::{
     GenerationExecutorTypes, SpeculativeActivationPhase, SpeculativeControlError,
 };
 
@@ -20,8 +20,8 @@ mod observation;
 /// Portable embedded strategy over one typed replicated session and paired extension.
 pub struct ReplicatedMaterializedPredictionStrategy<'a, A, B, S, SM, D, P, I, N, M>
 where
-    B: eredu_core::SubmissionBackend<
-        Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     >,
     SM: crate::ReplicatedTextSessionMechanisms<A, B, State = S>,
     S: crate::RuntimeState<B>,
@@ -32,29 +32,29 @@ where
     SM::Error: std::error::Error + Send + Sync + 'static,
     P: super::MaterializedPredictionExecutor<A, B, N>,
     N: super::PredictionExtensionMaterializer<B>,
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: SpeculativeTensorMechanisms<Tensor = B::Tensor>,
 {
     session: &'a mut crate::ReplicatedTextSession<A, B, SM, D>,
     extension: &'a mut P,
     selected: &'a crate::SelectedSpeculativeRealization,
     input: I,
-    cache_context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+    cache_context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     _native: PhantomData<fn() -> (S, N, M)>,
 }
 
 impl<'a, A, B, S, SM, D, P, I, N, M>
     ReplicatedMaterializedPredictionStrategy<'a, A, B, S, SM, D, P, I, N, M>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     SM: crate::ReplicatedTextSessionMechanisms<A, B, State = S>,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
@@ -72,7 +72,7 @@ where
         extension: &'a mut P,
         selected: &'a crate::SelectedSpeculativeRealization,
         input: I,
-        cache_context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+        cache_context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Self {
         Self {
             session,
@@ -91,7 +91,7 @@ where
         extension: &mut P,
         lane: &mut P::LaneState,
         pass: crate::ExpertPass,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, A::Error>>,
         execute: impl FnOnce(
             &mut P,
@@ -99,7 +99,7 @@ where
             &mut P::LaneState,
             Option<&mut dyn crate::ActivationObserver<B::Tensor, A::Error>>,
         ) -> Result<R, M::Error>,
-        complete: impl FnOnce(&P, &mut P::LaneState, &R) -> Result<(), eredu_core::BackendFailure>,
+        complete: impl FnOnce(&P, &mut P::LaneState, &R) -> Result<(), oi_kit_inference_core::BackendFailure>,
     ) -> Result<R, M::Error>
     where
         N: ReplicatedPredictionNative<B, S, M>,
@@ -137,7 +137,7 @@ where
                 |_, (extension, lane), output| {
                     complete(extension, lane, output).map_err(N::session_failure)
                 },
-                |error| N::session_failure(eredu_core::BackendFailure::from_error(error)),
+                |error| N::session_failure(oi_kit_inference_core::BackendFailure::from_error(error)),
             )
         })
     }
@@ -151,11 +151,11 @@ where
         tokens: &B::Tensor,
         lane: &mut P::LaneState,
         sequence: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: Option<&mut dyn SpeculativeActivationObserver<B::Tensor, M::Error>>,
     ) -> Result<(), M::Error>
     where
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         N: ReplicatedPredictionNative<B, S, M>,
     {
         observation::neural(
@@ -200,8 +200,8 @@ where
 
 struct ReplicatedPredictionInvoker<'a, A, B, S, SM, D, N, M>
 where
-    B: eredu_core::SubmissionBackend<
-        Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     >,
     SM: crate::ReplicatedTextSessionMechanisms<A, B, State = S>,
     S: crate::RuntimeState<B>,
@@ -213,19 +213,19 @@ where
     M: SpeculativeTensorMechanisms<Tensor = B::Tensor>,
 {
     session: &'a mut crate::ReplicatedTextSession<A, B, SM, D>,
-    context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+    context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     _native: PhantomData<fn() -> (N, M)>,
 }
 
 impl<A, B, S, SM, D, N, M> super::PredictionOperationInvoker<A, B, S>
     for ReplicatedPredictionInvoker<'_, A, B, S, SM, D, N, M>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     SM: crate::ReplicatedTextSessionMechanisms<A, B, State = S>,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
@@ -244,7 +244,7 @@ where
     {
         self.session
             .apply_prediction_target_operation(operation, self.context)
-            .map_err(|error| N::session_failure(eredu_core::BackendFailure::from_error(error)))
+            .map_err(|error| N::session_failure(oi_kit_inference_core::BackendFailure::from_error(error)))
     }
 
     fn invalid(message: String) -> Self::Error {
@@ -255,15 +255,15 @@ where
 impl<A, B, S, SM, D, P, I, N, M> EmbeddedPredictionStrategy<M>
     for ReplicatedMaterializedPredictionStrategy<'_, A, B, S, SM, D, P, I, N, M>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     SM: crate::ReplicatedTextSessionMechanisms<A, B, State = S>,
     S: crate::RuntimeState<B> + 'static,
-    A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     D: crate::ReplicatedTextExecutionStrategy<A, B, S, SM::ResidentPolicy, SM::BoundedPolicy>,
     A::Error: std::error::Error + Send + Sync + 'static,
     SM::PolicyError: std::error::Error + Send + Sync + 'static,
@@ -281,11 +281,11 @@ where
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         self.session.trim_parameter_conversions().map(|target| {
-            eredu_core::residency::ExecutionConversionRetentionTrimReport {
+            oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport {
                 target,
                 external_drafter: None,
             }
@@ -295,18 +295,18 @@ where
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        Option<eredu_core::residency::ExecutionConversionRetentionReport>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        oi_kit_inference_core::BackendFailure,
     > {
         self.session
             .parameter_conversion_retention()
             .map(|target| {
-                Some(eredu_core::residency::ExecutionConversionRetentionReport {
+                Some(oi_kit_inference_core::residency::ExecutionConversionRetentionReport {
                     target,
                     external_drafter: None,
                 })
             })
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn continuation_memory_observation(
@@ -314,8 +314,8 @@ where
         cache: &Self::TargetCache,
         additional: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeContinuationObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeContinuationObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         let Some(target) = cache.target() else {
             return Ok(None);
@@ -323,7 +323,7 @@ where
         let Some(parameters) = self
             .session
             .parameter_memory_observation()
-            .map_err(eredu_core::BackendFailure::from_error)?
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?
         else {
             return Ok(None);
         };
@@ -336,8 +336,8 @@ where
         let (current_state_bytes, peak_state_bytes) =
             N::TargetState::memory_bounds(target, additional);
         Ok(Some(
-            eredu_core::speculative::SpeculativeContinuationObservation {
-                target: eredu_core::speculative::SpeculativeModelMemoryObservation {
+            oi_kit_inference_core::speculative::SpeculativeContinuationObservation {
+                target: oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation {
                     parameter_conversions: parameters.parameter_conversions.clone(),
                     current_positions: N::TargetState::position(target)?,
                     current_state_bytes,
@@ -347,7 +347,7 @@ where
                     allocator_cache_limit: parameters.allocator_cache_limit,
                 },
                 draft: None,
-                embedded: Some(eredu_core::speculative::EmbeddedContinuationObservation {
+                embedded: Some(oi_kit_inference_core::speculative::EmbeddedContinuationObservation {
                     prediction,
                     retained_feature_bytes: None,
                 }),
@@ -360,7 +360,7 @@ where
     fn control_target_estimate(
         &self,
         cache: &Self::TargetCache,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         cache.snapshot_estimate(
             N::TargetState::estimate(cache.target()?),
             self.extension.snapshot_estimate(cache.prediction()),
@@ -370,7 +370,7 @@ where
     fn control_prediction_estimate(
         &self,
         cache: &Self::PredictionCache,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         cache.snapshot_estimate(self.extension.snapshot_estimate(cache.prediction()))
     }
 
@@ -428,7 +428,7 @@ where
     fn checkpoint_target(cache: &Self::TargetCache) -> Result<Self::TargetCache, M::Error> {
         cache
             .checkpoint(N::TargetState::checkpoint)
-            .map_err(|error| N::session_failure(eredu_core::BackendFailure::from_error(error)))
+            .map_err(|error| N::session_failure(oi_kit_inference_core::BackendFailure::from_error(error)))
     }
 
     fn prefill_with_prediction<'a>(
@@ -788,15 +788,15 @@ impl<A, B, S, SM, D, P, I, N, M>
     crate::speculative::EmbeddedPredictionCacheFactory<N::ExecutorTypes, M>
     for ReplicatedMaterializedPredictionStrategy<'_, A, B, S, SM, D, P, I, N, M>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     SM: crate::ReplicatedTextSessionMechanisms<A, B, State = S>,
     S: crate::RuntimeState<B> + 'static,
-    A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     D: crate::ReplicatedTextExecutionStrategy<A, B, S, SM::ResidentPolicy, SM::BoundedPolicy>,
     SM::PolicyError: std::error::Error + Send + Sync + 'static,
     SM::Error: std::error::Error + Send + Sync + 'static,

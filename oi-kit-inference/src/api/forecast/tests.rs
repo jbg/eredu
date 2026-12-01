@@ -1,11 +1,11 @@
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     AvailableMemory, EstimationCompleteness, LayerSchedule, ObservationKind, StateMemoryLayout,
     StaticMemoryReport,
 };
-use eredu_core::{Observed, PhysicalMemorySemantics};
-use eredu_runtime::memory_estimation::WorkspaceGeometry;
-use eredu_runtime::memory_forecast::LoadedMemoryGeometry;
+use oi_kit_inference_core::{Observed, PhysicalMemorySemantics};
+use oi_kit_inference_runtime::memory_estimation::WorkspaceGeometry;
+use oi_kit_inference_runtime::memory_forecast::LoadedMemoryGeometry;
 use std::num::NonZeroU8;
 
 fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
@@ -18,8 +18,8 @@ fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
                 LayerSchedule::new(
                     2,
                     vec![
-                        eredu_core::cache::LayerCachePolicy::key_only(
-                            eredu_core::AttentionPolicy::Full,
+                        oi_kit_inference_core::cache::LayerCachePolicy::key_only(
+                            oi_kit_inference_core::AttentionPolicy::Full,
                             1,
                             4
                         )
@@ -51,7 +51,7 @@ fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
         },
         parameters: StaticMemoryReport {
             parameter_conversion_retention:
-                eredu_core::residency::unreported_parameter_conversion_retention(),
+                oi_kit_inference_core::residency::unreported_parameter_conversion_retention(),
             logical_parameter_bytes: Observed::exact(1024, "original parameters"),
             current_host_resident_bytes: Observed::exact(0, "device only"),
             current_device_resident_bytes: Observed::exact(
@@ -62,7 +62,7 @@ fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
             planned_disk_backed_bytes: Observed::exact(0, "resident"),
             backend_active_allocation_bytes: Observed::exact(999999, "unrelated global activity"),
             backend_allocator_cache_bytes: Observed::exact(0, "disabled"),
-            backend_device_allocated_bytes: eredu_core::Observed::unavailable(
+            backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
                 "device total was not measured",
             ),
             physical_semantics: PhysicalMemorySemantics::Unified,
@@ -74,8 +74,8 @@ fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
             device: None,
             physical_semantics: PhysicalMemorySemantics::Unified,
         },
-        placement: eredu_core::capability::ExecutionMemoryPlacement {
-            device: eredu_core::DevicePlan::new("mock", "gpu:0").unwrap(),
+        placement: oi_kit_inference_core::capability::ExecutionMemoryPlacement {
+            device: oi_kit_inference_core::DevicePlan::new("mock", "gpu:0").unwrap(),
             host_execution: false,
             allocator: None,
         },
@@ -88,9 +88,10 @@ fn forecast(profile: LoadedMemoryProfile) -> Result<GenerationForecast, Generati
         profile,
         InputTokenCount::text(17),
         3,
-        eredu_core::PrefillChunkPolicy::Unchunked,
+        oi_kit_inference_core::PrefillChunkPolicy::Unchunked,
         ForecastExecutionContract {
-            input_retention: eredu_runtime::memory_forecast::PrefillInputRetention::TokenIds,
+            input_retention:
+                oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::TokenIds,
             full_pass_reason: None,
             logits: LogitsWorkspace::FinalPosition,
         },
@@ -174,7 +175,7 @@ fn unavailable_conversion_observation_keeps_scratch_and_invalid_subset_is_reject
 
 #[test]
 fn generic_topology_credits_resident_conversions_without_losing_promotion() {
-    use eredu_runtime::execution_topology::*;
+    use oi_kit_inference_runtime::execution_topology::*;
     let generic_profile = |retained| {
         let mut profile = profile(
             Observed::exact(retained, "owned conversion"),
@@ -183,8 +184,8 @@ fn generic_topology_credits_resident_conversions_without_losing_promotion() {
         let projection = |input, output| ProjectionTopology {
             input,
             output,
-            format: eredu_checkpoint::LinearFormat::Dense,
-            arithmetic: eredu_nn::LinearArithmetic::Native,
+            format: oi_kit_inference_checkpoint::LinearFormat::Dense,
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
             bias: false,
             parameter: format!("projection-{input}-{output}"),
         };
@@ -276,7 +277,9 @@ fn retained_decoder_products_cannot_be_reported_as_only_token_storage() {
             profile(Observed::exact(0, "empty"), 1024),
             InputTokenCount::text(17),
             3,
-            eredu_core::PrefillChunkPolicy::Bounded(std::num::NonZeroUsize::new(2).unwrap()),
+            oi_kit_inference_core::PrefillChunkPolicy::Bounded(
+                std::num::NonZeroUsize::new(2).unwrap(),
+            ),
             ForecastExecutionContract {
                 input_retention: retention,
                 full_pass_reason: None,

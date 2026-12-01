@@ -3,7 +3,7 @@ use crate::{
     ParameterProvider, RoutedBankId, RoutedExpertRequest, RoutedExpertTensorParallelOutput,
     RowLookupProvider, TensorParallelParameterProvider,
 };
-use eredu_nn::{GroupedNeuralBackend, Tensor};
+use oi_kit_inference_nn::{GroupedNeuralBackend, Tensor};
 
 /// One provider passed through resident, layered, partitioned and prediction
 /// drivers. The mechanisms may share the same underlying residency manager.
@@ -17,7 +17,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>, L: RowLookupProvider<B>> 
     for ParameterProviders<P, L>
 {
     type Error = P::Error;
-    fn has_row_parameter(&self, parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         self.rows.has_row_parameter(parameter)
     }
     fn lookup_rows(
@@ -25,7 +25,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>, L: RowLookupProvider<B>> 
         spec: &crate::RowLookupSpec,
         rows: &[u64],
         access: crate::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::RowLookupError> {
         self.rows.lookup_rows(spec, rows, access, context)
     }
@@ -33,7 +33,8 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>, L: RowLookupProvider<B>> 
         &mut self,
         bank: RoutedBankId,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Self::Error>
+    {
         self.grouped.routing_control(bank, rows)
     }
     fn routing_applied(
@@ -52,7 +53,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>, L: RowLookupProvider<B>> 
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.grouped
             .forward_compact_grouped_uncombined(resident, request, context)
     }
@@ -62,7 +63,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>, L: RowLookupProvider<B>> 
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.grouped
             .forward_grouped_uncombined(resident, request, context)
     }
@@ -112,7 +113,7 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B>, L: RowLooku
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.grouped
             .forward_compact_grouped_uncombined_tensor_parallel(
                 resident, request, partitions, context,
@@ -125,7 +126,7 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B>, L: RowLooku
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.grouped
             .forward_grouped_uncombined_tensor_parallel(resident, request, partitions, context)
     }

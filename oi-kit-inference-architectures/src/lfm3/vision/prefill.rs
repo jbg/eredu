@@ -2,8 +2,8 @@
 
 use std::{num::NonZeroUsize, ops::Range};
 
-use eredu_nn::{Error, Tensor};
-use eredu_runtime::prefill::PrefillStep;
+use oi_kit_inference_nn::{Error, Tensor};
+use oi_kit_inference_runtime::prefill::PrefillStep;
 
 use super::{ProjectedVisionPrompt, VisionInput, VisionPrompt, VisionPromptPreparation, VlInput};
 
@@ -22,10 +22,13 @@ pub enum VlPrefillProgress<T> {
 
 /// Admits a rank-local cursor after all ranks agree on its prompt and chunk size.
 pub fn admit_partitioned_vl_prefill<T: Tensor, S>(
-    prepared: Result<((VisionPromptPreparation<T>, NonZeroUsize), S), eredu_core::BackendFailure>,
+    prepared: Result<
+        ((VisionPromptPreparation<T>, NonZeroUsize), S),
+        oi_kit_inference_core::BackendFailure,
+    >,
     maximum_prefix: Option<NonZeroUsize>,
-    agree: impl FnOnce([u64; 8], bool) -> Result<(), eredu_core::BackendFailure>,
-) -> Result<(VlPrefill<T>, S), eredu_core::BackendFailure> {
+    agree: impl FnOnce([u64; 8], bool) -> Result<(), oi_kit_inference_core::BackendFailure>,
+) -> Result<(VlPrefill<T>, S), oi_kit_inference_core::BackendFailure> {
     let prepared = prepared.map(|((prompt, chunk), state)| {
         (
             prompt,
@@ -50,19 +53,19 @@ pub(super) fn advance_partitioned_vl_prefill<B, P, M>(
     vision: &mut super::PolicyVision<B, P>,
     mechanisms: &mut M,
     distributed: bool,
-    mut agree: impl FnMut(&mut M, [u64; 8], bool) -> Result<(), eredu_core::BackendFailure>,
+    mut agree: impl FnMut(&mut M, [u64; 8], bool) -> Result<(), oi_kit_inference_core::BackendFailure>,
     decode: impl FnOnce(
         &mut M,
         &VisionPrompt<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_core::BackendFailure>,
-    settle: impl FnOnce(&mut VlPrefill<B::Tensor>) -> Result<(), eredu_core::BackendFailure>,
-) -> Result<Option<VlPrefillProgress<B::Tensor>>, eredu_core::BackendFailure>
+    ) -> Result<B::Tensor, oi_kit_inference_core::BackendFailure>,
+    settle: impl FnOnce(&mut VlPrefill<B::Tensor>) -> Result<(), oi_kit_inference_core::BackendFailure>,
+) -> Result<Option<VlPrefillProgress<B::Tensor>>, oi_kit_inference_core::BackendFailure>
 where
-    B: eredu_nn::NeuralBackend,
-    P: eredu_runtime::LayerwisePolicy<B, super::VisionModule<B>>,
+    B: oi_kit_inference_nn::NeuralBackend,
+    P: oi_kit_inference_runtime::LayerwisePolicy<B, super::VisionModule<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
 {
-    use eredu_core::BackendFailure;
+    use oi_kit_inference_core::BackendFailure;
 
     let step = cursor.next_step().map_err(BackendFailure::from_error);
     let (phase, start, end) = match &step {
@@ -129,9 +132,9 @@ where
 /// Replaces the installed state after rank agreement on allocation.
 pub fn reset_partitioned_vl_state<S>(
     installed: &mut S,
-    replacement: Result<S, eredu_core::BackendFailure>,
-    agree: impl FnOnce([u64; 8], bool) -> Result<(), eredu_core::BackendFailure>,
-) -> Result<(), eredu_core::BackendFailure> {
+    replacement: Result<S, oi_kit_inference_core::BackendFailure>,
+    agree: impl FnOnce([u64; 8], bool) -> Result<(), oi_kit_inference_core::BackendFailure>,
+) -> Result<(), oi_kit_inference_core::BackendFailure> {
     let agreed = agree(
         [0x564c524553455400, 0, 0, 0, 0, 0, 0, 0],
         replacement.is_ok(),
@@ -145,27 +148,27 @@ pub fn reset_partitioned_vl_state<S>(
 /// Drives one rank-local decoder invocation and installs only a committed candidate.
 #[allow(clippy::too_many_arguments)]
 pub fn run_partitioned_vl_decoder<T: Tensor, S, M>(
-    input: Result<crate::lfm3::Lfm3Input<'_, T>, eredu_core::BackendFailure>,
+    input: Result<crate::lfm3::Lfm3Input<'_, T>, oi_kit_inference_core::BackendFailure>,
     state_offset: i32,
     state: &mut S,
-    epoch: &mut eredu_core::DistributedCommitEpoch,
+    epoch: &mut oi_kit_inference_core::DistributedCommitEpoch,
     maximum_prefix: NonZeroUsize,
     context: &T::Context,
     mechanisms: &mut M,
-    fork_state: impl FnOnce(&S) -> Result<S, eredu_core::BackendFailure>,
-    agree: impl FnOnce(&mut M, [u64; 8], bool) -> Result<(), eredu_core::BackendFailure>,
+    fork_state: impl FnOnce(&S) -> Result<S, oi_kit_inference_core::BackendFailure>,
+    agree: impl FnOnce(&mut M, [u64; 8], bool) -> Result<(), oi_kit_inference_core::BackendFailure>,
     execute: impl FnOnce(
         &mut M,
         crate::lfm3::Lfm3Input<'_, T>,
         &mut S,
         [u64; 8],
-        eredu_core::DistributedCommitEpoch,
+        oi_kit_inference_core::DistributedCommitEpoch,
     ) -> Result<
-        (T, eredu_core::DistributedCommitOutcome),
-        eredu_core::BackendFailure,
+        (T, oi_kit_inference_core::DistributedCommitOutcome),
+        oi_kit_inference_core::BackendFailure,
     >,
-) -> Result<T, eredu_core::BackendFailure> {
-    use eredu_core::{BackendFailure, DistributedCommitOutcome};
+) -> Result<T, oi_kit_inference_core::BackendFailure> {
+    use oi_kit_inference_core::{BackendFailure, DistributedCommitOutcome};
 
     let contract = |message| BackendFailure::from_error(Error::backend(message));
     let prepared = input.and_then(|input| {
@@ -220,7 +223,7 @@ pub struct VlPrefill<T> {
     chunk: NonZeroUsize,
     tokens: usize,
     position: usize,
-    identity: Option<eredu_runtime::PreparedInputCacheIdentity>,
+    identity: Option<oi_kit_inference_runtime::PreparedInputCacheIdentity>,
 }
 
 #[derive(Clone)]
@@ -231,7 +234,7 @@ enum Phase<T> {
     Failed,
 }
 
-impl<T: Tensor> eredu_runtime::prefill::RetainedPrefillCursor for VlPrefill<T> {
+impl<T: Tensor> oi_kit_inference_runtime::prefill::RetainedPrefillCursor for VlPrefill<T> {
     type Tensor = T;
     type Error = Error;
 
@@ -269,7 +272,7 @@ impl<T: Tensor> VlPrefill<T> {
     }
 
     /// Semantic identity retained across media and decoder advancement.
-    pub fn cache_identity(&self) -> Option<&eredu_runtime::PreparedInputCacheIdentity> {
+    pub fn cache_identity(&self) -> Option<&oi_kit_inference_runtime::PreparedInputCacheIdentity> {
         self.identity.as_ref()
     }
 

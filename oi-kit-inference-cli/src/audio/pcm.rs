@@ -8,8 +8,8 @@ use std::{
 
 use anyhow::{ensure, Result};
 #[cfg(feature = "system-audio")]
-use eredu_media::audio::system::SystemAudioOutput;
-use eredu_media::audio::wav::{WavReader, WavWriter};
+use oi_kit_inference_media::audio::system::SystemAudioOutput;
+use oi_kit_inference_media::audio::wav::{WavReader, WavWriter};
 
 pub type WavInput = WavReader<BufReader<File>>;
 pub type WavOutput = WavWriter<BufWriter<File>>;
@@ -54,7 +54,7 @@ impl PcmOutput {
     }
 }
 
-pub(crate) fn decode_wav(path: &Path) -> Result<eredu_core::Audio> {
+pub(crate) fn decode_wav(path: &Path) -> Result<oi_kit_inference_core::Audio> {
     let mut wav = WavReader::new(BufReader::new(File::open(path)?))?;
     let mut samples = Vec::new();
     let mut block = [0.0; 4096];
@@ -65,5 +65,8 @@ pub(crate) fn decode_wav(path: &Path) -> Result<eredu_core::Audio> {
         }
         samples.extend_from_slice(&block[..count]);
     }
-    Ok(eredu_core::Audio::new(samples, wav.sample_rate())?)
+    Ok(oi_kit_inference_core::Audio::new(
+        samples,
+        wav.sample_rate(),
+    )?)
 }

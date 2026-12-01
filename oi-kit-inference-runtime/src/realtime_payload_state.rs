@@ -1,6 +1,6 @@
 //! Atomic model-state and delayed-payload-history transactions.
 
-use eredu_core::{scheduler::SemanticStateTransaction, RealtimeChannelLayout};
+use oi_kit_inference_core::{scheduler::SemanticStateTransaction, RealtimeChannelLayout};
 
 use crate::{RealtimePayloadHistory, RealtimePayloadHistoryError};
 
@@ -164,7 +164,7 @@ pub enum RealtimePayloadStateTransactionError<E: std::error::Error> {
 mod tests {
     use std::{cell::Cell, rc::Rc};
 
-    use eredu_core::{
+    use oi_kit_inference_core::{
         scheduler::SemanticStateTransaction, RealtimeChannelId, RealtimeFrameConvention,
         RealtimeSlotCoordinate,
     };
@@ -172,8 +172,8 @@ mod tests {
     use super::*;
     use crate::RealtimeIngressContract;
     use crate::{RealtimePayloadContract, RealtimePayloadGeneration, RealtimePayloadOwnerIdentity};
-    use eredu_core::sampling::TokenDomain;
-    use eredu_core::RealtimeSpeechConfig;
+    use oi_kit_inference_core::sampling::TokenDomain;
+    use oi_kit_inference_core::RealtimeSpeechConfig;
 
     fn schedule(text_delay: usize) -> RealtimeChannelLayout {
         RealtimeIngressContract::new(
@@ -210,7 +210,7 @@ mod tests {
     ) -> RealtimePayloadContract {
         let mut channels = schedule.channels().to_vec();
         for channel in &mut channels {
-            channel.payload = eredu_core::RealtimeChannelPayload::Categorical {
+            channel.payload = oi_kit_inference_core::RealtimeChannelPayload::Categorical {
                 width: 1,
                 cardinality: if channel.id.index() == 0 {
                     text_domain

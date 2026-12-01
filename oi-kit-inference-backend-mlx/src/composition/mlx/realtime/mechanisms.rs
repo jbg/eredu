@@ -9,8 +9,8 @@ use crate::{
     },
     MlxBackendFactory, MlxTensor,
 };
-use eredu_core::realtime_mechanisms::{CategoricalRealtimeNative, SpeechRealtimeNative};
-use eredu_core::{
+use oi_kit_inference_core::realtime_mechanisms::{CategoricalRealtimeNative, SpeechRealtimeNative};
+use oi_kit_inference_core::{
     realtime_mechanisms::{
         RealtimeBindingMechanisms, RealtimeBindingTarget, RealtimeContextFactory,
         RealtimeRandomRoot,
@@ -57,7 +57,7 @@ impl RealtimeBindingTarget<crate::backend::MlxRankContext, MlxRealtimeQueue>
 
     fn allocator_cache_defaults(
         &self,
-    ) -> Option<&dyn eredu_core::capability::NativeAllocatorCacheDefaults> {
+    ) -> Option<&dyn oi_kit_inference_core::capability::NativeAllocatorCacheDefaults> {
         Some(&crate::MlxAllocatorCacheDefaults)
     }
 
@@ -131,7 +131,7 @@ impl RealtimeContextFactory for MlxBackendFactory {
 }
 
 #[cfg(feature = "audio")]
-impl eredu_core::realtime_mechanisms::MediaGraphNative for MlxRealtimeExecutionContext {
+impl oi_kit_inference_core::realtime_mechanisms::MediaGraphNative for MlxRealtimeExecutionContext {
     type Neural = MlxNeuralBackend;
     type World = crate::native::MlxRingTransport;
     type Graph = MlxComponentBinder;
@@ -140,7 +140,7 @@ impl eredu_core::realtime_mechanisms::MediaGraphNative for MlxRealtimeExecutionC
         self.component_binder()
     }
 
-    fn media_lowering(&self) -> impl eredu_core::input::MediaInputLowering<MlxTensor> {
+    fn media_lowering(&self) -> impl oi_kit_inference_core::input::MediaInputLowering<MlxTensor> {
         crate::native::MlxMediaInputLowering
     }
 

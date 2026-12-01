@@ -1,8 +1,12 @@
 //! Measured additive score accounting for the released BF16 LFM2 consumer.
 use anyhow::{ensure, Context};
-use eredu::api::LoadedModel;
-use eredu_core::{capture::CaptureUsage, component::*, parameters::*, ArchitectureDescriptor};
-use eredu_evaluation::component_attribution::{signed_sum, MeasuredReadout, ReadoutNormalization};
+use oi_kit_inference::api::LoadedModel;
+use oi_kit_inference_core::{
+    capture::CaptureUsage, component::*, parameters::*, ArchitectureDescriptor,
+};
+use oi_kit_inference_evaluation::component_attribution::{
+    signed_sum, MeasuredReadout, ReadoutNormalization,
+};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,8 +33,8 @@ pub struct ScoreReadout {
 
 impl ScoreReadout {
     pub fn new<
-        B: eredu_core::TextGenerationBackend,
-        S: eredu_core::TextExecutionSession<B> + ParameterSession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B> + ParameterSession<B>,
     >(
         model: &mut LoadedModel<B, S>,
         graph: &ArchitectureDescriptor,
@@ -53,7 +57,7 @@ impl ScoreReadout {
             targets[0] != targets[1]
                 && head_parameter.input_transform == ProjectionInputTransform::Identity
                 && head_parameter.dtype
-                    == Some(eredu_core::intervention::InterventionDtype::Bfloat16),
+                    == Some(oi_kit_inference_core::intervention::InterventionDtype::Bfloat16),
             "released score fixture requires distinct targets and a BF16 identity head"
         );
         ensure!(

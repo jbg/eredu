@@ -1,6 +1,6 @@
 //! Neutral Inkling dMel audio projection.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingOperator, EmbeddingSpec, Error, LogicalParameterDeclaration,
     NeuralBackend, NormalizationConstructionSpec, NormalizationOperator, ParameterSpec,
     Parameterized, Tensor,
@@ -46,7 +46,7 @@ impl Parameters {
                 ParameterSpec::trainable("audio.final_norm.weight").map_err(Error::backend)?,
             ),
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         parameters.validate_formats(config)?;
         Ok(parameters)
@@ -66,7 +66,7 @@ impl Parameters {
             self.embedding.weight.id.as_str(),
             config.linear_format_for(self.embedding.weight.id.as_str()),
         )?;
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         self.validate_formats(config)
     }
@@ -90,7 +90,7 @@ pub struct AudioInput<'a, T> {
 /// Codebook-offset embedding sum followed by learned RMS normalization.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct AudioTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct AudioTower<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     embedding: B::Embedding,
     final_norm: B::Normalization,
     #[parameter(skip)]
@@ -99,7 +99,7 @@ pub struct AudioTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     codebook_size: i32,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioTower<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> AudioTower<B> {
     /// Builds the unloaded native dMel tower.
     pub fn new(
         config: &AudioConfig,
@@ -137,9 +137,9 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioTower<B> {
         let embedded = self.final_norm.forward(&embedded, context)?;
         embedded.index(
             &[
-                eredu_nn::Index::Full,
-                eredu_nn::Index::Range(0, input.valid_frames),
-                eredu_nn::Index::Full,
+                oi_kit_inference_nn::Index::Full,
+                oi_kit_inference_nn::Index::Range(0, input.valid_frames),
+                oi_kit_inference_nn::Index::Full,
             ],
             context,
         )

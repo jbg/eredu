@@ -1,7 +1,7 @@
 //! Ordered execution of independently materialized vision units.
 
-use eredu_nn::{Error, NeuralBackend, Parameterized, Tensor};
-use eredu_runtime::vision_traversal::VisionAdvance;
+use oi_kit_inference_nn::{Error, NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_runtime::vision_traversal::VisionAdvance;
 
 use super::{
     Declaration, VisionBlock, VisionInput, VisionPatchifier, VisionProjector, VisionState,

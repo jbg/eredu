@@ -1,14 +1,14 @@
 //! Backend-neutral checkpoint materialization and parameter binding.
 
-use eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
-use eredu_core::checkpoint_mechanisms::ParameterBindingTarget;
+use oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
+use oi_kit_inference_core::checkpoint_mechanisms::ParameterBindingTarget;
 use std::{
     collections::{BTreeMap, BTreeSet},
     marker::PhantomData,
     sync::Arc,
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{
         AtomicRecipeSet, DerivedWeightRecipe, RecipeAlias, RecipeCatalog, RecipeDtype, RecipeError,
     },
@@ -17,12 +17,12 @@ use eredu_checkpoint::{
         SharedCheckpointSource, StoreError, TensorReadRequest, TensorSelection,
     },
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     ParameterId, ParameterMetadata, ParameterVisitor, ParameterVisitorMut, Parameterized,
 };
 
 use crate::{ReplicatedTextMaterializationTask, WeightLoweringKind};
-use eredu_core::residency::parameter_binding::{
+use oi_kit_inference_core::residency::parameter_binding::{
     preflight_bindings, BindingPreflightError, ResidencyDeclarationError, WeightBinding,
     WeightBindingPlan,
 };
@@ -322,7 +322,11 @@ pub enum BindingPlanError {
 #[derive(Debug, Clone)]
 pub struct ModuleBindingPlan {
     plan: BindingPlan,
-    destinations: Vec<(ParameterId, String, eredu_nn::ParameterStorageLayout)>,
+    destinations: Vec<(
+        ParameterId,
+        String,
+        oi_kit_inference_nn::ParameterStorageLayout,
+    )>,
 }
 
 impl ModuleBindingPlan {
@@ -362,9 +366,12 @@ impl ModuleBindingPlan {
 
 pub(crate) fn collect_module_parameters<P: 'static, M: Parameterized<P>>(
     module: &M,
-) -> Result<BTreeMap<ParameterId, (&P, eredu_nn::ParameterStorageLayout)>, ModuleBindingPlanError> {
+) -> Result<
+    BTreeMap<ParameterId, (&P, oi_kit_inference_nn::ParameterStorageLayout)>,
+    ModuleBindingPlanError,
+> {
     struct Collector<'a, P> {
-        parameters: BTreeMap<ParameterId, (&'a P, eredu_nn::ParameterStorageLayout)>,
+        parameters: BTreeMap<ParameterId, (&'a P, oi_kit_inference_nn::ParameterStorageLayout)>,
         duplicate: Option<ParameterId>,
     }
     impl<'a, P: 'a> ParameterVisitor<'a, P> for Collector<'a, P> {
@@ -624,7 +631,7 @@ where
             } else if task.lowering().transforms_payload()
                 || matches!(
                     task.source_encoding(),
-                    eredu_checkpoint::SourceTensorEncoding::Gguf { .. }
+                    oi_kit_inference_checkpoint::SourceTensorEncoding::Gguf { .. }
                 )
             {
                 if !source.is_authoritative_materialized_key(companion.name()) {
@@ -720,7 +727,13 @@ where
 }
 
 fn push_exact_declaration(
-    parameters: &BTreeMap<ParameterId, (ParameterBindingTarget, eredu_nn::ParameterStorageLayout)>,
+    parameters: &BTreeMap<
+        ParameterId,
+        (
+            ParameterBindingTarget,
+            oi_kit_inference_nn::ParameterStorageLayout,
+        ),
+    >,
     declarations: &mut Vec<PlannedBinding>,
     conversions: &mut BTreeMap<String, Vec<RecipeDtype>>,
     target: String,
@@ -856,7 +869,7 @@ where
                     ),
                 });
             }
-            if task.executable() == eredu_checkpoint::LinearFormat::MxFp4
+            if task.executable() == oi_kit_inference_checkpoint::LinearFormat::MxFp4
                 && admitted.dtype() == &RecipeDtype::F4
             {
                 lower_mxfp4(task, recipe, source).map_err(|error| {
@@ -1173,10 +1186,13 @@ impl PreparedParameterRecipes {
             fn tensor_metadata(
                 &self,
                 key: &str,
-            ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+            ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError>
+            {
                 self.0.source_metadata(key)
             }
-            fn recipe_cache(&self) -> Option<&eredu_checkpoint::recipe::RecipeInferenceCache> {
+            fn recipe_cache(
+                &self,
+            ) -> Option<&oi_kit_inference_checkpoint::recipe::RecipeInferenceCache> {
                 self.0.recipe_cache()
             }
         }
@@ -1460,12 +1476,12 @@ impl<B: CheckpointParameterBackend> MaterializedUnit<B> {
 
 /// Collects native device handles protected by an exact resident lease.
 pub fn resident_parameter_values<B, S>(
-    lease: &eredu_core::residency::ResidencyLease<S>,
+    lease: &oi_kit_inference_core::residency::ResidencyLease<S>,
     retain: impl Fn(&S::DeviceValue) -> B::MaterializedWeight,
-) -> Result<MaterializedUnit<B>, eredu_core::BackendFailure>
+) -> Result<MaterializedUnit<B>, oi_kit_inference_core::BackendFailure>
 where
     B: CheckpointParameterBackend,
-    S: eredu_core::residency::ResidencyLeaseStorage<
+    S: oi_kit_inference_core::residency::ResidencyLeaseStorage<
         Error: std::error::Error + Send + Sync + 'static,
     >,
 {
@@ -1474,12 +1490,12 @@ where
         .map(|name| {
             let value = lease
                 .device_value(name)
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
             Ok((name, retain(value)))
         })
-        .collect::<Result<Vec<_>, eredu_core::BackendFailure>>()?;
+        .collect::<Result<Vec<_>, oi_kit_inference_core::BackendFailure>>()?;
     MaterializedUnit::try_from_named_weights(weights)
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
 }
 
 /// Materializes one atomic unit without inspecting backend-native values.
@@ -1518,7 +1534,7 @@ fn materialize_validated_plan<B: CheckpointParameterBackend>(
     let mut weights = BTreeMap::new();
     for binding in plan.owners() {
         let materialization =
-            if binding.storage_layout() != eredu_nn::ParameterStorageLayout::Canonical {
+            if binding.storage_layout() != oi_kit_inference_nn::ParameterStorageLayout::Canonical {
                 B::materialize_recipe_with_layout(
                     &binding.recipe_view(),
                     source,
@@ -1813,7 +1829,7 @@ pub fn apply_parameter_storage_layouts<P: 'static, M: Parameterized<P>>(
     module: &M,
     bindings: Vec<WeightBinding>,
 ) -> Vec<WeightBinding> {
-    struct Layouts(BTreeMap<ParameterId, eredu_nn::ParameterStorageLayout>);
+    struct Layouts(BTreeMap<ParameterId, oi_kit_inference_nn::ParameterStorageLayout>);
     impl<'a, P: 'a> ParameterVisitor<'a, P> for Layouts {
         fn visit(&mut self, metadata: ParameterMetadata, _: &'a P) {
             self.0.insert(metadata.id, metadata.storage_layout);

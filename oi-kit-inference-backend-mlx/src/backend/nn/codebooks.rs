@@ -1,9 +1,9 @@
 //! Native ordered lookup/sum over generic stacked codebooks.
 
 use crate::MlxTensor;
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 use safemlx::Stream;
 
 pub(crate) fn ordered_lookup_sum(
@@ -11,7 +11,7 @@ pub(crate) fn ordered_lookup_sum(
     codes: &MlxTensor,
     stream: &Stream,
 ) -> Result<MlxTensor, Error> {
-    eredu_nn::codebooks::validate(table, codes)?;
+    oi_kit_inference_nn::codebooks::validate(table, codes)?;
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     if stream
         .get_device()
@@ -92,5 +92,5 @@ pub(crate) fn ordered_lookup_sum(
             .map_err(Error::backend_source)?;
         return Ok(MlxTensor::from_array(output));
     }
-    eredu_nn::codebooks::ordered_codebook_lookup_sum(table, codes, stream)
+    oi_kit_inference_nn::codebooks::ordered_codebook_lookup_sum(table, codes, stream)
 }

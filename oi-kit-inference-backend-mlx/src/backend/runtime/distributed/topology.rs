@@ -1,14 +1,14 @@
 //! MLX communicator construction and native rank resources.
 
-use eredu_core::communication::CommunicationOperation;
+use oi_kit_inference_core::communication::CommunicationOperation;
 use std::collections::HashMap;
 
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     CommunicationCapabilities, CommunicationCompletionCapabilities, CommunicationGroupDescriptor,
     CommunicationManifest, CommunicationOperationRequirement, CommunicationRouteDescriptor,
     CommunicationRouteId, CommunicationTensorLimits,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint::TensorDtype, BoundedSubmissionOutcome, CollectiveGroupDescriptor,
     CollectiveGroupId, Submission,
 };
@@ -122,7 +122,7 @@ fn next_session_nonce() -> Option<[u8; 32]> {
         .ok()?
         .as_nanos();
     let mut hash = Sha256::new();
-    hash.update(b"eredu-mlx-communication-instance-v1\0");
+    hash.update(b"oi-kit-inference-mlx-communication-instance-v1\0");
     hash.update(std::process::id().to_le_bytes());
     hash.update(time.to_le_bytes());
     hash.update(ordinal.to_le_bytes());
@@ -133,7 +133,7 @@ fn next_session_nonce() -> Option<[u8; 32]> {
 pub struct NativeWorldManifestTransport<'a> {
     world: &'a NativeGroup,
     stream: &'a Stream,
-    completion: eredu_core::communication::CommunicationCompletionPolicy,
+    completion: oi_kit_inference_core::communication::CommunicationCompletionPolicy,
 }
 
 impl<'a> NativeWorldManifestTransport<'a> {
@@ -151,7 +151,9 @@ impl<'a> NativeWorldManifestTransport<'a> {
     }
 }
 
-impl eredu_core::communication::CommunicationSetupTransport for NativeWorldManifestTransport<'_> {
+impl oi_kit_inference_core::communication::CommunicationSetupTransport
+    for NativeWorldManifestTransport<'_>
+{
     fn setup_nonce(&self) -> Option<[u8; 32]> {
         next_session_nonce()
     }
@@ -162,24 +164,24 @@ impl eredu_core::communication::CommunicationSetupTransport for NativeWorldManif
 
     fn topology_capabilities(
         &self,
-    ) -> eredu_core::communication::CommunicationTopologyCapabilities {
-        eredu_core::communication::CommunicationTopologyCapabilities::RingWithWorldWaves
+    ) -> oi_kit_inference_core::communication::CommunicationTopologyCapabilities {
+        oi_kit_inference_core::communication::CommunicationTopologyCapabilities::RingWithWorldWaves
     }
 }
 
-fn manifest_consensus_completion_policy() -> eredu_core::communication::CommunicationCompletionPolicy
-{
+fn manifest_consensus_completion_policy(
+) -> oi_kit_inference_core::communication::CommunicationCompletionPolicy {
     // The manifest's own policy is untrusted input until all ranks have
     // exchanged it. Use one backend setup bound solely for that control-plane
     // exchange, then validate and install the agreed serialized policy.
-    eredu_core::communication::CommunicationCompletionPolicy::new(
+    oi_kit_inference_core::communication::CommunicationCompletionPolicy::new(
         std::time::Duration::from_secs(30),
-        eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+        oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
     )
     .expect("static manifest-consensus completion policy is valid")
 }
 
-impl eredu_core::consensus::ConsensusTransport for NativeWorldManifestTransport<'_> {
+impl oi_kit_inference_core::consensus::ConsensusTransport for NativeWorldManifestTransport<'_> {
     type Error = Error;
 
     fn participant_count(&self) -> usize {
@@ -333,12 +335,14 @@ pub(crate) fn mlx_communication_capabilities() -> CommunicationCapabilities {
         CommunicationOperationRequirement::failure_agreement(true),
     ])
     .expect("static MLX communication capabilities are valid")
-    .with_boundary_framing([eredu_core::communication::BoundaryFramingProtocol::RoleExactV1])
+    .with_boundary_framing([
+        oi_kit_inference_core::communication::BoundaryFramingProtocol::RoleExactV1,
+    ])
     .expect("static MLX boundary framing capability is valid")
     .with_world_boundary_broadcast()
     .with_completion_capabilities(
         CommunicationCompletionCapabilities::new([
-            eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+            oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
         ])
         .expect("static MLX completion capabilities are valid"),
     )
@@ -354,7 +358,7 @@ pub(crate) fn mlx_communication_capabilities() -> CommunicationCapabilities {
 pub struct ParallelCommunicators {
     world_size: usize,
     global_rank: usize,
-    session_identity: eredu_core::communication::CommunicationSessionIdentity,
+    session_identity: oi_kit_inference_core::communication::CommunicationSessionIdentity,
     descriptors: Vec<CommunicationGroupDescriptor>,
     // Consensus-validated remote facts grant no local native participation.
     global_descriptors: std::sync::Arc<[CommunicationGroupDescriptor]>,
@@ -382,11 +386,11 @@ impl std::fmt::Debug for ParallelCommunicators {
 
 impl ParallelCommunicators {
     pub(crate) fn new_with_routes(
-        prepared: eredu_core::communication::CommunicationBindings,
+        prepared: oi_kit_inference_core::communication::CommunicationBindings,
         world: &NativeGroup,
-        completion: eredu_core::communication::CommunicationCompletionPolicy,
+        completion: oi_kit_inference_core::communication::CommunicationCompletionPolicy,
         global_descriptors: std::sync::Arc<[CommunicationGroupDescriptor]>,
-        session_identity: eredu_core::communication::CommunicationSessionIdentity,
+        session_identity: oi_kit_inference_core::communication::CommunicationSessionIdentity,
     ) -> Result<Self, Error> {
         // Fence both manifest and uncontracted construction while any timed-out
         // work on this exact native communicator remains quarantined.
@@ -394,7 +398,7 @@ impl ParallelCommunicators {
         crate::backend::runtime::distributed::completion::ensure_group_available(&owned_world)?;
         let _setup = owned_world.begin_bounded_setup()?;
         let manifest = prepared.manifest();
-        eredu_core::automatic::validate_realized_world(
+        oi_kit_inference_core::automatic::validate_realized_world(
             (manifest.world_size(), manifest.rank()),
             (world.size(), world.rank()),
         )
@@ -468,7 +472,7 @@ impl ParallelCommunicators {
     /// Instance identity established by the complete setup consensus.
     pub const fn session_identity(
         &self,
-    ) -> eredu_core::communication::CommunicationSessionIdentity {
+    ) -> oi_kit_inference_core::communication::CommunicationSessionIdentity {
         self.session_identity
     }
 
@@ -504,9 +508,9 @@ impl ParallelCommunicators {
         manifest: &CommunicationManifest,
     ) -> Result<
         (
-            Vec<eredu_core::communication::RealizedCommunicationGroup<Group>>,
+            Vec<oi_kit_inference_core::communication::RealizedCommunicationGroup<Group>>,
             Vec<
-                eredu_core::communication::RealizedCommunicationRoute<
+                oi_kit_inference_core::communication::RealizedCommunicationRoute<
                     CommunicationRouteRealization,
                 >,
             >,
@@ -539,10 +543,12 @@ impl ParallelCommunicators {
                         descriptor.id().value()
                     ))
                 })?;
-                Ok(eredu_core::communication::RealizedCommunicationGroup::new(
-                    descriptor.id(),
-                    group,
-                ))
+                Ok(
+                    oi_kit_inference_core::communication::RealizedCommunicationGroup::new(
+                        descriptor.id(),
+                        group,
+                    ),
+                )
             })
             .collect::<Result<Vec<_>, Error>>()?;
         let realized_routes = manifest
@@ -552,7 +558,7 @@ impl ParallelCommunicators {
                 routes
                     .remove(&descriptor.id())
                     .map(|route| {
-                        eredu_core::communication::RealizedCommunicationRoute::new(
+                        oi_kit_inference_core::communication::RealizedCommunicationRoute::new(
                             descriptor.id(),
                             route,
                         )

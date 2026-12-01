@@ -1,7 +1,7 @@
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     CatalogPolicy, SafetensorsCheckpointPlan, SafetensorsTensorConstraint, StoredDtypeConstraint,
 };
-use eredu_checkpoint::StoredDtype;
+use oi_kit_inference_checkpoint::StoredDtype;
 
 use super::FamilyConfig;
 
@@ -42,18 +42,22 @@ pub fn canonical_parameter_name(source: &str) -> String {
 /// Physical layouts and dtype constraints remain explicit format extensions.
 pub fn source_recipes(
     config: &FamilyConfig,
-    source: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
-) -> Result<std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String>
-{
+    source: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
+) -> Result<
+    std::collections::BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    String,
+> {
     source_recipes_for(config, source, |_| true)
 }
 
 fn source_recipes_for(
     config: &FamilyConfig,
-    source: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    source: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
     owns: impl Fn(&str) -> bool,
-) -> Result<std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String>
-{
+) -> Result<
+    std::collections::BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    String,
+> {
     let mut recipes = std::collections::BTreeMap::new();
     let mut names = std::collections::BTreeSet::new();
     let keys = source
@@ -86,8 +90,8 @@ fn source_recipes_for(
             return Err(format!("ambiguous shared-backbone parameter {canonical}"));
         }
         if key.starts_with("nemotron.gguf.pixtral.layers.") && canonical != key {
-            use eredu_checkpoint::recipe::{DerivedWeightRecipe as Recipe, RecipeDtype};
-            use eredu_nn::DeclareLogicalParameters;
+            use oi_kit_inference_checkpoint::recipe::{DerivedWeightRecipe as Recipe, RecipeDtype};
+            use oi_kit_inference_nn::DeclareLogicalParameters;
             let vision = super::vision_gguf::companion_geometry(config)
                 .map_err(|error| error.to_string())?;
             let (index, field) = super::vision_gguf::vision_pair(&canonical)
@@ -127,7 +131,7 @@ fn source_recipes_for(
                         input: Box::new(Recipe::Cast {
                             input: Box::new(Recipe::source(
                                 &key,
-                                eredu_checkpoint::store::TensorSelection::Full,
+                                oi_kit_inference_checkpoint::store::TensorSelection::Full,
                             )),
                             dtype: RecipeDtype::F32,
                         }),
@@ -153,24 +157,29 @@ fn source_recipes_for(
             let prefix = key
                 .strip_suffix(".weight")
                 .ok_or_else(|| "FP8 source is not a projection weight".to_owned())?;
-            let recipe = eredu_checkpoint::recipe::DerivedWeightRecipe::DecodeTensorFp8 {
-                weight: Box::new(eredu_checkpoint::recipe::DerivedWeightRecipe::source(
-                    &key,
-                    eredu_checkpoint::store::TensorSelection::Full,
-                )),
-                scale: Box::new(eredu_checkpoint::recipe::DerivedWeightRecipe::source(
-                    format!("{prefix}.weight_scale"),
-                    eredu_checkpoint::store::TensorSelection::Full,
-                )),
-            };
+            let recipe =
+                oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::DecodeTensorFp8 {
+                    weight: Box::new(
+                        oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
+                            &key,
+                            oi_kit_inference_checkpoint::store::TensorSelection::Full,
+                        ),
+                    ),
+                    scale: Box::new(
+                        oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
+                            format!("{prefix}.weight_scale"),
+                            oi_kit_inference_checkpoint::store::TensorSelection::Full,
+                        ),
+                    ),
+                };
             recipe.infer(source).map_err(|e| e.to_string())?;
             recipes.insert(canonical, recipe);
         } else if canonical != key {
             recipes.insert(
                 canonical,
-                eredu_checkpoint::recipe::DerivedWeightRecipe::Source {
+                oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Source {
                     key,
-                    selection: eredu_checkpoint::store::TensorSelection::Full,
+                    selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
                 },
             );
         }
@@ -178,15 +187,17 @@ fn source_recipes_for(
     Ok(recipes)
 }
 
-pub(crate) fn module_source_recipes<T: 'static, M: eredu_nn::Parameterized<T>>(
+pub(crate) fn module_source_recipes<T: 'static, M: oi_kit_inference_nn::Parameterized<T>>(
     config: &FamilyConfig,
     module: &M,
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
-) -> Result<std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String>
-{
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+) -> Result<
+    std::collections::BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    String,
+> {
     struct Names(std::collections::BTreeSet<String>);
-    impl<'a, T: 'a> eredu_nn::ParameterVisitor<'a, T> for Names {
-        fn visit(&mut self, metadata: eredu_nn::ParameterMetadata, _: &'a T) {
+    impl<'a, T: 'a> oi_kit_inference_nn::ParameterVisitor<'a, T> for Names {
+        fn visit(&mut self, metadata: oi_kit_inference_nn::ParameterMetadata, _: &'a T) {
             self.0.insert(metadata.id.to_string());
         }
     }
@@ -207,7 +218,7 @@ pub fn safetensors_plan(config: &FamilyConfig) -> Result<SafetensorsCheckpointPl
     .map_err(|error| error.to_string())?;
     let mut tensors = dense.common_tensors;
     if config.vision.is_some() {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let declaration =
             super::vision::specs::VisionSpec::new(config).map_err(|e| e.to_string())?;
         for parameter in declaration
@@ -241,7 +252,7 @@ pub fn safetensors_plan(config: &FamilyConfig) -> Result<SafetensorsCheckpointPl
                 );
                 // The bounded decode recipe consumes this admitted source
                 // companion. It is not a separately bound model parameter.
-                scale.role = eredu_checkpoint::schema::TensorRole::RecipeInput;
+                scale.role = oi_kit_inference_checkpoint::schema::TensorRole::RecipeInput;
                 scales.push(scale);
             }
         }

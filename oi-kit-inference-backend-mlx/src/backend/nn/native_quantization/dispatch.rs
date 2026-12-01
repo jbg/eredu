@@ -1,7 +1,7 @@
 use super::*;
 use super::{decode::*, kernels::*, storage::*};
 use crate::backend::nn::grouping::GroupedProjectionRows;
-use eredu_checkpoint::WeightQuantization;
+use oi_kit_inference_checkpoint::WeightQuantization;
 
 /// Applies retained GGUF storage or its admitted floating replacement.
 /// The caller supplies the logical bank geometry independently of byte layout.

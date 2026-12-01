@@ -1,7 +1,7 @@
 //! In-process checkpoints of the shared record owner, independent of native state.
 
 use super::*;
-use eredu_core::intervention::{
+use oi_kit_inference_core::intervention::{
     AdmittedInterventionPlan, InterventionDiscovery, InterventionEstimator, InterventionPlan,
 };
 use std::sync::Arc;

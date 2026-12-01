@@ -16,12 +16,12 @@ pub(super) fn recognize(
     tools: &[serde_json::Value],
 ) -> Option<(PreparedFormatProfile, DelimitedChannel)> {
     use crate::runtime::chat::{ReasoningEffortControl, ReasoningTemplateControl};
-    let user = vec![json!({"role":"user", "content":"__eredu_user_probe__"})];
+    let user = vec![json!({"role":"user", "content":"__oi_kit_inference_user_probe__"})];
     let history = vec![
         user[0].clone(),
         json!({"role":"assistant",
-        "reasoning_content":"__eredu_reasoning_probe__", "thinking":"__eredu_reasoning_probe__",
-        "think":"__eredu_reasoning_probe__", "content":"__eredu_visible_probe__"}),
+        "reasoning_content":"__oi_kit_inference_reasoning_probe__", "thinking":"__oi_kit_inference_reasoning_probe__",
+        "think":"__oi_kit_inference_reasoning_probe__", "content":"__oi_kit_inference_visible_probe__"}),
     ];
     let render = |tokenizer: &mut ChatTokenizer,
                   messages,
@@ -62,8 +62,10 @@ pub(super) fn recognize(
                 .and_then(|text| text.split_once(format.opening))
                 .and_then(|(_, rest)| rest.split_once(format.closing))
                 .filter(|(reasoning, rest)| {
-                    reasoning.trim() == "__eredu_reasoning_probe__"
-                        && rest.trim_start().starts_with("__eredu_visible_probe__")
+                    reasoning.trim() == "__oi_kit_inference_reasoning_probe__"
+                        && rest
+                            .trim_start()
+                            .starts_with("__oi_kit_inference_visible_probe__")
                 })
                 .map(|(reasoning, _)| reasoning);
             if !suffix.trim_end().ends_with(format.opening) && framed.is_none() {

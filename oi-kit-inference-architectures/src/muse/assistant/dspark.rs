@@ -1,6 +1,6 @@
 //! DSpark's causal proposal decoder with independently encoded committed context.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, DeclareLogicalParameters, EmbeddingLookupPolicy,
     EmbeddingOperator, Error, GroupedNeuralBackend, LinearOperator, LogicalParameterDeclaration,
     NeuralBackend, Parameter, Parameterized, Tensor, TensorElementType,
@@ -15,12 +15,12 @@ mod specs;
 /// Causal dense assistant body with independently acquired context/block/norm units.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct DsparkDecoder<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
-    units: eredu_runtime::ResidentUnitWindow<super::body::DsparkBodyUnit<B>>,
+pub struct DsparkDecoder<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
+    units: oi_kit_inference_runtime::ResidentUnitWindow<super::body::DsparkBodyUnit<B>>,
     #[parameter(skip)]
     definition: super::body::DsparkBodyDefinition,
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DsparkDecoder<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DsparkDecoder<B> {
     /// Constructs a causal body from normalized geometry, without checkpoint admission.
     pub fn from_decoder_policy(
         args: DecoderPolicy,
@@ -31,7 +31,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DsparkDecoder
         let definition = super::body::DsparkBodyDefinition::new(args, captures, block_size)?;
         let units = super::body::AssistantBodyDefinition::<B>::build_units(&definition, context)?;
         Ok(Self {
-            units: eredu_runtime::ResidentUnitWindow::new(units),
+            units: oi_kit_inference_runtime::ResidentUnitWindow::new(units),
             definition,
         })
     }
@@ -40,7 +40,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DsparkDecoder
         self,
     ) -> (
         super::body::DsparkBodyDefinition,
-        eredu_runtime::ResidentUnitWindow<super::body::DsparkBodyUnit<B>>,
+        oi_kit_inference_runtime::ResidentUnitWindow<super::body::DsparkBodyUnit<B>>,
     ) {
         (self.definition, self.units)
     }
@@ -142,7 +142,7 @@ pub struct DsparkConditional<T> {
 pub struct DsparkHeadDefinition {
     geometry: DsparkHeadGeometry,
     units: [specs::HeadUnitConstruction; 5],
-    layout: eredu_runtime::ExecutionUnitLayout,
+    layout: oi_kit_inference_runtime::ExecutionUnitLayout,
 }
 
 impl DeclareLogicalParameters for DsparkHeadDefinition {
@@ -173,7 +173,7 @@ enum DsparkHeadModule<B: NeuralBackend> {
 impl DsparkHeadDefinition {
     pub(super) fn project_formats(
         &self,
-        format: &impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: &impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let mut projected = self.clone();
         for unit in &mut projected.units {
@@ -188,14 +188,14 @@ impl DsparkHeadDefinition {
                 specs::HeadConstruction::Mapping { .. } => {}
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projected)
     }
     /// Validates geometry without creating native parameters or allocating a tensor.
     pub fn new(
         geometry: DsparkHeadGeometry,
-        formats: std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: std::collections::HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self, Error> {
         let g = geometry;
         if g.hidden <= 0
@@ -210,16 +210,18 @@ impl DsparkHeadDefinition {
             return Err(Error::backend("invalid DSpark head geometry"));
         }
         let units = specs::units(geometry, &formats)?;
-        let graph = eredu_runtime::ExecutionGraph::chain(units.iter().map(|unit| unit.group))
-            .map_err(Error::backend)?;
-        let layout = eredu_runtime::ExecutionUnitLayout::new(&graph, units.iter().map(|_| 1))
-            .map_err(Error::backend)?;
+        let graph =
+            oi_kit_inference_runtime::ExecutionGraph::chain(units.iter().map(|unit| unit.group))
+                .map_err(Error::backend)?;
+        let layout =
+            oi_kit_inference_runtime::ExecutionUnitLayout::new(&graph, units.iter().map(|_| 1))
+                .map_err(Error::backend)?;
         let definition = Self {
             geometry,
             units,
             layout,
         };
-        eredu_nn::validate_logical_parameter_topology(&definition.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&definition.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(definition)
     }
@@ -229,7 +231,7 @@ impl DsparkHeadDefinition {
     ) -> Result<(), Error> {
         for unit in &self.units {
             declaration.append(
-                eredu_runtime::ReplicatedTextParameterOwner::ExecutionUnit {
+                oi_kit_inference_runtime::ReplicatedTextParameterOwner::ExecutionUnit {
                     group: unit.group.into(),
                     unit: 0,
                 },
@@ -243,7 +245,7 @@ impl DsparkHeadDefinition {
         self.geometry
     }
     /// Canonical per-head acquisition addresses.
-    pub fn unit_layout(&self) -> &eredu_runtime::ExecutionUnitLayout {
+    pub fn unit_layout(&self) -> &oi_kit_inference_runtime::ExecutionUnitLayout {
         &self.layout
     }
     /// Shared draft vocabulary cardinality.
@@ -273,7 +275,7 @@ impl DsparkHeadDefinition {
             specs::HeadConstruction::Mapping { parameter, shape } => {
                 B::require_operator_capabilities(
                     "DSpark checkpoint mapping",
-                    eredu_nn::NeuralOperatorCapabilities::UNLOADED_I64,
+                    oi_kit_inference_nn::NeuralOperatorCapabilities::UNLOADED_I64,
                 )?;
                 DsparkHeadModule::Mapping(Parameter::unloaded_i64(
                     parameter.clone(),
@@ -295,7 +297,10 @@ impl DsparkHeadDefinition {
             .collect()
     }
     /// Raw draft-vocabulary logits before transition bias and output transforms.
-    pub fn logits<B: NeuralBackend, P: eredu_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>>(
+    pub fn logits<
+        B: NeuralBackend,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
+    >(
         &self,
         policy: &mut P,
         hidden: &B::Tensor,
@@ -322,7 +327,10 @@ impl DsparkHeadDefinition {
     }
 
     /// Replicated transition embedding for already selected global target IDs.
-    pub fn markov_embed<B: NeuralBackend, P: eredu_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>>(
+    pub fn markov_embed<
+        B: NeuralBackend,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
+    >(
         &self,
         policy: &mut P,
         tokens: &B::Tensor,
@@ -349,7 +357,10 @@ impl DsparkHeadDefinition {
     }
 
     /// Raw full-vocabulary transition bias, before output transforms.
-    pub fn markov_bias<B: NeuralBackend, P: eredu_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>>(
+    pub fn markov_bias<
+        B: NeuralBackend,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
+    >(
         &self,
         policy: &mut P,
         embedding: &B::Tensor,
@@ -396,7 +407,7 @@ impl DsparkHeadDefinition {
     /// before the shared sampler or likelihood-ratio verifier consumes it.
     pub fn conditional_target_scores<
         B: NeuralBackend,
-        P: eredu_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
     >(
         &self,
         policy: &mut P,
@@ -423,8 +434,8 @@ impl DsparkHeadDefinition {
         }
         B::require_operator_capabilities(
             "conditional DSpark vocabulary mapping",
-            eredu_nn::NeuralOperatorCapabilities::SCATTER_LAST_AXIS
-                .union(eredu_nn::NeuralOperatorCapabilities::FULL_F32),
+            oi_kit_inference_nn::NeuralOperatorCapabilities::SCATTER_LAST_AXIS
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::FULL_F32),
         )?;
         let markov = self.markov_embed::<B, P>(policy, previous_target_ids, context)?;
         let bias = self.markov_bias::<B, P>(policy, &markov, context)?;
@@ -442,7 +453,10 @@ impl DsparkHeadDefinition {
 
     /// Acceptance confidence uses concatenated hidden/Markov features in FP32,
     /// including FP32 projection and bias arithmetic.
-    pub fn confidence<B: NeuralBackend, P: eredu_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>>(
+    pub fn confidence<
+        B: NeuralBackend,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
+    >(
         &self,
         policy: &mut P,
         hidden: &B::Tensor,
@@ -486,7 +500,7 @@ impl DsparkHeadDefinition {
     /// offsets. No floating representation or I32 narrowing is introduced.
     pub fn map_draft_to_target<
         B: NeuralBackend,
-        P: eredu_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, DsparkHeadUnit<B>>,
     >(
         &self,
         policy: &mut P,
@@ -531,7 +545,7 @@ impl DsparkHeadDefinition {
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct DsparkHeads<B: NeuralBackend> {
-    units: eredu_runtime::ResidentUnitWindow<DsparkHeadUnit<B>>,
+    units: oi_kit_inference_runtime::ResidentUnitWindow<DsparkHeadUnit<B>>,
     #[parameter(skip)]
     definition: DsparkHeadDefinition,
 }
@@ -550,11 +564,16 @@ impl<B: NeuralBackend> DsparkHeads<B> {
     /// Constructs resident units with the selected physical encodings.
     pub fn new_with_formats(
         geometry: DsparkHeadGeometry,
-        formats: &std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: &std::collections::HashMap<
+            String,
+            oi_kit_inference_checkpoint::WeightQuantization,
+        >,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let definition = DsparkHeadDefinition::new(geometry, formats.clone())?;
-        let units = eredu_runtime::ResidentUnitWindow::new(definition.build_units::<B>(context)?);
+        let units = oi_kit_inference_runtime::ResidentUnitWindow::new(
+            definition.build_units::<B>(context)?,
+        );
         Ok(Self { units, definition })
     }
     /// Separates geometry from units for a selected ordinary parameter policy.
@@ -562,7 +581,7 @@ impl<B: NeuralBackend> DsparkHeads<B> {
         self,
     ) -> (
         DsparkHeadDefinition,
-        eredu_runtime::ResidentUnitWindow<DsparkHeadUnit<B>>,
+        oi_kit_inference_runtime::ResidentUnitWindow<DsparkHeadUnit<B>>,
     ) {
         (self.definition, self.units)
     }

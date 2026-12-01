@@ -3,7 +3,7 @@ use super::*;
 use crate::{AddressableStorageCapabilities, ParameterBankLoadOptions};
 use std::collections::BTreeMap;
 
-pub use eredu_core::preparation::rows::RowLookupWorkspace;
+pub use oi_kit_inference_core::preparation::rows::RowLookupWorkspace;
 
 /// Side-effect-free support for a single exact row contract. Implementations must
 /// inspect retained metadata only: no payload reads, native tensors or devices.
@@ -15,7 +15,8 @@ pub trait RowLookupMechanismSupport {
     fn decode_memory(
         &self,
         prepared: &RowLookupDescriptor,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, RowLookupError> {
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, RowLookupError>
+    {
         prepared.decode_memory()
     }
     /// Returns no mechanism for an unsupported encoding, arithmetic boundary or
@@ -26,8 +27,8 @@ pub trait RowLookupMechanismSupport {
     ) -> Result<Option<RowLookupWorkspace>, RowLookupError>;
 }
 
-impl<N: eredu_core::preparation::rows::NativeRowLookupSupport + ?Sized> RowLookupMechanismSupport
-    for N
+impl<N: oi_kit_inference_core::preparation::rows::NativeRowLookupSupport + ?Sized>
+    RowLookupMechanismSupport for N
 {
     fn storage(&self) -> Option<AddressableStorageCapabilities> {
         self.row_storage()
@@ -36,7 +37,8 @@ impl<N: eredu_core::preparation::rows::NativeRowLookupSupport + ?Sized> RowLooku
     fn decode_memory(
         &self,
         descriptor: &RowLookupDescriptor,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, RowLookupError> {
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, RowLookupError>
+    {
         Ok(self.row_decode_memory(descriptor.native_request(), descriptor.decode_memory()?)?)
     }
 
@@ -95,7 +97,8 @@ pub struct SelectedRowLookupPlans {
     options: ParameterBankLoadOptions,
     storage: Option<AddressableStorageCapabilities>,
     workspaces: BTreeMap<ParameterId, RowLookupWorkspace>,
-    decode_memory: BTreeMap<ParameterId, eredu_nn::mechanism_memory::MechanismMemoryContract>,
+    decode_memory:
+        BTreeMap<ParameterId, oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract>,
     requirements: SelectedRowLookupRequirements,
 }
 impl SelectedRowLookupPlans {
@@ -223,7 +226,8 @@ impl SelectedRowLookupPlans {
     /// Native decoder memory facts retained by cold admission.
     pub fn decode_memory(
         &self,
-    ) -> &BTreeMap<ParameterId, eredu_nn::mechanism_memory::MechanismMemoryContract> {
+    ) -> &BTreeMap<ParameterId, oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract>
+    {
         &self.decode_memory
     }
     /// Retains selected mechanisms for an exact global execution-unit range.
@@ -335,7 +339,8 @@ impl SelectedRowLookups {
     /// These are independent invocation contracts, not a simultaneous memory peak.
     pub fn decode_memory(
         &self,
-    ) -> &BTreeMap<ParameterId, eredu_nn::mechanism_memory::MechanismMemoryContract> {
+    ) -> &BTreeMap<ParameterId, oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract>
+    {
         &self.plan.decode_memory
     }
     /// Binds one selected decoder's facts to physical pools and invocation identity.
@@ -344,10 +349,12 @@ impl SelectedRowLookups {
         &self,
         parameter: &ParameterId,
         query: &crate::MechanismResourceQuery,
-    ) -> Result<crate::MechanismResourceDescription, eredu_core::resources::ResourceDescriptionError>
-    {
+    ) -> Result<
+        crate::MechanismResourceDescription,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
+    > {
         let contract = self.plan.decode_memory.get(parameter).ok_or_else(|| {
-            eredu_core::resources::ResourceDescriptionError::Invalid(
+            oi_kit_inference_core::resources::ResourceDescriptionError::Invalid(
                 "unselected row decoder".into(),
             )
         })?;
@@ -357,7 +364,7 @@ impl SelectedRowLookups {
     /// remains payload-lazy and cannot replace the retained sources or bounds.
     pub fn validate_binding(
         &self,
-        pool: eredu_core::residency::OffloadConfig,
+        pool: oi_kit_inference_core::residency::OffloadConfig,
         support: &impl RowLookupMechanismSupport,
     ) -> Result<(), RowLookupSelectionError> {
         if pool != self.plan.options.offload() {

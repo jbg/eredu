@@ -279,7 +279,7 @@ impl PackedRelu2Groups {
             top_k_weights,
             &plan,
             num_tokens,
-            eredu_nn::GroupReduction::Sum,
+            oi_kit_inference_nn::GroupReduction::Sum,
             stream,
         )
     }

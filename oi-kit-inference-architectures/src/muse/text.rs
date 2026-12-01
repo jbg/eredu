@@ -1,11 +1,11 @@
 //! Backend-neutral Muse-Glimmer decoder equations.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, DeclareLogicalParameters, EmbeddingOperator, Error,
     GroupedGatedProductOperator, GroupedGatedProductSpec, GroupedNeuralBackend, LinearOperator,
     NormalizationOperator, Parameterized, RotaryOperator, RotaryPosition, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ExpertPass, ParameterProvider, RoutedExpertRequest, TensorParallelParameterProvider,
 };
 
@@ -23,7 +23,7 @@ pub(crate) mod specs;
 /// Gated grouped-query attention with per-layer RoPE/NoPE policy.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Attention<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Attention<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     query_heads: i32,
     #[parameter(skip)]
@@ -41,7 +41,7 @@ pub struct Attention<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacken
     #[parameter(skip)]
     equation: AttentionEquation,
     #[parameter(skip)]
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     #[parameter(skip)]
     qk_scale_factor: f32,
     #[parameter(skip)]
@@ -64,7 +64,7 @@ pub struct Attention<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacken
     pub rotary: B::Rotary,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Attention<B> {
     /// Builds one unloaded scheduled attention unit.
     pub fn new(
         args: &DecoderConfig,
@@ -342,7 +342,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> 
 /// Dense SwiGLU branch.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Mlp<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Mlp<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Gate projection.
     pub gate: B::Linear,
     /// Up projection.
@@ -350,12 +350,12 @@ pub struct Mlp<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
     /// Down projection.
     pub down: B::Linear,
     #[parameter(skip)]
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Mlp<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Mlp<B> {
     fn from_parameters(
-        parameters: eredu_nn::SplitGatedProductSpec,
+        parameters: oi_kit_inference_nn::SplitGatedProductSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         Ok(Self {
@@ -447,7 +447,7 @@ impl<B: GroupedNeuralBackend> ExpertComposition<B> {
     fn finish_output(
         &mut self,
         output: B::Tensor,
-        routes: &eredu_nn::GroupSelection<B::Tensor>,
+        routes: &oi_kit_inference_nn::GroupSelection<B::Tensor>,
         bank: &B::GatedProductGroups,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut ComponentInstrumentation<'_, B::Tensor>,
@@ -476,7 +476,7 @@ impl<B: GroupedNeuralBackend> ExpertComposition<B> {
 /// Top-k routed gated-product branch with typed expert composition.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct SparseMoe<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct SparseMoe<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Learned router with the normalized scoring and precision policy.
     pub router: B::Selector,
     /// Packed routed expert bank.
@@ -489,7 +489,7 @@ pub struct SparseMoe<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacken
     expert_count: i32,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> SparseMoe<B> {
     fn from_declaration(
         declaration: routed::Declaration,
         context: &<B::Tensor as Tensor>::Context,
@@ -528,7 +528,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
             &mut self.router,
             &flat,
             provider,
-            eredu_runtime::RoutedBankId::new(0),
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             context,
         )?;
         let expert_input = self
@@ -538,7 +538,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
             "routing",
             RoutedExpertRequest {
                 unit_observer: None,
-                bank: eredu_runtime::RoutedBankId::new(0),
+                bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                 layer,
                 input: &expert_input,
                 routes: &routes,
@@ -584,7 +584,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
             &mut self.router,
             &flat,
             provider,
-            eredu_runtime::RoutedBankId::new(0),
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             context,
         )?;
         let expert_input = self
@@ -594,7 +594,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
             "routing",
             RoutedExpertRequest {
                 unit_observer: None,
-                bank: eredu_runtime::RoutedBankId::new(0),
+                bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                 layer,
                 input: &expert_input,
                 routes: &routes,
@@ -618,8 +618,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
                     ),
             },
         )?;
-        let output =
-            eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(output, parallel, context)?;
+        let output = oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
+            output, parallel, context,
+        )?;
         let output = self
             .composition
             .finish_output(output, &routes, &self.experts, context, instrumentation)?
@@ -631,7 +632,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
 /// Dense or routed feed-forward branch selected by normalized checkpoint geometry.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum FeedForward<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum FeedForward<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Dense SwiGLU branch.
     Dense(Mlp<B>),
     /// Softmax top-k routed gated-product branch.
@@ -639,11 +640,11 @@ pub enum FeedForward<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacken
 }
 
 enum PreparedFeedForward {
-    Dense(eredu_nn::SplitGatedProductSpec),
+    Dense(oi_kit_inference_nn::SplitGatedProductSpec),
     Routed(routed::Declaration),
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> FeedForward<B> {
     fn from_prepared(
         declaration: PreparedFeedForward,
         context: &<B::Tensor as Tensor>::Context,
@@ -720,7 +721,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> FeedForward<B
 /// One post-normalized decoder block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct TransformerBlock<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct TransformerBlock<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+{
     #[parameter(skip)]
     layer: usize,
     /// Gated self-attention.
@@ -741,7 +743,7 @@ pub struct TransformerBlock<B: GroupedNeuralBackend + eredu_nn::DistributedNeura
     pub feed_forward_residual: ResidualCombination<B>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TransformerBlock<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> TransformerBlock<B> {
     /// Constructs the released dense assistant topology over the same block
     /// equation driver. Its input norms return compute precision while the
     /// caller supplies and retains an FP32 residual stream.
@@ -852,7 +854,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TransformerBl
             mask,
             cache,
             pass,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
             instrumentation,
         )
@@ -931,7 +933,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TransformerBl
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         self.forward_parallel_observed(
             hidden,
@@ -954,7 +956,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TransformerBl
         instrumentation: &mut ComponentInstrumentation<'_, B::Tensor>,
     ) -> Result<B::Tensor, Error>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         let pass = if hidden.dim(1) > 1 {
             ExpertPass::Prefill
@@ -966,7 +968,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TransformerBl
             mask,
             cache,
             pass,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             parallel,
             context,
             instrumentation,
@@ -1137,7 +1139,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TransformerBl
 /// Pinned token embedding, final norm, and tied/untied vocabulary head.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct StaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct StaticModules<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Canonical pinned owners actually retained by this component.
     pub resources: crate::decoder::PartitionStaticModules<B>,
     #[parameter(skip)]
@@ -1152,7 +1154,7 @@ pub struct StaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBa
     logit_cap: f32,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> StaticModules<B> {
     /// Builds all canonical pinned resources for ordinary execution.
     pub fn new(
         args: &DecoderConfig,
@@ -1174,9 +1176,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules
     /// Materializes complete canonical text resources from the retained component and bindings.
     pub fn from_parameter_bindings(
         args: &DecoderConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Option<&LocalGeometry>,
-        bindings: &[eredu_runtime::OwnedParameterGroupSpec],
+        bindings: &[oi_kit_inference_runtime::OwnedParameterGroupSpec],
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let definition = super::model::select_definition(args, definition, geometry)?;
@@ -1261,7 +1263,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules
             Some(parallel) => B::vocabulary_parallel_lookup(
                 self.embedding_mut()?,
                 tokens,
-                eredu_nn::EmbeddingLookupPolicy::Strict,
+                oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
                 parallel,
                 context,
             ),
@@ -1299,7 +1301,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules
                 weightless_rms_norm::<B>(hidden, self.embedding_epsilon, context)
             }
             VocabularyArithmetic::Float32 => B::rms_norm_without_weight(
-                &hidden.cast_float(eredu_nn::TensorElementType::F32, context)?,
+                &hidden.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?,
                 self.embedding_epsilon,
                 context,
             ),
@@ -1331,7 +1333,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules
                 .tanh(context)?
                 .multiply_scalar(self.logit_cap, context),
             VocabularyArithmetic::Float32 => logits
-                .cast_float(eredu_nn::TensorElementType::F32, context)?
+                .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                 .multiply_scalar(self.output_multiplier, context)?
                 .multiply_scalar(self.logit_cap.recip(), context)?
                 .tanh(context)?
@@ -1341,18 +1343,18 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules
                     .element_type()
                     .ok_or_else(|| Error::backend("Muse logit precision is unknown"))?;
                 let scaled = logits
-                    .cast_float(eredu_nn::TensorElementType::F32, context)?
+                    .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                     .multiply_scalar(self.output_multiplier, context)?
                     .cast_float(dtype, context)?;
                 let capped = scaled
-                    .cast_float(eredu_nn::TensorElementType::F32, context)?
+                    .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                     .divide(&B::Tensor::full_f32(self.logit_cap, &[], context)?, context)?
                     .cast_float(dtype, context)?;
                 capped
-                    .cast_float(eredu_nn::TensorElementType::F32, context)?
+                    .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                     .tanh(context)?
                     .cast_float(dtype, context)?
-                    .cast_float(eredu_nn::TensorElementType::F32, context)?
+                    .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                     .multiply_scalar(self.logit_cap, context)?
                     .cast_float(dtype, context)
             }
@@ -1405,8 +1407,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DecoderStaticResources<B>
-    for StaticModules<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    DecoderStaticResources<B> for StaticModules<B>
 {
     fn decoder_resources(&self) -> crate::decoder::DecoderResources<'_, B> {
         self.resources.decoder_resources()

@@ -3,7 +3,7 @@ use crate::{
     forecast::{self, DomainBudget, Inspection},
     Candidate, ModelVariant, Quality, Suitability,
 };
-use eredu::api::{
+use oi_kit_inference::api::{
     BackendId, ForecastCalibration, GenerationMemoryOptions, GenerationMemoryPlacement,
     InputTokenCount,
 };
@@ -35,7 +35,7 @@ pub struct Profile {
     pub allocator_cache_bytes: u64,
     /// Execution-state paging is independent of reusable-cache storage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paged_state: Option<eredu_core::PagedStatePlan>,
+    pub paged_state: Option<oi_kit_inference_core::PagedStatePlan>,
 }
 
 impl Profile {
@@ -67,14 +67,14 @@ impl Profile {
     /// Uses the same selected execution-state policy when building cold forecasts.
     pub fn inspection_request(
         &self,
-    ) -> Result<eredu_runtime::NormalizedLoadRequest, CatalogueError> {
+    ) -> Result<oi_kit_inference_runtime::NormalizedLoadRequest, CatalogueError> {
         BackendId::new(&self.backend)
             .map_err(|error| CatalogueError::Invalid(error.to_string()))?;
-        let request = eredu_runtime::NormalizedLoadRequest::default();
+        let request = oi_kit_inference_runtime::NormalizedLoadRequest::default();
         if let Some(state) = &self.paged_state {
             let block = i32::try_from(state.block_size_tokens)
                 .map_err(|e| CatalogueError::Invalid(e.to_string()))?;
-            let paged = eredu_runtime::PagedCacheOptions::new(
+            let paged = oi_kit_inference_runtime::PagedCacheOptions::new(
                 block,
                 state.device_bytes,
                 state.host_bytes,
@@ -84,7 +84,7 @@ impl Profile {
             .with_full_attention(true)
             .with_persistence_retention(true);
             let request = request
-                .with_state_residency(eredu_runtime::CacheResidencyPolicy::Paged(paged))
+                .with_state_residency(oi_kit_inference_runtime::CacheResidencyPolicy::Paged(paged))
                 .with_prompt_cache_persistence(true);
             Ok(request)
         } else {

@@ -1,8 +1,8 @@
 //! Published conditioning storage aliases over typed character, ingress and fusion owners.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::tts_conditioning_specs::ConditioningDeclaration;
-use eredu_gguf::GgmlType;
-use eredu_nn::{DeclareLogicalParameters, NormalizationScale, ParameterSpec};
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::{DeclareLogicalParameters, NormalizationScale, ParameterSpec};
 use std::collections::BTreeMap;
 
 pub(super) fn released(

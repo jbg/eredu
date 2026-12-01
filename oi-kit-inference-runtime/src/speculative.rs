@@ -1,6 +1,6 @@
 //! Backend-neutral speculative request lifecycle and fair scheduling.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     BoundedCompletion, CompletedSpeculativeSchedule, GenerationError, GenerationRequestTable,
     GenerationTiming, PreparedSpeculativeLane, SpeculativeConstraint, SpeculativeDriverError,
     SpeculativeExecutor, SpeculativeGenerationBatchOutput, SpeculativeGenerationOutput,
@@ -72,8 +72,8 @@ where
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         executor: &'a mut E,
-        options: eredu_core::generation::SpeculativeSchedulerOptions,
-        topology: eredu_core::SpeculativeExecutionTopology,
+        options: oi_kit_inference_core::generation::SpeculativeSchedulerOptions,
+        topology: oi_kit_inference_core::SpeculativeExecutionTopology,
         optimistic_execution_available: bool,
         component_timings_collected: bool,
         context: E::Context<'a>,
@@ -90,8 +90,8 @@ where
             GenerationRequestTable::new(options, topology)
                 .map_err(SpeculativeDriverError::Generation)
         })();
-        let stage = eredu_core::run_preparation::TextPreparationStage::Request;
-        let requests = eredu_core::run_preparation::finish_preparation(
+        let stage = oi_kit_inference_core::run_preparation::TextPreparationStage::Request;
+        let requests = oi_kit_inference_core::run_preparation::finish_preparation(
             stage,
             prepared,
             |status| executor.agree_text_preparation(stage, status, context),
@@ -110,7 +110,7 @@ where
     /// Constrains all lanes and prospective mode commands to the retained plan.
     pub fn with_speculation_limits(
         mut self,
-        limits: Option<eredu_core::decoding::SpeculationLimits>,
+        limits: Option<oi_kit_inference_core::decoding::SpeculationLimits>,
     ) -> Self {
         self.requests = self.requests.with_speculation_limits(limits);
         self
@@ -120,8 +120,10 @@ where
     pub fn submit(
         &mut self,
         mut lane: PreparedSpeculativeLane<'a, E, S, C, P>,
-    ) -> Result<eredu_core::generation::SpeculativeRequestId, SpeculativeDriverError<E::Error>>
-    {
+    ) -> Result<
+        oi_kit_inference_core::generation::SpeculativeRequestId,
+        SpeculativeDriverError<E::Error>,
+    > {
         self.requests.submit(
             self.executor,
             lane.take_cache(),
@@ -152,15 +154,15 @@ where
     /// Returns the current portable status for one lane.
     pub fn status(
         &self,
-        id: eredu_core::generation::SpeculativeRequestId,
-    ) -> Option<eredu_core::generation::SpeculativeRequestStatus> {
+        id: oi_kit_inference_core::generation::SpeculativeRequestId,
+    ) -> Option<oi_kit_inference_core::generation::SpeculativeRequestStatus> {
         self.requests.status(id)
     }
 
     /// Requests cancellation at the next exact safe boundary.
     pub fn cancel(
         &mut self,
-        id: eredu_core::generation::SpeculativeRequestId,
+        id: oi_kit_inference_core::generation::SpeculativeRequestId,
     ) -> Result<(), SpeculativeDriverError<E::Error>> {
         self.requests.signal_cancellation(id)
     }
@@ -186,8 +188,8 @@ where
 /// terminal outputs.
 #[derive(Debug, Clone, Copy)]
 pub struct RunSpeculativeGeneration {
-    limits: Option<eredu_core::decoding::SpeculationLimits>,
-    options: eredu_core::generation::SpeculativeSchedulerOptions,
+    limits: Option<oi_kit_inference_core::decoding::SpeculationLimits>,
+    options: oi_kit_inference_core::generation::SpeculativeSchedulerOptions,
     started: std::time::Instant,
 }
 
@@ -201,13 +203,13 @@ impl RunSpeculativeGeneration {
     /// Creates a driver with facade-selected scheduling and lookahead controls.
     /// Starts the shared request clock; construct before preparing backend inputs
     /// and resources so terminal TTFT includes that preparation.
-    pub fn new(options: eredu_core::generation::SpeculativeSchedulerOptions) -> Self {
+    pub fn new(options: oi_kit_inference_core::generation::SpeculativeSchedulerOptions) -> Self {
         Self::new_at(options, std::time::Instant::now())
     }
 
     /// Uses the facade call's origin so all active request preparation contributes to TTFT.
     pub fn new_at(
-        options: eredu_core::generation::SpeculativeSchedulerOptions,
+        options: oi_kit_inference_core::generation::SpeculativeSchedulerOptions,
         started: std::time::Instant,
     ) -> Self {
         Self {
@@ -219,7 +221,7 @@ impl RunSpeculativeGeneration {
     /// Retains the source's selected resource ceilings for mode admission.
     pub fn with_speculation_limits(
         mut self,
-        limits: Option<eredu_core::decoding::SpeculationLimits>,
+        limits: Option<oi_kit_inference_core::decoding::SpeculationLimits>,
     ) -> Self {
         self.limits = limits;
         self
@@ -231,7 +233,7 @@ impl SpeculativeGenerationVisitor for RunSpeculativeGeneration {
         self,
         executor: &'a mut E,
         lanes: Vec<PreparedSpeculativeLane<'a, E, S, C, P>>,
-        topology: eredu_core::SpeculativeExecutionTopology,
+        topology: oi_kit_inference_core::SpeculativeExecutionTopology,
         optimistic_execution_available: bool,
         component_timings_collected: bool,
         context: E::Context<'a>,
@@ -272,7 +274,7 @@ impl SpeculativeGenerationVisitor for RunSpeculativeGeneration {
 
 fn completed_output<S, E: std::error::Error + 'static>(
     mut completed: CompletedSpeculativeSchedule<S>,
-    timing: impl Fn(&eredu_core::CompletedSpeculativeRequest<S>) -> GenerationTiming,
+    timing: impl Fn(&oi_kit_inference_core::CompletedSpeculativeRequest<S>) -> GenerationTiming,
 ) -> Result<SpeculativeGenerationBatchOutput, SpeculativeDriverError<E>> {
     let requests = completed
         .take_requests()

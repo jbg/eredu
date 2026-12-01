@@ -1,5 +1,5 @@
 [package]
-name = "eredu-ios"
+name = "oi-kit-inference-ios"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ publish = false
 crate-type = ["staticlib"]
 
 [target.'cfg(target_os = "ios")'.dependencies]
-eredu = { path = "../../../eredu", default-features = false, features = ["mlx", "metal"] }
-eredu-backend-mlx.workspace = true
-eredu-core.workspace = true
+oi-kit-inference = { path = "../../../oi-kit-inference", default-features = false, features = ["mlx", "metal"] }
+oi-kit-inference-backend-mlx.workspace = true
+oi-kit-inference-core.workspace = true
 serde_json.workspace = true

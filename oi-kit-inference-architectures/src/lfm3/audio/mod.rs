@@ -54,8 +54,8 @@ pub use schedule::{
 
 pub use turn::{AudioTurn, AudioTurnPrompt};
 
-pub use eredu_media::audio::LogMelFeatures;
-use eredu_nn::Error;
+pub use oi_kit_inference_media::audio::LogMelFeatures;
+use oi_kit_inference_nn::Error;
 use serde_json::{json, Value};
 
 /// Released 16-kHz uncentered, affine-normalized Slaney power-mel policy.
@@ -113,8 +113,11 @@ impl ProcessorConfig {
     #[cfg(feature = "audio")]
     pub fn transform(
         self,
-    ) -> Result<eredu_media::audio::power_mel::PowerMel, eredu_media::MediaError> {
-        use eredu_media::audio::power_mel::{PowerMel, PowerMelConfig};
+    ) -> Result<
+        oi_kit_inference_media::audio::power_mel::PowerMel,
+        oi_kit_inference_media::MediaError,
+    > {
+        use oi_kit_inference_media::audio::power_mel::{PowerMel, PowerMelConfig};
         PowerMel::new(PowerMelConfig {
             sample_rate: self.sample_rate(),
             fft_length: 400,

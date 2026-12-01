@@ -7,11 +7,11 @@ use crate::parameter_operations::LayeredParameterOwner;
 /// Builds the pure tensor-parallel driver and publication plan for an admitted partition.
 pub fn direct_execution_plan<G, W>(
     partition: &crate::ArchitecturePartition<G, W>,
-    topology: eredu_core::ParallelRankTopology,
-    session_group: Option<eredu_core::CollectiveGroupId>,
-    tensor_group: Option<eredu_core::CollectiveGroupId>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    session_group: Option<oi_kit_inference_core::CollectiveGroupId>,
+    tensor_group: Option<oi_kit_inference_core::CollectiveGroupId>,
     owner_rank: usize,
-    activation_dtype: eredu_core::communication::PipelineActivationDtype,
+    activation_dtype: oi_kit_inference_core::communication::PipelineActivationDtype,
 ) -> Result<crate::PartitionedExecutionPlan, String> {
     if topology.pipeline_parallel_size() != 1 || topology.tensor_parallel_size() <= 1 {
         return Err("direct partition plan requires pure tensor parallelism".into());
@@ -56,9 +56,9 @@ pub fn direct_execution_plan<G, W>(
 /// boundaries use a different adapter rather than being guessed here.
 pub struct DirectPartitionExecutor<A, B, S, P>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -70,9 +70,9 @@ where
 
 impl<A, B, S, P> DirectPartitionExecutor<A, B, S, P>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,
@@ -90,7 +90,7 @@ where
 /// Per-invocation state for [`DirectPartitionExecutor`].
 pub struct DirectResidentPartitionPass<'a, A: 'a, B, S>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
 {
@@ -102,18 +102,18 @@ where
 impl<A, B, S, P, G, R, I> crate::PartitionedGroupExecutor<A, B, S, G, R, I>
     for DirectPartitionExecutor<A, B, S, P>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
-    A: crate::PartitionedLayeredArchitecture<B, S, Error = eredu_nn::Error>
+    A: crate::PartitionedLayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::ParallelLayeredArchitecture<B, S>
         + 'static,
     P: crate::LayerwisePolicy<B, A::Unit>,
     P::Error: std::error::Error + Send + Sync + 'static,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
     B::ParallelContext: Sized,
 {
     type Pass<'a> = DirectResidentPartitionPass<'a, A, B, S>;
@@ -127,8 +127,8 @@ where
         input: A::Input<'a>,
         _state: &mut S,
         _pass: crate::ExpertPass,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Pass<'a>, eredu_nn::Error> {
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Pass<'a>, oi_kit_inference_nn::Error> {
         Ok(DirectResidentPartitionPass {
             input: Some(input),
             output: None,
@@ -140,34 +140,34 @@ where
         &self,
         _pass: &Self::Pass<'_>,
         _group: usize,
-    ) -> Result<bool, eredu_nn::Error> {
+    ) -> Result<bool, oi_kit_inference_nn::Error> {
         Ok(false)
     }
 
-    fn execute_group<O: crate::ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized>(
+    fn execute_group<O: crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error> + ?Sized>(
         &mut self,
         pass: &mut Self::Pass<'_>,
         driver: &crate::LayeredPartitionDriver,
         state: &mut S,
         _communication: &crate::PartitionCommunication<B, G, R, I>,
         _communication_executor: &B::Executor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let unit_count = self.runtime.architecture().group_unit_count(0)?;
         if driver.group_index() != 0
             || driver.range() != (0..unit_count)
             || !driver.owns_input()
             || !driver.owns_output()
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "direct resident executor requires one complete input/output partition",
             ));
         }
         let input = pass
             .input
             .take()
-            .ok_or_else(|| eredu_nn::Error::backend("direct partition executed more than once"))?;
+            .ok_or_else(|| oi_kit_inference_nn::Error::backend("direct partition executed more than once"))?;
         let output = self
             .runtime
             .forward_parallel_with_observer_and_context(
@@ -179,7 +179,7 @@ where
             )
             .map_err(|error| match error {
                 crate::LayerwiseRuntimeError::Architecture(error) => error,
-                other => eredu_nn::Error::backend_source(other),
+                other => oi_kit_inference_nn::Error::backend_source(other),
             })?;
         pass.output = Some(output);
         Ok(())
@@ -191,9 +191,9 @@ where
         _route: &crate::PartitionBoundaryRoute,
         _schema: &crate::ResolvedBoundaryWireSchema,
         _source: bool,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>, eredu_nn::Error> {
-        Err(eredu_nn::Error::backend(
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>, oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend(
             "direct resident executor has no pipeline boundary",
         ))
     }
@@ -202,8 +202,8 @@ where
         &self,
         _pass: &Self::Pass<'_>,
         _route: &crate::PartitionBoundaryRoute,
-    ) -> Result<crate::ResolvedBoundaryWireSchema, eredu_nn::Error> {
-        Err(eredu_nn::Error::backend(
+    ) -> Result<crate::ResolvedBoundaryWireSchema, oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend(
             "direct resident executor has no pipeline boundary",
         ))
     }
@@ -212,8 +212,8 @@ where
         &mut self,
         _pass: &mut Self::Pass<'_>,
         _boundary: crate::ReceivedPartitionBoundary<B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
-        Err(eredu_nn::Error::backend(
+    ) -> Result<(), oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend(
             "direct resident executor has no pipeline boundary",
         ))
     }
@@ -222,10 +222,10 @@ where
         &mut self,
         pass: Self::Pass<'_>,
         _state: &mut S,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<(B::Tensor, A::ForwardContext), eredu_nn::Error> {
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<(B::Tensor, A::ForwardContext), oi_kit_inference_nn::Error> {
         pass.output
-            .ok_or_else(|| eredu_nn::Error::backend("direct partition produced no output"))
+            .ok_or_else(|| oi_kit_inference_nn::Error::backend("direct partition produced no output"))
     }
 
     fn apply_prediction_target_operation<O, X>(
@@ -233,8 +233,8 @@ where
         state: &mut S,
         operation: O,
         transport: &mut X,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Option<O::Output>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Option<O::Output>, oi_kit_inference_nn::Error>
     where
         O: crate::PredictionTargetOperation<A, B, S>,
         X: crate::PredictionTargetTransport<B>,
@@ -253,9 +253,9 @@ where
 
 impl<A, B, S, P> LayeredParameterOwner<B, S> for DirectPartitionExecutor<A, B, S, P>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_core::communication::CommunicationBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_core::communication::CommunicationBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
     P: crate::LayerwisePolicy<B, A::Unit>,

@@ -1,4 +1,4 @@
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, EmbeddingSpec, Error, LinearSpec, Tensor, VocabularyParallelRange,
 };
 

@@ -2,9 +2,9 @@
 
 use std::fmt::Display;
 
-use eredu_checkpoint::schema::{GgufCheckpointPlan, SafetensorsCheckpointPlan};
-use eredu_core::checkpoint::TensorCatalog;
-use eredu_core::InputModalities;
+use oi_kit_inference_checkpoint::schema::{GgufCheckpointPlan, SafetensorsCheckpointPlan};
+use oi_kit_inference_core::checkpoint::TensorCatalog;
+use oi_kit_inference_core::InputModalities;
 
 use crate::GgufArchitecture;
 
@@ -299,7 +299,7 @@ fn invalid(error: impl Display) -> PreparationCapabilityError {
     PreparationCapabilityError(error.to_string())
 }
 
-pub use eredu_runtime::executable_binding::FloatingStateDtypeSource;
+pub use oi_kit_inference_runtime::executable_binding::FloatingStateDtypeSource;
 
 fn resolve_floating_state_dtype_source(
     plan: &SafetensorsCheckpointPlan,
@@ -470,7 +470,7 @@ pub fn prepared_gguf_floating_state_dtype_source(
     let source =
         resolve_gguf_floating_state_dtype_source(architecture.checkpoint(), parameter, tensors)?;
     if let GgufModelConfig::Inkling2Loop(config) = architecture.model() {
-        use eredu_core::checkpoint::TensorDtype;
+        use oi_kit_inference_core::checkpoint::TensorDtype;
         let dtype = match config.text().arithmetic() {
             crate::inkling2_loop::DecoderArithmetic::Bfloat16 => TensorDtype::Bf16,
             crate::inkling2_loop::DecoderArithmetic::OrderedFloat32 => TensorDtype::F32,
@@ -489,17 +489,19 @@ pub fn prepared_gguf_floating_state_dtype_source(
 /// Container dispatch remains architecture-owned so concrete backends receive only the
 /// neutral dtype source selected from the exact admitted plan and tensor catalog.
 pub fn prepared_floating_state_dtype_source(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
 ) -> Result<FloatingStateDtypeSource, PreparationCapabilityError> {
     match inspection.format() {
-        eredu_core::ArtifactFormat::SafeTensors => {
+        oi_kit_inference_core::ArtifactFormat::SafeTensors => {
             let architecture = inspection
                 .architecture_plan()
                 .safetensors_architecture()
                 .ok_or_else(|| invalid("SafeTensors inspection omitted its architecture plan"))?;
             prepared_safetensors_floating_state_dtype_source(architecture, inspection.tensors())
         }
-        eredu_core::ArtifactFormat::Gguf => {
+        oi_kit_inference_core::ArtifactFormat::Gguf => {
             let architecture = inspection
                 .architecture_plan()
                 .gguf_plan()

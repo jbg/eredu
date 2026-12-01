@@ -1,6 +1,6 @@
 //! Backend-neutral DeepSeek-V4 local, compressed, and indexed attention.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionRequest, DeclareLogicalParameters, Error, Index, IndexedAttentionInput,
     LinearOperator, LowRankProjection, NeuralBackend, NormalizationOperator, Parameter,
     Parameterized, PooledAttentionInput, PooledPositionInput, PoolingAttentionCache,
@@ -12,7 +12,7 @@ use crate::deepseek::{
     v4_specs::{self, AttentionSpec, CompressorSpec, IndexerSpec},
     V4Args, V4AttentionPolicy,
 };
-use eredu_runtime::ActivationObserver;
+use oi_kit_inference_runtime::ActivationObserver;
 
 #[derive(Debug, Clone)]
 struct V4Rotary<T: Tensor> {
@@ -117,7 +117,7 @@ impl<T: Tensor> V4Rotary<T> {
 /// index streams.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Compressor<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Compressor<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     ratio: i32,
     #[parameter(skip)]
@@ -132,7 +132,7 @@ pub struct Compressor<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     rope: V4Rotary<B::Tensor>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Compressor<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Compressor<B> {
     fn from_spec(
         args: &V4Args,
         spec: CompressorSpec,
@@ -250,7 +250,7 @@ fn overlap_pool<B, C>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<B::Tensor, Error>
 where
-    B: NeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     C: PoolingAttentionCache<B::Tensor>,
 {
     let batch = values.dim(0);
@@ -324,7 +324,7 @@ where
 /// Sparse indexer selecting pooled positions for ratio-four layers.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Indexer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Indexer<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     heads: i32,
     #[parameter(skip)]
@@ -336,7 +336,7 @@ pub struct Indexer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     compressor: Compressor<B>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Indexer<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Indexer<B> {
     fn from_spec(
         args: &V4Args,
         spec: IndexerSpec,
@@ -398,7 +398,9 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Indexer<B> {
 /// without changing the surrounding block implementation.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Attention<B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Attention<
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+> {
     #[parameter(skip)]
     heads: i32,
     #[parameter(skip)]
@@ -425,7 +427,10 @@ pub struct Attention<B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNe
     rope: V4Rotary<B::Tensor>,
 }
 
-impl<B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
+impl<
+        B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    > Attention<B>
+{
     /// Builds one unloaded V4 attention layer from its scheduled policy.
     pub fn new(
         args: &V4Args,
@@ -522,7 +527,7 @@ impl<B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Att
         C: PoolingAttentionCache<B::Tensor>,
         O: ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.forward_instrumented(
             input,
             mask,
@@ -583,7 +588,7 @@ impl<B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Att
                 };
                 B::attention_with_sinks(
                     AttentionRequest {
-                        arithmetic: eredu_nn::AttentionArithmetic::Fused,
+                        arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
                         softcap: None,
                         queries: query,
                         keys: keys.clone(),
@@ -616,7 +621,7 @@ impl<B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Att
                         let keys = local.expand_dims(1, context)?;
                         B::attention_with_sinks(
                             AttentionRequest {
-                                arithmetic: eredu_nn::AttentionArithmetic::Fused,
+                                arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
                                 softcap: None,
                                 queries: query,
                                 keys: keys.clone(),
@@ -676,13 +681,13 @@ impl<B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Att
                                     selected_positions: positions,
                                     validity: None,
                                     mask: selected_pool_mask.as_ref(),
-                                    local: Some(eredu_nn::LocalAttentionInput {
+                                    local: Some(oi_kit_inference_nn::LocalAttentionInput {
                                         keys: &local_heads,
                                         values: &local_heads,
                                         mask: Some(local_mask),
                                     }),
                                     scale: self.scale,
-                                    arithmetic: eredu_nn::AttentionArithmetic::Fused,
+                                    arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
                                     sinks: Some(self.sinks.as_ref()),
                                 },
                                 context,

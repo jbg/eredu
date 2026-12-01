@@ -1,5 +1,5 @@
 use super::*;
-use eredu_runtime::ActivationObserver;
+use oi_kit_inference_runtime::ActivationObserver;
 
 thread_local! {
     static CHECKPOINT_FAILURE_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
@@ -21,7 +21,7 @@ pub(super) fn checkpoint_failure() -> bool {
 
 struct AuxiliaryOperation(bool);
 impl
-    eredu_runtime::PredictionTargetOperation<
+    oi_kit_inference_runtime::PredictionTargetOperation<
         OrdinaryTextFixture,
         FakeBackend,
         DeviceState<FakeBackend, FakeLayerState>,
@@ -58,7 +58,7 @@ fn invoke(
     fail_completion: bool,
 ) -> Result<Vec<i32>, Error> {
     session.with_prediction_observation(
-        eredu_runtime::ExpertPass::Decode,
+        oi_kit_inference_runtime::ExpertPass::Decode,
         &(),
         observer,
         work,
@@ -204,7 +204,7 @@ fn auxiliary_phase_spans_all_depths_and_agrees_failures_before_publication() {
             assert_eq!(
                 matches!(
                     commit.unwrap(),
-                    eredu_core::DistributedCommitOutcome::Committed { .. }
+                    oi_kit_inference_core::DistributedCommitOutcome::Committed { .. }
                 ),
                 *success
             );

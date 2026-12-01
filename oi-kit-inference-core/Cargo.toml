@@ -1,12 +1,14 @@
 [package]
-name = "eredu-core"
-version = "0.5.0"
+publish = ["crates-io"]
+documentation = "https://docs.rs/oi-kit-inference-core"
+name = "oi-kit-inference-core"
+version = "0.1.0"
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Backend-neutral contracts and orchestration for eredu"
+description = "Backend-neutral contracts and orchestration for oi-kit-inference"
 readme = "README.md"
 
 [features]
@@ -23,9 +25,9 @@ serde_json.workspace = true
 thiserror.workspace = true
 sha2.workspace = true
 sysinfo = { version = "0.38.4", default-features = false, features = ["system"] }
-eredu-gguf.workspace = true
-eredu-checkpoint.workspace = true
-eredu-nn.workspace = true
+oi-kit-inference-gguf.workspace = true
+oi-kit-inference-checkpoint.workspace = true
+oi-kit-inference-nn.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

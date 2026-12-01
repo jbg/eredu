@@ -2,8 +2,8 @@
 //! Numerical draft/verification equations are tested by architecture fixtures.
 
 use super::*;
-use eredu::api::{ObservedGenerationEvent, TraceLimits};
-use eredu_core::{
+use oi_kit_inference::api::{ObservedGenerationEvent, TraceLimits};
+use oi_kit_inference_core::{
     decoding::*, refinement::*, PendingTextInput, TextOperationKind, TextOperationOutput,
     TextProgress,
 };
@@ -13,7 +13,7 @@ use std::ops::ControlFlow;
 pub(super) struct ModeAudit {
     records: Vec<(u64, u64)>,
     fail: bool,
-    cancel: Option<eredu_core::execution_control::GenerationControlHandle>,
+    cancel: Option<oi_kit_inference_core::execution_control::GenerationControlHandle>,
 }
 
 pub(super) fn operation_kind(state: &observed_mock::State) -> TextOperationKind {
@@ -60,22 +60,24 @@ pub(super) fn settle(
     input: &mut Option<PendingTextInput<Vec<u32>, MockToken>>,
     state: &mut observed_mock::State,
     requested: DecodingMode,
-) -> Result<bool, eredu_core::TextOperationError<MockError>> {
+) -> Result<bool, oi_kit_inference_core::TextOperationError<MockError>> {
     if !runtime.session().switchable {
-        return Err(eredu_core::TextOperationPolicyError::DecodingMode(
-            DecodingModeError::Unsupported("fixture has no mode handoff"),
-        )
-        .into());
+        return Err(
+            oi_kit_inference_core::TextOperationPolicyError::DecodingMode(
+                DecodingModeError::Unsupported("fixture has no mode handoff"),
+            )
+            .into(),
+        );
     }
     if !state.sampling.mode_candidates.is_empty() {
         return Ok(false);
     }
     if runtime.session().mode_settlements.lock().unwrap().fail {
-        return Err(eredu_core::TextOperationError::Backend(MockError::Capture(
-            "settlement failed".into(),
-        )));
+        return Err(oi_kit_inference_core::TextOperationError::Backend(
+            MockError::Capture("settlement failed".into()),
+        ));
     }
-    append_suffix(runtime, state).map_err(eredu_core::TextOperationError::Backend)?;
+    append_suffix(runtime, state).map_err(oi_kit_inference_core::TextOperationError::Backend)?;
     let cancel = {
         let mut audit = runtime.session().mode_settlements.lock().unwrap();
         audit
@@ -97,11 +99,11 @@ pub(super) fn settle(
 pub(super) fn submit(
     runtime: &mut ModelRuntime<MockBackend, MockSession>,
     input: PendingTextInput<Vec<u32>, MockToken>,
-    decision: Option<&eredu_core::TokenSamplingDecision<'_>>,
+    decision: Option<&oi_kit_inference_core::TokenSamplingDecision<'_>>,
     state: &mut observed_mock::State,
 ) -> Result<
     Submission<TextOperationOutput<Vec<u32>, MockToken>, MockSessionCompletion>,
-    eredu_core::TextOperationError<MockError>,
+    oi_kit_inference_core::TextOperationError<MockError>,
 > {
     let kind = operation_kind(state);
     let output = match kind {
@@ -114,13 +116,14 @@ pub(super) fn submit(
                 state.sampling.iterative_first = prompt.len() as u32;
                 runtime
                     .prefill(prompt)
-                    .map_err(eredu_core::TextOperationError::Backend)?
+                    .map_err(oi_kit_inference_core::TextOperationError::Backend)?
                     .completion
                     .wait()
-                    .map_err(eredu_core::TextOperationError::Backend)?;
+                    .map_err(oi_kit_inference_core::TextOperationError::Backend)?;
                 state.sampling.mode_context_ready = true;
             } else {
-                append_suffix(runtime, state).map_err(eredu_core::TextOperationError::Backend)?;
+                append_suffix(runtime, state)
+                    .map_err(oi_kit_inference_core::TextOperationError::Backend)?;
             }
             TextOperationOutput::Progress {
                 pending: PendingTextInput::Continue,
@@ -157,11 +160,12 @@ pub(super) fn submit(
             }
         }
         TextOperationKind::CausalDecision => {
-            return Err(eredu_core::TextOperationPolicyError::OutcomeMismatch.into());
+            return Err(oi_kit_inference_core::TextOperationPolicyError::OutcomeMismatch.into());
         }
         TextOperationKind::Decision(_) => {
             if matches!(state.sampling.mode, DecodingMode::Autoregressive) {
-                append_suffix(runtime, state).map_err(eredu_core::TextOperationError::Backend)?;
+                append_suffix(runtime, state)
+                    .map_err(oi_kit_inference_core::TextOperationError::Backend)?;
             }
             let candidate = state
                 .sampling
@@ -189,7 +193,7 @@ pub(super) fn submit(
         .authority
         .begin_submission()
         .map_err(MockError::from)
-        .map_err(eredu_core::TextOperationError::Backend)?;
+        .map_err(oi_kit_inference_core::TextOperationError::Backend)?;
     Ok(Submission {
         output,
         completion: MockSessionCompletion(lease),
@@ -264,7 +268,7 @@ fn controlled_mode_forecast_observes_pending_handoff_without_advancement() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     while run.token_ids().is_empty() {
@@ -292,14 +296,14 @@ fn controlled_mode_forecast_observes_pending_handoff_without_advancement() {
         .phases
         .iter()
         .any(
-            |phase| phase.phase == eredu::api::MemoryPhase::SpeculativeVerification
+            |phase| phase.phase == oi_kit_inference::api::MemoryPhase::SpeculativeVerification
                 && phase.query_positions == 1
         ));
     let phases = &forecast.estimate.domains[0].phases;
     assert_eq!(
         phases
             .iter()
-            .find(|p| p.phase == eredu::api::MemoryPhase::Refinement)
+            .find(|p| p.phase == oi_kit_inference::api::MemoryPhase::Refinement)
             .unwrap()
             .query_positions,
         3
@@ -307,14 +311,14 @@ fn controlled_mode_forecast_observes_pending_handoff_without_advancement() {
     assert_eq!(
         phases
             .iter()
-            .find(|p| p.phase == eredu::api::MemoryPhase::RefinementCommit)
+            .find(|p| p.phase == oi_kit_inference::api::MemoryPhase::RefinementCommit)
             .unwrap()
             .query_positions,
         3
     );
     assert!(phases.iter().all(|p| !matches!(
         p.phase,
-        eredu::api::MemoryPhase::Prefill | eredu::api::MemoryPhase::Loading
+        oi_kit_inference::api::MemoryPhase::Prefill | oi_kit_inference::api::MemoryPhase::Loading
     )));
     assert_eq!(
         (
@@ -341,11 +345,11 @@ fn controlled_mode_forecast_observes_pending_handoff_without_advancement() {
     assert!(forecast.estimate.domains[0]
         .phases
         .iter()
-        .any(|p| p.phase == eredu::api::MemoryPhase::Refinement));
+        .any(|p| p.phase == oi_kit_inference::api::MemoryPhase::Refinement));
     assert!(forecast.estimate.domains[0]
         .phases
         .iter()
-        .any(|p| p.phase == eredu::api::MemoryPhase::SpeculativeVerification));
+        .any(|p| p.phase == oi_kit_inference::api::MemoryPhase::SpeculativeVerification));
     assert!(forecast.estimate.domains[0]
         .phases
         .iter()
@@ -369,7 +373,7 @@ fn six_directed_handoffs_settle_committed_suffix_once_and_clear_tentative_output
                     &[],
                     Default::default(),
                     |_| ControlFlow::Continue(()),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
             while run.token_ids().is_empty() {
@@ -432,8 +436,8 @@ fn six_directed_handoffs_settle_committed_suffix_once_and_clear_tentative_output
 #[test]
 fn mode_snapshot_restores_pending_block_and_forks_independent_commands_without_refunding_copy_usage(
 ) {
-    use eredu::api::GenerationBranchOptions;
-    use eredu_core::execution_control::SnapshotLimits;
+    use oi_kit_inference::api::GenerationBranchOptions;
+    use oi_kit_inference_core::execution_control::SnapshotLimits;
     let (mut model, chat, settings, first, audit) = setup(modes()[2], 10);
     let prepared = model.prepare_controlled_chat(&chat, settings).unwrap();
     let mut run = model
@@ -442,7 +446,7 @@ fn mode_snapshot_restores_pending_block_and_forks_independent_commands_without_r
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {
@@ -522,7 +526,7 @@ fn cancellation_during_settlement_and_failed_settlement_never_acknowledge_or_com
                 &[],
                 Default::default(),
                 |_| ControlFlow::Continue(()),
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )
             .unwrap();
         while run.token_ids().is_empty() {
@@ -562,7 +566,7 @@ fn cancellation_during_settlement_and_failed_settlement_never_acknowledge_or_com
 #[test]
 fn uninterrupted_and_controlled_advancement_follow_the_same_repeated_command_schedule() {
     let (mut model, chat, settings, first, _) = setup(modes()[0], 10);
-    let control = eredu_core::execution_control::GenerationControlHandle::default();
+    let control = oi_kit_inference_core::execution_control::GenerationControlHandle::default();
     let mut committed = 0;
     let prepared = model
         .prepare_controlled_chat(&chat, settings)
@@ -584,7 +588,7 @@ fn uninterrupted_and_controlled_advancement_follow_the_same_repeated_command_sch
                 }
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     let (mut model, chat, settings, _, _) = setup(modes()[0], 10);
@@ -595,7 +599,7 @@ fn uninterrupted_and_controlled_advancement_follow_the_same_repeated_command_sch
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     let handle = run.control_handle();
@@ -622,7 +626,8 @@ fn uninterrupted_and_controlled_advancement_follow_the_same_repeated_command_sch
 #[test]
 fn mirostat_rejects_position_score_modes_before_enqueuing_a_change() {
     let (mut model, chat, mut settings, first, audit) = setup(DecodingMode::Autoregressive, 4);
-    settings.strategy = eredu_core::TextSamplingStrategy::MirostatV2 { tau: 5.0, eta: 0.1 };
+    settings.strategy =
+        oi_kit_inference_core::TextSamplingStrategy::MirostatV2 { tau: 5.0, eta: 0.1 };
     settings.overrides.temperature = Some(0.8);
     let prepared = model.prepare_controlled_chat(&chat, settings).unwrap();
     let mut run = model
@@ -631,7 +636,7 @@ fn mirostat_rejects_position_score_modes_before_enqueuing_a_change() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     let before = run.decoding_state();
@@ -642,9 +647,11 @@ fn mirostat_rejects_position_score_modes_before_enqueuing_a_change() {
     ));
     assert!(matches!(
         run.request_decoding_mode(DecodingMode::Diffusion { policy: None }),
-        Err(eredu::api::ControlledGenerationError::DecodingMode(
-            DecodingModeError::RequiresCausalConditionalScores
-        ))
+        Err(
+            oi_kit_inference::api::ControlledGenerationError::DecodingMode(
+                DecodingModeError::RequiresCausalConditionalScores
+            )
+        )
     ));
     assert_eq!(run.decoding_state(), before);
     while run.token_ids().is_empty() {
@@ -664,7 +671,7 @@ fn unsupported_mode_options_leave_execution_and_pending_command_unchanged() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     let before = run.decoding_state();
@@ -685,9 +692,11 @@ fn unsupported_mode_options_leave_execution_and_pending_command_unchanged() {
     ] {
         assert!(matches!(
             run.request_decoding_mode(mode),
-            Err(eredu::api::ControlledGenerationError::DecodingMode(
-                DecodingModeError::Unsupported(_)
-            ))
+            Err(
+                oi_kit_inference::api::ControlledGenerationError::DecodingMode(
+                    DecodingModeError::Unsupported(_)
+                )
+            )
         ));
         assert_eq!(run.decoding_state(), before);
     }

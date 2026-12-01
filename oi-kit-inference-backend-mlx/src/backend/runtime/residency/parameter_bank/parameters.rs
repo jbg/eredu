@@ -1,7 +1,7 @@
 //! Native binding access and completed copies for admitted parameter-bank transfers.
 use super::*;
 use crate::backend::runtime::residency::manager::MlxResidencyResources;
-use eredu_core::residency::{CompactGroupBindings, NativeBankMechanisms};
+use oi_kit_inference_core::residency::{CompactGroupBindings, NativeBankMechanisms};
 
 impl NativeBankMechanisms for MlxResidencyResources {
     type Backend = MlxNeuralBackend;
@@ -64,7 +64,7 @@ macro_rules! compact_bindings {
                 self.local_parameter_names()
             }
 
-            fn bind_compact(&mut self, values: BTreeMap<String, MlxTensor>) -> Result<(), eredu_nn::Error> {
+            fn bind_compact(&mut self, values: BTreeMap<String, MlxTensor>) -> Result<(), oi_kit_inference_nn::Error> {
                 self.bind_local_parameters(values.into_iter().map(|(name, tensor)| (name, tensor.as_array().clone())).collect())
             }
         }

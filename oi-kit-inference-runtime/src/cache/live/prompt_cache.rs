@@ -1,11 +1,11 @@
 //! Native execution-state inventory, allocation and completed byte transfers.
 use super::*;
-use eredu_core::cache::mechanisms::{
+use oi_kit_inference_core::cache::mechanisms::{
     PromptCacheBlockRestore, PromptCacheExport, PromptCacheExportBlock, PromptCacheExportInventory,
     PromptCacheExportState, PromptCachePayload, PromptCacheShardPayload, PromptCacheStateRestore,
     PromptCacheTensorLayout,
 };
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::BackendFailure;
 
 /// Native binding of an architecture-declared fixed state tensor.
 pub struct PromptCacheStateArray<T> {

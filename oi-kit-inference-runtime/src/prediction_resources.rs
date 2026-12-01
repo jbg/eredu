@@ -6,9 +6,11 @@
 
 use std::collections::BTreeMap;
 
-use eredu_core::speculative::{SpeculativeCaptureBinding, SpeculativeCaptureScope};
-use eredu_core::{resources::*, ArchitectureEdge, ArchitectureNode, ArchitectureParameterGroup};
-use eredu_nn::ParameterMetadata;
+use oi_kit_inference_core::speculative::{SpeculativeCaptureBinding, SpeculativeCaptureScope};
+use oi_kit_inference_core::{
+    resources::*, ArchitectureEdge, ArchitectureNode, ArchitectureParameterGroup,
+};
+use oi_kit_inference_nn::ParameterMetadata;
 
 use crate::{SpeculativeCaptureSchema, SpeculativeStrategyClass};
 
@@ -65,7 +67,7 @@ pub struct PredictionStateLayer {
     /// State ordinal in the containing cold or prepared description.
     pub layer: usize,
     /// Policy consumed by state construction, including component presence/dtypes.
-    pub policy: eredu_core::cache::LayerCachePolicy,
+    pub policy: oi_kit_inference_core::cache::LayerCachePolicy,
     /// The same processed-token offset used by ordinary context preparation.
     pub processed_token_offset: i32,
 }
@@ -430,7 +432,9 @@ pub fn describe_prediction_resources(
                 component.role().stable_name()
             );
             let width = match component.dtype() {
-                eredu_core::cache::StateTensorDtype::Floating => query.floating_state_bytes,
+                oi_kit_inference_core::cache::StateTensorDtype::Floating => {
+                    query.floating_state_bytes
+                }
                 _ => Some(4),
             };
             let Some(width) = width else {
@@ -450,8 +454,8 @@ pub fn describe_prediction_resources(
             // Its legal payload spans window storage through full-prefix retention.
             let sliding = if !matches!(
                 component.role(),
-                eredu_core::cache::StateComponentRole::Fixed(_)
-                    | eredu_core::cache::StateComponentRole::AppendStream { .. }
+                oi_kit_inference_core::cache::StateComponentRole::Fixed(_)
+                    | oi_kit_inference_core::cache::StateComponentRole::AppendStream { .. }
             ) {
                 layer
                     .policy
@@ -475,7 +479,7 @@ pub fn describe_prediction_resources(
                     .map_err(|e| invalid(e.to_string()))?
                     .minimum;
             }
-            let extent = |elements: eredu_core::cache::StateElementBounds| {
+            let extent = |elements: oi_kit_inference_core::cache::StateElementBounds| {
                 let lower = elements
                     .minimum
                     .checked_mul(width)
@@ -488,9 +492,9 @@ pub fn describe_prediction_resources(
                     lower_bytes: lower,
                     upper_bytes: Some(upper),
                     kind: if lower == upper {
-                        eredu_core::ObservationKind::Exact
+                        oi_kit_inference_core::ObservationKind::Exact
                     } else {
-                        eredu_core::ObservationKind::Estimated
+                        oi_kit_inference_core::ObservationKind::Estimated
                     },
                     detail: if sliding.is_some() {
                         "ordinary sliding prediction state permits window payload through full-prefix retention"

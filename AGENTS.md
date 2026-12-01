@@ -9,48 +9,48 @@ The required production dependency direction runs from dependency roots to
 applications:
 
 ```text
-foundations:          eredu-gguf / eredu-nn-macros
-storage and text:     eredu-checkpoint / eredu-text
-portable contracts:  eredu-nn / eredu-core (core may use neural contracts)
-portable mechanisms: eredu-media / eredu-runtime
-portable families:   eredu-codec / eredu-architectures
-native mechanisms:    eredu-backend-* (depend on lower-level contracts)
-model orchestration:  eredu/src/runtime (backend-neutral)
-facade:               eredu/src/api and feature-gated backend wiring
-application policy:   eredu-recommendation
-applications:         eredu-cli / examples / downstream applications
+foundations:          oi-kit-inference-gguf / oi-kit-inference-nn-macros
+storage and text:     oi-kit-inference-checkpoint / oi-kit-inference-text
+portable contracts:  oi-kit-inference-nn / oi-kit-inference-core (core may use neural contracts)
+portable mechanisms: oi-kit-inference-media / oi-kit-inference-runtime
+portable families:   oi-kit-inference-codec / oi-kit-inference-architectures
+native mechanisms:    oi-kit-inference-backend-* (depend on lower-level contracts)
+model orchestration:  oi-kit-inference/src/runtime (backend-neutral)
+facade:               oi-kit-inference/src/api and feature-gated backend wiring
+application policy:   oi-kit-inference-recommendation
+applications:         oi-kit-inference-cli / examples / downstream applications
 ```
 
 A later stratum may depend on an earlier one subject to the boundaries below.
 Portable runtime mechanisms, model families, and native implementations meet
 through lower-level contracts. Native crates have no production dependency on
-`eredu-runtime` or the family stratum. Call direction follows ownership. The
+`oi-kit-inference-runtime` or the family stratum. Call direction follows ownership. The
 portable driver calls the runtime and family code, and that code calls native
 mechanisms through neutral contracts. Native code does not invoke portable
 session constructors, model execution drivers, or scheduling policy, including
 through callbacks that transfer control of those workflows into a backend.
 Native runtime crates such as `safemlx` are backend-specific dependencies
-and never dependencies of the portable strata. Validation tooling such as `eredu-evaluation` may depend on
+and never dependencies of the portable strata. Validation tooling such as `oi-kit-inference-evaluation` may depend on
 portable families, but production facade and backend code must not depend on
 it.
 
-- `eredu-gguf` owns framework-independent GGUF reading, writing, validation,
-  canonical tensor encodings, and bounded conversion. `eredu-checkpoint` owns
+- `oi-kit-inference-gguf` owns framework-independent GGUF reading, writing, validation,
+  canonical tensor encodings, and bounded conversion. `oi-kit-inference-checkpoint` owns
   backend-neutral checkpoint schemas, recipes, exact prepared source stores,
   restricted views, cache policy, leases, provenance, and resolution guards.
   Neither crate allocates a backend tensor or selects an execution mechanism.
-- `eredu-text` owns backend-neutral tokenizer and chat-template utilities.
+- `oi-kit-inference-text` owns backend-neutral tokenizer and chat-template utilities.
   Facade-owned tokenizer reconstruction, generation termination, and
   application policy may use those utilities, but do not move into a backend.
-- `eredu-core`, `eredu-checkpoint`, `eredu-gguf`, `eredu-nn`, `eredu-text`,
-  `eredu-media`, `eredu-runtime`, `eredu-codec`, and `eredu-architectures` are
-  backend-neutral and must not depend on `eredu`, a concrete `eredu-backend-*`
+- `oi-kit-inference-core`, `oi-kit-inference-checkpoint`, `oi-kit-inference-gguf`, `oi-kit-inference-nn`, `oi-kit-inference-text`,
+  `oi-kit-inference-media`, `oi-kit-inference-runtime`, `oi-kit-inference-codec`, and `oi-kit-inference-architectures` are
+  backend-neutral and must not depend on `oi-kit-inference`, a concrete `oi-kit-inference-backend-*`
   crate, `safemlx`, or another native accelerator runtime. Target-specific
   operating-system or host-library support for portable facilities is allowed.
-- `eredu-nn` owns neutral tensor and neural operator contracts and reusable
+- `oi-kit-inference-nn` owns neutral tensor and neural operator contracts and reusable
   neural components. Family-specific equations and parameter policy belong in
   the family implementation.
-- `eredu-architectures` owns model-family configuration, checkpoint schemas,
+- `oi-kit-inference-architectures` owns model-family configuration, checkpoint schemas,
   parameter topology, module construction, state geometry, parallel semantic
   plans, processor request policy, cold execution-class selection, prepared
   source roles, total prepared-execution construction, typed state-profile
@@ -58,8 +58,8 @@ it.
   execution. Family construction and execution compose neutral operators,
   components, and runtime mechanisms with family-specific logic.
   It may use neutral backend traits, but must not import `safemlx`,
-  `eredu::backend`, or another concrete backend.
-- `eredu-runtime` owns execution-plan normalization, portable load policy,
+  `oi_kit_inference::backend`, or another concrete backend.
+- `oi-kit-inference-runtime` owns execution-plan normalization, portable load policy,
   selected-task residency sizing, neutral residency telemetry, and
   model-independent mechanism selection. It owns the live cache catalog, leases,
   append and truncation transactions, tier eviction, transfer scheduling, spill
@@ -71,7 +71,7 @@ it.
   repeat portable plan conversion or requirement enumeration.
   Cold selection and inspection consume backend capability facts but never a
   native device, stream, tensor, group, or completion object.
-- `eredu-core` owns the neutral submission and completion contracts, exact
+- `oi-kit-inference-core` owns the neutral submission and completion contracts, exact
   session-admission comparison, and move-only submission authority. Portable
   scheduling chooses when and where to submit work. Core also owns the
   collective submission and exact pipeline transport contracts. Runtime owns
@@ -86,33 +86,33 @@ it.
   Bounded capture admission and host records are neutral contracts; runtime owns
   reservation and one-step delivery policy, backends own native transformations,
   and the facade composes capture with ordinary generation and text termination.
-- `eredu-codec` owns backend-neutral neural audio codec architectures, released
+- `oi-kit-inference-codec` owns backend-neutral neural audio codec architectures, released
   checkpoint schemas, parameter topology, layout recipes, and typed artifact
   construction. It consumes general neutral tensor, parameter, and runtime
   contracts; a concrete backend supplies ordinary materialization and neural
   mechanisms rather than a codec-family implementation.
-- The backend-independent model driver in `eredu/src/runtime` owns the
+- The backend-independent model driver in `oi-kit-inference/src/runtime` owns the
   artifact-to-session workflow. It coordinates checkpoint inspection with
   family admission, provides backend mechanism facts to portable selection,
   prepares the selected checkpoint sources, and invokes architecture-owned
   construction and advances model execution through neutral interfaces.
-  `eredu-runtime` supplies reusable construction, execution, and scheduling
+  `oi-kit-inference-runtime` supplies reusable construction, execution, and scheduling
   mechanisms to this driver. The driver is shared across
   backends and across applicable resident, bounded, distributed, and
   controlled execution paths.
-- Every concrete `eredu-backend-*` crate owns native tensors, operators,
+- Every concrete `oi-kit-inference-backend-*` crate owns native tensors, operators,
   devices, streams or queues, completion, materialization, cache storage,
   transfers, collectives, exact hardware facts, and native resource lifetime.
   It implements neutral mechanism contracts and accepts the exact binding
   inputs it needs. Report exact side-effect-free capability facts and
   materialize from prepared sources without rediscovering artifacts.
   Production backend crates must not depend on
-  `eredu-runtime`, `eredu-architectures`, `eredu-codec`, family implementation crates, or
-  the `eredu` facade. Backend development targets follow the same dependency
+  `oi-kit-inference-runtime`, `oi-kit-inference-architectures`, `oi-kit-inference-codec`, family implementation crates, or
+  the `oi-kit-inference` facade. Backend development targets follow the same dependency
   direction. Backends must not select a model resolver, dispatch on family or
   checkpoint format, or own the artifact-to-session workflow.
-  `eredu-backend-mlx` implements these mechanisms through `safemlx`.
-- `eredu/src/api` exposes the application API. Feature-gated wiring supplies
+  `oi-kit-inference-backend-mlx` implements these mechanisms through `safemlx`.
+- `oi-kit-inference/src/api` exposes the application API. Feature-gated wiring supplies
   a concrete implementation of neutral mechanism contracts to the portable
   driver. Registry-facing binding, discovery, capture orchestration, and
   speculative execution adapters are backend-independent and work through
@@ -120,19 +120,19 @@ it.
   not import or call the architecture registry or family implementations,
   including in a separate integration crate. Native specialization may
   depend on operator or state requirements.
-- `eredu-media` owns portable host audio, image, and video validation and
+- `oi-kit-inference-media` owns portable host audio, image, and video validation and
   processing. It may depend on optional host libraries, but never allocates a
   backend tensor, selects a device or stream, or depends on a concrete backend.
-- `eredu-evaluation` owns reusable evaluation fixtures, metrics, and comparison
+- `oi-kit-inference-evaluation` owns reusable evaluation fixtures, metrics, and comparison
   policy. Shared integration and family acceptance that need a real backend
   run in the portable composition crate behind its backend feature and may
   use evaluation as a development dependency.
-- `eredu-recommendation` owns model discovery, benchmark attribution, catalogue
+- `oi-kit-inference-recommendation` owns model discovery, benchmark attribution, catalogue
   construction, and application recommendation policy above the portable facade.
   It consumes retained inspection and forecast contracts, never implements family
   geometry or native execution. Core catalogue assessment and ranking require no
   network or concrete backend. No lower production stratum depends on it.
-- `eredu-cli`, examples, and downstream applications are consumers above the
+- `oi-kit-inference-cli`, examples, and downstream applications are consumers above the
   facade or explicitly imported low-level neutral contracts. They do not
   become owners of backend, architecture, or runtime policy merely because
   they configure it.
@@ -141,23 +141,23 @@ it.
 
 - Public application operations, iterators, token observations, and errors must
   not expose native error types or backend-error type parameters. Translate
-  native failures to the neutral `eredu_core::BackendFailure`, preserving the
+  native failures to the neutral `oi_kit_inference_core::BackendFailure`, preserving the
   original error as its source. Backend implementation contracts may retain
   concrete errors internally; portable policy errors remain typed.
 - Language-model-family definitions and neutral execution live in
-  `eredu-architectures`; neural audio codec families live in `eredu-codec`.
+  `oi-kit-inference-architectures`; neural audio codec families live in `oi-kit-inference-codec`.
   Both must remain available without enabling any concrete backend feature.
   Never make an entire family conditional on `mlx`, `cuda`, or another backend
   feature.
-- `eredu` with `default-features = false` is the portable facade. Native MLX,
+- `oi-kit-inference` with `default-features = false` is the portable facade. Native MLX,
   other concrete backends, accelerator runtimes, and optional host-media
   dependencies must remain feature-gated. The `mlx` feature selects the current
   backend; `metal`, `cuda`, and `nccl` configure it only when selected. Image
   and audio features enable portable host processing plus conversion in an
   enabled backend, not backend ownership of media semantics.
-- `eredu-nn` and `eredu-codec` expose no concrete-backend features, including
-  under `--all-features`. MLX implementations belong in `eredu-backend-mlx`.
-- `eredu-media` keeps image and audio dependencies optional. Consumers forward
+- `oi-kit-inference-nn` and `oi-kit-inference-codec` expose no concrete-backend features, including
+  under `--all-features`. MLX implementations belong in `oi-kit-inference-backend-mlx`.
+- `oi-kit-inference-media` keeps image and audio dependencies optional. Consumers forward
   only the host-media features they need.
 - Model-family features, when introduced, default to the full family set in
   the facade and select portable family admission, implementation, and
@@ -238,7 +238,7 @@ Prefer semantic enforcement that survives refactors:
   boundaries;
 - the workspace `unsafe_code = "forbid"` lint, inherited by every package except
   the `safemlx` native wrapper, the raw `safemlx-sys` bindings, and the
-  `eredu-ios` C-ABI example;
+  `oi-kit-inference-ios` C-ABI example;
 - compiler type checking and visibility for ownership boundaries;
 - backend-neutral conformance tests for public behavior; and
 - family-level acceptance against pinned independent references.
@@ -264,19 +264,19 @@ Select relevant verification commands from the examples below;
 this list is not a mandatory checklist for every change:
 
 ```sh
-cargo check -p eredu-gguf
-cargo check -p eredu-checkpoint
-cargo check -p eredu-core
-cargo check -p eredu-text --no-default-features
-cargo check -p eredu-runtime
-cargo check -p eredu-nn --all-features
-cargo check -p eredu-codec --all-features
-cargo check -p eredu-media --no-default-features
-cargo check -p eredu-media --all-features
-cargo check -p eredu-architectures
-cargo check -p eredu-backend-mlx --no-default-features
-cargo test -p eredu --no-default-features --test portable_facade
-cargo test -p eredu --no-default-features --test backend_conformance
+cargo check -p oi-kit-inference-gguf
+cargo check -p oi-kit-inference-checkpoint
+cargo check -p oi-kit-inference-core
+cargo check -p oi-kit-inference-text --no-default-features
+cargo check -p oi-kit-inference-runtime
+cargo check -p oi-kit-inference-nn --all-features
+cargo check -p oi-kit-inference-codec --all-features
+cargo check -p oi-kit-inference-media --no-default-features
+cargo check -p oi-kit-inference-media --all-features
+cargo check -p oi-kit-inference-architectures
+cargo check -p oi-kit-inference-backend-mlx --no-default-features
+cargo test -p oi-kit-inference --no-default-features --test portable_facade
+cargo test -p oi-kit-inference --no-default-features --test backend_conformance
 ```
 
 ## Verification policy

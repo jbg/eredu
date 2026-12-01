@@ -1,9 +1,9 @@
 //! Owned consumer projection of family neural declarations, without native resources.
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearFormatSpec, LogicalParameterDeclaration,
     LogicalParameterRole, ParameterSpec,
 };
-use eredu_runtime::ReplicatedTextParameterOwner;
+use oi_kit_inference_runtime::ReplicatedTextParameterOwner;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -80,17 +80,19 @@ impl AssistantParameterDeclarations {
     /// Projects exact physical weights and companions using the shared encoding visitor.
     pub fn physical_parameters(
         &self,
-    ) -> Result<BTreeMap<String, eredu_runtime::ParameterMemberSpec>, Error> {
+    ) -> Result<BTreeMap<String, oi_kit_inference_runtime::ParameterMemberSpec>, Error> {
         self.validate()?;
         let mut members = BTreeMap::new();
         for parameter in self.logical_parameters()? {
-            let member = eredu_runtime::ParameterMemberSpec::from_logical_declaration(
+            let member = oi_kit_inference_runtime::ParameterMemberSpec::from_logical_declaration(
                 &parameter,
-                eredu_runtime::MemberSharding::Replicated,
+                oi_kit_inference_runtime::MemberSharding::Replicated,
             );
             let expanded = match parameter.linear_format {
-                Some(format) => eredu_runtime::expand_linear_format_parameter(&member, format)
-                    .map_err(Error::backend_source)?,
+                Some(format) => {
+                    oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
+                        .map_err(Error::backend_source)?
+                }
                 None => vec![member],
             };
             for member in expanded {
@@ -139,7 +141,7 @@ impl AssistantParameterDeclarations {
 
     /// Rejects unresolved sharing, incompatible geometry and conflicting companion references.
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
 }

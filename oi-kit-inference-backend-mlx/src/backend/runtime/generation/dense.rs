@@ -1,6 +1,6 @@
 //! Explicit-key dense random mechanisms and supplied-uniform Gumbel selection.
 
-use eredu_core::sampling::{
+use oi_kit_inference_core::sampling::{
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
 };
 use safemlx::{argmax_axis, error::Exception, Array, Dtype, Stream};

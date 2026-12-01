@@ -1,6 +1,6 @@
 //! Complete bounded parameter reads with one producer per global source cell.
 use super::*;
-use eredu_core::parameters::{
+use oi_kit_inference_core::parameters::{
     ParameterCoordinateMap, ParameterProjection, ParameterRegion, ParameterRegionFragment,
 };
 use sha2::{Digest, Sha256};
@@ -15,7 +15,7 @@ pub fn parameter_read_intent(
     projection: Option<&ParameterProjection>,
 ) -> [u8; 32] {
     let mut digest = Sha256::new();
-    digest.update(b"eredu-parameter-read-request-v1\0");
+    digest.update(b"oi-kit-inference-parameter-read-request-v1\0");
     digest.update((parameter.len() as u64).to_le_bytes());
     digest.update(&parameter.as_bytes()[..parameter.len().min(4096)]);
     for values in [&region.starts, &region.shape] {
@@ -111,7 +111,7 @@ impl PartitionParameterReadPlan {
             None => region.shape.clone(),
         };
         let mut digest = Sha256::new();
-        digest.update(b"eredu-parameter-read-plan-v1\0");
+        digest.update(b"oi-kit-inference-parameter-read-plan-v1\0");
         for shape in [
             global_shape,
             region.starts.as_slice(),

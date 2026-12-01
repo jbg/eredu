@@ -1,7 +1,7 @@
 //! Retained physical names and bounded ownership for target, prediction and vision.
 use super::schema::canonical_name;
 use crate::qwen4_exp::config::Config;
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
 use std::collections::BTreeMap;
 
 /// Static parameters and layer-sized execution units have separate source views.

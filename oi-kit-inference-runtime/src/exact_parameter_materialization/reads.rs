@@ -2,8 +2,10 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use eredu_checkpoint::store::{CheckpointSource, ReadPolicy, StoreError, TensorReadRequest};
-use eredu_core::{
+use oi_kit_inference_checkpoint::store::{
+    CheckpointSource, ReadPolicy, StoreError, TensorReadRequest,
+};
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{ParameterReadInput, ParameterReadScope},
     residency::parameter_binding::WeightBinding,
     BackendFailure,

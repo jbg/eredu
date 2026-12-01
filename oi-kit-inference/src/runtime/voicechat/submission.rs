@@ -1,6 +1,6 @@
 //! Facade invocation assembly over the existing backend submission boundary.
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     channel_decision::DecisionSource,
     channels::ChannelError,
     execution::{Invocation, ToolAudio},
@@ -9,8 +9,8 @@ use eredu_architectures::voicechat::{
     schedule::AudioSource,
     tts_ingress::PromptLayout,
 };
-use eredu_core::{scheduler::TransitionOutput, BackendFailure, Completion};
-use eredu_runtime::{PrepublicationRealtimeFrame, RealtimeFrameHostObserver};
+use oi_kit_inference_core::{scheduler::TransitionOutput, BackendFailure, Completion};
+use oi_kit_inference_runtime::{PrepublicationRealtimeFrame, RealtimeFrameHostObserver};
 
 use super::{
     PreparedVoiceChatPrompt, VoiceChatPublicationBranch, VoiceChatPublicationError, VoiceChatWork,

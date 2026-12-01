@@ -1,18 +1,18 @@
 //! Gemma 2 dense decoder policy over the shared portable decoder.
 
 use crate::decoder::{AttentionProjection, BlockParameterFields, Config};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::{
         GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint, SafetensorsCheckpointPlan,
         TensorOperation,
     },
     WeightQuantization,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::derive_prompt_cache_architecture_fingerprint, AttentionPolicy, LayerSchedule,
 };
-use eredu_gguf::MetadataValue;
-use eredu_nn::{Error, GatedProductPolicy, RotarySpec};
+use oi_kit_inference_gguf::MetadataValue;
+use oi_kit_inference_nn::{Error, GatedProductPolicy, RotarySpec};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::HashMap, io::Read};
@@ -474,7 +474,7 @@ pub fn safetensors_plan(
                 .and_then(|format| format.encoding().weight_quantization());
             if let Some(quantization) = quantization {
                 tensors.extend(
-                    eredu_checkpoint::schema::matrix_for_packed_words(
+                    oi_kit_inference_checkpoint::schema::matrix_for_packed_words(
                         parameter.target(),
                         Vec::<String>::new(),
                         parameter.global_shape().to_vec(),
@@ -485,16 +485,16 @@ pub fn safetensors_plan(
                 );
             } else {
                 tensors.push(
-                    eredu_checkpoint::schema::SafetensorsTensorConstraint::required(
+                    oi_kit_inference_checkpoint::schema::SafetensorsTensorConstraint::required(
                         parameter.target(),
                         parameter.global_shape().to_vec(),
-                        eredu_checkpoint::schema::StoredDtypeConstraint::Floating,
+                        oi_kit_inference_checkpoint::schema::StoredDtypeConstraint::Floating,
                     ),
                 );
             }
         }
     }
-    let mut policy = eredu_checkpoint::schema::CatalogPolicy::strict();
+    let mut policy = oi_kit_inference_checkpoint::schema::CatalogPolicy::strict();
     policy.allowed_prefixes.push("rope_freqs.".into());
     policy.allowed_suffixes.push(".rotary_emb.inv_freq".into());
     SafetensorsCheckpointPlan::new("Gemma 2 SafeTensors", tensors, Vec::new(), policy)
@@ -529,7 +529,7 @@ pub fn gguf_plan(
             ));
         }
     }
-    let mut policy = eredu_checkpoint::schema::CatalogPolicy::strict();
+    let mut policy = oi_kit_inference_checkpoint::schema::CatalogPolicy::strict();
     policy.allowed_prefixes.push("rope_freqs.".into());
     GgufCheckpointPlan::new("Gemma 2 GGUF", tensors, Vec::new(), policy)
         .map_err(|error| error.to_string())

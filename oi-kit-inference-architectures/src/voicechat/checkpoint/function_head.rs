@@ -1,7 +1,7 @@
 //! Published function-head storage aliases and encoding eligibility over declared identities.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::function_head_layered::FunctionHeadDeclaration;
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 
 pub(super) fn released(
     out: &mut Vec<ReleasedTensor>,
@@ -40,7 +40,7 @@ pub(super) fn split(
             source: "function_head.weight".into(),
             target: parameter.parameter.id.as_str().to_owned(),
             shape: parameter.shape,
-            encoding: eredu_gguf::GgmlType::Q4_0,
+            encoding: oi_kit_inference_gguf::GgmlType::Q4_0,
             transform: Transform::Identity,
         });
     }

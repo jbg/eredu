@@ -685,14 +685,14 @@ pub use realtime_startup::{CategoricalRealtimeState, RealtimeGraphMechanisms};
 /// architecture when it constructed the extension.
 pub trait PredictionModelState<B>: Clone + crate::RuntimeState<B>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
 {
     /// Concrete state consumed by an embedded prediction unit.
-    type LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>
+    type LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>
         + crate::RuntimeStateComponents<B>;
 
     /// Borrows prediction layers in the architecture-declared execution order.

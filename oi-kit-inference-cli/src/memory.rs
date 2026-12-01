@@ -1,6 +1,6 @@
 //! Application memory advice; estimation never changes backend validity checks.
 use super::*;
-use eredu::api::{
+use oi_kit_inference::api::{
     forecast_inspected_generation, ForecastCalibration, GenerationForecast,
     GenerationForecastOptions, GenerationMemoryEstimate, GenerationMemoryOptions, MemoryBudget,
     MemoryBytes, MemoryDomain, MemoryFit,
@@ -9,7 +9,7 @@ use eredu::api::{
 #[derive(Serialize)]
 pub(super) struct Report {
     pub estimate: GenerationMemoryEstimate,
-    pub execution: eredu::api::ForecastExecutionContract,
+    pub execution: oi_kit_inference::api::ForecastExecutionContract,
     pub requested_chunk_tokens: u64,
     pub effective_chunk_tokens: u64,
     pub reserve_bytes: u64,
@@ -22,15 +22,15 @@ pub(super) fn requested(args: &Cli) -> bool {
 }
 
 pub(super) fn report(
-    factory: &impl eredu::api::BackendInspection,
+    factory: &impl oi_kit_inference::api::BackendInspection,
     args: &Cli,
     path: &Path,
     plan: &ExecutionPlan,
     input_tokens: u64,
     output_tokens: Option<u64>,
 ) -> Result<Report> {
-    let inspection = eredu::api::inspect_execution(factory, path, plan, None)?;
-    let input = eredu_core::InputTokenCount::text(input_tokens);
+    let inspection = oi_kit_inference::api::inspect_execution(factory, path, plan, None)?;
+    let input = oi_kit_inference_core::InputTokenCount::text(input_tokens);
     let mut options = GenerationMemoryOptions::for_backend_device(factory, input, plan.device())?;
     if let Some(cache_limit) = args.common.allocator_cache_limit_bytes {
         // Cold explicit overrides describe the proposed policy without changing
@@ -41,7 +41,7 @@ pub(super) fn report(
     options.max_output_tokens = output_tokens;
     options.prefill_chunk_tokens =
         match super::prefill_chunk_policy(args.prefill_chunk_size, args.memory_reserve_bytes) {
-            eredu::api::PrefillChunkPolicy::Unchunked => input_tokens,
+            oi_kit_inference::api::PrefillChunkPolicy::Unchunked => input_tokens,
             policy => policy.unresolved_limit().get() as u64,
         };
     options.budget.application_limit_bytes = args.memory_budget_bytes;
@@ -50,7 +50,7 @@ pub(super) fn report(
     let mut forecast =
         forecast_inspected_generation(&inspection, &options, &ForecastCalibration::default())?;
     if !matches!(plan.drafting(), DraftingPlan::Disabled) {
-        eredu::api::mark_speculative_forecast(&mut forecast)?;
+        oi_kit_inference::api::mark_speculative_forecast(&mut forecast)?;
     }
     finish_report(args, forecast)
 }

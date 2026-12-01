@@ -1,11 +1,11 @@
 //! MLX queue submission, recovery and retirement for realtime invocations.
 
-use eredu_core::realtime_mechanisms::{
+use oi_kit_inference_core::realtime_mechanisms::{
     RealtimeCompletionCreationError, RealtimeQueue, RealtimeSubmissionOwner,
 };
 use std::{ops::Deref, sync::Arc};
 
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::BackendFailure;
 
 use safemlx::Stream;
 

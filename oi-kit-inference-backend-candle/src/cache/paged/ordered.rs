@@ -1,4 +1,4 @@
-use eredu_nn::arithmetic::{Bf16DotGeometry, Bf16ValueReduction};
+use oi_kit_inference_nn::arithmetic::{Bf16DotGeometry, Bf16ValueReduction};
 
 use super::{invalid, BackendFailure, CandleContext, CandleTensor, DType, Error, NativeTensor};
 
@@ -12,8 +12,8 @@ pub(super) enum OrderedCpuMode {
 impl OrderedCpuMode {
     fn exp(self, score: f32) -> f32 {
         match self {
-            Self::ArmFloat => eredu_nn::arithmetic::ordered_f32::exp(score),
-            Self::Bfloat16 => eredu_nn::arithmetic::stable_exp_f32(score),
+            Self::ArmFloat => oi_kit_inference_nn::arithmetic::ordered_f32::exp(score),
+            Self::Bfloat16 => oi_kit_inference_nn::arithmetic::stable_exp_f32(score),
         }
     }
 }
@@ -136,8 +136,9 @@ impl OrderedCpuAttention {
                             } else {
                                 tail[lane] = exp;
                                 if lane == 3 {
-                                    *mass +=
-                                        f64::from(eredu_nn::arithmetic::ordered_f32::sum4(*tail));
+                                    *mass += f64::from(
+                                        oi_kit_inference_nn::arithmetic::ordered_f32::sum4(*tail),
+                                    );
                                     *tail = [0.; 4];
                                 }
                             }
@@ -173,7 +174,9 @@ impl OrderedCpuAttention {
                     .for_each(|(row, ((((output, &max), &mass), &tail), scores))| {
                         let inverse = match mode {
                             OrderedCpuMode::ArmFloat => (mass
-                                + f64::from(eredu_nn::arithmetic::ordered_f32::sum4(tail)))
+                                + f64::from(oi_kit_inference_nn::arithmetic::ordered_f32::sum4(
+                                    tail,
+                                )))
                             .recip() as f32,
                             OrderedCpuMode::Bfloat16 => {
                                 crate::operators::bf16_softmax_inverse(tail, end)
@@ -241,7 +244,9 @@ impl OrderedCpuAttention {
                 }
                 let sum = match self.mode {
                     OrderedCpuMode::ArmFloat => {
-                        eredu_nn::arithmetic::ordered_f32::reduce_dot_lanes(&mut partial[..lanes])
+                        oi_kit_inference_nn::arithmetic::ordered_f32::reduce_dot_lanes(
+                            &mut partial[..lanes],
+                        )
                     }
                     OrderedCpuMode::Bfloat16 => {
                         crate::matmul::reduce_bf16_value_lanes(partial[..4].try_into().unwrap())

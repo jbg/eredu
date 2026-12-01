@@ -1,11 +1,11 @@
 //! Isolated physical host-staging conformance; counters are process-wide.
-use eredu_backend_mlx::backend::runtime::media::input::{
+use oi_kit_inference_backend_mlx::backend::runtime::media::input::{
     input_part, InputPayload, MlxInputInspector,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     input::PreparedInputInspector, InputMetadataKey, InputModality, PreparedModelInput,
 };
-use eredu_runtime::input_transfer::{
+use oi_kit_inference_runtime::input_transfer::{
     InputTransferBudget, InputTransferError, PreparedInputTransferError,
 };
 use safemlx::{ops::indexing::TryIndexOp, Array, Device, DeviceType, Stream};
@@ -49,7 +49,7 @@ fn serial_prepared_input_transfer_bounds_physical_staging_with_views_and_aliases
     drop(probe);
     safemlx::reset_host_transfer_peak_memory(kind).unwrap();
     let baseline = safemlx::host_transfer_memory_stats(kind).unwrap();
-    let resources = eredu_runtime::input_transfer::prepared_input_transfer_resources(
+    let resources = oi_kit_inference_runtime::input_transfer::prepared_input_transfer_resources(
         &source,
         &MlxInputInspector,
     )
@@ -70,7 +70,7 @@ fn serial_prepared_input_transfer_bounds_physical_staging_with_views_and_aliases
         ..resources.into_budget()
     };
     assert!(matches!(
-        eredu_runtime::input_transfer::transfer_prepared_input(
+        oi_kit_inference_runtime::input_transfer::transfer_prepared_input(
             &source,
             None,
             &MlxInputInspector,
@@ -89,14 +89,15 @@ fn serial_prepared_input_transfer_bounds_physical_staging_with_views_and_aliases
     let mut transfer_elapsed = std::time::Duration::ZERO;
     for _ in 0..16 {
         let transfer_start = std::time::Instant::now();
-        let (copied, _, report) = eredu_runtime::input_transfer::transfer_prepared_input(
-            &source,
-            None,
-            &MlxInputInspector,
-            &stream,
-            resources.into_budget(),
-        )
-        .unwrap();
+        let (copied, _, report) =
+            oi_kit_inference_runtime::input_transfer::transfer_prepared_input(
+                &source,
+                None,
+                &MlxInputInspector,
+                &stream,
+                resources.into_budget(),
+            )
+            .unwrap();
         transfer_elapsed += transfer_start.elapsed();
         assert_eq!(report, resources);
         assert_eq!(copied.identity(), source.identity());

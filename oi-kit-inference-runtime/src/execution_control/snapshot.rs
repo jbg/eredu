@@ -10,8 +10,8 @@ use crate::capture::{
     CaptureCheckpoint, CaptureForkRequest, CaptureSession, InterventionForkRequest,
 };
 #[cfg(feature = "tensor-capture")]
-use eredu_core::capture::CaptureError;
-use eredu_core::{
+use oi_kit_inference_core::capture::CaptureError;
+use oi_kit_inference_core::{
     execution_control::{
         ExecutionControlError, NativeTextStateSession, SnapshotEstimate, SnapshotResourceKind,
     },
@@ -23,8 +23,8 @@ use eredu_core::{
 /// Capture/intervention ownership stays in the shared `CaptureSession`; adapters
 /// expose that owner and perform native copying, never duplicate its bookkeeping.
 pub trait TextSnapshotBackend<
-    S: NativeTextStateSession<Self> + eredu_core::backend::TextOperationDriver<Self>,
->: eredu_core::TextGenerationBackend
+    S: NativeTextStateSession<Self> + oi_kit_inference_core::backend::TextOperationDriver<Self>,
+>: oi_kit_inference_core::TextGenerationBackend
 {
     /// Sampling parameters, penalties/history, adaptive state, exact RNG and
     /// absolute next-prediction position. Copies must have isolated mutable state.
@@ -105,14 +105,17 @@ pub trait TextSnapshotBackend<
     fn estimate_child_capture(
         runtime: &ModelRuntime<Self, S>,
         shape: &[u64],
-        selection: &eredu_core::capture::CaptureSelection,
-        slice: &eredu_core::capture::ResolvedCaptureSlice,
-    ) -> Result<eredu_core::capture::CaptureUsage, CaptureError>;
+        selection: &oi_kit_inference_core::capture::CaptureSelection,
+        slice: &oi_kit_inference_core::capture::ResolvedCaptureSlice,
+    ) -> Result<oi_kit_inference_core::capture::CaptureUsage, CaptureError>;
     /// Actual intervention estimator for this loaded backend, kept out of saved metadata.
     #[cfg(feature = "tensor-capture")]
     fn child_intervention_estimator(
         runtime: &ModelRuntime<Self, S>,
-    ) -> Result<std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator>, CaptureError>;
+    ) -> Result<
+        std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator>,
+        CaptureError,
+    >;
 }
 
 /// Explicit independent-copy contract for the canonical constraint owner. A
@@ -165,10 +168,10 @@ pub struct TextBranchRequest<'a> {
     pub max_predictions: u64,
     /// Required for a captured/intervened source; includes inherited consumption.
     #[cfg(feature = "tensor-capture")]
-    pub capture_limits: Option<eredu_core::capture::CaptureLimits>,
+    pub capture_limits: Option<oi_kit_inference_core::capture::CaptureLimits>,
     /// None inherits operations; Some replaces only future scheduled operations.
     #[cfg(feature = "tensor-capture")]
-    pub intervention: Option<eredu_core::intervention::InterventionPlan>,
+    pub intervention: Option<oi_kit_inference_core::intervention::InterventionPlan>,
     /// Complete child facade semantic/output storage estimate. Controller costs
     /// are supplied separately by `SnapshotTokenController`.
     pub host_bytes: Option<u64>,
@@ -182,7 +185,7 @@ pub struct TextBranchRequest<'a> {
 pub struct TextContinuationBranch<
     B: TextSnapshotBackend<S>,
     C: TokenFilterController,
-    S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
 > {
     continuation: ManagedTextContinuation<B, C, S>,
     native: <S as NativeTextStateSession<B>>::NativeTextState,
@@ -192,23 +195,23 @@ pub struct TextContinuationBranch<
 /// swapping native slots must keep this lease with the logical child, including
 /// while that child is installed in the shared executable.
 pub struct ManagedTextContinuation<
-    B: eredu_core::TextGenerationBackend,
+    B: oi_kit_inference_core::TextGenerationBackend,
     C: TokenFilterController,
-    S: eredu_core::TextExecutionSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
 > {
-    state: eredu_core::TextGenerationContinuation<B, C, S>,
+    state: oi_kit_inference_core::TextGenerationContinuation<B, C, S>,
     reservation: Option<SnapshotReservation>,
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
+        B: oi_kit_inference_core::TextGenerationBackend,
         C: TokenFilterController,
-        S: eredu_core::TextExecutionSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B>,
     > ManagedTextContinuation<B, C, S>
 {
     /// Wraps the initial ordinary run, whose baseline execution state is owned by
     /// the caller's loaded runtime. Forked children are constructed with leases.
-    pub fn root(state: eredu_core::TextGenerationContinuation<B, C, S>) -> Self {
+    pub fn root(state: oi_kit_inference_core::TextGenerationContinuation<B, C, S>) -> Self {
         Self {
             state,
             reservation: None,
@@ -217,7 +220,7 @@ impl<
     /// Associates the active facade run's cancellation token after branch exchange.
     pub fn set_cancellation_token(
         &mut self,
-        cancellation: eredu_core::GenerationCancellationToken,
+        cancellation: oi_kit_inference_core::GenerationCancellationToken,
     ) {
         self.state.set_cancellation_token(cancellation);
     }
@@ -225,39 +228,39 @@ impl<
     #[allow(clippy::type_complexity)]
     pub fn advance(
         &mut self,
-        driver: &mut eredu_core::TextGenerationDriver<'_, B, S>,
+        driver: &mut oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
     ) -> Result<
-        Option<eredu_core::ControlledToken<B::Token>>,
-        eredu_core::TextContinuationError<B::Error, C::Error>,
+        Option<oi_kit_inference_core::ControlledToken<B::Token>>,
+        oi_kit_inference_core::TextContinuationError<B::Error, C::Error>,
     > {
         driver.advance(&mut self.state)
     }
     /// Advances one physical operation through the ordinary generation machine.
     pub fn advance_operation(
         &mut self,
-        driver: &mut eredu_core::TextGenerationDriver<'_, B, S>,
+        driver: &mut oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
     ) -> Result<
-        Option<eredu_core::TextAdvancement<B::Token>>,
-        eredu_core::TextContinuationError<B::Error, C::Error>,
+        Option<oi_kit_inference_core::TextAdvancement<B::Token>>,
+        oi_kit_inference_core::TextContinuationError<B::Error, C::Error>,
     > {
         driver.advance_operation(&mut self.state)
     }
     /// Requests selected scores for the next refinement operation.
     pub fn configure_refinement_readout(
         &mut self,
-        driver: &eredu_core::TextGenerationDriver<'_, B, S>,
-        selections: Vec<eredu_core::refinement::RefinementScoreSelection>,
-    ) -> Result<(), eredu_core::refinement::RefinementReadoutError> {
+        driver: &oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
+        selections: Vec<oi_kit_inference_core::refinement::RefinementScoreSelection>,
+    ) -> Result<(), oi_kit_inference_core::refinement::RefinementReadoutError> {
         driver.configure_refinement_readout(&mut self.state, selections)
     }
 
     /// Drains selected scores after completion.
     pub fn take_refinement_readout(
         &mut self,
-        driver: &eredu_core::TextGenerationDriver<'_, B, S>,
+        driver: &oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
     ) -> Result<
-        Option<eredu_core::refinement::RefinementScoreRows>,
-        eredu_core::refinement::RefinementReadoutError,
+        Option<oi_kit_inference_core::refinement::RefinementScoreRows>,
+        oi_kit_inference_core::refinement::RefinementReadoutError,
     > {
         driver.take_refinement_readout(&mut self.state)
     }
@@ -265,16 +268,16 @@ impl<
     /// Completes one nonfinal prompt chunk through the ordinary driver.
     pub fn advance_prefill(
         &mut self,
-        driver: &mut eredu_core::TextGenerationDriver<'_, B, S>,
-    ) -> Result<bool, eredu_core::TextContinuationError<B::Error, C::Error>> {
+        driver: &mut oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
+    ) -> Result<bool, oi_kit_inference_core::TextContinuationError<B::Error, C::Error>> {
         driver.advance_prefill(&mut self.state)
     }
     /// Settles exact native completion at the current boundary.
     #[cfg(not(feature = "tensor-capture"))]
     pub fn take_completed_step(
         &mut self,
-        driver: &mut eredu_core::TextGenerationDriver<'_, B, S>,
-    ) -> Result<(), eredu_core::TextContinuationError<B::Error, C::Error>> {
+        driver: &mut oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
+    ) -> Result<(), oi_kit_inference_core::TextContinuationError<B::Error, C::Error>> {
         driver.take_completed_step(&mut self.state)
     }
 
@@ -282,20 +285,20 @@ impl<
     #[cfg(feature = "tensor-capture")]
     pub fn take_completed_step(
         &mut self,
-        driver: &mut eredu_core::TextGenerationDriver<'_, B, S>,
+        driver: &mut oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
     ) -> Result<
-        Option<eredu_core::capture::CapturedStep>,
-        eredu_core::TextContinuationError<B::Error, C::Error>,
+        Option<oi_kit_inference_core::capture::CapturedStep>,
+        oi_kit_inference_core::TextContinuationError<B::Error, C::Error>,
     > {
         driver.take_completed_step(&mut self.state)
     }
     /// Lends a completed boundary while retaining this run's branch reservation.
     pub fn boundary<'d, 's>(
         &'s mut self,
-        driver: &'d mut eredu_core::TextGenerationDriver<'_, B, S>,
+        driver: &'d mut oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
     ) -> Result<
         TextContinuationBoundary<'d, 's, B, C, S>,
-        eredu_core::TextContinuationError<B::Error, C::Error>,
+        oi_kit_inference_core::TextContinuationError<B::Error, C::Error>,
     > {
         driver.quiescent(&mut self.state)
     }
@@ -305,7 +308,7 @@ impl<
     }
 
     /// Completed physical-work and authoritative-output coordinates.
-    pub fn position(&self) -> eredu_core::refinement::GenerationPosition {
+    pub fn position(&self) -> oi_kit_inference_core::refinement::GenerationPosition {
         self.state.position()
     }
     /// Largest completed plain-text prefill chunk for this run, in tokens.
@@ -313,25 +316,25 @@ impl<
         self.state.prefill_chunk_tokens()
     }
     /// Active/pending modes and last settled transition.
-    pub fn decoding_state(&self) -> eredu_core::decoding::DecodingState {
+    pub fn decoding_state(&self) -> oi_kit_inference_core::decoding::DecodingState {
         self.state.decoding_state()
     }
     /// Exact modes realized before this run began.
-    pub fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
+    pub fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
         self.state.decoding_capabilities()
     }
     /// Queues one validated change for the shared driver.
     pub fn request_decoding_mode(
         &self,
-        mode: eredu_core::decoding::DecodingMode,
-    ) -> Result<(), eredu_core::decoding::DecodingModeError> {
+        mode: oi_kit_inference_core::decoding::DecodingMode,
+    ) -> Result<(), oi_kit_inference_core::decoding::DecodingModeError> {
         self.state.request_decoding_mode(mode)
     }
     /// Binds a thread-safe command handle to this logical run.
     pub fn bind_control_handle(
         &self,
-        handle: &eredu_core::execution_control::GenerationControlHandle,
-    ) -> Result<(), eredu_core::decoding::DecodingModeError> {
+        handle: &oi_kit_inference_core::execution_control::GenerationControlHandle,
+    ) -> Result<(), oi_kit_inference_core::decoding::DecodingModeError> {
         self.state.bind_control_handle(handle)
     }
     /// Stops mode commands when facade termination precedes the backend allowance.
@@ -357,23 +360,23 @@ impl<
 impl<
         B: TextSnapshotBackend<S>,
         C: TokenFilterController,
-        S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
     > TextContinuationBranch<B, C, S>
 {
     /// Binds commands to the independently owned logical child, even while inactive.
     pub fn bind_control_handle(
         &self,
-        handle: &eredu_core::execution_control::GenerationControlHandle,
-    ) -> Result<(), eredu_core::decoding::DecodingModeError> {
+        handle: &oi_kit_inference_core::execution_control::GenerationControlHandle,
+    ) -> Result<(), oi_kit_inference_core::decoding::DecodingModeError> {
         self.continuation.bind_control_handle(handle)
     }
     /// Swaps this branch with the installed ordinary continuation. The facade
     /// must also swap its matching semantic state before executing a prediction.
     pub fn exchange(
         &mut self,
-        driver: &mut eredu_core::TextGenerationDriver<'_, B, S>,
+        driver: &mut oi_kit_inference_core::TextGenerationDriver<'_, B, S>,
         active: &mut ManagedTextContinuation<B, C, S>,
-    ) -> Result<(), eredu_core::TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<(), oi_kit_inference_core::TextContinuationError<B::Error, C::Error>> {
         driver
             .quiescent(&mut active.state)?
             .exchange_branch(&mut self.continuation.state, &mut self.native)?;
@@ -388,18 +391,18 @@ impl<
 pub struct TextContinuationSnapshot<
     B: TextSnapshotBackend<S>,
     C: TokenFilterController,
-    S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
 > {
-    driver: eredu_core::TextDriverIdentity,
+    driver: oi_kit_inference_core::TextDriverIdentity,
     identity: TextContinuationIdentity,
     native: <S as NativeTextStateSession<B>>::NativeTextState,
     sampling: B::SamplingState,
     pending: Option<PendingTextInput<S::Prompt, B::Token>>,
     controller: C,
-    sequence: eredu_core::GenerationSequence,
+    sequence: oi_kit_inference_core::GenerationSequence,
     remaining_tokens: Option<usize>,
-    position: eredu_core::refinement::GenerationPosition,
-    decoding: eredu_core::decoding::DecodingState,
+    position: oi_kit_inference_core::refinement::GenerationPosition,
+    decoding: oi_kit_inference_core::decoding::DecodingState,
     #[cfg(feature = "tensor-capture")]
     capture: Option<CaptureCheckpoint>,
     host_bytes: u64,
@@ -409,11 +412,11 @@ pub struct TextContinuationSnapshot<
 impl<
         B: TextSnapshotBackend<S>,
         C: SnapshotTokenController,
-        S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
     > TextContinuationSnapshot<B, C, S>
 {
     /// Logical policy at the same boundary as the saved sampler and cache.
-    pub fn decoding_state(&self) -> eredu_core::decoding::DecodingState {
+    pub fn decoding_state(&self) -> oi_kit_inference_core::decoding::DecodingState {
         self.decoding
     }
     /// Logical reservation retained by this snapshot, including facade host data.

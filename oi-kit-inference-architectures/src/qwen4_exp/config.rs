@@ -1,7 +1,7 @@
 //! Distinct normalization of the released qwen4_exp/qwen4_exp_text contract.
 use crate::qwen::vision::VisionConfigSource;
-use eredu_core::LayerSchedule;
-use eredu_nn::OutputGateActivation;
+use oi_kit_inference_core::LayerSchedule;
+use oi_kit_inference_nn::OutputGateActivation;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
@@ -35,7 +35,7 @@ pub struct AttentionGeometry {
     /// Complete architecture-owned rotary declaration.
     pub rope: HashMap<String, Value>,
     /// Validated ordinary/indexer rotary operator with released rounding boundaries.
-    pub rotary: eredu_nn::RotarySpec,
+    pub rotary: oi_kit_inference_nn::RotarySpec,
     /// QSA query heads.
     pub index_heads: i32,
     /// QSA key head count (one in the released equation).
@@ -369,12 +369,12 @@ impl Config {
             head_dim,
             rotary_dim: rotary,
             rope: rope.clone().into_iter().collect(),
-            rotary: eredu_nn::RotarySpec {
+            rotary: oi_kit_inference_nn::RotarySpec {
                 dimensions: rotary,
                 base: theta,
                 traditional: false,
                 algorithm,
-                arithmetic: eredu_nn::RotaryArithmetic::InputProducts,
+                arithmetic: oi_kit_inference_nn::RotaryArithmetic::InputProducts,
             },
             index_heads: integer(text, "indexer_n_heads")?,
             index_kv_heads: integer(text, "indexer_kv_heads")?,

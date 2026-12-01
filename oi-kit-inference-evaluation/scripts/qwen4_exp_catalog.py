@@ -31,7 +31,7 @@ def fetch(url, limit, start=None):
     headers = {}
     if start is not None:
         end = start + limit - 1
-        url += f"?eredu_range={start}-{end}"
+        url += f"?oi_kit_inference_range={start}-{end}"
         headers["Range"] = f"bytes={start}-{end}"
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as response:
         if start is not None and (response.status != 206 or not response.headers.get(

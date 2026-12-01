@@ -3,15 +3,15 @@ use std::{error::Error, path::PathBuf};
 #[path = "support/realtime.rs"]
 mod realtime_support;
 
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::{
         nn::shared::MlxNeuralBackend,
         runtime::checkpoint::store::MlxParameterMaterializationContext,
     },
     native::{ExecutionContext, MlxRealtimeExecutionContext},
 };
-use eredu_codec::mimi::{construct, prepare_checkpoint, Config};
-use eredu_evaluation::{
+use oi_kit_inference_codec::mimi::{construct, prepare_checkpoint, Config};
+use oi_kit_inference_evaluation::{
     run_personaplex_quantization, PersonaPlexEvaluationOptions, PersonaPlexEvaluationPaths,
 };
 use safemlx::{Device, DeviceType};
@@ -53,25 +53,28 @@ fn main() -> Result<(), Box<dyn Error>> {
     let prepared = prepare_checkpoint(
         &args[2],
         Config::v0_1(Some(
-            eredu_architectures::moshi::personaplex_prompt::AUDIO_TOKENS_PER_STREAM as i32,
+            oi_kit_inference_architectures::moshi::personaplex_prompt::AUDIO_TOKENS_PER_STREAM
+                as i32,
         )),
     )?;
     let materialization = MlxParameterMaterializationContext::new(stream, stream);
     let mut mimi = construct::<MlxNeuralBackend>(prepared, stream, &materialization)?;
     run_personaplex_quantization(&paths, &options, &mut mimi, stream, |artifact| {
-        let preparation = match eredu_architectures::realtime::prepare_realtime_model(
-            &eredu_architectures::realtime::RealtimeArtifactRequest::safetensors(artifact),
+        let preparation = match oi_kit_inference_architectures::realtime::prepare_realtime_model(
+            &oi_kit_inference_architectures::realtime::RealtimeArtifactRequest::safetensors(
+                artifact,
+            ),
         )? {
-            eredu_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => {
-                preparation
-            }
+            oi_kit_inference_architectures::realtime::PreparedRealtimeArtifact::Moshi(
+                preparation,
+            ) => preparation,
             _ => return Err("expected a Moshi-family realtime artifact".into()),
         };
         let backend = MlxRealtimeExecutionContext::new(stream, weights_stream);
         let model = realtime_support::load(
             &backend,
             preparation,
-            eredu_runtime::NormalizedLoadRequest::default(),
+            oi_kit_inference_runtime::NormalizedLoadRequest::default(),
         )?;
         Ok(realtime_support::SelectedRealtimeDriver::new(
             backend, model,

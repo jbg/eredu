@@ -2,12 +2,12 @@
 
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::CheckpointSource};
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::CheckpointSource};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 use crate::{
     observe_and_intervene, ActivationObserver, ExecutionGraph, ExecutionGroupSchedule,
@@ -56,13 +56,13 @@ pub trait ArchitectureParameters<B: NeuralBackend> {
     fn state_identity(
         &self,
         state: &crate::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
     ) -> Result<crate::ModelStateIdentity, Self::DefinitionError>;
 
     /// Describes every parameter with its canonical graph owner and placement.
     fn parameter_description(
         &self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::ArchitectureParameterDescription, Self::DefinitionError>;
 
     /// Returns architecture-owned checkpoint rewrites for pinned parameters.
@@ -421,7 +421,7 @@ where
         &mut self,
         _phase: LayeredLocalPhase,
         _success: bool,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         Ok(())
     }
@@ -441,7 +441,7 @@ where
         &mut self,
         path: &str,
         _prototype: &B::Tensor,
-        _source: &eredu_core::capture::GeneratedCaptureSource,
+        _source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     ) -> Result<(), E> {
         if self.observes_activations() {
@@ -469,7 +469,7 @@ where
         _remaining_units: usize,
         _value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<LayeredUnitAction, E> {
         Ok(LayeredUnitAction::Execute)
     }
@@ -480,7 +480,7 @@ where
         _group: usize,
         _value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         Ok(())
     }
@@ -492,7 +492,7 @@ where
         _index: usize,
         _value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         Ok(())
     }
@@ -503,7 +503,7 @@ where
         _group: usize,
         _value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         Ok(())
     }
@@ -541,7 +541,7 @@ where
         &mut self,
         phase: LayeredLocalPhase,
         success: bool,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         let left = self.left.local_phase(phase, success, context);
         let right = self
@@ -560,7 +560,7 @@ where
         &mut self,
         path: &str,
         prototype: &B::Tensor,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     ) -> Result<(), E> {
         self.left
@@ -586,7 +586,7 @@ where
         remaining_units: usize,
         value: &mut B::Tensor,
         forward: &mut C,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<LayeredUnitAction, E> {
         let left = self
             .left
@@ -611,7 +611,7 @@ where
         index: usize,
         value: &mut B::Tensor,
         forward: &mut C,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         self.left
             .after_unit(group, index, value, forward, context)?;
@@ -623,7 +623,7 @@ where
         group: usize,
         value: &mut B::Tensor,
         forward: &mut C,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         self.left
             .after_group_begin(group, value, forward, context)?;
@@ -635,7 +635,7 @@ where
         group: usize,
         value: &mut B::Tensor,
         forward: &mut C,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         self.left.after_group(group, value, forward, context)?;
         self.right.after_group(group, value, forward, context)
@@ -646,7 +646,7 @@ fn agree_layered_local<B, C, E, P, T, H>(
     local: Result<T, LayerwiseRuntimeError<E, P>>,
     hook: &mut H,
     phase: LayeredLocalPhase,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<T, LayerwiseRuntimeError<E, P>>
 where
     B: NeuralBackend,
@@ -681,7 +681,7 @@ where
         &mut self,
         path: &str,
         prototype: &B::Tensor,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     ) -> Result<(), E> {
         self.hook
@@ -765,7 +765,7 @@ where
         &mut self,
         path: &str,
         prototype: &B::Tensor,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     ) -> Result<(), E> {
         self.observer
@@ -786,7 +786,7 @@ where
         _remaining_units: usize,
         value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<LayeredUnitAction, E> {
         let Some(unit) = self.units[group].get(&index) else {
             return Ok(LayeredUnitAction::Execute);
@@ -804,7 +804,7 @@ where
         index: usize,
         value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         let Some(unit) = self.units[group].get(&index) else {
             return Ok(());
@@ -821,7 +821,7 @@ where
         group: usize,
         value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         if let Some(path) = self.group_inputs.get(group).and_then(Option::as_deref) {
             let mut observer = self.observer.borrow_mut();
@@ -835,7 +835,7 @@ where
         group: usize,
         value: &mut B::Tensor,
         _forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         if let Some(path) = self.group_outputs.get(group).and_then(Option::as_deref) {
             let mut observer = self.observer.borrow_mut();
@@ -864,7 +864,7 @@ where
         index: usize,
         value: &mut B::Tensor,
         forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         (self.after_unit)(group, index, value, forward)
     }
@@ -881,7 +881,7 @@ where
         index: usize,
         _value: &mut B::Tensor,
         forward: &mut C,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), E> {
         (self.after_unit)(group, index, forward)
     }
@@ -984,8 +984,8 @@ where
     /// return `None` and never enter the model-score observation seam.
     fn output_score_kind(
         _forward: &Self::ForwardContext,
-    ) -> Option<eredu_core::refinement::PredictionScoreKind> {
-        Some(eredu_core::refinement::PredictionScoreKind::CausalConditional)
+    ) -> Option<oi_kit_inference_core::refinement::PredictionScoreKind> {
+        Some(oi_kit_inference_core::refinement::PredictionScoreKind::CausalConditional)
     }
 
     /// Declares transport and physical placement semantics for one canonical group slot.
@@ -1093,8 +1093,8 @@ where
         _mechanisms: &M,
         weights: crate::OrdinaryParameterInputs,
         _invocations: &crate::ExecutionUnitAddressMap,
-        _units: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
-    ) -> Result<crate::OrdinaryParameterInputs, eredu_core::BackendFailure> {
+        _units: &[Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>],
+    ) -> Result<crate::OrdinaryParameterInputs, oi_kit_inference_core::BackendFailure> {
         Ok(weights)
     }
 
@@ -1103,7 +1103,7 @@ where
         &self,
         group: usize,
         index: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self::Unit, Self::Error>;
 
     /// Builds a canonical physical owner independently of logical invocation lookup.
@@ -1112,7 +1112,7 @@ where
     fn build_storage_unit(
         &self,
         storage: crate::ExecutionUnitStorageLocation,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self::Unit, Self::Error> {
         let address = storage.address();
         self.build_unit(address.group(), address.index(), context)
@@ -1123,7 +1123,7 @@ where
         &mut self,
         input: Self::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>;
 
     /// Prepares the same forward with architecture-owned input observations.
@@ -1131,7 +1131,7 @@ where
         &mut self,
         input: Self::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
@@ -1148,7 +1148,7 @@ where
         dependencies: &crate::GroupDependencies<'_, B::Tensor>,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>;
 
     /// Returns whether one ready group is needed for this forward pass.
@@ -1178,7 +1178,7 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>;
 
     /// Executes the same unit with architecture-owned internal observation hooks.
@@ -1191,7 +1191,7 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1207,7 +1207,7 @@ where
         hidden: &B::Tensor,
         _state: &mut S,
         _forward: &mut Self::ForwardContext,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         Ok(hidden.clone())
     }
@@ -1218,7 +1218,7 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>;
 
     /// Whether `finish_text_forward` projects only the final hidden position.
@@ -1235,7 +1235,7 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         self.finish_forward(hidden, state, forward, context)
     }
@@ -1246,7 +1246,7 @@ where
         hidden: &B::Tensor,
         state: &mut S,
         forward: &Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1285,7 +1285,7 @@ where
         input: Self::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>;
 
     /// Prepares parallel input with architecture-owned internal observations.
@@ -1294,7 +1294,7 @@ where
         input: Self::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
@@ -1313,7 +1313,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>;
 
     /// Executes rank-local internal boundaries when supplied by the architecture.
@@ -1328,7 +1328,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1355,7 +1355,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         _parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         self.begin_execution_group(group_index, initial, dependencies, state, forward, context)
     }
@@ -1368,7 +1368,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         _parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         self.complete_execution_group(group_index, hidden, state, forward, context)
     }
@@ -1380,7 +1380,7 @@ where
         state: &mut S,
         forward: &Self::ForwardContext,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>;
 
     /// Finishes parallel readout with architecture-owned internal observations.
@@ -1390,7 +1390,7 @@ where
         state: &mut S,
         forward: &Self::ForwardContext,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1453,8 +1453,8 @@ where
     /// Selects the output publication dtype independently of intermediate activations.
     fn partition_publication_dtype(
         &self,
-        activation: eredu_core::communication::PipelineActivationDtype,
-    ) -> eredu_core::communication::PipelineActivationDtype {
+        activation: oi_kit_inference_core::communication::PipelineActivationDtype,
+    ) -> oi_kit_inference_core::communication::PipelineActivationDtype {
         activation
     }
 
@@ -1485,7 +1485,7 @@ where
         state: &mut S,
         expected: &crate::StateLayout,
         first_state_ordinal: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>;
 
     /// Prepares the tensor-parallel form of the same partition.
@@ -1502,7 +1502,7 @@ where
         expected: &crate::StateLayout,
         first_state_ordinal: usize,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>;
 
     /// Prepares the same partition with architecture-owned internal observations.
@@ -1519,7 +1519,7 @@ where
         expected: &crate::StateLayout,
         first_state_ordinal: usize,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
@@ -1553,7 +1553,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         match parallel {
             Some(parallel) => self.begin_execution_group_parallel(
@@ -1586,7 +1586,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         match parallel {
             Some(parallel) => self.complete_execution_group_parallel(
@@ -1605,7 +1605,7 @@ where
         forward: &Self::ForwardContext,
         owns_output: bool,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         LayeredPartitionOutput<
             B::Tensor,
@@ -1623,7 +1623,7 @@ where
         forward: &Self::ForwardContext,
         owns_output: bool,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         _observer: &mut O,
     ) -> Result<
         LayeredPartitionOutput<
@@ -1645,7 +1645,7 @@ where
 /// architecture retains attention, residual, routing, and unit semantics.
 pub trait RoutedLayeredArchitecture<B, S>: LayeredArchitecture<B, S>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     S: RuntimeState<B>,
 {
     /// Classifies routed storage access from architecture-visible unit input.
@@ -1707,7 +1707,7 @@ where
         forward: &mut Self::ForwardContext,
         pass: ExpertPass,
         provider: &mut P,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
         P: ParameterProvider<B>,
@@ -1724,7 +1724,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         provider: &mut P,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
         P: ParameterProvider<B>,
@@ -1749,7 +1749,7 @@ where
         forward: &mut Self::ForwardContext,
         pass: ExpertPass,
         provider: &mut P,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1791,7 +1791,7 @@ where
         state: &mut S,
         forward: &mut Self::ForwardContext,
         provider: &mut P,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1811,7 +1811,7 @@ where
 pub trait ParallelRoutedLayeredArchitecture<B, S>:
     RoutedLayeredArchitecture<B, S> + ParallelLayeredArchitecture<B, S>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     S: RuntimeState<B>,
 {
     /// Whether the tensor-parallel provider-aware unit call emits internal component hooks.
@@ -1837,7 +1837,7 @@ where
         pass: ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
         P: crate::TensorParallelParameterProvider<B>,
@@ -1856,7 +1856,7 @@ where
         pass: ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1900,7 +1900,7 @@ where
         pass: ExpertPass,
         provider: &mut P,
         parallel: Option<&B::ParallelContext>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: Option<&mut O>,
     ) -> Result<B::Tensor, Self::Error>
     where
@@ -1972,14 +1972,14 @@ impl<E> From<crate::ArchitectureExecutionLayoutError<E>> for ResidentUnitsError<
 
 impl<E> ResidentUnitsError<E>
 where
-    E: std::error::Error + Send + Sync + 'static + From<eredu_nn::Error>,
+    E: std::error::Error + Send + Sync + 'static + From<oi_kit_inference_nn::Error>,
 {
     /// Preserves architecture errors and translates adoption/layout failures through
     /// the neutral neural error contract, retaining the complete typed source.
     pub fn into_architecture(self) -> E {
         match self {
             Self::Architecture(error) => error,
-            error => eredu_nn::Error::backend_source(error).into(),
+            error => oi_kit_inference_nn::Error::backend_source(error).into(),
         }
     }
 }
@@ -2061,7 +2061,7 @@ where
     /// Builds each canonical physical owner once and keeps it resident.
     pub fn new(
         architecture: A,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self, ResidentUnitsError<A::Error>> {
         let graph = architecture
             .execution_graph()
@@ -2100,7 +2100,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, A::Error> {
         self.forward_with_context(input, state, context)
             .map(|(output, _)| output)
@@ -2115,7 +2115,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(B::Tensor, A::ForwardContext), A::Error> {
         self.forward_with_traversal_hook(input, state, context, &mut NoopLayeredTraversalHook)
     }
@@ -2125,7 +2125,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         hook: &mut H,
     ) -> Result<(B::Tensor, A::ForwardContext), A::Error>
     where
@@ -2142,7 +2142,7 @@ where
         &mut self,
         input: <A as LayeredArchitecture<B, S2>>::Input<'a>,
         state: &mut S2,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, <A as LayeredArchitecture<B, S>>::Error>
     where
         S2: RuntimeState<B>,
@@ -2166,7 +2166,7 @@ where
         &mut self,
         input: <A as LayeredArchitecture<B, S2>>::Input<'a>,
         state: &mut S2,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         hook: &mut H,
     ) -> Result<
         (B::Tensor, <A as LayeredArchitecture<B, S2>>::ForwardContext),
@@ -2426,10 +2426,10 @@ where
         _address: crate::ExecutionUnitAddress,
         _build: F,
         _operation: V,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<bool, LayerwiseAcquireError<E, Self::Error>>
     where
-        F: FnOnce(&<B::Tensor as eredu_nn::Tensor>::Context) -> Result<U, E>,
+        F: FnOnce(&<B::Tensor as oi_kit_inference_nn::Tensor>::Context) -> Result<U, E>,
         V: FnOnce(&mut U) -> Result<(), Self::Error>,
     {
         Ok(false)
@@ -2456,7 +2456,7 @@ where
     fn begin(
         &mut self,
         initial: &B::Tensor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), Self::Error>;
 
     /// Aborts an incomplete forward and releases all policy-owned state.
@@ -2467,7 +2467,7 @@ where
     fn abort(
         &mut self,
         active: Option<(usize, crate::ExecutionUnitAddress, Self::Lease)>,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) {
         drop(active);
     }
@@ -2482,10 +2482,10 @@ where
         ordinal: usize,
         address: crate::ExecutionUnitAddress,
         build: F,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self::Lease, LayerwiseAcquireError<E, Self::Error>>
     where
-        F: FnOnce(&<B::Tensor as eredu_nn::Tensor>::Context) -> Result<U, E>;
+        F: FnOnce(&<B::Tensor as oi_kit_inference_nn::Tensor>::Context) -> Result<U, E>;
 
     /// Retains the unit and dependent native values through exact completion.
     fn complete<'a, StateValues, ContextValues>(
@@ -2496,7 +2496,7 @@ where
         output: &'a B::Tensor,
         state_values: StateValues,
         context_values: ContextValues,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), Self::Error>
     where
         B::Tensor: 'a,
@@ -2507,7 +2507,7 @@ where
     fn finish(
         &mut self,
         output: &B::Tensor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), Self::Error>;
 }
 
@@ -2518,7 +2518,7 @@ where
     P: LayerwisePolicy<B, U>,
 {
     policy: &'a mut P,
-    context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+    context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     active: Option<(usize, crate::ExecutionUnitAddress, P::Lease)>,
     finished: bool,
     unit: std::marker::PhantomData<fn() -> U>,
@@ -2533,7 +2533,7 @@ where
     pub fn begin(
         policy: &'a mut P,
         initial: &B::Tensor,
-        context: &'a <B::Tensor as eredu_nn::Tensor>::Context,
+        context: &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self, P::Error> {
         if let Err(error) = policy.begin(initial, context) {
             policy.abort(None, context);
@@ -2556,7 +2556,7 @@ where
         build: F,
     ) -> Result<&mut P::Lease, LayerwiseAcquireError<E, P::Error>>
     where
-        F: FnOnce(&<B::Tensor as eredu_nn::Tensor>::Context) -> Result<U, E>,
+        F: FnOnce(&<B::Tensor as oi_kit_inference_nn::Tensor>::Context) -> Result<U, E>,
     {
         debug_assert!(self.active.is_none());
         let lease = self.policy.acquire(ordinal, address, build, self.context)?;
@@ -2664,7 +2664,9 @@ impl<A: std::fmt::Display, P: std::fmt::Display> From<crate::ArchitectureExecuti
 /// Bounded-unit runtime invoking the same architecture lifecycle as resident execution.
 pub struct LayerwiseRuntime<A, B, S, P>
 where
-    B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as eredu_nn::Tensor>::Context>,
+    B: SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    >,
     S: RuntimeState<B>,
     A: LayeredArchitecture<B, S>,
     P: LayerwisePolicy<B, A::Unit>,
@@ -2679,7 +2681,9 @@ where
 impl<A, B, S, P> crate::parameter_operations::LayeredParameterOwner<B, S>
     for LayerwiseRuntime<A, B, S, P>
 where
-    B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as eredu_nn::Tensor>::Context>,
+    B: SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    >,
     S: RuntimeState<B>,
     A: LayeredArchitecture<B, S>,
     P: LayerwisePolicy<B, A::Unit>,
@@ -2697,7 +2701,9 @@ where
 
 impl<A, B, S, P> LayerwiseRuntime<A, B, S, P>
 where
-    B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as eredu_nn::Tensor>::Context>,
+    B: SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    >,
     S: RuntimeState<B>,
     A: LayeredArchitecture<B, S>,
     P: LayerwisePolicy<B, A::Unit>,
@@ -2752,7 +2758,7 @@ where
         ordinal: usize,
         address: crate::ExecutionUnitAddress,
         operation: V,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<bool, LayerwiseAcquireError<A::Error, P::Error>>
     where
         V: FnOnce(&mut A::Unit) -> Result<(), P::Error>,
@@ -2772,7 +2778,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>> {
         self.forward_with_context_hook(input, state, context, |_, _, _| Ok(()))
             .map(|(output, _)| output)
@@ -2783,7 +2789,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         hook: H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -2809,7 +2815,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -2821,7 +2827,7 @@ where
             &B::Tensor,
             &mut S,
             &mut A::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
     {
         self.forward_with_unit_executor_and_context_hook(
@@ -2839,7 +2845,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -2855,7 +2861,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -2879,7 +2885,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
         observer: &mut Observer,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
@@ -2892,7 +2898,7 @@ where
             &B::Tensor,
             &mut S,
             &mut A::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         Observer: ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
@@ -2907,7 +2913,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         mut execute: E,
         observer: &mut Observer,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -2920,7 +2926,7 @@ where
             &B::Tensor,
             &mut S,
             &mut A::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         Observer: ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
@@ -2962,7 +2968,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         mut execute: E,
         observer: &mut Observer,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -2975,7 +2981,7 @@ where
             &B::Tensor,
             &mut S,
             &mut A::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
             &mut Observer,
         ) -> Result<B::Tensor, A::Error>,
         Observer: ActivationObserver<B::Tensor, A::Error> + ?Sized,
@@ -3019,11 +3025,11 @@ where
         state: &mut S,
         pass: ExpertPass,
         provider: &mut Provider,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: RoutedLayeredArchitecture<B, S>,
         A::Error: std::fmt::Display,
         Provider: ParameterProvider<B>,
@@ -3044,11 +3050,11 @@ where
         state: &mut S,
         pass: ExpertPass,
         provider: &mut Provider,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: RoutedLayeredArchitecture<B, S>,
         A::Error: std::fmt::Display,
         Provider: ParameterProvider<B>,
@@ -3076,11 +3082,11 @@ where
         input: A::Input<'a>,
         state: &mut S,
         provider: &mut Provider,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: RoutedLayeredArchitecture<B, S>,
         A::Error: std::fmt::Display,
         Provider: ParameterProvider<B>,
@@ -3101,11 +3107,11 @@ where
         input: A::Input<'a>,
         state: &mut S,
         provider: &mut Provider,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: RoutedLayeredArchitecture<B, S>,
         A::Error: std::fmt::Display,
         Provider: ParameterProvider<B>,
@@ -3142,7 +3148,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
         mut hook: H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -3155,7 +3161,7 @@ where
             &B::Tensor,
             &mut S,
             &mut A::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         H: FnMut(usize, usize, &mut A::ForwardContext) -> Result<(), A::Error>,
     {
@@ -3178,7 +3184,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
         hook: H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -3191,7 +3197,7 @@ where
             &B::Tensor,
             &mut S,
             &mut A::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         H: FnMut(usize, usize, &B::Tensor, &mut A::ForwardContext) -> Result<(), A::Error>,
     {
@@ -3209,7 +3215,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         hook: &mut H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -3232,7 +3238,7 @@ where
         &mut self,
         input: A::Input<'a>,
         state: &mut S,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
         hook: &mut H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -3245,7 +3251,7 @@ where
             &B::Tensor,
             &mut S,
             &mut A::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         H: LayeredTraversalHook<B, A::ForwardContext, A::Error> + ?Sized,
     {
@@ -3262,7 +3268,7 @@ where
         &mut self,
         input: <A as LayeredArchitecture<B, S2>>::Input<'a>,
         state: &mut S2,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<<A as LayeredArchitecture<B, S>>::Error, P::Error>>
     where
         S2: RuntimeState<B>,
@@ -3299,7 +3305,7 @@ where
         &mut self,
         input: <A as LayeredArchitecture<B, S2>>::Input<'a>,
         state: &mut S2,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         mut execute: E,
         hook: &mut H,
         observe_unit_internals: bool,
@@ -3323,7 +3329,7 @@ where
             &B::Tensor,
             &mut S2,
             &mut <A as LayeredArchitecture<B, S2>>::ForwardContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, <A as LayeredArchitecture<B, S2>>::Error>,
         H: LayeredTraversalHook<
                 B,
@@ -3598,7 +3604,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
         A: ParallelLayeredArchitecture<B, S>,
@@ -3613,7 +3619,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         hook: H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -3640,7 +3646,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -3654,7 +3660,7 @@ where
             &mut S,
             &mut A::ForwardContext,
             &B::ParallelContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
     {
         self.forward_parallel_with_unit_executor_and_context_hook(
@@ -3674,7 +3680,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -3692,7 +3698,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -3728,7 +3734,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         mut execute: E,
         observer: &mut Observer,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -3743,7 +3749,7 @@ where
             &mut S,
             &mut A::ForwardContext,
             &B::ParallelContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
             &mut Observer,
         ) -> Result<B::Tensor, A::Error>,
         Observer: ActivationObserver<B::Tensor, A::Error> + ?Sized,
@@ -3781,7 +3787,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         mut execute: E,
         observer: &mut Observer,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
@@ -3796,7 +3802,7 @@ where
             &mut S,
             &mut A::ForwardContext,
             &B::ParallelContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         Observer: ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
@@ -3835,11 +3841,11 @@ where
         pass: ExpertPass,
         provider: &mut Provider,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         observer: &mut Observer,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<A::Error, P::Error>>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: ParallelRoutedLayeredArchitecture<B, S>,
         A::Error: std::fmt::Display,
         Provider: crate::TensorParallelParameterProvider<B>,
@@ -3877,7 +3883,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
         hook: H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -3892,7 +3898,7 @@ where
             &mut S,
             &mut A::ForwardContext,
             &B::ParallelContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         H: FnMut(usize, usize, &mut A::ForwardContext) -> Result<(), A::Error>,
     {
@@ -3912,7 +3918,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         hook: &mut H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -3940,7 +3946,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         execute: E,
         hook: &mut H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
@@ -3955,7 +3961,7 @@ where
             &mut S,
             &mut A::ForwardContext,
             &B::ParallelContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, A::Error>,
         H: LayeredTraversalHook<B, A::ForwardContext, A::Error> + ?Sized,
     {
@@ -3970,7 +3976,7 @@ where
         input: <A as LayeredArchitecture<B, S2>>::Input<'a>,
         state: &mut S2,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         hook: &mut H,
     ) -> Result<B::Tensor, LayerwiseRuntimeError<<A as LayeredArchitecture<B, S>>::Error, P::Error>>
     where
@@ -4017,7 +4023,7 @@ where
         input: <A as LayeredArchitecture<B, S2>>::Input<'a>,
         state: &mut S2,
         parallel: &B::ParallelContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         mut execute: E,
         hook: &mut H,
         observe_unit_internals: bool,
@@ -4043,7 +4049,7 @@ where
             &mut S2,
             &mut <A as LayeredArchitecture<B, S2>>::ForwardContext,
             &B::ParallelContext,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<B::Tensor, <A as LayeredArchitecture<B, S2>>::Error>,
         H: LayeredTraversalHook<
                 B,
@@ -4423,7 +4429,7 @@ impl<U: Clone> Clone for ResidentUnitWindow<U> {
 impl<T: 'static, U: Parameterized<T>> Parameterized<T> for ResidentUnitWindow<U> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, T>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, T>,
     {
         for unit in &self.units {
             unit.as_ref()
@@ -4433,7 +4439,7 @@ impl<T: 'static, U: Parameterized<T>> Parameterized<T> for ResidentUnitWindow<U>
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, T>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, T>,
     {
         for unit in &mut self.units {
             unit.as_mut()
@@ -4482,7 +4488,7 @@ where
     fn begin(
         &mut self,
         _initial: &B::Tensor,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -4490,7 +4496,7 @@ where
     fn abort(
         &mut self,
         active: Option<(usize, crate::ExecutionUnitAddress, Self::Lease)>,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) {
         let Some((ordinal, _, lease)) = active else {
             return;
@@ -4509,10 +4515,10 @@ where
         index: usize,
         _address: crate::ExecutionUnitAddress,
         _build: F,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self::Lease, LayerwiseAcquireError<E, Self::Error>>
     where
-        F: FnOnce(&<B::Tensor as eredu_nn::Tensor>::Context) -> Result<U, E>,
+        F: FnOnce(&<B::Tensor as oi_kit_inference_nn::Tensor>::Context) -> Result<U, E>,
     {
         let count = self.units.len();
         let unit = self
@@ -4534,7 +4540,7 @@ where
         _output: &'a B::Tensor,
         _state_values: StateValues,
         _context_values: ContextValues,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), Self::Error>
     where
         B::Tensor: 'a,
@@ -4560,7 +4566,7 @@ where
     fn finish(
         &mut self,
         _output: &B::Tensor,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<(), Self::Error> {
         Ok(())
     }

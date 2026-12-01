@@ -1,7 +1,7 @@
 //! Retained partition resources for the ordinary speculative capture owner.
 use super::*;
 use crate::capture::partition::*;
-use eredu_core::Completion;
+use oi_kit_inference_core::Completion;
 use std::sync::Arc;
 
 /// Composes native primitives with exact retained layout and transport owners.
@@ -77,7 +77,7 @@ where
         &mut self,
         session: &mut CaptureSession,
         map_error: impl Fn(CaptureExecutionError<Self::Error>) -> E,
-        routed_error: &dyn Fn(eredu_nn::Error) -> eredu_nn::Error,
+        routed_error: &dyn Fn(oi_kit_inference_nn::Error) -> oi_kit_inference_nn::Error,
         operation: &mut dyn FnMut(
             &mut dyn crate::ActivationObserver<Self::Tensor, E>,
         ) -> Result<(), E>,

@@ -1,10 +1,10 @@
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 #[test]
 fn standard_helpers_are_shared_by_rendering_and_kwarg_discovery() {
-    use eredu_text::tokenizer::{apply_chat_template_json, chat_template_kwargs};
+    use oi_kit_inference_text::tokenizer::{apply_chat_template_json, chat_template_kwargs};
     let source = "{{ strftime_now('%%Y') }} {{ dict([['value', 'ok']]) | tojson }} {{ custom }}";
     let kwargs = chat_template_kwargs(source, "helpers").unwrap();
     assert_eq!(kwargs.into_iter().collect::<Vec<_>>(), ["custom"]);

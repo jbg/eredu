@@ -1,7 +1,7 @@
 use super::*;
-use eredu_core::{ModelRuntime, PendingTextInput};
-use eredu_runtime::execution_control::{TextSnapshotBackend, TraceLimits};
-pub use eredu_runtime::memory_forecast::{
+use oi_kit_inference_core::{ModelRuntime, PendingTextInput};
+use oi_kit_inference_runtime::execution_control::{TextSnapshotBackend, TraceLimits};
+pub use oi_kit_inference_runtime::memory_forecast::{
     estimate_continuation_memory, ContinuationForecastSession, ContinuationMemoryPlan,
 };
 
@@ -12,7 +12,7 @@ pub use eredu_runtime::memory_forecast::{
 pub struct ContinuationForecast {
     /// Active/queued policies and their shared-parameter phase envelopes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decoding: Option<eredu_runtime::memory_forecast::DecodingContinuationMemoryPlan>,
+    pub decoding: Option<oi_kit_inference_runtime::memory_forecast::DecodingContinuationMemoryPlan>,
     /// Horizon-specific capture geometry and charged history, when instrumented.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg(feature = "tensor-capture")]
@@ -29,7 +29,7 @@ impl ContinuationForecast {
     pub(crate) fn reestimate(&mut self) -> Result<(), GenerationForecastError> {
         self.estimate = match &self.decoding {
             Some(decoding) => {
-                eredu_runtime::memory_forecast::estimate_decoding_continuation_memory(
+                oi_kit_inference_runtime::memory_forecast::estimate_decoding_continuation_memory(
                     &self.request,
                     &self.continuation,
                     decoding,
@@ -44,8 +44,8 @@ impl ContinuationForecast {
 impl<
         B: TextSnapshotBackend<S>,
         S: ContinuationForecastSession<B>
-            + eredu_core::TextExecutionSession<B>
-            + eredu_core::execution_control::NativeTextStateSession<B>,
+            + oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
     > super::super::TextGeneration<'_, B, S>
 {
     /// Forecasts `additional_tokens` further predictions at a settled decode
@@ -76,14 +76,14 @@ impl<
 pub(crate) fn continuation_forecast<
     B: TextSnapshotBackend<S>,
     S: ContinuationForecastSession<B>
-        + eredu_core::TextExecutionSession<B>
-        + eredu_core::execution_control::NativeTextStateSession<B>,
+        + oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
 >(
     runtime: &ModelRuntime<B, S>,
     state: &S::TextGenerationState,
     pending: Option<PendingTextInput<&S::Prompt, &B::Token>>,
-    decoding_state: eredu_core::decoding::DecodingState,
-    sequence: &eredu_core::GenerationSequence,
+    decoding_state: oi_kit_inference_core::decoding::DecodingState,
+    sequence: &oi_kit_inference_core::GenerationSequence,
     additional_tokens: u64,
     options: &GenerationForecastOptions,
     trace: Option<TraceLimits>,
@@ -96,7 +96,7 @@ pub(crate) fn continuation_forecast<
             "requires an advanced continuation with retained physical input authority".into(),
         ));
     }
-    let mut decoding = eredu_runtime::memory_forecast::DecodingContinuationMemoryPlan {
+    let mut decoding = oi_kit_inference_runtime::memory_forecast::DecodingContinuationMemoryPlan {
         state: decoding_state,
         settlement_input_tokens: if decoding_state.pending.is_some() {
             B::decoding_settlement_input_tokens(
@@ -121,8 +121,8 @@ pub(crate) fn continuation_forecast<
     };
     for mode in std::iter::once(decoding_state.active).chain(decoding_state.pending) {
         match mode {
-            eredu_core::decoding::DecodingMode::Autoregressive => {}
-            eredu_core::decoding::DecodingMode::Diffusion { policy } => {
+            oi_kit_inference_core::decoding::DecodingMode::Autoregressive => {}
+            oi_kit_inference_core::decoding::DecodingMode::Diffusion { policy } => {
                 let plan = S::refinement_memory_plan(runtime, policy)?.ok_or_else(|| {
                     GenerationForecastError::UnsupportedContinuation(
                         "selected refinement invocation has no complete storage projection".into(),
@@ -130,7 +130,7 @@ pub(crate) fn continuation_forecast<
                 })?;
                 decoding.refinement.push(plan);
             }
-            eredu_core::decoding::DecodingMode::SelfSpeculation(options) => {
+            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(options) => {
                 let profile = S::shared_backbone_memory_profile(runtime)?.ok_or_else(|| {
                     GenerationForecastError::UnsupportedContinuation(
                         "selected shared-target transaction has no complete storage projection"
@@ -151,9 +151,8 @@ pub(crate) fn continuation_forecast<
                 if !options.request().draft_adapter {
                     shared.as_mut().unwrap().adapter = None;
                 }
-                decoding
-                    .speculative
-                    .push(eredu_runtime::memory_forecast::SpeculativeMemoryPlan {
+                decoding.speculative.push(
+                    oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryPlan {
                         conditioned: None,
                         shared_backbone: shared,
                         embedded: None,
@@ -164,7 +163,8 @@ pub(crate) fn continuation_forecast<
                         max_draft_tokens: options.request().max_draft_tokens.get() as u64,
                         scheduler: options.request().scheduler,
                         shared_allocator: profile.shared_allocator,
-                    });
+                    },
+                );
             }
         }
     }
@@ -199,9 +199,10 @@ pub(crate) fn continuation_forecast<
         profile.loaded,
         InputTokenCount::text(profile.plan.query_tokens),
         0,
-        eredu_core::PrefillChunkPolicy::Unchunked,
+        oi_kit_inference_core::PrefillChunkPolicy::Unchunked,
         ForecastExecutionContract {
-            input_retention: eredu_runtime::memory_forecast::PrefillInputRetention::TokenIds,
+            input_retention:
+                oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::TokenIds,
             full_pass_reason: None,
             logits: if profile.plan.query_tokens > 1 {
                 LogitsWorkspace::EveryPosition
@@ -222,11 +223,11 @@ pub(crate) fn continuation_forecast<
     }
     let sampling = B::sampling_state(state);
     let current = B::estimate_sampling_state(runtime, sampling)
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let growth = B::estimate_sampling_growth(runtime, sampling, additional_tokens)
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let pending_bytes = B::estimate_pending_input(runtime, pending)
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let bound = current
         .and_then(|n| n.retained_bytes.checked_add(growth?))
         .and_then(|n| n.checked_add(pending_bytes?.retained_bytes));
@@ -235,7 +236,7 @@ pub(crate) fn continuation_forecast<
     add_retention(&mut forecast.request, bound,
         "current sampler/pending input plus future sampling storage; conservative per-pool allowance", false)?;
     let sequence_storage = sequence.snapshot_storage_bytes().and_then(|bytes| {
-        bytes.checked_sub(std::mem::size_of::<eredu_core::GenerationSequence>() as u64)
+        bytes.checked_sub(std::mem::size_of::<oi_kit_inference_core::GenerationSequence>() as u64)
     });
     add_retention(&mut forecast.request, sequence_storage,
         "common request driver retained canonical IDs; future commitment storage is in the phase horizon", true)?;
@@ -307,7 +308,7 @@ pub(crate) fn add_retention(
             )?),
             _ => None,
         };
-        pool.retained_input.kind = eredu_core::ObservationKind::Estimated;
+        pool.retained_input.kind = oi_kit_inference_core::ObservationKind::Estimated;
         pool.retained_input.detail.push_str("; ");
         pool.retained_input.detail.push_str(detail);
     }

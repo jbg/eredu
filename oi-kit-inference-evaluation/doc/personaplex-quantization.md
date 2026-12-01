@@ -25,7 +25,7 @@ produce codec noise rather than meaningful speech.
 ## Run one comparison
 
 ```sh
-cargo run --release -p eredu --no-default-features --features mlx \
+cargo run --release -p oi-kit-inference --no-default-features --features mlx \
   --example personaplex_quantization_eval -- \
   /path/to/personaplex-dense \
   /path/to/personaplex-quantized \
@@ -81,10 +81,10 @@ suite file has this shape:
 Run and summarize it with:
 
 ```sh
-python eredu-evaluation/scripts/personaplex_quantization_suite.py run \
+python oi-kit-inference-evaluation/scripts/personaplex_quantization_suite.py run \
   suite.json /tmp/personaplex-quantization-suite
 
-python eredu-evaluation/scripts/personaplex_quantization_suite.py summarize \
+python oi-kit-inference-evaluation/scripts/personaplex_quantization_suite.py summarize \
   /tmp/personaplex-quantization-suite \
   /tmp/personaplex-quantization-suite/human_ratings.json
 ```
@@ -102,12 +102,12 @@ comparison. The included reference runner consumes that file:
 ```sh
 PYTORCH_ENABLE_MPS_FALLBACK=1 \
 PYTHONPATH=/path/to/upstream/moshi:/path/to/python/dependencies \
-python eredu-evaluation/scripts/personaplex_pytorch_backend_reference.py \
+python oi-kit-inference-evaluation/scripts/personaplex_pytorch_backend_reference.py \
   --moshi-source /path/to/upstream/moshi \
   --model /path/to/personaplex/model.safetensors \
   --mimi /path/to/tokenizer.safetensors \
   --tokenizer /path/to/tokenizer_spm_32k_3.model \
-  --eredu-eval-dir /tmp/personaplex-eval \
+  --oi-kit-inference-eval-dir /tmp/personaplex-eval \
   --output-dir /tmp/personaplex-backend-comparison \
   --device mps
 ```

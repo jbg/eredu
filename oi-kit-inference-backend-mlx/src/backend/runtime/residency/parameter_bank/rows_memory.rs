@@ -1,9 +1,9 @@
 //! Buffer facts for the synchronous compact row decoder, not its source cache.
-use eredu_core::{
+use oi_kit_inference_core::{
     preparation::rows::{RowDecodeRequest, RowEncoding},
     BackendFailure, BackendFailureKind,
 };
-use eredu_nn::{mechanism_memory::*, TensorElementType};
+use oi_kit_inference_nn::{mechanism_memory::*, TensorElementType};
 
 pub(super) fn describe(
     request: RowDecodeRequest<'_>,

@@ -1,9 +1,9 @@
 //! Exact publication and cache facts handed to the rank binder.
 
-use eredu_core::{cache::PromptCacheTopology, CollectiveGroupId};
+use oi_kit_inference_core::{cache::PromptCacheTopology, CollectiveGroupId};
 
 use crate::{PartitionOutputAuthority, PartitionedExecutionPlan, PartitionedUnitScope};
-use eredu_core::communication::PipelineActivationDtype;
+use oi_kit_inference_core::communication::PipelineActivationDtype;
 
 use super::PreparedTextSessionFacts;
 

@@ -10,7 +10,7 @@ use std::{
 
 use anyhow::{bail, ensure, Context, Result};
 use clap::{Args as ClapArgs, Subcommand};
-use eredu::api::{
+use oi_kit_inference::api::{
     audio::{AudioTask, AudioTaskOutput, MediaGraphMechanisms, PreparedAudioTask},
     realtime::{
         prepare_realtime_model, RealtimeArtifactRequest, RealtimeArtifactSource,
@@ -180,7 +180,7 @@ pub fn run(args: Args, total_started: Instant) -> Result<()> {
     match backend.unwrap_or_else(CliBackend::default_available) {
         #[cfg(feature = "mlx")]
         CliBackend::Mlx => run_with_factory(
-            |_| Ok(eredu::backends::MlxBackendFactory::default()),
+            |_| Ok(oi_kit_inference::backends::MlxBackendFactory::default()),
             command,
             timing,
             total_started,
@@ -191,7 +191,7 @@ pub fn run(args: Args, total_started: Instant) -> Result<()> {
         CliBackend::Candle => run_with_factory(
             |device| {
                 let device = crate::candle_device(device)?;
-                Ok(eredu::backends::CandleBackendFactory::for_device(&device)?)
+                Ok(oi_kit_inference::backends::CandleBackendFactory::for_device(&device)?)
             },
             command,
             timing,
@@ -209,8 +209,8 @@ fn run_with_factory<F>(
     total_started: Instant,
 ) -> Result<()>
 where
-    F: eredu::api::BackendInspection
-        + eredu_core::BackendHardware
+    F: oi_kit_inference::api::BackendInspection
+        + oi_kit_inference_core::BackendHardware
         + RealtimeBackendFactory<Mechanisms: MediaGraphMechanisms>,
 {
     match command {
@@ -262,7 +262,7 @@ where
 }
 
 fn run_turn(
-    factory: &(impl eredu_core::BackendHardware
+    factory: &(impl oi_kit_inference_core::BackendHardware
           + RealtimeBackendFactory<Mechanisms: MediaGraphMechanisms>),
     task: AudioTask<'_>,
     args: ModelArgs,
@@ -368,11 +368,13 @@ fn run_turn(
             .transpose()?,
         #[cfg(feature = "system-audio")]
         speaker: if let Some(output) = output.filter(|output| output.play) {
-            Some(eredu_media::audio::system::SystemAudioOutput::new(
-                output.output_device.as_deref(),
-                output_rate.context("model has no speaker output")?,
-                2000,
-            )?)
+            Some(
+                oi_kit_inference_media::audio::system::SystemAudioOutput::new(
+                    output.output_device.as_deref(),
+                    output_rate.context("model has no speaker output")?,
+                    2000,
+                )?,
+            )
         } else {
             None
         },
@@ -426,7 +428,7 @@ fn capture(
     seconds: f64,
     mut publish: impl FnMut(&[f32]) -> Result<()>,
 ) -> Result<()> {
-    use eredu_media::audio::{processing::NoiseSuppression, system::SystemAudioInput};
+    use oi_kit_inference_media::audio::{processing::NoiseSuppression, system::SystemAudioInput};
     use std::time::Duration;
 
     let samples = (seconds * f64::from(rate)).round();

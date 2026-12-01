@@ -8,7 +8,7 @@ use super::config::TtsConfig;
 
 /// Stabilizer for both logarithms in the released Gumbel-Max draw transform.
 pub const GUMBEL_EPSILON: f32 = 1e-8;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, Index, LinearOperator, LinearSpec, NeuralBackend,
     NormalizationOperator, Parameter, ParameterSpec, Parameterized, Tensor, TensorElementType,
 };
@@ -18,34 +18,34 @@ use eredu_nn::{
 pub enum TtsError {
     /// Selected physical parameter placement differs from the tensor communicator.
     #[error(transparent)]
-    TensorLayout(#[from] eredu_runtime::TensorParallelLayoutError),
+    TensorLayout(#[from] oi_kit_inference_runtime::TensorParallelLayoutError),
     /// Shared component declaration or invocation is invalid.
     #[error(transparent)]
-    Component(#[from] eredu_runtime::ComponentDefinitionError),
+    Component(#[from] oi_kit_inference_runtime::ComponentDefinitionError),
     /// Portable execution graph is invalid.
     #[error(transparent)]
-    Graph(#[from] eredu_runtime::ExecutionGraphError),
+    Graph(#[from] oi_kit_inference_runtime::ExecutionGraphError),
     /// Graph units cannot map to one stable residency order.
     #[error(transparent)]
-    UnitLayout(#[from] eredu_runtime::ExecutionUnitLayoutError),
+    UnitLayout(#[from] oi_kit_inference_runtime::ExecutionUnitLayoutError),
     /// Runtime state geometry or indexing is invalid.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
     /// Ordered layer policy is invalid.
     #[error(transparent)]
-    Schedule(#[from] eredu_core::LayerScheduleError),
+    Schedule(#[from] oi_kit_inference_core::LayerScheduleError),
     /// Cold parameter dimensions or placement are invalid.
     #[error(transparent)]
-    Parameters(#[from] eredu_runtime::ParallelPlanError),
+    Parameters(#[from] oi_kit_inference_runtime::ParallelPlanError),
     /// Exact parameter ownership is invalid.
     #[error(transparent)]
-    Ownership(#[from] eredu_runtime::ArchitectureParameterError),
+    Ownership(#[from] oi_kit_inference_runtime::ArchitectureParameterError),
     /// Portable state identity is invalid.
     #[error(transparent)]
-    Identity(#[from] eredu_core::cache::PromptCacheError),
+    Identity(#[from] oi_kit_inference_core::cache::PromptCacheError),
     /// Parameter provider or submission failed with its original source retained.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
     /// Explicit preparation capacity is insufficient; no input is consumed.
     #[error("TTS {resource} needs {required} elements; capacity is {maximum}")]
     Capacity {
@@ -64,13 +64,13 @@ pub enum TtsError {
     Shape(&'static str),
     /// A neural mechanism failed, retaining its source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
     /// Shared transformer execution or its parameter provider failed.
     #[error(transparent)]
     Transformer(#[from] super::tts_transformer_layered::TransformerError),
     /// The codec's residual quantizer rejected a tensor or failed to compute.
     #[error(transparent)]
-    Codec(#[from] eredu_codec::Error),
+    Codec(#[from] oi_kit_inference_codec::Error),
 }
 
 /// Independently sized MoG residual stack and low-rank output bank.
@@ -133,9 +133,12 @@ impl MogDimensions {
     }
 }
 
-pub(crate) fn parameter(name: &str, group: &str) -> Result<ParameterSpec, eredu_nn::Error> {
+pub(crate) fn parameter(
+    name: &str,
+    group: &str,
+) -> Result<ParameterSpec, oi_kit_inference_nn::Error> {
     let mut spec = ParameterSpec::trainable(format!("tts_model.tts_model.{name}"))
-        .map_err(eredu_nn::Error::backend)?;
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     spec.group = Some(group.into());
     Ok(spec)
 }
@@ -144,13 +147,15 @@ pub(crate) fn linear_spec(
     group: &str,
     input: i32,
     output: i32,
-) -> Result<LinearSpec, eredu_nn::Error> {
+) -> Result<LinearSpec, oi_kit_inference_nn::Error> {
     Ok(LinearSpec {
         input,
         output,
         weight: parameter(&format!("{name}.weight"), group)?,
         bias: None,
-        format: eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?,
+        format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
+        )?,
     })
 }
 pub(crate) fn f32_shape<T: Tensor>(input: &T, width: i32) -> Result<(), TtsError> {
@@ -246,7 +251,7 @@ impl<B: NeuralBackend> MogBlock<B> {
     where
         B: DistributedNeuralBackend,
     {
-        let range = eredu_core::balanced_contiguous_range(
+        let range = oi_kit_inference_core::balanced_contiguous_range(
             self.dimensions.intermediate as usize,
             B::parallel_size(parallel),
             B::parallel_rank(parallel),
@@ -275,7 +280,7 @@ impl<B: NeuralBackend> MogBlock<B> {
         &mut self,
         hidden: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         let normalized = self.pre.forward(hidden, context)?;
         let gate = B::gelu_approximate(self.gate.forward(&normalized, context)?, context)?;
         let activated = gate.multiply(&self.up.forward(&normalized, context)?, context)?;
@@ -286,7 +291,7 @@ impl<B: NeuralBackend> MogBlock<B> {
         hidden: &B::Tensor,
         projected: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         hidden.add(&self.post.forward(projected, context)?, context)
     }
     pub(super) fn forward_with_reduction(
@@ -503,7 +508,7 @@ impl<B: NeuralBackend> MogComponentBank<B> {
         mus: &B::Tensor,
         low: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         let ranked = B::Tensor::matmul(mus, &hidden.expand_dims(-1, context)?, context)?;
         B::Tensor::matmul(low, &ranked, context)?.squeeze_axes(&[-1], context)
     }
@@ -514,7 +519,7 @@ impl<B: NeuralBackend> MogComponentBank<B> {
         gaussian: &B::Tensor,
         noise_scale: f32,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<MogSample<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<MogSample<B::Tensor>, oi_kit_inference_nn::Error> {
         let log_std = self
             .logs
             .forward(hidden, context)?
@@ -548,7 +553,7 @@ impl<B: DistributedNeuralBackend> MogComponentBank<B> {
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<MogSample<B::Tensor>, TtsError> {
-        let range = eredu_core::balanced_contiguous_range(
+        let range = oi_kit_inference_core::balanced_contiguous_range(
             self.dimensions.rank as usize,
             B::parallel_size(parallel),
             B::parallel_rank(parallel),
@@ -573,13 +578,13 @@ impl<B: DistributedNeuralBackend> MogComponentBank<B> {
 
 /// Resident MoG units use the same traversal and equations as bounded execution.
 pub struct MogHead<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             super::tts_mog_layered::MogKernel<B>,
         >,
         B,
-        eredu_runtime::StatelessComponentState,
+        oi_kit_inference_runtime::StatelessComponentState,
     >,
 }
 impl<B: NeuralBackend> std::fmt::Debug for MogHead<B> {
@@ -592,7 +597,7 @@ impl<B: NeuralBackend> std::fmt::Debug for MogHead<B> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for MogHead<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for group in self.runtime.units() {
             for unit in group {
@@ -602,7 +607,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for MogHead<B> {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for group in self.runtime.units_mut() {
             for unit in group {
@@ -633,7 +638,7 @@ impl<B: NeuralBackend> MogHead<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, TtsError> {
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::new(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::new(
                 super::tts_mog_layered::MogKernel::new(super::tts_mog_specs::MogDeclaration::new(
                     dimensions,
                 )?)?
@@ -641,7 +646,7 @@ impl<B: NeuralBackend> MogHead<B> {
                 .into_component()?,
                 context,
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Adopts separately bound layers, prediction and selected-component units.
@@ -658,11 +663,11 @@ impl<B: NeuralBackend> MogHead<B> {
             vec![MogUnit::Components(components)],
         ];
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::from_units(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::from_units(
                 MogKernel::new(declaration)?.into_component()?,
                 units,
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Complete connected mixture geometry.
@@ -677,7 +682,7 @@ impl<B: NeuralBackend> MogHead<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<MogPrediction<B::Tensor>, TtsError> {
         use super::tts_mog_layered::MogInput;
-        use eredu_runtime::StatelessComponentState;
+        use oi_kit_inference_runtime::StatelessComponentState;
         let mut state = StatelessComponentState::new()?;
         let (_, forward) = self.runtime.forward_with_context(
             MogInput::Predict { hidden, guidance },
@@ -696,7 +701,7 @@ impl<B: NeuralBackend> MogHead<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<MogSample<B::Tensor>, TtsError> {
         use super::tts_mog_layered::MogInput;
-        use eredu_runtime::StatelessComponentState;
+        use oi_kit_inference_runtime::StatelessComponentState;
         let mut state = StatelessComponentState::new()?;
         let (_, forward) = self.runtime.forward_with_context(
             MogInput::Selected {

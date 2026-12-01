@@ -1,7 +1,7 @@
 use super::*;
-use eredu::api::GenerationOutput;
-use eredu::runtime::chat::{SemanticSupport, ToolChoice};
-use eredu_core::GenerationCancellationToken;
+use oi_kit_inference::api::GenerationOutput;
+use oi_kit_inference::runtime::chat::{SemanticSupport, ToolChoice};
+use oi_kit_inference_core::GenerationCancellationToken;
 use std::time::{Duration, Instant};
 
 const TEMPLATE: &str = "{% for message in messages %}{{ message.role }} says: {{ message.content }}\n{% endfor %}{% if add_generation_prompt %}reply begins: {% endif %}";
@@ -41,7 +41,7 @@ fn generate<F: FnMut(SemanticEvent)>(
     };
     Ok(match method {
         0 => terminal(model.session().generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Text,
+            output_mode: oi_kit_inference::api::OutputMode::Text,
             control_handle: None,
             input,
             settings,
@@ -53,14 +53,16 @@ fn generate<F: FnMut(SemanticEvent)>(
             model
                 .drafting_session(SpeculativeDraft::Embedded, None)
                 .generate(GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Text,
+                    output_mode: oi_kit_inference::api::OutputMode::Text,
                     control_handle: None,
                     input,
 
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            Default::default(),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                Default::default(),
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: stops,
@@ -70,21 +72,23 @@ fn generate<F: FnMut(SemanticEvent)>(
         ),
         2 => {
             let output = model.generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-                output_mode: eredu::api::OutputMode::Text,
+                output_mode: oi_kit_inference::api::OutputMode::Text,
                 drafting: SpeculativeDraft::Embedded,
                 lanes: vec![PreparedChatSpeculativeBatchLane {
                     control_handle: None,
                     input,
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                max_draft_tokens: NonZeroUsize::new(2).unwrap(),
-                                scheduler: Default::default(),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    max_draft_tokens: NonZeroUsize::new(2).unwrap(),
+                                    scheduler: Default::default(),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: stops,
@@ -101,13 +105,13 @@ fn generate<F: FnMut(SemanticEvent)>(
                 .drafting_session(SpeculativeDraft::Embedded, None)
                 .with_controlled(
                     GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Text,
+                        output_mode: oi_kit_inference::api::OutputMode::Text,
                         control_handle: None,
                         input,
 
-                        settings: eredu::api::PreparedChatGenerationSettings {
+                        settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                             decoding_mode: Some(
-                                eredu_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
                                     Default::default(),
                                 ),
                             ),
@@ -396,7 +400,7 @@ fn unrecognized_templates_still_require_explicit_text_generation() {
     let error = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&chat),
             settings: Default::default(),
@@ -409,14 +413,16 @@ fn unrecognized_templates_still_require_explicit_text_generation() {
     let error = model
         .drafting_session(SpeculativeDraft::Embedded, None)
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&chat),
 
-            settings: eredu::api::PreparedChatGenerationSettings {
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                    Default::default(),
-                )),
+            settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                decoding_mode: Some(
+                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                        Default::default(),
+                    ),
+                ),
                 ..Default::default()
             },
             caller_stop_sequences: &[],

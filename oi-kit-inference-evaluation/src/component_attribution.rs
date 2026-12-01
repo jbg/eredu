@@ -7,7 +7,7 @@
 //! use analytical F64 arithmetic; declared native/FP32 activation and parameter
 //! rounding remains execution evidence, rather than a bitwise host simulation.
 
-use eredu_core::component::ComponentNormalizationKind;
+use oi_kit_inference_core::component::ComponentNormalizationKind;
 
 /// Effective normalization parameters for a host reference calculation.
 pub struct ReadoutNormalization<'a> {

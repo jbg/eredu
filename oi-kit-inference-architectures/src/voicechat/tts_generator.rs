@@ -13,7 +13,7 @@ use super::tts_rvq_layered::{
     RvqExecution,
 };
 use super::tts_transformer_layered::{CausalTransformerExecution, TransformerExecution};
-use eredu_nn::{Index, NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_nn::{Index, NeuralBackend, Parameterized, Tensor};
 
 use super::{
     config::TtsConfig,
@@ -100,8 +100,8 @@ pub const CHARACTER_CACHE_ENTRIES: usize = 64;
 const CHARACTER_CACHE_MAX_COLUMNS: i32 = 64;
 
 type ParameterOwners = (
-    eredu_core::resources::ResourceIdentity,
-    eredu_core::resources::ResourceIdentity,
+    oi_kit_inference_core::resources::ResourceIdentity,
+    oi_kit_inference_core::resources::ResourceIdentity,
 );
 
 #[derive(Default)]

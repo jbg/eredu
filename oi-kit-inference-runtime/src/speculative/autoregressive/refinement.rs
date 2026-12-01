@@ -3,7 +3,7 @@ use super::AutoregressiveMechanisms;
 use crate::speculative::shared_backbone::{
     execution, SharedBackboneMechanisms, SharedRefinementState,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     decoding::DecodingCapabilities, execution_control::SnapshotEstimate,
     speculative::RefinementProgress,
 };
@@ -22,7 +22,7 @@ pub trait TargetRefinement<M: AutoregressiveMechanisms> {
         state: &mut Self::State,
         logits: &M::Logits,
         committed: &[u32],
-        policy: Option<eredu_core::refinement::RefinementPolicy>,
+        policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
         temperature: f32,
         context: M::Context<'_>,
     ) -> Result<Option<RefinementProgress<M::Logits>>, M::Error>;
@@ -47,7 +47,7 @@ impl<M: AutoregressiveMechanisms> TargetRefinement<M> for NoTargetRefinement {
         _: &mut (),
         _: &M::Logits,
         _: &[u32],
-        _: Option<eredu_core::refinement::RefinementPolicy>,
+        _: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
         _: f32,
         _: M::Context<'_>,
     ) -> Result<Option<RefinementProgress<M::Logits>>, M::Error> {
@@ -105,7 +105,7 @@ impl<M: SharedBackboneMechanisms> TargetRefinement<M> for SharedTargetRefinement
         state: &mut Self::State,
         logits: &M::Logits,
         committed: &[u32],
-        policy: Option<eredu_core::refinement::RefinementPolicy>,
+        policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
         temperature: f32,
         context: M::Context<'_>,
     ) -> Result<Option<RefinementProgress<M::Logits>>, M::Error> {

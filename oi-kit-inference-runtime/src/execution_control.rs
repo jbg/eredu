@@ -1,6 +1,6 @@
 //! Shared completed-token lifecycle and non-rewindable snapshot reservations.
 
-use eredu_core::{execution_control::*, generation::FinishReason};
+use oi_kit_inference_core::{execution_control::*, generation::FinishReason};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -11,12 +11,12 @@ mod isolated;
 mod sampling;
 mod snapshot;
 pub use choice::{TokenChoiceController, TokenChoiceError};
-pub use eredu_core::execution_control::{
-    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
-};
 pub use isolated::{
     ForkStateEstimate, IsolatedStateCopy, IsolatedStateError, IsolatedStateFork,
     IsolatedStateSnapshot,
+};
+pub use oi_kit_inference_core::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
 };
 pub use sampling::{
     apply_prepared_sampling_override, apply_sampling_override, validate_sampling_override,
@@ -114,7 +114,7 @@ pub struct ForeignSessionSnapshot;
 /// Native estimators and admitted handles are deliberately excluded.
 #[cfg(feature = "tensor-capture")]
 pub fn intervention_plan_storage_bytes(
-    plan: &eredu_core::intervention::InterventionPlan,
+    plan: &oi_kit_inference_core::intervention::InterventionPlan,
 ) -> Option<u64> {
     (std::mem::size_of_val(plan) as u64).checked_add(storage::heap_bytes(plan)?)
 }
@@ -488,7 +488,7 @@ pub use trace::{TraceBudget, TraceLimits};
 
 /// Complete logical host storage of the supported immutable intervention DTO.
 pub fn admitted_intervention_storage_bytes(
-    plan: &eredu_core::intervention::AdmittedInterventionPlan,
+    plan: &oi_kit_inference_core::intervention::AdmittedInterventionPlan,
 ) -> Option<u64> {
     storage::heap_bytes(plan.plan())?
         .checked_add(storage::heap_bytes(plan.points())?)?

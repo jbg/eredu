@@ -1,6 +1,6 @@
 //! Projection from admitted semantic state to exact layer storage requests.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{AttentionStorageKind, LayerStateAllocation},
         LayerCachePolicy, StateComponentRole,
@@ -108,7 +108,7 @@ impl SelectedStateRealization {
 
 pub(super) fn attention_storage_kind(
     policy: &LayerCachePolicy,
-) -> Result<Option<AttentionStorageKind>, eredu_core::LayerScheduleError> {
+) -> Result<Option<AttentionStorageKind>, oi_kit_inference_core::LayerScheduleError> {
     Ok(match policy {
         LayerCachePolicy::NoState | LayerCachePolicy::FixedState { .. } => None,
         LayerCachePolicy::CompressedLatentRotary { .. } => {

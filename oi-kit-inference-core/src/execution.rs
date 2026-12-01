@@ -398,7 +398,7 @@ pub struct ExecutionPlan {
     /// Explicit storage policy for file-backed prepared weights.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) prepared_checkpoint_cache:
-        Option<eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     /// Optional transformation applied while checkpoint weights are loaded.
     pub(crate) weight_transformation: WeightTransformationPlan,
     /// Maximum number of checkpoint shards or readers retained simultaneously.
@@ -475,14 +475,14 @@ impl ExecutionPlan {
     /// Application-provided directory and byte budget for prepared checkpoint files.
     pub const fn prepared_checkpoint_cache(
         &self,
-    ) -> Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy> {
+    ) -> Option<&oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy> {
         self.prepared_checkpoint_cache.as_ref()
     }
 
     /// Enables persistent prepared weights using the supplied directory and byte budget.
     pub fn with_prepared_checkpoint_cache(
         mut self,
-        policy: eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        policy: oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
     ) -> Self {
         self.prepared_checkpoint_cache = Some(policy);
         self
@@ -510,13 +510,13 @@ impl ExecutionPlan {
     /// usage reports for effective eligibility and scope.
     ///
     /// ```
-    /// use eredu_core::{DevicePlan, ExecutionPlan};
-    /// use eredu_core::residency::ParameterConversionRetentionPolicy;
+    /// use oi_kit_inference_core::{DevicePlan, ExecutionPlan};
+    /// use oi_kit_inference_core::residency::ParameterConversionRetentionPolicy;
     /// let plan = ExecutionPlan::fully_resident(DevicePlan::new("mlx", "cpu:0")?)
     ///     .with_parameter_conversion_retention(Some(
     ///         ParameterConversionRetentionPolicy::Bounded { max_bytes: 32 << 20 },
     ///     ));
-    /// # Ok::<(), eredu_core::ExecutionPlanError>(())
+    /// # Ok::<(), oi_kit_inference_core::ExecutionPlanError>(())
     /// ```
     pub fn with_parameter_conversion_retention(
         mut self,

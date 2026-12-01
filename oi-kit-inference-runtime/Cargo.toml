@@ -1,25 +1,27 @@
 [package]
-name = "eredu-runtime"
-version = "0.5.0"
+publish = ["crates-io"]
+documentation = "https://docs.rs/oi-kit-inference-runtime"
+name = "oi-kit-inference-runtime"
+version = "0.1.0"
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Backend-neutral model execution runtime for Eredu"
+description = "Backend-neutral model execution runtime for oi-kit-inference"
 readme = "README.md"
 
 [features]
-tensor-capture = ["eredu-core/tensor-capture"]
+tensor-capture = ["oi-kit-inference-core/tensor-capture"]
 
 [lints]
 workspace = true
 
 [dependencies]
-eredu-gguf.workspace = true
-eredu-checkpoint.workspace = true
-eredu-core.workspace = true
-eredu-nn.workspace = true
+oi-kit-inference-gguf.workspace = true
+oi-kit-inference-checkpoint.workspace = true
+oi-kit-inference-core.workspace = true
+oi-kit-inference-nn.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

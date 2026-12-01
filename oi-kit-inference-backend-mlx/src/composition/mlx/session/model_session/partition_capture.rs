@@ -1,12 +1,13 @@
 //! Native composition of retained architecture layouts with the shared collector.
 use super::*;
-use eredu_core::capture::*;
+use oi_kit_inference_core::capture::*;
 
 impl TextCaptureNative<MlxRetainedSession> for MlxSessionMechanisms {
     type Transport = MlxDistributedSession;
     type Collector = MlxCaptureCollector;
 
-    fn intervention_estimator() -> impl eredu_core::intervention::InterventionEstimator + 'static {
+    fn intervention_estimator(
+    ) -> impl oi_kit_inference_core::intervention::InterventionEstimator + 'static {
         super::super::intervention::NativeInterventionEstimator
     }
 
@@ -14,13 +15,13 @@ impl TextCaptureNative<MlxRetainedSession> for MlxSessionMechanisms {
         retained: &MlxRetainedSession,
     ) -> Option<(
         &Self::Transport,
-        eredu_core::communication::CommunicationSessionIdentity,
+        oi_kit_inference_core::communication::CommunicationSessionIdentity,
     )> {
         let transport = retained.distributed.as_ref()?;
         Some((transport, transport.session_identity()))
     }
 
-    fn intervention_mechanisms() -> eredu_core::intervention::InterventionMechanisms {
+    fn intervention_mechanisms() -> oi_kit_inference_core::intervention::InterventionMechanisms {
         super::super::intervention::mechanisms()
     }
 }

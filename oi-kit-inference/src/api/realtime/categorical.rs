@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::{SchedulerError, SchedulerProgress, WorkId},
     BackendFailure,
 };
@@ -31,7 +31,7 @@ pub enum CategoricalRealtimeStartError {
     Scheduler(#[from] SchedulerError),
     /// The selected model rejected request-local state admission.
     #[error(transparent)]
-    Admission(#[from] eredu_runtime::RealtimeSessionError),
+    Admission(#[from] oi_kit_inference_runtime::RealtimeSessionError),
     /// The selected mechanism could not realize request-local resources.
     #[error(transparent)]
     Backend(#[from] BackendFailure),

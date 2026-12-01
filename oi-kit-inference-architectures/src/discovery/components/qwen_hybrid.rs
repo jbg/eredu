@@ -29,20 +29,23 @@ fn unit_with_attention(
     attention: bool,
 ) {
     let policy = if attention {
-        HybridLayerPolicy::SelfAttention(eredu_core::AttentionPolicy::Full)
+        HybridLayerPolicy::SelfAttention(oi_kit_inference_core::AttentionPolicy::Full)
     } else {
         HybridLayerPolicy::LinearAttention
     };
     let scope = crate::qwen::hybrid::BlockParameters::at(c, path, policy)
         .expect("admitted hybrid component scope");
     let width = c.hidden_size as usize;
-    let read =
-        |spec: &eredu_nn::LinearSpec, parameter_group: &str, role, rows, head_normalization| {
-            ComponentRead {
-                head_normalization,
-                ..declared_component_read(spec, parameter_group.into(), role, rows)
-            }
-        };
+    let read = |spec: &oi_kit_inference_nn::LinearSpec,
+                parameter_group: &str,
+                role,
+                rows,
+                head_normalization| {
+        ComponentRead {
+            head_normalization,
+            ..declared_component_read(spec, parameter_group.into(), role, rows)
+        }
+    };
     if attention {
         let prefix = format!("{path}.self_attn");
         let crate::qwen::hybrid::MixerParameters::Attention(spec) = &scope.mixer else {
@@ -57,7 +60,7 @@ fn unit_with_attention(
             .head_width(spec.projection.geometry)
             .expect("admitted hybrid query/gate row layout") as usize;
         let parameter_group = format!("parameters:{prefix}");
-        let head_norm = |count, norm: &eredu_nn::NormalizationConstructionSpec| {
+        let head_norm = |count, norm: &oi_kit_inference_nn::NormalizationConstructionSpec| {
             Some(ComponentHeadNormalization {
                 output_scale: ComponentScalar::new(1.0),
                 heads: count,

@@ -1,26 +1,26 @@
-use eredu_backend_mlx::backend::{
+use oi_kit_inference_backend_mlx::backend::{
     nn::shared::MlxNeuralBackend, runtime::checkpoint::store::MlxParameterMaterializationContext,
 };
-use eredu_checkpoint::store::SafetensorsWeightStore;
-use eredu_runtime::{placement::load_rank_partition, PlacementPlan, PlacementRank};
+use oi_kit_inference_checkpoint::store::SafetensorsWeightStore;
+use oi_kit_inference_runtime::{placement::load_rank_partition, PlacementPlan, PlacementRank};
 
 use std::{path::Path, time::Duration};
 
-use eredu_backend_mlx::backend::{DeviceAssignment, MlxRankContext};
-use eredu_core::{
+use oi_kit_inference_backend_mlx::backend::{DeviceAssignment, MlxRankContext};
+use oi_kit_inference_core::{
     consensus::BoundedConsensusTransport as _, BoundedCompletionWait, BoundedSubmissionOutcome,
     CompletionCancellationMode,
 };
-use eredu_runtime::TensorPlacement;
+use oi_kit_inference_runtime::TensorPlacement;
 use safemlx::{
     distributed::{self, Backend},
     DeviceType, Stream,
 };
 use safetensors::tensor::{serialize_to_file, Dtype, TensorView};
 
-const WORKER_RANK: &str = "EREDU_PARTITION_RING_WORKER";
-const BOUNDED_CONSENSUS_WORKER_RANK: &str = "EREDU_BOUNDED_CONSENSUS_RING_WORKER";
-const CHECKPOINT_DIR: &str = "EREDU_PARTITION_CHECKPOINT";
+const WORKER_RANK: &str = "OI_KIT_INFERENCE_PARTITION_RING_WORKER";
+const BOUNDED_CONSENSUS_WORKER_RANK: &str = "OI_KIT_INFERENCE_BOUNDED_CONSENSUS_RING_WORKER";
+const CHECKPOINT_DIR: &str = "OI_KIT_INFERENCE_PARTITION_CHECKPOINT";
 
 #[test]
 fn bounded_consensus_ring_worker() {
@@ -30,20 +30,25 @@ fn bounded_consensus_ring_worker() {
     let rank: usize = rank.to_string_lossy().parse().unwrap();
     let world = distributed::init(true, Backend::Ring).unwrap();
     let stream = Stream::new_with_device(&safemlx::Device::new(DeviceType::Cpu, 0));
-    let completion = eredu_core::communication::CommunicationCompletionPolicy::new(
+    let completion = oi_kit_inference_core::communication::CommunicationCompletionPolicy::new(
         Duration::from_secs(2),
         CompletionCancellationMode::QuarantineUntilComplete,
     )
     .unwrap();
-    let manifest = eredu_core::communication::CommunicationManifest::new(2, rank, vec![], vec![])
-        .unwrap()
-        .with_completion_policy(completion);
-    let transport = eredu_backend_mlx::native::NativeWorldManifestTransport::new(&world, &stream);
+    let manifest =
+        oi_kit_inference_core::communication::CommunicationManifest::new(2, rank, vec![], vec![])
+            .unwrap()
+            .with_completion_policy(completion);
+    let transport =
+        oi_kit_inference_backend_mlx::native::NativeWorldManifestTransport::new(&world, &stream);
     let prepared =
-        eredu_runtime::communication::prepare_world_communication(transport, &manifest).unwrap();
-    let session =
-        eredu_backend_mlx::backend::distributed::MlxDistributedSession::from_prepared(prepared)
+        oi_kit_inference_runtime::communication::prepare_world_communication(transport, &manifest)
             .unwrap();
+    let session =
+        oi_kit_inference_backend_mlx::backend::distributed::MlxDistributedSession::from_prepared(
+            prepared,
+        )
+        .unwrap();
     let submission = session
         .submit_all_gather_words(&[rank as u32, 0x8000_0000 | rank as u32])
         .unwrap();
@@ -72,8 +77,8 @@ fn partition_ring_worker() {
     let expected_rank: usize = rank.to_string_lossy().parse().unwrap();
     let checkpoint = std::env::var_os(CHECKPOINT_DIR).unwrap();
     let group = distributed::init(true, Backend::Ring).unwrap();
-    let topology = eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(2, 1, 1, 1).unwrap(),
+    let topology = oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(2, 1, 1, 1).unwrap(),
         expected_rank,
     )
     .unwrap();
@@ -103,7 +108,7 @@ fn partition_ring_worker() {
             .weight_lease(lease)
             .and_then(|value| value.materialize(&stream, &stream))
             .and_then(|value| value.synchronize())
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     })
     .unwrap();
     assert_eq!(partition.len(), 1);

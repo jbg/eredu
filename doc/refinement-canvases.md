@@ -23,7 +23,7 @@ For example, a caller can seed a template, leave one position unseeded, and pin
 all remaining positions:
 
 ```rust,no_run
-use eredu_core::refinement::RefinementCanvas;
+use oi_kit_inference_core::refinement::RefinementCanvas;
 let canvas = RefinementCanvas {
     seed_tokens: vec![Some(10), None, Some(11)],
     pinned_positions: vec![0, 2],
@@ -47,7 +47,7 @@ canvas and its pins. Workspace envelopes include pinning temporaries, and
 snapshot estimates include the seed layout, fixed-token tensor and mask.
 
 The CLI owns typed question compilation and result interpretation, described in
-[the CLI guide](../eredu-cli/README.md#typed-decision-reads). The library owns only
+[the CLI guide](../oi-kit-inference-cli/README.md#typed-decision-reads). The library owns only
 canvas control, inference and score observation.
 
 Native CPU conformance covers seeded/pinned snapshot replay and fork, ordinary
@@ -60,8 +60,8 @@ runs have no validation result recorded here.
 The focused conformance commands are:
 
 ```sh
-cargo test -p eredu-runtime --lib generation::refinement::tests
-cargo test -p eredu-cli --no-default-features --features mlx --test decisions
+cargo test -p oi-kit-inference-runtime --lib generation::refinement::tests
+cargo test -p oi-kit-inference-cli --no-default-features --features mlx --test decisions
 ```
 
 ## Preparation profiling
@@ -86,8 +86,8 @@ request without model weights. Their SHA-256 values are asserted by the opt-in
 portable profile:
 
 ```sh
-EREDU_DIFFUSION_TOKENIZER_DIR=/path/to/sidecars cargo test -p eredu --release --no-default-features --lib released_diffusion_gemma_chat_preparation -- --ignored --nocapture
-cargo run --release -p eredu-core --example artifact_fingerprint -- /path/to/checkpoint 3
+OI_KIT_INFERENCE_DIFFUSION_TOKENIZER_DIR=/path/to/sidecars cargo test -p oi-kit-inference --release --no-default-features --lib released_diffusion_gemma_chat_preparation -- --ignored --nocapture
+cargo run --release -p oi-kit-inference-core --example artifact_fingerprint -- /path/to/checkpoint 3
 ```
 
 A release profile measures tokenizer loading at 0.293 seconds, grammar compiler

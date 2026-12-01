@@ -1,6 +1,8 @@
 //! Portable storage and arithmetic policy for speech and perception projections.
 
-use eredu_nn::{ParameterMetadata, ParameterVisitor, Parameterized, Tensor, TensorElementType};
+use oi_kit_inference_nn::{
+    ParameterMetadata, ParameterVisitor, Parameterized, Tensor, TensorElementType,
+};
 
 /// Floating storage or projection precision. Sensitive reductions and state stay F32.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -22,8 +24,8 @@ impl SpeechFloat {
             Self::Bf16 => TensorElementType::Bf16,
         }
     }
-    fn recipe(self) -> eredu_checkpoint::recipe::RecipeDtype {
-        use eredu_checkpoint::recipe::RecipeDtype;
+    fn recipe(self) -> oi_kit_inference_checkpoint::recipe::RecipeDtype {
+        use oi_kit_inference_checkpoint::recipe::RecipeDtype;
         match self {
             Self::F32 => RecipeDtype::F32,
             Self::F16 => RecipeDtype::F16,
@@ -44,8 +46,13 @@ enum NarrowStorage {
     Convolution,
 }
 impl SpeechPrecisionDeclaration {
-    fn register(&mut self, name: &str, role: Option<eredu_nn::LogicalParameterRole>, affine: bool) {
-        if role == Some(eredu_nn::LogicalParameterRole::LinearWeight) {
+    fn register(
+        &mut self,
+        name: &str,
+        role: Option<oi_kit_inference_nn::LogicalParameterRole>,
+        affine: bool,
+    ) {
+        if role == Some(oi_kit_inference_nn::LogicalParameterRole::LinearWeight) {
             self.slots.insert(
                 name.to_owned(),
                 if affine {
@@ -57,11 +64,11 @@ impl SpeechPrecisionDeclaration {
         }
     }
     pub(crate) fn from_spec(
-        spec: &impl eredu_nn::DeclareLogicalParameters,
-    ) -> Result<Self, eredu_nn::Error> {
+        spec: &impl oi_kit_inference_nn::DeclareLogicalParameters,
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let slots = spec.logical_parameters()?;
-        eredu_nn::validate_logical_parameter_scope(&slots)
-            .map_err(eredu_nn::Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_scope(&slots)
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let mut declaration = Self::default();
         for slot in slots {
             declaration.register(
@@ -73,7 +80,7 @@ impl SpeechPrecisionDeclaration {
         Ok(declaration)
     }
     pub(crate) fn from_groups<'a>(
-        groups: impl IntoIterator<Item = &'a eredu_runtime::OwnedParameterGroupSpec>,
+        groups: impl IntoIterator<Item = &'a oi_kit_inference_runtime::OwnedParameterGroupSpec>,
     ) -> Self {
         let mut declaration = Self::default();
         for member in groups.into_iter().flat_map(|group| group.members()) {
@@ -156,11 +163,11 @@ impl SpeechPrecision {
     }
     pub(crate) fn bindings(
         self,
-        source: &eredu_checkpoint::store::SharedCheckpointSource,
-        units: &mut [Vec<eredu_core::residency::parameter_binding::WeightBinding>],
+        source: &oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+        units: &mut [Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>],
         declaration: &SpeechPrecisionDeclaration,
-    ) -> Result<(), eredu_runtime::RecipeBindingError> {
-        use eredu_checkpoint::recipe::DerivedWeightRecipe;
+    ) -> Result<(), oi_kit_inference_runtime::RecipeBindingError> {
+        use oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe;
         for unit in units {
             for binding in unit {
                 if binding.is_alias() {
@@ -170,9 +177,9 @@ impl SpeechPrecision {
                 let output = recipe.infer(source.as_ref())?;
                 if !matches!(
                     output.dtype,
-                    eredu_checkpoint::recipe::RecipeDtype::F32
-                        | eredu_checkpoint::recipe::RecipeDtype::F16
-                        | eredu_checkpoint::recipe::RecipeDtype::BF16
+                    oi_kit_inference_checkpoint::recipe::RecipeDtype::F32
+                        | oi_kit_inference_checkpoint::recipe::RecipeDtype::F16
+                        | oi_kit_inference_checkpoint::recipe::RecipeDtype::BF16
                 ) || !declaration
                     .narrows(self, binding.logical_target().unwrap_or(binding.name()))
                     || output.dtype == self.weights.recipe()
@@ -193,7 +200,7 @@ impl SpeechPrecision {
         self,
         value: T,
         context: &T::Context,
-    ) -> Result<T, eredu_nn::Error> {
+    ) -> Result<T, oi_kit_inference_nn::Error> {
         if self.compute == SpeechFloat::F32 {
             Ok(value)
         } else {
@@ -204,7 +211,7 @@ impl SpeechPrecision {
         self,
         input: &T,
         context: &T::Context,
-    ) -> Result<T, eredu_nn::Error> {
+    ) -> Result<T, oi_kit_inference_nn::Error> {
         if self.compute == SpeechFloat::F32 {
             Ok(input.clone())
         } else {

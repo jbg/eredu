@@ -3,7 +3,7 @@
 use super::{
     artifact::RetainedVoiceChatArtifacts, checkpoint::Component, parameters::SpeechParameterError,
 };
-use eredu_codec::{
+use oi_kit_inference_codec::{
     ear_decoder_preparation::{DecoderPreparationError, PreparedDecoderBindings},
     ear_encoder_preparation::{EncoderPreparationError, PreparedEncoderBindings},
     prvq_preparation::{PreparedQuantizerBindings, QuantizerPreparationError},
@@ -17,7 +17,7 @@ pub enum CodecPreparationError<E> {
     Parameters(#[from] SpeechParameterError),
     /// Normalized codec geometry is invalid.
     #[error(transparent)]
-    Geometry(#[from] eredu_codec::Error),
+    Geometry(#[from] oi_kit_inference_codec::Error),
     /// Canonical recipes cannot realize the selected codec component.
     #[error(transparent)]
     Preparation(E),
@@ -27,7 +27,7 @@ fn component_recipe<'a>(
     artifacts: &'a RetainedVoiceChatArtifacts,
     component: Component,
     name: &str,
-) -> Option<&'a eredu_checkpoint::recipe::DerivedWeightRecipe> {
+) -> Option<&'a oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe> {
     artifacts
         .plan()
         .parameters()

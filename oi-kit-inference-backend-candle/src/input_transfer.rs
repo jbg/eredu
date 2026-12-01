@@ -1,7 +1,7 @@
 //! Exact wire tensor copies across local Candle devices.
 
 use candle_core::Device;
-use eredu_core::{
+use oi_kit_inference_core::{
     input::{InputTensorTransfer, PreparedInputInspector},
     BackendFailure, CapabilityError, InputTensorIdentity, PreparedInputError,
 };

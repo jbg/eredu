@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::component::ComponentCoordinateMap;
+use oi_kit_inference_core::component::ComponentCoordinateMap;
 
 struct Budget {
     total: CaptureUsage,

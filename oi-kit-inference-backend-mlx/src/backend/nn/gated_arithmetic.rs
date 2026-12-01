@@ -21,9 +21,11 @@ pub(super) fn ordered_softcap_header() -> String {
 pub(crate) const MAX_LAZY_EXPERT_ACTIVATION_BYTES: usize = 256 * 1024;
 
 /// Caps supported by the BF16 Metal lookup kernel and its bounded batch sizing.
-pub(super) fn bf16_lookup_softcaps(policy: eredu_nn::GatedProductPolicy) -> Option<(f32, f32)> {
+pub(super) fn bf16_lookup_softcaps(
+    policy: oi_kit_inference_nn::GatedProductPolicy,
+) -> Option<(f32, f32)> {
     let (gate, up) = policy.softcaps()?;
-    (eredu_nn::GatedProductPolicy::softcapped_silu(gate, up).ok() == Some(policy))
+    (oi_kit_inference_nn::GatedProductPolicy::softcapped_silu(gate, up).ok() == Some(policy))
         .then_some((gate, up))
 }
 
@@ -33,7 +35,7 @@ pub(super) fn bf16_lookup_softcaps(policy: eredu_nn::GatedProductPolicy) -> Opti
 pub(crate) fn bf16_softcapped_silu(
     gate: &Array,
     up: &Array,
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
     let Some((gate_cap, up_cap)) = bf16_lookup_softcaps(policy) else {
@@ -118,7 +120,7 @@ pub(super) fn bf16_gate_factors(
         }
         let domain: Vec<_> = (0..=u16::MAX).map(half::bf16::from_bits).collect();
         let domain = crate::MlxTensor::from_array(Array::from_slice(&domain, &[65536]));
-        let (gate, up) = eredu_nn::arithmetic::softcapped_silu_factors::<
+        let (gate, up) = oi_kit_inference_nn::arithmetic::softcapped_silu_factors::<
             super::shared::MlxNeuralBackend,
         >(&domain, &domain, gate_cap, up_cap, stream)
         .map_err(|error| Exception::custom(error.to_string()))?;

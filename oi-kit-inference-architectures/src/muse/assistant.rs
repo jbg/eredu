@@ -42,9 +42,9 @@ pub use decoder_config::{
 
 use std::collections::HashMap;
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_gguf::{MetadataArray, MetadataValue};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, Index, LinearOperator, NeuralBackend, NormalizationOperator,
     Parameterized, RotaryOperator, RotaryPosition, RotarySpec, Tensor,
 };
@@ -399,7 +399,7 @@ impl<T> DFlashContext<T> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct DFlashAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct DFlashAttention<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     query: B::Linear,
     key: B::Linear,
     value: B::Linear,
@@ -416,10 +416,10 @@ struct DFlashAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     scale: f32,
     #[parameter(skip)]
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashAttention<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DFlashAttention<B> {
     fn new(
         config: &DFlashDecoderConfig,
         spec: &dflash_specs::AttentionParameters,
@@ -438,15 +438,17 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashAttention<B> {
             rotary: B::rotary(
                 RotarySpec {
                     arithmetic: match config.equation {
-                        DFlashDecoderEquation::InputRounded => eredu_nn::RotaryArithmetic::Native,
+                        DFlashDecoderEquation::InputRounded => {
+                            oi_kit_inference_nn::RotaryArithmetic::Native
+                        }
                         DFlashDecoderEquation::Float32ResidualNorm => {
-                            eredu_nn::RotaryArithmetic::InputProducts
+                            oi_kit_inference_nn::RotaryArithmetic::InputProducts
                         }
                     },
                     dimensions: heads.key_dimensions(),
                     base: config.rope_theta,
                     traditional: false,
-                    algorithm: eredu_nn::RotaryAlgorithm::Default,
+                    algorithm: oi_kit_inference_nn::RotaryAlgorithm::Default,
                 }
                 .prepare()?,
                 context,
@@ -456,9 +458,11 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashAttention<B> {
             head_dim: heads.key_dimensions(),
             scale: (heads.key_dimensions() as f32).sqrt().recip(),
             arithmetic: match config.equation {
-                DFlashDecoderEquation::InputRounded => eredu_nn::AttentionArithmetic::Fused,
+                DFlashDecoderEquation::InputRounded => {
+                    oi_kit_inference_nn::AttentionArithmetic::Fused
+                }
                 DFlashDecoderEquation::Float32ResidualNorm => {
-                    eredu_nn::AttentionArithmetic::Float32
+                    oi_kit_inference_nn::AttentionArithmetic::Float32
                 }
             },
         })
@@ -533,7 +537,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashAttention<B> {
             context,
         )?;
         let attended = B::attention_with_sinks(
-            eredu_nn::AttentionRequest {
+            oi_kit_inference_nn::AttentionRequest {
                 queries,
                 keys,
                 values,
@@ -555,11 +559,11 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashAttention<B> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct DFlashBlock<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct DFlashBlock<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     equation: DFlashDecoderEquation,
     #[parameter(skip)]
-    mlp_policy: eredu_nn::GatedProductPolicy,
+    mlp_policy: oi_kit_inference_nn::GatedProductPolicy,
     input_norm: B::Normalization,
     attention: DFlashAttention<B>,
     post_attention_norm: B::Normalization,
@@ -570,7 +574,7 @@ struct DFlashBlock<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     mlp_conv: Option<block_convolution::BlockConvolution<B>>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashBlock<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DFlashBlock<B> {
     fn new(
         config: &DFlashDecoderConfig,
         spec: &dflash_specs::BlockParameters,
@@ -612,9 +616,9 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashBlock<B> {
             .ok_or_else(|| Error::backend("assistant state has no dtype"))?;
         let input = match &state.residual {
             Some(residual) => hidden
-                .cast_float(eredu_nn::TensorElementType::F32, context)?
+                .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                 .add(
-                    &residual.cast_float(eredu_nn::TensorElementType::F32, context)?,
+                    &residual.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?,
                     context,
                 )?,
             None => hidden.clone(),
@@ -648,9 +652,9 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashBlock<B> {
         let sum = match self.equation {
             DFlashDecoderEquation::InputRounded => residual.add(&attended, context)?,
             DFlashDecoderEquation::Float32ResidualNorm => residual
-                .cast_float(eredu_nn::TensorElementType::F32, context)?
+                .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                 .add(
-                    &attended.cast_float(eredu_nn::TensorElementType::F32, context)?,
+                    &attended.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?,
                     context,
                 )?,
         };
@@ -699,13 +703,13 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlashBlock<B> {
 /// Neutral DFlash assistant body. The target embedding and output head remain target-owned.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct DFlash<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
-    units: eredu_runtime::ResidentUnitWindow<body::DFlashBodyUnit<B>>,
+pub struct DFlash<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
+    units: oi_kit_inference_runtime::ResidentUnitWindow<body::DFlashBodyUnit<B>>,
     #[parameter(skip)]
     definition: body::DFlashBodyDefinition,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlash<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DFlash<B> {
     /// Builds the unloaded released assistant body.
     pub fn new(
         config: DFlashConfig,
@@ -731,7 +735,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlash<B> {
     ) -> Result<Self, Error> {
         let units = body::AssistantBodyDefinition::<B>::build_units(&definition, context)?;
         Ok(Self {
-            units: eredu_runtime::ResidentUnitWindow::new(units),
+            units: oi_kit_inference_runtime::ResidentUnitWindow::new(units),
             definition,
         })
     }
@@ -744,7 +748,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DFlash<B> {
         self,
     ) -> (
         body::DFlashBodyDefinition,
-        eredu_runtime::ResidentUnitWindow<body::DFlashBodyUnit<B>>,
+        oi_kit_inference_runtime::ResidentUnitWindow<body::DFlashBodyUnit<B>>,
     ) {
         (self.definition, self.units)
     }

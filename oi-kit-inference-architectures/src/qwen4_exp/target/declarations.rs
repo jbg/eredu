@@ -1,7 +1,7 @@
 //! Source-free parameter assembly and logical invocations, independent of state bounds.
 use super::*;
 use crate::qwen4_exp::{indexed::IndexedParameters, ple::LexicalParameters};
-use eredu_nn::residual_streams::GatedResidualSpec;
+use oi_kit_inference_nn::residual_streams::GatedResidualSpec;
 
 /// Logical invocation identity; its ordinal is independent of checkpoint layer identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +97,9 @@ impl MixerParameters {
     }
 }
 impl DeclareLogicalParameters for MixerParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         match self {
             Self::Recurrent(spec) => spec.logical_parameters(),
             Self::Indexed {
@@ -135,7 +137,9 @@ impl UnitParameters {
     }
 }
 impl DeclareLogicalParameters for UnitParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut slots = match self {
             Self::Lexical { parameters, .. } => parameters.logical_parameters()?,
             Self::Decoder { mixer, .. } => mixer.logical_parameters()?,
@@ -143,7 +147,8 @@ impl DeclareLogicalParameters for UnitParameters {
         if let Self::Decoder { feed_forward, .. } = self {
             slots.extend(feed_forward.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&slots).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&slots)
+            .map_err(Error::backend_source)?;
         Ok(slots)
     }
 }
@@ -240,12 +245,15 @@ impl TargetParameters {
     }
 }
 impl DeclareLogicalParameters for TargetParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut slots = self.static_parameters.logical_parameters()?;
         for unit in &self.units {
             slots.extend(unit.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&slots).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&slots)
+            .map_err(Error::backend_source)?;
         Ok(slots)
     }
 }

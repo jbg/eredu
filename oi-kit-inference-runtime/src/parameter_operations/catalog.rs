@@ -1,6 +1,6 @@
 //! Loaded metadata exchange and complete effective-parameter ownership.
 use super::*;
-use eredu_core::parameters::{LoadedParameter, ParameterCoordinateMap, ParameterRegion};
+use oi_kit_inference_core::parameters::{LoadedParameter, ParameterCoordinateMap, ParameterRegion};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -88,7 +88,7 @@ impl PartitionParameterCatalog {
                         let left = global.access();
                         let right = parameter.access();
                         let same_dtype = global.dtype == parameter.dtype;
-                        global.access = Some(eredu_core::parameters::ParameterAccess {
+                        global.access = Some(oi_kit_inference_core::parameters::ParameterAccess {
                             query: left.query && right.query && same_dtype,
                             projection: left.projection && right.projection && same_dtype,
                             replacement: left.replacement && right.replacement && same_dtype,
@@ -100,7 +100,7 @@ impl PartitionParameterCatalog {
                         }
                         if global.input_transform != parameter.input_transform {
                             global.input_transform =
-                                eredu_core::parameters::ProjectionInputTransform::Unspecified;
+                                oi_kit_inference_core::parameters::ProjectionInputTransform::Unspecified;
                             global.condition = "Owning ranks use different projection input transformations; a single global transform is unavailable".into();
                         }
                     }

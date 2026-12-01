@@ -6,8 +6,10 @@
 //! concern native/sampler/controller/record state; facade semantic conformance is
 //! additional, and must exercise the facade's incremental decoding pipeline.
 
-use eredu_core::{capture::*, execution_control::*, TextGenerationDriver, TokenFilterController};
-use eredu_runtime::execution_control::{
+use oi_kit_inference_core::{
+    capture::*, execution_control::*, TextGenerationDriver, TokenFilterController,
+};
+use oi_kit_inference_runtime::execution_control::{
     apply_sampling_override, ManagedTextContinuation, SamplingOverride, SnapshotBudget,
     SnapshotTokenController, TextBranchRequest, TextContinuationSnapshot,
     TextSamplingControlBackend, TextSnapshotBackend, TextSnapshotError, TokenChoiceController,
@@ -37,7 +39,7 @@ type ContinuationEvidence = ();
 fn step<
     B: TextSnapshotBackend<S>,
     C: TokenFilterController,
-    S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
 >(
     driver: &mut TextGenerationDriver<'_, B, S>,
     state: &mut ManagedTextContinuation<B, C, S>,
@@ -45,7 +47,7 @@ fn step<
     let token = state.advance(driver).unwrap().expect("fixture ended early");
     assert!(matches!(
         state.boundary(driver),
-        Err(eredu_core::TextContinuationError::NotQuiescent)
+        Err(oi_kit_inference_core::TextContinuationError::NotQuiescent)
     ));
     #[cfg(feature = "tensor-capture")]
     let records = state.take_completed_step(driver).unwrap().map(|mut step| {
@@ -83,7 +85,7 @@ pub fn sampling_override_conformance<B, C, P, S>(
     probe: impl Fn() -> P,
 ) where
     B: TextSnapshotBackend<S> + TextSamplingControlBackend<S>,
-    S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
     C: SnapshotTokenController + Clone + PartialEq + Debug,
     P: PartialEq + Debug,
 {
@@ -217,7 +219,7 @@ pub fn forced_choice_conformance<B, C, P, S>(
     probe: impl Fn() -> P,
 ) where
     B: TextSnapshotBackend<S>,
-    S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
     C: SnapshotTokenController + Clone + PartialEq + Debug,
     P: PartialEq + Debug,
 {
@@ -313,7 +315,7 @@ pub fn continuation_conformance<B, C, P, S>(
     probe: impl Fn() -> P,
 ) where
     B: TextSnapshotBackend<S>,
-    S: eredu_core::TextExecutionSession<B> + NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B> + NativeTextStateSession<B>,
     C: SnapshotTokenController + Clone + PartialEq + Debug,
     P: PartialEq + Debug,
 {

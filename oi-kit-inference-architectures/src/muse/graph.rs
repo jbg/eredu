@@ -1,7 +1,7 @@
 //! Typed Muse-Glimmer component and mutable-state graphs.
 
-use eredu_core::LayerSchedule;
-use eredu_runtime::{
+use oi_kit_inference_core::LayerSchedule;
+use oi_kit_inference_runtime::{
     ComponentDomain, ComponentGraph, ComponentGraphError, ComponentKind, ComponentResidencyClass,
     ComponentSpec, StateError, StateLayout,
 };
@@ -12,14 +12,14 @@ use super::DecoderConfig;
 /// units form an independent root feeding the same ordered decoder assembly.
 pub(crate) fn execution_graph(
     args: &DecoderConfig,
-) -> Result<eredu_runtime::ExecutionGraph, eredu_nn::Error> {
-    use eredu_runtime::{ExecutionGraph, ExecutionGroupSpec};
+) -> Result<oi_kit_inference_runtime::ExecutionGraph, oi_kit_inference_nn::Error> {
+    use oi_kit_inference_runtime::{ExecutionGraph, ExecutionGroupSpec};
     if args.audio_config.is_none() {
         return ExecutionGraph::chain([
             super::model::VISION_EXECUTION_GROUP,
             super::model::TEXT_EXECUTION_GROUP,
         ])
-        .map_err(eredu_nn::Error::backend);
+        .map_err(oi_kit_inference_nn::Error::backend);
     }
     ExecutionGraph::new(
         vec![
@@ -35,7 +35,7 @@ pub(crate) fn execution_graph(
         ],
         super::model::TEXT_EXECUTION_GROUP,
     )
-    .map_err(eredu_nn::Error::backend)
+    .map_err(oi_kit_inference_nn::Error::backend)
 }
 
 /// Builds the vision/assembly/decoder/output graph.

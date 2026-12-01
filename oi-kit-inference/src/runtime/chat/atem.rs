@@ -145,7 +145,7 @@ impl AtemDialect {
 
         let tools = parse_tools(tools)?;
         if tools.is_empty() {
-            grammar.push_str("tool_collection: \"__eredu_unreachable_atem_call__\"\n");
+            grammar.push_str("tool_collection: \"__oi_kit_inference_unreachable_atem_call__\"\n");
             return Ok(grammar);
         }
         grammar.push_str(&format!(
@@ -642,7 +642,7 @@ fn repeated_rule(item: &str, separator: &str, minimum: usize, maximum: Option<us
 mod tests {
     use super::*;
     use crate::runtime::generation::streaming::ToolRuntimeParser;
-    use eredu_core::generation::{FinishReason, SemanticEvent};
+    use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
 
     #[test]
     fn eom_is_a_channel_boundary_and_atem_arguments_are_typed() {

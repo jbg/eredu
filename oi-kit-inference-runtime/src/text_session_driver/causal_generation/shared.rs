@@ -8,7 +8,7 @@ use crate::{
         shared_backbone::{SharedBackboneExecutionPolicy, SharedBackboneTransaction},
     },
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     decoding::{DecodingMode, DecodingModeError, SpeculationOptions},
     refinement::{GenerationPhase, PredictionScoreKind},
     sampling::host::HostScores,
@@ -19,7 +19,7 @@ use eredu_core::{
 type Shared<B> = LocalCausalMechanisms<B>;
 type Context<'a, B> = SpeculativeContextFor<
     'a,
-    <B as eredu_core::backend::local_text::HostCausalVerification>::ContextBinding,
+    <B as oi_kit_inference_core::backend::local_text::HostCausalVerification>::ContextBinding,
 >;
 
 pub(super) struct LocalSharedState<B: LocalCausalBackend> {
@@ -193,9 +193,11 @@ impl<B: LocalCausalBackend> LocalCausalSession<B> {
             #[cfg(feature = "tensor-capture")]
             let context = if let Some(capture) = state.capture.as_mut() {
                 let collector = B::local_capture(queue, None).ok_or_else(|| {
-                    BackendFailure::from_error(eredu_core::capture::CaptureError::Unsupported(
-                        "no local verification collector".into(),
-                    ))
+                    BackendFailure::from_error(
+                        oi_kit_inference_core::capture::CaptureError::Unsupported(
+                            "no local verification collector".into(),
+                        ),
+                    )
                 })?;
                 let shape = session
                     .text_capture_shape((capacity.get() + 1) as u64)
@@ -203,7 +205,7 @@ impl<B: LocalCausalBackend> LocalCausalSession<B> {
                 super::capture::prepare_local_invocation(
                     capture,
                     state.sampling.next_prediction,
-                    eredu_core::capture::CapturePhase::Decode,
+                    oi_kit_inference_core::capture::CapturePhase::Decode,
                     shape,
                 )?;
                 observer = crate::text_session_driver::capture::local_text_capture(

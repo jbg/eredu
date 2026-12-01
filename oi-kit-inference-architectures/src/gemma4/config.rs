@@ -7,12 +7,12 @@ use std::{
 };
 
 use crate::{rotary::RopeValue, GgufTensorCatalog};
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_core::{
     cache::derive_prompt_cache_architecture_fingerprint, AttentionPolicy, LayerSchedule,
 };
-use eredu_gguf::{MetadataArray, MetadataValue};
-use eredu_nn::{AttentionStateSource, AttentionValueSource};
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_nn::{AttentionStateSource, AttentionValueSource};
 use serde::Deserialize;
 
 /// Invalid or unsupported Gemma 4 configuration.
@@ -99,15 +99,15 @@ pub struct ModelArgs {
     /// Select tanh-approximated rather than exact GELU in dense branches.
     pub approximate_gelu: bool,
     /// Explicit attention score rounding boundaries.
-    pub attention_arithmetic: eredu_nn::AttentionArithmetic,
+    pub attention_arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     /// Weighted expert accumulation and rounding order.
-    pub expert_reduction: eredu_nn::GroupReduction,
+    pub expert_reduction: oi_kit_inference_nn::GroupReduction,
     /// Router projection, score and coefficient precision boundaries.
-    pub routing_arithmetic: eredu_nn::RoutingArithmetic,
+    pub routing_arithmetic: oi_kit_inference_nn::RoutingArithmetic,
     /// Rotary multiplication and addition rounding boundaries.
-    pub rotary_arithmetic: eredu_nn::RotaryArithmetic,
+    pub rotary_arithmetic: oi_kit_inference_nn::RotaryArithmetic,
     /// Router score transform before expert selection.
-    pub routing_scoring: eredu_nn::GroupScoring,
+    pub routing_scoring: oi_kit_inference_nn::GroupScoring,
     /// Normalize the selected scores after gathering.
     pub normalize_selected_routes: bool,
     /// Exact model identity (`gemma4` or `gemma4_unified`).
@@ -181,46 +181,46 @@ impl ModelArgs {
     pub(crate) fn apply_diffusion_equations(&mut self) {
         self.float32_normalization = true;
         self.approximate_gelu = true;
-        self.attention_arithmetic = eredu_nn::AttentionArithmetic::InputScores;
-        self.expert_reduction = eredu_nn::GroupReduction::SequentialGroupOrder;
-        self.routing_arithmetic = eredu_nn::RoutingArithmetic {
-            projection: eredu_nn::RoutingPrecision::Preserve,
-            scores: eredu_nn::RoutingPrecision::Float32,
-            coefficients: eredu_nn::RoutingPrecision::Float32,
+        self.attention_arithmetic = oi_kit_inference_nn::AttentionArithmetic::InputScores;
+        self.expert_reduction = oi_kit_inference_nn::GroupReduction::SequentialGroupOrder;
+        self.routing_arithmetic = oi_kit_inference_nn::RoutingArithmetic {
+            projection: oi_kit_inference_nn::RoutingPrecision::Preserve,
+            scores: oi_kit_inference_nn::RoutingPrecision::Float32,
+            coefficients: oi_kit_inference_nn::RoutingPrecision::Float32,
         };
-        self.rotary_arithmetic = eredu_nn::RotaryArithmetic::InputProducts;
-        self.routing_scoring = eredu_nn::GroupScoring::Softmax;
+        self.rotary_arithmetic = oi_kit_inference_nn::RotaryArithmetic::InputProducts;
+        self.routing_scoring = oi_kit_inference_nn::GroupScoring::Softmax;
         self.normalize_selected_routes = true;
     }
 
-    pub(crate) const fn approximate_gelu_policy(&self) -> eredu_nn::GatedProductPolicy {
+    pub(crate) const fn approximate_gelu_policy(&self) -> oi_kit_inference_nn::GatedProductPolicy {
         if self.gguf_source {
-            eredu_nn::GatedProductPolicy::gelu_approximate_f16()
+            oi_kit_inference_nn::GatedProductPolicy::gelu_approximate_f16()
         } else {
-            eredu_nn::GatedProductPolicy::ordinary_gelu_approximate()
+            oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu_approximate()
         }
     }
 
-    pub(crate) const fn dense_gated_product(&self) -> eredu_nn::GatedProductPolicy {
+    pub(crate) const fn dense_gated_product(&self) -> oi_kit_inference_nn::GatedProductPolicy {
         if self.approximate_gelu {
             self.approximate_gelu_policy()
         } else {
-            eredu_nn::GatedProductPolicy::ordinary_gelu()
+            oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu()
         }
     }
 
     pub(crate) fn normalization(
         &self,
         dimensions: i32,
-        weight: eredu_nn::ParameterSpec,
-    ) -> eredu_nn::NormalizationConstructionSpec {
-        let mut spec = eredu_nn::NormalizationConstructionSpec::learned(
+        weight: oi_kit_inference_nn::ParameterSpec,
+    ) -> oi_kit_inference_nn::NormalizationConstructionSpec {
+        let mut spec = oi_kit_inference_nn::NormalizationConstructionSpec::learned(
             dimensions,
             self.rms_norm_eps,
             weight.clone(),
         );
         if self.float32_normalization {
-            spec.scale = eredu_nn::NormalizationScale::LearnedOffset {
+            spec.scale = oi_kit_inference_nn::NormalizationScale::LearnedOffset {
                 weight,
                 offset: 0.0,
             };
@@ -378,8 +378,13 @@ impl ModelArgs {
     pub fn pipeline_layer_ranges(&self, stages: usize) -> Result<Vec<Range<usize>>, ConfigError> {
         (0..stages)
             .map(|rank| {
-                eredu_core::balanced_contiguous_range(self.num_hidden_layers(), stages, rank, false)
-                    .map_err(|error| invalid(error.to_string()))
+                oi_kit_inference_core::balanced_contiguous_range(
+                    self.num_hidden_layers(),
+                    stages,
+                    rank,
+                    false,
+                )
+                .map_err(|error| invalid(error.to_string()))
             })
             .collect::<Result<Vec<_>, _>>()
             .and_then(|ranges| {
@@ -836,13 +841,13 @@ fn normalize_geometry(
             source.hidden_activation.as_deref(),
             Some("gelu_pytorch_tanh")
         ),
-        attention_arithmetic: eredu_nn::AttentionArithmetic::Fused,
-        expert_reduction: eredu_nn::GroupReduction::Sum,
-        routing_arithmetic: eredu_nn::RoutingArithmetic::uniform(
-            eredu_nn::RoutingPrecision::Preserve,
+        attention_arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
+        expert_reduction: oi_kit_inference_nn::GroupReduction::Sum,
+        routing_arithmetic: oi_kit_inference_nn::RoutingArithmetic::uniform(
+            oi_kit_inference_nn::RoutingPrecision::Preserve,
         ),
-        rotary_arithmetic: eredu_nn::RotaryArithmetic::InputProducts,
-        routing_scoring: eredu_nn::GroupScoring::SelectedSoftmax,
+        rotary_arithmetic: oi_kit_inference_nn::RotaryArithmetic::InputProducts,
+        routing_scoring: oi_kit_inference_nn::GroupScoring::SelectedSoftmax,
         normalize_selected_routes: false,
         model_type: source.model_type,
         hidden_size: source.hidden_size,

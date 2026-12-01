@@ -4,13 +4,13 @@ use super::super::{
     tts_mog::{TtsError, GUMBEL_EPSILON},
     tts_rvq_layered::{RefinementPhase, RefinementSampling},
 };
-use eredu_nn::{NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_nn::{NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     replicated_execution::ReplicatedCoordinator, RealtimeGenerationBranch,
     RealtimeRandomStateTransactionError, RealtimeScheduleState,
 };
 
-use eredu_core::sampling::{DenseSamplingBackend, GumbelTruncation};
+use oi_kit_inference_core::sampling::{DenseSamplingBackend, GumbelTruncation};
 
 const PROTOCOL: u64 = 0x5350454543480001;
 
@@ -165,7 +165,7 @@ where
         let prepared = (|| {
             GumbelTruncation::TopP(top_p)
                 .validate()
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             if shape.len() != 3 {
                 return Err(TtsError::Shape(
                     "speech logits require batch, time and mixtures",
@@ -174,8 +174,8 @@ where
             let latent = i32::try_from(self.latent)
                 .map_err(|_| TtsError::Configuration("speech latent width exceeds I32"))?;
             for dimensions in [shape, &[shape[0], shape[1], latent]] {
-                eredu_core::sampling::validate_dense_draw_shape(dimensions)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                oi_kit_inference_core::sampling::validate_dense_draw_shape(dimensions)
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
             }
             Ok(latent)
         })();
@@ -199,7 +199,7 @@ where
                     "speech sampling requires a retained random stream",
                 ))?;
                 let uniform = D::uniform_f32(shape, random, self.context)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 let mixture = D::gumbel_max(
                     logits,
                     &uniform,
@@ -207,10 +207,10 @@ where
                     GUMBEL_EPSILON,
                     self.context,
                 )
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 let gaussian =
                     D::standard_normal_f32(&[shape[0], shape[1], latent], random, self.context)
-                        .map_err(eredu_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 (mixture, gaussian)
             } else {
                 (

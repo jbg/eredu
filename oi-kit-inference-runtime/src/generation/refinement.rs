@@ -1,7 +1,9 @@
 //! Shared feedback and masked-token refinement over immutable numerical values.
 
 use super::TokenDomain;
-use eredu_core::refinement::{RefinementBackend, RefinementPolicy, RefinementPolicyError};
+use oi_kit_inference_core::refinement::{
+    RefinementBackend, RefinementPolicy, RefinementPolicyError,
+};
 use std::num::NonZeroU32;
 
 /// Architecture-owned input equations for shared iterative execution.
@@ -166,7 +168,7 @@ where
         domain: TokenDomain,
         conditioning_format: B::ConditioningFormat,
         mut random: B::RandomState,
-        layout: Option<&eredu_core::refinement::RefinementCanvas>,
+        layout: Option<&oi_kit_inference_core::refinement::RefinementCanvas>,
         context: &B::Context,
     ) -> Result<Self, RefinementError<B::Error>> {
         if domain.cardinality() == 0

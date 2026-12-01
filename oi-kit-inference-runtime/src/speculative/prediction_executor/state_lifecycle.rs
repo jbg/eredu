@@ -2,11 +2,11 @@
 use super::{snapshot, PredictionExtensionMaterializer};
 use crate::speculative::SequentialPredictionCache;
 use crate::PredictionModelState;
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::mechanisms::CompressedCacheStorage, execution_control::SnapshotEstimate,
     speculative::SpeculativePredictionMemoryObservation, BackendFailure,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
     Tensor,
 };
@@ -175,7 +175,7 @@ where
         state: &Self::State,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Option<Self::State>, BackendFailure> {
-        use eredu_core::cache::mechanisms::LiveCacheBackend;
+        use oi_kit_inference_core::cache::mechanisms::LiveCacheBackend;
         snapshot::sequence_copy(state, |cache| {
             if cache.is_paged() {
                 return Ok(None);
@@ -229,9 +229,9 @@ where
     ) -> Option<SpeculativePredictionMemoryObservation> {
         snapshot::sequence_memory(state, |layer| {
             Some(SpeculativePredictionMemoryObservation {
-                layer_positions: vec![u64::try_from(eredu_nn::PoolingAttentionCache::offset(
-                    layer,
-                ))
+                layer_positions: vec![u64::try_from(
+                    oi_kit_inference_nn::PoolingAttentionCache::offset(layer),
+                )
                 .ok()?],
                 current_state_bytes: None,
                 peak_state_bytes: None,

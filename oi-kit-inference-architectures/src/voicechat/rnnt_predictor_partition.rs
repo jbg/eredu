@@ -6,12 +6,12 @@ use super::{
         RnntPredictorKernel, RnntPredictorRuntimeState,
     },
 };
-use eredu_core::communication::{BoundaryTensorDtype, CommunicationRouteId};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::*;
+use oi_kit_inference_core::communication::{BoundaryTensorDtype, CommunicationRouteId};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_runtime::*;
 use std::{collections::BTreeMap, ops::Range};
 fn boundary_error(error: ArchitectureBoundaryError) -> RnntError {
-    eredu_nn::Error::backend_source(error).into()
+    oi_kit_inference_nn::Error::backend_source(error).into()
 }
 /// Original typed-zero prototype and exact cut/step alongside a recurrent activation.
 #[derive(Clone, Debug)]

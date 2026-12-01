@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use eredu_core::cache::mechanisms::CacheIoOperationKey;
+use oi_kit_inference_core::cache::mechanisms::CacheIoOperationKey;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 enum OperationPhase {
@@ -262,8 +262,8 @@ pub enum CacheIoExecutionStateError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::cache::mechanisms::CacheIoOperationKind;
-    use eredu_core::cache::{CacheBlockId, CacheRepresentation};
+    use oi_kit_inference_core::cache::mechanisms::CacheIoOperationKind;
+    use oi_kit_inference_core::cache::{CacheBlockId, CacheRepresentation};
 
     fn key(block: i64) -> CacheIoOperationKey {
         CacheIoOperationKey {

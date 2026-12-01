@@ -39,7 +39,7 @@ pub fn token_id_vocabulary(tokenizer: &tokenizers::Tokenizer) -> BTreeMap<u32, S
 pub fn vocabulary_fingerprint(tokenizer: &tokenizers::Tokenizer) -> [u8; 32] {
     let vocabulary = token_id_vocabulary(tokenizer);
     let mut hasher = Sha256::new();
-    hasher.update(b"eredu-token-id-vocabulary-v2");
+    hasher.update(b"oi-kit-inference-token-id-vocabulary-v2");
     hasher.update((vocabulary.len() as u64).to_le_bytes());
     for (token_id, token) in vocabulary {
         hasher.update(token_id.to_le_bytes());

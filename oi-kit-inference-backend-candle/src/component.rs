@@ -2,7 +2,7 @@
 
 use std::convert::Infallible;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     automatic::ColdPlanPlacement,
     backend::{local_text::NoTextTransport, LocalComponentStorage},
     communication::{
@@ -16,8 +16,8 @@ use eredu_core::{
     BackendFailure, BoundedCompletionOutcome, BoundedCompletionWait, DevicePlan, Submission,
 };
 #[cfg(any(feature = "image", feature = "audio"))]
-use eredu_core::{backend::TextMediaNative, input::MediaInputLowering};
-use eredu_nn::Error;
+use oi_kit_inference_core::{backend::TextMediaNative, input::MediaInputLowering};
+use oi_kit_inference_nn::Error;
 
 #[cfg(any(feature = "image", feature = "audio"))]
 use crate::CandleInputInspector;
@@ -69,7 +69,9 @@ impl MediaInputLowering<CandleTensor> for CandleContext {
         self.begin_processor()
     }
 
-    fn inspector(&self) -> &impl eredu_core::input::PreparedInputInspector<CandleTensor> {
+    fn inspector(
+        &self,
+    ) -> &impl oi_kit_inference_core::input::PreparedInputInspector<CandleTensor> {
         &CandleInputInspector
     }
 

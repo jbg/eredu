@@ -2,7 +2,7 @@
 
 use std::{cell::Cell, collections::BTreeMap, sync::Mutex};
 
-use eredu_core::{backend::PrefillWorkspace, capability::MemoryDomain};
+use oi_kit_inference_core::{backend::PrefillWorkspace, capability::MemoryDomain};
 
 // Leave headroom for the rest of the decoder, other processes and changes
 // since observation. A long prompt cannot claim the whole physical pool.

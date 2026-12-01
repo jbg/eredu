@@ -1,12 +1,12 @@
 //! Normal loader and generation-driver comparison using pinned released references.
-use eredu_backend_mlx::backend::MlxBackend;
-use eredu_core::backend::TextOperationDriver;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::backend::MlxBackend;
+use oi_kit_inference_core::backend::TextOperationDriver;
+use oi_kit_inference_core::{
     decoding::{DecodingMode, SpeculationOptionsRequest},
     execution_control::GenerationControlHandle,
     ControlledTextGeneration, ModelRuntime, TextAdvancement, TokenFilterController,
 };
-use eredu_runtime::{DenseDiskStreamLoadOptions, LayerwiseLoadOptions, WeightResidency};
+use oi_kit_inference_runtime::{DenseDiskStreamLoadOptions, LayerwiseLoadOptions, WeightResidency};
 use safemlx::{ops::indexing::TryIndexOp, Array, Device, DeviceType, Dtype, Stream};
 use std::{error::Error, path::PathBuf};
 
@@ -16,8 +16,8 @@ struct ExcludeMask {
 }
 impl TokenFilterController for ExcludeMask {
     type Error = std::convert::Infallible;
-    fn current_filter(&mut self) -> Result<eredu_core::TokenFilter, Self::Error> {
-        Ok(eredu_core::TokenFilter::allowed(
+    fn current_filter(&mut self) -> Result<oi_kit_inference_core::TokenFilter, Self::Error> {
+        Ok(oi_kit_inference_core::TokenFilter::allowed(
             (0..self.vocabulary)
                 .map(|token| token != self.mask as usize)
                 .collect(),
@@ -41,9 +41,9 @@ fn last_scores(scores: &Array, stream: &Stream) -> Result<Array, Box<dyn Error>>
     })
 }
 
-type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
-    eredu_backend_mlx::backend::MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+type LoadedSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
+    oi_kit_inference_backend_mlx::backend::MlxBackend<'static>,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -72,17 +72,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let stream = Stream::new_with_device(&device);
     let weights = Stream::new_with_device(&device);
     let reference = Array::load_safetensors(reference, &weights)?;
-    let backend = eredu_backend_mlx::native::backend(&stream, &weights);
-    let model = eredu_core::load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+    let backend = oi_kit_inference_backend_mlx::native::backend(&stream, &weights);
+    let model = oi_kit_inference_core::load_model::<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         &source,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
-        eredu_core::ModelLoadOptions::new(
-            eredu_runtime::NormalizedLoadRequest::default().with_weight_residency(residency),
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
+        oi_kit_inference_core::ModelLoadOptions::new(
+            oi_kit_inference_runtime::NormalizedLoadRequest::default()
+                .with_weight_residency(residency),
         ),
     )?;
     let mut runtime = ModelRuntime::<_, _>::install::<LoadedSession>(backend, model)?;
@@ -101,7 +102,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .enumerate()
     {
         let submission = if step == 0 {
-            let prompt = eredu_runtime::text_session_driver::prepare_plain_text_prompt(
+            let prompt = oi_kit_inference_runtime::text_session_driver::prepare_plain_text_prompt(
                 runtime.backend(),
                 tokens.to_vec(),
             )?;
@@ -138,9 +139,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     runtime.reset()?;
-    let sampling = eredu_core::resolve_generation_config(
+    let sampling = oi_kit_inference_core::resolve_generation_config(
         None,
-        eredu_core::GenerationConfigOverrides {
+        oi_kit_inference_core::GenerationConfigOverrides {
             max_new_tokens: Some(70),
             temperature: Some(0.0),
             repetition_penalty: Some(1.0),
@@ -151,7 +152,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut generation = ControlledTextGeneration::new(
         &mut runtime,
         vec![1, 100, 200],
-        eredu_core::TextGenerationConfig::new(sampling),
+        oi_kit_inference_core::TextGenerationConfig::new(sampling),
         ExcludeMask { vocabulary, mask },
     )?;
     generation.bind_control_handle(&handle)?;
@@ -199,7 +200,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let expected = ControlledTextGeneration::new(
         &mut runtime,
         prefix,
-        eredu_core::TextGenerationConfig::new(sampling),
+        oi_kit_inference_core::TextGenerationConfig::new(sampling),
         ExcludeMask { vocabulary, mask },
     )?
     .next()
@@ -211,7 +212,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let causal = ControlledTextGeneration::new(
         &mut runtime,
         vec![1, 100, 200],
-        eredu_core::TextGenerationConfig::new(sampling),
+        oi_kit_inference_core::TextGenerationConfig::new(sampling),
         ExcludeMask { vocabulary, mask },
     )?
     .take(4)
@@ -228,7 +229,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let speculative = ControlledTextGeneration::new(
         &mut runtime,
         vec![1, 100, 200],
-        eredu_core::TextGenerationConfig::new(sampling).with_decoding_mode(Some(mode)),
+        oi_kit_inference_core::TextGenerationConfig::new(sampling).with_decoding_mode(Some(mode)),
         ExcludeMask { vocabulary, mask },
     )?
     .take(4)

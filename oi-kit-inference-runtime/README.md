@@ -1,7 +1,7 @@
-# eredu-runtime
+# oi-kit-inference-runtime
 
-`eredu-runtime` provides backend-neutral model execution and resource
-orchestration for Eredu. It coordinates opaque backend-owned values through
+`oi-kit-inference-runtime` provides backend-neutral model execution and resource
+orchestration for oi-kit-inference. It coordinates opaque backend-owned values through
 portable contracts for parameter binding, mutable state, cache and weight
 residency, transfers, collectives, generation, speculative decoding, and
 realtime execution. `NormalizedLoadRequest` is the singular portable cold-load
@@ -22,15 +22,15 @@ plans.
 
 The crate does not depend on a model-family implementation or a concrete
 backend. Architectures declare their execution and state semantics in
-`eredu-architectures`; backends implement the capabilities required to realize
+`oi-kit-inference-architectures`; backends implement the capabilities required to realize
 those declarations.
 
 Most applications should use
-[`eredu`](https://github.com/jbg/eredu/tree/main/eredu). Use this crate directly
+[`oi-kit-inference`](https://github.com/aaif-goose/oi-kit-inference/tree/main/oi-kit-inference). Use this crate directly
 when building architecture or backend integrations.
 
 See the [backend architecture
-guide](https://github.com/jbg/eredu/blob/main/doc/backend-architecture.md) for
+guide](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/backend-architecture.md) for
 the ownership and dependency rules.
 
 ## License

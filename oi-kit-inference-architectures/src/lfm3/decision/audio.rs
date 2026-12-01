@@ -1,10 +1,10 @@
 //! d1 Omni speech input admission and processor policy.
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::RecipeDtype, store::SharedCheckpointSource, validation::ResolvedCheckpointPlan,
 };
-use eredu_nn::Error;
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use serde_json::Value;
 
 use crate::lfm3::{
@@ -119,9 +119,9 @@ impl DecisionAudioProcessor {
     #[cfg(feature = "audio")]
     pub fn prepare(
         self,
-        clip: &eredu_core::Audio,
+        clip: &oi_kit_inference_core::Audio,
     ) -> Result<(crate::lfm3::audio::LogMelFeatures, Vec<i32>), Error> {
-        use eredu_media::audio::{resample_hann_sinc, AudioWaveform};
+        use oi_kit_inference_media::audio::{resample_hann_sinc, AudioWaveform};
 
         let pcm = AudioWaveform::new(clip.samples(), clip.sample_rate())
             .map_err(Error::backend_source)?;

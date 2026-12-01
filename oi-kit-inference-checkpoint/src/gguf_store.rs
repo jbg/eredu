@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-use eredu_gguf::{
+use oi_kit_inference_gguf::{
     Checkpoint, ConvertedCheckpointTensor, DenseTensorSpan, DenseTensorSpanPlan, LogicalDtype,
     TensorDescriptor, TensorMaterializer, TensorSelection as GgufTensorSelection,
     TensorSelectionPlan,
@@ -63,7 +63,7 @@ impl GgufCatalog {
     pub fn from_resolved_checkpoint(
         checkpoint: &Checkpoint,
         resolved: &ResolvedCheckpointPlan,
-        tensor_mapping: &[eredu_gguf::TranslatedTensorLayout],
+        tensor_mapping: &[oi_kit_inference_gguf::TranslatedTensorLayout],
     ) -> Result<Self, StoreError> {
         Ok(Self {
             inner: Arc::new(project_catalog(checkpoint, resolved, tensor_mapping, 0)?),
@@ -127,7 +127,7 @@ fn catalog_provenance(
 fn project_catalog(
     checkpoint: &Checkpoint,
     resolved: &ResolvedCheckpointPlan,
-    tensor_mapping: &[eredu_gguf::TranslatedTensorLayout],
+    tensor_mapping: &[oi_kit_inference_gguf::TranslatedTensorLayout],
     checkpoint_index: usize,
 ) -> Result<GgufCatalogInner, StoreError> {
     let mut catalog = BTreeMap::new();
@@ -340,7 +340,7 @@ impl GgufWeightStoreBuilder {
         self,
         checkpoint: Checkpoint,
         plan: &crate::schema::GgufCheckpointPlan,
-        tensor_mapping: &[eredu_gguf::TranslatedTensorLayout],
+        tensor_mapping: &[oi_kit_inference_gguf::TranslatedTensorLayout],
     ) -> Result<Self, StoreError> {
         let resolved =
             resolve_gguf_plan(&checkpoint, plan).map_err(|validation| StoreError::Gguf {
@@ -359,7 +359,7 @@ impl GgufWeightStoreBuilder {
         mut self,
         checkpoint: Checkpoint,
         resolved: &ResolvedCheckpointPlan,
-        tensor_mapping: &[eredu_gguf::TranslatedTensorLayout],
+        tensor_mapping: &[oi_kit_inference_gguf::TranslatedTensorLayout],
     ) -> Result<Self, StoreError> {
         let projection = project_catalog(
             &checkpoint,
@@ -449,7 +449,7 @@ impl GgufWeightStoreBuilder {
 pub fn open_prepared_gguf_source(
     checkpoint: Checkpoint,
     plan: &crate::schema::GgufCheckpointPlan,
-    tensor_mapping: &[eredu_gguf::TranslatedTensorLayout],
+    tensor_mapping: &[oi_kit_inference_gguf::TranslatedTensorLayout],
     max_cached_readers: usize,
 ) -> Result<GgufWeightStore, StoreError> {
     GgufWeightStoreBuilder::default()
@@ -758,7 +758,7 @@ impl GgufWeightStore {
         };
         let mut encoded = vec![0; encoded_tile.min(length)];
         let mut hash = Sha256::new();
-        hash.update(b"eredu-gguf-decoded-f32-v1\0");
+        hash.update(b"oi-kit-inference-gguf-decoded-f32-v1\0");
         hash.update(format!(
             "{ggml_type:?}:{endian:?}:{:?}:{:?}",
             request.key, entry.metadata.logical_shape,
@@ -784,7 +784,7 @@ impl GgufWeightStore {
                 for offset in (0..length).step_by(encoded_tile) {
                     let size = (length - offset).min(encoded_tile);
                     read(offset, &mut encoded[..size])?;
-                    let tensor = eredu_gguf::IQuantTensor {
+                    let tensor = oi_kit_inference_gguf::IQuantTensor {
                         shape: vec![(size / bytes * values) as u64],
                         ggml_type,
                         endian,
@@ -848,7 +848,7 @@ impl CheckpointSource for GgufWeightStore {
                 ) && matches!(
                     entry.source_encoding,
                     crate::SourceTensorEncoding::Gguf {
-                        endian: eredu_gguf::Endian::Little,
+                        endian: oi_kit_inference_gguf::Endian::Little,
                         ..
                     }
                 ));
@@ -1343,7 +1343,7 @@ fn bounded_error(key: &str, message: impl ToString) -> StoreError {
 mod tests {
     use std::{collections::BTreeMap, fs::File};
 
-    use eredu_gguf::{ConvertedTensor, GgmlType, TensorInput, Writer};
+    use oi_kit_inference_gguf::{ConvertedTensor, GgmlType, TensorInput, Writer};
 
     use super::*;
     use crate::recipe::DerivedWeightRecipe;
@@ -1429,7 +1429,7 @@ mod tests {
                 checkpoint = checkpoint
                     .into_tensor_representation(
                         ["physical.weight".into()],
-                        eredu_gguf::QuantizedTensorRepresentation::Encoded,
+                        oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded,
                     )
                     .unwrap();
             }
@@ -1844,7 +1844,7 @@ mod tests {
                 .unwrap()
                 .into_tensor_representation(
                     ["table.weight".into()],
-                    eredu_gguf::QuantizedTensorRepresentation::Encoded,
+                    oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded,
                 )
                 .unwrap();
             let plan = test_plan(&checkpoint);

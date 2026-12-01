@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{BoundedCompletion, BoundedCompletionWait};
+use oi_kit_inference_core::{BoundedCompletion, BoundedCompletionWait};
 
 const MAGIC: u32 = 0x4552_4353;
 const WORDS: usize = 16;
@@ -134,7 +134,7 @@ impl CaptureSession {
             self.invocation,
         );
         let mut digest = Sha256::new();
-        digest.update(b"eredu-partition-capture-step-v3\0");
+        digest.update(b"oi-kit-inference-partition-capture-step-v3\0");
         digest.update(
             serde_json::to_vec(&context)
                 .map_err(|_| invalid("partition coordination context encoding"))?,

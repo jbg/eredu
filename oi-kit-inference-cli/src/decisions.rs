@@ -1,7 +1,7 @@
 //! JSON and file ingress for the public decision task.
 use anyhow::{ensure, Context, Result};
-use eredu::api::decision::{DecisionItem, DecisionQuestion, DecisionRequest};
-use eredu_core::{Audio, Media};
+use oi_kit_inference::api::decision::{DecisionItem, DecisionQuestion, DecisionRequest};
+use oi_kit_inference_core::{Audio, Media};
 use serde::Deserialize;
 use std::{
     io::Read,

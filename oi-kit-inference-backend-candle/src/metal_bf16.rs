@@ -3,8 +3,8 @@
 use candle_core::{
     CpuStorage, CustomOp1, CustomOp2, CustomOp3, DType, Layout, MetalStorage, Result, Shape, Tensor,
 };
-use eredu_nn::arithmetic::bf16_row_block_ends;
 use objc2_metal::MTLSize;
+use oi_kit_inference_nn::arithmetic::bf16_row_block_ends;
 
 use crate::metal::{size, Launch};
 

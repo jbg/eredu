@@ -9,9 +9,9 @@ use candle_core::{
     },
     CpuStorage, DType, Device, Storage, Tensor as NativeTensor,
 };
-use eredu_checkpoint::{Endian, GgmlType, LinearFormat};
-use eredu_gguf::packed_dot::PackedDotActivations;
-use eredu_nn::{Error, LinearFormatSpec, Tensor};
+use oi_kit_inference_checkpoint::{Endian, GgmlType, LinearFormat};
+use oi_kit_inference_gguf::packed_dot::PackedDotActivations;
+use oi_kit_inference_nn::{Error, LinearFormatSpec, Tensor};
 use rayon::prelude::*;
 
 use crate::{tensor::rounded_bf16_binary, CandleContext, CandleTensor};
@@ -122,7 +122,7 @@ pub(crate) struct PackedMatrix {
     columns: usize,
     row_bytes: usize,
     ggml_type: GgmlType,
-    q8_reduction: Option<eredu_nn::Q8BlockReduction>,
+    q8_reduction: Option<oi_kit_inference_nn::Q8BlockReduction>,
 }
 
 fn native_block(ggml_type: GgmlType) -> Option<(GgmlDType, usize)> {
@@ -139,7 +139,7 @@ fn native_block(ggml_type: GgmlType) -> Option<(GgmlDType, usize)> {
 
 pub(crate) fn supports_packed(ggml_type: GgmlType) -> bool {
     cfg!(target_endian = "little")
-        && eredu_gguf::BlockDecoder::new(ggml_type, Endian::Little).is_ok()
+        && oi_kit_inference_gguf::BlockDecoder::new(ggml_type, Endian::Little).is_ok()
 }
 
 pub(crate) fn supports_packed_matrix(
@@ -250,8 +250,8 @@ pub(crate) fn decode_block_rows(
     format: GgmlType,
     endian: Endian,
 ) -> candle_core::Result<NativeTensor> {
-    let decoder =
-        eredu_gguf::BlockDecoder::new(format, endian).map_err(candle_core::Error::wrap)?;
+    let decoder = oi_kit_inference_gguf::BlockDecoder::new(format, endian)
+        .map_err(candle_core::Error::wrap)?;
     let bytes = read_tile::<u8>(weight)?;
     let count = rows
         .checked_mul(columns)
@@ -538,7 +538,9 @@ impl PackedMatrix {
         let values = host.flatten_all()?.to_vec1::<f32>()?;
         let activations = PackedDotActivations::new(self.ggml_type, self.columns, &values)
             .map_err(candle_core::Error::wrap)?
-            .with_q8_block_pairs(self.q8_reduction == Some(eredu_nn::Q8BlockReduction::Pairs));
+            .with_q8_block_pairs(
+                self.q8_reduction == Some(oi_kit_inference_nn::Q8BlockReduction::Pairs),
+            );
         project_row_tiles(input, self.rows, self.columns, |flat, range| {
             let bytes = read_tile::<u8>(&weight.narrow(0, range.start, range.len())?)?;
             let width = range.len();
@@ -573,7 +575,9 @@ impl PackedMatrix {
         let activations =
             PackedDotActivations::new(self.ggml_type, self.columns, &values[start..end])
                 .map_err(candle_core::Error::wrap)?
-                .with_q8_block_pairs(self.q8_reduction == Some(eredu_nn::Q8BlockReduction::Pairs));
+                .with_q8_block_pairs(
+                    self.q8_reduction == Some(oi_kit_inference_nn::Q8BlockReduction::Pairs),
+                );
         let rows = input.elem_count() / self.columns;
         let batched_rows = if matrix_tiles { rows / 4 * 4 } else { 0 };
         let count = rows.checked_mul(self.rows).ok_or_else(|| {
@@ -671,7 +675,7 @@ impl PackedMatrix {
                 .reshape(shape)
             })());
         }
-        let decoder = eredu_gguf::BlockDecoder::new(self.ggml_type, Endian::Little)
+        let decoder = oi_kit_inference_gguf::BlockDecoder::new(self.ggml_type, Endian::Little)
             .map_err(Error::backend_source)?;
         let count = ids
             .len()

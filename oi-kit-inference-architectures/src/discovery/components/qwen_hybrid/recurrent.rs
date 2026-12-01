@@ -5,7 +5,7 @@ use crate::gated_delta::GatedDeltaArithmetic;
 pub(super) fn declare(
     g: &mut Builder,
     declaration: &crate::gated_delta::GatedDeltaMixerSpec,
-    normalization: &eredu_nn::NormalizationConstructionSpec,
+    normalization: &oi_kit_inference_nn::NormalizationConstructionSpec,
     layer: usize,
     path: &str,
     node: &str,
@@ -47,7 +47,11 @@ pub(super) fn declare(
             },
         })
     };
-    let read = |projection: &eredu_nn::LinearSpec, role, rows, head_normalization, suffix: &str| {
+    let read = |projection: &oi_kit_inference_nn::LinearSpec,
+                role,
+                rows,
+                head_normalization,
+                suffix: &str| {
         ComponentRead {
             projection_output: Some(format!("{path}.mixer.{suffix}.projected")),
             head_normalization,
@@ -201,10 +205,12 @@ pub(super) fn declare(
                 },
             },
             output_gate: match declaration.output_gate {
-                eredu_nn::OutputGateActivation::Silu => ComponentNonlinearity::Silu {
+                oi_kit_inference_nn::OutputGateActivation::Silu => ComponentNonlinearity::Silu {
                     multiplier: ComponentScalar::new(1.0),
                 },
-                eredu_nn::OutputGateActivation::Sigmoid => ComponentNonlinearity::Sigmoid,
+                oi_kit_inference_nn::OutputGateActivation::Sigmoid => {
+                    ComponentNonlinearity::Sigmoid
+                }
             },
         },
         input_normalization: declared_normalization(normalization),

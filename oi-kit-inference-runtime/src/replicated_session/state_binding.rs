@@ -10,7 +10,7 @@ use crate::{
     state::{PortableTextState, StateAllocation},
     CacheResidencyReport,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{CacheTensorStorage, LiveCacheBackend},
         CacheRankIdentity, PromptCacheDescriptor, PromptCacheModelIdentity,
@@ -18,7 +18,7 @@ use eredu_core::{
     execution_control::SnapshotEstimate,
     BackendFailure, SubmissionBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 type Context<B> = <<B as NeuralBackend>::Tensor as Tensor>::Context;
 /// The state type selected by portable route dispatch and the native operations it needs.
@@ -150,12 +150,12 @@ where
     fn publish_resident_cache(
         &self,
         state: &mut Self::State,
-        store: &dyn eredu_core::cache::PromptCacheStore,
+        store: &dyn oi_kit_inference_core::cache::PromptCacheStore,
         descriptor: PromptCacheDescriptor,
         prefix: &[u32],
-        options: &eredu_core::cache::PromptCacheOptions,
+        options: &oi_kit_inference_core::cache::PromptCacheOptions,
         context: &Context<B>,
-    ) -> Result<eredu_core::cache::PromptCacheManifest, Self::Error> {
+    ) -> Result<oi_kit_inference_core::cache::PromptCacheManifest, Self::Error> {
         state
             .publish_resident_cache(store, descriptor, prefix, options, context)
             .map_err(N::state_failure)

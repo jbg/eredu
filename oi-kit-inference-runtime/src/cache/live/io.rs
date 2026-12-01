@@ -9,7 +9,7 @@ pub(super) struct DiskLocation {
     pub(super) second_name: String,
     pub(super) persistent: bool,
     pub(super) source: Option<(
-        Arc<dyn eredu_core::cache::mechanisms::PromptCacheShardPayload>,
+        Arc<dyn oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload>,
         PromptCacheBlock,
     )>,
     pub(super) logical_bytes: u64,
@@ -205,9 +205,14 @@ pub(super) struct DiskWorker<M: LiveCacheBackend> {
 impl<M: LiveCacheBackend> DiskWorker<M> {
     pub(super) fn new(capacity: usize) -> Result<Self, CacheResidencyError> {
         Ok(Self {
-            inner: RuntimeDiskWorker::new(capacity, "eredu-cache-disk", execute_disk_task, drop)
-                .map_err(disk_worker_error)?
-                .with_nonblocking_drop(),
+            inner: RuntimeDiskWorker::new(
+                capacity,
+                "oi-kit-inference-cache-disk",
+                execute_disk_task,
+                drop,
+            )
+            .map_err(disk_worker_error)?
+            .with_nonblocking_drop(),
         })
     }
 

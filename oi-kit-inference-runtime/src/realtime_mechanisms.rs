@@ -1,16 +1,16 @@
 //! Native mechanism contracts for backend-selected realtime binding.
 
-use eredu_core::realtime_mechanisms::{
+use oi_kit_inference_core::realtime_mechanisms::{
     CategoricalRealtimeNative, RealtimeCompletionCreationError, RealtimeContextFactory,
     RealtimeContexts, RealtimeQueue, RealtimeStartupMechanisms, RealtimeTensorReadback,
     SpeechRealtimeNative,
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::SemanticStateTransaction, BackendFailure, DevicePlan, RealtimeDecisionDiagnostics,
     RealtimeFrameScheduleState, RealtimeInputFrame, RealtimeOutputFrame, RealtimeSampling,
 };
-use eredu_nn::{NeuralBackend, RetainedTensorRoots, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, RetainedTensorRoots, Tensor};
 
 use crate::{
     execute_realtime_frame, InstalledRealtimeExecution, JointRealtimeBranch, JointRealtimeState,
@@ -79,7 +79,7 @@ pub enum RealtimeChannelObservationError {
     Frame(#[from] crate::RealtimeCompletedFrameError),
     /// Logit diagnostics have invalid geometry.
     #[error(transparent)]
-    Diagnostic(#[from] eredu_core::observation::ObservationError),
+    Diagnostic(#[from] oi_kit_inference_core::observation::ObservationError),
 }
 
 impl<R: RealtimeTensorReadback>
@@ -125,8 +125,8 @@ impl<R: RealtimeTensorReadback> RealtimeChannelObserver<R> {
         channels: &[RealtimeFrameChannel<R::Tensor>],
     ) -> Result<Vec<RealtimeFrameChannel<RealtimeHostChannelValues>>, RealtimeChannelObservationError>
     {
-        use eredu_core::RealtimeChannelPayload;
-        use eredu_nn::TensorElementType;
+        use oi_kit_inference_core::RealtimeChannelPayload;
+        use oi_kit_inference_nn::TensorElementType;
 
         channels
             .iter()
@@ -196,7 +196,8 @@ fn realtime_shape(tensor: &impl Tensor) -> Result<Vec<usize>, RealtimeChannelObs
         .collect()
 }
 
-type FrameTensor<M> = <<M as CategoricalRealtimeNative>::Neural as eredu_nn::NeuralBackend>::Tensor;
+type FrameTensor<M> =
+    <<M as CategoricalRealtimeNative>::Neural as oi_kit_inference_nn::NeuralBackend>::Tensor;
 
 /// Unpublished generic scheduler state passed to categorical submission.
 pub type CategoricalFrameBranch<M> = RealtimeSessionBranch<
@@ -241,7 +242,7 @@ pub type CategoricalRealtimeFrame<M, P> = PrepublicationRealtimeFrame<
 
 /// Portable categorical cache and transaction owner derived from native storage.
 pub type CategoricalRealtimeStateFor<M> = crate::state::KeyValueState<
-    <<M as CategoricalRealtimeNative>::Neural as eredu_core::backend::LocalComponentStorage>::CacheStorage,
+    <<M as CategoricalRealtimeNative>::Neural as oi_kit_inference_core::backend::LocalComponentStorage>::CacheStorage,
 >;
 
 #[derive(Debug, thiserror::Error)]
@@ -421,7 +422,7 @@ pub type SpeechRealtimeSubmissionBranch<M, S, Q, P, A> = RealtimeGenerationBranc
     Q,
     P,
     A,
-    eredu_core::sampling::host_random::HostRandomState,
+    oi_kit_inference_core::sampling::host_random::HostRandomState,
     <<M as SpeechRealtimeNative>::Queue as RealtimeQueue>::Completion,
 >;
 

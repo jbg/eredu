@@ -1,8 +1,8 @@
 //! Checks pinned Omni GGUF descriptors and the canonical component projections.
 
-use eredu_architectures::lfm3::omni::AdmittedOmniGguf;
-use eredu_codec::liquid::{Config, Declaration};
-use eredu_gguf::{Checkpoint, CheckpointHeader, Limits};
+use oi_kit_inference_architectures::lfm3::omni::AdmittedOmniGguf;
+use oi_kit_inference_codec::liquid::{Config, Declaration};
+use oi_kit_inference_gguf::{Checkpoint, CheckpointHeader, Limits};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{error::Error, path::Path};

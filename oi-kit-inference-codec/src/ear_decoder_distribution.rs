@@ -6,11 +6,11 @@ use crate::{
     },
     ear_decoder_preparation::PreparedDecoderPartitionBindings,
 };
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::communication::PipelineActivationDtype;
-use eredu_core::{BackendFailure, CollectiveGroupId};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::PipelineActivationDtype;
+use oi_kit_inference_core::{BackendFailure, CollectiveGroupId};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend};
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureGroupKind, ArchitecturePartition,
     ComponentPipelinePreparationError, ComponentRankMechanisms, LayerWeightResidency,
     LayerwiseModelMetadata, PartitionedExecutionPlan, PipelineBindingError,
@@ -18,7 +18,8 @@ use eredu_runtime::{
 
 use crate::ear_decoder_stage::{EarDecoderPipeline, EarDecoderPipelineArchitecture};
 
-type Pipeline<B> = eredu_runtime::PreparedComponentPipeline<EarDecoderPipelineArchitecture<B>>;
+type Pipeline<B> =
+    oi_kit_inference_runtime::PreparedComponentPipeline<EarDecoderPipelineArchitecture<B>>;
 
 /// Exact source recipes, global cuts and distributed authority for one streaming stage.
 /// This does not select the surrounding waveform preparation or conversational scheduler.
@@ -54,7 +55,7 @@ impl PreparedDecoderPipelineBindings {
         {
             return Err(contract("decoder cuts or F32 activation precision differ"));
         }
-        eredu_runtime::validate_component_pipeline_ranges(
+        oi_kit_inference_runtime::validate_component_pipeline_ranges(
             bindings.definition().parameters().unit_layout().len(),
             partition.groups()[0].global_units(),
             0,
@@ -64,7 +65,7 @@ impl PreparedDecoderPipelineBindings {
             tensor_group,
         )
         .map_err(|error| error.into_preparation("EAR decoder"))?;
-        eredu_runtime::validate_component_pipeline(
+        oi_kit_inference_runtime::validate_component_pipeline(
             bindings.definition().parameters(),
             &partition,
             bindings.unit_bindings().map(|(address, _)| address),
@@ -133,11 +134,11 @@ impl PreparedDecoderPipelineBindings {
     /// Builds the typed stage from its retained source, ownership and communication plan.
     fn into_pipeline<B: NeuralBackend>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<
         (
             Pipeline<B>,
-            eredu_runtime::StateLayout,
+            oi_kit_inference_runtime::StateLayout,
             DecoderRuntimeState<B::Tensor>,
         ),
         BackendFailure,
@@ -146,7 +147,7 @@ impl PreparedDecoderPipelineBindings {
             .partition
             .state()
             .ok_or_else(|| {
-                BackendFailure::from_error(eredu_nn::Error::backend(
+                BackendFailure::from_error(oi_kit_inference_nn::Error::backend(
                     "pipeline stage has no retained state layout",
                 ))
             })?
@@ -162,7 +163,7 @@ impl PreparedDecoderPipelineBindings {
         .map_err(BackendFailure::from_error)?;
         let state = DecoderRuntimeState::for_partition(architecture.kernel(), None)
             .map_err(BackendFailure::from_error)?;
-        let pipeline = eredu_runtime::PreparedComponentPipeline {
+        let pipeline = oi_kit_inference_runtime::PreparedComponentPipeline {
             architecture,
             source,
             invocations,

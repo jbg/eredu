@@ -5,8 +5,8 @@ use crate::decoder::{
     self, DecoderProjectionOperator, RoutedProjectionOperator, TensorParallelProjectionOperator,
     TensorParallelRoutedProjectionOperator,
 };
-use eredu_nn::{Error, GroupedNeuralBackend, Parameterized, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{Error, GroupedNeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_runtime::{
     ExpertPass, ParameterProvider, ResidentExpertProvider, RoutedBankId, RoutedExpertRequest,
     TensorParallelParameterProvider,
 };
@@ -59,7 +59,7 @@ pub struct Projections<B: GroupedNeuralBackend> {
     #[parameter(skip)]
     layer: usize,
     #[parameter(skip)]
-    points: Option<eredu_runtime::RoutedObservationPoints>,
+    points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
     /// Optional routed attention-value stage.
     pub values: Option<RoutedValues<B>>,
     /// Dense or routed feed-forward stage.
@@ -175,7 +175,7 @@ impl<B: GroupedNeuralBackend> RoutedProjectionOperator<B> for Projections<B> {
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-        _points: Option<eredu_runtime::RoutedObservationPoints>,
+        _points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
     ) -> Result<Option<B::Tensor>, Error>
     where
         P: ParameterProvider<B>,
@@ -197,7 +197,7 @@ impl<B: GroupedNeuralBackend> RoutedProjectionOperator<B> for Projections<B> {
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-        _points: Option<eredu_runtime::RoutedObservationPoints>,
+        _points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
     ) -> Result<B::Tensor, Error>
     where
         P: ParameterProvider<B>,
@@ -249,8 +249,10 @@ impl<B: GroupedNeuralBackend> RoutedProjectionOperator<B> for Projections<B> {
         self.feed_forward(input, pass, provider, context)
     }
 }
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    TensorParallelProjectionOperator<B> for Projections<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > TensorParallelProjectionOperator<B> for Projections<B>
 {
     fn forward_feed_forward_parallel_observed(
         &mut self,
@@ -284,8 +286,10 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
         )
     }
 }
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    TensorParallelRoutedProjectionOperator<B> for Projections<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > TensorParallelRoutedProjectionOperator<B> for Projections<B>
 {
     fn forward_parallel_observed_with_provider<P>(
         &mut self,
@@ -296,7 +300,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-        _points: Option<eredu_runtime::RoutedObservationPoints>,
+        _points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
     ) -> Result<B::Tensor, Error>
     where
         P: TensorParallelParameterProvider<B>,
@@ -346,7 +350,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
 }
 
 fn shared_mlp<B: GroupedNeuralBackend>(
-    parameters: Option<eredu_nn::SplitGatedProductSpec>,
+    parameters: Option<oi_kit_inference_nn::SplitGatedProductSpec>,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<Option<decoder::Mlp<B>>, Error> {
     parameters
@@ -371,13 +375,15 @@ pub type PartitionedLayeredModel<B> = decoder::PartitionedLayeredModel<B, ModelA
 /// Complete dense/shared/routed stage parameters, independent of native modules.
 #[derive(Clone, Debug)]
 pub struct ProjectionParameters {
-    pub(crate) dense: Option<eredu_nn::GatedProductSpec>,
+    pub(crate) dense: Option<oi_kit_inference_nn::GatedProductSpec>,
     pub(crate) routed: Option<super::specs::RoutedSpec>,
     pub(crate) values: Option<super::specs::ValueSpec>,
-    pub(crate) points: Option<eredu_runtime::RoutedObservationPoints>,
+    pub(crate) points: Option<oi_kit_inference_runtime::RoutedObservationPoints>,
 }
-impl eredu_nn::DeclareLogicalParameters for ProjectionParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+impl oi_kit_inference_nn::DeclareLogicalParameters for ProjectionParameters {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         if self.dense.is_some() == self.routed.is_some() {
             return Err(Error::backend(
                 "K2 projections require exactly one feed-forward equation",
@@ -412,7 +418,7 @@ impl<B: GroupedNeuralBackend> decoder::BlockFactory<B, ModelArgs> for BlockFacto
         global: &ModelArgs,
         local: &ModelArgs,
         layer: usize,
-        dense: Option<&eredu_nn::GatedProductSpec>,
+        dense: Option<&oi_kit_inference_nn::GatedProductSpec>,
         retained: Option<&Self::Parameters>,
     ) -> Result<Self::Parameters, Error> {
         ProjectionParameters::prepare(global, local, layer, dense, retained)
@@ -421,7 +427,7 @@ impl<B: GroupedNeuralBackend> decoder::BlockFactory<B, ModelArgs> for BlockFacto
         config: &ModelArgs,
         common: &decoder::DecoderDeclaration,
         projections: Option<&decoder::ProjectionDeclarations<Self::Parameters>>,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, Error> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, Error> {
         super::parameter_description(&super::Declaration::from_scopes(
             config.clone(),
             std::sync::Arc::new(common.clone()),
@@ -491,7 +497,9 @@ pub fn new_block<B: GroupedNeuralBackend>(
 pub type DenseLayeredModel<B> = decoder::LayeredModel<B, ModelArgs, DenseBlockFactory>;
 /// Dense construction rejects configurations that require expert providers.
 pub struct DenseBlockFactory;
-impl<B: eredu_nn::NeuralBackend> decoder::BlockFactory<B, ModelArgs> for DenseBlockFactory {
+impl<B: oi_kit_inference_nn::NeuralBackend> decoder::BlockFactory<B, ModelArgs>
+    for DenseBlockFactory
+{
     type FeedForward = decoder::Mlp<B>;
     fn validate(args: &ModelArgs) -> Result<(), Error> {
         args.validate().map_err(Error::backend)?;
@@ -502,12 +510,12 @@ impl<B: eredu_nn::NeuralBackend> decoder::BlockFactory<B, ModelArgs> for DenseBl
         }
         Ok(())
     }
-    type Parameters = eredu_nn::GatedProductSpec;
+    type Parameters = oi_kit_inference_nn::GatedProductSpec;
     fn prepare_parameters(
         _global: &ModelArgs,
         local: &ModelArgs,
         _layer: usize,
-        dense: Option<&eredu_nn::GatedProductSpec>,
+        dense: Option<&oi_kit_inference_nn::GatedProductSpec>,
         retained: Option<&Self::Parameters>,
     ) -> Result<Self::Parameters, Error> {
         if let Some(parameters) = retained {
@@ -533,7 +541,7 @@ impl ProjectionParameters {
         global: &ModelArgs,
         local: &ModelArgs,
         _layer: usize,
-        dense: Option<&eredu_nn::GatedProductSpec>,
+        dense: Option<&oi_kit_inference_nn::GatedProductSpec>,
         retained: Option<&Self>,
     ) -> Result<Self, Error> {
         if let Some(parameters) = retained {
@@ -571,8 +579,8 @@ impl ProjectionParameters {
             .values
             .map(|spec| spec.with_local_geometry(local))
             .transpose()?;
-        eredu_nn::validate_logical_parameter_scope(
-            &eredu_nn::DeclareLogicalParameters::logical_parameters(&self)?,
+        oi_kit_inference_nn::validate_logical_parameter_scope(
+            &oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self)?,
         )
         .map_err(Error::backend_source)?;
         Ok(self)

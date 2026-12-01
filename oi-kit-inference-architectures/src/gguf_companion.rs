@@ -2,11 +2,11 @@
 
 use std::collections::HashMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::GgufCheckpointPlan, validation::validate_gguf_plan, AffineQuantization,
     WeightQuantization,
 };
-use eredu_gguf::{Checkpoint, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataValue};
 
 use crate::configuration::{GgufArchitecturePlan, GgufModelConfig};
 
@@ -63,8 +63,8 @@ pub struct GgufMediaProjectorPlan {
     qwen_text: Option<std::sync::Arc<crate::qwen::Declaration>>,
     qwen_vision: Option<std::sync::Arc<crate::qwen::vision::Declaration>>,
     checkpoint: GgufCheckpointPlan,
-    primary_tensor_mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
-    tensor_mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+    primary_tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
+    tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
 }
 
 impl GgufMediaProjectorPlan {
@@ -109,12 +109,12 @@ impl GgufMediaProjectorPlan {
     }
 
     /// Canonical primary-model mapping in the complete composite namespace.
-    pub fn primary_tensor_mapping(&self) -> &[eredu_gguf::TranslatedTensorLayout] {
+    pub fn primary_tensor_mapping(&self) -> &[oi_kit_inference_gguf::TranslatedTensorLayout] {
         &self.primary_tensor_mapping
     }
 
     /// Canonical physical-to-logical tensor mapping resolved during admission.
-    pub fn tensor_mapping(&self) -> &[eredu_gguf::TranslatedTensorLayout] {
+    pub fn tensor_mapping(&self) -> &[oi_kit_inference_gguf::TranslatedTensorLayout] {
         &self.tensor_mapping
     }
 
@@ -226,7 +226,7 @@ pub(crate) fn resolve_lfm3_vl_projector(
     }
     let checkpoint =
         gguf::projector_plan(projector, &declaration.vision).map_err(|error| error.to_string())?;
-    eredu_checkpoint::validation::resolve_gguf_plan(projector, &checkpoint)
+    oi_kit_inference_checkpoint::validation::resolve_gguf_plan(projector, &checkpoint)
         .map_err(|error| format!("{error:?}"))?;
     let backbone = crate::lfm3::checkpoint::packed_gguf_catalog(primary.clone())
         .map_err(|error| error.to_string())?;
@@ -444,7 +444,7 @@ pub(crate) fn resolve_media_projector(
 fn canonical_projector_mapping(
     projector: &Checkpoint,
     model: &GgufMediaProjectorConfig,
-) -> Result<Vec<eredu_gguf::TranslatedTensorLayout>, String> {
+) -> Result<Vec<oi_kit_inference_gguf::TranslatedTensorLayout>, String> {
     let mapping = match model {
         GgufMediaProjectorConfig::Lfm3Vl { projector, .. } => {
             projector.translated_outputs(str::to_owned)
@@ -568,7 +568,7 @@ fn weight_formats(
 
 fn strict_failure(
     identity: &str,
-    failure: eredu_checkpoint::validation::StrictLoadFailure,
+    failure: oi_kit_inference_checkpoint::validation::StrictLoadFailure,
 ) -> String {
     let mut details = failure
         .missing

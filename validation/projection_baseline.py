@@ -18,7 +18,7 @@ import time
 
 CHECKPOINT_REVISION = "6767265158422fb8a19c62ceb45f16f05363615b"
 CHECKPOINT_SHA256 = "3d80914b903cd6f3cc041208cf20ec46a3224f840c732e5fd7698832b4743d1b"
-BUILD = "CARGO_INCREMENTAL=0 cargo build -p eredu --release --example projection_baseline --no-default-features --features mlx,metal,projection-profiling --locked --offline"
+BUILD = "CARGO_INCREMENTAL=0 cargo build -p oi-kit-inference --release --example projection_baseline --no-default-features --features mlx,metal,projection-profiling --locked --offline"
 
 
 def sha256(path):
@@ -181,7 +181,7 @@ def main():
                 env = os.environ.copy()
                 # Make selection and timing controls reproducible, independent of shell.
                 for key in list(env):
-                    if key.startswith(("EREDU_LFM2_", "MLX_")):
+                    if key.startswith(("OI_KIT_INFERENCE_LFM2_", "MLX_")):
                         del env[key]
                 if args.disable_tf32:
                     env["MLX_ENABLE_TF32"] = "0"

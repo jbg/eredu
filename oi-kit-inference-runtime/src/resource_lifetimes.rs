@@ -6,8 +6,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_core::{resources::*, ObservationKind, Observed};
-use eredu_nn::mechanism_memory::{MechanismBacking, MechanismPlacement, StorageRetention};
+use oi_kit_inference_core::{resources::*, ObservationKind, Observed};
+use oi_kit_inference_nn::mechanism_memory::{
+    MechanismBacking, MechanismPlacement, StorageRetention,
+};
 
 use crate::mechanism_resources::{invocation_storage_identity, MechanismResourceDescription};
 

@@ -1,12 +1,12 @@
 use super::*;
-use eredu_core::{BackendFailure, BackendFailureKind};
+use oi_kit_inference_core::{BackendFailure, BackendFailureKind};
 use std::error::Error as _;
 use std::{cell::Cell, cell::RefCell, io, rc::Rc};
 
 /// Deliberately retains request history and pending work across facade calls.
 #[derive(Default)]
 struct State {
-    pending: RefCell<Option<eredu_core::SubmissionLease>>,
+    pending: RefCell<Option<oi_kit_inference_core::SubmissionLease>>,
     poison: Cell<bool>,
     fail_wait: Cell<bool>,
     fail_reset: Cell<bool>,
@@ -30,7 +30,7 @@ impl State {
 struct StatefulBackend(Rc<State>);
 struct Session {
     state: Rc<State>,
-    authority: eredu_core::SessionAuthority,
+    authority: oi_kit_inference_core::SessionAuthority,
     history: Vec<u32>,
 }
 
@@ -73,7 +73,7 @@ impl BackendProvider for StatefulBackend {
     }
 }
 
-impl eredu_core::backend::ModelSessionInstaller<StatefulBackend> for Session {
+impl oi_kit_inference_core::backend::ModelSessionInstaller<StatefulBackend> for Session {
     type Model = ();
     type Session = Self;
 
@@ -126,7 +126,7 @@ impl BackendSession<StatefulBackend> for Session {
     }
 }
 
-impl eredu_core::TextSessionLifecycle<StatefulBackend> for Session {
+impl oi_kit_inference_core::TextSessionLifecycle<StatefulBackend> for Session {
     fn reset_session(&mut self, _: &StatefulBackend) -> Result<(), BackendFailure> {
         self.authority.require_idle()?;
         if self.state.fail_reset.get() {
@@ -147,37 +147,39 @@ impl eredu_core::TextSessionLifecycle<StatefulBackend> for Session {
     }
 }
 
-impl eredu_core::backend::CausalTextSession<StatefulBackend, Vec<u32>, Token, ()> for Session {
+impl oi_kit_inference_core::backend::CausalTextSession<StatefulBackend, Vec<u32>, Token, ()>
+    for Session
+{
     fn submit_causal_prefill(
         &mut self,
         backend: &StatefulBackend,
         prompt: Vec<u32>,
-        _: Option<eredu_core::capture::CaptureTokenDomain<'_>>,
+        _: Option<oi_kit_inference_core::capture::CaptureTokenDomain<'_>>,
         _: &mut (),
     ) -> Result<
-        eredu_core::backend::SessionSubmission<StatefulBackend, Self>,
-        eredu_core::TextOperationError<io::Error>,
+        oi_kit_inference_core::backend::SessionSubmission<StatefulBackend, Self>,
+        oi_kit_inference_core::TextOperationError<io::Error>,
     > {
         self.prefill(backend, prompt)
-            .map_err(eredu_core::TextOperationError::Backend)
+            .map_err(oi_kit_inference_core::TextOperationError::Backend)
     }
 
     fn submit_causal_decode(
         &mut self,
         backend: &StatefulBackend,
         token: Token,
-        _: Option<eredu_core::capture::CaptureTokenDomain<'_>>,
+        _: Option<oi_kit_inference_core::capture::CaptureTokenDomain<'_>>,
         _: &mut (),
     ) -> Result<
-        eredu_core::backend::SessionSubmission<StatefulBackend, Self>,
-        eredu_core::TextOperationError<io::Error>,
+        oi_kit_inference_core::backend::SessionSubmission<StatefulBackend, Self>,
+        oi_kit_inference_core::TextOperationError<io::Error>,
     > {
         self.decode(backend, token.0)
-            .map_err(eredu_core::TextOperationError::Backend)
+            .map_err(oi_kit_inference_core::TextOperationError::Backend)
     }
 }
 
-impl eredu_core::backend::TextOperationDriver<StatefulBackend> for Session {
+impl oi_kit_inference_core::backend::TextOperationDriver<StatefulBackend> for Session {
     type Prompt = Vec<u32>;
     fn prepare_text_prompt(_: &StatefulBackend, prompt: Vec<u32>) -> io::Result<Vec<u32>> {
         Ok(prompt)
@@ -196,26 +198,27 @@ impl eredu_core::backend::TextOperationDriver<StatefulBackend> for Session {
     fn sample_causal_submission(
         &self,
         _: &StatefulBackend,
-        submission: eredu_core::backend::SessionSubmission<StatefulBackend, Self>,
-        _: &eredu_core::TokenFilter,
+        submission: oi_kit_inference_core::backend::SessionSubmission<StatefulBackend, Self>,
+        _: &oi_kit_inference_core::TokenFilter,
         _: &mut (),
-    ) -> Result<Submission<Token, Pending>, eredu_core::TextOperationError<io::Error>> {
+    ) -> Result<Submission<Token, Pending>, oi_kit_inference_core::TextOperationError<io::Error>>
+    {
         Ok(submission)
     }
 
     fn text_operation_kind(
         _: &ModelRuntime<StatefulBackend, Session>,
-        _: &eredu_core::PendingTextInput<
-            <Session as eredu_core::backend::TextOperationDriver<StatefulBackend>>::Prompt,
+        _: &oi_kit_inference_core::PendingTextInput<
+            <Session as oi_kit_inference_core::backend::TextOperationDriver<StatefulBackend>>::Prompt,
             <StatefulBackend as TextGenerationBackend>::Token,
         >,
-        _: &<Self as eredu_core::backend::TextOperationDriver<StatefulBackend>>::TextGenerationState,
-    ) -> eredu_core::TextOperationKind {
-        eredu_core::TextOperationKind::CausalDecision
+        _: &<Self as oi_kit_inference_core::backend::TextOperationDriver<StatefulBackend>>::TextGenerationState,
+    ) -> oi_kit_inference_core::TextOperationKind {
+        oi_kit_inference_core::TextOperationKind::CausalDecision
     }
 }
 
-impl eredu_core::AutomaticPromptCacheSession<StatefulBackend> for Session {}
+impl oi_kit_inference_core::AutomaticPromptCacheSession<StatefulBackend> for Session {}
 
 impl TextGenerationBackend for StatefulBackend {
     type InputTensor = u32;
@@ -269,7 +272,8 @@ fn model() -> (LoadedModel<StatefulBackend, Session>, Rc<State>) {
 // These helpers have exactly the bound generic application code already uses.
 fn fresh_request<
     B: TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
 ) -> Vec<u32> {
@@ -289,7 +293,8 @@ fn fresh_request<
 
 fn evict<
     B: TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 >(
     model: LoadedModel<B, S>,
 ) -> Result<(), BackendFailure> {
@@ -347,9 +352,11 @@ fn yielded_token_is_settled_before_abandonment_reuse_or_eviction() {
 
 #[test]
 fn cancellation_settles_and_allows_a_fresh_generic_request() {
-    use eredu::api::{GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput};
-    use eredu::runtime::chat::ChatTemplateRequest;
-    use eredu_core::{FinishReason, GenerationCancellationToken};
+    use oi_kit_inference::api::{
+        GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput,
+    };
+    use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+    use oi_kit_inference_core::{FinishReason, GenerationCancellationToken};
 
     for pre_cancel in [false, true] {
         let (mut model, state) = model();
@@ -368,7 +375,7 @@ fn cancellation_settles_and_allows_a_fresh_generic_request() {
         let output = model
             .session()
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::RenderedPrompt(&chat),
                 settings: PreparedChatGenerationSettings::default(),

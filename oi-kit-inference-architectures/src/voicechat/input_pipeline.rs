@@ -7,10 +7,10 @@ use super::{
     rnnt::RnntProjectionExecution,
     rnnt_pipeline::{RnntPipelineCursor, RnntPredictorExecution},
 };
-use eredu_core::DistributedCommitEpoch;
-use eredu_media::audio::streaming::PcmFrameSource;
-use eredu_nn::{NeuralBackend, RetainedTensorRoots, Tensor};
-use eredu_runtime::replicated_execution::ReplicatedCoordinator;
+use oi_kit_inference_core::DistributedCommitEpoch;
+use oi_kit_inference_media::audio::streaming::PcmFrameSource;
+use oi_kit_inference_nn::{NeuralBackend, RetainedTensorRoots, Tensor};
+use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator;
 use sha2::{Digest, Sha256};
 use std::marker::PhantomData;
 

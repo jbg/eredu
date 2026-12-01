@@ -1,4 +1,4 @@
-use eredu_nn::mechanism_memory::*;
+use oi_kit_inference_nn::mechanism_memory::*;
 
 struct MemorySupport {
     mode: u8,
@@ -45,7 +45,7 @@ impl RowLookupMechanismSupport for MemorySupport {
 }
 #[test]
 fn row_decoder_memory_is_retained_validated_and_bound_without_payload_reads() {
-    use eredu_core::{resources::*, Observed};
+    use oi_kit_inference_core::{resources::*, Observed};
     for fp8 in [false, true] {
         let rows = prepared(fp8);
         let entry = rows.entries().values().next().unwrap();

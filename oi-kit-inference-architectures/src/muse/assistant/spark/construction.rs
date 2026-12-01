@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use eredu_checkpoint::WeightQuantization;
+use oi_kit_inference_checkpoint::WeightQuantization;
 
 use super::{SparkAssistantConfig, SparkAssistantError};
 use crate::muse::assistant::{

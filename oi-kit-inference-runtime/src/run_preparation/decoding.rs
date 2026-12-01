@@ -1,7 +1,7 @@
 //! Complete decoding commands over the retained fixed-frame session transport.
 use super::*;
-use eredu_core::decoding::{agree_decoding_controls, DecodingCoordination};
-use eredu_core::run_preparation::TextPreparationTransport;
+use oi_kit_inference_core::decoding::{agree_decoding_controls, DecodingCoordination};
+use oi_kit_inference_core::run_preparation::TextPreparationTransport;
 
 const CONTROL_MAGIC: u32 = 0x4552_4443;
 // Modes contain validated scalar options only. This bound is independent of

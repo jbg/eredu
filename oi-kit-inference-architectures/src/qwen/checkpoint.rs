@@ -1,21 +1,21 @@
 //! Pure checkpoint schemas, name translation, and recipes for Qwen text models.
 
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     matrix_for_linear_format, AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan,
     GgufTensorConstraint, GgufTypeConstraint, LayoutVariant, SafetensorsCheckpointPlan,
     SafetensorsTensorConstraint, TensorOperation,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     expert::{
         resolve_gated_product_expert_recipes, GatedProductExpertLayoutNames,
         GatedProductExpertRecipes, IndependentGatedProductExpertNames,
     },
     recipe::RecipeCatalog,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe, store::TensorSelection, LinearFormat, WeightQuantization,
 };
 
@@ -102,7 +102,7 @@ pub fn safetensors_plan(
         }
     }
     for group in declarations.groups() {
-        if group.role() == eredu_runtime::ParameterRole::ExpertIntermediate {
+        if group.role() == oi_kit_inference_runtime::ParameterRole::ExpertIntermediate {
             continue;
         }
         for parameter in group.members() {
@@ -160,7 +160,7 @@ pub fn safetensors_plan(
 }
 
 pub(super) fn expert_source_root<'a>(
-    source: &'a eredu_nn::PackedGatedProductParameters<'_>,
+    source: &'a oi_kit_inference_nn::PackedGatedProductParameters<'_>,
 ) -> Result<&'a str, String> {
     source
         .gate_up()
@@ -172,7 +172,7 @@ pub(super) fn expert_source_root<'a>(
 }
 
 pub(super) fn expert_binding_target(
-    source: &eredu_nn::PackedGatedProductParameters<'_>,
+    source: &oi_kit_inference_nn::PackedGatedProductParameters<'_>,
     binding: &str,
 ) -> Result<String, String> {
     let (primary, suffix) = binding
@@ -372,7 +372,7 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
         end: expert + 1,
     };
     let materialize = |layout, gate_up, down| {
-        eredu_checkpoint::expert::gated_product_materialization_recipes(
+        oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(
             catalog,
             &GatedProductExpertRecipes {
                 target_gate_up: "gate_up_proj".into(),
@@ -385,7 +385,7 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
     };
     if let (Some(gate_up), Some(down)) = (packed_gate_up_source, packed_down_source.as_ref()) {
         return materialize(
-            eredu_checkpoint::expert::GatedProductExpertStorageLayout::Packed,
+            oi_kit_inference_checkpoint::expert::GatedProductExpertStorageLayout::Packed,
             DerivedWeightRecipe::source(gate_up, selection.clone()),
             DerivedWeightRecipe::source(down, selection),
         );
@@ -394,7 +394,7 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
         (split_gate_source, split_up_source, packed_down_source)
     {
         return materialize(
-            eredu_checkpoint::expert::GatedProductExpertStorageLayout::SeparatePacked,
+            oi_kit_inference_checkpoint::expert::GatedProductExpertStorageLayout::SeparatePacked,
             DerivedWeightRecipe::Concatenate {
                 axis: 1,
                 inputs: vec![
@@ -420,7 +420,7 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
     let up = split_expert_source(catalog, &prefix, expert, &["up_proj", "w3"])?;
     let down = split_expert_source(catalog, &prefix, expert, &["down_proj", "w2"])?;
     materialize(
-        eredu_checkpoint::expert::GatedProductExpertStorageLayout::Independent,
+        oi_kit_inference_checkpoint::expert::GatedProductExpertStorageLayout::Independent,
         DerivedWeightRecipe::Stack {
             axis: 0,
             inputs: vec![DerivedWeightRecipe::Concatenate {
@@ -455,8 +455,8 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
             .checked_add(bank.group_count() as usize)
             .ok_or_else(|| "Qwen expert residency catalog size overflowed".to_owned())
     })?;
-    let owner_group =
-        eredu_runtime::ExecutionGroupId::new("text_decoder").map_err(|error| error.to_string())?;
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new("text_decoder")
+        .map_err(|error| error.to_string())?;
     let mut units = Vec::with_capacity(capacity);
     for (layer, bank) in banks {
         let unit_path = format!("{}.layers.{layer}", args.parameter_root);
@@ -494,7 +494,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                 .collect::<Result<Vec<_>, _>>()?;
             units.push(
                 crate::ExpertResidencyUnit::new(
-                    eredu_runtime::ParameterBankKey::new(0, layer, expert),
+                    oi_kit_inference_runtime::ParameterBankKey::new(0, layer, expert),
                     owner_group.clone(),
                     layer,
                     &unit_path,
@@ -511,7 +511,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
 }
 
 fn expert_layout_group(
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
     allow_derived_layouts: bool,
 ) -> Result<AlternativeLayoutGroup<SafetensorsTensorConstraint>, String> {
     let source = bank
@@ -593,9 +593,9 @@ fn expert_layout_group(
 }
 
 fn visit_independent_expert_sources(
-    source: &eredu_nn::PackedGatedProductParameters<'_>,
+    source: &oi_kit_inference_nn::PackedGatedProductParameters<'_>,
     mut visit: impl FnMut(
-        &eredu_nn::LogicalParameterDeclaration<'_>,
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         String,
         Vec<String>,
         Vec<usize>,
@@ -655,7 +655,7 @@ pub(crate) fn source_linear_shapes(
         .iter()
         .flat_map(|group| group.members())
         .filter(|member| {
-            member.logical_role() == Some(eredu_nn::LogicalParameterRole::LinearWeight)
+            member.logical_role() == Some(oi_kit_inference_nn::LogicalParameterRole::LinearWeight)
         })
         .filter_map(|member| {
             member
@@ -723,7 +723,7 @@ pub fn gguf_plan(declaration: &super::Declaration) -> Result<GgufCheckpointPlan,
     .map_err(|error| error.to_string())?;
     let mut tensors = Vec::new();
     for group in declarations.groups() {
-        if group.role() == eredu_runtime::ParameterRole::ExpertIntermediate {
+        if group.role() == oi_kit_inference_runtime::ParameterRole::ExpertIntermediate {
             continue;
         }
         for parameter in group.members() {

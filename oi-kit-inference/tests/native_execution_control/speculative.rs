@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{DraftPlacementPlan, DraftingPlan};
+use oi_kit_inference_core::{DraftPlacementPlan, DraftingPlan};
 
 #[path = "speculative/shared_target.rs"]
 mod shared_target;
@@ -21,7 +21,8 @@ pub(super) fn artifacts() -> (Fixture, Fixture) {
         serde_json::to_vec(&config).unwrap(),
     )
     .unwrap();
-    let resolved = eredu_architectures::configuration::resolve_model_config(&config).unwrap();
+    let resolved =
+        oi_kit_inference_architectures::configuration::resolve_model_config(&config).unwrap();
     write_tensor_plan(&target.0, resolved.architecture.checkpoint());
     let mut draft_text = text;
     draft_text["num_hidden_layers"] = 1.into();
@@ -32,11 +33,12 @@ pub(super) fn artifacts() -> (Fixture, Fixture) {
         "text_config":draft_text});
     let json = serde_json::to_vec(&config).unwrap();
     std::fs::write(draft.0.join("config.json"), &json).unwrap();
-    let config = eredu_architectures::gemma4::AssistantConfig::from_json(&json).unwrap();
+    let config = oi_kit_inference_architectures::gemma4::AssistantConfig::from_json(&json).unwrap();
     write_tensor_plan(
         &draft.0,
-        &eredu_architectures::gemma4::assistant_safetensors_plan(
-            &eredu_architectures::gemma4::AssistantDefinition::new(config.clone()).unwrap(),
+        &oi_kit_inference_architectures::gemma4::assistant_safetensors_plan(
+            &oi_kit_inference_architectures::gemma4::AssistantDefinition::new(config.clone())
+                .unwrap(),
         )
         .unwrap(),
     );
@@ -67,7 +69,7 @@ fn native_speculative_control(experiment: bool) {
         target,
         draft,
         experiment,
-        eredu_core::ResidencyPlan::FullyResident,
+        oi_kit_inference_core::ResidencyPlan::FullyResident,
         false,
         0.8,
     );
@@ -77,37 +79,43 @@ pub(super) fn speculative_control_artifacts(
     target: Fixture,
     draft: Fixture,
     experiment: bool,
-    residency: eredu_core::ResidencyPlan,
+    residency: oi_kit_inference_core::ResidencyPlan,
     compare: bool,
     temperature: f32,
 ) -> bool {
-    let split = compare && matches!(residency, eredu_core::ResidencyPlan::FullyResident);
-    let plan = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0").unwrap())
-        .with_required_session_capabilities(SessionCapabilities::new(true, true, true))
-        .with_residency(residency)
-        .with_drafting(DraftingPlan::External {
-            residency: eredu_core::ResidencyPlan::FullyResident,
-            model: draft.0.display().to_string(),
-            placement: if split {
-                DraftPlacementPlan::Device {
-                    device: eredu_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
-                }
-            } else {
-                DraftPlacementPlan::Target
-            },
-            max_draft_tokens: 2,
-            lookahead: compare,
-            adaptive_lookahead: compare,
-        });
+    let split = compare
+        && matches!(
+            residency,
+            oi_kit_inference_core::ResidencyPlan::FullyResident
+        );
+    let plan = ExecutionPlan::fully_resident(
+        oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
+    )
+    .with_required_session_capabilities(SessionCapabilities::new(true, true, true))
+    .with_residency(residency)
+    .with_drafting(DraftingPlan::External {
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
+        model: draft.0.display().to_string(),
+        placement: if split {
+            DraftPlacementPlan::Device {
+                device: oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
+            }
+        } else {
+            DraftPlacementPlan::Target
+        },
+        max_draft_tokens: 2,
+        lookahead: compare,
+        adaptive_lookahead: compare,
+    });
     let config: serde_json::Value =
         serde_json::from_slice(&std::fs::read(target.0.join("config.json")).unwrap()).unwrap();
     let plan = if compare && config["num_experts"].as_u64().unwrap_or(0) > 0 {
-        plan.with_expert_cache(Some(eredu_core::ExpertCachePlan::new(
+        plan.with_expert_cache(Some(oi_kit_inference_core::ExpertCachePlan::new(
             Some(1152),
             Some(1152),
             1152,
             1152,
-            eredu_core::residency::CacheEvictionPolicy::LeastRecentlyUsed,
+            oi_kit_inference_core::residency::CacheEvictionPolicy::LeastRecentlyUsed,
         )))
     } else {
         plan
@@ -141,14 +149,16 @@ pub(super) fn speculative_control_artifacts(
             model
                 .drafting_session(drafting.as_speculative_draft().unwrap(), None)
                 .generate(GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Semantic,
+                    output_mode: oi_kit_inference::api::OutputMode::Semantic,
                     control_handle: None,
                     input: PreparedChatInput::rendered_prompt(&chat),
 
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            generation_options,
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                generation_options,
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: &[],
@@ -168,10 +178,10 @@ pub(super) fn speculative_control_artifacts(
     };
     let capture = CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: vec![CaptureSelection {
             id: "logits".into(),
-            path: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+            path: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
             schedule: Default::default(),
             slices: vec![],
             transform: CaptureTransform::TopCandidates { count: 64 },
@@ -187,12 +197,12 @@ pub(super) fn speculative_control_artifacts(
         .prepare_speculative_capture(settings, capture)
         .unwrap();
     let edits = if experiment {
-        use eredu_core::intervention::*;
+        use oi_kit_inference_core::intervention::*;
         let discovery = model.speculative_intervention_discovery().unwrap();
         assert!(discovery
             .points
             .iter()
-            .all(|p| p.path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH));
+            .all(|p| p.path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH));
         [
             (SpeculativeCaptureRole::Target, 12),
             (SpeculativeCaptureRole::Draft, 11),
@@ -209,7 +219,7 @@ pub(super) fn speculative_control_artifacts(
                         schema_version: INTERVENTION_SCHEMA_VERSION,
                         operations: vec![InterventionOperation {
                             id: format!("prefer-{token}"),
-                            target: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+                            target: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
                             schedule: Default::default(),
                             slices: vec![],
                             action: InterventionAction::Replace {
@@ -240,14 +250,16 @@ pub(super) fn speculative_control_artifacts(
         .drafting_session(drafting.as_speculative_draft().unwrap(), None)
         .with_controlled(
             GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&chat),
 
-                settings: eredu::api::PreparedChatGenerationSettings {
-                    decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                        generation_options,
-                    )),
+                settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                    decoding_mode: Some(
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            generation_options,
+                        ),
+                    ),
                     ..settings
                 },
                 caller_stop_sequences: &[],
@@ -405,7 +417,7 @@ pub(super) fn speculative_control_artifacts(
         .iter()
         .all(|c| c.capture.records.iter().all(|r| r.payload.is_some())));
     if experiment {
-        use eredu_core::intervention::InterventionOutcome;
+        use oi_kit_inference_core::intervention::InterventionOutcome;
         for role in [
             SpeculativeCaptureRole::Target,
             SpeculativeCaptureRole::Draft,

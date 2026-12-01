@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct PublisherSource {
     pub publisher: String,
-    pub family: eredu_architectures::ModelKind,
+    pub family: oi_kit_inference_architectures::ModelKind,
     pub source_url: String,
     pub observed_at: u64,
 }
@@ -51,14 +51,15 @@ mod import {
     impl PublisherSelection {
         /// Publisher scope comes from the same exhaustive registry as architecture admission.
         pub fn supported(max_parameters: u64, per_publisher: usize) -> Self {
-            let publishers: std::collections::BTreeSet<_> = eredu_architectures::ModelKind::ALL
-                .iter()
-                .flat_map(|k| {
-                    k.official_hf_organisations()
-                        .iter()
-                        .map(|s| (*s).to_owned())
-                })
-                .collect();
+            let publishers: std::collections::BTreeSet<_> =
+                oi_kit_inference_architectures::ModelKind::ALL
+                    .iter()
+                    .flat_map(|k| {
+                        k.official_hf_organisations()
+                            .iter()
+                            .map(|s| (*s).to_owned())
+                    })
+                    .collect();
             Self {
                 publishers: publishers.into_iter().collect(),
                 max_parameters,
@@ -154,7 +155,9 @@ mod import {
                     }
                     let Some(family) = row["config"]["model_type"]
                         .as_str()
-                        .and_then(|t| eredu_architectures::ModelKind::resolve_model_type(t).ok())
+                        .and_then(|t| {
+                            oi_kit_inference_architectures::ModelKind::resolve_model_type(t).ok()
+                        })
                         .filter(|k| k.official_hf_organisations().contains(&publisher.as_str()))
                     else {
                         continue;

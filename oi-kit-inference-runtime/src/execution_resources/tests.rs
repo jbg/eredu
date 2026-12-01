@@ -4,9 +4,9 @@ use crate::{
     select_replicated_text_realization, CacheResidencyPolicy, LayerWeightResidency,
     ReplicatedTextSelectionRequest,
 };
-use eredu_checkpoint::recipe::{RecipeDtype, RecipeMetadata};
-use eredu_core::{resources::*, Observed};
-use eredu_nn::{ParameterMetadata, ParameterSpec};
+use oi_kit_inference_checkpoint::recipe::{RecipeDtype, RecipeMetadata};
+use oi_kit_inference_core::{resources::*, Observed};
+use oi_kit_inference_nn::{ParameterMetadata, ParameterSpec};
 
 fn query() -> PreparedResourceQuery {
     PreparedResourceQuery {
@@ -52,7 +52,7 @@ fn slot(name: &str, backing: Option<&str>, role: &str) -> PreparedParameterSlot 
 fn resources_use_binding_sharing_and_keep_replicas_and_companions_distinct() {
     let selected = selection();
     let mut tied = slot("output.weight", Some("embedding"), "output");
-    tied.parameter.alias_of = Some(eredu_nn::ParameterId::new("embedding.weight").unwrap());
+    tied.parameter.alias_of = Some(oi_kit_inference_nn::ParameterId::new("embedding.weight").unwrap());
     let slots = vec![
         slot("embedding.weight", Some("embedding"), "embedding"),
         tied,
@@ -97,7 +97,7 @@ fn resources_use_binding_sharing_and_keep_replicas_and_companions_distinct() {
 fn resources_do_not_infer_backing_from_logical_ties_or_aggregate_banks() {
     let selected = selection();
     let mut tied = slot("output.weight", None, "output");
-    tied.parameter.alias_of = Some(eredu_nn::ParameterId::new("embedding.weight").unwrap());
+    tied.parameter.alias_of = Some(oi_kit_inference_nn::ParameterId::new("embedding.weight").unwrap());
     let mut bank = slot("bank.weight", Some("aggregate"), "bank");
     bank.location = PreparedParameterLocation::Bank { bank: 0, unit: 1 };
     let slots = [
@@ -137,7 +137,7 @@ fn conflicting_backing_geometry_invalid_pool_and_overflow_are_rejected() {
             scope: "machine".into(),
             key: "memory".into(),
         },
-        kind: eredu_core::ObservationKind::Estimated,
+        kind: oi_kit_inference_core::ObservationKind::Estimated,
         source: "guess".into(),
     };
     assert!(selected.describe_prepared_resources(&q).is_err());
@@ -299,8 +299,8 @@ fn prediction_resources_preserve_physical_parameter_owners_state_offsets_and_fea
     };
     let state = PredictionStateLayer {
         layer: 0,
-        policy: eredu_core::cache::LayerCachePolicy::key_value(
-            eredu_core::AttentionPolicy::Full,
+        policy: oi_kit_inference_core::cache::LayerCachePolicy::key_value(
+            oi_kit_inference_core::AttentionPolicy::Full,
             1,
             4,
         )
@@ -471,7 +471,7 @@ fn prediction_resource_slots_must_match_physical_module_declarations() {
     wrong.location = PreparedParameterLocation::Prediction { module: 2 };
     assert!(describe(&[first.clone(), second], &[wrong]).is_err());
     let mut wrong = parameter.clone();
-    wrong.parameter.alias_of = Some(eredu_nn::ParameterId::new("another-owner").unwrap());
+    wrong.parameter.alias_of = Some(oi_kit_inference_nn::ParameterId::new("another-owner").unwrap());
     assert!(describe(std::slice::from_ref(&first), &[wrong]).is_err());
     assert!(describe(&[first], &[parameter.clone(), parameter]).is_err());
 }
@@ -482,8 +482,8 @@ fn prediction_sliding_state_keeps_window_minimum_and_full_prefix_upper_end() {
     let selected = selection();
     let state = PredictionStateLayer {
         layer: 0,
-        policy: eredu_core::cache::LayerCachePolicy::key_value(
-            eredu_core::AttentionPolicy::Sliding {
+        policy: oi_kit_inference_core::cache::LayerCachePolicy::key_value(
+            oi_kit_inference_core::AttentionPolicy::Sliding {
                 window: std::num::NonZeroU32::new(2).unwrap(),
             },
             1,
@@ -529,10 +529,10 @@ fn prediction_sliding_state_keeps_window_minimum_and_full_prefix_upper_end() {
             ),
             (16, Some(56))
         );
-        assert_eq!(current.payload.kind, eredu_core::ObservationKind::Estimated);
+        assert_eq!(current.payload.kind, oi_kit_inference_core::ObservationKind::Estimated);
         assert_eq!(
             horizon_peak.payload.kind,
-            eredu_core::ObservationKind::Estimated
+            oi_kit_inference_core::ObservationKind::Estimated
         );
         assert_eq!(current.capacity.lower_bytes, 16);
     }

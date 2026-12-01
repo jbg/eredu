@@ -1,6 +1,6 @@
 //! Header-only admission of independently selected Muse BF16 media sources.
-use eredu_architectures::muse::{media_companion::Bf16MediaCompanion, DecoderConfig};
-use eredu_core::ArtifactCompanionRole;
+use oi_kit_inference_architectures::muse::{media_companion::Bf16MediaCompanion, DecoderConfig};
+use oi_kit_inference_core::ArtifactCompanionRole;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut arguments = std::env::args().skip(1);

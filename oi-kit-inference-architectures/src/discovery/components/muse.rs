@@ -175,37 +175,38 @@ pub(in crate::discovery) fn unit(g: &mut Builder, c: &DecoderConfig, layer: usiz
             }
         }
     }
-    let read = |projection: &eredu_nn::LinearSpec, role, rows, head_count: Option<usize>| {
-        let head_normalization = head_count.map(|head_count| {
-            let query = role == ComponentReadRole::Query;
-            let gguf = c.weight_convention == WeightConvention::Gguf;
-            ComponentHeadNormalization {
-                output_scale: ComponentScalar::new(if query && !gguf {
-                    c.qk_scale_factor
-                } else {
-                    1.0
-                }),
-                heads: head_count,
-                head_width: dim,
-                independent_gains: false,
-                normalization: read_norm(
-                    c,
-                    slots.norms.get(if query { 0 } else { 1 }).and_then(|norm| {
-                        use eredu_nn::DeclareLogicalParameters;
-                        norm.logical_parameters()
-                            .expect("validated Muse head norm")
-                            .first()
-                            .map(|parameter| parameter.parameter.id.as_str().to_owned())
+    let read =
+        |projection: &oi_kit_inference_nn::LinearSpec, role, rows, head_count: Option<usize>| {
+            let head_normalization = head_count.map(|head_count| {
+                let query = role == ComponentReadRole::Query;
+                let gguf = c.weight_convention == WeightConvention::Gguf;
+                ComponentHeadNormalization {
+                    output_scale: ComponentScalar::new(if query && !gguf {
+                        c.qk_scale_factor
+                    } else {
+                        1.0
                     }),
-                    ReadNormStage::Head,
-                ),
+                    heads: head_count,
+                    head_width: dim,
+                    independent_gains: false,
+                    normalization: read_norm(
+                        c,
+                        slots.norms.get(if query { 0 } else { 1 }).and_then(|norm| {
+                            use oi_kit_inference_nn::DeclareLogicalParameters;
+                            norm.logical_parameters()
+                                .expect("validated Muse head norm")
+                                .first()
+                                .map(|parameter| parameter.parameter.id.as_str().to_owned())
+                        }),
+                        ReadNormStage::Head,
+                    ),
+                }
+            });
+            ComponentRead {
+                head_normalization,
+                ..declared_component_read(projection, format!("parameters:{ap}"), role, rows)
             }
-        });
-        ComponentRead {
-            head_normalization,
-            ..declared_component_read(projection, format!("parameters:{ap}"), role, rows)
-        }
-    };
+        };
     let head_rows = |sharing| ComponentRowMapping::HeadRows {
         offset: 0,
         component_head_width: dim,

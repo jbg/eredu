@@ -1,7 +1,7 @@
 //! Exact shared text, draft-only low-rank, and independently owned Pixtral semantics.
 use super::*;
 use crate::{decoder::Config, nemotron_labs_diffusion::FamilyConfig};
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 
 pub(super) fn describe(g: &mut Builder, config: &FamilyConfig) {
     families::dense(g, config, None, config.text_declaration().as_ref());
@@ -189,7 +189,7 @@ pub(super) fn describe(g: &mut Builder, config: &FamilyConfig) {
         .norm
         .logical_parameters()
         .expect("declared projector norm");
-    let parameter_root = |p: &eredu_nn::ParameterSpec| {
+    let parameter_root = |p: &oi_kit_inference_nn::ParameterSpec| {
         p.id.as_str()
             .strip_suffix(".weight")
             .expect("declared projector weight")

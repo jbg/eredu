@@ -6,10 +6,10 @@
 
 use std::sync::Arc;
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     channel_decision::ChannelDecisionPolicy, channels::TEXT_VOCABULARY_SIZE,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     generation::{FinishReason, SemanticEvent},
     scheduler::RequestId,
     BackendFailure,
@@ -137,7 +137,7 @@ impl VoiceChatToolBatch {
     pub(super) fn fork_id_estimate(
         &self,
         request: RequestId,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::execution_control::SnapshotEstimate, BackendFailure> {
         let ticket = self.ticket.with_request(request);
         let copy_bytes = self.events.iter().try_fold(0_u64, |total, event| {
             let bytes = match event {
@@ -150,11 +150,11 @@ impl VoiceChatToolBatch {
             };
             total.checked_add(bytes).ok_or_else(|| {
                 BackendFailure::from_error(
-                    eredu_core::execution_control::ExecutionControlError::Overflow,
+                    oi_kit_inference_core::execution_control::ExecutionControlError::Overflow,
                 )
             })
         })?;
-        Ok(eredu_core::execution_control::SnapshotEstimate {
+        Ok(oi_kit_inference_core::execution_control::SnapshotEstimate {
             // The ordinary copy estimate already prices the old strings. Each
             // new allocation temporarily coexists with its copied predecessor.
             retained_bytes: copy_bytes,
@@ -177,7 +177,7 @@ impl VoiceChatToolBatch {
             };
             total.checked_add(growth).ok_or_else(|| {
                 BackendFailure::from_error(
-                    eredu_core::execution_control::ExecutionControlError::Overflow,
+                    oi_kit_inference_core::execution_control::ExecutionControlError::Overflow,
                 )
             })
         })
@@ -325,8 +325,8 @@ impl VoiceChatToolChannel {
 
     pub(super) fn estimate_snapshot(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, BackendFailure> {
-        use eredu_runtime::execution_control::snapshot_value_estimate;
+    ) -> Result<oi_kit_inference_core::execution_control::SnapshotEstimate, BackendFailure> {
+        use oi_kit_inference_runtime::execution_control::snapshot_value_estimate;
         let phase = match &self.phase {
             Phase::Collecting(tokens) => super::conversation::host_storage::<Vec<u32>>(
                 tokens.capacity(),
@@ -407,7 +407,7 @@ impl VoiceChatToolChannel {
     pub fn prepare_system_prompt(
         &self,
         system: &str,
-        policy: eredu_architectures::voicechat::channels::PromptPolicy,
+        policy: oi_kit_inference_architectures::voicechat::channels::PromptPolicy,
     ) -> Result<super::PreparedVoiceChatPrompt, VoiceChatTextError> {
         self.text
             .prepare_system_prompt_with_tools(system, &self.tools, policy)

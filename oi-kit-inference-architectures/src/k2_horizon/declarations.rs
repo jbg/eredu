@@ -1,7 +1,7 @@
 //! Retained common, dense-prefix and independently routed K2 parameter scopes.
 use super::{specs::BlockSpec, ModelArgs, ProjectionParameters};
 use crate::decoder::{Config, DecoderDeclaration, ProjectionDeclarations};
-use eredu_nn::{DeclareLogicalParameters, Error};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error};
 use std::sync::Arc;
 
 /// Shared typed construction authority, retained independently of mutable local policy.
@@ -97,8 +97,10 @@ impl Declaration {
             common,
             projections,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         let mut identities = declaration
             .logical_parameters()?
             .into_iter()
@@ -191,7 +193,7 @@ impl Declaration {
             );
         }
         let common = Arc::new(self.common.with_formats(&args)?);
-        let project_linear = |p: &mut eredu_nn::LinearSpec| -> Result<(), Error> {
+        let project_linear = |p: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             p.format = crate::linear_format::project_matrix_format(
                 &p.weight,
                 &p.format,
@@ -207,18 +209,18 @@ impl Declaration {
                     let mut p = scopes.parameters(layer)?.clone();
                     if let Some(dense) = &mut p.dense {
                         match dense {
-                            eredu_nn::GatedProductSpec::Split(s) => {
+                            oi_kit_inference_nn::GatedProductSpec::Split(s) => {
                                 project_linear(&mut s.gate)?;
                                 project_linear(&mut s.up)?;
                                 project_linear(&mut s.down)?;
                             }
-                            eredu_nn::GatedProductSpec::Fused(s) => {
+                            oi_kit_inference_nn::GatedProductSpec::Fused(s) => {
                                 project_linear(&mut s.gate_up)?;
                                 project_linear(&mut s.down)?;
                             }
                         }
                     }
-                    let selector = |s: &eredu_nn::TopKGroupSelectorSpec| {
+                    let selector = |s: &oi_kit_inference_nn::TopKGroupSelectorSpec| {
                         s.clone()
                             .with_format(crate::linear_format::project_matrix_format(
                                 s.weight(),
@@ -259,17 +261,20 @@ impl Declaration {
     /// Memory topology from the actual dense/routed/shared feed-forward equations.
     pub fn execution_topology(
         &self,
-    ) -> Result<eredu_runtime::execution_topology::TextExecutionTopology, Error> {
-        use eredu_runtime::execution_topology::{FeedForwardTopology, ProjectionTopology};
-        let gated = |spec: &eredu_nn::GatedProductSpec| -> Result<FeedForwardTopology, Error> {
-            Ok(FeedForwardTopology::Gated {
-                intermediate_size: spec.down().input as u64,
-                projections: spec
-                    .projections()
-                    .map(ProjectionTopology::from_spec)
-                    .collect::<Result<_, _>>()?,
-            })
+    ) -> Result<oi_kit_inference_runtime::execution_topology::TextExecutionTopology, Error> {
+        use oi_kit_inference_runtime::execution_topology::{
+            FeedForwardTopology, ProjectionTopology,
         };
+        let gated =
+            |spec: &oi_kit_inference_nn::GatedProductSpec| -> Result<FeedForwardTopology, Error> {
+                Ok(FeedForwardTopology::Gated {
+                    intermediate_size: spec.down().input as u64,
+                    projections: spec
+                        .projections()
+                        .map(ProjectionTopology::from_spec)
+                        .collect::<Result<_, _>>()?,
+                })
+            };
         if self.projections.is_none() {
             return self.common.execution_topology(&self.args);
         }
@@ -294,7 +299,9 @@ impl Declaration {
                 Ok(FeedForwardTopology::Additive {
                     branches: vec![
                         route,
-                        gated(&eredu_nn::GatedProductSpec::Split(shared.clone()))?,
+                        gated(&oi_kit_inference_nn::GatedProductSpec::Split(
+                            shared.clone(),
+                        ))?,
                     ],
                 })
             } else {
@@ -303,7 +310,9 @@ impl Declaration {
         })
     }
     /// Complete execution resources from the same common/provider slots.
-    pub fn component_definition(&self) -> Result<eredu_runtime::ComponentDefinition, Error> {
+    pub fn component_definition(
+        &self,
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
         crate::decoder::component_definition(
             &self.args,
             super::parameter_description(self).map_err(Error::backend_source)?,
@@ -312,7 +321,9 @@ impl Declaration {
     }
 }
 impl DeclareLogicalParameters for Declaration {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut slots = self.common.logical_parameters()?;
         if let Some(p) = &self.projections {
             slots.extend(p.logical_parameters()?);

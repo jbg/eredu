@@ -1,7 +1,7 @@
 //! Target component seams over the ordinary conditional block and media drivers.
 use super::*;
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ConditionalKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ConditionalKernel<B> {
     fn observed_target_entry<O>(
         &self,
         group: usize,
@@ -11,14 +11,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ConditionalKe
         observer: &mut O,
     ) -> Result<Option<B::Tensor>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if group != 1 || index != 0 {
             return Ok(None);
         }
         // Group entry has already assembled text and media. Observe the value
         // consumed by the first target block, including on a later PP rank.
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation =
             crate::decoder::ComponentInstrumentation::new("readout", &mut borrowed);
         let hidden = instrumentation.apply("embedding", hidden.clone())?;
@@ -28,7 +28,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ConditionalKe
 
     pub(super) fn forward_target_observed<S, P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut ConditionalUnit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -42,11 +42,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ConditionalKe
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         if group == 0 {
-            return <Self as eredu_runtime::ComponentEquations<B, S>>::execute(
+            return <Self as oi_kit_inference_runtime::ComponentEquations<B, S>>::execute(
                 self, address, unit, hidden, state, forward, context,
             );
         }
@@ -63,8 +63,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ConditionalKe
             ));
         };
         let path = format!("model.layers.{index}");
-        let points = eredu_runtime::RoutedObservationPoints::new(
-            eredu_runtime::RoutedBankId::new(0),
+        let points = oi_kit_inference_runtime::RoutedObservationPoints::new(
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             format!("{path}.mlp"),
             self.parsed.text.num_experts,
         );
@@ -81,7 +81,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ConditionalKe
             provider,
             observer,
         )?;
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.add_deepstack(
             group,
             index,
@@ -100,21 +100,23 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ConditionalKe
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation =
             crate::decoder::ComponentInstrumentation::new("readout", &mut borrowed);
         self.finish_readout(hidden, true, parallel, context, &mut instrumentation)
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    ConditionalKernel<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > ConditionalKernel<B>
 {
     pub(super) fn forward_target_parallel_observed<S, P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut ConditionalUnit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -127,13 +129,13 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         if group == 0 {
-            return <Self as eredu_runtime::ParallelComponentKernel<B, S>>::execute_parallel(
+            return <Self as oi_kit_inference_runtime::ParallelComponentKernel<B, S>>::execute_parallel(
                 self, address, unit, hidden, state, forward, parallel, context,
             );
         }
@@ -150,8 +152,8 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
             ));
         };
         let path = format!("model.layers.{index}");
-        let points = eredu_runtime::RoutedObservationPoints::new(
-            eredu_runtime::RoutedBankId::new(0),
+        let points = oi_kit_inference_runtime::RoutedObservationPoints::new(
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             format!("{path}.mlp"),
             self.parsed.text.num_experts,
         );
@@ -169,7 +171,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
             provider,
             observer,
         )?;
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.add_deepstack(
             group,
             index,

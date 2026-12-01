@@ -1,24 +1,24 @@
 //! Explicit released-checkpoint validation of the shared K2 equations.
 //! Usage: k2_checkpoint_parity ARTIFACT_DIRECTORY REFERENCE.safetensors
 
-use eredu_architectures::{decoder, k2_horizon};
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_backend_mlx::backend::runtime::checkpoint::{
+use oi_kit_inference_architectures::{decoder, k2_horizon};
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_backend_mlx::backend::runtime::checkpoint::{
     recipe::MlxWeightRecipeExt,
     store::{MlxParameterMaterializationContext, WeightMaterialization},
 };
-use eredu_backend_mlx::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
-use eredu_checkpoint::{
+use oi_kit_inference_backend_mlx::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     store::{CheckpointSource, SafetensorsWeightStore, TensorSelection},
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     EmbeddingOperator, GroupedGatedProductOperator, GroupedLinearOperator, GroupedNeuralBackend,
     GroupedRelu2Operator, LinearOperator, NeuralBackend, NormalizationOperator, ParameterMetadata,
     ParameterVisitorMut, Parameterized,
 };
-use eredu_runtime::state::{KeyValueLayerState, KeyValueState};
-use eredu_runtime::{ExpertPass, ParameterProvider, RoutedExpertRequest};
+use oi_kit_inference_runtime::state::{KeyValueLayerState, KeyValueState};
+use oi_kit_inference_runtime::{ExpertPass, ParameterProvider, RoutedExpertRequest};
 use safemlx::{Array, Device, DeviceType, Dtype, Stream};
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -33,7 +33,7 @@ impl Capture {
         &mut self,
         request: &RoutedExpertRequest<'_, '_, MlxTensor>,
         stream: &Stream,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         if self.output.is_none() {
             return Ok(());
         }
@@ -59,14 +59,14 @@ impl Capture {
                 value
                     .as_array()
                     .as_dtype(dtype, stream)
-                    .map_err(eredu_nn::Error::backend)?,
+                    .map_err(oi_kit_inference_nn::Error::backend)?,
             );
         }
         Ok(())
     }
 }
 impl ParameterProvider<MlxNeuralBackend> for Capture {
-    type Error = eredu_nn::Error;
+    type Error = oi_kit_inference_nn::Error;
     fn forward_grouped(
         &mut self,
         bank: &mut <MlxNeuralBackend as GroupedNeuralBackend>::GatedProductGroups,
@@ -86,7 +86,7 @@ impl ParameterProvider<MlxNeuralBackend> for Capture {
                 output
                     .as_array()
                     .as_dtype(Dtype::Float32, stream)
-                    .map_err(eredu_nn::Error::backend)?,
+                    .map_err(oi_kit_inference_nn::Error::backend)?,
             );
         }
         Ok(output)
@@ -158,21 +158,24 @@ fn main() -> anyhow::Result<()> {
         "usage: k2_checkpoint_parity ARTIFACT REFERENCE.safetensors"
     );
     let root = PathBuf::from(&arguments[0]);
-    let inspection = eredu_architectures::configuration::inspect_artifact(&root)?;
+    let inspection = oi_kit_inference_architectures::configuration::inspect_artifact(&root)?;
     let (args, source): (_, Box<dyn CheckpointSource>) =
         if let Some(plan) = inspection.architecture_plan().gguf_plan() {
-            let eredu_architectures::configuration::GgufModelConfig::K2Horizon(args) = plan.model()
+            let oi_kit_inference_architectures::configuration::GgufModelConfig::K2Horizon(args) =
+                plan.model()
             else {
                 anyhow::bail!("validation artifact is not K2 Horizon");
             };
             (
                 args.clone(),
-                Box::new(eredu_checkpoint::gguf_store::open_prepared_gguf_source(
-                    inspection.gguf_checkpoint().expect("admitted GGUF").clone(),
-                    plan.checkpoint(),
-                    plan.tensor_mapping(),
-                    2,
-                )?),
+                Box::new(
+                    oi_kit_inference_checkpoint::gguf_store::open_prepared_gguf_source(
+                        inspection.gguf_checkpoint().expect("admitted GGUF").clone(),
+                        plan.checkpoint(),
+                        plan.tensor_mapping(),
+                        2,
+                    )?,
+                ),
             )
         } else {
             let value = serde_json::from_slice(&std::fs::read(root.join("config.json"))?)?;
@@ -184,7 +187,7 @@ fn main() -> anyhow::Result<()> {
             )
         };
     let declaration = k2_horizon::Declaration::new(args.clone())?;
-    let device_type = match std::env::var("EREDU_VALIDATION_DEVICE").as_deref() {
+    let device_type = match std::env::var("OI_KIT_INFERENCE_VALIDATION_DEVICE").as_deref() {
         Ok("gpu") => DeviceType::Gpu,
         Ok("cpu") | Err(_) => DeviceType::Cpu,
         Ok(other) => anyhow::bail!("unknown validation device {other:?}; expected cpu or gpu"),
@@ -233,7 +236,7 @@ fn main() -> anyhow::Result<()> {
     let mut static_modules = decoder::StaticModules::<MlxNeuralBackend>::new(&args, &stream)?;
     static_modules.visit_parameters_mut(&mut binder);
     anyhow::ensure!(binder.failure.is_none(), "{:?}", binder.failure);
-    let layer_limit = std::env::var("EREDU_VALIDATION_LAYER_LIMIT")
+    let layer_limit = std::env::var("OI_KIT_INFERENCE_VALIDATION_LAYER_LIMIT")
         .ok()
         .map(|value| value.parse::<usize>())
         .transpose()?
@@ -242,8 +245,8 @@ fn main() -> anyhow::Result<()> {
         layer_limit > 0 && layer_limit <= args.num_hidden_layers as usize,
         "invalid diagnostic layer limit"
     );
-    let teacher_layers = std::env::var_os("EREDU_VALIDATION_TEACHER_LAYERS").is_some();
-    let layer_start = std::env::var("EREDU_VALIDATION_LAYER_START")
+    let teacher_layers = std::env::var_os("OI_KIT_INFERENCE_VALIDATION_TEACHER_LAYERS").is_some();
+    let layer_start = std::env::var("OI_KIT_INFERENCE_VALIDATION_LAYER_START")
         .ok()
         .map(|value| value.parse::<usize>())
         .transpose()?
@@ -257,24 +260,29 @@ fn main() -> anyhow::Result<()> {
             let mut block = k2_horizon::new_block::<MlxNeuralBackend>(&args, layer, &stream)?;
             block.visit_parameters_mut(&mut binder);
             if let Some(error) = &binder.failure {
-                return Err(eredu_nn::Error::backend(error));
+                return Err(oi_kit_inference_nn::Error::backend(error));
             }
             eprintln!("loaded layer {layer}");
-            Ok::<_, eredu_nn::Error>(block)
+            Ok::<_, oi_kit_inference_nn::Error>(block)
         })
         .collect::<Result<Vec<_>, _>>()?;
     // Reuse the complete-model acceptance route for bounded attention scans.
-    let pager = std::env::var_os("EREDU_VALIDATION_PAGED_CACHE")
+    let pager = std::env::var_os("OI_KIT_INFERENCE_VALIDATION_PAGED_CACHE")
         .map(|_| {
-            eredu_runtime::cache::live::CacheResidencyManager::<MlxCacheBackend>::new(
-                eredu_runtime::PagedCacheOptions::new(1, 512 * 1024, 64 * 1024 * 1024, 1)?
-                    .with_full_attention(true),
+            oi_kit_inference_runtime::cache::live::CacheResidencyManager::<MlxCacheBackend>::new(
+                oi_kit_inference_runtime::PagedCacheOptions::new(
+                    1,
+                    512 * 1024,
+                    64 * 1024 * 1024,
+                    1,
+                )?
+                .with_full_attention(true),
             )
         })
         .transpose()?;
     let mut caches = if let Some(manager) = pager {
-        use eredu_core::{cache::LayerCachePolicy, AttentionPolicy, LayerSchedule};
-        use eredu_runtime::StateLayout;
+        use oi_kit_inference_core::{cache::LayerCachePolicy, AttentionPolicy, LayerSchedule};
+        use oi_kit_inference_runtime::StateLayout;
         let policy = LayerCachePolicy::key_value(
             AttentionPolicy::Full,
             args.num_key_value_heads,
@@ -306,10 +314,10 @@ fn main() -> anyhow::Result<()> {
     let mut results = Vec::new();
     let mut failures = Vec::new();
     let mut capture = Capture {
-        output: std::env::var_os("EREDU_VALIDATION_CAPTURE").map(PathBuf::from),
+        output: std::env::var_os("OI_KIT_INFERENCE_VALIDATION_CAPTURE").map(PathBuf::from),
         ..Capture::default()
     };
-    let prefill_tokens = std::env::var("EREDU_VALIDATION_PREFILL_TOKENS")
+    let prefill_tokens = std::env::var("OI_KIT_INFERENCE_VALIDATION_PREFILL_TOKENS")
         .ok()
         .map(|value| value.parse::<usize>())
         .transpose()?
@@ -464,7 +472,7 @@ fn main() -> anyhow::Result<()> {
         let width = args.vocab_size as usize;
         let actual_argmax = top(&actual[actual.len() - width..])[0];
         let reference_argmax = top(&expected[expected.len() - width..])[0];
-        if std::env::var_os("EREDU_VALIDATION_GREEDY").is_some()
+        if std::env::var_os("OI_KIT_INFERENCE_VALIDATION_GREEDY").is_some()
             && actual_argmax != reference_argmax
         {
             failures.push(format!(

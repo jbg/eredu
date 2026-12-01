@@ -12,12 +12,12 @@ use crate::{
         SYNTHETIC_STRUCTURAL_TOKEN, SYNTHETIC_TOOL_TEMPLATE,
     },
 };
-use eredu_core::generation::{
+use oi_kit_inference_core::generation::{
     resolve_generation_config, FinishReason, GenerationConfigOverrides, SemanticEvent,
 };
-use eredu_text::tokenizer::chat_template_kwargs as inspect_chat_template_kwargs;
-use eredu_text::tokenizer::Tokenizer as ChatTokenizer;
-use eredu_text::tokenizer::{ChatTemplateIdentity, ModelChatTemplate};
+use oi_kit_inference_text::tokenizer::chat_template_kwargs as inspect_chat_template_kwargs;
+use oi_kit_inference_text::tokenizer::Tokenizer as ChatTokenizer;
+use oi_kit_inference_text::tokenizer::{ChatTemplateIdentity, ModelChatTemplate};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -1957,7 +1957,10 @@ fn lfm2_without_tools_generates_text_and_stops_at_message_end() {
                 let answer = "Blue light scatters more.\n2 < 3; café.";
                 assert!(plan_accepts(plan, &format!("{answer}<|im_end|>")));
                 assert!(!plan_accepts(plan, answer));
-                assert!(!plan_accepts(plan, "__eredu_lfm2_tools_disabled__"));
+                assert!(!plan_accepts(
+                    plan,
+                    "__oi_kit_inference_lfm2_tools_disabled__"
+                ));
                 assert!(!plan_accepts(
                     plan,
                     "<|tool_call_start|>[lookup(value=7)]<|tool_call_end|>"
@@ -2640,13 +2643,15 @@ fn assert_inkling_tool_protocol(template: &str, generated_header: &str) {
 }
 
 #[test]
-#[ignore = "requires EREDU_INKLING_MODEL_DIR pointing to a local Inkling checkpoint"]
+#[ignore = "requires OI_KIT_INFERENCE_INKLING_MODEL_DIR pointing to a local Inkling checkpoint"]
 fn inkling_real_checkpoint_template_is_recognized() {
     use crate::api::request::{PreparedChatSemanticState, PreparedChatTokenDecoder};
-    use eredu_core::speculative::SpeculativeSemanticState;
+    use oi_kit_inference_core::speculative::SpeculativeSemanticState;
 
-    let Ok(model_dir) = std::env::var("EREDU_INKLING_MODEL_DIR") else {
-        eprintln!("skipping real Inkling checkpoint test: EREDU_INKLING_MODEL_DIR is not set");
+    let Ok(model_dir) = std::env::var("OI_KIT_INFERENCE_INKLING_MODEL_DIR") else {
+        eprintln!(
+            "skipping real Inkling checkpoint test: OI_KIT_INFERENCE_INKLING_MODEL_DIR is not set"
+        );
         return;
     };
     let model_dir = std::path::PathBuf::from(model_dir);
@@ -3338,7 +3343,9 @@ fn controlled_text_requires_raw_thinking_opt_in_even_with_a_recognized_parser() 
         let runtime = super::request::prepared_text_control_runtime(
             &prepared,
             &[],
-            std::sync::Arc::new(eredu_core::TokenFilter::allowed(vec![true; 256]).unwrap()),
+            std::sync::Arc::new(
+                oi_kit_inference_core::TokenFilter::allowed(vec![true; 256]).unwrap(),
+            ),
         );
         assert_eq!(runtime.is_ok(), allow_unparsed_reasoning);
     }
@@ -3463,7 +3470,7 @@ fn preparation_validates_request_tools_before_rendering() {
     .unwrap();
     assert_eq!(
         prepared.format_profile_identity(),
-        Some("eredu.synthetic-tools.v1")
+        Some("oi-kit-inference.synthetic-tools.v1")
     );
     let plan = prepared
         .tool_runtime_plan()
@@ -3881,7 +3888,7 @@ fn checkpoint_generation_config_resolves_declared_values_and_request_overrides()
 
 #[test]
 fn checkpoint_generation_config_honors_do_sample_false() {
-    let checkpoint = eredu_core::CheckpointGenerationConfig {
+    let checkpoint = oi_kit_inference_core::CheckpointGenerationConfig {
         do_sample: Some(false),
         temperature: Some(0.8),
         top_k: Some(20),
@@ -4050,7 +4057,7 @@ fn gguf_sidecar_loads_named_chat_templates() {
     let dir = temp_model_dir(r#"{"model_type":"llama"}"#);
     let gguf_path = dir.join("model.gguf");
     let file = fs::File::create(&gguf_path).unwrap();
-    eredu_gguf::Writer::default()
+    oi_kit_inference_gguf::Writer::default()
         .write(file, &BTreeMap::new(), &[])
         .unwrap();
     fs::write(

@@ -1,7 +1,7 @@
 //! Portable image sizing, normalization, patch packing, and token placement policy.
 use super::FamilyConfig;
 use crate::decoder::Config;
-use eredu_media::{
+use oi_kit_inference_media::{
     image::{resize_and_normalize_rgb8_cubic, RgbImageView},
     MediaError,
 };
@@ -93,7 +93,9 @@ impl ImageProcessor {
         height: u32,
         row_stride: usize,
     ) -> Result<PreparedImage, ImagePreparationError> {
-        let rgb = eredu_media::image::composite_rgba8(pixels, width, height, row_stride, [255; 3])?;
+        let rgb = oi_kit_inference_media::image::composite_rgba8(
+            pixels, width, height, row_stride, [255; 3],
+        )?;
         self.prepare(rgb.as_view())
     }
     /// Selects an explicit processor extent; the published release uses 1400.

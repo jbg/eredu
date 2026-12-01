@@ -1,13 +1,15 @@
 //! Admission and retained observer setup for portable text capture.
 
-use eredu_core::communication::CommunicationSessionIdentity;
+use oi_kit_inference_core::communication::CommunicationSessionIdentity;
 use std::{cell::OnceCell, sync::Arc};
 
 #[cfg(feature = "tensor-capture")]
-use eredu_core::intervention::{
+use oi_kit_inference_core::intervention::{
     AdmittedInterventionPlan, InterventionDiscovery, InterventionEstimator,
 };
-use eredu_core::{capture::*, intervention::InterventionBackend, BackendFailure, Completion};
+use oi_kit_inference_core::{
+    capture::*, intervention::InterventionBackend, BackendFailure, Completion,
+};
 
 use crate::{
     capture::{
@@ -69,7 +71,7 @@ pub trait TextCaptureGeometry {
     fn capture_canvas_length(&self) -> Option<u32>;
 }
 
-impl<M: eredu_core::backend::TextExecutableTypes> TextCaptureGeometry
+impl<M: oi_kit_inference_core::backend::TextExecutableTypes> TextCaptureGeometry
     for crate::executable_binding::InstalledTextExecutable<M>
 {
     fn capture_frontier(&self) -> Result<Option<i32>, CaptureError> {
@@ -140,7 +142,7 @@ impl<T, E: From<BackendFailure>> crate::ActivationObserver<T, E> for RejectedCap
 
     fn prepare_transaction(
         &mut self,
-        _: eredu_core::DistributedCommitEpoch,
+        _: oi_kit_inference_core::DistributedCommitEpoch,
         _: crate::ExpertPass,
     ) -> Result<(), E> {
         Err(BackendFailure::from_error(self.error.clone()).into())
@@ -440,7 +442,7 @@ fn estimate_partition_workspace<T: 'static, N: CaptureTensorOperations<T>>(
 impl<R: 'static, N, Generation> TextSessionDriver<R, N, Generation> {
     pub(super) fn retained_intervention_discovery(
         &self,
-        mechanisms: &eredu_core::intervention::InterventionMechanisms,
+        mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
     ) -> Result<InterventionDiscovery, CaptureError> {
         let prepared = self.model_discovery().ok_or_else(|| {
             CaptureError::Unsupported("session has no retained intervention catalog".into())

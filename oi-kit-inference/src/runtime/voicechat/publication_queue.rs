@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::BackendFailure;
 
 use super::{
     VoiceChatConversationError, VoiceChatConversationOutput, VoiceChatPublicationCapacity,
@@ -77,8 +77,8 @@ pub(super) struct Queue<D> {
     output: VecDeque<Queued<D>>,
     usage: VoiceChatPublicationUsage,
     delivered: Rc<()>,
-    fork_retention: Option<eredu_runtime::execution_control::SnapshotReservation>,
-    retained_growth: Option<eredu_runtime::execution_control::SnapshotRetainedGrowth>,
+    fork_retention: Option<oi_kit_inference_runtime::execution_control::SnapshotReservation>,
+    retained_growth: Option<oi_kit_inference_runtime::execution_control::SnapshotRetainedGrowth>,
     retained_estimator: Option<RetainedEstimator<D>>,
 }
 

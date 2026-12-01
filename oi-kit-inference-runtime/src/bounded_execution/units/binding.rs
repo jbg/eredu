@@ -1,8 +1,8 @@
 //! Portable constructors for the admitted resident and bounded policies.
 use std::ops::DerefMut;
 
-use eredu_core::BackendFailure;
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 use crate::dense::DenseResidencyMechanisms;
 

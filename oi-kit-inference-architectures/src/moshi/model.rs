@@ -1,14 +1,14 @@
 //! Portable temporal-plus-depth Moshi-family execution graph.
 
 use crate::decoder::{self, Config as DecoderConfig, MultiTableEmbedding, NamedEmbeddingSpec};
-use eredu_core::sampling::{SamplingBackend, TokenDomain};
-use eredu_core::LayerSchedule;
-use eredu_nn::{
+use oi_kit_inference_core::sampling::{SamplingBackend, TokenDomain};
+use oi_kit_inference_core::LayerSchedule;
+use oi_kit_inference_nn::{
     AttentionCache, EmbeddingLookupPolicy, EmbeddingSpec, Error, LinearOperator, LinearSpec,
     NeuralBackend, NormalizationConstructionSpec, NormalizationOperator, ParameterSpec, Tensor,
     VocabularyParallelRange,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel,
     ComponentPinnedResources, ComponentUnit, ExecutionUnitAddress, KernelParameterModules,
     LayerRuntimeState, LayeredForwardState, LayeredTraversalPoint, ParallelComponentKernel,
@@ -43,7 +43,7 @@ pub fn component_definition(
 
 pub(super) fn definition_with_parameters(
     config: &MoshiConfig,
-    parameters: eredu_runtime::ArchitectureParameterDescription,
+    parameters: oi_kit_inference_runtime::ArchitectureParameterDescription,
 ) -> Result<ComponentDefinition, Error> {
     config.temporal().validate_config()?;
     config.depth_template().validate_config()?;
@@ -129,9 +129,9 @@ pub fn observation_points(config: &MoshiConfig) -> Vec<ObservationPoint> {
 }
 
 /// Pinned parameters that are not residency execution units.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct StaticModules<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct StaticModules<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Text followed by temporal audio-codebook embedding tables.
     pub embeddings: MultiTableEmbedding<B>,
     /// Final temporal normalization.
@@ -148,21 +148,25 @@ pub(super) struct StaticConstruction {
     pub(super) text_output: LinearSpec,
 }
 
-impl eredu_nn::DeclareLogicalParameters for StaticConstruction {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+impl oi_kit_inference_nn::DeclareLogicalParameters for StaticConstruction {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = Vec::new();
         for table in &self.embeddings {
-            parameters.extend(eredu_nn::DeclareLogicalParameters::logical_parameters(
-                &table.embedding,
-            )?);
+            parameters.extend(
+                oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(
+                    &table.embedding,
+                )?,
+            );
         }
-        parameters.extend(eredu_nn::DeclareLogicalParameters::logical_parameters(
-            &self.output_norm,
-        )?);
-        parameters.extend(eredu_nn::DeclareLogicalParameters::logical_parameters(
-            &self.text_output,
-        )?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        parameters.extend(
+            oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self.output_norm)?,
+        );
+        parameters.extend(
+            oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self.text_output)?,
+        );
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -188,7 +192,7 @@ impl StaticConstruction {
                 )?,
             },
         };
-        eredu_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
+        oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
         Ok(spec)
     }
 
@@ -240,7 +244,7 @@ impl StaticConstruction {
     }
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> StaticModules<B> {
     fn from_geometry(
         declared: &StaticConstruction,
         geometry: Option<&super::LocalGeometry>,
@@ -297,9 +301,9 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> StaticModules<B> {
 }
 
 /// One resident or bounded execution unit in the two-group graph.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum Unit<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum Unit<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// One temporal shared decoder block.
     Temporal(block::Block<B>),
     /// One complete ordered depth-codebook slice.
@@ -325,7 +329,7 @@ pub struct ForwardContext<T> {
     previous_depth_token: Option<T>,
 }
 
-impl<T> eredu_nn::RetainedTensorRoots<T> for ForwardContext<T> {
+impl<T> oi_kit_inference_nn::RetainedTensorRoots<T> for ForwardContext<T> {
     fn visit_retained_tensors<'a>(&'a self, visitor: &mut dyn FnMut(&'a T)) {
         [
             self.temporal_mask.as_ref(),
@@ -406,7 +410,7 @@ pub fn state_layout(config: &MoshiConfig) -> Result<StateLayout, Error> {
 }
 
 /// One portable Moshi-family model shared by resident and bounded runtimes.
-pub struct MoshiKernel<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct MoshiKernel<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     parameters: super::MoshiParameterContract,
     definition: Arc<ComponentDefinition>,
     config: MoshiConfig,
@@ -415,18 +419,19 @@ pub struct MoshiKernel<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     parallel_execution_identity: Option<String>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>
-    eredu_runtime::RealtimeArchitectureIdentity for MoshiKernel<B>
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    oi_kit_inference_runtime::RealtimeArchitectureIdentity for MoshiKernel<B>
 {
     fn realtime_construction_identity(
         &self,
-    ) -> Result<eredu_runtime::RealtimeArchitectureConstructionIdentity, String> {
+    ) -> Result<oi_kit_inference_runtime::RealtimeArchitectureConstructionIdentity, String> {
         let fingerprint = self.config.architecture_fingerprint();
         let identity = |value: String| {
-            eredu_runtime::RealtimeIdentity::new(value).map_err(|error| error.to_string())
+            oi_kit_inference_runtime::RealtimeIdentity::new(value)
+                .map_err(|error| error.to_string())
         };
         Ok(
-            eredu_runtime::RealtimeArchitectureConstructionIdentity::new(
+            oi_kit_inference_runtime::RealtimeArchitectureConstructionIdentity::new(
                 identity(format!("moshi.realtime:{fingerprint}"))?,
                 identity(format!("moshi.schedule:{fingerprint}"))?,
                 identity(match &self.parallel_execution_identity {
@@ -446,7 +451,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>
     }
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> MoshiKernel<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MoshiKernel<B> {
     /// Builds unloaded modules from the retained parameter declaration.
     pub fn new(
         parameters: super::MoshiParameterContract,
@@ -595,7 +600,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> MoshiKernel<B> {
     }
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinnedResources<B>
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ComponentPinnedResources<B>
     for MoshiKernel<B>
 {
     type Modules = StaticModules<B>;
@@ -607,7 +612,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinnedResou
     }
     fn visit_pinned<V>(&self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitor<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitor<B>,
     {
         visitor.visit("embedding", &self.static_modules.embeddings)?;
         visitor.visit("norm", &self.static_modules.output_norm)?;
@@ -615,14 +620,16 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinnedResou
     }
     fn visit_pinned_mut<V>(&mut self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitorMut<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>,
     {
         visitor.visit_mut("embedding", &mut self.static_modules.embeddings)?;
         visitor.visit_mut("norm", &mut self.static_modules.output_norm)?;
         visitor.visit_mut("output", &mut self.static_modules.text_output)
     }
 }
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKernel<B> for MoshiKernel<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ComponentKernel<B>
+    for MoshiKernel<B>
+{
     type Input<'a>
         = Input<'a, B::Tensor>
     where
@@ -637,9 +644,9 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKernel<B> f
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::Error> {
         topology.validate().map_err(Error::backend)?;
         let layer_count = self.definition.state_layout().len();
         let global_layer_end = state
@@ -652,7 +659,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKernel<B> f
                 state.global_layer_offset()
             )));
         }
-        eredu_runtime::ModelStateIdentity::new(
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             self.config.family(),
             self.config.effective_model_type().as_str(),
             self.config.architecture_fingerprint(),
@@ -665,9 +672,12 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKernel<B> f
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         Ok(super::checkpoint::canonical_recipes(&self.parameters, source)?.into_outputs())
@@ -698,7 +708,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKernel<B> f
 }
 impl<B, S> ComponentEquations<B, S> for MoshiKernel<B>
 where
-    B: NeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B> + ResettableRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
@@ -726,7 +736,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         _forward: &mut Self::ForwardContext,
         _context: &<B::Tensor as Tensor>::Context,
@@ -823,7 +833,7 @@ where
 }
 impl<B, S> ParallelComponentKernel<B, S> for MoshiKernel<B>
 where
-    B: NeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B> + ResettableRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {

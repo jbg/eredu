@@ -1,15 +1,15 @@
 //! Drives admitted routed partitions through native storage and publication mechanisms.
 
 use crate::executable_binding::session_erasure::TextErasureResources;
-use eredu_core::communication::RankCommunication;
+use oi_kit_inference_core::communication::RankCommunication;
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::communication::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::communication::{
     BroadcastBackend, EvenGatherBackend, FailureAgreementBackend, PointToPointBackend,
     SumReductionBackend, UnevenGatherBackend, VariableAllToAllBackend,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, NeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
 };
 
@@ -45,12 +45,12 @@ use crate::{
 
 fn partition_binding_failure<E>(error: PreparedExecutionError<E>) -> E
 where
-    E: std::error::Error + Send + Sync + From<eredu_core::BackendFailure> + 'static,
+    E: std::error::Error + Send + Sync + From<oi_kit_inference_core::BackendFailure> + 'static,
 {
     match error {
         PreparedExecutionError::Backend(error) => error,
         PreparedExecutionError::Binding(error) => error.into(),
-        error => eredu_core::BackendFailure::from_error(error).into(),
+        error => oi_kit_inference_core::BackendFailure::from_error(error).into(),
     }
 }
 
@@ -82,7 +82,8 @@ where
     S: LayerRuntimeState<B>,
 {
     /// Native tensor movement used by routed collective waves.
-    type ExpertMovement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor> + 'static;
+    type ExpertMovement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>
+        + 'static;
 
     /// Supplies indexed movement on the rank's execution queue.
     fn expert_movement(&self) -> Self::ExpertMovement;
@@ -101,7 +102,7 @@ where
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    N: eredu_core::checkpoint_mechanisms::TextRankResources<B>
+    N: oi_kit_inference_core::checkpoint_mechanisms::TextRankResources<B>
         + PartitionTextMechanisms<B, S>
         + RoutedStorage<
             B,
@@ -183,7 +184,7 @@ where
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     R: RoutedPartitionResources<B, S>,
@@ -230,8 +231,8 @@ where
 {
     construct_partition_bank_providers(selection, |_, options| {
         let binding = binding().ok_or_else(|| {
-            <R::Error as From<eredu_core::BackendFailure>>::from(
-                eredu_core::BackendFailure::from_error(std::io::Error::other(
+            <R::Error as From<oi_kit_inference_core::BackendFailure>>::from(
+                oi_kit_inference_core::BackendFailure::from_error(std::io::Error::other(
                     "selected partition has no bank binding",
                 )),
             )
@@ -247,7 +248,7 @@ where
                     .install::<crate::residency::ResidencyDriver<R::BankMechanisms>>(
                         resources.bank_residency_context(),
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)
                     .map_err(PreparedExecutionError::Binding)?;
                 Ok(R::Bank::from(installed))
             },
@@ -255,7 +256,7 @@ where
                 use crate::expert::ScopedParameterBank as _;
                 let bank = pool
                     .scope_to(id.value() as usize)
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 Ok((bank.clone(), resources.indexed_movement(), bank))
             },
         )
@@ -313,7 +314,7 @@ where
                 .install::<crate::residency::ResidencyDriver<R::BankMechanisms>>(
                     resources.bank_residency_context(),
                 )
-                .map_err(eredu_core::BackendFailure::from_error)
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)
                 .map_err(PreparedExecutionError::Binding)?;
             Ok(R::Bank::from(installed))
         },
@@ -385,7 +386,7 @@ where
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     Bank: PartitionBankPlan,
@@ -414,14 +415,14 @@ where
     for bank in banks.values() {
         members.extend(
             bank.bank_members()
-                .map_err(eredu_core::BackendFailure::from_error)?,
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
         );
     }
     match &mut session {
         BoundRoutedPartition::Local(bound) => bound.session.install_bank_parameters(members),
         BoundRoutedPartition::Pipeline(bound) => bound.session.install_bank_parameters(members),
     }
-    .map_err(eredu_core::BackendFailure::from_error)?;
+    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     Ok(RoutedPartitionSession {
         session,
         banks,
@@ -446,7 +447,7 @@ where
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     R: RoutedPartitionResources<B, S>,
@@ -502,12 +503,12 @@ where
         + EvenGatherBackend
         + VariableAllToAllBackend
         + TensorParallelGroupedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     R: RoutedPartitionResources<B, S> + PartitionPredictionResources<B, S>,
@@ -526,7 +527,7 @@ where
             .install_prediction::<R::Materializer, _>(prediction, capability)
             .map(BoundPartitionExecutable::Pipeline),
     }
-    .map_err(|error| eredu_core::BackendFailure::from_error(error).into())
+    .map_err(|error| oi_kit_inference_core::BackendFailure::from_error(error).into())
 }
 
 /// Portable visitor for ordinary and separately retained routed predictors.
@@ -566,7 +567,7 @@ where
         + TensorParallelGroupedNeuralBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error>
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + ParallelRoutedLayeredArchitecture<B, S>
         + 'static,
     Bank: PartitionBankPlan,
@@ -605,7 +606,7 @@ where
         + EvenGatherBackend
         + VariableAllToAllBackend
         + TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + 'static,
     B::Executor: Sized,
     B::ParallelContext: Sized,
@@ -625,7 +626,7 @@ where
     ) -> Result<InstalledTextExecutable<PartitionTypes<R>>, R::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone,
@@ -649,7 +650,7 @@ where
     ) -> Result<Self::Output, Self::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + ParallelRoutedLayeredArchitecture<B, S>
             + crate::composite_execution::CompositeArchitecture<B, S>
             + 'static,
@@ -682,9 +683,9 @@ where
         + EvenGatherBackend
         + VariableAllToAllBackend
         + TensorParallelGroupedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
     B::Executor: Sized,
     B::ParallelContext: Sized,
@@ -707,7 +708,7 @@ where
     ) -> Result<InstalledTextExecutable<PartitionTypes<R>>, R::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone,
@@ -728,7 +729,7 @@ where
     ) -> Result<Self::Output, Self::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + ParallelRoutedLayeredArchitecture<B, S>
             + crate::composite_execution::CompositeArchitecture<B, S>
             + 'static,
@@ -756,7 +757,7 @@ where
     >
     where
         A: PipelinePartitionArchitecture<B, S>
-            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone,
@@ -775,7 +776,7 @@ where
             )
             .map_err(|error| {
                 Visitor(
-                    eredu_core::BackendFailure::from_error(error)
+                    oi_kit_inference_core::BackendFailure::from_error(error)
                         .with_operation("retained routed prediction preparation")
                         .into(),
                 )
@@ -859,9 +860,9 @@ where
         + EvenGatherBackend
         + VariableAllToAllBackend
         + TensorParallelGroupedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
     B::Executor: Sized,
     B::ParallelContext: Sized,
@@ -882,7 +883,7 @@ where
     ) -> Result<InstalledTextExecutable<PartitionTypes<R>>, R::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + ParallelRoutedLayeredArchitecture<B, S>
             + PredictionTarget<B>
             + 'static,

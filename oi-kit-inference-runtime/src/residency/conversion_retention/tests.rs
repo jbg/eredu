@@ -3,14 +3,14 @@ use super::*;
 #[test]
 fn residency_controllers_share_the_selected_execution_budget() {
     use crate::residency::ResidencyController;
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::RecipeCatalog,
         store::{StoreError, TensorMetadata},
     };
-    use eredu_core::residency::{
+    use oi_kit_inference_core::residency::{
         parameter_binding::OffloadUnit, ParameterConversionRetentionPolicy,
     };
-    use eredu_core::residency::{OffloadConfig, OffloadPlan};
+    use oi_kit_inference_core::residency::{OffloadConfig, OffloadPlan};
     struct EmptyCatalog;
     impl RecipeCatalog for EmptyCatalog {
         fn tensor_metadata(&self, key: &str) -> Result<TensorMetadata, StoreError> {

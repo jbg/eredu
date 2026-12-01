@@ -816,7 +816,9 @@ impl DeclarativeDialectSpec {
                     argument_rules.push_str(&format!("named_arguments_{index}: %json {schema}\n"));
                 }
                 if alternatives.is_empty() {
-                    alternatives.push("\"__eredu_unreachable_named_json_tool_call__\"".to_owned());
+                    alternatives.push(
+                        "\"__oi_kit_inference_unreachable_named_json_tool_call__\"".to_owned(),
+                    );
                 }
                 if self.output.prefix.is_empty() {
                     grammar.push_str(&format!("tool_output: {calls}\n"));
@@ -890,7 +892,7 @@ fn tagged_parameters_grammar(
     let tools = parse_tools(tools)?;
     let mut rules = String::from("tagged_ws: /[ \\t\\r\\n]*/\n");
     if tools.is_empty() {
-        rules.push_str("tagged_call: \"__eredu_unreachable_tagged_tool_call__\"\n");
+        rules.push_str("tagged_call: \"__oi_kit_inference_unreachable_tagged_tool_call__\"\n");
         return Ok(rules);
     }
 
@@ -1310,7 +1312,9 @@ fn structural_object_grammar(
 ) -> Result<String, String> {
     let tools = parse_tools(tools)?;
     if tools.is_empty() {
-        return Ok("structural_call: \"__eredu_unreachable_structural_tool_call__\"\n".into());
+        return Ok(
+            "structural_call: \"__oi_kit_inference_unreachable_structural_tool_call__\"\n".into(),
+        );
     }
 
     let resolver = StructuralLiteralResolver {
@@ -3323,7 +3327,7 @@ mod tests {
         runtime::chat::{ParallelToolCallPolicy, ToolChoice},
         runtime::generation::streaming::{ProtocolParser, SemanticEventSink},
     };
-    use eredu_core::generation::{FinishReason, SemanticEvent};
+    use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
 
     const FUNCTION_INPUT_JSON: JsonFunctionEnvelope = JsonFunctionEnvelope {
         envelope: ExactEnvelope {

@@ -1,11 +1,11 @@
 //! Cached causal selection over named summary/position streams and fixed tails.
 use super::*;
-use eredu_core::cache::append_stream::AppendStreamSpec;
-use eredu_core::{
+use oi_kit_inference_core::cache::append_stream::AppendStreamSpec;
+use oi_kit_inference_core::{
     attention::AttentionPolicy,
     cache::{AppendStreamPolicy, LayerCachePolicy, StateTensorDtype},
 };
-use eredu_runtime::{RuntimeAppendStreams, RuntimeStateComponents};
+use oi_kit_inference_runtime::{RuntimeAppendStreams, RuntimeStateComponents};
 
 /// Exact mutable ownership for one indexer. Slots are local to the attention unit.
 #[derive(Debug, Clone, Copy)]
@@ -177,7 +177,7 @@ pub struct QsaSelectionInput<'a, T> {
 }
 
 /// Architecture coordinator; all mutable values live in the shared runtime state.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct CachedQsaSelector<B: NeuralBackend> {
     indexer: QsaIndexer<B>,

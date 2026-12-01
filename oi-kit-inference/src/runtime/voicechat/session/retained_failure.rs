@@ -2,7 +2,7 @@
 
 use std::{cell::RefCell, error::Error, fmt, rc::Rc, sync::Arc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::{SemanticStateTransaction, TransitionOutput},
     BackendFailure,
 };

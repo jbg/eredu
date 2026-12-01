@@ -1,8 +1,8 @@
 //! Released RGB-to-tile policy for Inkling 2.
 
-use eredu_core::RgbImage;
-use eredu_gguf::MetadataValue;
-use eredu_media::MediaError;
+use oi_kit_inference_core::RgbImage;
+use oi_kit_inference_gguf::MetadataValue;
+use oi_kit_inference_media::MediaError;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -64,7 +64,7 @@ impl Inkling2ProcessorPlan {
                 .ok_or_else(|| format!("missing Inkling 2 projector extent {key}"))
         };
         let channels = |key: &str| match projector.get(key).and_then(MetadataValue::as_array) {
-            Some(eredu_gguf::MetadataArray::Float32(values)) => values
+            Some(oi_kit_inference_gguf::MetadataArray::Float32(values)) => values
                 .as_slice()
                 .try_into()
                 .map_err(|_| format!("expected three channels for {key}")),

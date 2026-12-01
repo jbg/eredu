@@ -3,8 +3,8 @@ use std::{
     sync::Arc,
 };
 
-use eredu_text::tokenizer::Tokenizer as ChatTokenizer;
 use llguidance::toktrie::{TokEnv, TokRxInfo, TokTrie, TokenId, TokenizerEnv};
+use oi_kit_inference_text::tokenizer::Tokenizer as ChatTokenizer;
 use tokenizers::{
     normalizers, pre_tokenizers, DecoderWrapper, NormalizerWrapper, PreTokenizerWrapper, Tokenizer,
 };
@@ -50,7 +50,7 @@ pub(super) fn from_tokenizer(
     remove_input_prefixes(&mut tokenizer)?;
 
     let decoder = DecoderKind::inspect(&tokenizer)?;
-    let vocabulary = eredu_text::tokenizer::token_id_vocabulary(&tokenizer);
+    let vocabulary = oi_kit_inference_text::tokenizer::token_id_vocabulary(&tokenizer);
     let vocab_size = vocabulary
         .last_key_value()
         .and_then(|(&id, _)| id.checked_add(1))

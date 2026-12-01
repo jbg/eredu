@@ -1,6 +1,6 @@
 //! Backend-neutral DeepSeek-V3/R1 multi-head latent attention.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionMask, BlockwiseAttentionBackend, BlockwiseAttentionSpec, CompressedAttentionCache,
     CompressedAttentionState, Error, Index, LinearOperator, LowRankProjection,
     NormalizationOperator, Parameterized, RotaryOperator, RotaryPosition, Tensor,

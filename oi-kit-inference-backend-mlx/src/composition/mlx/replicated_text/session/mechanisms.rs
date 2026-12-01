@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl eredu_core::checkpoint_mechanisms::NativeTextWeights for MlxTextValues {
+impl oi_kit_inference_core::checkpoint_mechanisms::NativeTextWeights for MlxTextValues {
     type Parameters = MlxNeuralBackend;
 
     fn text_output_row(
@@ -19,7 +19,7 @@ impl eredu_core::checkpoint_mechanisms::NativeTextWeights for MlxTextValues {
 
     fn text_parameter_memory(
         queue: &Stream,
-    ) -> Result<Option<eredu_core::capability::ParameterMemoryFacts>, Error> {
+    ) -> Result<Option<oi_kit_inference_core::capability::ParameterMemoryFacts>, Error> {
         crate::composition::mlx::capability::placement_memory(queue)
             .map(Some)
             .map_err(Into::into)

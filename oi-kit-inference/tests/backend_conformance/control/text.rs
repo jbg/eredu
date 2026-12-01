@@ -1,6 +1,6 @@
 use super::*;
-use eredu::api::{GenerationBranchOptions, PreparedObservedGeneration};
-use eredu::runtime::chat::{CapabilitySupport, SemanticSupport, ToolChoice};
+use oi_kit_inference::api::{GenerationBranchOptions, PreparedObservedGeneration};
+use oi_kit_inference::runtime::chat::{CapabilitySupport, SemanticSupport, ToolChoice};
 
 // Deliberately unlike any recognized protocol, including updated LFM templates.
 const TEMPLATE: &str = "{% for message in messages %}{{ message.role }} says: {{ message.content }}\n{% endfor %}{% if add_generation_prompt %}reply begins: {% endif %}";
@@ -100,7 +100,7 @@ fn observed_literal_text_matches_controlled_text_for_unrecognized_templates_and_
                     ordinary.push(record);
                     ControlFlow::Continue(())
                 },
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )
             .unwrap();
         model.reset().unwrap();
@@ -112,7 +112,7 @@ fn observed_literal_text_matches_controlled_text_for_unrecognized_templates_and_
                 &[],
                 Default::default(),
                 collect(&mut controlled),
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )
             .unwrap();
         run.run(collect(&mut controlled)).unwrap();
@@ -128,22 +128,23 @@ fn observed_literal_text_matches_controlled_text_for_unrecognized_templates_and_
         assert_eq!(events, semantic(&controlled));
         #[cfg(feature = "tensor-capture")]
         {
-            let evidence = |record: &eredu::api::ObservedGenerationRecord| match &record.event {
-                ObservedGenerationEvent::Token {
-                    forced,
-                    #[cfg(feature = "tensor-capture")]
-                    captures,
-                    ..
-                } => {
-                    assert!(!forced);
-                    Some(
-                        captures
-                            .as_ref()
-                            .map(|step| (step.records.clone(), step.interventions.clone())),
-                    )
-                }
-                _ => None,
-            };
+            let evidence =
+                |record: &oi_kit_inference::api::ObservedGenerationRecord| match &record.event {
+                    ObservedGenerationEvent::Token {
+                        forced,
+                        #[cfg(feature = "tensor-capture")]
+                        captures,
+                        ..
+                    } => {
+                        assert!(!forced);
+                        Some(
+                            captures
+                                .as_ref()
+                                .map(|step| (step.records.clone(), step.interventions.clone())),
+                        )
+                    }
+                    _ => None,
+                };
             assert_eq!(
                 ordinary.iter().filter_map(evidence).collect::<Vec<_>>(),
                 controlled
@@ -182,7 +183,7 @@ fn unrecognized_chat_stays_strict_while_text_retains_exact_prompt_admissions_and
                 &[],
                 Default::default(),
                 |_| panic!("rejected chat emitted"),
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .err()
             .unwrap();
@@ -203,7 +204,7 @@ fn unrecognized_chat_stays_strict_while_text_retains_exact_prompt_admissions_and
                 &[],
                 control.clone(),
                 collect(&mut records),
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )
             .unwrap();
         assert_eq!(run.status(), GenerationStatus::Prepared);
@@ -276,7 +277,7 @@ fn unrecognized_chat_stays_strict_while_text_retains_exact_prompt_admissions_and
                         assert_eq!(Some(applied.plan_id.as_str()), intervention_id.as_deref());
                         assert_eq!(
                             applied.outcome,
-                            eredu_core::intervention::InterventionOutcome::Applied
+                            oi_kit_inference_core::intervention::InterventionOutcome::Applied
                         );
                         assert_eq!(applied.evidence.len(), 2);
                     }
@@ -307,7 +308,7 @@ fn text_stops_cancellation_and_callback_closure_preserve_committed_prefix() {
                 &["é".into()],
                 control.clone(),
                 collect(&mut records),
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )
             .unwrap();
         if cancel_at == Some(0) {
@@ -336,7 +337,7 @@ fn text_stops_cancellation_and_callback_closure_preserve_committed_prefix() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     let mut calls = 0;
@@ -367,7 +368,7 @@ fn text_snapshots_and_siblings_preserve_unicode_stop_lookbehind_and_bounded_stor
                     &[stop.into()],
                     Default::default(),
                     collect(&mut records),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
             let bounds = SnapshotLimits {
@@ -464,7 +465,7 @@ fn text_admission_never_discards_requested_tools_or_explicit_thinking() {
                     &[],
                     Default::default(),
                     |_| panic!("rejected request emitted"),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .err()
                 .unwrap();
@@ -483,8 +484,8 @@ fn text_admission_never_discards_requested_tools_or_explicit_thinking() {
             tool_choice: ToolChoice::Required,
             ..request()
         }),
-        Err(eredu::api::TextModelError::InvalidRequest(
-            eredu::api::ChatRequestError::RequiredToolsMissing
+        Err(oi_kit_inference::api::TextModelError::InvalidRequest(
+            oi_kit_inference::api::ChatRequestError::RequiredToolsMissing
         ))
     ));
     let raw = model
@@ -501,7 +502,7 @@ fn text_admission_never_discards_requested_tools_or_explicit_thinking() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     run.run(|_| ControlFlow::Continue(())).unwrap();
@@ -553,7 +554,7 @@ fn text_sampling_and_forcing_exclude_sparse_and_padded_ids() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     for id in [2, 66, u32::MAX] {
@@ -610,7 +611,7 @@ fn text_skips_non_eos_special_tokens_and_delivers_protocol_like_text_literally()
             &[],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
         .unwrap();
     for id in [1, 3, 2, eos] {

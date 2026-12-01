@@ -1,17 +1,17 @@
 //! Builds routed sessions from checked modules, bank plans and native mechanisms.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::collections::BTreeMap;
 
-use eredu_nn::{GroupedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_nn::{GroupedNeuralBackend, NeuralBackend, Tensor};
 
 use crate::{
     AddressableGroupedBank, LayeredArchitecture, ParameterBankLoadOptions, ParameterBankResidency,
     ParameterProvider, ReplicatedTextSession, ReplicatedTextSessionMechanisms, RoutedBankId,
     RoutedLayeredArchitecture, RoutedReplicatedTextExecution,
 };
-use eredu_nn::tensor_movement::IndexedMovement;
+use oi_kit_inference_nn::tensor_movement::IndexedMovement;
 
 use super::{
     routed_partition::RoutedTextExecutionError, PreparedCompositeSessionFacts,
@@ -75,10 +75,10 @@ pub trait RoutedPredictionTargetVisitor<B, S, M, P>:
     + super::LocalPredictionResources
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::RuntimeState<B>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
@@ -86,7 +86,7 @@ where
     /// Completed backend adapter.
     type Output;
     /// Backend binding failure.
-    type Error: std::fmt::Display + From<eredu_core::parameters::ParameterError>;
+    type Error: std::fmt::Display + From<oi_kit_inference_core::parameters::ParameterError>;
 
     /// Called immediately before architecture construction begins.
     /// Supplies native residency data for the paired predictor.
@@ -95,7 +95,7 @@ where
         extension: &mut <A as crate::speculative::PredictionTarget<B>>::Extension<M>,
     ) -> Result<crate::ReplicatedWeightOptions<Self::WeightStorage>, Self::Error>
     where
-        A: crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::speculative::PredictionTarget<B>
             + 'static;
 
@@ -114,7 +114,7 @@ where
             >,
         > + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + RoutedLayeredArchitecture<B, S>
             + crate::speculative::PredictionTarget<B>
             + 'static,
@@ -126,10 +126,10 @@ where
 pub trait RoutedPredictionProfileDispatcher<B, M, P>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
 {
@@ -171,7 +171,7 @@ pub trait RoutedTextArchitectureVisitor<B, S, P>:
     Sized + RoutedSessionMechanisms<B, S> + RoutedTextResources<B, StorageError = Self::Error>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::GroupedNeuralBackend,
+        + oi_kit_inference_nn::GroupedNeuralBackend,
     S: crate::LayerRuntimeState<B>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
 {
@@ -185,7 +185,7 @@ where
     type BoundRouted<A>: From<BoundRoutedText<B, A, P, Self::Mechanisms<A>, Self, ()>>
         + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + RoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone;
@@ -384,7 +384,10 @@ impl<A, C, P, R> PreparedRoutedCompositeTextArchitecture<A, C, P, R> {
 }
 
 impl<A, P: RoutedBankBinding> PreparedRoutedTextArchitecture<A, P> {
-    fn validate_row_provider<B: eredu_nn::NeuralBackend, L: crate::RowLookupProvider<B>>(
+    fn validate_row_provider<
+        B: oi_kit_inference_nn::NeuralBackend,
+        L: crate::RowLookupProvider<B>,
+    >(
         &self,
         provider: &Option<L>,
     ) -> Result<(), String> {
@@ -426,8 +429,8 @@ impl<A, P: RoutedBankBinding> PreparedRoutedTextArchitecture<A, P> {
         String,
     >
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
             > + GroupedNeuralBackend,
         M: crate::ReplicatedTextSessionMechanisms<A, B>,
         A: crate::LayeredArchitecture<B, M::State> + crate::RoutedLayeredArchitecture<B, M::State>,
@@ -496,8 +499,8 @@ impl<A, P: RoutedBankBinding> PreparedRoutedTextArchitecture<A, P> {
         String,
     >
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
             > + GroupedNeuralBackend,
         M: crate::ReplicatedTextSessionMechanisms<A, B>,
         A: crate::LayeredArchitecture<B, M::State> + crate::RoutedLayeredArchitecture<B, M::State>,
@@ -551,7 +554,7 @@ impl<A, P: RoutedBankBinding> PreparedRoutedTextArchitecture<A, P> {
     }
 }
 
-pub use eredu_core::preparation::rows::NativeRoutedStorage;
+pub use oi_kit_inference_core::preparation::rows::NativeRoutedStorage;
 
 /// Bank selected and installed by the portable routed driver.
 type RoutedBank<B, N> = crate::expert::SharedAddressableParameterBank<
@@ -586,28 +589,30 @@ pub trait RoutedStorage<B: GroupedNeuralBackend> {
     /// Native context and decoder for already selected rows.
     type RowBinding;
     /// Native storage binding failure.
-    type StorageError: std::fmt::Display + From<eredu_core::parameters::ParameterError>;
+    type StorageError: std::fmt::Display + From<oi_kit_inference_core::parameters::ParameterError>;
 
     /// Supplies exact native row lookup capabilities.
-    fn row_lookup_support(&self) -> impl eredu_core::preparation::rows::NativeRowLookupSupport;
+    fn row_lookup_support(
+        &self,
+    ) -> impl oi_kit_inference_core::preparation::rows::NativeRowLookupSupport;
 
     /// Native checkpoint parameter format support for this pool.
-    type BankParameters: eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
+    type BankParameters: oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
 
     /// Native storage and transfer mechanisms for this bank.
-    type BankMechanisms: eredu_core::residency::ResidencyStorageMechanisms<
-        Storage: eredu_core::residency::ResidencyStorage<Backend = Self::BankParameters>,
+    type BankMechanisms: oi_kit_inference_core::residency::ResidencyStorageMechanisms<
+        Storage: oi_kit_inference_core::residency::ResidencyStorage<Backend = Self::BankParameters>,
     >;
 
     /// Exact native placement for the admitted bank.
     fn bank_residency_context(
         &self,
-    ) -> <Self::BankMechanisms as eredu_core::residency::ResidencyStorageMechanisms>::Context;
+    ) -> <Self::BankMechanisms as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Context;
 
     /// Supplies native recipe lowering and bounded conversion.
     fn bank_materializer(
         &self,
-    ) -> impl eredu_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
+    ) -> impl oi_kit_inference_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
         Parameters = Self::BankParameters,
     >;
 
@@ -621,8 +626,8 @@ pub trait RoutedStorage<B: GroupedNeuralBackend> {
 impl<B, N> RoutedStorage<B> for N
 where
     B: GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_core::checkpoint_mechanisms::CheckpointParameterBackend,
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend,
     B::ParallelContext: Clone + 'static,
     N: NativeRoutedStorage<B>,
     RoutedBank<B, N>: AddressableGroupedBank<B, Error: std::fmt::Display> + TextParameterBanks,
@@ -637,19 +642,21 @@ where
     type BankParameters = N::BankParameters;
     type BankMechanisms = N::BankMechanisms;
 
-    fn row_lookup_support(&self) -> impl eredu_core::preparation::rows::NativeRowLookupSupport {
+    fn row_lookup_support(
+        &self,
+    ) -> impl oi_kit_inference_core::preparation::rows::NativeRowLookupSupport {
         NativeRoutedStorage::row_lookup_support(self)
     }
 
     fn bank_residency_context(
         &self,
-    ) -> <Self::BankMechanisms as eredu_core::residency::ResidencyStorageMechanisms>::Context {
+    ) -> <Self::BankMechanisms as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Context{
         NativeRoutedStorage::bank_residency_context(self)
     }
 
     fn bank_materializer(
         &self,
-    ) -> impl eredu_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
+    ) -> impl oi_kit_inference_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
         Parameters = Self::BankParameters,
     > {
         NativeRoutedStorage::bank_materializer(self)
@@ -667,7 +674,7 @@ where
 /// Installs each selected provider over one physical pool.
 pub fn bind_routed_providers<B: GroupedNeuralBackend, V: RoutedStorage<B>>(
     visitor: &V,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     selection: RoutedProviderBinding<'_>,
 ) -> Result<
     (
@@ -688,7 +695,7 @@ pub fn bind_routed_providers<B: GroupedNeuralBackend, V: RoutedStorage<B>>(
         .install::<crate::residency::ResidencyDriver<V::BankMechanisms>>(
             visitor.bank_residency_context(),
         )
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
         .map_err(PreparedExecutionError::Binding)?;
     use crate::{expert::ScopedParameterBank as _, row_lookup::BindLocalRows as _};
     let pool = V::Bank::from(installed);
@@ -744,7 +751,7 @@ where
     V: RoutedStorage<B>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
     M: ReplicatedTextSessionMechanisms<A, B, PolicyError: std::fmt::Display>,
-    A: LayeredArchitecture<B, M::State, Error = eredu_nn::Error>
+    A: LayeredArchitecture<B, M::State, Error = oi_kit_inference_nn::Error>
         + RoutedLayeredArchitecture<B, M::State>,
 {
     /// The provider owns experts with their layers.
@@ -838,7 +845,7 @@ where
         PolicyError: std::fmt::Display,
         Error: std::fmt::Display,
     >,
-    A: LayeredArchitecture<B, M::State, Error = eredu_nn::Error>
+    A: LayeredArchitecture<B, M::State, Error = oi_kit_inference_nn::Error>
         + RoutedLayeredArchitecture<B, M::State>,
     V: RoutedTextResources<B>,
 {
@@ -882,14 +889,14 @@ pub fn install_routed_prediction<B, A, P, M, V, I, X, Q>(
     binding: super::PredictionBinding,
 ) -> Result<
     BoundRoutedText<B, A, P, M, V, I, super::SelectedPrediction<Q>>,
-    eredu_core::parameters::ParameterError,
+    oi_kit_inference_core::parameters::ParameterError,
 >
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::HyperNeuralBackend,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
     M: ReplicatedTextSessionMechanisms<
         A,
@@ -897,7 +904,7 @@ where
         PolicyError: std::fmt::Display,
         Error: std::fmt::Display,
     >,
-    A: LayeredArchitecture<B, M::State, Error = eredu_nn::Error>
+    A: LayeredArchitecture<B, M::State, Error = oi_kit_inference_nn::Error>
         + RoutedLayeredArchitecture<B, M::State>,
     V: RoutedTextResources<B>,
     X: crate::speculative::PredictionExtensionMaterializer<B>,
@@ -924,7 +931,7 @@ pub fn construct_selected_routed_session<B, S, A, P, V>(
     prepared: PreparedRoutedTextArchitecture<A, P>,
     mechanisms: V::Mechanisms<A>,
     weights: crate::ReplicatedWeightOptions<V::WeightStorage>,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     auxiliary: &[crate::RoutedBankId],
 ) -> Result<
     (
@@ -937,7 +944,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
         + GroupedNeuralBackend,
     S: crate::RuntimeState<B>,
-    A: LayeredArchitecture<B, S, Error = eredu_nn::Error>
+    A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + 'static
         + RoutedLayeredArchitecture<B, S>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
@@ -999,9 +1006,9 @@ where
 }
 
 fn parameter_binding_error<E>(
-    error: eredu_core::parameters::ParameterError,
+    error: oi_kit_inference_core::parameters::ParameterError,
 ) -> PreparedExecutionError<E> {
-    PreparedExecutionError::Binding(eredu_core::BackendFailure::from_error(error))
+    PreparedExecutionError::Binding(oi_kit_inference_core::BackendFailure::from_error(error))
 }
 
 /// Constructs routed composite execution and retains exact processor and admission facts.
@@ -1010,7 +1017,7 @@ pub fn construct_selected_routed_composite_session<B, S, A, P, Req, V>(
     prepared: PreparedRoutedCompositeTextArchitecture<A, A::AdmissionConfig, P, Req>,
     mechanisms: V::Mechanisms<A>,
     weights: crate::ReplicatedWeightOptions<V::WeightStorage>,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     auxiliary: &[crate::RoutedBankId],
 ) -> Result<
     (
@@ -1023,7 +1030,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
         + GroupedNeuralBackend,
     S: crate::LayerRuntimeState<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + RoutedLayeredArchitecture<B, S>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
     V: RoutedSessionMechanisms<B, S> + RoutedStorage<B>,
@@ -1062,7 +1069,7 @@ where
         StateReport: super::session_erasure::TextStateReport,
     > + 'static
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static;
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static;
 
     /// Borrows the exact execution context.
     fn session_context(&self) -> &B::Executor;
@@ -1070,10 +1077,10 @@ where
     /// Supplies native mechanisms for the retained target source.
     fn session_mechanisms<A>(
         &self,
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Self::Mechanisms<A>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static;
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static;
 }
 
 impl<B, S, N> RoutedSessionMechanisms<B, S> for N
@@ -1083,34 +1090,34 @@ where
     S: crate::LayerRuntimeState<B>
         + crate::state::PortableTextState<
             B,
-            <N::Values as eredu_core::backend::NativeTextValues>::Cache,
+            <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Cache,
         > + 'static,
-    N: eredu_core::checkpoint_mechanisms::TextComponentResources<
-            Values: eredu_core::checkpoint_mechanisms::NativeTextWeights<
+    N: oi_kit_inference_core::checkpoint_mechanisms::TextComponentResources<
+            Values: oi_kit_inference_core::checkpoint_mechanisms::NativeTextWeights<
                 Neural = B,
                 Tensor = B::Tensor,
                 Context = B::Executor,
-                Error: From<eredu_core::parameters::ParameterError>,
+                Error: From<oi_kit_inference_core::parameters::ParameterError>,
             > + super::TextPredictionPrimitives,
             Components: crate::ParameterUnitMechanisms<
                 B,
-                UnitError = <N::Values as eredu_core::backend::NativeTextValues>::Error,
+                UnitError = <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Error,
             > + 'static,
         > + super::LocalTextResources<
             LocalResources: super::session_erasure::TextErasureResources<
                 Types: super::session_erasure::TextErasureTypes<
                     Tensor = B::Tensor,
                     Context = B::Executor,
-                    Error = <N::Values as eredu_core::backend::NativeTextValues>::Error,
+                    Error = <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Error,
                 >,
             >,
         >,
 {
-    type WeightStorage = <N::Components as eredu_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>>::ResidencyMechanisms;
+    type WeightStorage = <N::Components as oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>>::ResidencyMechanisms;
     type Mechanisms<A>
         = super::route_assembly::weights::Weights<B, S, N>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static;
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static;
 
     fn session_context(&self) -> &B::Executor {
         self.component_execution()
@@ -1118,10 +1125,10 @@ where
 
     fn session_mechanisms<A>(
         &self,
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Self::Mechanisms<A>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     {
         super::route_assembly::weights::TextRouteWeights::new(source, self.text_components())
     }
@@ -1135,8 +1142,8 @@ pub trait CompositeTextArchitectureVisitor<B, S, P, R, Q>:
     + super::LocalTextResources
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + Clone,
     S: crate::LayerRuntimeState<B>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
@@ -1156,8 +1163,11 @@ where
             >,
         > + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + 'static,
+        A: crate::composite_execution::CompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + 'static,
         A::InputPartPlan: 'static;
 
     /// Concrete executable for this completed route.
@@ -1172,8 +1182,11 @@ where
             >,
         > + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + crate::RoutedLayeredArchitecture<B, S>,
+        A: crate::composite_execution::CompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + crate::RoutedLayeredArchitecture<B, S>,
         A::InputPartPlan: 'static,
         A::StaticModules: Clone;
 }
@@ -1194,8 +1207,11 @@ where
         PolicyError: std::fmt::Display,
         Error: std::fmt::Display,
     >,
-    A: crate::composite_execution::CompositeArchitecture<B, M::State, Error = eredu_nn::Error>
-        + RoutedLayeredArchitecture<B, M::State>,
+    A: crate::composite_execution::CompositeArchitecture<
+            B,
+            M::State,
+            Error = oi_kit_inference_nn::Error,
+        > + RoutedLayeredArchitecture<B, M::State>,
     V: RoutedTextResources<B>,
 {
     bind_routed_text(
@@ -1214,10 +1230,10 @@ pub trait CompositePredictionTargetVisitor<B, S, M, P, R, Q>:
     + super::LocalPredictionResources
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + Clone,
     S: crate::LayerRuntimeState<B>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
@@ -1226,7 +1242,7 @@ where
     /// Completed backend adapter.
     type Output;
     /// Backend binding failure.
-    type Error: std::fmt::Display + From<eredu_core::parameters::ParameterError>;
+    type Error: std::fmt::Display + From<oi_kit_inference_core::parameters::ParameterError>;
 
     /// Records that validated dispatch is about to construct architecture modules.
     /// Configures native resources for the paired prediction extension.
@@ -1235,8 +1251,11 @@ where
         extension: &mut <A as crate::speculative::PredictionTarget<B>>::Extension<M>,
     ) -> Result<crate::ReplicatedWeightOptions<Self::WeightStorage>, Self::Error>
     where
-        A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + crate::speculative::PredictionTarget<B>
+        A: crate::composite_execution::CompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + crate::speculative::PredictionTarget<B>
             + 'static;
 
     /// Concrete executable for this completed route.
@@ -1251,8 +1270,11 @@ where
             >,
         > + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + crate::speculative::PredictionTarget<B>
+        A: crate::composite_execution::CompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + crate::speculative::PredictionTarget<B>
             + 'static,
         A::InputPartPlan: 'static;
 
@@ -1271,8 +1293,11 @@ where
             >,
         > + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + crate::RoutedLayeredArchitecture<B, S>
+        A: crate::composite_execution::CompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + crate::RoutedLayeredArchitecture<B, S>
             + crate::speculative::PredictionTarget<B>,
         A::InputPartPlan: 'static,
         A::StaticModules: Clone;
@@ -1287,15 +1312,15 @@ pub fn bind_local_composite_prediction<B, S, M, P, R, Q, A, V>(
 ) -> Result<V::Output, V::Error>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + Clone,
     S: crate::LayerRuntimeState<B>,
     P: RoutedBankBinding<Resident: crate::ParameterProvider<B>>,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::speculative::PredictionTarget<B>
         + 'static,
     A::InputPartPlan: 'static,
@@ -1321,13 +1346,13 @@ where
 
 /// Native resources for materializing an independently prepared routed predictor.
 pub trait RetainedRoutedPredictionMechanisms<B, S>:
-    Sized + RoutedStorage<B, StorageError: From<eredu_core::BackendFailure>> + RoutedSessionMechanisms<B, S, WeightStorage = <Self::Materializer as eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms> + RoutedTextResources<B>
+    Sized + RoutedStorage<B, StorageError: From<oi_kit_inference_core::BackendFailure>> + RoutedSessionMechanisms<B, S, WeightStorage = <Self::Materializer as oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms> + RoutedTextResources<B>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::LayerRuntimeState<B> + crate::PredictionModelState<B>,
 {
     /// Native extension materialization and state.
@@ -1346,19 +1371,19 @@ where
 impl<B, S, N, M> RetainedRoutedPredictionMechanisms<B, S> for N
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::LayerRuntimeState<B> + crate::PredictionModelState<B>,
     M: crate::speculative::PredictionExtensionMaterializer<
             B,
             ModelState = S,
             Error = N::StorageError,
         > + 'static,
-    N: eredu_core::checkpoint_mechanisms::TextComponentResources<
+    N: oi_kit_inference_core::checkpoint_mechanisms::TextComponentResources<
             Values: super::TextPredictionPrimitives<Materializer = M, Context = B::Executor>,
-        > + RoutedStorage<B, StorageError: From<eredu_core::BackendFailure>>
+        > + RoutedStorage<B, StorageError: From<oi_kit_inference_core::BackendFailure>>
         + RoutedSessionMechanisms<B, S, WeightStorage = M::ResidencyMechanisms>
         + RoutedTextResources<B>,
 {
@@ -1400,8 +1425,8 @@ pub fn construct_retained_routed_prediction<B, S, A, P, W, V, I>(
     visitor: &V,
     prepared: PreparedRoutedTextArchitecture<A, P>,
     prediction: W,
-    target_source: eredu_checkpoint::store::SharedCheckpointSource,
-    provider_source: eredu_checkpoint::store::SharedCheckpointSource,
+    target_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    provider_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ingress: I,
     binding: super::PredictionBinding,
 ) -> Result<
@@ -1410,13 +1435,13 @@ pub fn construct_retained_routed_prediction<B, S, A, P, W, V, I>(
 >
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::LayerRuntimeState<B>
         + crate::PredictionModelState<B, LayerState: crate::RuntimeAppendStreams<B>>,
-    A: LayeredArchitecture<B, S, Error = eredu_nn::Error>
+    A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + 'static
         + RoutedLayeredArchitecture<B, S>,
     P: RoutedBankBinding<
@@ -1427,7 +1452,7 @@ where
     W: crate::speculative::PreparedRoutedPrediction<B, A>,
     V: RetainedRoutedPredictionMechanisms<B, S>,
 {
-    use eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization;
+    use oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization;
     let auxiliary = prediction.banks();
     let mut context = V::Materializer::bind_source(
         prediction.source().clone(),
@@ -1521,10 +1546,10 @@ pub trait RetainedRoutedTextPrediction<B, S, P>:
     RetainedRoutedPredictionMechanisms<B, S> + RoutedTextArchitectureVisitor<B, S, P>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::LayerRuntimeState<B>
         + crate::PredictionModelState<B, LayerState: crate::RuntimeAppendStreams<B>>,
     P: RoutedBankBinding<
@@ -1537,7 +1562,7 @@ where
     type BoundRetainedPrediction<A, W>: From<BoundRetainedRoutedPrediction<B, S, A, P, W, Self, ()>>
         + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + RoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone,
@@ -1548,10 +1573,10 @@ where
 pub trait RetainedCompositePrediction<B, S, P>: RetainedRoutedPredictionMechanisms<B, S>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::LayerRuntimeState<B>
         + crate::PredictionModelState<B, LayerState: crate::RuntimeAppendStreams<B>>,
     P: RoutedBankBinding<
@@ -1576,8 +1601,11 @@ where
             >,
         > + crate::executable_binding::TextExecutableRoute<Self::Published>
     where
-        A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
-            + RoutedLayeredArchitecture<B, S>,
+        A: crate::composite_execution::CompositeArchitecture<
+                B,
+                S,
+                Error = oi_kit_inference_nn::Error,
+            > + RoutedLayeredArchitecture<B, S>,
         A::InputPartPlan: 'static,
         A::StaticModules: Clone,
         W: crate::speculative::PreparedRoutedPrediction<B, A>;
@@ -1589,19 +1617,19 @@ pub fn construct_retained_composite_prediction<B, S, A, P, Req, W, V>(
     visitor: V,
     prepared: PreparedRoutedCompositeTextArchitecture<A, A::AdmissionConfig, P, Req>,
     prediction: W,
-    target_source: eredu_checkpoint::store::SharedCheckpointSource,
-    provider_source: eredu_checkpoint::store::SharedCheckpointSource,
+    target_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    provider_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     binding: super::PredictionBinding,
 ) -> Result<V::Published, PreparedExecutionError<V::StorageError>>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::LayerRuntimeState<B>
         + crate::PredictionModelState<B, LayerState: crate::RuntimeAppendStreams<B>>,
-    A: crate::composite_execution::CompositeArchitecture<B, S, Error = eredu_nn::Error>
+    A: crate::composite_execution::CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + RoutedLayeredArchitecture<B, S>,
     A::InputPartPlan: 'static,
     A::StaticModules: Clone,

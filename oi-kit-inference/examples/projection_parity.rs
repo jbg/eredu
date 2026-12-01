@@ -1,12 +1,12 @@
 //! Released-checkpoint A/B validation of shared projection integration.
 //! Captures invalidate performance measurements; use projection_baseline for those.
 use anyhow::{ensure, Context};
-use eredu::{api::*, runtime::chat::ChatTemplateRequest};
-use eredu_backend_mlx::{
+use oi_kit_inference::{api::*, runtime::chat::ChatTemplateRequest};
+use oi_kit_inference_backend_mlx::{
     backend::nn::projection_profile::{CastGemmReference, ProjectionCapture},
     MlxBackendFactory,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::*, residency::ParameterConversionRetentionPolicy, DraftPlacementPlan, DraftingPlan,
     ExecutionPlan, GenerationConfigOverrides, TensorObservationData, TextGenerationConfig,
 };
@@ -33,7 +33,7 @@ fn capture_plan(positions: usize, speculative: bool) -> CapturePlan {
     };
     CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: if speculative {
             vec![selection("logits", true, true, 0)]
         } else {
@@ -104,9 +104,10 @@ fn main() -> anyhow::Result<()> {
             max_bytes: args[2].parse()?,
         }
     };
-    eredu_backend_mlx::set_allocator_cache_limit(0)?;
-    let plan = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "metal:0")?)
-        .with_parameter_conversion_retention(Some(policy));
+    oi_kit_inference_backend_mlx::set_allocator_cache_limit(0)?;
+    let plan =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "metal:0")?)
+            .with_parameter_conversion_retention(Some(policy));
     let settings = PreparedChatGenerationSettings {
         overrides: GenerationConfigOverrides {
             temperature: Some(0.0),
@@ -165,7 +166,7 @@ fn main() -> anyhow::Result<()> {
                     &[],
                     Default::default(),
                     |r| collect(r.generation),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )?;
                 while run.finish_reason().is_none() {
                     run.step(|r| collect(r.generation))?;
@@ -177,7 +178,7 @@ fn main() -> anyhow::Result<()> {
                     &[],
                     Default::default(),
                     collect,
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )?;
             }
             ensure!(decisions.len() == 8, "missing captured predictions");
@@ -201,7 +202,7 @@ fn main() -> anyhow::Result<()> {
     }
     let expected_tokens: Vec<_> = baseline.as_ref().unwrap().iter().map(|d| d.0).collect();
     let spec_plan = plan.with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: path.display().to_string(),
         placement: DraftPlacementPlan::Target,
         max_draft_tokens: 2,
@@ -225,7 +226,7 @@ fn main() -> anyhow::Result<()> {
             ..Default::default()
         })?;
         let output = loaded.generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Text,
+            output_mode: oi_kit_inference::api::OutputMode::Text,
             control_handle: None,
             input: PreparedChatInput::token_ids(&chat, vec![1; positions]),
 
@@ -248,7 +249,7 @@ fn main() -> anyhow::Result<()> {
         let output = loaded
             .with_controlled(
                 GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Text,
+                    output_mode: oi_kit_inference::api::OutputMode::Text,
                     control_handle: None,
                     input: PreparedChatInput::token_ids(&chat, vec![1; positions]),
 

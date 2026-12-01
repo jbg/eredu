@@ -4,24 +4,24 @@
 //! parameter and cache mechanisms; they do not resolve artifacts or interpret
 //! checkpoint layouts. Session admission and publication remain caller-owned.
 
-use eredu_core::sampling::DenseSamplingBackend;
+use oi_kit_inference_core::sampling::DenseSamplingBackend;
 
-use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparation;
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparation;
 
-use eredu_core::realtime_mechanisms::RealtimeJointStateParts;
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeJointStateParts;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::rnnt::RnntExecution;
-use eredu_codec::{
+use oi_kit_inference_codec::{
     ear_decoder_layered::DecoderExecution, ear_encoder_layered::EncoderExecution,
     prvq_layered::QuantizerExecution,
 };
-use eredu_core::BackendFailure;
-use eredu_nn::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, Tensor,
     TensorElementType,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     LayerRuntimeState, LayeredInvocation, LayeredTensorCohort, LocalComponentMechanisms,
     ParameterUnitMechanisms, RealtimeGenerationBranch, RuntimeStateComponents,
 };
@@ -72,7 +72,7 @@ pub enum VoiceChatConstructionError {
     StateGeometry(#[from] NeuralStateGeometryError),
     /// Native submission or completion failed, preserving the original source.
     #[error("VoiceChat component materialization failed: {0}")]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
     /// The selected artifact task did not retain a required companion component.
     #[error("coupled VoiceChat construction requires retained component {0:?}")]
     MissingComponent(Component),
@@ -238,8 +238,8 @@ impl<'a> PreparedVoiceChatConstruction<'a> {
             + ComponentPreparation<Context = <B::Tensor as Tensor>::Context>,
         C: LayeredTensorCohort<B>,
     {
-        use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
-        eredu_runtime::automatic_support::initialize_allocator_defaults(
+        use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+        oi_kit_inference_runtime::automatic_support::initialize_allocator_defaults(
             mechanisms.allocator_cache_defaults(),
         )?;
         let scope = mechanisms.begin_component_preparation()?;
@@ -254,7 +254,7 @@ impl<'a> PreparedVoiceChatConstruction<'a> {
             let backbone = self
                 .backbone
                 .prepare_local::<B, S>(policy.backbone(), context)
-                .map_err(eredu_core::BackendFailure::from_error);
+                .map_err(oi_kit_inference_core::BackendFailure::from_error);
             let backbone = backbone_scope.finish(backbone)?.bind(mechanisms, context)?;
             Ok((
                 VoiceChatComponents {
@@ -453,7 +453,7 @@ where
             Y,
             Z,
             W,
-            eredu_codec::ear::AudioDecoder<B, D, Q>,
+            oi_kit_inference_codec::ear::AudioDecoder<B, D, Q>,
             F,
         >,
         TtsError,

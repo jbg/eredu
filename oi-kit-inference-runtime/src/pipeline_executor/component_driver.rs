@@ -1,19 +1,21 @@
 //! Portable construction of component pipelines from exact rank resources.
 
-use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
 
-use eredu_core::communication::{pipeline::ComponentPipelineMechanisms, CommunicationAuthority};
+use oi_kit_inference_core::communication::{
+    pipeline::ComponentPipelineMechanisms, CommunicationAuthority,
+};
 use std::borrow::Borrow;
 
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     BroadcastBackend, CommunicationTensorMetadata, FailureAgreementBackend,
     PartitionTensorAllocator, PipelineActivationDtype, PointToPointBackend, RankCommunication,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     BackendFailure, BoundedCompletionOutcome, CollectiveGroupId, DistributedCommitEpoch,
     DistributedCommitOutcome,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     BoundComponentPipeline, DenseDiskStreamReport, DistributedExecutionPhase, ExecutionUnitAddress,
@@ -52,7 +54,7 @@ pub struct ComponentPipelineResources<C: RankCommunication, P> {
     pub(super) policy: P,
     pub(super) communication: PartitionCommunication<C::Backend, C::Group, C::Route, C::Metadata>,
     pub(super) parallel: Option<C::Parallel>,
-    pub(super) executor: <C::Backend as eredu_core::SubmissionBackend>::OwnedExecutor,
+    pub(super) executor: <C::Backend as oi_kit_inference_core::SubmissionBackend>::OwnedExecutor,
 }
 
 pub(super) fn assemble_component_pipeline<A, B, S, C, P, F, O>(
@@ -69,7 +71,7 @@ where
     C: RankCommunication<Backend = B, Parallel = B::ParallelContext>,
     S: RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
-    A::Error: From<eredu_nn::Error>,
+    A::Error: From<oi_kit_inference_nn::Error>,
     P: LayerwisePolicy<B, A::Unit> + Clone,
     F: PartitionTensorAllocator<B>,
     O: ComponentPipelineMechanisms<B>,
@@ -134,7 +136,7 @@ where
     B::ParallelContext: Sized,
     S: RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S>,
-    A::Error: From<eredu_nn::Error>,
+    A::Error: From<oi_kit_inference_nn::Error>,
     P: LayerwisePolicy<B, A::Unit>,
     F: PartitionTensorAllocator<B>,
     G: Borrow<B::CommunicationGroup>,
@@ -146,7 +148,7 @@ where
     policy: P,
     mechanisms: O,
     authority: CommunicationAuthority,
-    completion_wait: eredu_core::BoundedCompletionWait,
+    completion_wait: oi_kit_inference_core::BoundedCompletionWait,
     failed: bool,
 }
 
@@ -155,12 +157,12 @@ where
     B: PointToPointBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
         + BroadcastBackend
         + FailureAgreementBackend
-        + eredu_core::communication::SumReductionBackend
-        + eredu_core::communication::UnevenGatherBackend,
+        + oi_kit_inference_core::communication::SumReductionBackend
+        + oi_kit_inference_core::communication::UnevenGatherBackend,
     B::ParallelContext: Sized,
     S: RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S> + 'static,
-    A::Error: From<eredu_nn::Error>,
+    A::Error: From<oi_kit_inference_nn::Error>,
     P: LayerwisePolicy<B, A::Unit>,
     P::Error: std::error::Error + Send + Sync + 'static,
     F: PartitionTensorAllocator<B>,
@@ -179,7 +181,7 @@ where
         prepare_output: impl FnOnce(B::Tensor) -> Result<(T, Vec<B::Tensor>), BackendFailure>,
     ) -> Result<(T, DistributedCommitOutcome), BackendFailure>
     where
-        S: eredu_nn::RetainedTensorRoots<B::Tensor>,
+        S: oi_kit_inference_nn::RetainedTensorRoots<B::Tensor>,
     {
         if !<Strategy<A, B, S, P, F, G, R, I> as ReplicatedTextExecutionStrategy<
             A,
@@ -307,12 +309,12 @@ where
     B: PointToPointBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
         + BroadcastBackend
         + FailureAgreementBackend
-        + eredu_core::communication::SumReductionBackend
-        + eredu_core::communication::UnevenGatherBackend,
+        + oi_kit_inference_core::communication::SumReductionBackend
+        + oi_kit_inference_core::communication::UnevenGatherBackend,
     B::ParallelContext: Sized,
     S: RuntimeState<B>,
     A: PipelinePartitionArchitecture<B, S> + 'static,
-    A::Error: From<eredu_nn::Error>,
+    A::Error: From<oi_kit_inference_nn::Error>,
     P: LayerwisePolicy<B, A::Unit, Error: std::error::Error + Send + Sync + 'static>
         + crate::UnitResidencyTelemetry<Error: std::error::Error + Send + Sync + 'static>,
     F: PartitionTensorAllocator<B>,
@@ -373,7 +375,7 @@ where
         project: impl FnOnce(B::Tensor) -> Result<(T, Vec<B::Tensor>), BackendFailure>,
     ) -> Result<(T, DistributedCommitOutcome), BackendFailure>
     where
-        S: eredu_nn::RetainedTensorRoots<B::Tensor>,
+        S: oi_kit_inference_nn::RetainedTensorRoots<B::Tensor>,
     {
         if self.failed {
             return Err(contract(

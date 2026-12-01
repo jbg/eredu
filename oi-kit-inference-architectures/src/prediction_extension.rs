@@ -1,8 +1,10 @@
 //! Prepared neutral construction for embedded prediction extensions.
 
-use eredu_runtime::speculative::validate_selected_capture_shapes;
-use eredu_runtime::speculative::{materialize_prediction_module, materialize_prediction_units};
-use eredu_runtime::speculative::{
+use oi_kit_inference_runtime::speculative::validate_selected_capture_shapes;
+use oi_kit_inference_runtime::speculative::{
+    materialize_prediction_module, materialize_prediction_units,
+};
+use oi_kit_inference_runtime::speculative::{
     PredictionModule, PredictionPoolingState, SequentialPredictionCache,
 };
 
@@ -12,7 +14,9 @@ pub use selection::SelectedPredictionParameters;
 mod bindings;
 use bindings::{PredictionBindingIndex, PreparedPredictionBindings};
 mod qwen4_exp;
-pub use eredu_runtime::speculative::{PredictionConstructionError, PreparedRoutedPrediction};
+pub use oi_kit_inference_runtime::speculative::{
+    PredictionConstructionError, PreparedRoutedPrediction,
+};
 pub(crate) use qwen4_exp::speculative_contract as qwen4_speculative_contract;
 pub use qwen4_exp::{
     MaterializedQwen4Prediction, PreparedQwen4PredictionWeights, Qwen4PredictionTarget,
@@ -24,28 +28,28 @@ pub(crate) mod invocation;
 mod placement;
 pub(crate) mod residency;
 mod resources;
-pub use eredu_runtime::speculative::{
+use invocation::prediction_invocation;
+pub use oi_kit_inference_runtime::speculative::{
     MaterializedPredictionExecutor, ModelPredictionStateProfile, PoolingPredictionStateProfile,
     PredictionStateLifecycle, SequentialPredictionStateProfile,
 };
-pub use eredu_runtime::speculative::{
+pub use oi_kit_inference_runtime::speculative::{
     PredictionExtensionMaterializer, PredictionInvocation, PredictionModuleRole,
     PredictionModuleVisitor, PredictionOperationInvoker, PreparedPredictionUnit,
 };
-use invocation::prediction_invocation;
 pub(crate) use placement::PredictionPlacementSlot;
 pub use placement::PreparedPredictionPlacement;
 
-use eredu_core::{cache::LayerCachePolicy, ParallelRankTopology, ParallelTopology};
-use eredu_nn::{
+use oi_kit_inference_core::{cache::LayerCachePolicy, ParallelRankTopology, ParallelTopology};
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
     Parameterized, Tensor,
 };
-use eredu_runtime::{state::PortableTextState, LocalModelLayout, StateLayout};
-use eredu_runtime::{
+use oi_kit_inference_runtime::{state::PortableTextState, LocalModelLayout, StateLayout};
+use oi_kit_inference_runtime::{
     ReplicatedTextMaterializationTask, ReplicatedTextOutputCompanion, RuntimeStateComponents,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     SpeculativeArchitectureCompatibilityProof, SpeculativeCaptureEntry, SpeculativeCaptureSchema,
     SpeculativeIdentity, SpeculativeMechanism, SpeculativeMechanismRequirements,
     SpeculativePlacementRequest, SpeculativeRealizationRequirements, SpeculativeSelectionRequest,
@@ -173,11 +177,14 @@ enum EmbeddedCaptureContract {
 
 fn speculative_identity(
     value: impl Into<String>,
-) -> Result<SpeculativeIdentity, eredu_core::artifact::ArtifactError> {
+) -> Result<SpeculativeIdentity, oi_kit_inference_core::artifact::ArtifactError> {
     SpeculativeIdentity::new(value).map_err(|error| invalid(error.to_string()))
 }
 
-fn positive(value: i32, field: &str) -> Result<usize, eredu_core::artifact::ArtifactError> {
+fn positive(
+    value: i32,
+    field: &str,
+) -> Result<usize, oi_kit_inference_core::artifact::ArtifactError> {
     usize::try_from(value)
         .ok()
         .filter(|value| *value > 0)
@@ -194,7 +201,7 @@ fn embedded_family_contract(
     extension: &PredictionExtensionPlan,
     batch: usize,
     sequence: usize,
-) -> Result<EmbeddedFamilyContract, eredu_core::artifact::ArtifactError> {
+) -> Result<EmbeddedFamilyContract, oi_kit_inference_core::artifact::ArtifactError> {
     validate_extension_contract(extension)?;
     let depth = NonZeroUsize::new(extension.depth())
         .ok_or_else(|| invalid("embedded prediction depth must be positive"))?;
@@ -342,13 +349,13 @@ fn embedded_family_contract(
 /// architecture-selected block may publish multiple proposal rows from one materialized unit.
 pub fn embedded_prediction_capacity(
     extension: &PredictionExtensionPlan,
-) -> Result<NonZeroUsize, eredu_core::artifact::ArtifactError> {
+) -> Result<NonZeroUsize, oi_kit_inference_core::artifact::ArtifactError> {
     embedded_family_contract(extension, 1, 1).map(|contract| contract.architecture_capacity)
 }
 
 fn topology_identity(
     topology: ParallelRankTopology,
-) -> Result<SpeculativeIdentity, eredu_core::artifact::ArtifactError> {
+) -> Result<SpeculativeIdentity, oi_kit_inference_core::artifact::ArtifactError> {
     speculative_identity(format!(
         "tp={}:{};pp={}:{};ep={}:{};dp={}:{}",
         topology.tensor_parallel_size(),
@@ -365,7 +372,7 @@ fn topology_identity(
 fn capture_schema(
     family: &EmbeddedFamilyContract,
     owner: SpeculativeIdentity,
-) -> Result<SpeculativeCaptureSchema, eredu_core::artifact::ArtifactError> {
+) -> Result<SpeculativeCaptureSchema, oi_kit_inference_core::artifact::ArtifactError> {
     let (detail, entries) = match &family.capture {
         EmbeddedCaptureContract::Single {
             path,
@@ -422,7 +429,7 @@ fn capture_schema(
 pub fn embedded_speculative_contract(
     extension: &PredictionExtensionPlan,
     request: EmbeddedSpeculativeContractRequest,
-) -> Result<EmbeddedSpeculativeContract, eredu_core::artifact::ArtifactError> {
+) -> Result<EmbeddedSpeculativeContract, oi_kit_inference_core::artifact::ArtifactError> {
     let batch = request.maximum_batch_size.get();
     let sequence = request.maximum_sequence_length.get();
     let family = embedded_family_contract(extension, batch, sequence)?;
@@ -432,7 +439,7 @@ pub fn embedded_speculative_contract(
 fn finish_embedded_speculative_contract(
     family: EmbeddedFamilyContract,
     request: EmbeddedSpeculativeContractRequest,
-) -> Result<EmbeddedSpeculativeContract, eredu_core::artifact::ArtifactError> {
+) -> Result<EmbeddedSpeculativeContract, oi_kit_inference_core::artifact::ArtifactError> {
     if request.maximum_draft_tokens > family.architecture_capacity {
         return Err(invalid(format!(
             "requested embedded draft capacity {} exceeds architecture capacity {}",
@@ -508,7 +515,7 @@ impl DsparkPredictionStrategy {
     /// Constructs the fused strategy from one complete DSpark configuration.
     pub fn from_args(
         args: &crate::deepseek::V4Args,
-    ) -> Result<Self, eredu_core::artifact::ArtifactError> {
+    ) -> Result<Self, oi_kit_inference_core::artifact::ArtifactError> {
         args.validate()
             .map_err(|error| invalid(error.to_string()))?;
         let config = args
@@ -542,7 +549,9 @@ impl DsparkPredictionStrategy {
     }
 
     /// Returns the exact final dimension of the concatenated target capture.
-    pub fn target_capture_width(&self) -> Result<i32, eredu_core::artifact::ArtifactError> {
+    pub fn target_capture_width(
+        &self,
+    ) -> Result<i32, oi_kit_inference_core::artifact::ArtifactError> {
         i32::try_from(self.capture_policy.len())
             .ok()
             .and_then(|count| count.checked_mul(self.hidden_size))
@@ -553,7 +562,7 @@ impl DsparkPredictionStrategy {
     pub fn validate_target_capture_shape(
         &self,
         shape: &[i32],
-    ) -> Result<(), eredu_core::artifact::ArtifactError> {
+    ) -> Result<(), oi_kit_inference_core::artifact::ArtifactError> {
         let width = self.target_capture_width()?;
         if shape.len() != 3 || shape[0] <= 0 || shape[1] <= 0 || shape[2] != width {
             return Err(invalid(format!(
@@ -567,7 +576,7 @@ impl DsparkPredictionStrategy {
     pub fn validate_proposal_capacity(
         &self,
         capacity: usize,
-    ) -> Result<(), eredu_core::artifact::ArtifactError> {
+    ) -> Result<(), oi_kit_inference_core::artifact::ArtifactError> {
         let maximum = self.proposal_capacity();
         if capacity == 0 || capacity > maximum {
             return Err(invalid(format!(
@@ -583,7 +592,7 @@ fn prepare_prediction_unit<T: 'static, M: Parameterized<T>>(
     source: M,
     local: M,
     bindings: PreparedPredictionBindings,
-) -> Result<PreparedPredictionUnit<M>, eredu_core::artifact::ArtifactError> {
+) -> Result<PreparedPredictionUnit<M>, oi_kit_inference_core::artifact::ArtifactError> {
     PreparedPredictionUnit::new(source, local, bindings.tasks, bindings.role)
         .map_err(|error| invalid(error.to_string()))
 }
@@ -636,7 +645,7 @@ where
         /// Exact tensor-placement layout used to lower global bindings.
         layout: std::sync::Arc<LocalModelLayout>,
         /// Global declaration used by the same placement compiler.
-        parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+        parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
         /// Ordered checkpoint-global/rank-local unit pairs.
         units: Vec<PreparedPredictionUnit<crate::deepseek::v3::Unit<B>>>,
         /// Exact prediction-only local state geometry retained before binding.
@@ -647,7 +656,7 @@ where
         /// Exact tensor-placement layout used to lower global bindings.
         layout: std::sync::Arc<LocalModelLayout>,
         /// Global declaration used by the same placement compiler.
-        parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+        parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
         /// Ordered checkpoint-global/rank-local unit pairs.
         units: Vec<PreparedPredictionUnit<crate::deepseek::v4::Unit<B>>>,
         /// Ordered rank-local cache policy for every prediction unit.
@@ -660,7 +669,7 @@ where
         /// Exact tensor-placement layout used to lower global bindings.
         layout: std::sync::Arc<LocalModelLayout>,
         /// Global declaration used by the same placement compiler.
-        parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+        parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
         /// Fused strategy and its checkpoint-global/rank-local pinned modules.
         extension: PreparedDsparkPredictionExtension<B>,
         /// Ordered checkpoint-global/rank-local ordinary DSpark block pairs.
@@ -675,7 +684,7 @@ where
         /// Exact layout used to bind replicated depths and shared target shards.
         layout: std::sync::Arc<LocalModelLayout>,
         /// Global declaration retaining static prediction and target ownership.
-        parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+        parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
         /// Ordered checkpoint-global/executable depth pairs.
         units: Vec<PreparedPredictionUnit<crate::inkling::MtpDepth<B>>>,
         /// One canonical chain normalization, when configured.
@@ -688,7 +697,7 @@ where
         /// Exact tensor-placement layout used to lower global bindings.
         layout: std::sync::Arc<LocalModelLayout>,
         /// Global declaration used by the same placement compiler.
-        parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+        parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
         /// Ordered checkpoint-global/rank-local unit pairs.
         units: Vec<PreparedPredictionUnit<crate::qwen::hybrid::PredictionUnit<B>>>,
         /// One canonical shared fusion/normalization module per replica.
@@ -701,7 +710,7 @@ where
         /// Exact tensor-placement layout used to lower global bindings.
         layout: std::sync::Arc<LocalModelLayout>,
         /// Global declaration used by the same placement compiler.
-        parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+        parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
         /// Prediction-step groups in architecture execution order.
         groups: Vec<Vec<PreparedPredictionUnit<crate::nemotron_h::PredictionUnit<B>>>>,
         /// Exact prediction-only state layout.
@@ -709,7 +718,7 @@ where
     },
 }
 
-pub use eredu_runtime::PredictionModelState;
+pub use oi_kit_inference_runtime::PredictionModelState;
 
 /// Architecture-owned prediction topology after generic backend
 /// materialization.
@@ -992,7 +1001,7 @@ pub(crate) trait NemotronHPredictionTarget<B>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
 {
     fn embed_prediction(
@@ -1000,7 +1009,7 @@ where
         tokens: &B::Tensor,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>;
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>;
 
     fn project_prediction(
         &mut self,
@@ -1008,14 +1017,14 @@ where
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error>;
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>;
 }
 
 impl<B> NemotronHPredictionTarget<B> for crate::nemotron_h::PartitionedLayeredModel<B>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
 {
     fn embed_prediction(
@@ -1023,7 +1032,7 @@ where
         tokens: &B::Tensor,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         match parallel {
             Some(parallel) => self
                 .kernel_mut()
@@ -1038,7 +1047,7 @@ where
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.kernel_mut().project_prediction_instrumented(
             hidden,
             parallel,
@@ -1052,7 +1061,7 @@ impl<B> NemotronHPredictionTarget<B> for crate::nemotron_h::LayeredModel<B>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
 {
     fn embed_prediction(
@@ -1060,13 +1069,13 @@ where
         tokens: &B::Tensor,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
-        use eredu_nn::EmbeddingOperator;
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
+        use oi_kit_inference_nn::EmbeddingOperator;
         match parallel {
             Some(parallel) => B::vocabulary_parallel_lookup(
                 &mut self.kernel_mut().static_modules_mut().embeddings,
                 tokens,
-                eredu_nn::EmbeddingLookupPolicy::Strict,
+                oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
                 parallel,
                 context,
             ),
@@ -1084,7 +1093,7 @@ where
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.kernel_mut().static_modules_mut().project_instrumented(
             hidden,
             parallel,
@@ -1107,20 +1116,26 @@ where
     tokens: &'a B::Tensor,
     cache: &'a mut SequentialPredictionCache<B, M>,
     depth: usize,
-    pass: eredu_runtime::ExpertPass,
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    pass: oi_kit_inference_runtime::ExpertPass,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
 
-impl<B, S, M> eredu_runtime::PredictionTargetOperation<crate::deepseek::v3::Model<B>, B, S>
+impl<B, S, M>
+    oi_kit_inference_runtime::PredictionTargetOperation<crate::deepseek::v3::Model<B>, B, S>
     for V3PredictionOperation<'_, '_, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + GroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     crate::deepseek::v3::Model<B>:
-        eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     M: PredictionExtensionMaterializer<B>,
 {
     type Output = crate::deepseek::mtp::PredictionOutput<B::Tensor>;
@@ -1131,7 +1146,7 @@ where
         _state: &mut S,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         M::invoke_module(self.unit, context, |unit| {
             let outcome = (|| {
                 if let Some(observer) = self.observer {
@@ -1171,7 +1186,7 @@ where
             })();
             prediction_invocation(
                 outcome,
-                eredu_runtime::RuntimeLayerState::<B>::retained_values(self.cache),
+                oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values(self.cache),
                 |output| [&output.logits, &output.hidden, &output.tokens],
             )
         })
@@ -1191,22 +1206,28 @@ where
     tokens: &'a B::Tensor,
     cache: &'a mut PredictionPoolingState<B, M>,
     depth: usize,
-    pass: eredu_runtime::ExpertPass,
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    pass: oi_kit_inference_runtime::ExpertPass,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
 
-impl<B, S, M> eredu_runtime::PredictionTargetOperation<crate::deepseek::v4::Model<B>, B, S>
+impl<B, S, M>
+    oi_kit_inference_runtime::PredictionTargetOperation<crate::deepseek::v4::Model<B>, B, S>
     for V4PredictionOperation<'_, '_, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + GroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     crate::deepseek::v4::Model<B>:
-        eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     M: PredictionExtensionMaterializer<B>,
-    PredictionPoolingState<B, M>: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    PredictionPoolingState<B, M>: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
 {
     type Output = crate::deepseek::mtp::PredictionOutput<B::Tensor>;
 
@@ -1216,7 +1237,7 @@ where
         _state: &mut S,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         M::invoke_module(self.unit, context, |unit| {
             let outcome = (|| {
                 let hidden = architecture
@@ -1263,7 +1284,7 @@ where
             })();
             prediction_invocation(
                 outcome,
-                eredu_runtime::RuntimeLayerState::<B>::retained_values(self.cache),
+                oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values(self.cache),
                 |output| [&output.logits, &output.hidden, &output.tokens],
             )
         })
@@ -1285,10 +1306,18 @@ where
         tokens: &B::Tensor,
         depth: usize,
         state: &mut M::ModelState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         M: PredictionExtensionMaterializer<B>,
         Self: Sized;
@@ -1309,10 +1338,18 @@ where
         tokens: &B::Tensor,
         depth: usize,
         state: &mut M::ModelState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         M: PredictionExtensionMaterializer<B>,
     {
@@ -1320,7 +1357,9 @@ where
             .prediction_layers_mut()
             .get_mut(depth)
             .ok_or_else(|| {
-                eredu_nn::Error::backend("Inkling MTP state has no selected prediction depth")
+                oi_kit_inference_nn::Error::backend(
+                    "Inkling MTP state has no selected prediction depth",
+                )
             })?;
         let embeddings = match parallel {
             Some(parallel) => self.mtp_token_embeddings_parallel(tokens, parallel, context)?,
@@ -1356,13 +1395,13 @@ where
     }
 }
 
-impl<B, D, K, R> InklingPredictionTarget<B> for eredu_runtime::ComponentAdapter<D, K, R>
+impl<B, D, K, R> InklingPredictionTarget<B> for oi_kit_inference_runtime::ComponentAdapter<D, K, R>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + GroupedNeuralBackend
         + HyperNeuralBackend,
-    D: std::borrow::Borrow<eredu_runtime::ComponentDefinition>,
+    D: std::borrow::Borrow<oi_kit_inference_runtime::ComponentDefinition>,
     K: InklingPredictionTarget<B>,
 {
     fn prediction_step<M>(
@@ -1373,10 +1412,18 @@ where
         tokens: &B::Tensor,
         depth: usize,
         state: &mut M::ModelState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         M: PredictionExtensionMaterializer<B>,
     {
@@ -1400,18 +1447,23 @@ where
     tokens: &'a B::Tensor,
     depth: usize,
     state: &'a mut M::ModelState,
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
 
-impl<A, B, S, M> eredu_runtime::PredictionTargetOperation<A, B, S>
+impl<A, B, S, M> oi_kit_inference_runtime::PredictionTargetOperation<A, B, S>
     for InklingPredictionOperation<'_, '_, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + GroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
-    A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>
+    S: oi_kit_inference_runtime::RuntimeState<B>,
+    A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + InklingPredictionTarget<B>,
     M: PredictionExtensionMaterializer<B>,
 {
@@ -1423,7 +1475,7 @@ where
         _state: &mut S,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         M::invoke_module_with_shared(self.unit, self.shared, context, |unit, shared| {
             let outcome = architecture.prediction_step::<M>(
                 unit,
@@ -1441,7 +1493,7 @@ where
                 self.state
                     .prediction_layers_mut()
                     .iter()
-                    .flat_map(eredu_runtime::RuntimeLayerState::<B>::retained_values),
+                    .flat_map(oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values),
                 |output| [&output.logits, &output.capture, &output.tokens],
             )
         })
@@ -1452,7 +1504,7 @@ pub(crate) trait QwenHybridPredictionTarget<B>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
 {
     fn embed_prediction(
@@ -1460,14 +1512,14 @@ where
         tokens: &B::Tensor,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>;
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>;
     fn project_prediction(
         &mut self,
         hidden: &B::Tensor,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error>;
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>;
 
     fn prediction_step<M>(
         &mut self,
@@ -1478,11 +1530,17 @@ where
         depth: usize,
         state: &mut M::ModelState,
         mut observer: Option<
-            &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
         >,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        crate::speculative_execution::EmbeddedPredictionOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         M: PredictionExtensionMaterializer<B>,
     {
@@ -1490,7 +1548,9 @@ where
         let layer = state
             .prediction_layers_mut()
             .get_mut(depth)
-            .ok_or_else(|| eredu_nn::Error::backend("Qwen prediction state is too shallow"))?;
+            .ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("Qwen prediction state is too shallow")
+            })?;
         let sequence = tokens.dim(1);
         let mask = if sequence > 1 {
             Some(B::causal_mask(sequence, layer.position(), None, context)?)
@@ -1509,7 +1569,7 @@ where
                 layer,
                 parallel,
                 context,
-                &mut eredu_runtime::ResidentExpertProvider,
+                &mut oi_kit_inference_runtime::ResidentExpertProvider,
                 observer,
             )?,
             (None, Some(observer)) => unit.forward_observed_with_provider(
@@ -1521,7 +1581,7 @@ where
                 mask.as_ref(),
                 layer,
                 context,
-                &mut eredu_runtime::ResidentExpertProvider,
+                &mut oi_kit_inference_runtime::ResidentExpertProvider,
                 observer,
             )?,
             (Some(parallel), None) => unit.forward_parallel(
@@ -1532,7 +1592,7 @@ where
                 layer,
                 parallel,
                 context,
-                &mut eredu_runtime::ResidentExpertProvider,
+                &mut oi_kit_inference_runtime::ResidentExpertProvider,
             )?,
             (None, None) => {
                 unit.forward(shared, hidden, &embedded, mask.as_ref(), layer, context)?
@@ -1567,7 +1627,7 @@ impl<B> QwenHybridPredictionTarget<B> for crate::qwen::hybrid::LayeredModel<B>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
 {
     fn embed_prediction(
@@ -1575,7 +1635,7 @@ where
         tokens: &B::Tensor,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         match parallel {
             Some(parallel) => self
                 .kernel_mut()
@@ -1589,7 +1649,7 @@ where
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         crate::decoder::DecoderStaticResources::decoder_resources_mut(
             self.kernel_mut().static_modules_mut(),
         )
@@ -1601,7 +1661,7 @@ impl<B> QwenHybridPredictionTarget<B> for crate::qwen::hybrid::ConditionalLayere
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
 {
     fn embed_prediction(
@@ -1609,7 +1669,7 @@ where
         tokens: &B::Tensor,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         match parallel {
             Some(parallel) => self
                 .kernel_mut()
@@ -1625,7 +1685,7 @@ where
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
         instrumentation: &mut crate::decoder::ComponentInstrumentation<'_, B::Tensor>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.kernel_mut().project_prediction_instrumented(
             hidden,
             parallel,
@@ -1639,7 +1699,7 @@ struct QwenHybridPredictionOperation<'a, 'o, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B>,
 {
@@ -1649,18 +1709,23 @@ where
     tokens: &'a B::Tensor,
     depth: usize,
     state: &'a mut M::ModelState,
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
 
-impl<A, B, S, M> eredu_runtime::PredictionTargetOperation<A, B, S>
+impl<A, B, S, M> oi_kit_inference_runtime::PredictionTargetOperation<A, B, S>
     for QwenHybridPredictionOperation<'_, '_, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
-    A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>
+    S: oi_kit_inference_runtime::RuntimeState<B>,
+    A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + QwenHybridPredictionTarget<B>,
     M: PredictionExtensionMaterializer<B>,
 {
@@ -1672,7 +1737,7 @@ where
         _state: &mut S,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         M::invoke_module_with_shared(self.unit, Some(self.shared), context, |unit, shared| {
             let outcome = architecture.prediction_step::<M>(
                 unit,
@@ -1690,7 +1755,7 @@ where
                 self.state
                     .prediction_layers_mut()
                     .iter()
-                    .flat_map(eredu_runtime::RuntimeLayerState::<B>::retained_values),
+                    .flat_map(oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values),
                 |output| [&output.logits, &output.capture, &output.tokens],
             )
         })
@@ -1701,7 +1766,7 @@ struct NemotronHPredictionOperation<'a, 'o, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B>,
 {
@@ -1710,18 +1775,23 @@ where
     tokens: &'a B::Tensor,
     depth: usize,
     state: &'a mut M::ModelState,
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
 
-impl<A, B, S, M> eredu_runtime::PredictionTargetOperation<A, B, S>
+impl<A, B, S, M> oi_kit_inference_runtime::PredictionTargetOperation<A, B, S>
     for NemotronHPredictionOperation<'_, '_, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
-    A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>
+    S: oi_kit_inference_runtime::RuntimeState<B>,
+    A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + NemotronHPredictionTarget<B>,
     M: PredictionExtensionMaterializer<B>,
 {
@@ -1733,22 +1803,23 @@ where
         _state: &mut S,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         if self.units.is_empty() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "Nemotron-H prediction group has no physical units",
             ));
         }
         let embedded = architecture.embed_prediction(self.tokens, parallel, context)?;
-        let state_start = self
-            .depth
-            .checked_mul(self.units.len())
-            .ok_or_else(|| eredu_nn::Error::backend("Nemotron-H MTP state index overflowed"))?;
+        let state_start = self.depth.checked_mul(self.units.len()).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Nemotron-H MTP state index overflowed")
+        })?;
         let states = self.state.prediction_layers_mut();
         let sequence = self.tokens.dim(1);
         let position = states
             .get(state_start)
-            .ok_or_else(|| eredu_nn::Error::backend("Nemotron-H prediction state is too shallow"))?
+            .ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("Nemotron-H prediction state is too shallow")
+            })?
             .position();
         let mask = if sequence > 1 {
             Some(B::causal_mask(sequence, position, None, context)?)
@@ -1758,7 +1829,7 @@ where
         let mut hidden = self.hidden.clone();
         for (relative, unit) in self.units.iter_mut().enumerate() {
             let state = states.get_mut(state_start + relative).ok_or_else(|| {
-                eredu_nn::Error::backend("Nemotron-H prediction state is too shallow")
+                oi_kit_inference_nn::Error::backend("Nemotron-H prediction state is too shallow")
             })?;
             hidden = M::invoke_module(unit, context, |unit| {
                 let expert_count = unit.expert_count();
@@ -1773,7 +1844,7 @@ where
                             state,
                             parallel,
                             context,
-                            &mut eredu_runtime::ResidentExpertProvider,
+                            &mut oi_kit_inference_runtime::ResidentExpertProvider,
                             observer,
                         ),
                     (None, Some(observer)) => unit.forward_observed_with_provider(
@@ -1784,7 +1855,7 @@ where
                         mask.as_ref(),
                         state,
                         context,
-                        &mut eredu_runtime::ResidentExpertProvider,
+                        &mut oi_kit_inference_runtime::ResidentExpertProvider,
                         observer,
                     ),
                     (Some(parallel), None) => unit.forward_parallel_with_provider(
@@ -1794,20 +1865,20 @@ where
                         state,
                         parallel,
                         context,
-                        &mut eredu_runtime::ResidentExpertProvider,
+                        &mut oi_kit_inference_runtime::ResidentExpertProvider,
                     ),
                     (None, None) => unit.forward(&hidden, &embedded, mask.as_ref(), state, context),
                 };
                 prediction_invocation(
                     outcome,
-                    eredu_runtime::RuntimeLayerState::<B>::retained_values(state),
+                    oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values(state),
                     |output| [output],
                 )
             })?;
         }
         let logits = match self.observer {
             Some(observer) => {
-                let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+                let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
                 let path = format!(
                     "model.mtp.layers.{}.prediction.readout",
                     state_start + self.units.len() - 1
@@ -1875,13 +1946,16 @@ where
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
         mut observer: Option<
-            &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
         >,
     ) -> Result<(), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
         crate::deepseek::v3::Model<B>:
-            eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+            oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<crate::deepseek::v3::Model<B>, B, S>,
     {
         if self.units.len() != lane.len() {
@@ -1896,10 +1970,13 @@ where
                 tokens,
                 cache,
                 depth,
-                pass: eredu_runtime::ExpertPass::Prefill,
+                pass: oi_kit_inference_runtime::ExpertPass::Prefill,
                 observer: observer.as_mut().map(|observer| {
                     &mut **observer
-                        as &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>
+                        as &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                            B::Tensor,
+                            oi_kit_inference_nn::Error,
+                        >
                 }),
             })?;
         }
@@ -1913,12 +1990,17 @@ where
         token: &B::Tensor,
         draft_index: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
         crate::deepseek::v3::Model<B>:
-            eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+            oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<crate::deepseek::v3::Model<B>, B, S>,
     {
         let count = self.units.len();
@@ -1937,7 +2019,7 @@ where
                 tokens: token,
                 cache,
                 depth: draft_index,
-                pass: eredu_runtime::ExpertPass::Decode,
+                pass: oi_kit_inference_runtime::ExpertPass::Decode,
                 observer,
             })
             .map(|output| (output.logits, output.hidden))
@@ -1988,11 +2070,11 @@ where
     fn prefill_sequence_len(&self, target_sequence: usize) -> usize {
         match self {
             Self::Dspark { .. } => {
-                eredu_runtime::prediction_resources::PredictionExecutionMode::Fused
+                oi_kit_inference_runtime::prediction_resources::PredictionExecutionMode::Fused
                     .prefill_sequence_len(target_sequence)
             }
             Self::Sequential { .. } => {
-                eredu_runtime::prediction_resources::PredictionExecutionMode::Sequential
+                oi_kit_inference_runtime::prediction_resources::PredictionExecutionMode::Sequential
                     .prefill_sequence_len(target_sequence)
             }
         }
@@ -2007,7 +2089,7 @@ where
     fn logical_capture_shapes(
         &self,
         physical_shape: &[i32],
-    ) -> Result<Vec<Vec<usize>>, eredu_runtime::SpeculativeCaptureError> {
+    ) -> Result<Vec<Vec<usize>>, oi_kit_inference_runtime::SpeculativeCaptureError> {
         match self {
             Self::Sequential { .. } => {
                 let shape = physical_shape
@@ -2017,7 +2099,7 @@ where
                         usize::try_from(extent)
                             .ok()
                             .filter(|extent| *extent > 0)
-                            .ok_or(eredu_runtime::SpeculativeCaptureError::ShapeMismatch)
+                            .ok_or(oi_kit_inference_runtime::SpeculativeCaptureError::ShapeMismatch)
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(vec![shape])
@@ -2025,23 +2107,25 @@ where
             Self::Dspark { strategy, .. } => {
                 strategy
                     .validate_target_capture_shape(physical_shape)
-                    .map_err(|_| eredu_runtime::SpeculativeCaptureError::ShapeMismatch)?;
+                    .map_err(|_| {
+                        oi_kit_inference_runtime::SpeculativeCaptureError::ShapeMismatch
+                    })?;
                 let [batch, sequence, width] = physical_shape else {
-                    return Err(eredu_runtime::SpeculativeCaptureError::ShapeMismatch);
+                    return Err(oi_kit_inference_runtime::SpeculativeCaptureError::ShapeMismatch);
                 };
                 let count = strategy.target_layer_ids().len();
                 let width = usize::try_from(*width)
                     .ok()
                     .filter(|width| count > 0 && width % count == 0)
-                    .ok_or(eredu_runtime::SpeculativeCaptureError::ShapeMismatch)?;
+                    .ok_or(oi_kit_inference_runtime::SpeculativeCaptureError::ShapeMismatch)?;
                 let batch = usize::try_from(*batch)
                     .ok()
                     .filter(|extent| *extent > 0)
-                    .ok_or(eredu_runtime::SpeculativeCaptureError::ShapeMismatch)?;
+                    .ok_or(oi_kit_inference_runtime::SpeculativeCaptureError::ShapeMismatch)?;
                 let sequence = usize::try_from(*sequence)
                     .ok()
                     .filter(|extent| *extent > 0)
-                    .ok_or(eredu_runtime::SpeculativeCaptureError::ShapeMismatch)?;
+                    .ok_or(oi_kit_inference_runtime::SpeculativeCaptureError::ShapeMismatch)?;
                 Ok((0..count)
                     .map(|_| vec![batch, sequence, width / count])
                     .collect())
@@ -2051,10 +2135,10 @@ where
 
     fn validate_capture(
         &self,
-        selected: &eredu_runtime::SelectedSpeculativeRealization,
-        lane: &eredu_runtime::SpeculativeLaneIdentity,
+        selected: &oi_kit_inference_runtime::SelectedSpeculativeRealization,
+        lane: &oi_kit_inference_runtime::SpeculativeLaneIdentity,
         physical_shape: &[i32],
-    ) -> Result<(), eredu_runtime::SpeculativeCaptureError> {
+    ) -> Result<(), oi_kit_inference_runtime::SpeculativeCaptureError> {
         if let Self::Dspark { strategy, .. } = self {
             let entries = selected.requirements().capture().entries();
             if entries.len() != strategy.target_layer_ids().len()
@@ -2063,7 +2147,7 @@ where
                     .zip(strategy.target_layer_ids())
                     .any(|(entry, layer)| entry.path().as_str() != format!("layers.{layer}.output"))
             {
-                return Err(eredu_runtime::SpeculativeCaptureError::SchemaMismatch);
+                return Err(oi_kit_inference_runtime::SpeculativeCaptureError::SchemaMismatch);
             }
         }
         validate_selected_capture_shapes(
@@ -2081,13 +2165,16 @@ where
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
         mut observer: Option<
-            &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
         >,
     ) -> Result<(), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
         crate::deepseek::v4::Model<B>:
-            eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+            oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<crate::deepseek::v4::Model<B>, B, S>,
     {
         match self {
@@ -2104,12 +2191,12 @@ where
                         tokens,
                         cache,
                         depth,
-                        pass: eredu_runtime::ExpertPass::Prefill,
+                        pass: oi_kit_inference_runtime::ExpertPass::Prefill,
                         observer: observer.as_mut().map(|o| {
                             &mut **o
-                                as &mut dyn eredu_runtime::ActivationObserver<
+                                as &mut dyn oi_kit_inference_runtime::ActivationObserver<
                                     B::Tensor,
-                                    eredu_nn::Error,
+                                    oi_kit_inference_nn::Error,
                                 >
                         }),
                     })?;
@@ -2146,12 +2233,17 @@ where
         token: &B::Tensor,
         draft_index: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
         crate::deepseek::v4::Model<B>:
-            eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+            oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<crate::deepseek::v4::Model<B>, B, S>,
     {
         match self {
@@ -2172,7 +2264,7 @@ where
                         tokens: token,
                         cache,
                         depth: draft_index,
-                        pass: eredu_runtime::ExpertPass::Decode,
+                        pass: oi_kit_inference_runtime::ExpertPass::Decode,
                         observer,
                     })
                     .map(|output| (output.logits, output.hidden))
@@ -2189,9 +2281,9 @@ where
         lane: &Self::LaneState,
     ) -> Result<Option<B::Tensor>, I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
         crate::deepseek::v4::Model<B>:
-            eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+            oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<crate::deepseek::v4::Model<B>, B, S>,
     {
         let mut proposal_state = lane.clone();
@@ -2204,12 +2296,17 @@ where
         anchor: &B::Tensor,
         capacity: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
     ) -> Result<Option<B::Tensor>, I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
         crate::deepseek::v4::Model<B>:
-            eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+            oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<crate::deepseek::v4::Model<B>, B, S>,
     {
         match self {
@@ -2284,12 +2381,15 @@ where
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
         mut observer: Option<
-            &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
         >,
     ) -> Result<(), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         if lane.prediction_layers_mut().len() != self.units.len() {
@@ -2311,9 +2411,9 @@ where
                         state: lane,
                         observer: observer.as_mut().map(|observer| {
                             &mut **observer
-                                as &mut dyn eredu_runtime::ActivationObserver<
+                                as &mut dyn oi_kit_inference_runtime::ActivationObserver<
                                     B::Tensor,
-                                    eredu_nn::Error,
+                                    oi_kit_inference_nn::Error,
                                 >
                         }),
                     })
@@ -2328,11 +2428,16 @@ where
         token: &B::Tensor,
         draft_index: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         if lane.prediction_layers_mut().len() != self.units.len() {
@@ -2364,7 +2469,7 @@ impl<A, B, M> MaterializedPredictionExecutor<A, B, M> for MaterializedQwenHybrid
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B>,
     M::ModelState: 'static,
@@ -2401,12 +2506,15 @@ where
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
         mut observer: Option<
-            &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
         >,
     ) -> Result<(), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         if self.units.len() != lane.prediction_layers_mut().len() {
@@ -2428,9 +2536,9 @@ where
                         state: lane,
                         observer: observer.as_mut().map(|observer| {
                             &mut **observer
-                                as &mut dyn eredu_runtime::ActivationObserver<
+                                as &mut dyn oi_kit_inference_runtime::ActivationObserver<
                                     B::Tensor,
-                                    eredu_nn::Error,
+                                    oi_kit_inference_nn::Error,
                                 >
                         }),
                     })
@@ -2445,11 +2553,16 @@ where
         token: &B::Tensor,
         draft_index: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         let count = self.units.len();
@@ -2476,7 +2589,7 @@ impl<A, B, M> MaterializedPredictionExecutor<A, B, M> for MaterializedNemotronHP
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B>,
     M::ModelState: 'static,
@@ -2515,12 +2628,15 @@ where
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
         mut observer: Option<
-            &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
         >,
     ) -> Result<(), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         self.groups
@@ -2536,9 +2652,9 @@ where
                         state: lane,
                         observer: observer.as_mut().map(|observer| {
                             &mut **observer
-                                as &mut dyn eredu_runtime::ActivationObserver<
+                                as &mut dyn oi_kit_inference_runtime::ActivationObserver<
                                     B::Tensor,
-                                    eredu_nn::Error,
+                                    oi_kit_inference_nn::Error,
                                 >
                         }),
                     })
@@ -2553,11 +2669,16 @@ where
         token: &B::Tensor,
         draft_index: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<
+            &mut dyn oi_kit_inference_runtime::ActivationObserver<
+                B::Tensor,
+                oi_kit_inference_nn::Error,
+            >,
+        >,
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
-        S: eredu_runtime::RuntimeState<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        S: oi_kit_inference_runtime::RuntimeState<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         let count = self.groups.len();
@@ -2592,21 +2713,27 @@ where
     units: &'a mut [PredictionModule<B, M, crate::deepseek::v4::Unit<B>>],
     captures: &'a B::Tensor,
     caches: &'a mut [PredictionPoolingState<B, M>],
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
 
-impl<B, S, M> eredu_runtime::PredictionTargetOperation<crate::deepseek::v4::Model<B>, B, S>
+impl<B, S, M>
+    oi_kit_inference_runtime::PredictionTargetOperation<crate::deepseek::v4::Model<B>, B, S>
     for V4DsparkContextOperation<'_, '_, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + GroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     crate::deepseek::v4::Model<B>:
-        eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     M: PredictionExtensionMaterializer<B>,
-    PredictionPoolingState<B, M>: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    PredictionPoolingState<B, M>: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
 {
     type Output = ();
 
@@ -2616,7 +2743,7 @@ where
         _state: &mut S,
         _parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         M::invoke_module(self.static_modules, context, |static_modules| {
             let outcome = architecture.kernel_mut().pipeline_prefill_dspark_extension_context_observed_with_modules::<_, invocation::MaterializedPredictionModules<B, M>>(
             self.strategy,
@@ -2631,7 +2758,7 @@ where
                 outcome,
                 self.caches
                     .iter()
-                    .flat_map(eredu_runtime::RuntimeLayerState::<B>::retained_values),
+                    .flat_map(oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values),
                 |_output| [],
             )
         })
@@ -2652,21 +2779,27 @@ where
     anchor: &'a B::Tensor,
     capacity: usize,
     caches: &'a mut [PredictionPoolingState<B, M>],
-    observer: Option<&'o mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+    observer: Option<
+        &'o mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
+    >,
 }
 
-impl<B, S, M> eredu_runtime::PredictionTargetOperation<crate::deepseek::v4::Model<B>, B, S>
+impl<B, S, M>
+    oi_kit_inference_runtime::PredictionTargetOperation<crate::deepseek::v4::Model<B>, B, S>
     for V4DsparkProposalOperation<'_, '_, B, M>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + GroupedNeuralBackend
         + HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     crate::deepseek::v4::Model<B>:
-        eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     M: PredictionExtensionMaterializer<B>,
-    PredictionPoolingState<B, M>: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    PredictionPoolingState<B, M>: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
 {
     type Output = B::Tensor;
 
@@ -2676,7 +2809,7 @@ where
         _state: &mut S,
         parallel: Option<&B::ParallelContext>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Output, eredu_nn::Error> {
+    ) -> Result<Self::Output, oi_kit_inference_nn::Error> {
         M::invoke_module(self.static_modules, context, |static_modules| {
             let outcome = architecture.kernel_mut().pipeline_dspark_extension_proposal_observed_with_modules::<_, invocation::MaterializedPredictionModules<B, M>>(
             self.strategy,
@@ -2693,7 +2826,7 @@ where
                 outcome,
                 self.caches
                     .iter()
-                    .flat_map(eredu_runtime::RuntimeLayerState::<B>::retained_values),
+                    .flat_map(oi_kit_inference_runtime::RuntimeLayerState::<B>::retained_values),
                 |output| [output],
             )
         })
@@ -2707,7 +2840,7 @@ mod pairing_sealed {
 /// Architecture-owned proof that one materialized extension belongs to one
 /// exact ordinary target architecture.
 pub trait MaterializedPredictionTarget<B>:
-    pairing_sealed::Sealed + eredu_runtime::speculative::PredictionTarget<B>
+    pairing_sealed::Sealed + oi_kit_inference_runtime::speculative::PredictionTarget<B>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
@@ -2720,7 +2853,7 @@ where
     /// Consumes and validates the architecture-owned materialized extension.
     fn pair_prediction_extension<M>(
         extension: MaterializedPredictionExtension<B, M>,
-    ) -> Result<Self::Extension<M>, eredu_core::artifact::ArtifactError>
+    ) -> Result<Self::Extension<M>, oi_kit_inference_core::artifact::ArtifactError>
     where
         M: PredictionExtensionMaterializer<B>,
         Self: Sized;
@@ -2738,7 +2871,7 @@ macro_rules! prediction_pairing {
             $backend: BlockwiseAttentionBackend + DistributedNeuralBackend + $grouped + HyperNeuralBackend,
         {}
 
-        impl<$backend $(, $policy: 'static)?> eredu_runtime::speculative::PredictionKernel<$backend, $target> for $kernel
+        impl<$backend $(, $policy: 'static)?> oi_kit_inference_runtime::speculative::PredictionKernel<$backend, $target> for $kernel
         where
             $backend: BlockwiseAttentionBackend + DistributedNeuralBackend + $grouped + HyperNeuralBackend,
         {
@@ -2755,7 +2888,7 @@ macro_rules! prediction_pairing {
 
             fn pair_prediction_extension<$materializer>(
                 extension: MaterializedPredictionExtension<$backend, $materializer>,
-            ) -> Result<Self::Extension<$materializer>, eredu_core::artifact::ArtifactError>
+            ) -> Result<Self::Extension<$materializer>, oi_kit_inference_core::artifact::ArtifactError>
             where
                 $materializer: PredictionExtensionMaterializer<$backend>,
             {
@@ -2783,49 +2916,49 @@ prediction_pairing!(
 prediction_pairing!(
     B; M;
     crate::nemotron_h::NemotronKernel<B> => crate::nemotron_h::PartitionedLayeredModel<B>;
-    MaterializedNemotronHPrediction<B, M>; eredu_nn::TensorParallelGroupedNeuralBackend;
+    MaterializedNemotronHPrediction<B, M>; oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
     "materialized prediction extension does not match the Nemotron-H target"
 );
 
 prediction_pairing!(
     B; M;
     crate::nemotron_h::CompleteNemotronKernel<B> => crate::nemotron_h::LayeredModel<B>;
-    MaterializedNemotronHPrediction<B, M>; eredu_nn::TensorParallelGroupedNeuralBackend;
+    MaterializedNemotronHPrediction<B, M>; oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
     "materialized prediction extension does not match the Nemotron-H target"
 );
 
 prediction_pairing!(
     B, P; M;
     crate::replicated_model::FixedReplicatedKernel<B, crate::replicated_text::NemotronHReplicated, P> => crate::replicated_model::FixedReplicatedModel<B, crate::replicated_text::NemotronHReplicated, P>;
-    MaterializedNemotronHPrediction<B, M>; eredu_nn::TensorParallelGroupedNeuralBackend;
+    MaterializedNemotronHPrediction<B, M>; oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
     "materialized prediction extension does not match the Nemotron-H target"
 );
 
 prediction_pairing!(
     B; M;
     crate::inkling::InklingKernel<B> => crate::inkling::LayeredModel<B>;
-    MaterializedInklingPrediction<B, M>; eredu_nn::TensorParallelGroupedNeuralBackend;
+    MaterializedInklingPrediction<B, M>; oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
     "materialized prediction extension does not match the Inkling target"
 );
 
 prediction_pairing!(
     B; M;
     crate::qwen::hybrid::ConditionalKernel<B> => crate::qwen::hybrid::ConditionalLayeredModel<B>;
-    MaterializedQwenHybridPrediction<B, M>; eredu_nn::TensorParallelGroupedNeuralBackend;
+    MaterializedQwenHybridPrediction<B, M>; oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
     "materialized prediction extension does not match the conditional Qwen target"
 );
 
 prediction_pairing!(
     B; M;
     crate::qwen::hybrid::QwenKernel<B> => crate::qwen::hybrid::LayeredModel<B>;
-    MaterializedQwenHybridPrediction<B, M>; eredu_nn::TensorParallelGroupedNeuralBackend;
+    MaterializedQwenHybridPrediction<B, M>; oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
     "materialized prediction extension does not match the Qwen text target"
 );
 
 prediction_pairing!(
     B, P; M;
     crate::replicated_model::FixedReplicatedKernel<B, crate::replicated_text::QwenHybridReplicated, P> => crate::replicated_model::FixedReplicatedModel<B, crate::replicated_text::QwenHybridReplicated, P>;
-    MaterializedQwenHybridPrediction<B, M>; eredu_nn::TensorParallelGroupedNeuralBackend;
+    MaterializedQwenHybridPrediction<B, M>; oi_kit_inference_nn::TensorParallelGroupedNeuralBackend;
     "materialized prediction extension does not match the Qwen text target"
 );
 
@@ -2922,7 +3055,10 @@ where
 {
     /// Applies the retained execution policy to every physical prediction owner.
     /// Shared modules occur once here even when several logical depths use them.
-    pub fn with_residency(mut self, residency: eredu_runtime::LayerWeightResidency) -> Self {
+    pub fn with_residency(
+        mut self,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
+    ) -> Self {
         match &mut self {
             Self::DeepSeekV3 { units, .. } => {
                 for unit in units {
@@ -2997,7 +3133,7 @@ where
                     .into_iter()
                     .map(|(ordinal, policy)| {
                         PredictionPoolingState::<B, M>::resident_from_policy(ordinal, &policy)
-                            .map_err(eredu_core::BackendFailure::from_error)
+                            .map_err(oi_kit_inference_core::BackendFailure::from_error)
                             .map_err(M::Error::from)
                     })
                     .collect::<Result<_, _>>()?,
@@ -3022,7 +3158,7 @@ where
                         .into_iter()
                         .map(|(ordinal, policy)| {
                             PredictionPoolingState::<B, M>::resident_from_policy(ordinal, &policy)
-                                .map_err(eredu_core::BackendFailure::from_error)
+                                .map_err(oi_kit_inference_core::BackendFailure::from_error)
                                 .map_err(M::Error::from)
                         })
                         .collect::<Result<_, _>>()?,
@@ -3072,13 +3208,13 @@ where
     }
 }
 
-fn invalid(message: impl Into<String>) -> eredu_core::artifact::ArtifactError {
-    eredu_core::artifact::ArtifactError::InvalidArchitecturePlan(message.into())
+fn invalid(message: impl Into<String>) -> oi_kit_inference_core::artifact::ArtifactError {
+    oi_kit_inference_core::artifact::ArtifactError::InvalidArchitecturePlan(message.into())
 }
 
 pub(crate) fn tensor_rank(
     topology: ParallelRankTopology,
-) -> Result<ParallelRankTopology, eredu_core::artifact::ArtifactError> {
+) -> Result<ParallelRankTopology, oi_kit_inference_core::artifact::ArtifactError> {
     let tensor = ParallelTopology::new(topology.tensor_parallel_size(), 1, 1, 1)
         .map_err(|error| invalid(error.to_string()))?;
     ParallelRankTopology::new(tensor, topology.tensor_parallel_rank())
@@ -3087,7 +3223,7 @@ pub(crate) fn tensor_rank(
 
 pub(crate) fn validate_extension_contract(
     extension: &PredictionExtensionPlan,
-) -> Result<(), eredu_core::artifact::ArtifactError> {
+) -> Result<(), oi_kit_inference_core::artifact::ArtifactError> {
     let depth = match (extension.kind(), extension.complete_architecture().model()) {
         (PredictionExtensionKind::DeepSeekV3Mtp, SafetensorsModelConfig::DeepSeekV3(args)) => {
             usize::try_from(args.num_nextn_predict_layers)
@@ -3127,7 +3263,7 @@ pub(crate) fn validate_extension_contract(
 /// Returns the capability estimate of the complete architecture that owns this extension.
 pub fn prediction_extension_capability(
     extension: &PredictionExtensionPlan,
-) -> Result<crate::capability::CapabilityEstimate, eredu_core::artifact::ArtifactError> {
+) -> Result<crate::capability::CapabilityEstimate, oi_kit_inference_core::artifact::ArtifactError> {
     validate_extension_contract(extension)?;
     match extension.complete_architecture().model() {
         SafetensorsModelConfig::DeepSeekV3(args) => crate::capability::deepseek_v3(args),
@@ -3147,7 +3283,7 @@ pub fn prediction_extension_capability(
 fn prediction_topology(
     extension: &PredictionExtensionPlan,
     topology: ParallelRankTopology,
-) -> Result<ParallelRankTopology, eredu_core::artifact::ArtifactError> {
+) -> Result<ParallelRankTopology, oi_kit_inference_core::artifact::ArtifactError> {
     validate_partitioned_prediction_extension(extension, topology)?;
     tensor_rank(topology)
 }
@@ -3160,7 +3296,7 @@ fn prediction_topology(
 pub fn validate_partitioned_prediction_extension(
     extension: &PredictionExtensionPlan,
     _topology: ParallelRankTopology,
-) -> Result<(), eredu_core::artifact::ArtifactError> {
+) -> Result<(), oi_kit_inference_core::artifact::ArtifactError> {
     validate_extension_contract(extension)
 }
 
@@ -3169,7 +3305,7 @@ pub(crate) fn prepare<B>(
     topology: ParallelRankTopology,
     source_context: &<B::Tensor as Tensor>::Context,
     execution_context: &<B::Tensor as Tensor>::Context,
-) -> Result<PreparedPredictionExtension<B>, eredu_core::artifact::ArtifactError>
+) -> Result<PreparedPredictionExtension<B>, oi_kit_inference_core::artifact::ArtifactError>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
@@ -3195,11 +3331,11 @@ where
             };
             let geometry = crate::deepseek::parallel::v3_local_geometry(&target_args, &layout)
                 .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = eredu_runtime::prepare_transform_source_layout(
+            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
                 tasks.iter().map(|task| task.lowering()),
                 || {
                     let source_parameters = extension.definition().parameters();
-                    eredu_runtime::derive_partitioned_transform_source_layout(
+                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
                         source_parameters,
                         &parameters,
                         tensor_rank,
@@ -3248,7 +3384,7 @@ where
                         &mut prediction.decoder.feed_forward
                     {
                         let scope = descriptor.component_scopes.iter()
-                            .find(|scope| matches!(scope.kind, eredu_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth))
+                            .find(|scope| matches!(scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth))
                             .ok_or_else(|| invalid("prepared prediction has no component scope"))?;
                         let [component] = scope.routed_components.as_slice() else {
                             return Err(invalid(
@@ -3288,11 +3424,11 @@ where
                 .map_err(|error| invalid(error.to_string()))?;
             let state_layout = crate::deepseek::v4::state_layout(geometry.args())
                 .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = eredu_runtime::prepare_transform_source_layout(
+            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
                 tasks.iter().map(|task| task.lowering()),
                 || {
                     let source_parameters = extension.definition().parameters();
-                    eredu_runtime::derive_partitioned_transform_source_layout(
+                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
                         source_parameters,
                         &parameters,
                         tensor_rank,
@@ -3350,8 +3486,8 @@ where
                 };
                 {
                     let scope = descriptor.component_scopes.iter().find(|scope| matches!(
-                        scope.kind, eredu_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
-                    ) || matches!(scope.kind, eredu_core::component::ComponentExecutionScopeKind::FusedPrediction)).ok_or_else(|| invalid("prepared V4 prediction has no component scope"))?;
+                        scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
+                    ) || matches!(scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::FusedPrediction)).ok_or_else(|| invalid("prepared V4 prediction has no component scope"))?;
                     let mut components = scope
                         .routed_components
                         .iter()
@@ -3474,10 +3610,10 @@ where
             let description = parameters.clone();
             let geometry = crate::qwen::hybrid::local_geometry(&target_args.text, &layout)
                 .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = eredu_runtime::prepare_transform_source_layout(
+            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
                 tasks.iter().map(|task| task.lowering()),
                 || {
-                    eredu_runtime::derive_partitioned_transform_source_layout(
+                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
                         extension.definition().parameters(),
                         &description,
                         tensor_rank,
@@ -3511,7 +3647,7 @@ where
                             .map_err(|e| invalid(e.to_string()))?,
                     ))
                 })
-                .collect::<Result<Vec<_>, eredu_core::artifact::ArtifactError>>()?;
+                .collect::<Result<Vec<_>, oi_kit_inference_core::artifact::ArtifactError>>()?;
             let source_shared = args
                 .text
                 .prediction_shared()
@@ -3541,7 +3677,7 @@ where
                 if let crate::qwen::hybrid::FeedForward::Routed(moe) = &mut local.block.feed_forward
                 {
                     let scope = descriptor.component_scopes.iter().find(|scope| matches!(
-                        scope.kind, eredu_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
+                        scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
                     )).ok_or_else(|| invalid("prepared Qwen prediction has no component scope"))?;
                     let [component] = scope.routed_components.as_slice() else {
                         return Err(invalid(
@@ -3608,10 +3744,10 @@ where
             let description = parameters.clone();
             let geometry = crate::nemotron_h::local_geometry(local_declaration, &layout)
                 .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = eredu_runtime::prepare_transform_source_layout(
+            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
                 tasks.iter().map(|task| task.lowering()),
                 || {
-                    eredu_runtime::derive_partitioned_transform_source_layout(
+                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
                         &source_description,
                         &description,
                         tensor_rank,
@@ -3681,7 +3817,7 @@ where
                     .map_err(|error| invalid(error.to_string()))?;
                     if let crate::nemotron_h::Operator::Sparse(moe) = &mut local.block.operator {
                         let scope = descriptor.component_scopes.iter().find(|scope| matches!(
-                            scope.kind, eredu_core::component::ComponentExecutionScopeKind::Prediction { depth } if depth == prediction
+                            scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth } if depth == prediction
                         )).ok_or_else(|| invalid("prepared Nemotron prediction has no component scope"))?;
                         let component = scope
                             .routed_components

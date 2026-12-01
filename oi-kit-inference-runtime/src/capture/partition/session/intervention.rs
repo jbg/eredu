@@ -1,7 +1,7 @@
 //! Global activation operations bound to the same live owner and forward as capture.
 use super::*;
 use crate::intervention::{PartitionActivationLayout, ReservedPartitionActivation};
-use eredu_core::{
+use oi_kit_inference_core::{
     intervention::{InterventionBackend, InterventionOutcome},
     BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait,
 };
@@ -177,7 +177,7 @@ impl CaptureSession {
             return Err(invalid("invalid partition intervention invocation membership").into());
         }
         let mut digest = Sha256::new();
-        digest.update(b"eredu-partition-intervention-v1\0");
+        digest.update(b"oi-kit-inference-partition-intervention-v1\0");
         digest.update(run.plan.intent_identity().as_bytes());
         digest.update((index as u64).to_le_bytes());
         digest.update((members.len() as u64).to_le_bytes());
@@ -377,11 +377,13 @@ impl CaptureSession {
                 .records
                 .as_mut()
                 .expect("active records")[work.index];
-            record.routed_units = Some(eredu_core::intervention::RoutedUnitInterventionReceipt {
-                source_tokens: routed.source_tokens,
-                completed_tokens: routed.source_tokens,
-                affected_values: affected,
-            });
+            record.routed_units = Some(
+                oi_kit_inference_core::intervention::RoutedUnitInterventionReceipt {
+                    source_tokens: routed.source_tokens,
+                    completed_tokens: routed.source_tokens,
+                    affected_values: affected,
+                },
+            );
         }
         for evidence in work.evidence.drain(..) {
             self.complete_partition_capture(evidence)?;

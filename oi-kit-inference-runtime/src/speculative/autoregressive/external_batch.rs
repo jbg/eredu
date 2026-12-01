@@ -1,7 +1,7 @@
 //! Portable transactions for independently loaded draft models.
 
-use eredu_core::speculative::assistant::ExternalAssistantBinder;
-use eredu_core::{
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder;
+use oi_kit_inference_core::{
     run_preparation::{finish_preparation, TextPreparationStage},
     session_authority::{DraftNativeResources, RetainedExecutionPayload, RetainedPayloadOperation},
     speculative::SpeculativeCacheFactory,
@@ -53,7 +53,7 @@ where
 /// Native resources for an external speculative batch.
 pub trait ExternalBatchMechanisms<B>: ResidentBatchMechanisms<B>
 where
-    B: eredu_core::TextGenerationBackend,
+    B: oi_kit_inference_core::TextGenerationBackend,
 {
     /// Native retirement resources for this draft's opaque execution payload.
     type DraftResources: RetainedExecutionPayload<
@@ -77,7 +77,8 @@ where
 
 impl<B, M> ExternalBatchMechanisms<B> for M
 where
-    B: eredu_core::TextGenerationBackend + DraftNativeResources<DraftQueue = BatchQueue<M>>,
+    B: oi_kit_inference_core::TextGenerationBackend
+        + DraftNativeResources<DraftQueue = BatchQueue<M>>,
     M: ResidentBatchMechanisms<B>,
     B::AssistantBinder: ExternalAssistantBinder,
     B::AssistantDispatch: BoundAssistantDispatch<B::AssistantBinder>,
@@ -110,10 +111,10 @@ pub fn execute_external_batch<B, M, C, V>(
     visitor: V,
 ) -> Result<SpeculativeGenerationBatchOutput, B::Error>
 where
-    B: eredu_core::TextGenerationBackend,
+    B: oi_kit_inference_core::TextGenerationBackend,
     B::Error: From<BackendError>
         + From<GenerationError>
-        + From<eredu_core::BackendFailure>
+        + From<oi_kit_inference_core::BackendFailure>
         + From<SpeculativeDriverError<M::Error>>,
     C: SpeculativeTokenFilterController + 'static,
     V: SpeculativeGenerationVisitor,
@@ -193,7 +194,7 @@ where
                         &(),
                         M::reborrow_context(context),
                         topology,
-                        eredu_core::speculative::timing::component_timing_enabled(),
+                        oi_kit_inference_core::speculative::timing::component_timing_enabled(),
                         visitor,
                     )?)
                 }
@@ -220,7 +221,7 @@ where
                         lanes,
                         M::reborrow_context(context),
                         topology,
-                        eredu_core::speculative::timing::component_timing_enabled(),
+                        oi_kit_inference_core::speculative::timing::component_timing_enabled(),
                         visitor,
                     )
                 }
@@ -353,7 +354,7 @@ where
                 Completion = M::Completion,
                 Telemetry = (),
                 Error = M::Error,
-            > + eredu_core::speculative::GenerationExecutorCacheFactory<
+            > + oi_kit_inference_core::speculative::GenerationExecutorCacheFactory<
                 crate::speculative::AssistantExecutorTypes<M>,
             > + 'run,
         E::Cache: 'static,

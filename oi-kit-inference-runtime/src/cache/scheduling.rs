@@ -3,7 +3,7 @@
 use super::{
     CacheBlockLifecycle, CachePoolReport, CacheStoragePhase, LiveCacheDiskPolicy, PagedCacheOptions,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{CachePrefetchFailure, CachePrefetchMechanisms},
         CacheBlockId, CacheTier,

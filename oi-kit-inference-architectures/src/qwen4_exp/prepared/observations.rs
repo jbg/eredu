@@ -7,8 +7,8 @@ use crate::qwen4_exp::target::MixerSpec;
 #[cfg(feature = "tensor-capture")]
 use crate::speculative_execution::SpeculativeActivationExecution;
 #[cfg(feature = "tensor-capture")]
-use eredu_core::capture::*;
-use eredu_core::{intervention::*, speculative::*, *};
+use oi_kit_inference_core::capture::*;
+use oi_kit_inference_core::{intervention::*, speculative::*, *};
 
 /// Loaded source/session authority and native collector facts. The composition
 /// owner supplies the content identity of the retained prepared source graph;
@@ -57,7 +57,7 @@ impl SelectedTargetExecution {
         if binding.session.is_empty()
             || execution.depth() != prediction.units.len()
             || execution.strategy()
-                != Some(eredu_runtime::SpeculativeStrategyClass::EmbeddedSequential)
+                != Some(oi_kit_inference_runtime::SpeculativeStrategyClass::EmbeddedSequential)
         {
             return Err(CaptureError::Invalid(
                 "prediction observation binding differs from selected execution".into(),
@@ -158,9 +158,9 @@ impl SelectedTargetExecution {
                 .requirements
                 .retain(|r| *r != ObservationRequirement::PredictionExecution);
         }
-        let mut support = eredu_runtime::inspection::observation_support(
+        let mut support = oi_kit_inference_runtime::inspection::observation_support(
             &scoped_catalog,
-            eredu_runtime::inspection::ObservationExecutionContext {
+            oi_kit_inference_runtime::inspection::ObservationExecutionContext {
                 activation_inspection: self.selected.text().session().activation_inspection(),
                 prediction_inspection: true,
                 partitioned: false,
@@ -174,7 +174,7 @@ impl SelectedTargetExecution {
             catalog,
             support,
         };
-        let mut interventions = eredu_runtime::inspection::intervention_support(
+        let mut interventions = oi_kit_inference_runtime::inspection::intervention_support(
             declaration.edits,
             &captures,
             &binding.interventions,
@@ -216,14 +216,14 @@ pub(super) fn prediction_points(
 }
 
 struct Declaration {
-    geometry: eredu_nn::residual_streams::ResidualStreamGeometry,
+    geometry: oi_kit_inference_nn::residual_streams::ResidualStreamGeometry,
     points: Vec<ObservationPoint>,
     edits: Vec<InterventionPoint>,
     owner: String,
     bindings: std::collections::BTreeMap<String, SpeculativeCaptureScope>,
 }
 impl Declaration {
-    fn new(geometry: eredu_nn::residual_streams::ResidualStreamGeometry) -> Self {
+    fn new(geometry: oi_kit_inference_nn::residual_streams::ResidualStreamGeometry) -> Self {
         Self {
             geometry,
             points: vec![],

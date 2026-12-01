@@ -1,8 +1,8 @@
 //! Architecture projection of explicit, backend-neutral bounded load policy.
 use super::*;
-use eredu_core::cache::append_stream::AppendStreamBinding;
-use eredu_nn::TensorElementType;
-use eredu_runtime::{BoundedExecutionPolicy, NormalizedLoadRequest};
+use oi_kit_inference_core::cache::append_stream::AppendStreamBinding;
+use oi_kit_inference_nn::TensorElementType;
+use oi_kit_inference_runtime::{BoundedExecutionPolicy, NormalizedLoadRequest};
 
 /// A load policy cannot change retained equations or silently reduce admitted history.
 #[derive(Debug, thiserror::Error)]
@@ -12,10 +12,10 @@ pub enum TargetLoadError {
     MissingBounds,
     /// Managed or explicit execution limits cannot be represented.
     #[error(transparent)]
-    Bounds(#[from] eredu_runtime::BoundedExecutionPolicyError),
+    Bounds(#[from] oi_kit_inference_runtime::BoundedExecutionPolicyError),
     /// Portable cross-field validation failed before source or native work.
     #[error(transparent)]
-    Request(#[from] eredu_runtime::NormalizedLoadRequestError),
+    Request(#[from] oi_kit_inference_runtime::NormalizedLoadRequestError),
     /// A partition request needs the separate architecture partition construction path.
     #[error("qwen4_exp replicated target load cannot consume a partitioned request")]
     PartitionPreparationRequired,
@@ -147,7 +147,7 @@ impl TargetLoadProjection {
         let policy = policy(request)?;
         if matches!(
             request.media_execution(),
-            eredu_runtime::MediaLoadRequest::Required(_)
+            oi_kit_inference_runtime::MediaLoadRequest::Required(_)
         ) {
             return Err(TargetLoadError::MediaPreparationRequired);
         }
@@ -156,7 +156,7 @@ impl TargetLoadProjection {
         }
         if matches!(
             request.drafting(),
-            eredu_runtime::DraftingLoadRequest::Embedded { .. }
+            oi_kit_inference_runtime::DraftingLoadRequest::Embedded { .. }
         ) {
             return Err(TargetLoadError::PredictionPreparationRequired);
         }
@@ -165,7 +165,9 @@ impl TargetLoadProjection {
             .validate_for_config(config)
             .map_err(PreparationError::from)?;
         let append = policy.append();
-        if let eredu_runtime::CacheResidencyPolicy::Paged(pages) = request.state_residency() {
+        if let oi_kit_inference_runtime::CacheResidencyPolicy::Paged(pages) =
+            request.state_residency()
+        {
             if append.limits().page_entries != pages.block_size_tokens() as usize {
                 return Err(TargetLoadError::PageGeometry);
             }
@@ -227,10 +229,10 @@ impl TargetLoadProjection {
 
     pub fn select_rows(
         &self,
-        descriptors: eredu_runtime::RowLookupDescriptors,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
-    ) -> Result<eredu_runtime::SelectedRowLookupPlans, TargetLoadError> {
-        eredu_runtime::SelectedRowLookupPlans::select(
+        descriptors: oi_kit_inference_runtime::RowLookupDescriptors,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
+    ) -> Result<oi_kit_inference_runtime::SelectedRowLookupPlans, TargetLoadError> {
+        oi_kit_inference_runtime::SelectedRowLookupPlans::select(
             descriptors,
             self.policy.rows().bank(),
             self.policy.rows().retained_scalar_bytes(),
@@ -248,7 +250,7 @@ impl PreparedTarget {
     pub fn execution_plan_for_load(
         &self,
         request: &NormalizedLoadRequest,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
     ) -> Result<TargetExecutionPlan, TargetLoadError> {
         let projection =
             TargetLoadProjection::new(request, &self.spec.config, self.spec.limits.element)?;

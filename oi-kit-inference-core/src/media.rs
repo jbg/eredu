@@ -373,7 +373,7 @@ impl TokenizedMultimodalRequest {
     /// Derives a stable digest of the exact ordered tokens and decoded media.
     pub fn semantic_content_fingerprint(&self) -> String {
         let mut digest = Sha256::new();
-        digest.update(b"eredu-tokenized-multimodal-input-v1\0");
+        digest.update(b"oi-kit-inference-tokenized-multimodal-input-v1\0");
         digest.update((self.segments.len() as u64).to_le_bytes());
         for segment in &self.segments {
             match segment {

@@ -6,8 +6,8 @@
 //! realization call shapes.
 
 #[cfg(feature = "tensor-capture")]
-use eredu_core::backend::TextOperationDriver;
-use eredu_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
+use oi_kit_inference_core::backend::TextOperationDriver;
+use oi_kit_inference_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,8 +17,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use eredu::runtime::speculative::SpeculativeBatchBackend;
-use eredu::{
+use oi_kit_inference::runtime::speculative::SpeculativeBatchBackend;
+use oi_kit_inference::{
     api::{
         GenerationRequest, LoadedModel, LoadedTextModelConfig, PreparedChatError,
         PreparedChatGenerationSettings, PreparedChatInput, PreparedChatSpeculativeBatchLane,
@@ -26,8 +26,8 @@ use eredu::{
     },
     runtime::chat::{ChatTemplateRequest, PreparedChat},
 };
-use eredu_architectures::ModelKind;
-use eredu_core::{
+use oi_kit_inference_architectures::ModelKind;
+use oi_kit_inference_core::{
     checkpoint::TensorDtype,
     residency::{
         MemoryTier, OffloadConfig, OffloadPlan, OffloadUnitId, OffloadUnitSpec, ResidencyLedger,
@@ -57,8 +57,8 @@ use eredu_core::{
     StaticMemoryReport, Submission, TextGenerationBackend, TextGenerationConfig, TokenFilter,
     TokenOutput, ValueDescriptor, AUTOMATIC_SCHEMA_VERSION,
 };
-use eredu_runtime::speculative::autoregressive::ResidentBatchRoute;
-use eredu_text::tokenizer::{ModelChatTemplate, Tokenizer as ChatTokenizer};
+use oi_kit_inference_runtime::speculative::autoregressive::ResidentBatchRoute;
+use oi_kit_inference_text::tokenizer::{ModelChatTemplate, Tokenizer as ChatTokenizer};
 use tokenizers::{
     decoders::byte_level::ByteLevel, models::wordlevel::WordLevel,
     pre_tokenizers::whitespace::Whitespace, AddedToken, Tokenizer,
@@ -109,7 +109,7 @@ impl TestDirectory {
     fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
-            "eredu-backend-conformance-{}-{}",
+            "oi-kit-inference-backend-conformance-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -137,16 +137,18 @@ struct MockSession {
     retention_forecast: bool,
     retention_failure: bool,
     retention_claims: std::sync::Arc<
-        std::sync::Mutex<Vec<eredu_core::residency::conversion_claim::ConversionRetentionClaim>>,
+        std::sync::Mutex<
+            Vec<oi_kit_inference_core::residency::conversion_claim::ConversionRetentionClaim>,
+        >,
     >,
-    retention: eredu_core::residency::conversion_claim::ConversionRetentionBudget,
+    retention: oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget,
     cache_positions: u64,
-    authority: eredu_core::SessionAuthority,
+    authority: oi_kit_inference_core::SessionAuthority,
     intervention_identity: String,
     distributed: MockDistributedSession,
 }
 struct Done;
-struct MockSessionCompletion(eredu_core::SubmissionLease);
+struct MockSessionCompletion(oi_kit_inference_core::SubmissionLease);
 #[derive(Clone)]
 struct MockToken(u32);
 
@@ -155,9 +157,9 @@ enum MockError {
     #[error("synthetic capture failure: {0}")]
     Capture(String),
     #[error(transparent)]
-    Authority(#[from] eredu_core::SessionAuthorityError),
+    Authority(#[from] oi_kit_inference_core::SessionAuthorityError),
     #[error(transparent)]
-    Admission(#[from] eredu_core::SessionAdmissionError),
+    Admission(#[from] oi_kit_inference_core::SessionAdmissionError),
     #[error("synthetic token extraction failure for token {0}")]
     Token(u32),
     #[error("synthetic speculative failure: {0}")]
@@ -212,8 +214,8 @@ impl BoundedCompletion for Done {
 }
 
 fn fixture_prepared_model(
-    request: eredu_runtime::NormalizedLoadRequest,
-) -> PreparedModel<eredu_core::residency::conversion_claim::ConversionRetentionBudget> {
+    request: oi_kit_inference_runtime::NormalizedLoadRequest,
+) -> PreparedModel<oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget> {
     PreparedModel::new(
         conversion_retention::budget(&request),
         SessionCapabilities::new(true, true, false),
@@ -240,21 +242,23 @@ impl BackendProvider for MockBackend {
     }
 }
 
-impl eredu::api::TextSessionComposition for MockBackend {
-    type Model = eredu_core::residency::conversion_claim::ConversionRetentionBudget;
+impl oi_kit_inference::api::TextSessionComposition for MockBackend {
+    type Model = oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget;
     type Installed = MockSession;
     type Installer = MockSession;
 }
 
-impl eredu_core::backend::ModelSessionInstaller<MockBackend> for MockSession {
-    type Model = eredu_core::residency::conversion_claim::ConversionRetentionBudget;
+impl oi_kit_inference_core::backend::ModelSessionInstaller<MockBackend> for MockSession {
+    type Model = oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget;
     type Session = Self;
 
     fn install_session(
         _: &MockBackend,
-        model: PreparedModel<eredu_core::residency::conversion_claim::ConversionRetentionBudget>,
+        model: PreparedModel<
+            oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget,
+        >,
     ) -> Result<Self, MockError> {
-        eredu_core::SessionAdmission::new(model.capabilities())
+        oi_kit_inference_core::SessionAdmission::new(model.capabilities())
             .validate(SessionCapabilities::new(true, true, false))?;
         Ok(MockSession {
             effective_context: Observed::exact(32, "mock configuration"),
@@ -266,8 +270,9 @@ impl eredu_core::backend::ModelSessionInstaller<MockBackend> for MockSession {
             retention_claims: Default::default(),
             retention: model.into_parts().0,
             cache_positions: 0,
-            authority: eredu_core::SessionAuthority::new(),
-            intervention_identity: eredu_core::intervention::new_intervention_session_identity(),
+            authority: oi_kit_inference_core::SessionAuthority::new(),
+            intervention_identity:
+                oi_kit_inference_core::intervention::new_intervention_session_identity(),
             distributed: MockDistributedSession {
                 descriptor: DistributedSessionDescriptor::new(
                     2,
@@ -456,34 +461,47 @@ impl DistributedModelSession<MockBackend> for MockSession {
     }
 }
 
-impl eredu_core::TextSessionLifecycle<MockBackend> for MockSession {
+impl oi_kit_inference_core::TextSessionLifecycle<MockBackend> for MockSession {
     fn agree_text_preparation(
         &self,
         _: &MockBackend,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
-    {
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Ok(preparation::agreement(stage, status))
     }
-    fn reset_session(&mut self, _: &MockBackend) -> Result<(), eredu_core::BackendFailure> {
+    fn reset_session(
+        &mut self,
+        _: &MockBackend,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.authority.require_idle()?;
         self.cache_positions = 0;
         Ok(())
     }
 
-    fn synchronize_session(&self, _: &MockBackend) -> Result<(), eredu_core::BackendFailure> {
+    fn synchronize_session(
+        &self,
+        _: &MockBackend,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.authority.require_idle()?;
         Ok(())
     }
 }
 
-impl eredu_core::backend::CausalTextSession<MockBackend, Vec<u32>, MockToken, observed_mock::State>
-    for MockSession
+impl
+    oi_kit_inference_core::backend::CausalTextSession<
+        MockBackend,
+        Vec<u32>,
+        MockToken,
+        observed_mock::State,
+    > for MockSession
 {
 }
 
-impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
+impl oi_kit_inference_core::backend::TextOperationDriver<MockBackend> for MockSession {
     fn effective_context_positions(&self) -> Option<u64> {
         self.effective_context.value().copied()
     }
@@ -497,10 +515,10 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
         _: &MockBackend,
         prompt_token_ids: Vec<u32>,
     ) -> Result<
-        <MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+        <MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
         <MockBackend as BackendProvider>::Error,
     > {
-        preparation::native(eredu_core::run_preparation::TextPreparationStage::Prompt)?;
+        preparation::native(oi_kit_inference_core::run_preparation::TextPreparationStage::Prompt)?;
         Ok(prompt_token_ids)
     }
 
@@ -511,10 +529,12 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
         _: &MockBackend,
         config: TextGenerationConfig,
     ) -> Result<
-        <Self as eredu_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
+        <Self as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
         <MockBackend as BackendProvider>::Error,
-    > {
-        preparation::native(eredu_core::run_preparation::TextPreparationStage::Sampling)?;
+    >{
+        preparation::native(
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Sampling,
+        )?;
         Ok(observed_mock::State {
             sampling: observed_mock::Sampling {
                 temperature: config.sampling().temperature,
@@ -530,8 +550,8 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
         })
     }
 
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
-        eredu_core::decoding::DecodingCapabilities {
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
+        oi_kit_inference_core::decoding::DecodingCapabilities {
             autoregressive: self.switchable || !self.iterative,
             diffusion: self.switchable || self.iterative,
             entropy_feedback: self.switchable || self.iterative,
@@ -548,22 +568,24 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
     fn text_sampling_control_support(
         &self,
         _: &MockBackend,
-    ) -> eredu_core::execution_control::ControlSupport {
-        eredu_core::execution_control::ControlSupport::Supported
+    ) -> oi_kit_inference_core::execution_control::ControlSupport {
+        oi_kit_inference_core::execution_control::ControlSupport::Supported
     }
 
     fn text_execution_control_support(
         &self,
         _: &MockBackend,
-    ) -> eredu_core::execution_control::ControlSupport {
-        eredu_core::execution_control::ControlSupport::Supported
+    ) -> oi_kit_inference_core::execution_control::ControlSupport {
+        oi_kit_inference_core::execution_control::ControlSupport::Supported
     }
 
     #[cfg(feature = "tensor-capture")]
     fn intervention_discovery(
         &self,
-    ) -> Result<eredu_core::intervention::InterventionDiscovery, eredu_core::capture::CaptureError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::intervention::InterventionDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         Ok(observed_mock::intervention_discovery(
             &self.intervention_identity,
         ))
@@ -571,11 +593,11 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
     #[cfg(feature = "tensor-capture")]
     fn validate_text_interventions(
         &self,
-        capture: &eredu_core::capture::AdmittedCapturePlan,
-        plan: &eredu_core::intervention::AdmittedInterventionPlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::intervention::AdmittedInterventionPlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         self.validate_text_capture(capture)?;
-        eredu_runtime::intervention::validate_session(
+        oi_kit_inference_runtime::intervention::validate_session(
             capture,
             plan,
             &self.intervention_discovery()?,
@@ -587,11 +609,11 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
     fn configure_text_interventions(
         &self,
         state: &mut observed_mock::State,
-        capture: eredu_core::capture::AdmittedCapturePlan,
-        plan: eredu_core::intervention::AdmittedInterventionPlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        capture: oi_kit_inference_core::capture::AdmittedCapturePlan,
+        plan: oi_kit_inference_core::intervention::AdmittedInterventionPlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         self.validate_text_interventions(&capture, &plan)?;
-        eredu_runtime::intervention::install_session(
+        oi_kit_inference_runtime::intervention::install_session(
             &mut state.capture,
             capture,
             Some((plan, std::sync::Arc::new(observed_mock::Estimates))),
@@ -601,52 +623,62 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
     #[cfg(feature = "tensor-capture")]
     fn capture_declarations(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDeclarations, eredu_core::capture::CaptureError> {
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDeclarations,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         Ok(observed_mock::discovery().declarations())
     }
     #[cfg(feature = "tensor-capture")]
     fn capture_discovery(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDiscovery, eredu_core::capture::CaptureError> {
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         Ok(observed_mock::content_discovery())
     }
     #[cfg(feature = "tensor-capture")]
     fn validate_text_capture(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         observed_mock::validate(plan)
     }
     #[cfg(feature = "tensor-capture")]
     fn configure_text_capture(
         &self,
         state: &mut observed_mock::State,
-        plan: eredu_core::capture::AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
-        preparation::native(eredu_core::run_preparation::TextPreparationStage::Instrumentation)
-            .map_err(|error| eredu_core::capture::CaptureError::Invalid(error.to_string()))?;
+        plan: oi_kit_inference_core::capture::AdmittedCapturePlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
+        preparation::native(
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation,
+        )
+        .map_err(|error| {
+            oi_kit_inference_core::capture::CaptureError::Invalid(error.to_string())
+        })?;
         observed_mock::validate(&plan)?;
-        eredu_runtime::intervention::install_session(&mut state.capture, plan, None)
+        oi_kit_inference_runtime::intervention::install_session(&mut state.capture, plan, None)
     }
     #[cfg(feature = "tensor-capture")]
     fn take_text_capture(
         state: &mut observed_mock::State,
-    ) -> Option<eredu_core::capture::CapturedStep> {
+    ) -> Option<oi_kit_inference_core::capture::CapturedStep> {
         state
             .capture
             .as_mut()
-            .and_then(eredu_runtime::capture::CaptureSession::take_step)
+            .and_then(oi_kit_inference_runtime::capture::CaptureSession::take_step)
     }
 
     fn text_operation_kind(
         runtime: &ModelRuntime<MockBackend, MockSession>,
-        _: &eredu_core::PendingTextInput<Vec<u32>, MockToken>,
-        state: &<Self as eredu_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
-    ) -> eredu_core::TextOperationKind {
+        _: &oi_kit_inference_core::PendingTextInput<Vec<u32>, MockToken>,
+        state: &<Self as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
+    ) -> oi_kit_inference_core::TextOperationKind {
         if runtime.session().switchable {
             return decoding_modes::operation_kind(state);
         }
-        use eredu_core::{
+        use oi_kit_inference_core::{
             refinement::{GenerationPhase, PredictionScoreKind},
             TextOperationKind,
         };
@@ -662,43 +694,46 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
 
     fn submit_specialized_text_operation(
         runtime: &mut ModelRuntime<MockBackend, MockSession>,
-        input: eredu_core::PendingTextInput<
-            <MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+        input: oi_kit_inference_core::PendingTextInput<
+            <MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
             <MockBackend as TextGenerationBackend>::Token,
         >,
-        decision: Option<&eredu_core::TokenSamplingDecision<'_>>,
-        state: &mut <Self as eredu_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
+        decision: Option<&oi_kit_inference_core::TokenSamplingDecision<'_>>,
+        state: &mut <Self as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::TextGenerationState,
         _remaining_tokens: Option<usize>,
     ) -> Result<
         Submission<
-            eredu_core::TextOperationOutput<
-                <MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+            oi_kit_inference_core::TextOperationOutput<
+                <MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
                 <MockBackend as TextGenerationBackend>::Token,
             >,
             <MockBackend as TextGenerationBackend>::TextCompletion,
         >,
-        eredu_core::TextOperationError<<MockBackend as eredu_core::BackendProvider>::Error>,
-    > {
+        oi_kit_inference_core::TextOperationError<<MockBackend as oi_kit_inference_core::BackendProvider>::Error>,
+    >{
         if runtime.session().switchable {
             return decoding_modes::submit(runtime, input, decision, state);
         }
         if runtime.session().iterative {
             return iterative::submit(runtime, input, decision, state);
         }
-        let decision = decision.ok_or(eredu_core::TextOperationPolicyError::MissingDecision)?;
+        let decision =
+            decision.ok_or(oi_kit_inference_core::TextOperationPolicyError::MissingDecision)?;
         let filter = decision.filter();
-        if matches!(&input, eredu_core::PendingTextInput::Continue) {
-            return Err(eredu_core::TextOperationPolicyError::UnsupportedContinuation.into());
+        if matches!(&input, oi_kit_inference_core::PendingTextInput::Continue) {
+            return Err(
+                oi_kit_inference_core::TextOperationPolicyError::UnsupportedContinuation.into(),
+            );
         }
         let submission =
-            || -> Result<Submission<<MockBackend as TextGenerationBackend>::Token, <MockBackend as TextGenerationBackend>::TextCompletion>, <MockBackend as eredu_core::BackendProvider>::Error> {
+            || -> Result<Submission<<MockBackend as TextGenerationBackend>::Token, <MockBackend as TextGenerationBackend>::TextCompletion>, <MockBackend as oi_kit_inference_core::BackendProvider>::Error> {
                 match input {
-                    eredu_core::PendingTextInput::Prefill(prompt) => {
+                    oi_kit_inference_core::PendingTextInput::Prefill(prompt) => {
                         preparation::forward();
                         let sequence = prompt.len();
                         let submission = runtime.prefill(prompt)?;
                         let output = state.observe(
-                            eredu_core::capture::CapturePhase::Prefill,
+                            oi_kit_inference_core::capture::CapturePhase::Prefill,
                             sequence,
                             submission.output,
                         )?;
@@ -711,11 +746,11 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
                             completion: submission.completion,
                         })
                     }
-                    eredu_core::PendingTextInput::Decode(token) => {
+                    oi_kit_inference_core::PendingTextInput::Decode(token) => {
                         preparation::forward();
                         let submission = runtime.decode(token.0)?;
                         let output = state.observe(
-                            eredu_core::capture::CapturePhase::Decode,
+                            oi_kit_inference_core::capture::CapturePhase::Decode,
                             1,
                             submission.output,
                         )?;
@@ -724,30 +759,31 @@ impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
                             completion: submission.completion,
                         })
                     }
-                    eredu_core::PendingTextInput::Continue => {
+                    oi_kit_inference_core::PendingTextInput::Continue => {
                         unreachable!("continuation is rejected before causal submission")
                     }
                 }
             };
-        let submission = submission().map_err(eredu_core::TextOperationError::Backend)?;
+        let submission =
+            submission().map_err(oi_kit_inference_core::TextOperationError::Backend)?;
         Ok(Submission {
-            output: eredu_core::TextOperationOutput::Token(submission.output),
+            output: oi_kit_inference_core::TextOperationOutput::Token(submission.output),
             completion: submission.completion,
         })
     }
 
     fn settle_decoding_mode(
         runtime: &mut ModelRuntime<MockBackend, MockSession>,
-        input: &mut Option<eredu_core::PendingTextInput<Vec<u32>, MockToken>>,
+        input: &mut Option<oi_kit_inference_core::PendingTextInput<Vec<u32>, MockToken>>,
         state: &mut observed_mock::State,
-        _: eredu_core::decoding::DecodingMode,
-        requested: eredu_core::decoding::DecodingMode,
-    ) -> Result<bool, eredu_core::TextOperationError<MockError>> {
+        _: oi_kit_inference_core::decoding::DecodingMode,
+        requested: oi_kit_inference_core::decoding::DecodingMode,
+    ) -> Result<bool, oi_kit_inference_core::TextOperationError<MockError>> {
         decoding_modes::settle(runtime, input, state, requested)
     }
 }
 
-impl eredu_core::AutomaticPromptCacheSession<MockBackend> for MockSession {}
+impl oi_kit_inference_core::AutomaticPromptCacheSession<MockBackend> for MockSession {}
 
 impl TextGenerationBackend for MockBackend {
     type InputTensor = u32;
@@ -767,11 +803,11 @@ fn lifecycle_rejects_unsettled_authority_without_resetting_it() {
     let pending = runtime.prefill(vec![1, 2]).unwrap();
     assert_eq!(
         runtime.synchronize().unwrap_err().kind(),
-        eredu_core::BackendFailureKind::Busy
+        oi_kit_inference_core::BackendFailureKind::Busy
     );
     assert_eq!(
         runtime.reset().unwrap_err().kind(),
-        eredu_core::BackendFailureKind::Busy
+        oi_kit_inference_core::BackendFailureKind::Busy
     );
     assert!(runtime.session().authority.require_idle().is_err());
     pending.completion.wait().unwrap();
@@ -782,10 +818,10 @@ fn lifecycle_rejects_unsettled_authority_without_resetting_it() {
 impl MultimodalPreparationSession<MockBackend> for MockSession {
     fn prepare_multimodal_input<E>(
         &self,
-        request: &eredu_core::TokenizedMultimodalRequest,
+        request: &oi_kit_inference_core::TokenizedMultimodalRequest,
         encode_backend_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,
     ) -> Result<
-        <MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+        <MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
         MultimodalPreparationFailure<MockError, E>,
     >
     where
@@ -794,10 +830,10 @@ impl MultimodalPreparationSession<MockBackend> for MockSession {
         let mut prompt = Vec::new();
         for segment in request.segments() {
             match segment {
-                eredu_core::TokenizedMultimodalSegment::TokenIds(ids) => {
+                oi_kit_inference_core::TokenizedMultimodalSegment::TokenIds(ids) => {
                     prompt.extend_from_slice(ids);
                 }
-                eredu_core::TokenizedMultimodalSegment::Media(_) => prompt.push(2_001),
+                oi_kit_inference_core::TokenizedMultimodalSegment::Media(_) => prompt.push(2_001),
             }
         }
         prompt.extend(encode_backend_text("hello").map_err(MultimodalPreparationFailure::Text)?);
@@ -808,24 +844,26 @@ impl MultimodalPreparationSession<MockBackend> for MockSession {
 impl ModelCapabilitySession<MockBackend> for MockSession {
     fn prepared_input_token_ids(
         _: &ModelRuntime<MockBackend, Self>,
-        input: &<MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
-    ) -> Result<Vec<u32>, eredu_core::BackendFailure> {
+        input: &<MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+    ) -> Result<Vec<u32>, oi_kit_inference_core::BackendFailure> {
         Ok(input.clone())
     }
     fn trim_parameter_conversions(
         runtime: &mut ModelRuntime<MockBackend, Self>,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
-        use eredu_core::residency::ParameterConversionTrimError;
+        use oi_kit_inference_core::residency::ParameterConversionTrimError;
         runtime
             .session()
             .authority
             .require_idle()
             .map_err(|_| ParameterConversionTrimError::NotQuiescent)?;
         if runtime.session().retention_failure {
-            return Err(eredu_core::BackendFailure::from_error(MockError::Token(999)).into());
+            return Err(
+                oi_kit_inference_core::BackendFailure::from_error(MockError::Token(999)).into(),
+            );
         }
         let mut claims = runtime.session().retention_claims.lock().unwrap();
         runtime
@@ -833,19 +871,19 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
             .retention
             .release_claims(&mut claims)
             .map(|report| vec![report])
-            .map_err(|error| eredu_core::BackendFailure::from_error(error).into())
+            .map_err(|error| oi_kit_inference_core::BackendFailure::from_error(error).into())
     }
 
     fn parameter_conversion_retention(
         runtime: &ModelRuntime<MockBackend, Self>,
     ) -> Result<
-        Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
-        eredu_core::BackendFailure,
+        Observed<Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>>,
+        oi_kit_inference_core::BackendFailure,
     > {
         if runtime.session().retention_failure {
-            return Err(eredu_core::BackendFailure::from_error(MockError::Token(
-                999,
-            )));
+            return Err(oi_kit_inference_core::BackendFailure::from_error(
+                MockError::Token(999),
+            ));
         }
         Ok(Observed::exact(
             vec![runtime.session().retention.report()],
@@ -871,7 +909,7 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
 
     fn count_prepared_input(
         _: &ModelRuntime<MockBackend, Self>,
-        input: &<MockSession as eredu_core::backend::TextOperationDriver<MockBackend>>::Prompt,
+        input: &<MockSession as oi_kit_inference_core::backend::TextOperationDriver<MockBackend>>::Prompt,
     ) -> Result<InputTokenCount, CapabilityError> {
         let media = input.iter().filter(|id| **id == 2_001).count() as u64;
         Ok(InputTokenCount::prepared(
@@ -879,7 +917,7 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
             media,
             input.len() as u64,
             0,
-            eredu_core::ObservationKind::Exact,
+            oi_kit_inference_core::ObservationKind::Exact,
         ))
     }
 
@@ -889,12 +927,12 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
         max_output_tokens: u64,
         batch_size: u64,
     ) -> Result<RuntimeStateEstimate, CapabilityError> {
-        eredu_core::estimate_runtime_state(
+        oi_kit_inference_core::estimate_runtime_state(
             &StateMemoryLayout::new(
-                eredu_core::LayerSchedule::new(
+                oi_kit_inference_core::LayerSchedule::new(
                     1,
-                    vec![eredu_core::cache::LayerCachePolicy::key_only(
-                        eredu_core::AttentionPolicy::Full,
+                    vec![oi_kit_inference_core::cache::LayerCachePolicy::key_only(
+                        oi_kit_inference_core::AttentionPolicy::Full,
                         1,
                         2,
                     )
@@ -930,7 +968,7 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
             planned_disk_backed_bytes: unavailable(),
             backend_active_allocation_bytes: unavailable(),
             backend_allocator_cache_bytes: unavailable(),
-            backend_device_allocated_bytes: eredu_core::Observed::unavailable(
+            backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
                 "device total was not measured",
             ),
             physical_semantics: PhysicalMemorySemantics::Unknown,
@@ -939,19 +977,19 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
     }
 }
 
-struct RetainFixturePlan(eredu_core::PreparationAdmission);
+struct RetainFixturePlan(oi_kit_inference_core::PreparationAdmission);
 
 impl
-    eredu_core::ModelSourcePreparation<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    oi_kit_inference_core::ModelSourcePreparation<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     > for RetainFixturePlan
 {
-    type Prepared = eredu_core::ModelPreparationPlan<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    type Prepared = oi_kit_inference_core::ModelPreparationPlan<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >;
     type Error = std::convert::Infallible;
 
-    fn admission(&self) -> eredu_core::PreparationAdmission {
+    fn admission(&self) -> oi_kit_inference_core::PreparationAdmission {
         self.0
     }
 
@@ -960,10 +998,10 @@ impl
     }
 }
 
-impl eredu_core::backend::DirectLoadFacts for FixtureLoadSelection {
+impl oi_kit_inference_core::backend::DirectLoadFacts for FixtureLoadSelection {
     type Request = ();
     type Mechanisms = ();
-    fn rank(_: &()) -> Option<eredu_core::ParallelRankTopology> {
+    fn rank(_: &()) -> Option<oi_kit_inference_core::ParallelRankTopology> {
         None
     }
     fn from_request((): (), (): ()) -> Self {
@@ -971,21 +1009,21 @@ impl eredu_core::backend::DirectLoadFacts for FixtureLoadSelection {
     }
 }
 
-impl eredu_core::backend::AdmissionFacts for FixtureTargetFacts {
+impl oi_kit_inference_core::backend::AdmissionFacts for FixtureTargetFacts {
     type Inputs = ();
     fn from_inputs((): ()) -> Self {
         Self
     }
 }
 
-impl eredu_core::backend::AdmissionFacts for FixtureDraftAdmission {
+impl oi_kit_inference_core::backend::AdmissionFacts for FixtureDraftAdmission {
     type Inputs = ();
     fn from_inputs((): ()) -> Self {
         Self
     }
 }
 
-impl eredu_core::backend::AdmissionFacts for MockBackend {
+impl oi_kit_inference_core::backend::AdmissionFacts for MockBackend {
     type Inputs = ();
     fn from_inputs((): ()) -> Self {
         Self
@@ -994,37 +1032,39 @@ impl eredu_core::backend::AdmissionFacts for MockBackend {
 
 struct FixtureLoadSelection;
 
-impl eredu_core::ModelLoadAdmission<eredu_architectures::processor_plan::ArtifactArchitecturePlan>
-    for FixtureLoadSelection
+impl
+    oi_kit_inference_core::ModelLoadAdmission<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+    > for FixtureLoadSelection
 {
     type Error = std::convert::Infallible;
     type SourcePreparation = RetainFixturePlan;
 
     fn select(
         self,
-        inspection: &eredu_core::ArtifactInspection<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        inspection: &oi_kit_inference_core::ArtifactInspection<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         >,
     ) -> Result<Self::SourcePreparation, Self::Error> {
-        let request = eredu_core::PreparationAdmissionRequest::new(
-            eredu_core::LoadingProtocol::Model,
+        let request = oi_kit_inference_core::PreparationAdmissionRequest::new(
+            oi_kit_inference_core::LoadingProtocol::Model,
             inspection.format(),
-            eredu_core::PreparationPolicy::default(),
-            eredu_core::ArchitecturePreparationCapabilities::new(
+            oi_kit_inference_core::PreparationPolicy::default(),
+            oi_kit_inference_core::ArchitecturePreparationCapabilities::new(
                 false,
                 true,
                 false,
                 false,
                 false,
-                eredu_core::InputModalities::TEXT,
+                oi_kit_inference_core::InputModalities::TEXT,
             ),
         );
         Ok(RetainFixturePlan(
-            eredu_core::admit_preparation(
+            oi_kit_inference_core::admit_preparation(
                 request,
-                eredu_core::PreparationMechanismCapabilities::new(true, true)
-                    .with_residency(eredu_core::ResidencyRequest::FullyResident, true)
-                    .with_input_modalities(eredu_core::InputModalities::TEXT)
+                oi_kit_inference_core::PreparationMechanismCapabilities::new(true, true)
+                    .with_residency(oi_kit_inference_core::ResidencyRequest::FullyResident, true)
+                    .with_input_modalities(oi_kit_inference_core::InputModalities::TEXT)
                     .with_session(SessionCapabilities::new(true, true, false)),
             )
             .expect("mock preparation facts are coherent"),
@@ -1034,41 +1074,43 @@ impl eredu_core::ModelLoadAdmission<eredu_architectures::processor_plan::Artifac
 
 impl ModelLoadingBackend for MockBackend {
     type LoadPlacement = ();
-    type Binding = eredu_runtime::NormalizedLoadRequest;
+    type Binding = oi_kit_inference_runtime::NormalizedLoadRequest;
     type LoadMechanisms = ();
     fn load_mechanisms(&self) {}
     fn bind_load_placement(
         &self,
-        _: Option<eredu_core::ParallelRankTopology>,
+        _: Option<oi_kit_inference_core::ParallelRankTopology>,
         _: Option<()>,
     ) -> Result<Self::Binding, Self::Error> {
         Ok(Default::default())
     }
 }
 
-impl eredu_core::BindModelSources<MockBackend>
-    for eredu_core::ModelPreparationPlan<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+impl oi_kit_inference_core::BindModelSources<MockBackend>
+    for oi_kit_inference_core::ModelPreparationPlan<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >
 {
-    type Model = eredu_core::residency::conversion_claim::ConversionRetentionBudget;
+    type Model = oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget;
 
     fn construct_model(
         self,
         _: &MockBackend,
-        request: eredu_runtime::NormalizedLoadRequest,
+        request: oi_kit_inference_runtime::NormalizedLoadRequest,
     ) -> Result<
-        PreparedModel<eredu_core::residency::conversion_claim::ConversionRetentionBudget>,
-        eredu_core::BackendFailure,
+        PreparedModel<
+            oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget,
+        >,
+        oi_kit_inference_core::BackendFailure,
     > {
         assert_eq!(self.inspection().configuration().family(), "llama");
         Ok(fixture_prepared_model(request))
     }
 }
 
-use eredu_core::BackendHardware as _;
+use oi_kit_inference_core::BackendHardware as _;
 
-impl eredu_core::BackendHardware for MockBackend {
+impl oi_kit_inference_core::BackendHardware for MockBackend {
     fn backend_id(&self) -> BackendId {
         BackendId::new("mock").unwrap()
     }
@@ -1088,7 +1130,7 @@ impl eredu_core::BackendHardware for MockBackend {
                 detail: None,
                 devices: vec![HardwareDeviceProfile {
                     id: "gpu:0".into(),
-                    kind: eredu_core::HardwareDeviceKind::Gpu,
+                    kind: oi_kit_inference_core::HardwareDeviceKind::Gpu,
                     family: "mock-accelerator".into(),
                     index: 0,
                     total_memory_bytes: Observed::exact(8 * 1024, "conformance fixture"),
@@ -1099,11 +1141,13 @@ impl eredu_core::BackendHardware for MockBackend {
     }
 }
 
-impl AutomaticPlanningBackend<eredu_architectures::processor_plan::ArtifactArchitecturePlan>
-    for MockBackend
+impl
+    AutomaticPlanningBackend<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+    > for MockBackend
 {
-    type Inspection = eredu_core::ArtifactInspection<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    type Inspection = oi_kit_inference_core::ArtifactInspection<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >;
     type ModelFacts<'a> = Self;
 
@@ -1113,12 +1157,12 @@ impl AutomaticPlanningBackend<eredu_architectures::processor_plan::ArtifactArchi
 }
 
 impl
-    eredu_core::AutomaticModelPlanning<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    oi_kit_inference_core::AutomaticModelPlanning<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     > for MockBackend
 {
     type Artifact = <Self as AutomaticPlanningBackend<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >>::Inspection;
 
     fn inspect(
@@ -1126,8 +1170,9 @@ impl
         model_path: &Path,
     ) -> Result<(ModelResourceProfile, Self::Artifact), AutomaticPlanningError> {
         assert!(model_path.join("model.safetensors").is_file());
-        let inspection = eredu_architectures::configuration::inspect_artifact(model_path)
-            .map_err(|error| AutomaticPlanningError::Invalid(error.to_string()))?;
+        let inspection =
+            oi_kit_inference_architectures::configuration::inspect_artifact(model_path)
+                .map_err(|error| AutomaticPlanningError::Invalid(error.to_string()))?;
         let mut profile =
             ModelResourceProfile::unmeasured(model_path.into(), ArtifactFormat::SafeTensors);
         profile.model_family = Some(ModelKind::Llama.canonical_name().into());
@@ -1179,28 +1224,31 @@ thread_local! {
 struct FixtureTargetFacts;
 
 impl
-    eredu_core::ExecutionPlanTargetAdmission<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    oi_kit_inference_core::ExecutionPlanTargetAdmission<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     > for FixtureTargetFacts
 {
     type Preparation = RetainFixturePlan;
 
     fn select(
         self,
-        inspection: &eredu_core::ArtifactInspection<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        inspection: &oi_kit_inference_core::ArtifactInspection<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         >,
         _: &ExecutionPlan,
     ) -> Result<ExecutionPlanTargetSelection<Self::Preparation>, AutomaticPlanningError> {
         FACTORY_PHASES.with_borrow_mut(|phases| phases.push("select target"));
         let selection =
-            eredu_core::ModelLoadAdmission::select(FixtureLoadSelection, inspection).unwrap();
-        let mut report =
-            eredu_core::ModelInspectionReport::unverified(inspection.path(), inspection.format());
+            oi_kit_inference_core::ModelLoadAdmission::select(FixtureLoadSelection, inspection)
+                .unwrap();
+        let mut report = oi_kit_inference_core::ModelInspectionReport::unverified(
+            inspection.path(),
+            inspection.format(),
+        );
         report.record_artifact_inspection(inspection);
-        report.requested_load = eredu_core::InspectionReadiness::Ready;
+        report.requested_load = oi_kit_inference_core::InspectionReadiness::Ready;
         Ok(ExecutionPlanTargetSelection::new(
-            eredu_core::PreparationPolicy::default(),
+            oi_kit_inference_core::PreparationPolicy::default(),
             selection,
             SessionCapabilities::new(true, true, false),
             report,
@@ -1211,24 +1259,26 @@ impl
 struct FixtureDraftAdmission;
 
 impl
-    eredu_core::ExecutionPlanDraftAdmission<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    oi_kit_inference_core::ExecutionPlanDraftAdmission<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         MockBackend,
     > for FixtureDraftAdmission
 {
     type TargetPreparation = RetainFixturePlan;
-    type Inspection = eredu_architectures::ExternalDraftPreparation;
-    type Selection = Option<eredu_core::residency::ParameterConversionRetentionPolicy>;
+    type Inspection = oi_kit_inference_architectures::ExternalDraftPreparation;
+    type Selection = Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>;
 
     fn select(
         self,
         plan: &ExecutionPlan,
         _: &SelectedExecutionPlanTarget<
             MockBackend,
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             Self::TargetPreparation,
         >,
-        artifact: Option<ExternalDraftArtifact<eredu_architectures::ExternalDraftPreparation>>,
+        artifact: Option<
+            ExternalDraftArtifact<oi_kit_inference_architectures::ExternalDraftPreparation>,
+        >,
     ) -> Result<Option<ExternalDraftArtifact<Self::Selection>>, AutomaticPlanningError> {
         FACTORY_PHASES.with_borrow_mut(|phases| phases.push("select draft"));
         Ok(artifact.map(|artifact| ExternalDraftArtifact {
@@ -1238,15 +1288,17 @@ impl
     }
 }
 
-impl ExecutionPlanBackendFactory<eredu_architectures::processor_plan::ArtifactArchitecturePlan>
-    for MockBackend
+impl
+    ExecutionPlanBackendFactory<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+    > for MockBackend
 {
     type Backend = Self;
     type Drafter = MockDrafter;
 
     type TargetFacts = FixtureTargetFacts;
     type SourcePreparation = RetainFixturePlan;
-    type TargetOptions = Option<eredu_runtime::ParallelLoadRequest>;
+    type TargetOptions = Option<oi_kit_inference_runtime::ParallelLoadRequest>;
     type TargetBinding = (ExecutionPlan, Self::TargetOptions);
 
     fn target_inputs(
@@ -1261,9 +1313,9 @@ impl ExecutionPlanBackendFactory<eredu_architectures::processor_plan::ArtifactAr
         &self,
         (plan, parallel): Self::TargetBinding,
     ) -> Result<<Self as ModelLoadingBackend>::Binding, AutomaticPlanningError> {
-        eredu_runtime::NormalizedLoadRequest::from_execution_plan(
+        oi_kit_inference_runtime::NormalizedLoadRequest::from_execution_plan(
             &plan,
-            eredu_runtime::ResidencyDiagnostics::default(),
+            oi_kit_inference_runtime::ResidencyDiagnostics::default(),
             parallel,
         )
         .map_err(|error| AutomaticPlanningError::Invalid(error.to_string()))
@@ -1287,7 +1339,7 @@ impl ExecutionPlanBackendFactory<eredu_architectures::processor_plan::ArtifactAr
 
     fn begin_external_draft(
         &self,
-        _: eredu_core::ExternalDraftBinding<'_, Self::Backend>,
+        _: oi_kit_inference_core::ExternalDraftBinding<'_, Self::Backend>,
     ) -> Result<Self::DraftBinding, AutomaticPlanningError> {
         FACTORY_PHASES.with_borrow_mut(|phases| phases.push("realize draft"));
         Ok(())
@@ -1295,8 +1347,8 @@ impl ExecutionPlanBackendFactory<eredu_architectures::processor_plan::ArtifactAr
 }
 
 impl
-    eredu_core::ExternalDraftConstruction<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    oi_kit_inference_core::ExternalDraftConstruction<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         MockBackend,
         (),
     > for FixtureDraftAdmission
@@ -1310,7 +1362,7 @@ impl
     ) -> Result<Self::Drafter, AutomaticPlanningError> {
         Ok(MockDrafter {
             retention: Some(conversion_retention::budget(
-                &eredu_runtime::NormalizedLoadRequest::default()
+                &oi_kit_inference_runtime::NormalizedLoadRequest::default()
                     .with_parameter_conversion_retention(artifact.preparation),
             )),
         })
@@ -1319,15 +1371,18 @@ impl
 
 #[derive(Default)]
 struct MockDrafter {
-    retention: Option<eredu_core::residency::conversion_claim::ConversionRetentionBudget>,
+    retention:
+        Option<oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget>,
 }
 
 struct MockSpeculativeExecutor {
-    target_retention: eredu_core::residency::conversion_claim::ConversionRetentionBudget,
+    target_retention: oi_kit_inference_core::residency::conversion_claim::ConversionRetentionBudget,
     target_claims: std::sync::Arc<
-        std::sync::Mutex<Vec<eredu_core::residency::conversion_claim::ConversionRetentionClaim>>,
+        std::sync::Mutex<
+            Vec<oi_kit_inference_core::residency::conversion_claim::ConversionRetentionClaim>,
+        >,
     >,
-    retention: eredu_core::residency::ExecutionConversionRetentionReport,
+    retention: oi_kit_inference_core::residency::ExecutionConversionRetentionReport,
     embedded: bool,
     reject_second: bool,
     #[cfg(feature = "tensor-capture")]
@@ -1339,8 +1394,8 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     fn logits_snapshot_estimate(
         &self,
         _: &Self::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
-        Some(eredu_core::execution_control::SnapshotEstimate {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
+        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
             retained_bytes: 4,
             copy_bytes: 4,
         })
@@ -1348,10 +1403,10 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
-        use eredu_core::residency::*;
+        use oi_kit_inference_core::residency::*;
         let trim = |reports: &Observed<Vec<ParameterConversionRetentionReport>>| {
             reports
                 .value()
@@ -1378,7 +1433,7 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
         let target = self
             .target_retention
             .release_claims(&mut self.target_claims.lock().unwrap())
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         self.retention.target = Observed::exact(
             vec![self.target_retention.report()],
             "mock execution ledger",
@@ -1392,17 +1447,20 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        Option<eredu_core::residency::ExecutionConversionRetentionReport>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+        oi_kit_inference_core::BackendFailure,
     > {
         Ok(Some(self.retention.clone()))
     }
 
     fn coordinate_speculative_step<'a>(
         &mut self,
-        states: Vec<eredu_core::SpeculativeScheduleState>,
+        states: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         _: (),
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure>
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'a,
     {
@@ -1410,10 +1468,13 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     }
     fn agree_text_preparation<'a>(
         &mut self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         _: (),
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         Self: 'a,
     {
@@ -1423,15 +1484,17 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     #[cfg(feature = "tensor-capture")]
     fn configure_activation_capture<'a>(
         &mut self,
-        plan: eredu_core::speculative::AdmittedSpeculativeActivations,
-        request: eredu_core::SpeculativeRequestId,
+        plan: oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
+        request: oi_kit_inference_core::SpeculativeRequestId,
         _: (),
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError>
     where
         Self: 'a,
     {
-        preparation::native(eredu_core::run_preparation::TextPreparationStage::Instrumentation)
-            .map_err(eredu_core::speculative::SpeculativeControlError::backend)?;
+        preparation::native(
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation,
+        )
+        .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?;
         assert!(self.activations.is_none());
         self.activations = observed_mock::InternalCapture::new(&plan, request)?;
         Ok(())
@@ -1443,7 +1506,7 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     #[cfg(feature = "tensor-capture")]
     fn set_activation_origin(
         &mut self,
-        origin: Option<eredu_core::speculative::SpeculativeActivationOrigin>,
+        origin: Option<oi_kit_inference_core::speculative::SpeculativeActivationOrigin>,
     ) {
         if let Some(observer) = &mut self.activations {
             observer.origin(origin);
@@ -1452,13 +1515,13 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     #[cfg(feature = "tensor-capture")]
     fn take_activation_capture(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeActivationCapture> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeActivationCapture> {
         self.activations.as_mut().and_then(|o| o.take())
     }
     #[cfg(feature = "tensor-capture")]
     fn take_activation_error(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeControlError> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
         self.activations.as_mut().and_then(|o| o.error())
     }
     fn continuation_memory_observation(
@@ -1467,11 +1530,11 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
         _: &(),
         additional: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeContinuationObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeContinuationObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         let profile = forecast::fixture_profile();
-        let state = eredu_core::speculative::SpeculativeModelMemoryObservation {
+        let state = oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation {
             parameter_conversions: None,
             current_positions: *cache as u64,
             current_state_bytes: Some(65536),
@@ -1483,13 +1546,13 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
             allocator_cache_limit: profile.allocator_cache_limit,
         };
         Ok(Some(
-            eredu_core::speculative::SpeculativeContinuationObservation {
+            oi_kit_inference_core::speculative::SpeculativeContinuationObservation {
                 target: state.clone(),
                 draft: (!self.embedded).then_some(state),
                 embedded: self.embedded.then(|| {
-                    eredu_core::speculative::EmbeddedContinuationObservation {
+                    oi_kit_inference_core::speculative::EmbeddedContinuationObservation {
                         prediction:
-                            eredu_core::speculative::SpeculativePredictionMemoryObservation {
+                            oi_kit_inference_core::speculative::SpeculativePredictionMemoryObservation {
                                 layer_positions: vec![(*cache as u64).saturating_sub(1)],
                                 current_state_bytes: Some(32768),
                                 peak_state_bytes: additional
@@ -1508,8 +1571,8 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
         &self,
         _: &usize,
         _: &(),
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
-        Some(eredu_core::execution_control::SnapshotEstimate {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
+        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
             retained_bytes: 8,
             copy_bytes: 8,
         })
@@ -1519,7 +1582,7 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
         cache: &usize,
         _: &(),
         _: (),
-    ) -> Result<Option<(usize, ())>, eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<Option<(usize, ())>, oi_kit_inference_core::speculative::SpeculativeControlError>
     where
         Self: 'a,
     {
@@ -1531,7 +1594,7 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
         saved: &usize,
         _: &(),
         _: (),
-    ) -> Result<Option<()>, eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<Option<()>, oi_kit_inference_core::speculative::SpeculativeControlError>
     where
         Self: 'a,
     {
@@ -1580,7 +1643,7 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
             .as_mut()
             .map(|o| {
                 o.run(
-                    eredu_core::speculative::SpeculativeActivationPhase::TargetPrefill,
+                    oi_kit_inference_core::speculative::SpeculativeActivationPhase::TargetPrefill,
                     input.len(),
                 )
             })
@@ -1614,7 +1677,10 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
         _: &mut Self::DraftState,
         _: u32,
         _: Self::Context<'a>,
-    ) -> Result<eredu_core::speculative::SpeculativeProposalStep<Self::Logits>, Self::Error>
+    ) -> Result<
+        oi_kit_inference_core::speculative::SpeculativeProposalStep<Self::Logits>,
+        Self::Error,
+    >
     where
         Self: 'a,
     {
@@ -1625,7 +1691,9 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
             .as_mut()
             .map(|o| {
                 o.run(
-                    eredu_core::speculative::SpeculativeActivationPhase::Proposal { depth: 0 },
+                    oi_kit_inference_core::speculative::SpeculativeActivationPhase::Proposal {
+                        depth: 0,
+                    },
                     1,
                 )
             })
@@ -1633,7 +1701,11 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
             .unwrap_or(1.0);
         #[cfg(not(feature = "tensor-capture"))]
         let scale = 1.0;
-        Ok(eredu_core::speculative::SpeculativeProposalStep::CausalLogits((11.0 * scale) as u32))
+        Ok(
+            oi_kit_inference_core::speculative::SpeculativeProposalStep::CausalLogits(
+                (11.0 * scale) as u32,
+            ),
+        )
     }
 
     fn checkpoint(&self, cache: &Self::Cache) -> Result<Self::CacheCheckpoint, Self::Error> {
@@ -1671,7 +1743,7 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
             .as_mut()
             .map(|o| {
                 o.run(
-                    eredu_core::speculative::SpeculativeActivationPhase::Verification,
+                    oi_kit_inference_core::speculative::SpeculativeActivationPhase::Verification,
                     input_tokens.len(),
                 )
             })
@@ -1734,7 +1806,7 @@ impl SpeculativeSampling for MockSpeculativeSampling {
     fn control_seed<'a>(
         _: u64,
         _: (),
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError>
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError>
     where
         Self: 'a,
     {
@@ -1745,11 +1817,13 @@ impl SpeculativeSampling for MockSpeculativeSampling {
         token: u32,
         vocabulary: usize,
         position: usize,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError> {
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError> {
         if token as usize >= vocabulary || self.forced.is_some() {
-            return Err(eredu_core::speculative::SpeculativeControlError::Invalid(
-                "invalid or already pending token",
-            ));
+            return Err(
+                oi_kit_inference_core::speculative::SpeculativeControlError::Invalid(
+                    "invalid or already pending token",
+                ),
+            );
         }
         self.forced = Some((token, position));
         Ok(())
@@ -1919,19 +1993,24 @@ impl SpeculativeGenerationBackend<MockSession> for MockBackend {
     fn speculative_activation_discovery(
         runtime: &ModelRuntime<Self, MockSession>,
     ) -> Result<
-        eredu_core::speculative::SpeculativeActivationDiscovery,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_core::speculative::SpeculativeActivationDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        Ok(eredu_core::speculative::SpeculativeActivationDiscovery {
-            schema_version: eredu_core::speculative::SPECULATIVE_ACTIVATION_SCHEMA_VERSION,
-            execution_identity: "mock-speculative".into(),
-            captures: observed_mock::discovery(),
-            interventions: runtime.session().intervention_discovery()?,
-            bindings: vec![eredu_core::speculative::SpeculativeCaptureBinding {
-                node_id: "output".into(),
-                scope: eredu_core::speculative::SpeculativeCaptureScope::Target,
-            }],
-        })
+        Ok(
+            oi_kit_inference_core::speculative::SpeculativeActivationDiscovery {
+                schema_version:
+                    oi_kit_inference_core::speculative::SPECULATIVE_ACTIVATION_SCHEMA_VERSION,
+                execution_identity: "mock-speculative".into(),
+                captures: observed_mock::discovery(),
+                interventions: runtime.session().intervention_discovery()?,
+                bindings: vec![
+                    oi_kit_inference_core::speculative::SpeculativeCaptureBinding {
+                        node_id: "output".into(),
+                        scope: oi_kit_inference_core::speculative::SpeculativeCaptureScope::Target,
+                    },
+                ],
+            },
+        )
     }
 }
 
@@ -1939,7 +2018,7 @@ impl SpeculativeBatchBackend<MockSession> for MockBackend {
     fn execute_resident_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
         route: ResidentBatchRoute,
-        lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
     where
@@ -1956,7 +2035,7 @@ impl SpeculativeBatchBackend<MockSession> for MockBackend {
     fn execute_external_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
         draft: &mut Self::Drafter,
-        lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
     where
@@ -1968,7 +2047,7 @@ impl SpeculativeBatchBackend<MockSession> for MockBackend {
 
     fn execute_embedded_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
-        lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
     where
@@ -1983,7 +2062,7 @@ impl MockBackend {
     fn execute_fixture_batch<C, V>(
         runtime: &mut ModelRuntime<Self, MockSession>,
         drafting: SpeculativeDraft<'_, MockDrafter>,
-        mut lanes: Vec<eredu_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
+        mut lanes: Vec<oi_kit_inference_core::SpeculativeGenerationLane<'_, Vec<u32>, C>>,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, MockError>
     where
@@ -1991,10 +2070,10 @@ impl MockBackend {
         V: SpeculativeGenerationVisitor,
     {
         let embedded = matches!(drafting, SpeculativeDraft::Embedded);
-        let retention = eredu_core::residency::ExecutionConversionRetentionReport {
+        let retention = oi_kit_inference_core::residency::ExecutionConversionRetentionReport {
             target: Observed::exact(vec![runtime.session().retention.report()], "mock execution ledger"),
             external_drafter: match drafting {
-                SpeculativeDraft::External(draft) => Some(eredu_core::residency::ParameterConversionRetentionObserver::parameter_conversion_retention(draft).unwrap()),
+                SpeculativeDraft::External(draft) => Some(oi_kit_inference_core::residency::ParameterConversionRetentionObserver::parameter_conversion_retention(draft).unwrap()),
                 _ => None,
             },
         };
@@ -2010,7 +2089,7 @@ impl MockBackend {
             let constraint = lane.take_constraint();
             constraint.filter_at(&[]).unwrap();
             let config = lane.take_config();
-            let sequence = eredu_core::generation::GenerationSequence::new(
+            let sequence = oi_kit_inference_core::generation::GenerationSequence::new(
                 config.max_tokens,
                 config.eos_token_ids.iter().copied(),
             );
@@ -2041,7 +2120,7 @@ impl MockBackend {
                     activations: None,
                 },
                 prepared,
-                eredu_core::SpeculativeExecutionTopology::Single,
+                oi_kit_inference_core::SpeculativeExecutionTopology::Single,
                 false,
                 false,
                 (),
@@ -2148,7 +2227,7 @@ fn distributed_client_code<B: BackendProvider, S: DistributedModelSession<B>>(
     }
 }
 
-fn client_code<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>(
+fn client_code<B: TextGenerationBackend, S: oi_kit_inference_core::TextExecutionSession<B>>(
     model: &mut LoadedModel<B, S>,
 ) -> Vec<u32> {
     let prompt = model.encode("hello", false).unwrap();
@@ -2167,7 +2246,7 @@ fn client_code<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
 
 fn multimodal_client_code<
     B: TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + MultimodalPreparationSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B> + MultimodalPreparationSession<B>,
 >(
     model: &LoadedModel<B, S>,
 ) -> S::Prompt {
@@ -2181,8 +2260,8 @@ fn multimodal_client_code<
 }
 
 fn capability_client_code<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + ModelCapabilitySession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B> + ModelCapabilitySession<B>,
 >(
     model: &LoadedModel<B, S>,
     prepared: &S::Prompt,
@@ -2228,11 +2307,11 @@ fn capability_client_code<
 
 fn speculative_client_code<
     B: SpeculativeBatchBackend<S>,
-    S: eredu_core::TextExecutionSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     prepared: &PreparedChat,
-) -> (eredu::api::GenerationOutput, Vec<SemanticEvent>) {
+) -> (oi_kit_inference::api::GenerationOutput, Vec<SemanticEvent>) {
     assert!(matches!(
         model.speculative_capability(),
         SpeculativeCapability::Ready { .. }
@@ -2241,14 +2320,16 @@ fn speculative_client_code<
     let output = model
         .drafting_session(SpeculativeDraft::Embedded, None)
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(prepared),
 
-            settings: eredu::api::PreparedChatGenerationSettings {
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                    SpeculationOptions::default(),
-                )),
+            settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                decoding_mode: Some(
+                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                        SpeculationOptions::default(),
+                    ),
+                ),
                 ..PreparedChatGenerationSettings {
                     overrides: GenerationConfigOverrides {
                         max_new_tokens: Some(2),
@@ -2267,7 +2348,7 @@ fn speculative_client_code<
 
 fn speculative_batch_client_code<
     B: SpeculativeBatchBackend<S>,
-    S: eredu_core::TextExecutionSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     prepared: &PreparedChat,
@@ -2275,21 +2356,23 @@ fn speculative_batch_client_code<
     let mut events = Vec::new();
     let output = model
         .generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             drafting: SpeculativeDraft::Embedded,
             lanes: vec![PreparedChatSpeculativeBatchLane {
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(prepared),
-                settings: eredu::api::PreparedChatGenerationSettings {
-                    decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                        eredu_core::decoding::SpeculationOptionsRequest {
-                            max_draft_tokens: NonZeroUsize::new(2).unwrap(),
-                            scheduler: Default::default(),
-                            ..Default::default()
-                        }
-                        .try_into()
-                        .expect("validated speculation options"),
-                    )),
+                settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                    decoding_mode: Some(
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                max_draft_tokens: NonZeroUsize::new(2).unwrap(),
+                                scheduler: Default::default(),
+                                ..Default::default()
+                            }
+                            .try_into()
+                            .expect("validated speculation options"),
+                        ),
+                    ),
                     ..PreparedChatGenerationSettings {
                         overrides: GenerationConfigOverrides {
                             max_new_tokens: Some(2),
@@ -2318,14 +2401,16 @@ fn assert_single_lane_speculative_cardinality_is_validated(
         let result = model
             .drafting_session(SpeculativeDraft::Embedded, None)
             .generate(GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::prepared_input(prepared, prompt),
 
-                settings: eredu::api::PreparedChatGenerationSettings {
-                    decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                        SpeculationOptions::default(),
-                    )),
+                settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                    decoding_mode: Some(
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            SpeculationOptions::default(),
+                        ),
+                    ),
                     ..PreparedChatGenerationSettings {
                         overrides: GenerationConfigOverrides {
                             max_new_tokens: Some(2),
@@ -2358,7 +2443,7 @@ fn write_loadable_text_artifact(root: &std::path::Path) {
           "num_attention_heads":4,"rms_norm_eps":0.00001,"vocab_size":64
         }"#;
     std::fs::write(root.join("config.json"), config).unwrap();
-    let resolved = eredu_architectures::configuration::resolve_model_config(
+    let resolved = oi_kit_inference_architectures::configuration::resolve_model_config(
         &serde_json::from_str(config).unwrap(),
     )
     .unwrap();
@@ -2417,10 +2502,11 @@ fn write_loadable_assistant_artifact(root: &std::path::Path) {
         }"#;
     std::fs::write(root.join("config.json"), config).unwrap();
 
-    let config = eredu_architectures::gemma4::AssistantConfig::from_json(config.as_bytes())
-        .expect("assistant fixture configuration is valid");
-    let plan = eredu_architectures::gemma4::assistant_safetensors_plan(
-        &eredu_architectures::gemma4::AssistantDefinition::new(config.clone()).unwrap(),
+    let config =
+        oi_kit_inference_architectures::gemma4::AssistantConfig::from_json(config.as_bytes())
+            .expect("assistant fixture configuration is valid");
+    let plan = oi_kit_inference_architectures::gemma4::assistant_safetensors_plan(
+        &oi_kit_inference_architectures::gemma4::AssistantDefinition::new(config.clone()).unwrap(),
     )
     .expect("assistant fixture has a strict checkpoint plan");
     assert!(plan.layout_groups.is_empty());
@@ -2462,7 +2548,9 @@ fn replace_with_incompatible_tokenizer(root: &std::path::Path) {
 }
 
 fn automatic_planning_client_code<
-    B: AutomaticPlanningBackend<eredu_architectures::processor_plan::ArtifactArchitecturePlan>,
+    B: AutomaticPlanningBackend<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+    >,
 >(
     backend: &B,
     model_path: &Path,
@@ -2483,31 +2571,31 @@ fn planned_loading_client_code<F>(
     model_path: &Path,
     device: &str,
 ) -> (
-    eredu::api::PlannedModel<
+    oi_kit_inference::api::PlannedModel<
         F::Backend,
-        <F::Backend as eredu::api::TextSessionComposition>::Installed,
+        <F::Backend as oi_kit_inference::api::TextSessionComposition>::Installed,
         RealizedDrafting<F::Drafter>,
     >,
     ExecutionPlanReport,
 )
 where
     F: ExecutionPlanBackendFactory<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-            DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+            DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::Backend,
-                Inspection = eredu_architectures::ExternalDraftPreparation,
+                Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
             >,
         > + AutomaticPlanningBackend<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-            Inspection = eredu_core::ArtifactInspection<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+            Inspection = oi_kit_inference_core::ArtifactInspection<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             >,
         >,
-    F::Backend: eredu::api::TextSessionComposition<
-        Model = eredu_core::backend::LoadedModelFor<
+    F::Backend: oi_kit_inference::api::TextSessionComposition<
+        Model = oi_kit_inference_core::backend::LoadedModelFor<
             F::Backend,
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             F::SourcePreparation,
         >,
     >,
@@ -2579,7 +2667,8 @@ fn assert_automatic_planning_conformance() {
         Some(&2048)
     );
 
-    let inspection = eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap();
+    let inspection =
+        oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap();
     let requirement = backend
         .bounded_residency_requirement(&inspection, &report.plan)
         .unwrap();
@@ -2602,10 +2691,10 @@ fn assert_automatic_planning_conformance() {
         .clone()
         .with_device(DevicePlan::new("other", "gpu:0").unwrap());
     assert!(matches!(
-        eredu_core::select_execution_plan_target(
+        oi_kit_inference_core::select_execution_plan_target(
             &backend,
             &wrong_backend,
-            eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
+            oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
             None,
         ),
         Err(AutomaticPlanningError::Invalid(message))
@@ -2616,15 +2705,15 @@ fn assert_automatic_planning_conformance() {
         .plan
         .clone()
         .with_device(DevicePlan::new("mock", "gpu:1").unwrap());
-    let missing_device_selection = eredu_core::select_execution_plan_target(
+    let missing_device_selection = oi_kit_inference_core::select_execution_plan_target(
         &backend,
         &missing_device,
-        eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
+        oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
         None,
     )
     .unwrap();
     assert!(matches!(
-        eredu_core::realize_execution_plan_target(
+        oi_kit_inference_core::realize_execution_plan_target(
             &backend,
             &missing_device,
             missing_device_selection,
@@ -2633,10 +2722,10 @@ fn assert_automatic_planning_conformance() {
             if message.contains("does not expose selected device gpu:1")
     ));
 
-    let retained_selection = eredu_core::select_execution_plan_target(
+    let retained_selection = oi_kit_inference_core::select_execution_plan_target(
         &backend,
         &report.plan,
-        eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
+        oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
         None,
     )
     .unwrap();
@@ -2646,7 +2735,7 @@ fn assert_automatic_planning_conformance() {
         adaptive_lookahead: false,
     });
     assert!(matches!(
-        eredu_core::realize_execution_plan_target(&backend, &changed_plan, retained_selection),
+        oi_kit_inference_core::realize_execution_plan_target(&backend, &changed_plan, retained_selection),
         Err(AutomaticPlanningError::Invalid(message))
             if message.contains("different execution plan")
     ));
@@ -2655,22 +2744,22 @@ fn assert_automatic_planning_conformance() {
     let assistant = TestDirectory::new();
     write_loadable_assistant_artifact(assistant.path());
     external = external.with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: assistant.path().display().to_string(),
         placement: DraftPlacementPlan::Target,
         max_draft_tokens: 4,
         lookahead: true,
         adaptive_lookahead: true,
     });
-    let selected_target = eredu_core::select_execution_plan_target(
+    let selected_target = oi_kit_inference_core::select_execution_plan_target(
         &backend,
         &external,
-        eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
+        oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
         None,
     )
     .unwrap();
     let changed_external = external.clone().with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: assistant.path().display().to_string(),
         placement: DraftPlacementPlan::Target,
         max_draft_tokens: 5,
@@ -2678,14 +2767,14 @@ fn assert_automatic_planning_conformance() {
         adaptive_lookahead: true,
     });
     assert!(matches!(
-        eredu_core::select_execution_plan_drafting(
+        oi_kit_inference_core::select_execution_plan_drafting(
             &backend,
             &changed_external,
             &selected_target,
             Some(ExternalDraftArtifact {
-                preparation: eredu_architectures::prepare_external_draft(assistant.path())
+                preparation: oi_kit_inference_architectures::prepare_external_draft(assistant.path())
                     .unwrap(),
-                tokenizer_compatibility: eredu_core::TokenizerCompatibilityProof::prove(
+                tokenizer_compatibility: oi_kit_inference_core::TokenizerCompatibilityProof::prove(
                     [11; 32], [11; 32],
                 )
                 .unwrap(),
@@ -2694,13 +2783,14 @@ fn assert_automatic_planning_conformance() {
         Err(AutomaticPlanningError::Invalid(message))
             if message.contains("selected target was established for a different execution plan")
     ));
-    let selected_drafting = eredu_core::select_execution_plan_drafting(
+    let selected_drafting = oi_kit_inference_core::select_execution_plan_drafting(
         &backend,
         &external,
         &selected_target,
         Some(ExternalDraftArtifact {
-            preparation: eredu_architectures::prepare_external_draft(assistant.path()).unwrap(),
-            tokenizer_compatibility: eredu_core::TokenizerCompatibilityProof::prove(
+            preparation: oi_kit_inference_architectures::prepare_external_draft(assistant.path())
+                .unwrap(),
+            tokenizer_compatibility: oi_kit_inference_core::TokenizerCompatibilityProof::prove(
                 [11; 32], [11; 32],
             )
             .unwrap(),
@@ -2708,10 +2798,11 @@ fn assert_automatic_planning_conformance() {
     )
     .unwrap();
     let realization =
-        eredu_core::realize_execution_plan_target(&backend, &external, selected_target).unwrap();
+        oi_kit_inference_core::realize_execution_plan_target(&backend, &external, selected_target)
+            .unwrap();
     let selected_runtime = realization.install::<MockSession>().unwrap();
     assert!(matches!(
-        eredu_core::realize_execution_plan_drafting(
+        oi_kit_inference_core::realize_execution_plan_drafting(
             &backend,
             &changed_external,
             &selected_runtime,
@@ -2721,40 +2812,41 @@ fn assert_automatic_planning_conformance() {
             if message.contains("selected drafting was established for a different execution plan")
     ));
 
-    let first_target = eredu_core::select_execution_plan_target(
+    let first_target = oi_kit_inference_core::select_execution_plan_target(
         &backend,
         &external,
-        eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
+        oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
         None,
     )
     .unwrap();
-    let first_drafting = eredu_core::select_execution_plan_drafting(
+    let first_drafting = oi_kit_inference_core::select_execution_plan_drafting(
         &backend,
         &external,
         &first_target,
         Some(ExternalDraftArtifact {
-            preparation: eredu_architectures::prepare_external_draft(assistant.path()).unwrap(),
-            tokenizer_compatibility: eredu_core::TokenizerCompatibilityProof::prove(
+            preparation: oi_kit_inference_architectures::prepare_external_draft(assistant.path())
+                .unwrap(),
+            tokenizer_compatibility: oi_kit_inference_core::TokenizerCompatibilityProof::prove(
                 [11; 32], [11; 32],
             )
             .unwrap(),
         }),
     )
     .unwrap();
-    let second_target = eredu_core::select_execution_plan_target(
+    let second_target = oi_kit_inference_core::select_execution_plan_target(
         &backend,
         &external,
-        eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
+        oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
         None,
     )
     .unwrap();
     let second_runtime =
-        eredu_core::realize_execution_plan_target(&backend, &external, second_target)
+        oi_kit_inference_core::realize_execution_plan_target(&backend, &external, second_target)
             .unwrap()
             .install::<MockSession>()
             .unwrap();
     assert!(matches!(
-        eredu_core::realize_execution_plan_drafting(
+        oi_kit_inference_core::realize_execution_plan_drafting(
             &backend,
             &external,
             &second_runtime,
@@ -2765,30 +2857,35 @@ fn assert_automatic_planning_conformance() {
     ));
 
     for through_parts in [false, true] {
-        let selected = eredu_core::select_execution_plan_target(
+        let selected = oi_kit_inference_core::select_execution_plan_target(
             &backend,
             &external,
-            eredu_architectures::configuration::inspect_artifact(artifact.path()).unwrap(),
+            oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path())
+                .unwrap(),
             None,
         )
         .unwrap();
-        let drafting = eredu_core::select_execution_plan_drafting(
+        let drafting = oi_kit_inference_core::select_execution_plan_drafting(
             &backend,
             &external,
             &selected,
             Some(ExternalDraftArtifact {
-                preparation: eredu_architectures::prepare_external_draft(assistant.path()).unwrap(),
-                tokenizer_compatibility: eredu_core::TokenizerCompatibilityProof::prove(
+                preparation: oi_kit_inference_architectures::prepare_external_draft(
+                    assistant.path(),
+                )
+                .unwrap(),
+                tokenizer_compatibility: oi_kit_inference_core::TokenizerCompatibilityProof::prove(
                     [11; 32], [11; 32],
                 )
                 .unwrap(),
             }),
         )
         .unwrap();
-        let mut runtime = eredu_core::realize_execution_plan_target(&backend, &external, selected)
-            .unwrap()
-            .install::<MockSession>()
-            .unwrap();
+        let mut runtime =
+            oi_kit_inference_core::realize_execution_plan_target(&backend, &external, selected)
+                .unwrap()
+                .install::<MockSession>()
+                .unwrap();
         let mut foreign = ModelRuntime::<_, _>::install::<MockSession>(
             MockBackend,
             fixture_prepared_model(Default::default()),
@@ -2800,7 +2897,7 @@ fn assert_automatic_planning_conformance() {
             std::mem::swap(runtime.session_mut(), foreign.session_mut());
         }
         assert!(matches!(
-            eredu_core::realize_execution_plan_drafting(&backend, &external, &runtime, drafting),
+            oi_kit_inference_core::realize_execution_plan_drafting(&backend, &external, &runtime, drafting),
             Err(AutomaticPlanningError::Invalid(message))
                 if message.contains("different realized target")
         ));
@@ -2827,7 +2924,7 @@ fn assert_automatic_planning_conformance() {
     write_loadable_assistant_artifact(incompatible_assistant.path());
     replace_with_incompatible_tokenizer(incompatible_assistant.path());
     external = external.with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: incompatible_assistant.path().display().to_string(),
         placement: DraftPlacementPlan::Target,
         max_draft_tokens: 4,
@@ -2836,7 +2933,7 @@ fn assert_automatic_planning_conformance() {
     });
     assert!(matches!(
         LoadedModel::load_execution_plan(&backend, artifact.path(), &external, None),
-        Err(eredu::api::PlannedModelLoadError::Planning(
+        Err(oi_kit_inference::api::PlannedModelLoadError::Planning(
             AutomaticPlanningError::Invalid(message)
         )) if message.contains("assistant token-id vocabulary mapping does not match the target")
     ));
@@ -3036,7 +3133,7 @@ fn assert_prepared_generation_and_speculative_conformance() {
     let output = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&prepared),
             settings: PreparedChatGenerationSettings {
@@ -3080,7 +3177,7 @@ fn assert_prepared_generation_and_speculative_conformance() {
                 trace.push(record);
                 std::ops::ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(observed_output.token_ids, output.token_ids);
@@ -3096,7 +3193,9 @@ fn assert_prepared_generation_and_speculative_conformance() {
     let observed_semantics: Vec<_> = trace
         .iter()
         .filter_map(|record| match &record.event {
-            eredu::api::ObservedGenerationEvent::Semantic { event, .. } => Some(event.clone()),
+            oi_kit_inference::api::ObservedGenerationEvent::Semantic { event, .. } => {
+                Some(event.clone())
+            }
             _ => None,
         })
         .collect();
@@ -3104,7 +3203,7 @@ fn assert_prepared_generation_and_speculative_conformance() {
     let observed_tokens: Vec<_> = trace
         .iter()
         .filter_map(|record| match &record.event {
-            eredu::api::ObservedGenerationEvent::Token {
+            oi_kit_inference::api::ObservedGenerationEvent::Token {
                 token_id,
                 #[cfg(feature = "tensor-capture")]
                 captures,
@@ -3148,7 +3247,7 @@ fn assert_prepared_generation_and_speculative_conformance() {
                 assert!(!consumer_closed, "no delivery after consumer Break");
                 if matches!(
                     record.event,
-                    eredu::api::ObservedGenerationEvent::Token { .. }
+                    oi_kit_inference::api::ObservedGenerationEvent::Token { .. }
                 ) {
                     consumer_closed = true;
                     std::ops::ControlFlow::Break(())
@@ -3156,7 +3255,7 @@ fn assert_prepared_generation_and_speculative_conformance() {
                     std::ops::ControlFlow::Continue(())
                 }
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(cancelled.finish_reason, FinishReason::Cancelled);
@@ -3169,8 +3268,8 @@ fn assert_prepared_generation_and_speculative_conformance() {
             .prepare_observed_chat(
                 &prepared,
                 PreparedChatGenerationSettings::default(),
-                eredu_core::capture::CapturePlan::none(),
-                eredu::api::TraceLimits {
+                oi_kit_inference_core::capture::CapturePlan::none(),
+                oi_kit_inference::api::TraceLimits {
                     per_record_bytes: 1,
                     total_bytes: 1,
                 },
@@ -3182,13 +3281,13 @@ fn assert_prepared_generation_and_speculative_conformance() {
                 &[],
                 Default::default(),
                 |_| panic!("oversized trace must not be delivered"),
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap_err();
         assert!(matches!(
             overflow,
-            PreparedChatError::Capture(eredu_core::capture::CaptureError::Limit {
-                budget: eredu_core::capture::CaptureBudget::Encoded,
+            PreparedChatError::Capture(oi_kit_inference_core::capture::CaptureError::Limit {
+                budget: oi_kit_inference_core::capture::CaptureBudget::Encoded,
                 ..
             })
         ));
@@ -3220,7 +3319,7 @@ fn assert_prepared_generation_and_speculative_conformance() {
     let error = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::prepared_input(&prepared, vec![0; 999]),
             settings: PreparedChatGenerationSettings {
@@ -3372,7 +3471,7 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
     let ordinary = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&chat),
             settings,
@@ -3402,7 +3501,7 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
             &chat,
             settings,
             observed_mock::plan(),
-            eredu::api::TraceLimits {
+            oi_kit_inference::api::TraceLimits {
                 per_record_bytes: 65536,
                 total_bytes: 1024 * 1024,
             },
@@ -3417,17 +3516,17 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
             Default::default(),
             |record| {
                 match record.event {
-                    eredu::api::ObservedGenerationEvent::Semantic { event, .. } => {
+                    oi_kit_inference::api::ObservedGenerationEvent::Semantic { event, .. } => {
                         observed_events.push(event)
                     }
-                    eredu::api::ObservedGenerationEvent::Token { captures, .. } => {
+                    oi_kit_inference::api::ObservedGenerationEvent::Token { captures, .. } => {
                         captured_steps.push(captures.unwrap())
                     }
                     _ => {}
                 }
                 std::ops::ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(observed.token_ids, ordinary.token_ids);
@@ -3440,7 +3539,7 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
         assert_eq!(step.records.len(), 1);
         assert_eq!(
             step.records[0].outcome,
-            eredu_core::capture::CaptureOutcome::Captured
+            oi_kit_inference_core::capture::CaptureOutcome::Captured
         );
     }
     let mut failing_plan = observed_mock::plan();
@@ -3450,7 +3549,7 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
             &chat,
             settings,
             failing_plan,
-            eredu::api::TraceLimits {
+            oi_kit_inference::api::TraceLimits {
                 per_record_bytes: 65536,
                 total_bytes: 1024 * 1024,
             },
@@ -3466,7 +3565,7 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
                 failure_records.push(record);
                 std::ops::ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap_err();
     assert!(matches!(
@@ -3475,11 +3574,11 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
             if matches!(std::error::Error::source(failure).unwrap().downcast_ref::<MockError>(), Some(MockError::Capture(_)))
     ));
     assert!(failure_records.iter().any(|record| matches!(&record.event,
-        eredu::api::ObservedGenerationEvent::CaptureFailure { captures, .. }
-            if matches!(captures.records[0].outcome, eredu_core::capture::CaptureOutcome::Failed { reason: eredu_core::capture::CaptureFailureReason::Native, .. }))));
+        oi_kit_inference::api::ObservedGenerationEvent::CaptureFailure { captures, .. }
+            if matches!(captures.records[0].outcome, oi_kit_inference_core::capture::CaptureOutcome::Failed { reason: oi_kit_inference_core::capture::CaptureFailureReason::Native, .. }))));
     assert!(matches!(
         failure_records.last().unwrap().event,
-        eredu::api::ObservedGenerationEvent::Failed { .. }
+        oi_kit_inference::api::ObservedGenerationEvent::Failed { .. }
     ));
 
     let prepared = model
@@ -3487,7 +3586,7 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
             &chat,
             settings,
             observed_mock::plan(),
-            eredu::api::TraceLimits {
+            oi_kit_inference::api::TraceLimits {
                 per_record_bytes: 65536,
                 total_bytes: 1024 * 1024,
             },
@@ -3501,20 +3600,20 @@ fn observed_facade_preserves_streaming_unicode_special_tokens_and_eos() {
             |record| {
                 if matches!(
                     record.event,
-                    eredu::api::ObservedGenerationEvent::Token { .. }
+                    oi_kit_inference::api::ObservedGenerationEvent::Token { .. }
                 ) {
                     panic!("consumer disconnected by unwinding");
                 }
                 std::ops::ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         );
     }));
     assert!(panic.is_err());
     let recovered = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&chat),
             settings,
@@ -3554,8 +3653,8 @@ fn non_mlx_backend_conforms_to_residency_realization() {
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn live_observations_skip_content_discovery_and_exact_provenance_is_explicit() {
-    use eredu::api::{PreparedChatGenerationSettings, TraceLimits};
-    use eredu_core::capture::{CapturePlan, CaptureProvenance};
+    use oi_kit_inference::api::{PreparedChatGenerationSettings, TraceLimits};
+    use oi_kit_inference_core::capture::{CapturePlan, CaptureProvenance};
     use std::ops::ControlFlow;
     let mut expected = None;
     for controlled in [false, true] {
@@ -3616,18 +3715,20 @@ fn live_observations_skip_content_discovery_and_exact_provenance_is_explicit() {
                                 records.push(record.generation);
                                 ControlFlow::Continue(())
                             },
-                            eredu::api::OutputMode::Text,
+                            oi_kit_inference::api::OutputMode::Text,
                         )
                         .unwrap();
                     if captures && provenance == CaptureProvenance::Session {
                         assert_eq!(observed_mock::content_discovery_calls(), 0);
                         session
-                            .enable_snapshots(eredu_core::execution_control::SnapshotLimits {
-                                max_snapshots: 1,
-                                max_branches: 0,
-                                retained_bytes: 4_000_000,
-                                cumulative_copy_bytes: 32_000_000,
-                            })
+                            .enable_snapshots(
+                                oi_kit_inference_core::execution_control::SnapshotLimits {
+                                    max_snapshots: 1,
+                                    max_branches: 0,
+                                    retained_bytes: 4_000_000,
+                                    cumulative_copy_bytes: 32_000_000,
+                                },
+                            )
                             .unwrap();
                         let snapshot = session
                             .snapshot(|record| {
@@ -3658,14 +3759,14 @@ fn live_observations_skip_content_discovery_and_exact_provenance_is_explicit() {
                                 records.push(record);
                                 ControlFlow::Continue(())
                             },
-                            eredu::api::OutputMode::Text,
+                            oi_kit_inference::api::OutputMode::Text,
                         )
                         .unwrap()
                         .token_ids
                 };
                 assert!(matches!(
                     &records[0].event,
-                    eredu::api::ObservedGenerationEvent::Started { prompt_token_ids, .. }
+                    oi_kit_inference::api::ObservedGenerationEvent::Started { prompt_token_ids, .. }
                         if *prompt_token_ids == prompt
                 ));
                 assert!(records.iter().all(|record| {
@@ -3721,10 +3822,10 @@ fn live_observations_skip_content_discovery_and_exact_provenance_is_explicit() {
             &[],
             Default::default(),
             |_| { ControlFlow::Continue(()) },
-            eredu::api::OutputMode::Text
+            oi_kit_inference::api::OutputMode::Text
         ),
-        Err(eredu::api::PreparedChatError::Capture(
-            eredu_core::capture::CaptureError::Invalid(_)
+        Err(oi_kit_inference::api::PreparedChatError::Capture(
+            oi_kit_inference_core::capture::CaptureError::Invalid(_)
         ))
     ));
 }

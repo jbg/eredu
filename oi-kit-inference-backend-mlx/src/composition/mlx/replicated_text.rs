@@ -1,10 +1,10 @@
 //! MLX mechanisms and generic binding for replicated text composition.
 
-use eredu_checkpoint::lowering::WeightLoweringDescriptor;
-use eredu_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
-use eredu_core::preparation::WeightResidencyMechanism;
-use eredu_nn::GroupedOperationRequirement;
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor;
+use oi_kit_inference_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
+use oi_kit_inference_core::preparation::WeightResidencyMechanism;
+use oi_kit_inference_nn::GroupedOperationRequirement;
+use oi_kit_inference_nn::NeuralBackend;
 use safemlx::{ops::indexing::TryIndexOp, transforms::async_eval_with_event, Stream};
 
 use crate::{

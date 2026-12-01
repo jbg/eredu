@@ -6,8 +6,8 @@
 //! consumer stream without blocking the host, or synchronize the exact
 //! materialization before taking its independently owned output.
 
-use eredu_checkpoint::store::{StoreError, TensorMetadata, TensorSelection};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::store::{StoreError, TensorMetadata, TensorSelection};
+use oi_kit_inference_checkpoint::{
     gguf_store::GgufLease as NeutralGgufLease,
     store::{
         CheckpointLease, EncodedTensorLease, MemoryLease as NeutralMemoryLease,
@@ -140,7 +140,12 @@ pub struct MlxParameterMaterializationContext {
     source_stream: Stream,
     execution_stream: Stream,
     converted_groups: Arc<
-        Mutex<BTreeMap<eredu_checkpoint::gguf_store::GgufLeaseIdentity, Weak<CachedGgufGroup>>>,
+        Mutex<
+            BTreeMap<
+                oi_kit_inference_checkpoint::gguf_store::GgufLeaseIdentity,
+                Weak<CachedGgufGroup>,
+            >,
+        >,
     >,
 }
 

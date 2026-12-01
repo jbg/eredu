@@ -10,8 +10,8 @@ use std::{
     rc::Rc,
 };
 
-use eredu_core::resources::ResourceLifetimeDescription;
-use eredu_core::{resources::ResourceDescriptionError, SubmissionLease};
+use oi_kit_inference_core::resources::ResourceLifetimeDescription;
+use oi_kit_inference_core::{resources::ResourceDescriptionError, SubmissionLease};
 use safemlx::{error::Exception, Array, SubmissionScope};
 
 use super::error::Error;
@@ -256,17 +256,19 @@ pub struct MlxComponentPreparationScope {
 }
 
 impl MlxComponentPreparationScope {
-    pub(crate) fn begin(trim_allocator: bool) -> Result<Self, eredu_core::BackendFailure> {
+    pub(crate) fn begin(
+        trim_allocator: bool,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Self::begin_with_roots(trim_allocator, Vec::new())
     }
 
     pub(crate) fn begin_with_roots(
         trim_allocator: bool,
         roots: Vec<safemlx::Array>,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         let recovery = Recovery::begin(roots)
             .map_err(Error::from)
-            .map_err(eredu_core::BackendFailure::from_error);
+            .map_err(oi_kit_inference_core::BackendFailure::from_error);
         if trim_allocator && recovery.is_err() {
             let _ = crate::trim_allocator_cache();
         }
@@ -277,18 +279,18 @@ impl MlxComponentPreparationScope {
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope
+impl oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope
     for MlxComponentPreparationScope
 {
     fn finish<T, E>(self, result: Result<T, E>) -> Result<T, E>
     where
-        E: From<eredu_core::BackendFailure>,
+        E: From<oi_kit_inference_core::BackendFailure>,
     {
         let prepared = finish_detached_preparation(self.recovery, result, |error| {
-            eredu_core::BackendFailure::from_error(error).into()
+            oi_kit_inference_core::BackendFailure::from_error(error).into()
         });
         let trim = if self.trim_allocator {
-            crate::trim_allocator_cache().map_err(eredu_core::BackendFailure::from_error)
+            crate::trim_allocator_cache().map_err(oi_kit_inference_core::BackendFailure::from_error)
         } else {
             Ok(())
         };

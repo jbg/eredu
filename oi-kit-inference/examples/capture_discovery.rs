@@ -1,6 +1,6 @@
 //! Complete selected-execution discovery and capture using explicit native resources.
-use eredu_backend_mlx::native;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::native;
+use oi_kit_inference_core::{
     capture::*, ControlledTextGeneration, GenerationConfigOverrides, ModelRuntime,
     ObservationSupportStatus, TextGenerationConfig, TokenFilter, TokenFilterController,
 };
@@ -24,9 +24,9 @@ impl TokenFilterController for Unconstrained {
     }
 }
 
-type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
-    eredu_backend_mlx::backend::MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+type LoadedSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
+    oi_kit_inference_backend_mlx::backend::MlxBackend<'static>,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
 
 fn main() -> anyhow::Result<()> {
@@ -41,12 +41,12 @@ fn main() -> anyhow::Result<()> {
         !tokens.is_empty(),
         "provide one or more valid token IDs for this artifact"
     );
-    let options = eredu_core::ModelLoadOptions::default();
+    let options = oi_kit_inference_core::ModelLoadOptions::default();
     // This step only reads headers/configuration. It creates no device or tensors.
-    let report = eredu_architectures::inspect_model(
+    let report = oi_kit_inference_architectures::inspect_model(
         &path,
         options.request(),
-        &eredu_backend_mlx::inspection_mechanisms(),
+        &oi_kit_inference_backend_mlx::inspection_mechanisms(),
         native::inspection_media_features(),
     )
     .into_report();
@@ -81,14 +81,14 @@ fn main() -> anyhow::Result<()> {
     let execution = native::ExecutionContext::new(Device::new(DeviceType::Cpu, 0));
     let stream = execution.stream();
     let backend = native::backend(stream, stream);
-    let prepared = eredu_core::load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+    let prepared = oi_kit_inference_core::load_model::<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         &path,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
         options,
     )?;
     let mut runtime = ModelRuntime::<_, _>::install::<LoadedSession>(backend, prepared)?;
@@ -131,7 +131,7 @@ fn main() -> anyhow::Result<()> {
             max_predictions: 2,
         },
     )?;
-    let config = eredu_core::resolve_generation_config(
+    let config = oi_kit_inference_core::resolve_generation_config(
         None,
         GenerationConfigOverrides {
             max_new_tokens: Some(2),

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::cache::live::RestoreCache;
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{PromptCacheRead, PromptCacheStore},
     BackendFailure,
 };
@@ -131,15 +131,19 @@ where
         context: &B::Executor,
     ) -> Result<PromptCacheManifest, BackendFailure> {
         let preserved = |error: PersistenceError| {
-            BackendFailure::new(eredu_core::BackendFailureKind::InvalidInput, error)
-                .with_model_state_preserved(true)
+            BackendFailure::new(
+                oi_kit_inference_core::BackendFailureKind::InvalidInput,
+                error,
+            )
+            .with_model_state_preserved(true)
         };
         if D::PARTITIONED_SESSION {
             return Err(preserved(PersistenceError::LocalStore));
         }
         match requirement {
             PromptCacheInput::Tokens => {
-                let fingerprint = eredu_core::cache::prompt_cache_token_fingerprint(prefix);
+                let fingerprint =
+                    oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix);
                 if expected.prefix_content_fingerprint() != fingerprint
                     || input
                         .as_ref()
@@ -173,7 +177,7 @@ where
         context: &B::Executor,
     ) -> Result<PromptCacheManifest, BackendFailure> {
         if matches!(requirement, PromptCacheInput::Tokens) && !D::PARTITIONED_SESSION {
-            let fingerprint = eredu_core::cache::prompt_cache_token_fingerprint(prefix);
+            let fingerprint = oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix);
             if descriptor.prefix_content_fingerprint() != fingerprint
                 || self
                     .local_token_prefix
@@ -181,7 +185,7 @@ where
                     .is_none_or(|committed| committed.fingerprint() != fingerprint)
             {
                 return Err(BackendFailure::new(
-                    eredu_core::BackendFailureKind::InvalidInput,
+                    oi_kit_inference_core::BackendFailureKind::InvalidInput,
                     PersistenceError::TokenPrefix,
                 )
                 .with_model_state_preserved(true));

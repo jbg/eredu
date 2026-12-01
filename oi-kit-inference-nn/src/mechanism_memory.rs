@@ -6,7 +6,7 @@
 //! but must never allocate tensors, submit work, evaluate graphs, or change state.
 
 use crate::{AttentionArithmetic, Error, TensorElementType};
-use eredu_checkpoint::LinearFormat;
+use oi_kit_inference_checkpoint::LinearFormat;
 
 /// One invocation's typed logical geometry, derived from ordinary operator inputs.
 #[derive(Debug, Clone, PartialEq)]

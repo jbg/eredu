@@ -2,27 +2,28 @@
 
 use std::path::Path;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     ExecutionPlanBackendFactory, ModelInspectionReport, ModelLoadingBackend, TextGenerationBackend,
 };
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 
 use super::{
     LoadedModel, LoadedModelLoadError, LoadedTextModelConfig, PlannedModel, PlannedModelLoadError,
     TextInspectionOptions, TextModelOptions,
 };
 
-pub use eredu_checkpoint::safetensors::{
+pub use oi_kit_inference_checkpoint::safetensors::{
     SafetensorsMetadataCatalog as SafetensorsSnapshot, SafetensorsShardError,
 };
-pub use eredu_core::artifact::{
+pub use oi_kit_inference_core::artifact::{
     ArtifactCompanionRole, ArtifactError, ArtifactSource, CompanionSelection,
     QuantizedTensorRepresentation,
 };
 
 /// Admitted local artifact and architecture facts, without native resources.
-pub type ArtifactInspection =
-    eredu_core::ArtifactInspection<eredu_architectures::processor_plan::ArtifactArchitecturePlan>;
+pub type ArtifactInspection = oi_kit_inference_core::ArtifactInspection<
+    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+>;
 
 /// Admits a local artifact and its explicitly selected or discovered companions.
 /// No tensor payloads, native devices, or execution streams are created.
@@ -108,16 +109,16 @@ impl PreparedTextModel {
     pub fn select_execution_plan<'a, F>(
         self,
         factory: &'a F,
-        plan: &eredu_core::ExecutionPlan,
+        plan: &oi_kit_inference_core::ExecutionPlan,
         parallel: F::TargetOptions,
     ) -> Result<SelectedTextModel<'a, F>, PlannedModelLoadError>
     where
         F: ExecutionPlanBackendFactory<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-            DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+            DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::Backend,
-                Inspection = eredu_architectures::ExternalDraftPreparation,
+                Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
             >,
         >,
         F::Backend: TextGenerationBackend,
@@ -144,16 +145,16 @@ impl PreparedTextModel {
     pub fn load_on<B, A>(
         self,
         backend: B,
-        options: eredu_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
+        options: oi_kit_inference_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
     ) -> Result<LoadedModel<B, B::Installed>, LoadedModelLoadError>
     where
         B: ModelLoadingBackend + super::TextSessionComposition,
-        A: eredu_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
-            + eredu_core::ModelLoadAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                SourcePreparation: eredu_core::ModelSourcePreparation<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                    Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+        A: oi_kit_inference_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
+            + oi_kit_inference_core::ModelLoadAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                    Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
                 >,
             >,
     {
@@ -171,19 +172,21 @@ impl PreparedTextModel {
 /// Native realization consumes this value and cannot substitute another plan.
 pub struct SelectedTextModel<
     'a,
-    F: ExecutionPlanBackendFactory<eredu_architectures::processor_plan::ArtifactArchitecturePlan>,
+    F: ExecutionPlanBackendFactory<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+    >,
 > where
     F::Backend: TextGenerationBackend,
 {
     factory: &'a F,
-    target: eredu_core::SelectedExecutionPlanTargetFor<
+    target: oi_kit_inference_core::SelectedExecutionPlanTargetFor<
         F,
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >,
-    drafting: eredu_core::SelectedExecutionPlanDrafting<
-        eredu_core::DraftSelectionFor<
+    drafting: oi_kit_inference_core::SelectedExecutionPlanDrafting<
+        oi_kit_inference_core::DraftSelectionFor<
             F,
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         >,
     >,
     tokenizer: Tokenizer,
@@ -191,13 +194,15 @@ pub struct SelectedTextModel<
 }
 
 impl<
-        F: ExecutionPlanBackendFactory<eredu_architectures::processor_plan::ArtifactArchitecturePlan>,
+        F: ExecutionPlanBackendFactory<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+        >,
     > SelectedTextModel<'_, F>
 where
     F::Backend: TextGenerationBackend,
 {
     /// Exact execution plan whose target and drafting admission are retained.
-    pub fn execution_plan(&self) -> &eredu_core::ExecutionPlan {
+    pub fn execution_plan(&self) -> &oi_kit_inference_core::ExecutionPlan {
         self.target.execution_plan()
     }
 
@@ -225,7 +230,7 @@ where
         PlannedModel<
             F::Backend,
             <F::Backend as super::TextSessionComposition>::Installed,
-            eredu_core::RealizedDrafting<F::Drafter>,
+            oi_kit_inference_core::RealizedDrafting<F::Drafter>,
         >,
         PlannedModelLoadError,
     >

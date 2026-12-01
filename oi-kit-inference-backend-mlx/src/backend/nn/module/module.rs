@@ -25,7 +25,7 @@ pub trait Module<Input>: PhysicalParameters + std::fmt::Debug {
 /// Private traversal of physical MLX parameter slots.
 ///
 /// Stable identities, trainability, checkpoint binding, and strict loading are
-/// owned by [`eredu_nn::Parameterized`]. This trait exists only to let native
+/// owned by [`oi_kit_inference_nn::Parameterized`]. This trait exists only to let native
 /// kernels expose their physical storage to the neutral MLX operator adapter.
 pub trait PhysicalParameters {
     /// Get references to the module parameters.

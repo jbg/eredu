@@ -1,6 +1,6 @@
 //! Reuse of execution operators derived from one canonical parameter resource.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     Error, ParameterVisitor, ParameterVisitorMut, Parameterized, Tensor, TensorContextKey,
 };
 

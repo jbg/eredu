@@ -1,6 +1,6 @@
 //! Memory and directory storage for the same prompt-cache artifacts.
 use super::*;
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     PromptCacheOptions, PromptCacheRead, PromptCacheReader, PromptCacheStore,
     PromptCacheStoreError as Error, PromptCacheWrite,
 };

@@ -249,13 +249,13 @@ reset between independent experiments.
 The operation recipes run in portable code. A backend implements native mechanisms
 and integrates the shared run with its existing submission lifecycle:
 
-1. Implement `eredu-core::intervention::InterventionBackend` alongside
+1. Implement `oi-kit-inference-core::intervention::InterventionBackend` alongside
    `CaptureBackend`: exact dtype/geometry queries, selected-region reads and
    updates, zeros, scalar multiplication, explicit mask/column fills, typed host
    payload realization, and elementwise addition. The runtime dispatches the
    activation action and validates native result shapes/dtypes. It never copies
    source activations to the host to execute a patch.
-2. Implement `eredu-nn::routing_intervention::RoutingMechanism` for the ordinary
+2. Implement `oi-kit-inference-nn::routing_intervention::RoutingMechanism` for the ordinary
    configured selector. Supply projection, score transform, ranking correction,
    selection, coefficient calculation, indexing/arithmetic and native validity
    predicates. Call `execute_routing_intervention` from the selector's intervened
@@ -288,7 +288,7 @@ replace the existing completion and state-recovery checks. See
 [the observation error evidence](component-validation.md#observation-error-causes).
 
 A new model family declares its genuine hooks and ordinary selector policy in
-`eredu-architectures`; these drivers do not require a new action implementation for
+`oi-kit-inference-architectures`; these drivers do not require a new action implementation for
 that family. Discovery still needs family-specific validation and truthful support
 declarations.
 
@@ -312,7 +312,7 @@ interventions are not established by these tests. Other model families retain
 only the activation points advertised by their loaded-session discovery; their
 routing observations alone do not authorize routing control.
 
-`eredu-evaluation::intervention` supplies reusable activation, routing and grouped
+`oi-kit-inference-evaluation::intervention` supplies reusable activation, routing and grouped
 routing conformance checks. Both MLX and a host fixture execute those checks through
 the same portable drivers. Runtime tests vary indexing constraints and original
 resource estimates, check admission/runtime agreement, and reject missing estimates,
@@ -325,7 +325,7 @@ The complete facade example discovers support, emits a baseline, resets the
 session, zeros the final prefill logits row, and emits bounded before/after evidence:
 
 ```sh
-cargo run -p eredu --no-default-features --features mlx,tensor-capture --example intervened_generate -- /path/to/artifact "Explain gravity" f32
+cargo run -p oi-kit-inference --no-default-features --features mlx,tensor-capture --example intervened_generate -- /path/to/artifact "Explain gravity" f32
 ```
 
 Pass the actual activation dtype (`f32`, `f16`, or `bf16`). Discovery lists native

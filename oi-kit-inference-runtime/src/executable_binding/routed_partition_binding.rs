@@ -8,7 +8,7 @@ pub use visitor::*;
 use std::collections::BTreeSet;
 
 use crate::{ArchitecturePartition, LocalModelLayout, PipelinePartitionArchitecture};
-use eredu_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::CommunicationManifest;
 
 use super::{
     dense_partition::DenseDecoderPartitionedDispatchError,
@@ -41,7 +41,7 @@ pub struct PreparedRoutedPartitionedArchitecture<B, A, G, W, Bank> {
 
 impl<B, A, G, W, Bank> PreparedRoutedPartitionedArchitecture<B, A, G, W, Bank>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     Bank: PartitionBankPlan,
 {
     /// Retains the complete typed partition and its projected binding inputs.
@@ -127,8 +127,8 @@ where
     /// Consumes this exact routed admission into a rank-local runtime factory handoff.
     fn prepare_session_runtime<S, R, FactoryError, F>(
         self,
-        topology: eredu_core::cache::PromptCacheTopology,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         factory: F,
     ) -> Result<
         crate::PreparedPartitionedSessionRuntime<R, S>,
@@ -144,7 +144,7 @@ where
             crate::LocalModelLayout,
             &crate::SelectedReplicatedTextRealization,
             PreparedRoutedExecutionHandoff,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<(R, S), FactoryError>,
     {
         let Self {
@@ -231,7 +231,8 @@ impl<B, A, G, W, Bank: PartitionBankPlan> PartitionBankSelection
 /// Family-blind backend visitor for an exact routed decoder partition.
 pub trait RoutedPartitionedProductionVisitor<B, S, Bank>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: crate::RuntimeState<B>,
 {
     /// Completed backend binding.
@@ -244,12 +245,12 @@ where
     fn visit_composite<A, G>(
         self,
         prepared: PreparedRoutedPartitionedArchitecture<B, A, G, A::Boundary, Bank>,
-        store: eredu_checkpoint::store::SharedCheckpointSource,
+        store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         processor: Option<crate::SelectedProcessorExecution>,
     ) -> Result<Self::Output, Self::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + crate::composite_execution::CompositeArchitecture<B, S>
             + 'static,
@@ -262,15 +263,15 @@ where
         self,
         _prepared: PreparedRoutedPartitionedArchitecture<B, A, G, A::Boundary, Bank>,
         _prediction: P,
-        _target_source: eredu_checkpoint::store::SharedCheckpointSource,
-        _provider_source: eredu_checkpoint::store::SharedCheckpointSource,
+        _target_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+        _provider_source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         _binding: super::PredictionBinding,
     ) -> Result<Self::Output, DenseDecoderPartitionedDispatchError<Self::Error>>
     where
         Self: Sized,
-        B: eredu_nn::BlockwiseAttentionBackend + eredu_nn::HyperNeuralBackend,
+        B: oi_kit_inference_nn::BlockwiseAttentionBackend + oi_kit_inference_nn::HyperNeuralBackend,
         A: PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone,
@@ -292,11 +293,11 @@ where
             <A as crate::PartitionedLayeredArchitecture<B, S>>::Boundary,
             Bank,
         >,
-        store: eredu_checkpoint::store::SharedCheckpointSource,
+        store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone,
@@ -306,10 +307,10 @@ where
 /// Family-blind backend visitor for an exact routed partitioned prediction target.
 pub trait RoutedPartitionedPredictionTargetProductionVisitor<B, S, M, Bank>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::RuntimeState<B>,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
 {
@@ -329,11 +330,11 @@ where
             Bank,
         >,
         extension: <A as crate::speculative::PredictionTarget<B>>::Extension<M>,
-        store: eredu_checkpoint::store::SharedCheckpointSource,
+        store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::ParallelRoutedLayeredArchitecture<B, S>
             + crate::speculative::PredictionTarget<B>
             + 'static,

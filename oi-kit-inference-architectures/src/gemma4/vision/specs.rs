@@ -1,6 +1,6 @@
 //! Vision block equations and clipped projection slots shared with cold consumers.
 use super::VisionPolicy;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     ClippedLinearSpec, DeclareLogicalParameters, Error, LogicalParameterDeclaration,
     NormalizationConstructionSpec, NormalizationScale, ParameterSpec,
 };
@@ -25,7 +25,7 @@ fn norm(
     dimensions: i32,
 ) -> Result<NormalizationConstructionSpec, Error> {
     let spec = NormalizationConstructionSpec {
-        reduction: eredu_nn::NormalizationReduction::Native,
+        reduction: oi_kit_inference_nn::NormalizationReduction::Native,
         groups: None,
         dimensions,
         epsilon: config.rms_norm_eps,
@@ -41,7 +41,7 @@ fn norm(
 #[derive(Debug, Clone)]
 pub struct AttentionSpec {
     /// Shared affine geometry and typed learned-clipping extensions.
-    pub projections: eredu_nn::ClippedSelfAttentionProjectionSpec,
+    pub projections: oi_kit_inference_nn::ClippedSelfAttentionProjectionSpec,
     /// Input-rounded score/probability equation.
     pub input_score_arithmetic: bool,
     /// Learned query head gain.
@@ -53,7 +53,7 @@ impl DeclareLogicalParameters for AttentionSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         let projection = &self.projections.projection;
         let heads = projection.geometry;
-        if projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || heads.key_dimensions() != heads.value_dimensions()
             || heads.key_dimensions() % 4 != 0
             || projection.query.input != projection.output.output
@@ -74,18 +74,18 @@ impl DeclareLogicalParameters for AttentionSpec {
 #[derive(Debug, Clone)]
 pub struct MlpSpec {
     /// Authoritative affine geometry, encoding and fixed gated equation.
-    pub product: eredu_nn::SplitGatedProductSpec,
+    pub product: oi_kit_inference_nn::SplitGatedProductSpec,
     /// Optional learned bounds around the gate projection.
-    pub gate_bounds: Option<eredu_nn::LinearClippingSpec>,
+    pub gate_bounds: Option<oi_kit_inference_nn::LinearClippingSpec>,
     /// Optional learned bounds around the value projection.
-    pub up_bounds: Option<eredu_nn::LinearClippingSpec>,
+    pub up_bounds: Option<oi_kit_inference_nn::LinearClippingSpec>,
     /// Optional learned bounds around the contraction projection.
-    pub down_bounds: Option<eredu_nn::LinearClippingSpec>,
+    pub down_bounds: Option<oi_kit_inference_nn::LinearClippingSpec>,
 }
 impl MlpSpec {
     /// Fixed pointwise equation of the image tower.
-    pub const POLICY: eredu_nn::GatedProductPolicy =
-        eredu_nn::GatedProductPolicy::ordinary_gelu_approximate();
+    pub const POLICY: oi_kit_inference_nn::GatedProductPolicy =
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu_approximate();
 
     /// Declares one clipped residual branch from its typed affine slots.
     pub fn new(
@@ -100,10 +100,10 @@ impl MlpSpec {
         gate: ClippedLinearSpec,
         up: ClippedLinearSpec,
         down: ClippedLinearSpec,
-        policy: eredu_nn::GatedProductPolicy,
+        policy: oi_kit_inference_nn::GatedProductPolicy,
     ) -> Result<Self, Error> {
         let spec = Self {
-            product: eredu_nn::SplitGatedProductSpec::new(
+            product: oi_kit_inference_nn::SplitGatedProductSpec::new(
                 gate.linear,
                 up.linear,
                 down.linear,
@@ -119,7 +119,7 @@ impl MlpSpec {
 
     /// Rejects incompatible residual geometry, equation policy and parameter references.
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
 
@@ -146,7 +146,8 @@ impl DeclareLogicalParameters for MlpSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         if self.product.gate.input != self.product.down.output
             || (self.product.policy != Self::POLICY
-                && self.product.policy != eredu_nn::GatedProductPolicy::gelu_approximate_f16())
+                && self.product.policy
+                    != oi_kit_inference_nn::GatedProductPolicy::gelu_approximate_f16())
         {
             return Err(Error::backend(
                 "incompatible Gemma vision MLP residual geometry or policy",
@@ -195,7 +196,7 @@ impl BlockSpec {
         let a = format!("{root}.self_attn");
         let m = format!("{root}.mlp");
         let hidden = config.hidden_size;
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             config.num_attention_heads,
             config.num_key_value_heads,
             config.head_dim,
@@ -207,9 +208,9 @@ impl BlockSpec {
         let spec = Self {
             root: root.clone(),
             attention: AttentionSpec {
-                projections: eredu_nn::ClippedSelfAttentionProjectionSpec::new(
+                projections: oi_kit_inference_nn::ClippedSelfAttentionProjectionSpec::new(
                     heads,
-                    eredu_nn::AttentionQueryLayout::QueryOnly,
+                    oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                     linear(&a, "q_proj", hidden, heads.query_width())?,
                     linear(&a, "k_proj", hidden, heads.key_width())?,
                     linear(&a, "v_proj", hidden, heads.value_width())?,
@@ -224,7 +225,7 @@ impl BlockSpec {
                 linear(&m, "up_proj", hidden, config.intermediate_size)?,
                 linear(&m, "down_proj", config.intermediate_size, hidden)?,
                 if published_gguf {
-                    eredu_nn::GatedProductPolicy::gelu_approximate_f16()
+                    oi_kit_inference_nn::GatedProductPolicy::gelu_approximate_f16()
                 } else {
                     MlpSpec::POLICY
                 },
@@ -248,7 +249,7 @@ impl BlockSpec {
                 )?,
             ],
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -282,7 +283,7 @@ impl DeclareLogicalParameters for PositionSpec {
         Ok(vec![LogicalParameterDeclaration::new(
             &self.table,
             &self.shape,
-            eredu_nn::LogicalParameterRole::PositionEmbedding,
+            oi_kit_inference_nn::LogicalParameterRole::PositionEmbedding,
         )?])
     }
 }
@@ -303,12 +304,12 @@ impl DeclareLogicalParameters for StandardizationSpec {
             LogicalParameterDeclaration::new(
                 &self.bias,
                 &[self.dimensions],
-                eredu_nn::LogicalParameterRole::FeatureCenter,
+                oi_kit_inference_nn::LogicalParameterRole::FeatureCenter,
             )?,
             LogicalParameterDeclaration::new(
                 &self.scale,
                 &[self.dimensions],
-                eredu_nn::LogicalParameterRole::FeatureScale,
+                oi_kit_inference_nn::LogicalParameterRole::FeatureScale,
             )?,
         ])
     }
@@ -320,7 +321,7 @@ pub struct StaticSpec {
     /// Residency unit identity.
     pub root: String,
     /// Flattened RGB patch projection and its exact encoding.
-    pub patch: eredu_nn::LinearSpec,
+    pub patch: oi_kit_inference_nn::LinearSpec,
     /// Two-axis position tables.
     pub position: PositionSpec,
     /// Complete optional pooled-output standardization equation.
@@ -338,7 +339,7 @@ impl StaticSpec {
         let weight = format!("{tower}.patch_embedder.input_proj.weight");
         let spec = Self {
             root: format!("{tower}.static"),
-            patch: eredu_nn::LinearSpec {
+            patch: oi_kit_inference_nn::LinearSpec {
                 input,
                 output: config.hidden_size,
                 weight: ParameterSpec::trainable(&weight).map_err(Error::backend)?,
@@ -368,7 +369,7 @@ impl StaticSpec {
                 })
                 .transpose()?,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -384,7 +385,10 @@ impl DeclareLogicalParameters for StaticSpec {
     }
 }
 
-fn project_linear(spec: &mut eredu_nn::LinearSpec, policy: &VisionPolicy) -> Result<(), Error> {
+fn project_linear(
+    spec: &mut oi_kit_inference_nn::LinearSpec,
+    policy: &VisionPolicy,
+) -> Result<(), Error> {
     let mut format = crate::linear_format::standard_linear_format(
         spec.weight.id.as_str(),
         policy.linear_format_for(spec.weight.id.as_str(), spec.input),

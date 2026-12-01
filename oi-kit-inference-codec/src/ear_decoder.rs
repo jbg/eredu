@@ -4,12 +4,14 @@
 //! transforms them to shared tensor layouts; snapshots contain only convolution
 //! carry. Magnitude/phase conversion and inverse STFT are separate components.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     LayerNorm, NeuralBackend, Parameter, ParameterMetadata, ParameterVisitor, Parameterized,
     Tensor, TensorElementType,
 };
@@ -647,9 +649,9 @@ impl<T: Tensor> DecoderUnit<T> {
 
 /// Resident decoder using the same layered traversal as bounded providers.
 pub struct NeuralDecoder<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             crate::ear_decoder_layered::DecoderKernel<B>,
         >,
         B,
@@ -666,7 +668,7 @@ impl<B: NeuralBackend> std::fmt::Debug for NeuralDecoder<B> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for NeuralDecoder<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for unit in self.units() {
             unit.visit_parameters(visitor);
@@ -674,7 +676,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for NeuralDecoder<B> {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for unit in self.units_mut() {
             unit.visit_parameters_mut(visitor);
@@ -726,8 +728,9 @@ impl<B: NeuralBackend> NeuralDecoder<B> {
         }
         let architecture =
             crate::ear_decoder_layered::DecoderKernel::new(declaration)?.into_component()?;
-        let runtime = eredu_runtime::ResidentRuntime::from_units(architecture, vec![units])
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?;
+        let runtime =
+            oi_kit_inference_runtime::ResidentRuntime::from_units(architecture, vec![units])
+                .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?;
         Ok(Self { runtime })
     }
 
@@ -782,7 +785,7 @@ impl<B: NeuralBackend> crate::ear_decoder_layered::DecoderExecution<B> for Neura
         parent: &DecoderState<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<(B::Tensor, DecoderState<B::Tensor>), Error> {
-        use eredu_runtime::LayeredInvocation;
+        use oi_kit_inference_runtime::LayeredInvocation;
         let mut state =
             crate::ear_decoder_layered::DecoderRuntimeState::from_state(self.config(), parent)?;
         let output = self.runtime.invoke(latent, &mut state, context)?;

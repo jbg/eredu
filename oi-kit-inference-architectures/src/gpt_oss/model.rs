@@ -1,6 +1,6 @@
 //! Backend-neutral layered GPT-OSS model assembly.
 
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 
 use super::{block::GptOssBlockFactory, config::ModelArgs};
 
@@ -41,7 +41,7 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
     fn local_block_config(
         &self,
         layer: usize,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<Self, Error> {
         super::parallel::local_block_args(
             self,
@@ -54,11 +54,14 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
 
     fn partition_parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, eredu_runtime::ParallelPlanError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::ArchitectureParameterDescription,
+        oi_kit_inference_runtime::ParallelPlanError,
+    > {
         super::parallel::parameter_description(
-            &super::Declaration::new(self.clone())
-                .map_err(|e| eredu_runtime::ParallelPlanError::InvalidGroup(e.to_string()))?,
+            &super::Declaration::new(self.clone()).map_err(|e| {
+                oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(e.to_string())
+            })?,
             crate::decoder::ParameterEncoding::Stored,
         )
     }

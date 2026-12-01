@@ -9,7 +9,7 @@ use crate::schema::{
     GgufTypeConstraint, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
     StoredDtypeConstraint, TensorRequirement, TensorRole,
 };
-use eredu_gguf::{Checkpoint as GgufCheckpoint, GgmlType as GgufType};
+use oi_kit_inference_gguf::{Checkpoint as GgufCheckpoint, GgmlType as GgufType};
 
 /// Catalog metadata needed for header-only SafeTensors validation.
 #[derive(Debug, Clone, Eq, PartialEq)]

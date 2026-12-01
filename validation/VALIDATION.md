@@ -4,12 +4,12 @@ Choose a checkpoint, modality and placement from the [model support matrix](../d
 
 The text-checkpoint path uses three artifacts:
 
-1. `checkpoint_probe` runs Eredu and writes JSON metadata plus F32 logits in
+1. `checkpoint_probe` runs oi-kit-inference and writes JSON metadata plus F32 logits in
    SafeTensors. Its timing report records end-to-end wall time through exact
    backend completion; tensor readback and artifact serialization are excluded.
 2. `reference_runner.py` runs Transformers with the probe's exact prompt and
    cache-feed token IDs.
-3. `eredu-parity`, built from `eredu-evaluation`, checks input identity,
+3. `oi-kit-inference-parity`, built from `oi-kit-inference-evaluation`, checks input identity,
    finiteness, relative L2, cosine similarity, top-k overlap, and unambiguous
    argmax agreement through the same general parity engine used by other
    backends and modalities.
@@ -25,7 +25,7 @@ python -m pip install -r validation/requirements.txt
 Use the same checkpoint, prompt IDs and cache-feed IDs for both runs. For quantized weights, use a reference that reads the same encoded artifact or decodes its exact bytes. The family record supplies the device, reference exporter and tolerance. Given two exports called `native.json` and `reference.json` in `$SCORES`, run the shared comparator from the workspace root. This example uses a 2% relative L2 limit and a minimum top-five overlap of four.
 
 ```sh
-cargo run --locked -p eredu-evaluation --bin eredu-parity -- \
+cargo run --locked -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
   --actual "$SCORES/native.json" --reference "$SCORES/reference.json" \
   --relative-l2-max 0.02 --cosine-similarity-min 0.999 \
   --top-k 5 --top-k-overlap-min 4 --output "$SCORES/comparison.json"
@@ -35,19 +35,19 @@ The report covers the final prefill score row and cached decode rows. Check the 
 
 ## Shared execution conformance
 
-Use the [portable facade conformance suite](../eredu/tests/backend_conformance.rs) for controlled advancement, snapshots, rollback and resource budgets. Use the [native Ring suite](../eredu/tests/native_ring.rs) for rank placement and collective agreement. Select a case for the changed contract. Use an independent checkpoint reference for numerical claims.
+Use the [portable facade conformance suite](../oi-kit-inference/tests/backend_conformance.rs) for controlled advancement, snapshots, rollback and resource budgets. Use the [native Ring suite](../oi-kit-inference/tests/native_ring.rs) for rank placement and collective agreement. Select a case for the changed contract. Use an independent checkpoint reference for numerical claims.
 
 ## Pinned CUDA image
 
 The published `linux/amd64` image contains the CUDA-enabled
-`checkpoint_probe`, the backend-neutral `eredu-parity` comparator, an MXFP4 JIT
+`checkpoint_probe`, the backend-neutral `oi-kit-inference-parity` comparator, an MXFP4 JIT
 smoke binary, PyTorch, Transformers, and the validation scripts. Its build
 compiles the installed CUDA, CuTe, and CUTLASS headers with NVRTC. At runtime,
 `MLX_CUDA_JIT_INCLUDE_DIRS` gives MLX explicit header roots instead of relying
 on the executable's installed location.
 
 ```text
-ghcr.io/jbg/eredu-validation:cuda12.9.1-rust1.89.0-torch2.8.0-v1
+ghcr.io/aaif-goose/oi-kit-inference-validation:cuda12.9.1-rust1.89.0-torch2.8.0-v1
 ```
 
 Run it on a host with the NVIDIA Container Toolkit, mounting checkpoints and
@@ -57,7 +57,7 @@ results separately so downloaded weights do not become container layers:
 docker run --rm --gpus all \
   -v "$PWD/models:/models:ro" \
   -v "$PWD/validation/results:/data/results" \
-  ghcr.io/jbg/eredu-validation:cuda12.9.1-rust1.89.0-torch2.8.0-v1 \
+  ghcr.io/aaif-goose/oi-kit-inference-validation:cuda12.9.1-rust1.89.0-torch2.8.0-v1 \
   checkpoint_probe --help
 ```
 
@@ -70,7 +70,7 @@ MXFP4 JIT path:
 
 ```bash
 docker run --rm --gpus all \
-  ghcr.io/jbg/eredu-validation:<immutable-tag-or-digest> \
+  ghcr.io/aaif-goose/oi-kit-inference-validation:<immutable-tag-or-digest> \
   cuda_mxfp4_smoke
 ```
 
@@ -81,7 +81,7 @@ To run a local CUDA text comparison, set `SCORES` to an external output director
 
 ```sh
 mkdir -p "$SCORES"
-cargo run -p eredu --no-default-features --features mlx,cuda --example checkpoint_probe -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx,cuda --example checkpoint_probe -- \
   --model /models/tinyllama --input-ids 1,2,3,4 --teacher-forced-ids 5,6,7,8 \
   --output "$SCORES/native"
 python validation/reference_runner.py --probe "$SCORES/native.json" \
@@ -100,15 +100,15 @@ modality-specific reference runners.
 `run_pilot_case.py` executes one enabled manifest case end to end:
 
 1. download the checkpoint at its immutable revision;
-2. run Eredu and Transformers correctness on the same 16-token decode path;
+2. run oi-kit-inference and Transformers correctness on the same 16-token decode path;
 3. compare the logits with the manifest tolerance profile; and
-4. run a Eredu 128-token prefill plus 128-token decode performance smoke.
+4. run a oi-kit-inference 128-token prefill plus 128-token decode performance smoke.
 
-After publishing the Eredu validation image, pin the reported digest in the
+After publishing the oi-kit-inference validation image, pin the reported digest in the
 pilot environment using this form:
 
 ```text
-ghcr.io/jbg/eredu-validation@sha256:<published-digest>
+ghcr.io/aaif-goose/oi-kit-inference-validation@sha256:<published-digest>
 ```
 
 Mount this directory at `/opt/pilot` and a persistent artifact destination at
@@ -118,7 +118,7 @@ Mount this directory at `/opt/pilot` and a persistent artifact destination at
 python /opt/pilot/run_pilot_case.py \
   --case qwen3_dense \
   --manifest /opt/pilot/models.yaml \
-  --output-root /artifacts/eredu-cuda-pilot/<pilot-id>
+  --output-root /artifacts/oi-kit-inference-cuda-pilot/<pilot-id>
 ```
 
 The case directory always receives `pilot-summary.json`, including partial
@@ -132,10 +132,10 @@ For numerical localization, `run_prompt_matrix.py` runs one case across every
 manifest prompt in a single GPU allocation while reusing the checkpoint:
 
 ```bash
-python /opt/eredu/validation/run_prompt_matrix.py \
+python /opt/oi-kit-inference/validation/run_prompt_matrix.py \
   --case nemotron_h_dense \
-  --manifest /opt/eredu/validation/models.yaml \
-  --output-root /artifacts/eredu-cuda-pilot/<matrix-id>
+  --manifest /opt/oi-kit-inference/validation/models.yaml \
+  --output-root /artifacts/oi-kit-inference-cuda-pilot/<matrix-id>
 ```
 
 Pass `--prompt-id <id>` repeatedly to select a subset. The matrix writes an

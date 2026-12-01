@@ -1,7 +1,7 @@
 //! Installed text executable and the backend representations carried by its operations.
 
-use eredu_core::backend::TextExecutableTypes;
-use eredu_core::{
+use oi_kit_inference_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::{
     speculative::erasure::ErasedGenerationExecutor, BackendFailure, BackendFailureKind,
 };
 
@@ -13,7 +13,7 @@ use crate::{
     text_session_driver::{TextExecutable, TextPromptView},
     CacheResidencyReport, DenseDiskStreamReport, ResidencyReport,
 };
-use eredu_core::PreparedInputPayload;
+use oi_kit_inference_core::PreparedInputPayload;
 
 /// Owning handle to a complete, installed text executable.
 pub type InstalledTextExecutable<M> = Box<dyn ErasedTextExecutable<M>>;
@@ -42,8 +42,8 @@ pub trait ErasedExternalPredictionExecutable<M: TextExecutableTypes>: 'static {
         state: &M::PredictionState,
         additional: u64,
     ) -> Result<
-        eredu_core::speculative::SpeculativeModelMemoryObservation,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation,
+        oi_kit_inference_core::BackendFailure,
     >;
 
     /// Exposes the portable placement cache for the installed target.
@@ -53,15 +53,17 @@ pub trait ErasedExternalPredictionExecutable<M: TextExecutableTypes>: 'static {
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     >;
 
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
+        oi_kit_inference_core::BackendFailure,
     >;
     fn prepare_external_prediction_target_cache(&mut self) -> Result<M::PredictionState, M::Error>;
     fn capture_external_prediction_target(
@@ -97,7 +99,10 @@ pub(crate) fn text_token_ids<M: TextExecutableTypes>(
 pub(crate) fn text_input_plans<M: TextExecutableTypes>(
     model_type: &str,
     input: TextPromptView<'_, M::InputTensor>,
-) -> Result<Vec<super::retained_session::PreparedInputPartPlan>, eredu_core::CapabilityError> {
+) -> Result<
+    Vec<super::retained_session::PreparedInputPartPlan>,
+    oi_kit_inference_core::CapabilityError,
+> {
     input
         .parts
         .iter()
@@ -125,7 +130,7 @@ pub trait ErasedTextExecutable<M: TextExecutableTypes>:
     AttentionState = M::PredictionState,
 >
 {
-    fn realized_session_capabilities(&self) -> eredu_core::SessionCapabilities;
+    fn realized_session_capabilities(&self) -> oi_kit_inference_core::SessionCapabilities;
 
     fn forecast_state_offset(&self) -> Result<Option<i32>, M::StateError> {
         Ok(None)
@@ -151,7 +156,7 @@ pub trait ErasedTextExecutable<M: TextExecutableTypes>:
 
     fn visit_loaded_parameters(
         &mut self,
-        _visitor: &mut dyn eredu_nn::ParameterSlotVisitor<M::Tensor>,
+        _visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<M::Tensor>,
     ) -> bool {
         false
     }
@@ -205,15 +210,17 @@ pub trait ErasedTextExecutable<M: TextExecutableTypes>:
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     >;
 
     fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
+        oi_kit_inference_core::BackendFailure,
     >;
 
     fn component_residency_reports(&self) -> Result<Vec<ResidencyReport>, M::Error> {
@@ -226,7 +233,7 @@ pub trait ErasedTextExecutable<M: TextExecutableTypes>:
 
     fn materialization_report(
         &self,
-    ) -> Option<&eredu_checkpoint::quantization::WeightMaterializationReport>;
+    ) -> Option<&oi_kit_inference_checkpoint::quantization::WeightMaterializationReport>;
 
     fn parameter_bank_report(
         &self,
@@ -236,7 +243,7 @@ pub trait ErasedTextExecutable<M: TextExecutableTypes>:
         &self,
     ) -> Option<(
         &M::Group,
-        &eredu_core::communication::CommunicationAuthority,
+        &oi_kit_inference_core::communication::CommunicationAuthority,
         &M::Context,
         usize,
     )> {
@@ -262,13 +269,13 @@ pub trait ErasedTextExecutable<M: TextExecutableTypes>:
 
     fn take_speculative_activation_capture(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeActivationCapture> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeActivationCapture> {
         None
     }
 
     fn take_speculative_activation_error(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeControlError> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
         None
     }
 
@@ -386,13 +393,13 @@ impl<M: TextExecutableTypes> crate::text_session_driver::SpeculativeObservationM
 
     fn take_speculative_activation_capture(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeActivationCapture> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeActivationCapture> {
         self.as_mut().take_speculative_activation_capture()
     }
 
     fn take_speculative_activation_error(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeControlError> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
         self.as_mut().take_speculative_activation_error()
     }
 }

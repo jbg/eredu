@@ -1,6 +1,6 @@
 //! Local text generation using shared host sampling and optional masked refinement.
 
-use eredu_core::sampling::host_random::HostRandomState;
+use oi_kit_inference_core::sampling::host_random::HostRandomState;
 use std::ops::DerefMut;
 
 mod refinement;
@@ -11,7 +11,7 @@ use crate::{
     generation::{host_sampling::HostSample, TextSampler},
     speculative::autoregressive::{LocalCausalBackend, LocalCausalSession},
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{
         CausalTextGeneration, CausalTextSession, NativeTextValues, TextOperationDriver,
         TextSamplingNative,
@@ -77,7 +77,7 @@ struct PendingSample {
     random: Option<HostRandomState>,
 }
 
-type Output<B, N> = eredu_core::backend::SessionSubmission<
+type Output<B, N> = oi_kit_inference_core::backend::SessionSubmission<
     B,
     TextSessionDriver<<N as TextSessionMechanisms<B>>::Resources, N, CausalTextGeneration>,
 >;
@@ -117,7 +117,7 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
         let sampler = TextSampler::from_config(&config).map_err(BackendFailure::from_error)?;
         if temperature == 0.0 && sampler.requires_positive_temperature() {
             return Err(BackendFailure::from_error(
-                eredu_core::GenerationError::InvalidMirostatTemperature(temperature),
+                oi_kit_inference_core::GenerationError::InvalidMirostatTemperature(temperature),
             ));
         }
         Ok(CausalRequest {
@@ -141,7 +141,7 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
         &self,
         backend: &B,
         submission: Output<B, B>,
-        filter: &eredu_core::TokenFilter,
+        filter: &oi_kit_inference_core::TokenFilter,
         state: &mut CausalRequest<B>,
     ) -> Result<
         Submission<<B as TextGenerationBackend>::Token, B::TextCompletion>,
@@ -179,7 +179,7 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
 
     fn expert_cache_telemetry(
         &self,
-    ) -> Result<Option<eredu_core::ExpertCacheTelemetry>, BackendFailure> {
+    ) -> Result<Option<oi_kit_inference_core::ExpertCacheTelemetry>, BackendFailure> {
         self.text_expert_cache_telemetry()
     }
 
@@ -202,7 +202,7 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
         #[cfg(feature = "tensor-capture")]
         if state.capture.is_some() {
             return Err(BackendFailure::from_error(
-                eredu_core::capture::CaptureError::Unsupported(
+                oi_kit_inference_core::capture::CaptureError::Unsupported(
                     "local observed prefill requires one complete invocation".into(),
                 ),
             ));
@@ -221,7 +221,7 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
     fn commit_text_token(
         runtime: &mut ModelRuntime<B, Self>,
         token: u32,
-        _: eredu_core::refinement::GenerationPosition,
+        _: oi_kit_inference_core::refinement::GenerationPosition,
         state: &mut CausalRequest<B>,
     ) -> Result<(), BackendFailure> {
         if state.sampling.refinement.is_some() {
@@ -282,10 +282,10 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
         self.local_refinement_policy::<B>().is_some()
     }
 
-    fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
+    fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
         let policy = self.local_refinement_policy::<B>();
         let shared = self.local_shared_policy::<B>();
-        eredu_core::decoding::DecodingCapabilities {
+        oi_kit_inference_core::decoding::DecodingCapabilities {
             speculation: shared.is_some(),
             draft_adapter: shared.is_some_and(|policy| policy.adapter_available()),
             max_draft_tokens: shared.map(|policy| policy.proposal_capacity()),
@@ -300,18 +300,19 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
             entropy_feedback: policy.is_some_and(|retained| {
                 matches!(
                     retained.policy,
-                    eredu_core::refinement::RefinementPolicy::EntropyFeedback(_)
+                    oi_kit_inference_core::refinement::RefinementPolicy::EntropyFeedback(_)
                 )
             }),
             masked_unmasking: policy.is_some_and(|retained| {
                 matches!(
                     retained.policy,
-                    eredu_core::refinement::RefinementPolicy::MaskedUnmasking { .. }
+                    oi_kit_inference_core::refinement::RefinementPolicy::MaskedUnmasking { .. }
                 )
             }),
             mask_token_id: policy.and_then(|policy| match policy.policy {
-                eredu_core::refinement::RefinementPolicy::MaskedUnmasking {
-                    mask_token_id, ..
+                oi_kit_inference_core::refinement::RefinementPolicy::MaskedUnmasking {
+                    mask_token_id,
+                    ..
                 } => Some(mask_token_id),
                 _ => None,
             }),
@@ -319,13 +320,16 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
         }
     }
 
-    fn supports_refinement_policy(&self, policy: eredu_core::refinement::RefinementPolicy) -> bool {
+    fn supports_refinement_policy(
+        &self,
+        policy: oi_kit_inference_core::refinement::RefinementPolicy,
+    ) -> bool {
         self.local_refinement_policy::<B>()
             .is_some_and(|retained| retained.prepare(Some(policy), 0.0).is_ok())
     }
 
-    fn generation_score_kind(&self) -> eredu_core::refinement::PredictionScoreKind {
-        use eredu_core::refinement::PredictionScoreKind;
+    fn generation_score_kind(&self) -> oi_kit_inference_core::refinement::PredictionScoreKind {
+        use oi_kit_inference_core::refinement::PredictionScoreKind;
         if self.local_shared_policy::<B>().is_none()
             && self
                 .local_refinement_policy::<B>()
@@ -340,8 +344,8 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
     fn configure_refinement_readout(
         &self,
         state: &mut CausalRequest<B>,
-        selections: Vec<eredu_core::refinement::RefinementScoreSelection>,
-    ) -> Result<(), eredu_core::refinement::RefinementReadoutError> {
+        selections: Vec<oi_kit_inference_core::refinement::RefinementScoreSelection>,
+    ) -> Result<(), oi_kit_inference_core::refinement::RefinementReadoutError> {
         state.readout.configure(
             self.local_refinement_policy::<B>()
                 .map(|policy| policy.geometry),
@@ -351,19 +355,25 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
 
     fn take_refinement_readout(
         state: &mut CausalRequest<B>,
-    ) -> Option<eredu_core::refinement::RefinementScoreRows> {
+    ) -> Option<oi_kit_inference_core::refinement::RefinementScoreRows> {
         state.readout.take()
     }
 
     fn submit_specialized_text_operation(
         runtime: &mut ModelRuntime<B, Self>,
-        input: eredu_core::PendingTextInput<Self::Prompt, <B as TextGenerationBackend>::Token>,
-        decision: Option<&eredu_core::TokenSamplingDecision<'_>>,
+        input: oi_kit_inference_core::PendingTextInput<
+            Self::Prompt,
+            <B as TextGenerationBackend>::Token,
+        >,
+        decision: Option<&oi_kit_inference_core::TokenSamplingDecision<'_>>,
         state: &mut CausalRequest<B>,
         remaining: Option<usize>,
     ) -> Result<
         Submission<
-            eredu_core::TextOperationOutput<Self::Prompt, <B as TextGenerationBackend>::Token>,
+            oi_kit_inference_core::TextOperationOutput<
+                Self::Prompt,
+                <B as TextGenerationBackend>::Token,
+            >,
             B::TextCompletion,
         >,
         TextOperationError<BackendFailure>,
@@ -380,10 +390,10 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
     #[cfg(feature = "tensor-capture")]
     fn text_capture_invocation_bounds(
         &self,
-        request: eredu_core::capture::CaptureRequestShape,
+        request: oi_kit_inference_core::capture::CaptureRequestShape,
     ) -> Result<
-        Option<eredu_core::capture::CaptureInvocationBounds>,
-        eredu_core::capture::CaptureError,
+        Option<oi_kit_inference_core::capture::CaptureInvocationBounds>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.text_capture_invocation_bounds(request)
     }
@@ -391,17 +401,19 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
     #[cfg(feature = "tensor-capture")]
     fn intervention_discovery(
         &self,
-    ) -> Result<eredu_core::intervention::InterventionDiscovery, eredu_core::capture::CaptureError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::intervention::InterventionDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         self.local_intervention_discovery::<B>()
     }
 
     #[cfg(feature = "tensor-capture")]
     fn validate_text_interventions(
         &self,
-        capture: &eredu_core::capture::AdmittedCapturePlan,
-        plan: &eredu_core::intervention::AdmittedInterventionPlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::intervention::AdmittedInterventionPlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         self.validate_local_interventions::<B>(capture, plan)
     }
 
@@ -409,23 +421,29 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
     fn configure_text_interventions(
         &self,
         state: &mut CausalRequest<B>,
-        capture: eredu_core::capture::AdmittedCapturePlan,
-        plan: eredu_core::intervention::AdmittedInterventionPlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        capture: oi_kit_inference_core::capture::AdmittedCapturePlan,
+        plan: oi_kit_inference_core::intervention::AdmittedInterventionPlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         self.install_local_capture::<B>(&mut state.capture, capture, Some(plan))
     }
 
     #[cfg(feature = "tensor-capture")]
     fn capture_declarations(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDeclarations, eredu_core::capture::CaptureError> {
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDeclarations,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         self.local_capture_declarations()
     }
 
     #[cfg(feature = "tensor-capture")]
     fn capture_discovery(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDiscovery, eredu_core::capture::CaptureError> {
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         self.local_capture_discovery()
     }
 
@@ -433,23 +451,23 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
     fn configure_text_capture(
         &self,
         state: &mut CausalRequest<B>,
-        plan: eredu_core::capture::AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        plan: oi_kit_inference_core::capture::AdmittedCapturePlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         self.install_local_capture::<B>(&mut state.capture, plan, None)
     }
 
     #[cfg(feature = "tensor-capture")]
     fn validate_text_capture(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         self.validate_local_capture::<B>(plan)
     }
 
     #[cfg(feature = "tensor-capture")]
     fn take_text_capture(
         state: &mut CausalRequest<B>,
-    ) -> Option<eredu_core::capture::CapturedStep> {
+    ) -> Option<oi_kit_inference_core::capture::CapturedStep> {
         state
             .capture
             .as_mut()
@@ -458,7 +476,10 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
 
     fn text_operation_kind(
         _: &ModelRuntime<B, Self>,
-        input: &eredu_core::PendingTextInput<Self::Prompt, <B as TextGenerationBackend>::Token>,
+        input: &oi_kit_inference_core::PendingTextInput<
+            Self::Prompt,
+            <B as TextGenerationBackend>::Token,
+        >,
         state: &CausalRequest<B>,
     ) -> TextOperationKind {
         if let Some(shared) = &state.sampling.shared {

@@ -6,14 +6,14 @@ mod grouped_units;
 /// MLX dense-or-quantized affine projection.
 #[derive(Debug, Clone)]
 pub struct MlxLinear {
-    pub(super) arithmetic: eredu_nn::LinearArithmetic,
+    pub(super) arithmetic: oi_kit_inference_nn::LinearArithmetic,
     pub(super) module: common::linear::PhysicalLinear,
     pub(super) topology: BTreeMap<String, ParameterSpec>,
     pub(super) vocabulary_range: Option<VocabularyParallelRange>,
 }
 
 impl LinearOperator<MlxTensor> for MlxLinear {
-    fn parameter_element_type(&self) -> Option<eredu_nn::TensorElementType> {
+    fn parameter_element_type(&self) -> Option<oi_kit_inference_nn::TensorElementType> {
         floating_element(self.module.weight.dtype()).or_else(|| {
             // Block-scale bytes are not an activation dtype. Ordinary affine
             // parameters carry floating scales; native block formats use F32
@@ -27,27 +27,30 @@ impl LinearOperator<MlxTensor> for MlxLinear {
                     .as_ref()
                     .and_then(|value| floating_element(value.dtype()))
             } else {
-                Some(eredu_nn::TensorElementType::F32)
+                Some(oi_kit_inference_nn::TensorElementType::F32)
             }
         })
     }
     fn set_compute_element(
         &mut self,
-        element: Option<eredu_nn::TensorElementType>,
+        element: Option<oi_kit_inference_nn::TensorElementType>,
     ) -> Result<(), ComputeError> {
-        self.arithmetic =
-            eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?
-                .with_compute_element(element)?
-                .arithmetic();
+        self.arithmetic = oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
+        )?
+        .with_compute_element(element)?
+        .arithmetic();
         Ok(())
     }
     fn fixed_shape_replay_weight(&self, input: &MlxTensor, context: &Stream) -> Option<&MlxTensor> {
-        use eredu_checkpoint::{Endian, GgmlType};
+        use oi_kit_inference_checkpoint::{Endian, GgmlType};
         let module = &self.module;
         if !matches!(
             self.arithmetic,
-            eredu_nn::LinearArithmetic::Native
-                | eredu_nn::LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Serial)
+            oi_kit_inference_nn::LinearArithmetic::Native
+                | oi_kit_inference_nn::LinearArithmetic::Q8Blocks(
+                    oi_kit_inference_nn::Q8BlockReduction::Serial
+                )
         ) || !MlxTensor::supports_fixed_shape_replay(context)
             || input.as_array().dtype() != Dtype::Float32
             || module.weight.as_ref().dtype() != Dtype::Uint8
@@ -67,14 +70,14 @@ impl LinearOperator<MlxTensor> for MlxLinear {
         &mut self,
         input: &MlxTensor,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
         self.forward_observed_input(input, context, observer)
     }
 }
 
 struct NativeInputObserver<'a> {
-    inner: &'a mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>,
+    inner: &'a mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>,
     failure: Option<ComputeError>,
 }
 impl NativeInputObserver<'_> {
@@ -94,7 +97,7 @@ impl common::linear::NativeProjectionInputObserver for NativeInputObserver<'_> {
     fn observe_generated(
         &mut self,
         prototype: &Array,
-        source: &eredu_nn::GeneratedTensorSource,
+        source: &oi_kit_inference_nn::GeneratedTensorSource,
         generate: &mut dyn FnMut() -> Result<Array, Exception>,
     ) -> Result<(), Exception> {
         let result =
@@ -112,12 +115,12 @@ impl MlxLinear {
         &mut self,
         input: &MlxTensor,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
         let original = input
             .element_type()
             .ok_or_else(|| ComputeError::backend("unknown affine precision"))?;
-        let wide = input.cast_float(eredu_nn::TensorElementType::F32, context)?;
+        let wide = input.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?;
         if let Some(observer) = observer {
             observer.observe(&wide)?;
         }
@@ -136,7 +139,7 @@ impl MlxLinear {
         &mut self,
         input: &MlxTensor,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
         let shape = input.shape();
         if shape.len() != 3 || shape.iter().any(|&n| n <= 0) {
@@ -168,12 +171,12 @@ impl MlxLinear {
         &mut self,
         input: &MlxTensor,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
-        if self.arithmetic == eredu_nn::LinearArithmetic::ChannelMajorAffine {
+        if self.arithmetic == oi_kit_inference_nn::LinearArithmetic::ChannelMajorAffine {
             return self.forward_channel_major(input, context, observer);
         }
-        if self.arithmetic == eredu_nn::LinearArithmetic::RowMajorAffine {
+        if self.arithmetic == oi_kit_inference_nn::LinearArithmetic::RowMajorAffine {
             return self.forward_row_affine(input, context, observer);
         }
         let compute_element = self.arithmetic.compute_element();
@@ -210,15 +213,17 @@ impl MlxLinear {
         &mut self,
         input: &MlxTensor,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<MlxTensor>>,
-    ) -> Result<eredu_nn::RowParallelProjection<MlxTensor>, ComputeError> {
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<MlxTensor>>,
+    ) -> Result<oi_kit_inference_nn::RowParallelProjection<MlxTensor>, ComputeError> {
         let compute_element = match self.arithmetic {
-            eredu_nn::LinearArithmetic::ChannelMajorAffine => {
+            oi_kit_inference_nn::LinearArithmetic::ChannelMajorAffine => {
                 return Err(ComputeError::backend(
                     "channel-major affine arithmetic requires a replicated projection",
                 ));
             }
-            eredu_nn::LinearArithmetic::RowMajorAffine => Some(eredu_nn::TensorElementType::F32),
+            oi_kit_inference_nn::LinearArithmetic::RowMajorAffine => {
+                Some(oi_kit_inference_nn::TensorElementType::F32)
+            }
             arithmetic => arithmetic.compute_element(),
         };
         let original = input
@@ -248,7 +253,7 @@ impl MlxLinear {
             Some(kind) => partial.cast_float(kind, context)?,
             None => partial,
         };
-        Ok(eredu_nn::RowParallelProjection {
+        Ok(oi_kit_inference_nn::RowParallelProjection {
             partial,
             bias: self
                 .module
@@ -290,7 +295,7 @@ pub struct MlxEmbedding {
 }
 
 impl EmbeddingOperator<MlxTensor> for MlxEmbedding {
-    fn output_element_type(&self) -> Option<eredu_nn::TensorElementType> {
+    fn output_element_type(&self) -> Option<oi_kit_inference_nn::TensorElementType> {
         match &self.module {
             common::linear::PhysicalEmbedding::Dense(value) => {
                 floating_element(value.weight.dtype())
@@ -299,7 +304,7 @@ impl EmbeddingOperator<MlxTensor> for MlxEmbedding {
                 // Ordinary restored dense tables retain their own dtype;
                 // packed row lookup explicitly publishes F32 activations.
                 floating_element(value.inner.weight.dtype())
-                    .or(Some(eredu_nn::TensorElementType::F32))
+                    .or(Some(oi_kit_inference_nn::TensorElementType::F32))
             }
         }
     }
@@ -407,8 +412,8 @@ impl EmbeddingOperator<MlxTensor> for MlxEmbedding {
     }
 }
 
-fn floating_element(dtype: safemlx::Dtype) -> Option<eredu_nn::TensorElementType> {
-    use eredu_nn::TensorElementType;
+fn floating_element(dtype: safemlx::Dtype) -> Option<oi_kit_inference_nn::TensorElementType> {
+    use oi_kit_inference_nn::TensorElementType;
     match dtype {
         safemlx::Dtype::Float16 => Some(TensorElementType::F16),
         safemlx::Dtype::Bfloat16 => Some(TensorElementType::Bf16),
@@ -440,7 +445,7 @@ impl Parameterized<MlxTensor> for MlxEmbedding {
 /// scale construction.
 #[derive(Debug, Clone)]
 pub struct MlxRmsNorm {
-    pub(super) reduction: eredu_nn::NormalizationReduction,
+    pub(super) reduction: oi_kit_inference_nn::NormalizationReduction,
     pub(super) groups: Option<i32>,
     pub(super) module: Option<nn::RmsNorm>,
     pub(super) topology: BTreeMap<String, ParameterSpec>,
@@ -477,7 +482,7 @@ impl NormalizationOperator<MlxTensor> for MlxRmsNorm {
                 input.shape()
             )));
         }
-        if self.reduction == eredu_nn::NormalizationReduction::EightLaneInputPrecision {
+        if self.reduction == oi_kit_inference_nn::NormalizationReduction::EightLaneInputPrecision {
             return compute_tensor(super::super::normalization::eight_lane_rms(
                 input,
                 self.module.as_ref().map(|module| module.weight.as_ref()),
@@ -485,7 +490,7 @@ impl NormalizationOperator<MlxTensor> for MlxRmsNorm {
                 context,
             ));
         }
-        if self.reduction == eredu_nn::NormalizationReduction::Cascaded {
+        if self.reduction == oi_kit_inference_nn::NormalizationReduction::Cascaded {
             return compute_tensor(super::super::normalization::cascaded_rms(
                 input,
                 self.module.as_ref().map(|module| module.weight.as_ref()),
@@ -494,7 +499,8 @@ impl NormalizationOperator<MlxTensor> for MlxRmsNorm {
                 context,
             ));
         }
-        if let eredu_nn::NormalizationReduction::ChannelMajor { grouped_channels } = self.reduction
+        if let oi_kit_inference_nn::NormalizationReduction::ChannelMajor { grouped_channels } =
+            self.reduction
         {
             if let Some(value) = compute(super::super::normalization::channel_major_rms(
                 input,
@@ -573,7 +579,7 @@ pub(super) fn mlx_weightless_rms_norm(
     epsilon: f32,
     context: &Stream,
 ) -> Result<Array, ComputeError> {
-    eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+    oi_kit_inference_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
     compute(super::super::normalization::weightless_rms(
         input, epsilon, context,
     ))
@@ -582,7 +588,7 @@ pub(super) fn mlx_weightless_rms_norm(
 /// MLX RoPE variant selected from model metadata.
 #[derive(Debug, Clone)]
 pub struct MlxRotary {
-    pub(super) arithmetic: eredu_nn::RotaryArithmetic,
+    pub(super) arithmetic: oi_kit_inference_nn::RotaryArithmetic,
     pub(super) dimensions: i32,
     pub(super) traditional: bool,
     pub(super) native: RopeVariant,
@@ -610,7 +616,7 @@ impl RotaryOperator<MlxTensor> for MlxRotary {
                 }
             }
             RotaryPosition::Embeddings { .. }
-                if self.arithmetic == eredu_nn::RotaryArithmetic::RecurrentFloat32 =>
+                if self.arithmetic == oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32 =>
             {
                 Err(ComputeError::backend(Exception::custom(
                     "recurrent rotary requires an absolute offset",
@@ -673,10 +679,12 @@ impl GroupSelectionOperator<MlxTensor> for MlxTopKGroupSelector {
     fn select_intervened(
         &mut self,
         input: &MlxTensor,
-        control: &eredu_nn::routing_intervention::GroupSelectionControl,
+        control: &oi_kit_inference_nn::routing_intervention::GroupSelectionControl,
         context: &Stream,
-    ) -> Result<eredu_nn::routing_intervention::IntervenedGroupSelection<MlxTensor>, ComputeError>
-    {
+    ) -> Result<
+        oi_kit_inference_nn::routing_intervention::IntervenedGroupSelection<MlxTensor>,
+        ComputeError,
+    > {
         let (original, effective) = compute(self.module.select_intervened(
             input.as_array(),
             control,
@@ -689,10 +697,12 @@ impl GroupSelectionOperator<MlxTensor> for MlxTopKGroupSelector {
                 MlxTensor::from_array(output.weights),
             )
         };
-        Ok(eredu_nn::routing_intervention::IntervenedGroupSelection {
-            original: original.map(convert),
-            effective: convert(effective),
-        })
+        Ok(
+            oi_kit_inference_nn::routing_intervention::IntervenedGroupSelection {
+                original: original.map(convert),
+                effective: convert(effective),
+            },
+        )
     }
 
     fn supports_selection_replay(&self, input: &MlxTensor, context: &Stream) -> bool {
@@ -807,7 +817,7 @@ impl GroupedGatedProductOperator<MlxTensor> for MlxGroupedGatedProduct {
         input: &MlxTensor,
         selections: &GroupSelection<MlxTensor>,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
         self.forward_uncombined_units(input, selections, context, observer)
     }
@@ -848,7 +858,7 @@ impl GroupedGatedProductOperator<MlxTensor> for MlxGroupedGatedProduct {
         input: &MlxTensor,
         selections: &GroupSelection<MlxTensor>,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
         self.forward_units(input, selections, context, observer)
     }
@@ -861,7 +871,7 @@ impl TensorParallelGroupedGatedProductOperator<MlxTensor> for MlxGroupedGatedPro
         selections: &GroupSelection<MlxTensor>,
         partitions: usize,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<MlxTensor>>,
     ) -> Result<TensorParallelGroupedOutput<MlxTensor>, ComputeError> {
         self.forward_uncombined_units_tensor_parallel(
             input, selections, partitions, context, observer,
@@ -899,7 +909,7 @@ impl TensorParallelGroupedGatedProductOperator<MlxTensor> for MlxGroupedGatedPro
         selections: &GroupSelection<MlxTensor>,
         partitions: usize,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<MlxTensor>>,
     ) -> Result<TensorParallelGroupedOutput<MlxTensor>, ComputeError> {
         self.forward_units_tensor_parallel(input, selections, partitions, context, observer)
     }
@@ -998,7 +1008,7 @@ impl GroupedRelu2Operator<MlxTensor> for MlxGroupedRelu2 {
         input: &MlxTensor,
         selections: &GroupSelection<MlxTensor>,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<MlxTensor>>,
     ) -> Result<MlxTensor, ComputeError> {
         self.forward_units(input, selections, context, observer)
     }
@@ -1037,7 +1047,7 @@ impl TensorParallelGroupedRelu2Operator<MlxTensor> for MlxGroupedRelu2 {
         selections: &GroupSelection<MlxTensor>,
         partitions: usize,
         context: &Stream,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<MlxTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<MlxTensor>>,
     ) -> Result<TensorParallelGroupedOutput<MlxTensor>, ComputeError> {
         self.forward_units_tensor_parallel(input, selections, partitions, context, observer)
     }

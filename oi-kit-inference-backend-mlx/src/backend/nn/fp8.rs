@@ -361,17 +361,22 @@ fn activation_quantization_kernel_cuda() -> Result<CudaKernel, Exception> {
 /// matrix rather than apply it as a conventional linear operation. Callers
 /// should keep the result transient.
 pub fn dequantize(weight: &Array, scale: &Array, stream: &Stream) -> Result<Array, Exception> {
-    dequantize_with_row_layout(weight, scale, eredu_nn::LinearRowLayout::Contiguous, stream)
+    dequantize_with_row_layout(
+        weight,
+        scale,
+        oi_kit_inference_nn::LinearRowLayout::Contiguous,
+        stream,
+    )
 }
 
 /// Decodes architecture-declared independent row blocks without joining their tails.
 pub fn dequantize_with_row_layout(
     weight: &Array,
     scale: &Array,
-    layout: eredu_nn::LinearRowLayout,
+    layout: oi_kit_inference_nn::LinearRowLayout,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    if layout != eredu_nn::LinearRowLayout::Contiguous {
+    if layout != oi_kit_inference_nn::LinearRowLayout::Contiguous {
         if !(2..=3).contains(&weight.ndim())
             || weight.ndim() != scale.ndim()
             || weight.shape().iter().any(|n| *n <= 0)
@@ -499,9 +504,9 @@ pub(crate) fn linear_with_input_observer(
         let creation_bytes =
             projection_input_capture_storage(prototype.size() as u64, rows as u64, in_dim as u64)
                 .ok_or_else(|| Exception::custom("projection-input capture storage overflow"))?;
-        let source = eredu_nn::GeneratedTensorSource {
+        let source = oi_kit_inference_nn::GeneratedTensorSource {
             creation_bytes,
-            element_type: Some(eredu_nn::TensorElementType::F32),
+            element_type: Some(oi_kit_inference_nn::TensorElementType::F32),
         };
         observer.observe_generated(prototype, &source, &mut || {
             dequantize_activations(&input, input_shape, stream)
@@ -793,7 +798,7 @@ pub fn grouped_linear(
         weight,
         scale,
         group_ids,
-        eredu_nn::LinearRowLayout::Contiguous,
+        oi_kit_inference_nn::LinearRowLayout::Contiguous,
         stream,
     )
 }
@@ -804,7 +809,7 @@ pub fn grouped_linear_with_row_layout(
     weight: &Array,
     scale: &Array,
     group_ids: &Array,
-    layout: eredu_nn::LinearRowLayout,
+    layout: oi_kit_inference_nn::LinearRowLayout,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     if input.ndim() != 2 || weight.ndim() != 3 || scale.ndim() != 3 || group_ids.ndim() != 1 {

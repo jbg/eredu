@@ -1,18 +1,18 @@
 //! The selected text route retains its checkpoint and native storage operators.
 
-use eredu_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend;
-use eredu_core::checkpoint_mechanisms::unit_binding::{
+use oi_kit_inference_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend;
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::{
     NativeParameterUnitBinding, ParameterStorageBinding,
 };
 
 use std::marker::PhantomData;
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{NativeTextWeights, TextComponentResources},
     BackendFailure, SubmissionBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     replicated_session::{ParameterMemoryFacts, ReplicatedTextPrimitives, TextStateStorage},
@@ -128,7 +128,7 @@ where
 
     fn unit_host_capacity(
         &self,
-        bindings: &[eredu_core::residency::parameter_binding::WeightBinding],
+        bindings: &[oi_kit_inference_core::residency::parameter_binding::WeightBinding],
     ) -> Result<u64, BackendFailure> {
         self.storage.unit_host_capacity(bindings)
     }
@@ -137,15 +137,15 @@ where
         &self,
         distinct_transfer_stream: bool,
     ) -> Result<
-        <Self::ResidencyMechanisms as eredu_core::residency::ResidencyStorageMechanisms>::Context,
+        <Self::ResidencyMechanisms as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Context,
         BackendFailure,
-    > {
+    >{
         self.storage
             .unit_residency_context(distinct_transfer_stream)
     }
 
     fn retain_parameter(
-        value: &<<<Self::ResidencyMechanisms as eredu_core::residency::ResidencyStorageMechanisms>::Storage as eredu_core::residency::ResidencyStorage>::Copy as eredu_core::residency::ResidencyLeaseStorage>::DeviceValue,
+        value: &<<<Self::ResidencyMechanisms as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Storage as oi_kit_inference_core::residency::ResidencyStorage>::Copy as oi_kit_inference_core::residency::ResidencyLeaseStorage>::DeviceValue,
     ) -> B::Tensor {
         W::retain_parameter(value)
     }

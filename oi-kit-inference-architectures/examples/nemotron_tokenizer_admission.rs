@@ -1,6 +1,6 @@
 //! Validates all seven pinned released tokenizer policies without a native backend.
-use eredu_architectures::nemotron_labs_diffusion::{tokenizer, FamilyConfig};
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_architectures::nemotron_labs_diffusion::{tokenizer, FamilyConfig};
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use std::{error::Error, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -31,15 +31,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     for artifact in args {
         let (checkpoint, plan) =
-            eredu_architectures::nemotron_labs_diffusion::gguf::TextGgufPlan::open(PathBuf::from(
-                artifact,
-            ))?;
+            oi_kit_inference_architectures::nemotron_labs_diffusion::gguf::TextGgufPlan::open(
+                PathBuf::from(artifact),
+            )?;
         let metadata = checkpoint
             .metadata()
             .iter()
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        let reconstructed = eredu_text::gguf::from_metadata(&metadata)?
+        let reconstructed = oi_kit_inference_text::gguf::from_metadata(&metadata)?
             .ok_or("GGUF tokenizer cannot be reconstructed")?;
         let tokenizer = Tokenizer::from_tokenizer(reconstructed.tokenizer);
         tokenizer::validate(plan.config(), &tokenizer)?;

@@ -3,13 +3,13 @@
 use std::num::NonZeroUsize;
 
 use candle_core::{CpuStorage, Storage};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::CheckpointSource,
     word_quantization::{self, WordTileOutput},
     StoredDtype, WeightQuantization,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{
         bounded_quantization::{
             BoundedQuantizationBackend, EncodedQuantizationTile, QuantizationTileCompletion,

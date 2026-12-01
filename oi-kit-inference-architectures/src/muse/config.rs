@@ -3,9 +3,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::rotary::RopeValue;
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -124,26 +124,29 @@ impl VisionArithmetic {
         }
     }
 
-    pub(crate) fn attention(self) -> eredu_nn::AttentionArithmetic {
+    pub(crate) fn attention(self) -> oi_kit_inference_nn::AttentionArithmetic {
         match self {
-            Self::Native => eredu_nn::AttentionArithmetic::Fused,
-            Self::Rounded => eredu_nn::AttentionArithmetic::InputScores,
+            Self::Native => oi_kit_inference_nn::AttentionArithmetic::Fused,
+            Self::Rounded => oi_kit_inference_nn::AttentionArithmetic::InputScores,
         }
     }
 }
 
 impl MediaInputPrecision {
-    pub(crate) fn prepare<T: eredu_nn::Tensor, L: eredu_nn::LinearOperator<T>>(
+    pub(crate) fn prepare<
+        T: oi_kit_inference_nn::Tensor,
+        L: oi_kit_inference_nn::LinearOperator<T>,
+    >(
         self,
         input: &T,
         projection: &L,
         context: &T::Context,
-    ) -> Result<T, eredu_nn::Error> {
+    ) -> Result<T, oi_kit_inference_nn::Error> {
         match self {
             Self::Preserve => Ok(input.clone()),
             Self::Parameter => {
                 let element = projection.parameter_element_type().ok_or_else(|| {
-                    eredu_nn::Error::backend(
+                    oi_kit_inference_nn::Error::backend(
                         "Muse media projection has no declared floating parameter precision",
                     )
                 })?;
@@ -329,7 +332,7 @@ pub struct VisionConfig {
 }
 impl VisionConfig {
     /// Validates source geometry and declares all residency owners once.
-    pub fn new(policy: VisionPolicy) -> Result<Self, eredu_nn::Error> {
+    pub fn new(policy: VisionPolicy) -> Result<Self, oi_kit_inference_nn::Error> {
         let declaration = super::vision::specs::Declarations::new(&policy)?;
         Ok(Self {
             policy,
@@ -348,7 +351,7 @@ impl VisionConfig {
         &self,
         formats: HashMap<String, WeightQuantization>,
         uniform: Option<WeightQuantization>,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         if formats == self.policy.quantized_weight_configs
             && uniform == self.policy.weight_quantization
         {
@@ -371,10 +374,11 @@ impl std::ops::Deref for VisionConfig {
         &self.policy
     }
 }
-impl eredu_nn::DeclareLogicalParameters for VisionConfig {
+impl oi_kit_inference_nn::DeclareLogicalParameters for VisionConfig {
     fn logical_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
         self.declaration.logical_parameters()
     }
 }
@@ -497,7 +501,9 @@ pub struct DecoderConfig {
     pinned: std::sync::Arc<crate::decoder::StaticModuleConstruction>,
     attention: std::sync::Arc<Vec<super::text::specs::AttentionSpec>>,
     scalar: std::sync::Arc<Vec<super::text::specs::BlockScalarSpec>>,
-    dense: std::sync::Arc<std::collections::BTreeMap<usize, eredu_nn::SplitGatedProductSpec>>,
+    dense: std::sync::Arc<
+        std::collections::BTreeMap<usize, oi_kit_inference_nn::SplitGatedProductSpec>,
+    >,
 }
 impl DecoderConfig {
     /// Validates normalized policy and prepares complete text source scopes once.
@@ -561,31 +567,31 @@ impl DecoderConfig {
     pub(crate) fn attention(
         &self,
         layer: usize,
-    ) -> Result<&super::text::specs::AttentionSpec, eredu_nn::Error> {
+    ) -> Result<&super::text::specs::AttentionSpec, oi_kit_inference_nn::Error> {
         self.attention.get(layer).ok_or_else(|| {
-            eredu_nn::Error::backend("Muse attention invocation outside its decoder")
+            oi_kit_inference_nn::Error::backend("Muse attention invocation outside its decoder")
         })
     }
     pub(crate) fn scalar(
         &self,
         layer: usize,
-    ) -> Result<&super::text::specs::BlockScalarSpec, eredu_nn::Error> {
-        self.scalar
-            .get(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("Muse scalar invocation outside its decoder"))
+    ) -> Result<&super::text::specs::BlockScalarSpec, oi_kit_inference_nn::Error> {
+        self.scalar.get(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Muse scalar invocation outside its decoder")
+        })
     }
     pub(crate) fn dense(
         &self,
         layer: usize,
-    ) -> Result<&eredu_nn::SplitGatedProductSpec, eredu_nn::Error> {
-        self.dense
-            .get(&layer)
-            .ok_or_else(|| eredu_nn::Error::backend("Muse dense invocation outside its decoder"))
+    ) -> Result<&oi_kit_inference_nn::SplitGatedProductSpec, oi_kit_inference_nn::Error> {
+        self.dense.get(&layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("Muse dense invocation outside its decoder")
+        })
     }
     pub(crate) fn selected_attention(
         &self,
         layer: usize,
-    ) -> Result<super::text::specs::AttentionSpec, eredu_nn::Error> {
+    ) -> Result<super::text::specs::AttentionSpec, oi_kit_inference_nn::Error> {
         let mut local = self.attention(layer)?.clone();
         local.parameters = local
             .parameters
@@ -595,11 +601,11 @@ impl DecoderConfig {
     pub(crate) fn selected_dense(
         &self,
         layer: usize,
-    ) -> Result<eredu_nn::SplitGatedProductSpec, eredu_nn::Error> {
-        use eredu_nn::DeclareLogicalParameters;
+    ) -> Result<oi_kit_inference_nn::SplitGatedProductSpec, oi_kit_inference_nn::Error> {
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let source = self.dense(layer)?;
         if self.intermediate_size <= 0 || self.intermediate_size > source.gate.output {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "Muse selected dense width exceeds source geometry",
             ));
         }
@@ -703,9 +709,11 @@ impl DecoderConfig {
     pub(crate) fn routed(
         &self,
         layer: usize,
-    ) -> Result<&super::text::routed::Declaration, eredu_nn::Error> {
+    ) -> Result<&super::text::routed::Declaration, oi_kit_inference_nn::Error> {
         self.routed.get(&layer).ok_or_else(|| {
-            eredu_nn::Error::backend("Muse routed invocation is outside its declared decoder")
+            oi_kit_inference_nn::Error::backend(
+                "Muse routed invocation is outside its declared decoder",
+            )
         })
     }
     pub(crate) fn routed_layers(
@@ -716,7 +724,7 @@ impl DecoderConfig {
     pub(crate) fn selected_routed(
         &self,
         layer: usize,
-    ) -> Result<super::text::routed::Declaration, eredu_nn::Error> {
+    ) -> Result<super::text::routed::Declaration, oi_kit_inference_nn::Error> {
         let source = self.routed(layer)?;
         source.clone().with_bank(
             source
@@ -755,8 +763,9 @@ impl DecoderConfig {
     }
     fn text_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
-        use eredu_nn::DeclareLogicalParameters;
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let mut parameters = self.pinned.logical_parameters()?;
         for attention in self.attention.iter() {
             parameters.extend(attention.parameters.logical_parameters()?);
@@ -773,8 +782,8 @@ impl DecoderConfig {
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
         self.policy.validate()?;
         let parameters = self.text_parameters().map_err(|e| invalid(e.to_string()))?;
-        eredu_nn::validate_logical_parameter_topology(
-            &eredu_nn::DeclareLogicalParameters::logical_parameters(self)
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(self)
                 .map_err(|e| invalid(e.to_string()))?,
         )
         .map_err(|e| invalid(e.to_string()))?;
@@ -798,10 +807,11 @@ impl DecoderConfig {
         Ok(())
     }
 }
-impl eredu_nn::DeclareLogicalParameters for DecoderConfig {
+impl oi_kit_inference_nn::DeclareLogicalParameters for DecoderConfig {
     fn logical_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
         let mut parameters = self.text_parameters()?;
         if let Some(vision) = &self.vision_config {
             parameters.extend(vision.logical_parameters()?);
@@ -883,27 +893,27 @@ fn default_silu() -> String {
 
 impl DecoderPolicy {
     /// Rotary products follow the selected attention and physical source equations.
-    pub const fn rotary_arithmetic(&self) -> eredu_nn::RotaryArithmetic {
+    pub const fn rotary_arithmetic(&self) -> oi_kit_inference_nn::RotaryArithmetic {
         match (self.attention_equation, self.weight_convention) {
             (AttentionEquation::NormalizedHeads, WeightConvention::HuggingFace) => {
-                eredu_nn::RotaryArithmetic::InputProducts
+                oi_kit_inference_nn::RotaryArithmetic::InputProducts
             }
             (AttentionEquation::NormalizedHeadsScoreScaled, _) => {
-                eredu_nn::RotaryArithmetic::InputTableFloat32Products
+                oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products
             }
-            _ => eredu_nn::RotaryArithmetic::Native,
+            _ => oi_kit_inference_nn::RotaryArithmetic::Native,
         }
     }
     /// Score and probability rounding follow the released attention equation.
-    pub const fn attention_arithmetic(&self) -> eredu_nn::AttentionArithmetic {
+    pub const fn attention_arithmetic(&self) -> oi_kit_inference_nn::AttentionArithmetic {
         match (self.attention_equation, self.weight_convention) {
             (AttentionEquation::NormalizedHeadsScoreScaled, _) => {
-                eredu_nn::AttentionArithmetic::Float32
+                oi_kit_inference_nn::AttentionArithmetic::Float32
             }
             (AttentionEquation::NormalizedHeads, WeightConvention::HuggingFace) => {
-                eredu_nn::AttentionArithmetic::InputScores
+                oi_kit_inference_nn::AttentionArithmetic::InputScores
             }
-            _ => eredu_nn::AttentionArithmetic::Fused,
+            _ => oi_kit_inference_nn::AttentionArithmetic::Fused,
         }
     }
     /// Vocabulary normalization implied by the normalized equation/source policies.
@@ -920,7 +930,7 @@ impl DecoderPolicy {
     }
     /// Stable schedule, geometry, and modality identity for persisted state.
     pub fn architecture_fingerprint(&self) -> String {
-        eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+        oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
             self.identity.model_type(),
             [
                 ("model_type", self.identity.text_model_type().into()),

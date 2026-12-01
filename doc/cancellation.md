@@ -1,6 +1,6 @@
 # Cancellation and bounded execution
 
-Eredu schedulers cancel cooperatively at submission and publication
+oi-kit-inference schedulers cancel cooperatively at submission and publication
 boundaries. They do not claim to interrupt an executing kernel or another
 operation already committed to a backend device or distributed transport.
 

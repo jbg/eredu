@@ -194,7 +194,7 @@ impl ProjectionCase {
     }
 
     /// Replay a real input (or its leading rows) through cast, preconverted GEMM,
-    /// native mixed matmul and current Eredu dispatch. First replay samples are
+    /// native mixed matmul and current oi-kit-inference dispatch. First replay samples are
     /// reported separately; collection/reference work may already warm kernels.
     /// Later samples follow one additional unreported warmup. Each output is
     /// bit-compared with the captured projection, or the explicit-F32 reference
@@ -266,7 +266,7 @@ impl ProjectionCase {
             "cast",
             "preconverted_gemm",
             "native_mixed",
-            "eredu_dispatch",
+            "oi_kit_inference_dispatch",
         ];
         if mixed_storage {
             phase_names.push("mixed_storage_prototype");

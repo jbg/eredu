@@ -2,7 +2,9 @@
 
 use super::*;
 
-impl eredu_core::checkpoint_mechanisms::TextComponentResources for MlxLocalTextBinding<'_> {
+impl oi_kit_inference_core::checkpoint_mechanisms::TextComponentResources
+    for MlxLocalTextBinding<'_>
+{
     type Values = super::super::retained_session::MlxTextValues;
     type Components = crate::composition::mlx::component_binding::MlxComponentBinder;
 

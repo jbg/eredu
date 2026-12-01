@@ -2,7 +2,7 @@ use super::*;
 use crate::backend::runtime::residency::parameter_bank::{
     MlxIndexedMovement, MlxRowDecoder, MlxRowLookupSupport,
 };
-use eredu_core::preparation::rows::NativeRoutedStorage;
+use oi_kit_inference_core::preparation::rows::NativeRoutedStorage;
 
 impl NativeRoutedStorage<MlxNeuralBackend> for MlxLocalTextBinding<'_> {
     type Movement = MlxIndexedMovement;
@@ -10,7 +10,9 @@ impl NativeRoutedStorage<MlxNeuralBackend> for MlxLocalTextBinding<'_> {
     type RowBinding = crate::backend::runtime::residency::parameter_bank::MlxRowDecodeBinding;
     type StorageError = Error;
 
-    fn row_lookup_support(&self) -> impl eredu_core::preparation::rows::NativeRowLookupSupport {
+    fn row_lookup_support(
+        &self,
+    ) -> impl oi_kit_inference_core::preparation::rows::NativeRowLookupSupport {
         MlxRowLookupSupport
     }
 
@@ -24,7 +26,7 @@ impl NativeRoutedStorage<MlxNeuralBackend> for MlxLocalTextBinding<'_> {
 
     fn bank_materializer(
         &self,
-    ) -> impl eredu_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
+    ) -> impl oi_kit_inference_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
         Parameters = Self::BankParameters,
     > {
         crate::composition::mlx::component_binding::MlxComponentBinder::new(

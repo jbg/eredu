@@ -1,8 +1,8 @@
 //! Source-free task binding for declared physical prediction modules.
 use super::residency::{module_residency, PredictionModuleNamespace};
 use super::*;
-use eredu_core::residency::OffloadUnitId;
-use eredu_runtime::AuxiliaryModuleResidency;
+use oi_kit_inference_core::residency::OffloadUnitId;
+use oi_kit_inference_runtime::AuxiliaryModuleResidency;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct PreparedPredictionBindings {
@@ -20,7 +20,7 @@ impl PredictionBindingIndex {
         namespace: PredictionModuleNamespace,
         declarations: impl IntoIterator<Item = (&'a str, &'a AuxiliaryModuleResidency)>,
         tasks: &[ReplicatedTextMaterializationTask],
-    ) -> Result<Self, eredu_core::artifact::ArtifactError> {
+    ) -> Result<Self, oi_kit_inference_core::artifact::ArtifactError> {
         let mut owners = BTreeMap::new();
         let mut groups = BTreeMap::<_, (&AuxiliaryModuleResidency, BTreeSet<&str>)>::new();
         for (name, owner) in declarations {
@@ -108,7 +108,7 @@ impl PredictionBindingIndex {
     pub(super) fn for_extension(
         extension: &PredictionExtensionPlan,
         tasks: &[ReplicatedTextMaterializationTask],
-    ) -> Result<Self, eredu_core::artifact::ArtifactError> {
+    ) -> Result<Self, oi_kit_inference_core::artifact::ArtifactError> {
         Self::new(
             PredictionModuleNamespace::Embedded,
             extension
@@ -120,19 +120,21 @@ impl PredictionBindingIndex {
     }
 
     pub(super) fn for_qwen4(
-        declaration: &eredu_runtime::ArchitectureParameterDescription,
+        declaration: &oi_kit_inference_runtime::ArchitectureParameterDescription,
         tasks: &[ReplicatedTextMaterializationTask],
-    ) -> Result<Self, eredu_core::artifact::ArtifactError> {
+    ) -> Result<Self, oi_kit_inference_core::artifact::ArtifactError> {
         let mut owners = BTreeMap::new();
         for group in declaration.groups() {
             let ordinal = match group.owner() {
-                eredu_runtime::ParameterGroupOwner::StaticRole(role)
+                oi_kit_inference_runtime::ParameterGroupOwner::StaticRole(role)
                     if role == "prediction_shared" =>
                 {
                     None
                 }
-                eredu_runtime::ParameterGroupOwner::ExecutionUnit {
-                    group, global_unit, ..
+                oi_kit_inference_runtime::ParameterGroupOwner::ExecutionUnit {
+                    group,
+                    global_unit,
+                    ..
                 } if group.as_str() == crate::qwen4_exp::mtp::PREDICTION_EXECUTION_GROUP => {
                     Some(*global_unit)
                 }
@@ -161,7 +163,7 @@ impl PredictionBindingIndex {
     pub(super) fn take(
         &mut self,
         ordinal: Option<usize>,
-    ) -> Result<PreparedPredictionBindings, eredu_core::artifact::ArtifactError> {
+    ) -> Result<PreparedPredictionBindings, oi_kit_inference_core::artifact::ArtifactError> {
         let owner = module_residency(self.namespace, ordinal)?;
         self.modules.remove(owner.module()).ok_or_else(|| {
             invalid(format!(
@@ -171,7 +173,7 @@ impl PredictionBindingIndex {
         })
     }
 
-    pub(super) fn finish(self) -> Result<(), eredu_core::artifact::ArtifactError> {
+    pub(super) fn finish(self) -> Result<(), oi_kit_inference_core::artifact::ArtifactError> {
         if !self.modules.is_empty() {
             return Err(invalid(format!(
                 "prediction construction omitted declared modules {:?}",

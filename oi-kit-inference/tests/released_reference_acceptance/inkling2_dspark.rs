@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use eredu::{
+use oi_kit_inference::{
     api::{
         GenerationControlOptions, GenerationRequest, LoadedModel, OutputMode,
         PreparedChatGenerationSettings, PreparedChatInput, SpeculativeProposalDisposition,
@@ -8,8 +8,8 @@ use eredu::{
     },
     runtime::chat::ChatTemplateRequest,
 };
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     capture::{
         CaptureLimitPolicy, CaptureLimits, CapturePayload, CapturePlan, CaptureSelection,
         CaptureTransform, CaptureUsage, CAPTURE_SCHEMA_VERSION,
@@ -18,7 +18,7 @@ use eredu_core::{
     DevicePlan, DraftPlacementPlan, DraftingPlan, ExecutionPlan, GenerationConfigOverrides,
     TensorObservationData, MODEL_LOGITS_OBSERVATION_PATH,
 };
-use eredu_evaluation::{compare_checkpoint_logit_rows, ParityMetrics};
+use oi_kit_inference_evaluation::{compare_checkpoint_logit_rows, ParityMetrics};
 use safemlx::Array;
 
 #[derive(serde::Deserialize)]
@@ -57,11 +57,12 @@ fn released_inkling2_image_dspark_proposals() {
 #[test]
 #[ignore = "requires the released Mini target and publisher DSpark sidecar on native MLX CPU"]
 fn released_inkling2_dspark_longer_request_memory() {
-    use eredu_backend_mlx::{allocator_memory, reset_allocator_peak};
+    use oi_kit_inference_backend_mlx::{allocator_memory, reset_allocator_peak};
 
     const POSITIONS: usize = 256;
     const OUTPUT: usize = 12;
-    let checkpoint = PathBuf::from(std::env::var_os("EREDU_MINI_DSPARK_CHECKPOINT").unwrap());
+    let checkpoint =
+        PathBuf::from(std::env::var_os("OI_KIT_INFERENCE_MINI_DSPARK_CHECKPOINT").unwrap());
     let plan = ExecutionPlan::fully_resident(DevicePlan::new("mlx", "cpu:0").unwrap())
         .with_drafting(DraftingPlan::External {
             residency: super::inkling2_vision_case::dspark_residency(),
@@ -141,7 +142,7 @@ fn released_inkling2_dspark_longer_request_memory() {
                     .verification
                     .as_ref()
                     .map_or(0, |step| step.proposals.token_ids.len());
-                if step.status != eredu_core::generation::SpeculativeRequestStatus::ReadyToDraft {
+                if step.status != oi_kit_inference_core::generation::SpeculativeRequestStatus::ReadyToDraft {
                     continue;
                 }
                 let outlook = session
@@ -180,13 +181,13 @@ fn released_inkling2_dspark_longer_request_memory() {
 
 fn acceptance(image: bool, gguf: Option<PathBuf>) {
     let path = |key| PathBuf::from(std::env::var_os(key).expect("Mini DSpark fixture path"));
-    let checkpoint = path("EREDU_MINI_DSPARK_CHECKPOINT");
+    let checkpoint = path("OI_KIT_INFERENCE_MINI_DSPARK_CHECKPOINT");
     let fixture = path(if image {
-        "EREDU_MINI_DSPARK_IMAGE_REFERENCE"
+        "OI_KIT_INFERENCE_MINI_DSPARK_IMAGE_REFERENCE"
     } else if gguf.is_some() {
-        "EREDU_MINI_DSPARK_GGUF_REFERENCE"
+        "OI_KIT_INFERENCE_MINI_DSPARK_GGUF_REFERENCE"
     } else {
-        "EREDU_MINI_DSPARK_REFERENCE"
+        "OI_KIT_INFERENCE_MINI_DSPARK_REFERENCE"
     });
     let reference: Reference =
         serde_json::from_slice(&std::fs::read(fixture.with_extension("json")).unwrap()).unwrap();
@@ -260,7 +261,7 @@ fn released_inkling2_gguf_dspark_proposals() {
     acceptance(
         false,
         Some(PathBuf::from(
-            std::env::var_os("EREDU_MINI_DSPARK_GGUF").unwrap(),
+            std::env::var_os("OI_KIT_INFERENCE_MINI_DSPARK_GGUF").unwrap(),
         )),
     );
 }

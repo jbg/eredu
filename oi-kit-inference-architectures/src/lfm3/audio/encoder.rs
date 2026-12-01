@@ -1,5 +1,5 @@
 use crate::lfm2::{self, block::ReplicatedBlock, declarations::BlockParameters, OperatorPolicy};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     schema::{
         CatalogPolicy, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
@@ -9,15 +9,15 @@ use eredu_checkpoint::{
     validation::ResolvedCheckpointPlan,
     LinearFormat,
 };
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_nn::{
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_nn::{
     AttentionCache, DeclareLogicalParameters, Error, Index, LayerNorm,
     LayerNormalizationConstructionSpec, LinearArithmetic, LinearFormatSpec, LinearOperator,
     LinearSpec, LogicalParameterDeclaration, LogicalParameterRole, NeuralBackend,
     NormalizationConstructionSpec, NormalizationOperator, Parameter, ParameterSpec, Parameterized,
     Tensor, TensorElementType,
 };
-use eredu_runtime::{LayerRuntimeState, RuntimeStateComponents, StateLayout};
+use oi_kit_inference_runtime::{LayerRuntimeState, RuntimeStateComponents, StateLayout};
 use serde_json::Value;
 
 #[path = "encoder_policy.rs"]
@@ -116,13 +116,13 @@ pub struct Declaration {
 impl Declaration {
     pub(in crate::lfm3) fn select_formats(
         &mut self,
-        formats: &std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+        formats: &std::collections::BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
     ) -> Result<(), Error> {
         let format = |name: &str| {
             formats
                 .get(name)
                 .copied()
-                .unwrap_or(eredu_checkpoint::LinearFormat::Dense)
+                .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense)
         };
         for spec in [
             &mut self.downsample_projection,
@@ -252,7 +252,7 @@ impl Declaration {
                 epsilon: 1e-5,
                 weight: Some(parameter(format!("{PROJECTOR}.layer_norm.weight"))?),
                 bias: Some(parameter(format!("{PROJECTOR}.layer_norm.bias"))?),
-                arithmetic: eredu_nn::LayerNormalizationArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::LayerNormalizationArithmetic::Native,
             },
             projector_up: linear(&format!("{PROJECTOR}.linear_1"), width, output)?,
             projector_out: linear(&format!("{PROJECTOR}.linear_2"), output, output)?,
@@ -260,8 +260,10 @@ impl Declaration {
             width,
             context_length: args.max_position_embeddings,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         Ok(declaration)
     }
 
@@ -479,7 +481,7 @@ impl<B: NeuralBackend> Downsampler<B> {
     ) -> Result<Self, Error> {
         B::require_operator_capabilities(
             "LFM3 Audio speech encoder",
-            eredu_nn::NeuralOperatorCapabilities::CONV2D,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::CONV2D,
         )?;
         Ok(Self {
             stages: declaration
@@ -601,15 +603,18 @@ pub struct EncoderState<S, T: Tensor> {
     finished: bool,
 }
 
-impl<S, T> eredu_runtime::execution_control::SnapshotValue for EncoderState<S, T>
+impl<S, T> oi_kit_inference_runtime::execution_control::SnapshotValue for EncoderState<S, T>
 where
-    S: eredu_runtime::execution_control::SnapshotValue,
-    T: Tensor + eredu_runtime::execution_control::SnapshotValue,
+    S: oi_kit_inference_runtime::execution_control::SnapshotValue,
+    T: Tensor + oi_kit_inference_runtime::execution_control::SnapshotValue,
 {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
-        eredu_runtime::execution_control::snapshot_value_estimate::<Self>([
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        oi_kit_inference_runtime::execution_control::snapshot_value_estimate::<Self>([
             self.backbone.estimate_snapshot_value(),
             self.features.estimate_snapshot_value(),
         ])
@@ -617,8 +622,8 @@ where
 
     fn copy_snapshot_value(
         &self,
-        retention: &eredu_runtime::execution_control::SnapshotRetention,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+        retention: &oi_kit_inference_runtime::execution_control::SnapshotRetention,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Ok(Self {
             backbone: self.backbone.copy_snapshot_value(retention)?,
             features: self.features.copy_snapshot_value(retention)?,

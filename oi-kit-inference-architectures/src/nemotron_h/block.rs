@@ -1,10 +1,10 @@
 //! Exact Nemotron-H physical-unit normalization and residual order.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, Error, GroupedNeuralBackend, NeuralBackend, NormalizationConstructionSpec,
     NormalizationOperator, ParameterSpec, Parameterized, Tensor,
 };
-use eredu_runtime::{ParameterProvider, ResidentExpertProvider, RuntimeStateComponents};
+use oi_kit_inference_runtime::{ParameterProvider, ResidentExpertProvider, RuntimeStateComponents};
 
 use crate::decoder::{Attention, AttentionInput};
 
@@ -24,7 +24,7 @@ pub(crate) fn normalization_spec(
 /// One scheduled physical operator.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum Operator<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum Operator<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Mamba2 state-space operator.
     Mamba(Mamba2<B>),
     /// No-positional grouped-query attention.
@@ -38,7 +38,7 @@ pub enum Operator<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> 
 /// One pre-normalized residual Nemotron-H physical unit.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Block<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Block<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Scheduled operator.
     pub operator: Operator<B>,
     /// Unit pre-normalization.
@@ -171,7 +171,7 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Block<B> {
     pub(crate) fn from_parameters(
         args: &ModelArgs,
         layer: usize,
@@ -270,11 +270,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.forward_instrumented_with_provider(
             path,
             expert_count,
@@ -317,9 +317,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
             None => normalized,
         };
         let pass = if hidden.dim(1) > 1 {
-            eredu_runtime::ExpertPass::Prefill
+            oi_kit_inference_runtime::ExpertPass::Prefill
         } else {
-            eredu_runtime::ExpertPass::Decode
+            oi_kit_inference_runtime::ExpertPass::Decode
         };
         let output = match &mut self.operator {
             Operator::Mamba(mamba) => mamba.forward(&normalized, state, context)?,
@@ -378,11 +378,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.forward_parallel_instrumented_with_provider(
             path,
             expert_count,
@@ -408,7 +408,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.forward_parallel_instrumented_with_provider(
@@ -439,7 +439,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let boundary = match &self.operator {
@@ -455,9 +455,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
             None => normalized,
         };
         let pass = if hidden.dim(1) > 1 {
-            eredu_runtime::ExpertPass::Prefill
+            oi_kit_inference_runtime::ExpertPass::Prefill
         } else {
-            eredu_runtime::ExpertPass::Decode
+            oi_kit_inference_runtime::ExpertPass::Decode
         };
         let output = match &mut self.operator {
             Operator::Mamba(mamba) => {

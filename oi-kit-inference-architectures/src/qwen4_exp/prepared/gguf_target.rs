@@ -3,8 +3,8 @@ use super::target_preparation::validate_row_requests;
 use super::*;
 use crate::routed_text::SelectedRoutedTextRealization;
 use checkpoint::gguf_text::GgufTextPlan;
-use eredu_core::cache::append_stream::AppendStreamBinding;
-use eredu_runtime::{ReplicatedTextPhysicalSource, SelectedRowLookupPlans};
+use oi_kit_inference_core::cache::append_stream::AppendStreamBinding;
+use oi_kit_inference_runtime::{ReplicatedTextPhysicalSource, SelectedRowLookupPlans};
 
 /// Complete published GGUF text header contract. The pinned exporter omits MTP
 /// and supplies vision separately; optional prediction uses independent SafeTensors headers.
@@ -29,17 +29,18 @@ impl GgufTargetPlan {
     /// The target and projector are selected jointly; the target-only entry rejects this intent.
     pub fn conditional_execution_plan_for_load(
         &self,
-        request: &eredu_runtime::NormalizedLoadRequest,
-        element: eredu_nn::TensorElementType,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+        element: oi_kit_inference_nn::TensorElementType,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
         vision: VisionPlan,
     ) -> Result<ConditionalHeaderExecutionPlan, TargetLoadError> {
-        let eredu_runtime::MediaLoadRequest::Required(media) = request.media_execution() else {
+        let oi_kit_inference_runtime::MediaLoadRequest::Required(media) = request.media_execution()
+        else {
             return Err(TargetLoadError::MissingMediaPolicy);
         };
         let target_request = request
             .clone()
-            .with_media_execution(eredu_runtime::MediaLoadRequest::Disabled);
+            .with_media_execution(oi_kit_inference_runtime::MediaLoadRequest::Disabled);
         let target = self.execution_plan_for_load(&target_request, element, support)?;
         Ok(target
             .with_vision(vision)?
@@ -47,7 +48,9 @@ impl GgufTargetPlan {
     }
 
     /// Validates published metadata and derives recipes from container headers.
-    pub fn prepare(checkpoint: &eredu_gguf::Checkpoint) -> Result<Self, PreparationError> {
+    pub fn prepare(
+        checkpoint: &oi_kit_inference_gguf::Checkpoint,
+    ) -> Result<Self, PreparationError> {
         let text = GgufTextPlan::prepare(checkpoint)?;
         let parameters = Arc::new(super::execution::target_parameters_from_formats(
             &text.parameters,
@@ -181,7 +184,7 @@ impl GgufTargetPlan {
         limits: TargetLimits,
         row_limits: RowLookupLimits,
         policy: ResidencyPolicy,
-    ) -> Result<eredu_runtime::RowLookupDescriptors, PreparationError> {
+    ) -> Result<oi_kit_inference_runtime::RowLookupDescriptors, PreparationError> {
         let spec = self.target_spec(limits)?;
         validate_row_requests(limits, row_limits)?;
         let entries = spec
@@ -202,7 +205,7 @@ impl GgufTargetPlan {
                 ))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(eredu_runtime::RowLookupDescriptors::new(
+        Ok(oi_kit_inference_runtime::RowLookupDescriptors::new(
             entries,
             spec.units.len(),
         )?)
@@ -213,9 +216,9 @@ impl GgufTargetPlan {
     /// through subsequent ordinary mechanism selection and source binding.
     pub fn execution_plan_for_load(
         &self,
-        request: &eredu_runtime::NormalizedLoadRequest,
-        element: eredu_nn::TensorElementType,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+        element: oi_kit_inference_nn::TensorElementType,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
     ) -> Result<TargetPreparationPlan, TargetLoadError> {
         self.normalize()?
             .execution_plan_for_load(request, element, support)
@@ -224,9 +227,9 @@ impl GgufTargetPlan {
     /// Retains a normalized TP/PP request through source-free mechanism selection.
     pub fn partition_execution_plan_for_load(
         &self,
-        request: &eredu_runtime::NormalizedLoadRequest,
-        element: eredu_nn::TensorElementType,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+        element: oi_kit_inference_nn::TensorElementType,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
     ) -> Result<TargetPartitionExecutionPlan, TargetLoadError> {
         let partition = super::partition_selection::load_partition_request(request)?;
         Ok(self

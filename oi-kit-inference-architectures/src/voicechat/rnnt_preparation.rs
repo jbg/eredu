@@ -1,6 +1,6 @@
 //! Exact cold recipes for independently leased RNNT prediction and joint units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::collections::BTreeMap;
 
@@ -8,16 +8,16 @@ use super::{
     rnnt_layered::{RnntKernel, RnntUnit},
     rnnt_projection_layered::BoundRnnt,
 };
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::SharedCheckpointSource,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_runtime::{
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_runtime::{
     ComponentPreparationError, ComponentRecipeConversion, LocalModelLayout, PreparedComponent,
 };
 
@@ -48,10 +48,10 @@ pub enum RnntPreparationError {
     Parallel(String),
     /// The selected communication group cannot cover an exact neural operation.
     #[error(transparent)]
-    Communication(#[from] eredu_core::communication::CommunicationCapabilityError),
+    Communication(#[from] oi_kit_inference_core::communication::CommunicationCapabilityError),
     /// A communication requirement or descriptor is malformed.
     #[error(transparent)]
-    Manifest(#[from] eredu_core::communication::CommunicationManifestError),
+    Manifest(#[from] oi_kit_inference_core::communication::CommunicationManifestError),
     /// A required canonical parameter has no recipe.
     #[error("VoiceChat RNNT parameter {0} is missing")]
     MissingParameter(String),
@@ -127,14 +127,14 @@ impl PreparedRnntBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundRnnt<B, H::UnitPolicy<RnntUnit<B>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -167,7 +167,7 @@ impl PreparedRnntBindings {
             None => RnntKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
         BoundRnnt::bind(
             architecture,
@@ -185,7 +185,7 @@ impl PreparedRnntBindings {
     /// parameters. Repeated selection validates the exact retained topology.
     pub fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), RnntPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -223,7 +223,7 @@ impl PreparedRnntBindings {
         self.prepared.source()
     }
     /// Complete semantic declaration retained through recipe and placement selection.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
     /// Transfers source authority and architecture-ordered unit bindings.
@@ -232,7 +232,7 @@ impl PreparedRnntBindings {
     ) -> (
         RnntDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {
@@ -249,8 +249,8 @@ impl PreparedRnntBindings {
 /// architecture operation; its storage is owned by the selected gather mechanism.
 pub fn validate_parallel_communication(
     dimensions: RnntDimensions,
-    manifest: &eredu_core::communication::CommunicationManifest,
-    group: eredu_core::CollectiveGroupId,
+    manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+    group: oi_kit_inference_core::CollectiveGroupId,
 ) -> Result<(), RnntPreparationError> {
     validate_neural_communication(dimensions, manifest, group, true)
 }
@@ -258,13 +258,13 @@ pub fn validate_parallel_communication(
 /// Shared exact neural admission; projection-only owners omit greedy decisions.
 pub(crate) fn validate_neural_communication(
     dimensions: RnntDimensions,
-    manifest: &eredu_core::communication::CommunicationManifest,
-    group: eredu_core::CollectiveGroupId,
+    manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+    group: oi_kit_inference_core::CollectiveGroupId,
     include_decisions: bool,
 ) -> Result<(), RnntPreparationError> {
-    use eredu_core::checkpoint::TensorDtype;
-    use eredu_core::communication::CommunicationOperation as Op;
-    use eredu_core::communication::{
+    use oi_kit_inference_core::checkpoint::TensorDtype;
+    use oi_kit_inference_core::communication::CommunicationOperation as Op;
+    use oi_kit_inference_core::communication::{
         CommunicationCapabilities, CommunicationOperationRequirement as Requirement,
         CommunicationTensorLimits,
     };

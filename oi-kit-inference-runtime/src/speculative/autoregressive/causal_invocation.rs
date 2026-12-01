@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{NativeTextValues, TextExecutableTypes},
     execution_control::SnapshotEstimate,
     BackendFailure, BackendFailureKind,
@@ -92,7 +92,7 @@ impl<V: NativeTextValues> InstalledCausalState<V> {
         model.attention_forward_with_observer(
             tokens,
             None,
-            eredu_core::decoding::AttentionInvocation::CAUSAL,
+            oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL,
             Some(&mut self.cache),
             false,
             &self.queue,

@@ -1,7 +1,7 @@
 mod receipts;
 use super::*;
 use crate::capture::partition::*;
-use eredu_core::component::ComponentCoordinateMap;
+use oi_kit_inference_core::component::ComponentCoordinateMap;
 
 #[derive(Clone)]
 struct Value {

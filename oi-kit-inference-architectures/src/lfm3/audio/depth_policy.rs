@@ -2,10 +2,10 @@
 
 use super::*;
 use crate::lfm3::audio::{placement::prepare_audio_units, ArtifactError, BindingSource};
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_runtime::{
     ExecutionGraph, ExecutionGroupSpec, ExecutionUnitAddressMap, ExecutionUnitLayout,
     LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward,
 };
@@ -253,7 +253,7 @@ pub struct PreparedAudioDepth {
 impl PreparedAudioDepth {
     pub(in crate::lfm3::audio) fn parameter_bytes(
         &self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<u64, crate::lfm3::audio::ResidentAudioError> {
         crate::lfm3::audio::placement::admit_audio_weights(
             "depth",
@@ -267,7 +267,7 @@ impl PreparedAudioDepth {
     pub(in crate::lfm3::audio) fn new(
         declaration: DepthDeclaration,
         weights: &BindingSource,
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> Result<Self, ArtifactError> {
         let (source, units) = prepare_audio_units(
             weights,
@@ -292,12 +292,12 @@ impl PreparedAudioDepth {
     pub fn bind<B, M>(
         self,
         context: &<B::Tensor as Tensor>::Context,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         mechanisms: &M,
     ) -> Result<PolicyDepth<B, M::UnitPolicy<DepthModule<B>>>, BackendFailure>
     where
         B: NeuralBackend,
-        M: eredu_runtime::ParameterUnitMechanisms<B>,
+        M: oi_kit_inference_runtime::ParameterUnitMechanisms<B>,
     {
         let Self {
             declaration,
@@ -306,7 +306,7 @@ impl PreparedAudioDepth {
             units,
         } = self;
         require_capabilities::<B>().map_err(BackendFailure::from_error)?;
-        let (policy, _) = eredu_runtime::bind_parameter_units(
+        let (policy, _) = oi_kit_inference_runtime::bind_parameter_units(
             mechanisms,
             source,
             invocations.clone(),
@@ -352,7 +352,7 @@ fn invoke<B, P>(
     d: &DepthDeclaration,
     execution: &mut LayerwisePolicyForward<'_, B, DepthModule<B>, P>,
     ordinal: usize,
-    address: eredu_runtime::ExecutionUnitAddress,
+    address: oi_kit_inference_runtime::ExecutionUnitAddress,
     unit: DepthUnit,
     operation: Operation<'_, B::Tensor>,
     context: &<B::Tensor as Tensor>::Context,

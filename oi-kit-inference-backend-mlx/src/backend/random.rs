@@ -1,6 +1,6 @@
 //! Stateful random-key ownership for MLX backend sessions.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{SnapshotEstimate, SnapshotRetention, SnapshotValue},
     BackendFailure, BackendFailureKind,
 };

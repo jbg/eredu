@@ -1,10 +1,10 @@
 //! Family-owned fixed geometry for ragged QSA tails and their rotary provenance.
 use super::*;
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     MutableStateResidency, StateTensorDimension as Dim, StateTensorDtype, StateTensorPolicy,
     StateTensorRole,
 };
-use eredu_runtime::RuntimeStateComponents;
+use oi_kit_inference_runtime::RuntimeStateComponents;
 
 /// Exact storage declaration for all incomplete QSA blocks in an input batch.
 /// Controls are I32: `[last_seen, length, first_rotary_offset_or_mode, positions…]`.
@@ -237,7 +237,7 @@ impl QsaPartialStateSpec {
                 Some(raw) => B::Tensor::pad(
                     raw,
                     &[(0, self.capacity() - raw.dim(0)), (0, 0)],
-                    eredu_nn::PadMode::Constant,
+                    oi_kit_inference_nn::PadMode::Constant,
                     context,
                 )?,
                 None => raw_zero.clone(),

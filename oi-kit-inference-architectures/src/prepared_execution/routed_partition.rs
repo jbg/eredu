@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use eredu_nn::tensor_movement::IndexedMovement;
-use eredu_runtime::{
+use oi_kit_inference_nn::tensor_movement::IndexedMovement;
+use oi_kit_inference_runtime::{
     executable_binding::routed_partition::{PartitionBankPlan, PartitionUnitProvider},
     AddressableBankMember, AddressableGroupedBank, ParameterBankKey, ParameterBankLoadOptions,
     TensorParallelParameterProvider,
@@ -13,13 +13,15 @@ use crate::routed_text::{
     PlannedAddressableBank, PlannedResidentBank, RoutedTextExecutionError, SelectedRoutedBank,
 };
 
-pub use eredu_runtime::executable_binding::routed_partition::{
+pub use oi_kit_inference_runtime::executable_binding::routed_partition::{
     construct_partition_bank_providers, PartitionBankMechanisms, PartitionBankProviders,
 };
 
 /// Exact bank residency, sources and ownership retained by this partition.
 pub type PreparedPartitionBanks =
-    eredu_runtime::executable_binding::routed_partition::PreparedPartitionBanks<SelectedRoutedBank>;
+    oi_kit_inference_runtime::executable_binding::routed_partition::PreparedPartitionBanks<
+        SelectedRoutedBank,
+    >;
 
 impl PartitionBankPlan for SelectedRoutedBank {
     fn addressable_members(&self) -> &[AddressableBankMember] {
@@ -40,7 +42,7 @@ impl PartitionBankPlan for SelectedRoutedBank {
         !self.plan().local_global_group_indices().is_empty()
     }
 
-    fn resident<B: eredu_nn::TensorParallelGroupedNeuralBackend + 'static>(
+    fn resident<B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + 'static>(
         &self,
         expert_exchange: bool,
     ) -> Result<
@@ -66,7 +68,7 @@ impl PartitionBankPlan for SelectedRoutedBank {
         RoutedTextExecutionError,
     >
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + 'static,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + 'static,
         Bank: AddressableGroupedBank<B> + 'static,
         Bank::Error: std::fmt::Display,
         Movement: IndexedMovement<B> + 'static,

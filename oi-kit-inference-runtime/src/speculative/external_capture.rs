@@ -1,6 +1,6 @@
 //! Portable target capture and operation contracts for external drafting.
 
-use eredu_core::AttentionPolicy;
+use oi_kit_inference_core::AttentionPolicy;
 
 /// Exact external-assistant capture requested from one ordinary target pass.
 #[derive(Debug, Clone, Eq, PartialEq)]

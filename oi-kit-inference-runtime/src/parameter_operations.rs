@@ -3,8 +3,8 @@ use crate::{
     ArchitectureParameters, LayeredArchitecture, LayerwiseAcquireError, LayerwisePolicy,
     RuntimeState,
 };
-use eredu_core::{capture::*, parameters::ParameterError};
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_core::{capture::*, parameters::ParameterError};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 mod prepared_slots;
 pub(crate) use prepared_slots::{
@@ -65,7 +65,7 @@ pub trait LayeredParameterOwner<B: NeuralBackend, S: RuntimeState<B>> {
     /// False means the selected policy cannot provide resident traversal.
     fn visit_loaded_parameters(
         &mut self,
-        visitor: &mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+        visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
     ) -> bool {
         let Some((architecture, policy)) = self.parameter_parts() else {
             return false;
@@ -160,8 +160,12 @@ pub trait LayeredParameterOwner<B: NeuralBackend, S: RuntimeState<B>> {
             return Ok(false);
         }
         struct Publish<'a, T>(&'a std::collections::BTreeMap<String, T>);
-        impl<T: Tensor> eredu_nn::ParameterSlotVisitor<T> for Publish<'_, T> {
-            fn visit_slot(&mut self, metadata: eredu_nn::ParameterMetadata, value: &mut T) {
+        impl<T: Tensor> oi_kit_inference_nn::ParameterSlotVisitor<T> for Publish<'_, T> {
+            fn visit_slot(
+                &mut self,
+                metadata: oi_kit_inference_nn::ParameterMetadata,
+                value: &mut T,
+            ) {
                 if let Some(replacement) = self.0.get(metadata.id.as_str()) {
                     value.publish_parameter(replacement);
                 }
@@ -178,12 +182,16 @@ pub trait LayeredParameterOwner<B: NeuralBackend, S: RuntimeState<B>> {
 }
 
 struct LoadedSlotAdapter<'a, B: NeuralBackend>(
-    &'a mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+    &'a mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
 );
-impl<'a, B: NeuralBackend> eredu_nn::ParameterVisitorMut<'a, B::Tensor>
+impl<'a, B: NeuralBackend> oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>
     for LoadedSlotAdapter<'_, B>
 {
-    fn visit_mut(&mut self, metadata: eredu_nn::ParameterMetadata, value: &'a mut B::Tensor) {
+    fn visit_mut(
+        &mut self,
+        metadata: oi_kit_inference_nn::ParameterMetadata,
+        value: &'a mut B::Tensor,
+    ) {
         self.0.visit_slot(metadata, value);
     }
 }
@@ -200,7 +208,8 @@ impl<B: NeuralBackend> crate::StaticParameterVisitorMut<B> for LoadedSlotAdapter
 }
 
 /// A temporary traversal valid only within its owner's residency loan.
-pub type ParameterSlotTraversal<'a, T> = dyn FnMut(&mut dyn eredu_nn::ParameterSlotVisitor<T>) + 'a;
+pub type ParameterSlotTraversal<'a, T> =
+    dyn FnMut(&mut dyn oi_kit_inference_nn::ParameterSlotVisitor<T>) + 'a;
 
 /// Bounded work performed while all traversed native parameters remain retained.
 /// The selected policy establishes completion before releasing the loan, including
@@ -246,9 +255,9 @@ pub enum PreparedParameterLocation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedParameterSlot {
     /// Architecture-declared identity, sharing and companion relationships.
-    pub parameter: eredu_nn::ParameterMetadata,
+    pub parameter: oi_kit_inference_nn::ParameterMetadata,
     /// Exact physical output metadata of the retained binding recipe.
-    pub materialized: eredu_checkpoint::recipe::RecipeMetadata,
+    pub materialized: oi_kit_inference_checkpoint::recipe::RecipeMetadata,
     /// Canonical binding output within this materialization batch, after resolving
     /// actual binding aliases. This is not a checkpoint key or logical parameter
     /// alias. All static roles share one batch; units and prediction modules have

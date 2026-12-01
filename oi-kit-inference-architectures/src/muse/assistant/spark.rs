@@ -401,7 +401,10 @@ impl SparkAssistantConfig {
 
     pub(in crate::muse::assistant) fn dspark_scopes(
         &self,
-        formats: &std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: &std::collections::HashMap<
+            String,
+            oi_kit_inference_checkpoint::WeightQuantization,
+        >,
     ) -> Result<
         (
             super::body::DsparkBodyParameters,
@@ -431,7 +434,7 @@ impl SparkAssistantConfig {
                     .get(name)
                     .copied()
                     .map(Into::into)
-                    .unwrap_or(eredu_checkpoint::LinearFormat::Dense)
+                    .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense)
             },
             crate::muse::text::specs::DsparkScalarPolicy::released(),
         )
@@ -444,7 +447,10 @@ impl SparkAssistantConfig {
 
     pub(in crate::muse::assistant) fn dflash2_scopes(
         &self,
-        formats: &std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: &std::collections::HashMap<
+            String,
+            oi_kit_inference_checkpoint::WeightQuantization,
+        >,
     ) -> Result<
         (
             super::body::DFlashBodyDefinition,
@@ -543,10 +549,10 @@ impl SparkAssistantConfig {
         args.layer_uses_rope = vec![true; self.layers];
         args.rope_theta = 500_000.0;
         args.rope_scaling = None;
-        args.attention_schedule = eredu_core::LayerSchedule::new(
+        args.attention_schedule = oi_kit_inference_core::LayerSchedule::new(
             self.layers,
             vec![
-                eredu_core::AttentionPolicy::sliding(self.window as u32)
+                oi_kit_inference_core::AttentionPolicy::sliding(self.window as u32)
                     .map_err(|e| SparkAssistantError(e.to_string()))?;
                 self.layers
             ],

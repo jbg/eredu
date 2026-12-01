@@ -1,6 +1,6 @@
 //! Requirement enumeration for realtime mechanisms, independent of native resources.
 
-pub use eredu_core::realtime_mechanisms::{
+pub use oi_kit_inference_core::realtime_mechanisms::{
     RealtimeLoadSupport, RealtimeMechanismFacts, RealtimeMechanismSupport,
 };
 

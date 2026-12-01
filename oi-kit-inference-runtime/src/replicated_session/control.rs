@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::text_session_driver::{ErasedTextState, ErasedTextStateAccess};
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
 use std::sync::Arc;
 
 /// Native mechanisms for complete, independently writable ordinary state copies.
@@ -70,7 +70,7 @@ pub struct ReplicatedTextControlState<S> {
     owner: Arc<()>,
     state: S,
     prompt_input_identity: Option<PreparedInputCacheIdentity>,
-    local_token_prefix: Option<eredu_core::cache::PromptCacheTokenDigest>,
+    local_token_prefix: Option<oi_kit_inference_core::cache::PromptCacheTokenDigest>,
 }
 
 impl<A, B, M, D> ReplicatedTextSession<A, B, M, D>
@@ -360,8 +360,11 @@ where
     M::PolicyError: std::error::Error + Send + Sync + 'static,
     M::Error: std::error::Error + Send + Sync + 'static,
 {
-    fn support(&self, embedded_prediction: bool) -> eredu_core::execution_control::ControlSupport {
-        use eredu_core::execution_control::ControlSupport;
+    fn support(
+        &self,
+        embedded_prediction: bool,
+    ) -> oi_kit_inference_core::execution_control::ControlSupport {
+        use oi_kit_inference_core::execution_control::ControlSupport;
         let reason = if D::PARTITIONED_SESSION && !D::DISTRIBUTED_PHASE_AGREEMENT {
             "partitioned state copies require bounded all-rank preparation agreement"
         } else if embedded_prediction {

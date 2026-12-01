@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     RealtimeChannelId, RealtimeChannelLayout, RealtimeChannelPayload, RealtimeSlotCoordinate,
 };
 
@@ -251,7 +251,7 @@ pub enum RealtimeCompletedFrameError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::{RealtimeChannelCadence, RealtimeChannelDeclaration};
+    use oi_kit_inference_core::{RealtimeChannelCadence, RealtimeChannelDeclaration};
 
     fn id(value: usize) -> RealtimeChannelId {
         RealtimeChannelId::new(value)

@@ -1,6 +1,6 @@
 //! Bound RNNT execution through shared parameter and traversal mechanisms.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::{
     rnnt::{
@@ -8,8 +8,8 @@ use super::{
     },
     rnnt_layered::{runtime_error, RnntInput, RnntKernel, RnntUnit},
 };
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     BoundStatelessComponent, ComponentAdapter, ComponentDefinition, LayeredTensorCohort,
     LayerwisePolicy,
 };

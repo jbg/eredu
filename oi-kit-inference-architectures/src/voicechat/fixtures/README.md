@@ -43,10 +43,10 @@ split-backbone metadata JSON with a `metadata` object. The official and base ass
 directories retain their original relative filenames.
 
 ```sh
-VOICECHAT_REFERENCE=/private/tmp/eredu-voicechat-reference \
-VOICECHAT_OFFICIAL_ASSETS=/private/tmp/eredu-voicechat-reference/assets \
-VOICECHAT_BASE_ASSETS=/private/tmp/eredu-voicechat-reference/base-assets \
-cargo test -p eredu-architectures --lib voicechat::assets::tests -- --include-ignored
+VOICECHAT_REFERENCE=/private/tmp/oi-kit-inference-voicechat-reference \
+VOICECHAT_OFFICIAL_ASSETS=/private/tmp/oi-kit-inference-voicechat-reference/assets \
+VOICECHAT_BASE_ASSETS=/private/tmp/oi-kit-inference-voicechat-reference/base-assets \
+cargo test -p oi-kit-inference-architectures --lib voicechat::assets::tests -- --include-ignored
 ```
 
 The fixture test checks the actual released integer and tokenizer values and

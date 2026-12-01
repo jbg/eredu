@@ -11,7 +11,7 @@ use crate::{
     },
     CacheResidencyReport, DeviceState, RuntimeLayerState, RuntimeState, StateLayout,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::PoolingCacheStorage, CacheRankIdentity, LayerCachePolicy,
         PoolingStateComponent, PromptCacheDescriptor, StateTensorDimension, StateTensorOwner,
@@ -19,7 +19,7 @@ use eredu_core::{
     },
     BackendFailure,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, Error as ComputeError, NeuralBackend, PoolingAttentionCache, PoolingOverlap,
     PoolingWindows, Tensor,
 };
@@ -356,9 +356,9 @@ impl<M: PoolingCacheStorage> PoolingAttentionLayer<M> {
     /// Creates resident pooling-attention state from one architecture-declared
     pub(crate) fn prediction_snapshot_estimate(
         &self,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         use crate::replicated_session::StateSnapshotMemoryCosts;
-        use eredu_core::execution_control::SnapshotEstimate;
+        use oi_kit_inference_core::execution_control::SnapshotEstimate;
 
         let owner = u64::try_from(std::mem::size_of::<Self>()).ok()?;
         let costs = StateSnapshotMemoryCosts::for_tensors(M::snapshot_tensor_costs()?);
@@ -721,7 +721,7 @@ fn pooling_attention_geometry(
 fn pooling_stream_geometry(
     layer: usize,
     stream: u32,
-    components: &BTreeMap<PoolingStateComponent, &eredu_core::cache::StateTensorPolicy>,
+    components: &BTreeMap<PoolingStateComponent, &oi_kit_inference_core::cache::StateTensorPolicy>,
 ) -> Result<(i32, bool), PoolingStateError> {
     let get = |component| {
         components.get(&component).copied().ok_or_else(|| {
@@ -933,8 +933,11 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
             .local()
             .max_size()
             .ok_or_else(|| ComputeError::backend("local cache has no sliding-window policy"))?;
-        let geometry =
-            eredu_nn::attention_mask::LocalWindowVisibility::new(query_tokens, offset, window)?;
+        let geometry = oi_kit_inference_nn::attention_mask::LocalWindowVisibility::new(
+            query_tokens,
+            offset,
+            window,
+        )?;
         M::local_visibility(geometry, stream).map_err(ComputeError::backend_source)
     }
 

@@ -5,11 +5,13 @@ use crate::{
     streaming::{Conv1dSpec, ConvTranspose1dSpec, TransposeTail},
     Error,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, LayerNormalizationArithmetic, LayerNormalizationConstructionSpec,
     LogicalParameterDeclaration, LogicalParameterRole, PadMode, Parameter, ParameterSpec, Tensor,
 };
-use eredu_runtime::{logical_parameter_members, MemberSharding, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_runtime::{
+    logical_parameter_members, MemberSharding, ParameterGroupSpec, ParameterRole,
+};
 fn parameter(name: String, group: &str) -> Result<ParameterSpec, Error> {
     let mut p =
         ParameterSpec::trainable(name).map_err(|_| invalid("invalid EAR parameter identity"))?;
@@ -18,7 +20,7 @@ fn parameter(name: String, group: &str) -> Result<ParameterSpec, Error> {
     Ok(p)
 }
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
         .map_err(|_| invalid("invalid EAR parameter topology"))
 }
 /// Canonical direction of a learned one-dimensional convolution kernel.
@@ -136,7 +138,9 @@ impl ConvolutionSpec {
     }
 }
 impl DeclareLogicalParameters for ConvolutionSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         let mut p = vec![LogicalParameterDeclaration::new(
             &self.weight,
             &self.weight_shape(),
@@ -214,7 +218,9 @@ impl TransposeSpec {
     }
 }
 impl DeclareLogicalParameters for TransposeSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         Ok(vec![LogicalParameterDeclaration::new(
             &self.weight,
             &self.weight_shape(),
@@ -295,7 +301,7 @@ impl ConvNextSpec {
     pub fn project(&self) -> &ConvolutionSpec {
         &self.project
     }
-    fn members(&self) -> Result<Vec<eredu_runtime::ParameterMemberSpec>, Error> {
+    fn members(&self) -> Result<Vec<oi_kit_inference_runtime::ParameterMemberSpec>, Error> {
         Ok(logical_parameter_members(self, |p| {
             if p.parameter.id == self.expand.weight.id
                 || self
@@ -314,7 +320,9 @@ impl ConvNextSpec {
     }
 }
 impl DeclareLogicalParameters for ConvNextSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         let mut p = self.depthwise.logical_parameters()?;
         p.extend(self.norm.logical_parameters()?);
         p.extend(self.expand.logical_parameters()?);
@@ -581,7 +589,9 @@ impl DecoderParameterSpec {
     }
 }
 impl DeclareLogicalParameters for EncoderParameterSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         match &self.parameters {
             EncoderParameters::Input(c) | EncoderParameters::Downsample(c) => {
                 c.logical_parameters()
@@ -591,7 +601,9 @@ impl DeclareLogicalParameters for EncoderParameterSpec {
     }
 }
 impl DeclareLogicalParameters for DecoderParameterSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         match &self.parameters {
             DecoderParameters::Output(c) => c.logical_parameters(),
             DecoderParameters::Upsample(c) => c.logical_parameters(),
@@ -624,7 +636,7 @@ impl EncoderSpec {
     /// Projects exact ownership and placement semantics from these declarations.
     pub fn parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, Error> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, Error> {
         crate::ear_encoder_layered::declared_parameters(self)
     }
 }
@@ -653,17 +665,21 @@ impl DecoderSpec {
     /// Projects exact ownership and placement semantics from these declarations.
     pub fn parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, Error> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, Error> {
         crate::ear_decoder_layered::declared_parameters(self)
     }
 }
 impl DeclareLogicalParameters for EncoderSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         self.units[..].logical_parameters()
     }
 }
 impl DeclareLogicalParameters for DecoderSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         self.units[..].logical_parameters()
     }
 }

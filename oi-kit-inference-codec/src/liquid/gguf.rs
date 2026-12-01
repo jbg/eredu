@@ -2,7 +2,7 @@
 
 use super::{invalid, Declaration};
 use crate::Error;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     gguf_store::GgufCatalog,
     recipe::DerivedWeightRecipe,
     store::{
@@ -11,7 +11,7 @@ use eredu_checkpoint::{
     },
     StoredDtype,
 };
-use eredu_gguf::{ConvertedTensor, DenseDtype};
+use oi_kit_inference_gguf::{ConvertedTensor, DenseDtype};
 use std::{collections::BTreeMap, sync::Arc};
 
 const CODE_TABLE: &str = "a.gen.wav.quant.first.codebook.weight";
@@ -49,7 +49,7 @@ impl GgufDecoderBindings {
         if table.shape != [2016, 4] || table.dtype != StoredDtype::F32.into() {
             return Err(invalid("invalid LiquidCodec GGUF scalar code table layout"));
         }
-        use eredu_checkpoint::LinearFormat;
+        use oi_kit_inference_checkpoint::LinearFormat;
         let mut formats = BTreeMap::new();
         for parameter in declaration.decoder_parameters()? {
             let key = parameter.parameter.id.as_str();
@@ -67,16 +67,16 @@ impl GgufDecoderBindings {
             let provenance = catalog
                 .source_provenance(&physical)
                 .map_err(|error| invalid(error.to_string()))?;
-            let eredu_checkpoint::SourceTensorEncoding::Gguf { ggml_type, endian } =
+            let oi_kit_inference_checkpoint::SourceTensorEncoding::Gguf { ggml_type, endian } =
                 provenance.source_encoding
             else {
                 return Err(invalid("LiquidCodec matrix must originate from GGUF"));
             };
             let format = match metadata.stored_dtype {
                 StoredDtype::U8 => LinearFormat::GgufIQuant { ggml_type, endian },
-                StoredDtype::U32 if ggml_type == eredu_gguf::GgmlType::Q4_0 => {
+                StoredDtype::U32 if ggml_type == oi_kit_inference_gguf::GgmlType::Q4_0 => {
                     LinearFormat::Affine(
-                        eredu_checkpoint::AffineQuantization::new(32, 4)
+                        oi_kit_inference_checkpoint::AffineQuantization::new(32, 4)
                             .map_err(|error| invalid(error.to_string()))?,
                     )
                 }
@@ -91,12 +91,12 @@ impl GgufDecoderBindings {
             let key = parameter.parameter.id.as_str();
             let recipe = decoder_recipe(key, &parameter.shape)
                 .ok_or_else(|| invalid(format!("no LiquidCodec GGUF projection for {key}")))?;
-            let member = eredu_runtime::ParameterMemberSpec::from_logical_declaration(
+            let member = oi_kit_inference_runtime::ParameterMemberSpec::from_logical_declaration(
                 &parameter,
-                eredu_runtime::MemberSharding::Replicated,
+                oi_kit_inference_runtime::MemberSharding::Replicated,
             );
             let members = if let Some(format) = parameter.linear_format {
-                eredu_runtime::expand_linear_format_parameter(&member, format)
+                oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
                     .map_err(|error| invalid(error.to_string()))?
             } else {
                 vec![member]
@@ -110,8 +110,8 @@ impl GgufDecoderBindings {
                         .strip_suffix(".weight")
                         .ok_or_else(|| invalid("invalid codec weight name"))?;
                     let suffix = match companion {
-                        eredu_nn::LinearCompanionRole::Scale => "scales",
-                        eredu_nn::LinearCompanionRole::AffineBias => "biases",
+                        oi_kit_inference_nn::LinearCompanionRole::Scale => "scales",
+                        oi_kit_inference_nn::LinearCompanionRole::AffineBias => "biases",
                         _ => return Err(invalid("unsupported LiquidCodec GGUF companion")),
                     };
                     source(format!("{prefix}.{suffix}"))

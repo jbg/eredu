@@ -3,7 +3,7 @@
 use crate::{
     checkpoint::TensorDtype, BoundedCompletion, Completion, Submission, SubmissionBackend,
 };
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 use serde::{Deserialize, Serialize};
 
 /// Backend facts and transport for a single portable communication setup.
@@ -364,7 +364,7 @@ pub enum PipelineActivationDtype {
 /// Mechanical backend allocation used only for receive/publication placeholders.
 pub trait PartitionTensorAllocator<B>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
 {
     /// Converts one source activation to the selected pipeline wire dtype.
     ///
@@ -376,9 +376,9 @@ where
         _tensor: B::Tensor,
         _logical_dtype: BoundaryTensorDtype,
         _activation_dtype: PipelineActivationDtype,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
-        Err(eredu_nn::Error::backend(
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
+        Err(oi_kit_inference_nn::Error::backend(
             "partition tensor allocator does not support pipeline wire conversion",
         ))
     }
@@ -389,17 +389,17 @@ where
         shape: &[i32],
         logical_dtype: BoundaryTensorDtype,
         activation_dtype: PipelineActivationDtype,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>;
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>;
 }
 
 impl PipelineActivationDtype {
     /// Returns the neural element type used to prepare outbound activations.
-    pub const fn element_type(self) -> eredu_nn::TensorElementType {
+    pub const fn element_type(self) -> oi_kit_inference_nn::TensorElementType {
         match self {
-            Self::Float16 => eredu_nn::TensorElementType::F16,
-            Self::Bfloat16 => eredu_nn::TensorElementType::Bf16,
-            Self::Float32 => eredu_nn::TensorElementType::F32,
+            Self::Float16 => oi_kit_inference_nn::TensorElementType::F16,
+            Self::Bfloat16 => oi_kit_inference_nn::TensorElementType::Bf16,
+            Self::Float32 => oi_kit_inference_nn::TensorElementType::F32,
         }
     }
 

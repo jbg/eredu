@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{ensure, Context, Result};
-use eredu::api::realtime::{
+use oi_kit_inference::api::realtime::{
     bind_realtime, prepare_realtime, prepare_realtime_model, RealtimeArtifactRequest,
     RealtimeArtifactSource as Source, RealtimeAssetDirectories, RealtimeBackendFactory,
     RealtimeLoadOptions, RealtimeSession, SpeechRealtimeSession, SpeechSessionOptions,
@@ -15,7 +15,7 @@ use eredu::api::realtime::{
     VoiceChatStartOptions, VoiceChatTextLimits, VoiceChatToolLimits, VoiceChatTurnLimits,
     VoiceChatTurnPolicy,
 };
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     agent_sampling::AgentSamplingPolicy,
     channels::PromptPolicy,
     component_residency::VoiceChatResidencyPolicy,
@@ -25,8 +25,10 @@ use eredu_architectures::voicechat::{
     rnnt::RnntLimits,
     schedule::ScheduleLimits,
 };
-use eredu_core::{scheduler::RequestId, ResidencyPlan};
-use eredu_runtime::{execution_plan_layer_residency, CacheResidencyPolicy, ResidencyDiagnostics};
+use oi_kit_inference_core::{scheduler::RequestId, ResidencyPlan};
+use oi_kit_inference_runtime::{
+    execution_plan_layer_residency, CacheResidencyPolicy, ResidencyDiagnostics,
+};
 use serde::Deserialize;
 
 /// A local request. Relative artifact paths resolve against this JSON file's directory.
@@ -35,7 +37,7 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub prepared_checkpoint_cache:
-        Option<eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     #[serde(default)]
     pub speech_weights: SpeechFloatChoice,
     #[serde(default)]
@@ -96,7 +98,7 @@ pub enum SpeechFloatChoice {
     F16,
     Bf16,
 }
-impl From<SpeechFloatChoice> for eredu_architectures::voicechat::precision::SpeechFloat {
+impl From<SpeechFloatChoice> for oi_kit_inference_architectures::voicechat::precision::SpeechFloat {
     fn from(value: SpeechFloatChoice) -> Self {
         match value {
             SpeechFloatChoice::F32 => Self::F32,
@@ -330,8 +332,8 @@ impl Config {
 pub fn load(
     factory: &impl RealtimeBackendFactory,
     config: &Config,
-    quantization: eredu_architectures::voicechat::quantization::SpeechQuantizationPolicy,
-    device: &eredu_core::DevicePlan,
+    quantization: oi_kit_inference_architectures::voicechat::quantization::SpeechQuantizationPolicy,
+    device: &oi_kit_inference_core::DevicePlan,
     cached_shards: usize,
     sampling: AgentSamplingPolicy,
 ) -> Result<Box<dyn SpeechRealtimeSession>> {
@@ -390,7 +392,7 @@ fn start_options(config: &Config, sampling: AgentSamplingPolicy) -> Result<Voice
         diagnostics: 128,
     };
     Ok(VoiceChatStartOptions {
-        speech_precision: eredu_architectures::voicechat::precision::SpeechPrecision {
+        speech_precision: oi_kit_inference_architectures::voicechat::precision::SpeechPrecision {
             weights: config.speech_weights.into(),
             compute: config.speech_compute.into(),
         },

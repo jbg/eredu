@@ -1,14 +1,14 @@
 //! Admission and topology of the optional published draft-only LoRA.
 use super::FamilyConfig;
 use crate::decoder::Config;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::{
         CatalogPolicy, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
         StoredDtypeConstraint,
     },
     StoredDtype,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     low_rank::LowRankProjectionSpec, DeclareLogicalParameters, Error, LinearSpec,
     LogicalParameterDeclaration, ParameterSpec,
 };
@@ -117,8 +117,8 @@ impl DraftAdapterLayerSpec {
                 output,
                 weight,
                 bias: None,
-                format: eredu_nn::LinearFormatSpec::unscaled(
-                    eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+                    oi_kit_inference_checkpoint::LinearFormat::Dense,
                 )?,
             })
         };
@@ -163,8 +163,11 @@ impl DraftAdapterLayerSpec {
     /// Input channels follow the base heads; rank activations and the up matrix remain replicated.
     pub fn parameter_group(
         &self,
-    ) -> Result<eredu_runtime::ParameterGroupSpec, eredu_runtime::ParallelPlanError> {
-        use eredu_runtime::{
+    ) -> Result<
+        oi_kit_inference_runtime::ParameterGroupSpec,
+        oi_kit_inference_runtime::ParallelPlanError,
+    > {
+        use oi_kit_inference_runtime::{
             logical_parameter_members, MemberSharding, ParameterGroupSpec, ParameterRole,
         };
         let mut members = logical_parameter_members(&self.projection.down, |_| {
@@ -229,7 +232,7 @@ impl DraftAdapterDeclaration {
             .cloned()
             .map(|layer| layer.with_local_heads(heads))
             .collect::<Result<_, _>>()?;
-        eredu_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(selected)
     }
@@ -253,7 +256,7 @@ impl DraftAdapterDeclaration {
                 "draft adapter scopes differ from retained backbone geometry or policy",
             ));
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(())
     }
@@ -306,20 +309,22 @@ impl DeclareLogicalParameters for DraftAdapterDeclaration {
 pub(crate) struct AdmittedDraftAdapter {
     pub declaration: std::sync::Arc<DraftAdapterDeclaration>,
     pub schema: SafetensorsCheckpointPlan,
-    pub resolution: eredu_checkpoint::validation::ResolvedCheckpointPlan,
-    pub catalog: eredu_checkpoint::safetensors::SafetensorsMetadataCatalog,
-    pub tensors: eredu_core::checkpoint::TensorCatalog,
+    pub resolution: oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan,
+    pub catalog: oi_kit_inference_checkpoint::safetensors::SafetensorsMetadataCatalog,
+    pub tensors: oi_kit_inference_core::checkpoint::TensorCatalog,
     config_path: std::path::PathBuf,
     config_bytes: std::sync::Arc<[u8]>,
-    fingerprints: std::sync::Arc<eredu_checkpoint::artifact::ArtifactFingerprintSource>,
+    fingerprints: std::sync::Arc<oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource>,
 }
 
 impl AdmittedDraftAdapter {
     pub fn admit(
         config: &FamilyConfig,
-        source: &eredu_core::DraftAdapterSource,
+        source: &oi_kit_inference_core::DraftAdapterSource,
     ) -> Result<Self, String> {
-        use eredu_core::checkpoint::{TensorCatalog, TensorDescriptor, TensorDtype, TensorStorage};
+        use oi_kit_inference_core::checkpoint::{
+            TensorCatalog, TensorDescriptor, TensorDtype, TensorStorage,
+        };
         if source.path().as_os_str().is_empty() || source.expected_base().trim().is_empty() {
             return Err(
                 "draft adapter requires a nonempty directory and expected base identity".into(),
@@ -334,9 +339,15 @@ impl AdmittedDraftAdapter {
             return Err("draft adapter member escapes its declared directory".into());
         }
         let fingerprints = std::sync::Arc::new(
-            eredu_checkpoint::artifact::ArtifactFingerprintSource::new([
-                eredu_core::artifact::ArtifactFile::new("draft-adapter/config", &config_path),
-                eredu_core::artifact::ArtifactFile::new("draft-adapter/parameters", &weight_path),
+            oi_kit_inference_checkpoint::artifact::ArtifactFingerprintSource::new([
+                oi_kit_inference_core::artifact::ArtifactFile::new(
+                    "draft-adapter/config",
+                    &config_path,
+                ),
+                oi_kit_inference_core::artifact::ArtifactFile::new(
+                    "draft-adapter/parameters",
+                    &weight_path,
+                ),
             ])
             .map_err(|e| e.to_string())?,
         );
@@ -347,10 +358,13 @@ impl AdmittedDraftAdapter {
         );
         let schema = declaration.safetensors_plan()?;
         let catalog =
-            eredu_checkpoint::safetensors::SafetensorsMetadataCatalog::discover(weight_path)
-                .map_err(|e| e.to_string())?;
-        let resolution = eredu_checkpoint::validation::resolve_safetensors_plan(&catalog, &schema)
-            .map_err(|e| format!("{e:?}"))?;
+            oi_kit_inference_checkpoint::safetensors::SafetensorsMetadataCatalog::discover(
+                weight_path,
+            )
+            .map_err(|e| e.to_string())?;
+        let resolution =
+            oi_kit_inference_checkpoint::validation::resolve_safetensors_plan(&catalog, &schema)
+                .map_err(|e| format!("{e:?}"))?;
         let tensors = TensorCatalog::new(catalog.tensors().iter().map(|(name, metadata)| {
             let dtype = match metadata.stored_dtype {
                 StoredDtype::F32 => TensorDtype::F32,
@@ -400,8 +414,8 @@ impl AdmittedDraftAdapter {
             .map_err(|e| e.to_string())
     }
 
-    pub fn files(&self) -> Vec<eredu_core::artifact::ArtifactFile> {
-        std::iter::once(eredu_core::artifact::ArtifactFile::new(
+    pub fn files(&self) -> Vec<oi_kit_inference_core::artifact::ArtifactFile> {
+        std::iter::once(oi_kit_inference_core::artifact::ArtifactFile::new(
             "draft-adapter/config",
             &self.config_path,
         ))
@@ -411,7 +425,10 @@ impl AdmittedDraftAdapter {
                 .logical_payload_paths()
                 .iter()
                 .map(|(role, path)| {
-                    eredu_core::artifact::ArtifactFile::new(format!("draft-adapter/{role}"), path)
+                    oi_kit_inference_core::artifact::ArtifactFile::new(
+                        format!("draft-adapter/{role}"),
+                        path,
+                    )
                 }),
         )
         .collect()

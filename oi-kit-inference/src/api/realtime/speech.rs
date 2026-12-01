@@ -2,8 +2,10 @@
 
 use std::{any::Any, time::Duration};
 
-use eredu_core::{scheduler::SemanticStateTransaction, RealtimeDecisionDiagnostics};
-use eredu_runtime::execution_control::{ForkStateEstimate, IsolatedStateCopy, IsolatedStateFork};
+use oi_kit_inference_core::{scheduler::SemanticStateTransaction, RealtimeDecisionDiagnostics};
+use oi_kit_inference_runtime::execution_control::{
+    ForkStateEstimate, IsolatedStateCopy, IsolatedStateFork,
+};
 
 use super::*;
 

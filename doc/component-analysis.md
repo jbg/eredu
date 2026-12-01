@@ -1,6 +1,6 @@
 # Component analysis for LM Inspector
 
-Eredu exposes the complete component-analysis workflow through public portable
+oi-kit-inference exposes the complete component-analysis workflow through public portable
 APIs: topology, bounded original/effective captures, causal component masks,
 effective parameter queries/projections, exact-prefix trials and reversible
 coordinated overlays. Acceptance covers ordinary and controlled execution,
@@ -20,8 +20,8 @@ not implementation acceptance thresholds.
 
 ## Topology and actual support
 
-`eredu::api::inspect_architecture` returns an `ArchitectureDescriptor` with
-compact `components` groups. `eredu_core::component::ComponentId { group, index }`
+`oi_kit_inference::api::inspect_architecture` returns an `ArchitectureDescriptor` with
+compact `components` groups. `oi_kit_inference_core::component::ComponentId { group, index }`
 identifies one scalar without allocating a descriptor per neuron. Each group
 joins an architecture node and parameter group, declares activation paths, read
 roles, logical projection rows, a write column, bias terms, normalization and the
@@ -251,7 +251,7 @@ their separate charges. Failed or replayed work does not refund cumulative charg
 ## Loaded parameter queries and overlays
 
 The neutral plans, regions, projections and errors live in
-`eredu_core::parameters`; `eredu::api::LoadedModel` exposes the operations.
+`oi_kit_inference_core::parameters`; `oi_kit_inference::api::LoadedModel` exposes the operations.
 For a backend implementing `ParameterBackend`, call `parameter_discovery` on the
 loaded model. Each slot supplies canonical and shared IDs, effective dtype, logical shape
 and implementation status. `query_parameter(identity, name, region, limits)`
@@ -439,7 +439,7 @@ Start in Inspector's `crates/engine/src/worker/controlled.rs`, preserving its
 prepared-boundary snapshots and controlled driver:
 
 Inspector's `crates/engine/src/inspect.rs` already serializes the complete borrowed
-Eredu architecture descriptor. Its `src/lib/types.ts` currently types only the
+oi-kit-inference architecture descriptor. Its `src/lib/types.ts` currently types only the
 graph and observation fields. Extend that boundary with `components`,
 `routed_components`, `component_readout`, `component_scopes` and
 `component_transforms`, retaining the descriptor version. Schema 11/component
@@ -468,9 +468,9 @@ creating the pinned reference fixture with the commands in
 [released dense validation](component-validation.md#released-dense-validation), run:
 
 ```sh
-cargo run -p eredu --no-default-features --features mlx \
+cargo run -p oi-kit-inference --no-default-features --features mlx \
   --example component_reference_probe --offline -- \
-  /tmp/eredu-component-validation/transformers-reference.json
+  /tmp/oi-kit-inference-component-validation/transformers-reference.json
 ```
 
 The fixture checks prefill and three cached decode steps against an independent
@@ -546,8 +546,8 @@ opaque prompt itself, carry the result through an explicit agreement before
 constructing the generation request:
 
 ```rust,ignore
-use eredu::api::{MultimodalPreparationError, PreparedChatInput};
-use eredu_core::run_preparation::TextPreparationStage;
+use oi_kit_inference::api::{MultimodalPreparationError, PreparedChatInput};
+use oi_kit_inference_core::run_preparation::TextPreparationStage;
 
 let local = model.prepare_chat_multimodal_input(&chat, &bindings);
 let prompt = model.finish_text_preparation(

@@ -3,7 +3,7 @@
 use std::{any::Any, convert::Infallible, rc::Rc};
 
 use candle_core::DType;
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{
         local_text::NoTextTransport, CausalTextGeneration, NativeTextValues, SharedTextNative,
         TextSessionNative, TextTransactionMechanisms,
@@ -17,7 +17,7 @@ use eredu_core::{
     BackendFailure, BackendFailureKind, CapabilityError, CollectiveGroupId, Submission,
     SubmissionLease,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 use crate::{
     text::invalid, CandleCacheStorage, CandleContext, CandleNeuralBackend, CandleTensor,
@@ -41,7 +41,7 @@ impl ObservationError for BackendFailure {
     }
 }
 
-impl ObservationError for eredu_nn::Error {
+impl ObservationError for oi_kit_inference_nn::Error {
     fn from_observation(error: BackendFailure) -> Self {
         Self::backend_source(error)
     }
@@ -193,7 +193,7 @@ impl NativeTextValues for CandleTextValues {
     type Group = Infallible;
     type InputInspector = CandleInputInspector;
     type TensorInputInspector = CandleInputInspector;
-    type TensorObserver = CandleObserver<eredu_nn::Error>;
+    type TensorObserver = CandleObserver<oi_kit_inference_nn::Error>;
     type Neural = CandleNeuralBackend;
     type Cache = CandleCacheStorage;
     type Communication = NoTextTransport;
@@ -272,7 +272,7 @@ impl TextSessionNative<CandleContext> for CandleContext {
     type ControlTransport = NoTextTransport;
 
     fn check_native_health(&self) -> Result<(), BackendFailure> {
-        eredu_core::session_authority::SessionRetirement::refresh_native_session(self)
+        oi_kit_inference_core::session_authority::SessionRetirement::refresh_native_session(self)
     }
     fn validate_target(backend: &Self, target: &Self) -> Result<(), BackendFailure> {
         backend.check_native_health()?;
@@ -316,7 +316,7 @@ impl TextSessionNative<CandleContext> for CandleContext {
 
     fn local_capture<'a>(
         context: &'a Self,
-        domain: Option<eredu_core::capture::CaptureTokenDomain<'a>>,
+        domain: Option<oi_kit_inference_core::capture::CaptureTokenDomain<'a>>,
     ) -> Option<Self::LocalCollector<'a>> {
         context
             .placement()
@@ -327,10 +327,10 @@ impl TextSessionNative<CandleContext> for CandleContext {
     fn local_intervention(
         &self,
     ) -> Option<(
-        eredu_core::intervention::InterventionMechanisms,
-        std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator>,
+        oi_kit_inference_core::intervention::InterventionMechanisms,
+        std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator>,
     )> {
-        use eredu_core::capture::SpeculativeCapturePrimitives;
+        use oi_kit_inference_core::capture::SpeculativeCapturePrimitives;
         self.placement().supports_local_text_extensions().then(|| {
             (
                 CandleTextValues::intervention_mechanisms(),
@@ -347,11 +347,13 @@ impl TextSessionNative<CandleContext> for CandleContext {
         context.tokens(ids)
     }
 
-    fn host_refinement_format(scores: &CandleTensor) -> Option<eredu_nn::TensorElementType> {
+    fn host_refinement_format(
+        scores: &CandleTensor,
+    ) -> Option<oi_kit_inference_nn::TensorElementType> {
         match scores.element_type()? {
-            kind @ (eredu_nn::TensorElementType::F32
-            | eredu_nn::TensorElementType::F16
-            | eredu_nn::TensorElementType::Bf16) => Some(kind),
+            kind @ (oi_kit_inference_nn::TensorElementType::F32
+            | oi_kit_inference_nn::TensorElementType::F16
+            | oi_kit_inference_nn::TensorElementType::Bf16) => Some(kind),
             _ => None,
         }
     }
@@ -359,7 +361,7 @@ impl TextSessionNative<CandleContext> for CandleContext {
     fn host_refinement_feedback(
         scores: &[f32],
         shape: &[i32],
-        element: eredu_nn::TensorElementType,
+        element: oi_kit_inference_nn::TensorElementType,
         context: &Self,
     ) -> Result<CandleTensor, BackendFailure> {
         context.check_healthy()?;
@@ -395,9 +397,12 @@ impl TextSessionNative<CandleContext> for CandleContext {
 
     fn estimate_local_capture(
         source: &[u64],
-        selection: &eredu_core::capture::CaptureSelection,
-        slice: &eredu_core::capture::ResolvedCaptureSlice,
-    ) -> Result<eredu_core::capture::CaptureUsage, eredu_core::capture::CaptureError> {
+        selection: &oi_kit_inference_core::capture::CaptureSelection,
+        slice: &oi_kit_inference_core::capture::ResolvedCaptureSlice,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureUsage,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         crate::capture::estimate_local_capture(source, selection, slice)
     }
 
@@ -430,7 +435,10 @@ impl TextSessionNative<CandleContext> for CandleContext {
     fn preparation_admission(
         transport: &NoTextTransport,
         _: usize,
-    ) -> Result<Option<eredu_core::run_preparation::TextPreparationAdmission>, BackendFailure> {
+    ) -> Result<
+        Option<oi_kit_inference_core::run_preparation::TextPreparationAdmission>,
+        BackendFailure,
+    > {
         match *transport {}
     }
     fn output_scores(output: &Self::Output) -> Option<&CandleTensor> {
@@ -488,7 +496,7 @@ impl SharedTextNative for CandleContext {
 pub struct CandleProcessorScope(crate::device::CandleSettlement<Vec<CandleTensor>>);
 
 #[cfg(any(feature = "image", feature = "audio"))]
-impl eredu_core::input::ProcessorMechanisms for CandleProcessorScope {
+impl oi_kit_inference_core::input::ProcessorMechanisms for CandleProcessorScope {
     type Tensor = CandleTensor;
     type Error = BackendFailure;
 
@@ -538,8 +546,11 @@ impl eredu_core::input::ProcessorMechanisms for CandleProcessorScope {
         &mut self,
         values: &[bool],
         shape: &[usize],
-    ) -> Result<CandleTensor, eredu_core::input::OptionalProcessorMechanism<BackendFailure>> {
-        use eredu_core::input::OptionalProcessorMechanism;
+    ) -> Result<
+        CandleTensor,
+        oi_kit_inference_core::input::OptionalProcessorMechanism<BackendFailure>,
+    > {
+        use oi_kit_inference_core::input::OptionalProcessorMechanism;
         let bytes: Vec<_> = values.iter().copied().map(u8::from).collect();
         let mut tensor = CandleTensor::wrap(candle_core::Tensor::from_vec(
             bytes,
@@ -565,14 +576,14 @@ fn processor_shape(shape: &[usize]) -> Result<Vec<i32>, BackendFailure> {
 }
 
 #[cfg(any(feature = "image", feature = "audio"))]
-impl eredu_core::input::ProcessorPreparationScope for CandleProcessorScope {
+impl oi_kit_inference_core::input::ProcessorPreparationScope for CandleProcessorScope {
     fn finish(self) -> Result<(), BackendFailure> {
         self.0.finish().map(drop)
     }
 }
 
 #[cfg(any(feature = "image", feature = "audio"))]
-impl eredu_core::backend::TextMediaNative<CandleContext> for CandleContext {
+impl oi_kit_inference_core::backend::TextMediaNative<CandleContext> for CandleContext {
     type ProcessorScope = CandleProcessorScope;
 
     fn begin_processor(&self) -> Result<Self::ProcessorScope, BackendFailure> {
@@ -584,13 +595,13 @@ impl eredu_core::backend::TextMediaNative<CandleContext> for CandleContext {
     }
 }
 
-impl eredu_core::execution_control::TextSnapshotNative for CandleContext {
+impl oi_kit_inference_core::execution_control::TextSnapshotNative for CandleContext {
     fn prompt_tensor_identity(tensor: &CandleTensor) -> Option<InputTensorIdentity> {
         CandleInputInspector.identity(tensor).ok()
     }
 
     fn prompt_tensor_bytes(tensor: &CandleTensor) -> Option<u64> {
-        <CandleCacheStorage as eredu_core::cache::mechanisms::CacheTensorStorage>::snapshot_tensor_costs()?
+        <CandleCacheStorage as oi_kit_inference_core::cache::mechanisms::CacheTensorStorage>::snapshot_tensor_costs()?
             .bytes(CandleTextValues::tensor_bytes(tensor), tensor.shape().len())
     }
 
@@ -616,7 +627,7 @@ impl eredu_core::execution_control::TextSnapshotNative for CandleContext {
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::NativeTextWeights for CandleTextValues {
+impl oi_kit_inference_core::checkpoint_mechanisms::NativeTextWeights for CandleTextValues {
     type Parameters = CandleNeuralBackend;
 
     fn text_output_row(
@@ -626,7 +637,10 @@ impl eredu_core::checkpoint_mechanisms::NativeTextWeights for CandleTextValues {
     ) -> Result<CandleTensor, BackendFailure> {
         output
             .index(
-                &[eredu_nn::Index::Full, eredu_nn::Index::At(index)],
+                &[
+                    oi_kit_inference_nn::Index::Full,
+                    oi_kit_inference_nn::Index::At(index),
+                ],
                 context,
             )
             .map_err(BackendFailure::from_error)
@@ -647,12 +661,13 @@ impl eredu_core::checkpoint_mechanisms::NativeTextWeights for CandleTextValues {
 
     fn text_parameter_memory(
         queue: &CandleContext,
-    ) -> Result<Option<eredu_core::capability::ParameterMemoryFacts>, BackendFailure> {
+    ) -> Result<Option<oi_kit_inference_core::capability::ParameterMemoryFacts>, BackendFailure>
+    {
         Ok(Some(crate::memory::placement_memory(queue)))
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::TextComponentResources for CandleContext {
+impl oi_kit_inference_core::checkpoint_mechanisms::TextComponentResources for CandleContext {
     type Values = CandleTextValues;
     type Components = Self;
 
@@ -669,7 +684,7 @@ impl eredu_core::checkpoint_mechanisms::TextComponentResources for CandleContext
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::TextPublicationResources for CandleContext {
+impl oi_kit_inference_core::checkpoint_mechanisms::TextPublicationResources for CandleContext {
     type Values = CandleTextValues;
     type BankStorage = crate::residency::CandleWeightResidency;
 

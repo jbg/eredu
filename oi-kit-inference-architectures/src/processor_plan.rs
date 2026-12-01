@@ -8,9 +8,9 @@ pub(crate) mod muse_media_sources;
 
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_core::VideoSampling;
-use eredu_gguf::{MetadataArray, MetadataValue};
-use eredu_media::image::{Rgb8Rescale, RgbResample, RgbTransformPlan};
+use oi_kit_inference_core::VideoSampling;
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_media::image::{Rgb8Rescale, RgbResample, RgbTransformPlan};
 use serde::Deserialize;
 
 use crate::{configuration::SafetensorsArchitecturePlan, GgufArchitecture, ModelKind};
@@ -325,11 +325,17 @@ impl QwenProcessorPlan {
     }
 
     /// Raw modalities for which this retained artifact contains preprocessing policy.
-    pub fn raw_modalities(&self) -> impl Iterator<Item = eredu_core::InputModality> + '_ {
+    pub fn raw_modalities(
+        &self,
+    ) -> impl Iterator<Item = oi_kit_inference_core::InputModality> + '_ {
         self.image
             .iter()
-            .map(|_| eredu_core::InputModality::Image)
-            .chain(self.video.iter().map(|_| eredu_core::InputModality::Video))
+            .map(|_| oi_kit_inference_core::InputModality::Image)
+            .chain(
+                self.video
+                    .iter()
+                    .map(|_| oi_kit_inference_core::InputModality::Video),
+            )
     }
 
     /// Derives Qwen preprocessing geometry from the admitted GGUF projector.
@@ -826,7 +832,7 @@ impl ArtifactArchitecturePlan {
 
     pub(crate) fn with_draft_adapter(
         mut self,
-        source: &eredu_core::DraftAdapterSource,
+        source: &oi_kit_inference_core::DraftAdapterSource,
     ) -> Result<Self, String> {
         use crate::configuration::{GgufModelConfig, SafetensorsModelConfig};
         let config = match &self.family {
@@ -859,7 +865,7 @@ impl ArtifactArchitecturePlan {
 
     pub(crate) fn select_expert_representation(
         &mut self,
-        support: Option<&dyn eredu_runtime::ReplicatedTextMechanismSupport>,
+        support: Option<&dyn oi_kit_inference_runtime::ReplicatedTextMechanismSupport>,
     ) {
         if let ArtifactFamilyPlan::Safetensors(plan) = &mut self.family {
             if plan.select_expert_representation(support) {
@@ -870,7 +876,7 @@ impl ArtifactArchitecturePlan {
 
     pub(crate) fn validation(
         &self,
-        token: eredu_core::artifact::ArtifactAdmissionToken,
+        token: oi_kit_inference_core::artifact::ArtifactAdmissionToken,
     ) -> std::sync::Arc<crate::inspection_validation::AdmittedValidation> {
         self.validation.for_admission(token)
     }
@@ -957,7 +963,7 @@ impl ArtifactArchitecturePlan {
         &self,
     ) -> Result<
         Option<(Self, crate::configuration::PredictionExtensionPlan)>,
-        eredu_core::artifact::ArtifactError,
+        oi_kit_inference_core::artifact::ArtifactError,
     > {
         self.validation
             .projection
@@ -966,14 +972,14 @@ impl ArtifactArchitecturePlan {
                     .map_err(|error| error.to_string())
             })
             .clone()
-            .map_err(eredu_core::artifact::ArtifactError::InvalidArchitecturePlan)
+            .map_err(oi_kit_inference_core::artifact::ArtifactError::InvalidArchitecturePlan)
     }
 
     fn derive_prediction_target_projection(
         &self,
     ) -> Result<
         Option<(Self, crate::configuration::PredictionExtensionPlan)>,
-        eredu_core::artifact::ArtifactError,
+        oi_kit_inference_core::artifact::ArtifactError,
     > {
         let ArtifactFamilyPlan::Safetensors(family) = &self.family else {
             return Ok(None);
@@ -1014,10 +1020,10 @@ impl ArtifactArchitecturePlan {
     /// Finalizes catalog-dependent SafeTensors admission before processor enrichment.
     pub(crate) fn admit_safetensors_catalog(
         mut self,
-        tensors: &eredu_core::checkpoint::TensorCatalog,
+        tensors: &oi_kit_inference_core::checkpoint::TensorCatalog,
         source: &serde_json::Value,
         quantization_manifest: Option<&[u8]>,
-    ) -> Result<Self, eredu_core::artifact::ArtifactError> {
+    ) -> Result<Self, oi_kit_inference_core::artifact::ArtifactError> {
         self.validation = Default::default();
         match &mut self.family {
             ArtifactFamilyPlan::Safetensors(plan) => {
@@ -1027,7 +1033,7 @@ impl ArtifactArchitecturePlan {
             }
             ArtifactFamilyPlan::Gguf(_) => {
                 return Err(
-                    eredu_core::artifact::ArtifactError::InvalidArchitecturePlan(
+                    oi_kit_inference_core::artifact::ArtifactError::InvalidArchitecturePlan(
                         "SafeTensors catalog admission requires a SafeTensors architecture plan"
                             .into(),
                     ),
@@ -1257,8 +1263,8 @@ impl ArtifactArchitecturePlan {
     /// Exact grouped mechanisms required by this architecture under `topology`.
     pub fn grouped_operation_requirements(
         &self,
-        topology: Option<eredu_core::ParallelTopology>,
-    ) -> Vec<eredu_runtime::GroupedOperationRequirement> {
+        topology: Option<oi_kit_inference_core::ParallelTopology>,
+    ) -> Vec<oi_kit_inference_runtime::GroupedOperationRequirement> {
         let routed = match &self.family {
             ArtifactFamilyPlan::Safetensors(plan) => plan.model().uses_grouped_routed_experts(),
             ArtifactFamilyPlan::Gguf(plan) => plan.model().uses_grouped_routed_experts(),
@@ -1266,10 +1272,11 @@ impl ArtifactArchitecturePlan {
         if !routed {
             return Vec::new();
         }
-        let mut required = vec![eredu_runtime::GroupedOperationRequirement::GatedProduct];
+        let mut required =
+            vec![oi_kit_inference_runtime::GroupedOperationRequirement::GatedProduct];
         if topology.is_some_and(|topology| topology.tensor() > 1) {
             required.push(
-                eredu_runtime::GroupedOperationRequirement::GatedProductTensorParallelPartial,
+                oi_kit_inference_runtime::GroupedOperationRequirement::GatedProductTensorParallelPartial,
             );
         }
         required
@@ -1729,7 +1736,7 @@ pub struct Gemma4AudioPlan {
     /// Feature floor before logarithm.
     pub mel_floor: f32,
     /// Floor arithmetic selected by the checkpoint processor protocol.
-    pub arithmetic: eredu_media::audio::LogMelArithmetic,
+    pub arithmetic: oi_kit_inference_media::audio::LogMelArithmetic,
     /// Maximum waveform sample count.
     pub max_samples: usize,
     /// Feature frames are padded to this multiple.
@@ -1976,9 +1983,9 @@ impl Gemma4ProcessorPlan {
             max_frequency: 8_000.0,
             mel_floor: 1e-3,
             arithmetic: if self.unpadded_audio {
-                eredu_media::audio::LogMelArithmetic::ClampedFloor
+                oi_kit_inference_media::audio::LogMelArithmetic::ClampedFloor
             } else {
-                eredu_media::audio::LogMelArithmetic::AdditiveFloor
+                oi_kit_inference_media::audio::LogMelArithmetic::AdditiveFloor
             },
             max_samples: 480_000,
             pad_to_multiple: if self.unpadded_audio { 1 } else { 128 },

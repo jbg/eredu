@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     prepared_cache::PreparedCheckpointCachePolicy,
     safetensors::{checkpoint_member_path, SafetensorsMetadataCatalog, SafetensorsShardError},
     schema::SafetensorsCheckpointPlan,
@@ -49,7 +49,7 @@ pub enum SafetensorsError {
     },
     /// The decoder component definition disagreed with the resolved layout.
     #[error(transparent)]
-    Definition(#[from] eredu_nn::Error),
+    Definition(#[from] oi_kit_inference_nn::Error),
     /// Retained source preparation failed.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -140,7 +140,7 @@ impl AdmittedSafetensors {
             vision,
         )?);
         let experts = self.text.declare_expert_source(
-            text_source.as_ref() as &dyn eredu_checkpoint::store::CheckpointSource,
+            text_source.as_ref() as &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
             DecoderLayout::Safetensors,
         )?;
         Ok(PreparedSafetensors {
@@ -201,7 +201,7 @@ impl DecoderLayout {
     pub(super) fn parameter_key<'a>(
         self,
         name: &'a str,
-    ) -> Result<std::borrow::Cow<'a, str>, eredu_nn::Error> {
+    ) -> Result<std::borrow::Cow<'a, str>, oi_kit_inference_nn::Error> {
         match self {
             Self::Safetensors => Ok(std::borrow::Cow::Borrowed(name)),
             Self::Gguf => Ok(std::borrow::Cow::Owned(super::gguf::decoder_key(name)?)),
@@ -214,13 +214,13 @@ pub struct PreparedDecoder {
     pub(super) text: Text,
     pub(super) source: SharedCheckpointSource,
     pub(super) layout: DecoderLayout,
-    pub(super) definition: eredu_runtime::ComponentDefinition,
-    pub(super) experts: Arc<eredu_checkpoint::expert::ExpertSourceProjection>,
+    pub(super) definition: oi_kit_inference_runtime::ComponentDefinition,
+    pub(super) experts: Arc<oi_kit_inference_checkpoint::expert::ExpertSourceProjection>,
 }
 
 impl PreparedDecoder {
     /// Canonical parameter ownership and logical state slots for this prepared decoder.
-    pub const fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub const fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 

@@ -1,7 +1,7 @@
 //! Validate the released d1 GGUF headers without opening weights.
 
-use eredu_architectures::lfm3::decision::DecisionGgufLayouts;
-use eredu_gguf::{Checkpoint, CheckpointHeader, Limits};
+use oi_kit_inference_architectures::lfm3::decision::DecisionGgufLayouts;
+use oi_kit_inference_gguf::{Checkpoint, CheckpointHeader, Limits};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{error::Error, path::Path};

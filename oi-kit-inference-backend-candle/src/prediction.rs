@@ -1,7 +1,7 @@
 //! Eager storage binding for portable prediction modules.
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{prediction::NativePredictionMaterialization, NativePredictionRead},
     residency::ResidencyStorageMechanisms,
     BackendFailure,
@@ -97,14 +97,14 @@ impl NativePredictionMaterialization<CandleNeuralBackend> for CandlePredictionMa
     }
 }
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::mechanisms::{CacheTensorStorage, LiveCacheBackend},
     eager_completion::EagerCompletion,
     execution_control::SnapshotEstimate,
     speculative::embedded::EmbeddedPredictionOperators,
     BackendFailureKind,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 /// Native values and exact eager completion for prediction invocations.
 pub struct CandlePredictionOperators;
@@ -162,7 +162,7 @@ impl EmbeddedPredictionOperators for CandlePredictionOperators {
         row: usize,
         context: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
-        eredu_nn::sequence::row(value, row, false, context)
+        oi_kit_inference_nn::sequence::row(value, row, false, context)
             .and_then(|row| row.squeeze_axes(&[0], context))
             .map_err(BackendFailure::from_error)
     }
@@ -181,7 +181,7 @@ impl EmbeddedPredictionOperators for CandlePredictionOperators {
     }
 }
 
-impl eredu_core::speculative::assistant::ExternalAssistantBinder for CandleContext {
+impl oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder for CandleContext {
     type Backend = CandleNeuralBackend;
     type Storage = Self;
     type Logits = CandleTensor;
@@ -199,10 +199,10 @@ impl eredu_core::speculative::assistant::ExternalAssistantBinder for CandleConte
     }
 
     fn recipe_workspace(
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<u64, BackendFailure> {
-        eredu_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
+        oi_kit_inference_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
             recipe, source,
         )
         .map_err(|detail| {
@@ -221,7 +221,9 @@ impl eredu_core::speculative::assistant::ExternalAssistantBinder for CandleConte
 /// Eager tensor and completion operations for a prepared conditioned assistant.
 pub struct CandleAssistantOperators;
 
-impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAssistantOperators {
+impl oi_kit_inference_core::speculative::assistant::ExternalAssistantOperators
+    for CandleAssistantOperators
+{
     type Text = CandleTextValues;
     type NeuralBackend = CandleNeuralBackend;
     type Binder = CandleContext;
@@ -229,7 +231,7 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
     type Capture = CandleTextValues;
     fn placement_memory(
         queue: &CandleContext,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::capability::ParameterMemoryFacts, BackendFailure> {
         Ok(crate::memory::placement_memory(queue))
     }
     type Tensor = CandleTensor;
@@ -254,7 +256,7 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
     }
 
     fn sequence_len(value: &CandleTensor) -> Result<usize, BackendFailure> {
-        eredu_nn::sequence::length(value).map_err(BackendFailure::from_error)
+        oi_kit_inference_nn::sequence::length(value).map_err(BackendFailure::from_error)
     }
 
     fn into_logits(value: CandleTensor) -> CandleTensor {
@@ -295,9 +297,9 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
     }
 
     fn bound_assistant_group<'a>(
-        no_transport: &'a eredu_core::backend::local_text::NoTextTransport,
-        _: eredu_core::CollectiveGroupId,
-        _: &eredu_core::communication::CommunicationManifest,
+        no_transport: &'a oi_kit_inference_core::backend::local_text::NoTextTransport,
+        _: oi_kit_inference_core::CollectiveGroupId,
+        _: &oi_kit_inference_core::communication::CommunicationManifest,
     ) -> Result<&'a std::convert::Infallible, BackendFailure> {
         match *no_transport {}
     }
@@ -308,7 +310,8 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
         keep: bool,
         context: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
-        eredu_nn::sequence::row(value, row, keep, context).map_err(BackendFailure::from_error)
+        oi_kit_inference_nn::sequence::row(value, row, keep, context)
+            .map_err(BackendFailure::from_error)
     }
 
     fn sequence_suffix(
@@ -318,7 +321,7 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
     ) -> Result<CandleTensor, BackendFailure> {
         let length = Self::sequence_len(value)?;
         let width = usize::try_from(maximum).map_err(BackendFailure::from_error)?;
-        eredu_nn::sequence::span(value, length.saturating_sub(width)..length, context)
+        oi_kit_inference_nn::sequence::span(value, length.saturating_sub(width)..length, context)
             .map_err(BackendFailure::from_error)
     }
 
@@ -327,7 +330,7 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
         length: i32,
         context: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
-        use eredu_nn::Index;
+        use oi_kit_inference_nn::Index;
         let shape = value.shape();
         let [_, _, available, _] = shape else {
             return Err(Self::invalid("shared state must have four axes".into()));
@@ -354,7 +357,8 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
         end: usize,
         context: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
-        eredu_nn::sequence::span(value, 0..end, context).map_err(BackendFailure::from_error)
+        oi_kit_inference_nn::sequence::span(value, 0..end, context)
+            .map_err(BackendFailure::from_error)
     }
 
     fn target_tokens(
@@ -388,7 +392,7 @@ impl eredu_core::speculative::assistant::ExternalAssistantOperators for CandleAs
     }
 }
 
-impl eredu_core::backend::local_text::HostSpeculativeScoreRead for CandleTextValues {
+impl oi_kit_inference_core::backend::local_text::HostSpeculativeScoreRead for CandleTextValues {
     type Logits = CandleTensor;
 
     fn read_predictor_scores(

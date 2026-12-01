@@ -1,7 +1,7 @@
 //! Semantic placement and rank-local geometry for Nemotron-H physical units.
 
-use eredu_nn::VocabularyParallelRange;
-use eredu_runtime::{LocalModelLayout, ParallelPlanError, StateLayout};
+use oi_kit_inference_nn::VocabularyParallelRange;
+use oi_kit_inference_runtime::{LocalModelLayout, ParallelPlanError, StateLayout};
 use std::ops::Range;
 
 use super::{prompt_cache_architecture_fingerprint, LayerGeometry};
@@ -15,7 +15,7 @@ pub struct LocalGeometry {
     output_range: Option<VocabularyParallelRange>,
     state_layout: StateLayout,
     architecture_fingerprint: String,
-    parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+    parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
     tied_head: bool,
 }
 
@@ -28,11 +28,11 @@ pub struct PartitionLocalGeometry {
     output_range: Option<VocabularyParallelRange>,
     complete_state_layout: StateLayout,
     architecture_fingerprint: String,
-    parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+    parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
     tied_head: bool,
     static_roles: Vec<String>,
     boundary_schema: super::TargetBoundarySchema,
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>>,
+    expert_realization: Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>>,
     routed_expert_intermediate_range: Option<Range<usize>>,
     shared_expert_intermediate_range: Option<Range<usize>>,
     expert_banks: Vec<PartitionExpertBankOwnership>,
@@ -69,8 +69,8 @@ impl PartitionExpertBankOwnership {
     }
 
     /// Returns the stable architecture-global parameter-bank key.
-    pub const fn bank_key(&self) -> eredu_runtime::ParameterBankKey {
-        eredu_runtime::ParameterBankKey::new(0, self.global_unit, self.global_expert)
+    pub const fn bank_key(&self) -> oi_kit_inference_runtime::ParameterBankKey {
+        oi_kit_inference_runtime::ParameterBankKey::new(0, self.global_unit, self.global_expert)
     }
 }
 
@@ -132,7 +132,7 @@ impl PartitionLocalGeometry {
     /// Validates selected static ownership and role-exact boundary before construction.
     pub fn validate_partition_contract(
         &self,
-        ownership: &eredu_runtime::PartitionOwnership,
+        ownership: &oi_kit_inference_runtime::PartitionOwnership,
         boundary: &super::TargetBoundarySchema,
     ) -> Result<(), ParallelPlanError> {
         let owns_input = self.owned_units.start == 0;
@@ -152,7 +152,7 @@ impl PartitionLocalGeometry {
     /// Borrows the immutable routed-expert realization retained by this geometry.
     pub const fn expert_realization(
         &self,
-    ) -> Option<&crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>> {
+    ) -> Option<&crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>> {
         self.expert_realization.as_ref()
     }
 
@@ -552,8 +552,8 @@ pub fn partition_local_routed_geometry(
     declaration: &super::Declaration,
     layout: &LocalModelLayout,
     owned_units: Range<usize>,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
 ) -> Result<PartitionLocalGeometry, ParallelPlanError> {
     let args = declaration.args();
     if args.num_nextn_predict_layers != 0 {
@@ -569,7 +569,7 @@ pub fn partition_local_routed_geometry(
     let count = usize::try_from(args.num_hidden_layers).map_err(|_| {
         ParallelPlanError::InvalidGroup("Nemotron-H target layer count exceeds usize".into())
     })?;
-    let expected_units = eredu_core::balanced_contiguous_range(
+    let expected_units = oi_kit_inference_core::balanced_contiguous_range(
         count,
         topology.pipeline_parallel_size(),
         topology.pipeline_parallel_rank(),
@@ -745,11 +745,11 @@ fn exact_logical_range(
 }
 
 fn validate_realization(
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
     global: usize,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
 ) -> Result<Vec<usize>, ParallelPlanError> {
-    let local = eredu_core::balanced_contiguous_range(
+    let local = oi_kit_inference_core::balanced_contiguous_range(
         global,
         topology.expert_parallel_size(),
         topology.expert_parallel_rank(),
@@ -758,10 +758,10 @@ fn validate_realization(
     .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
     .collect::<Vec<_>>();
     let expected_group = topology
-        .subgroup(eredu_core::ParallelAxis::Expert)
+        .subgroup(oi_kit_inference_core::ParallelAxis::Expert)
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     let selected_group = realization
-        .collective_group(eredu_core::CollectiveGroupId::new(0))
+        .collective_group(oi_kit_inference_core::CollectiveGroupId::new(0))
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     if realization.global_expert_count() != global
         || realization.expert_parallel_size() != topology.expert_parallel_size()
@@ -800,9 +800,14 @@ pub fn partitioned_state_layout(
         let global = usize::try_from(value).map_err(|_| {
             ParallelPlanError::InvalidGroup(format!("Nemotron-H {role} is not positive"))
         })?;
-        let local = eredu_core::balanced_contiguous_range(global, tensor_size, tensor_rank, false)
-            .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
-            .len();
+        let local = oi_kit_inference_core::balanced_contiguous_range(
+            global,
+            tensor_size,
+            tensor_rank,
+            false,
+        )
+        .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
+        .len();
         i32::try_from(local).map_err(|_| {
             ParallelPlanError::InvalidGroup(format!("Nemotron-H local {role} count exceeds i32"))
         })

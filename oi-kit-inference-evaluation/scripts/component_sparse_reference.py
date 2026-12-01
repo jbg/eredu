@@ -3,7 +3,7 @@
 
 The observer interposes at actual linear inputs, including the eager experts'
 down projections. Masks change those inputs before the original linear executes.
-No Eredu implementation is imported. Research policy stays in this consumer.
+No oi-kit-inference implementation is imported. Research policy stays in this consumer.
 """
 import argparse
 import hashlib

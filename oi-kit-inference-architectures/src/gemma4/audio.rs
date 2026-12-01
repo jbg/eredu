@@ -4,8 +4,8 @@ pub(crate) mod specs;
 
 use std::collections::{HashMap, HashSet};
 
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, Index, LinearOperator, LinearSpec, NeuralBackend,
     NormalizationOperator, PadMode, Parameter, Parameterized, Tensor,
 };
@@ -180,8 +180,10 @@ pub struct AudioConfig {
     layers: std::sync::Arc<Vec<specs::BlockSpec>>,
 }
 impl AudioConfig {
-    pub(crate) fn arithmetic_capabilities(&self) -> eredu_nn::NeuralOperatorCapabilities {
-        use eredu_nn::NeuralOperatorCapabilities as C;
+    pub(crate) fn arithmetic_capabilities(
+        &self,
+    ) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
+        use oi_kit_inference_nn::NeuralOperatorCapabilities as C;
         if !self.published_gguf {
             return C::NONE;
         }
@@ -241,7 +243,7 @@ impl AudioConfig {
     pub fn validate(&self) -> Result<(), AudioConfigError> {
         self.policy.validate()?;
         let parameters = self.logical_parameters().map_err(audio_declaration_error)?;
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(|e| AudioConfigError::Invalid(e.to_string()))?;
         crate::format_references::validate_matrices(
             parameters,
@@ -315,7 +317,9 @@ impl std::ops::Deref for AudioConfig {
     }
 }
 impl DeclareLogicalParameters for AudioConfig {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.pinned.logical_parameters()?;
         parameters.extend(self.layers.as_slice().logical_parameters()?);
         Ok(parameters)
@@ -338,7 +342,7 @@ pub struct AudioInput<'a, T> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct SubsampleLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct SubsampleLayer<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     weight: Parameter<B::Tensor>,
     norm_weight: Parameter<B::Tensor>,
     #[parameter(skip)]
@@ -346,10 +350,10 @@ struct SubsampleLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     published_gguf: bool,
     #[parameter(skip)]
-    arithmetic: eredu_nn::LayerNormalizationArithmetic,
+    arithmetic: oi_kit_inference_nn::LayerNormalizationArithmetic,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> SubsampleLayer<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> SubsampleLayer<B> {
     fn new(
         spec: specs::SubsampleSpec,
         published_gguf: bool,
@@ -383,7 +387,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> SubsampleLayer<B> {
             _ => input.clone(),
         };
         let convolved = if self.published_gguf
-            && weight.element_type() == Some(eredu_nn::TensorElementType::F32)
+            && weight.element_type() == Some(oi_kit_inference_nn::TensorElementType::F32)
         {
             published_subsample_convolution(&input, weight, context)?
         } else {
@@ -452,7 +456,7 @@ fn published_subsample_convolution<T: Tensor>(
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct SubsampleProjection<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct SubsampleProjection<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     layer0: SubsampleLayer<B>,
     layer1: SubsampleLayer<B>,
     input_projection: B::Linear,
@@ -460,7 +464,7 @@ struct SubsampleProjection<B: NeuralBackend + eredu_nn::DistributedNeuralBackend
     input_width: i32,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> SubsampleProjection<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> SubsampleProjection<B> {
     fn new(
         layers: [specs::SubsampleSpec; 2],
         input: LinearSpec,
@@ -501,7 +505,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> SubsampleProjection<
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct AudioFeedForward<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct AudioFeedForward<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     pre_norm: B::Normalization,
     first: MediaLinear<B>,
     second: MediaLinear<B>,
@@ -509,20 +513,20 @@ struct AudioFeedForward<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     residual_weight: f32,
     #[parameter(skip)]
-    activation: eredu_nn::UnaryActivation,
+    activation: oi_kit_inference_nn::UnaryActivation,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioFeedForward<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> AudioFeedForward<B> {
     fn new(
         spec: specs::FeedForwardSpec,
         published_gguf: bool,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        eredu_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
+        oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
         Ok(Self {
             pre_norm: B::normalization(spec.pre, context)?,
             first: MediaLinear::new(
-                eredu_nn::ClippedLinearSpec {
+                oi_kit_inference_nn::ClippedLinearSpec {
                     linear: spec.network.up,
                     bounds: spec.first_bounds,
                 },
@@ -530,7 +534,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioFeedForward<B> 
             )?
             .with_rounded_weight_inputs(published_gguf),
             second: MediaLinear::new(
-                eredu_nn::ClippedLinearSpec {
+                oi_kit_inference_nn::ClippedLinearSpec {
                     linear: spec.network.down,
                     bounds: spec.second_bounds,
                 },
@@ -565,7 +569,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioFeedForward<B> 
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct LightConv1d<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct LightConv1d<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     pre_norm: B::Normalization,
     linear_start: MediaLinear<B>,
     depthwise_weight: Parameter<B::Tensor>,
@@ -577,7 +581,7 @@ struct LightConv1d<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     hidden_size: i32,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> LightConv1d<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> LightConv1d<B> {
     fn new(
         spec: specs::ConvolutionSpec,
         published_gguf: bool,
@@ -640,7 +644,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> LightConv1d<B> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct AudioAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct AudioAttention<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     query: MediaLinear<B>,
     key: MediaLinear<B>,
     value: MediaLinear<B>,
@@ -665,7 +669,7 @@ struct AudioAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     invalid_logits: f32,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioAttention<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> AudioAttention<B> {
     fn new(
         spec: specs::AttentionSpec,
         published_gguf: bool,
@@ -725,7 +729,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioAttention<B> {
                 context,
             )?
         };
-        use eredu_nn::TensorElementType;
+        use oi_kit_inference_nn::TensorElementType;
         let fp32 = |value: B::Tensor| match value.element_type() {
             Some(TensorElementType::F16 | TensorElementType::Bf16) => {
                 value.cast_float(TensorElementType::F32, context)
@@ -881,7 +885,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioAttention<B> {
 /// One Gemma 4 audio encoder block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct AudioLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct AudioLayer<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     feed_forward1: AudioFeedForward<B>,
     pre_attention_norm: B::Normalization,
     attention: AudioAttention<B>,
@@ -891,7 +895,7 @@ pub struct AudioLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     output_norm: B::Normalization,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioLayer<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> AudioLayer<B> {
     /// Builds one unloaded encoder layer with released checkpoint identities.
     pub fn new(
         config: &AudioConfig,
@@ -936,14 +940,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioLayer<B> {
 /// Pinned subsampling and media-to-decoder output projection.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct AudioStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct AudioStatic<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     config: AudioConfig,
     subsampling: SubsampleProjection<B>,
     output_projection: B::Linear,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioStatic<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> AudioStatic<B> {
     /// Builds unloaded pinned audio modules.
     pub fn new(
         config: AudioConfig,
@@ -1011,14 +1015,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioStatic<B> {
 /// Resident Gemma 4 audio tower built from pinned phases and streamable encoder blocks.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct AudioTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct AudioTower<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Pinned subsampling and output projection.
     pub static_modules: AudioStatic<B>,
     /// Independently streamable encoder blocks.
     pub layers: Vec<AudioLayer<B>>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> AudioTower<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> AudioTower<B> {
     /// Builds the unloaded audio tower.
     pub fn new(
         config: AudioConfig,

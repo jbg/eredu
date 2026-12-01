@@ -4,17 +4,18 @@ use super::*;
 pub(super) fn prepare<B, S, V>(
     args: &crate::nemotron_labs_diffusion::FamilyConfig,
     selected: SelectedPartitionedAdmission<
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ReplicatedTextRequirements,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ReplicatedTextRequirements,
     >,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     V: PartitionedArchitectureVisitor<B, S>,
 {
     use crate::nemotron_labs_diffusion::{parallel, partitioned::PartitionedTextKernel};
@@ -85,7 +86,7 @@ where
     } else {
         None
     };
-    let tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
+    let tasks = oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
         selected.materialization_tasks(),
         parameters,
         &partition,

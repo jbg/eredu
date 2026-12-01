@@ -1,8 +1,8 @@
 //! Borrow selected scalar coordinates through every partition bank provider path.
 use std::collections::BTreeMap;
 
-use eredu_core::component::RoutedComponentCoordinateMap;
-use eredu_nn::{GroupedNeuralBackend, Tensor};
+use oi_kit_inference_core::component::RoutedComponentCoordinateMap;
+use oi_kit_inference_nn::{GroupedNeuralBackend, Tensor};
 
 use super::RoutedTextExecutionError;
 use crate::{
@@ -73,7 +73,7 @@ where
     P: ParameterProvider<B, Error = RoutedTextExecutionError>,
 {
     type Error = RoutedTextExecutionError;
-    fn has_row_parameter(&self, parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         self.inner.has_row_parameter(parameter)
     }
     fn lookup_rows(
@@ -81,7 +81,7 @@ where
         spec: &crate::RowLookupSpec,
         rows: &[u64],
         access: crate::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::RowLookupError> {
         self.inner.lookup_rows(spec, rows, access, context)
     }
@@ -89,7 +89,8 @@ where
         &mut self,
         bank: RoutedBankId,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Self::Error>
+    {
         self.inner.routing_control(bank, rows)
     }
     fn routing_applied(
@@ -108,13 +109,13 @@ where
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         with_coordinates(&self.coordinates, request, |request| {
             self.inner
                 .forward_compact_grouped_uncombined(resident, request, context)
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined(
@@ -122,13 +123,13 @@ where
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         with_coordinates(&self.coordinates, request, |request| {
             self.inner
                 .forward_grouped_uncombined(resident, request, context)
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped(
@@ -183,7 +184,7 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         with_coordinates(&self.coordinates, request, |request| {
             self.inner
                 .forward_compact_grouped_uncombined_tensor_parallel(
@@ -191,7 +192,7 @@ where
                 )
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -200,13 +201,13 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         with_coordinates(&self.coordinates, request, |request| {
             self.inner
                 .forward_grouped_uncombined_tensor_parallel(resident, request, partitions, context)
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_tensor_parallel(

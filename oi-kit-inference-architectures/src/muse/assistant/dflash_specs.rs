@@ -4,7 +4,7 @@ use super::{
     block_convolution::{BlockConvolutionGeometry, BlockConvolutionSpec},
     DFlashDecoderConfig, DFlashSublayerPolicy,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration,
     NormalizationConstructionSpec, ParameterSpec,
 };
@@ -60,14 +60,14 @@ impl DeclareLogicalParameters for EdgeParameters {
 }
 #[derive(Debug, Clone)]
 pub(super) struct AttentionParameters {
-    pub projection: eredu_nn::SelfAttentionProjectionSpec,
+    pub projection: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     pub norms: [NormalizationConstructionSpec; 2],
 }
 impl AttentionParameters {
     fn validate_geometry(&self) -> Result<(), Error> {
         self.projection.validate_geometry()?;
         let heads = self.projection.geometry;
-        if self.projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || heads.key_dimensions() != heads.value_dimensions()
             || heads.key_dimensions() % 2 != 0
             || self.projection.query.input != self.projection.output.output
@@ -96,13 +96,13 @@ pub(super) struct BlockParameters {
     pub input_norm: NormalizationConstructionSpec,
     pub post_attention_norm: NormalizationConstructionSpec,
     pub attention: AttentionParameters,
-    pub mlp: eredu_nn::SplitGatedProductSpec,
+    pub mlp: oi_kit_inference_nn::SplitGatedProductSpec,
     pub convolutions: [Option<BlockConvolutionSpec>; 2],
 }
 impl BlockParameters {
     fn new(config: &DFlashDecoderConfig, index: usize) -> Result<Self, Error> {
         let root = format!("layers.{index}");
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             config.num_attention_heads,
             config.num_key_value_heads,
             config.head_dim,
@@ -134,9 +134,9 @@ impl BlockParameters {
                 h,
             )?,
             attention: AttentionParameters {
-                projection: eredu_nn::SelfAttentionProjectionSpec::new(
+                projection: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                     heads,
-                    eredu_nn::AttentionQueryLayout::QueryOnly,
+                    oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                     linear(
                         config,
                         format!("{root}.self_attn.q_proj.weight"),
@@ -175,7 +175,7 @@ impl BlockParameters {
                     )?,
                 ],
             },
-            mlp: eredu_nn::SplitGatedProductSpec::new(
+            mlp: oi_kit_inference_nn::SplitGatedProductSpec::new(
                 linear(
                     config,
                     format!("{root}.mlp.gate_proj.weight"),
@@ -194,7 +194,7 @@ impl BlockParameters {
                     config.intermediate_size,
                     h,
                 )?,
-                eredu_nn::GatedProductPolicy::ordinary_silu(),
+                oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
             )?,
             convolutions: [convolution("attention_conv")?, convolution("mlp_conv")?],
         })
@@ -227,7 +227,7 @@ impl DeclareLogicalParameters for BlockParameters {
             || self.mlp.gate.input != hidden
             || self.mlp.up.input != hidden
             || self.mlp.down.output != hidden
-            || self.mlp.policy != eredu_nn::GatedProductPolicy::ordinary_silu()
+            || self.mlp.policy != oi_kit_inference_nn::GatedProductPolicy::ordinary_silu()
             || self
                 .convolutions
                 .iter()
@@ -257,7 +257,7 @@ pub(super) struct Parameters {
 impl Parameters {
     pub fn project_formats(
         &self,
-        format: &impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: &impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let mut projected = self.clone();
         super::body::project_linear_encoding(&mut projected.edge.projection, format)?;
@@ -278,7 +278,7 @@ impl Parameters {
                 *convolution = convolution.project_formats(format)?;
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projected)
     }
@@ -300,7 +300,7 @@ impl Parameters {
                 .map(|index| BlockParameters::new(config, index))
                 .collect::<Result<_, _>>()?,
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -308,7 +308,7 @@ impl Parameters {
         &self,
         declaration: &mut crate::external_assistant::AssistantParameterDeclarations,
     ) -> Result<(), Error> {
-        use eredu_runtime::ReplicatedTextParameterOwner::ExecutionUnit;
+        use oi_kit_inference_runtime::ReplicatedTextParameterOwner::ExecutionUnit;
         declaration.append(
             ExecutionUnit {
                 group: super::body::CONTEXT_GROUP.into(),

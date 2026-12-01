@@ -46,13 +46,13 @@ use std::{
     time::Instant,
 };
 
-use eredu_architectures::moshi::personaplex_prompt::{
+use oi_kit_inference_architectures::moshi::personaplex_prompt::{
     materialize_prompt_frames, released_conditioning_plan, wrap_system_prompt,
     AUDIO_TOKENS_PER_STREAM, RELEASED_PROMPT_SILENCE_FRAMES,
 };
-use eredu_codec::mimi::Mimi;
-use eredu_core::{RealtimeInputFrame, RealtimeOutputFrame, RealtimeSampling};
-use eredu_nn::Tensor;
+use oi_kit_inference_codec::mimi::Mimi;
+use oi_kit_inference_core::{RealtimeInputFrame, RealtimeOutputFrame, RealtimeSampling};
+use oi_kit_inference_nn::Tensor;
 use sentencepiece_rs::SentencePieceProcessor;
 use serde::Serialize;
 use serde_json::json;
@@ -879,7 +879,7 @@ fn invalid(message: impl Into<String>) -> Box<dyn Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::{RealtimeFrameConvention, RealtimeSpeechConfig};
+    use oi_kit_inference_core::{RealtimeFrameConvention, RealtimeSpeechConfig};
 
     struct PersonaRecordingDriver {
         config: RealtimeSpeechConfig,
@@ -896,7 +896,7 @@ mod tests {
                     8,
                     8,
                     8,
-                    eredu_architectures::moshi::personaplex_prompt::TEXT_PADDING_TOKEN,
+                    oi_kit_inference_architectures::moshi::personaplex_prompt::TEXT_PADDING_TOKEN,
                     2_048,
                     RealtimeFrameConvention::FeedbackAlignedHistory,
                     vec![0; 17],

@@ -24,7 +24,7 @@ def main():
     parser.add_argument("--source-precision",choices=("released","f16"),default="released",help="reproduce direct released-value quantization or an explicit F16 intermediate")
     args=parser.parse_args()
     release=verify_release(args.checkpoint)
-    records=json.loads((Path(__file__).resolve().parents[2]/"eredu-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
+    records=json.loads((Path(__file__).resolve().parents[2]/"oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
     record=next(item for item in records if item.get("format")=="gguf" and item["weight_files"][0]["rfilename"]==args.artifact.name)
     artifact=record["weight_files"][0]
     assert release["repo"]==record["base_repository"] and release["revision"]==record["base_revision"]

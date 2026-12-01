@@ -24,7 +24,7 @@ class RingBatchTests(unittest.TestCase):
                 ("b", ""),
                 ("c", ""),
                 ("timeout", """
-                    let marker = std::env::var("EREDU_ORPHAN_MARKER").unwrap();
+                    let marker = std::env::var("OI_KIT_INFERENCE_ORPHAN_MARKER").unwrap();
                     let _child = std::process::Command::new("sh").arg("-c")
                         .arg(r#"sleep 1; echo orphan > "$1""#).arg("sh").arg(marker)
                         .spawn().unwrap();
@@ -77,7 +77,7 @@ class RingBatchTests(unittest.TestCase):
     def test_timeout_fails_and_kills_worker_descendants(self):
         results = self.root / "timeout-results"
         marker = self.root / "orphan"
-        with patch.dict(os.environ, {"EREDU_ORPHAN_MARKER": str(marker)}):
+        with patch.dict(os.environ, {"OI_KIT_INFERENCE_ORPHAN_MARKER": str(marker)}):
             self.assertEqual(run_batches(self.executable, 1,
                                          filters=["::timeout"], test_timeout=0.3,
                                          results_dir=results), 1)

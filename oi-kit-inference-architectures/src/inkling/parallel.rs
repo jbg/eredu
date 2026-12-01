@@ -2,8 +2,8 @@
 
 use std::ops::Range;
 
-use eredu_nn::{DeclareLogicalParameters, VocabularyParallelRange};
-use eredu_runtime::{
+use oi_kit_inference_nn::{DeclareLogicalParameters, VocabularyParallelRange};
+use oi_kit_inference_runtime::{
     ArchitecturePartition, LocalModelLayout, MemberSharding, ParallelPlanError, ParameterGroupSpec,
     ParameterRole, PartitionOwnership, PartitionState, StateLayout,
 };
@@ -163,7 +163,7 @@ impl PartitionLocalFoundation {
         args: &ModelArgs,
         partition: &ArchitecturePartition<
             PartitionLocalGeometry,
-            eredu_runtime::NoAuxiliaryBoundarySchema,
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
         >,
     ) -> Result<Self, ParallelPlanError> {
         let geometry = partition.local_geometry();
@@ -198,7 +198,9 @@ impl PartitionLocalFoundation {
             ));
         }
         if partition.boundary_schema()
-            != &eredu_runtime::NoAuxiliaryBoundarySchema::new(args.text_config.hidden_size)
+            != &oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
+                args.text_config.hidden_size,
+            )
         {
             return Err(invalid(
                 "Inkling partition boundary differs from decoder hidden width",
@@ -476,7 +478,7 @@ fn prediction_state(
 pub fn local_text_args(
     source: &ModelArgs,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<super::TextArgs, ParallelPlanError> {
     let args = &source.text_config;
     let policy = args
@@ -486,7 +488,7 @@ pub fn local_text_args(
         .common(layer)
         .map_err(|error| invalid(error.to_string()))?
         .attention;
-    let declared = |weight: &eredu_nn::ParameterSpec| {
+    let declared = |weight: &oi_kit_inference_nn::ParameterSpec| {
         layout.tensor(weight.id.as_str()).ok_or_else(|| {
             invalid(format!(
                 "missing selected Inkling parameter {}",
@@ -528,7 +530,7 @@ pub fn local_text_args(
             let parameters = source
                 .sparse(layer)
                 .map_err(|error| invalid(error.to_string()))?;
-            let eredu_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
+            let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
                 parameters.routed.layout()
             else {
                 return Err(invalid(
@@ -551,7 +553,7 @@ pub fn local_text_args(
 }
 
 fn local_axis(
-    tensor: &eredu_runtime::LocalTensorLayout,
+    tensor: &oi_kit_inference_runtime::LocalTensorLayout,
     axis: usize,
     label: &str,
 ) -> Result<i32, ParallelPlanError> {
@@ -582,10 +584,14 @@ pub fn static_parameter_groups(
 pub(super) fn pinned_parameter_groups(
     args: &ModelArgs,
 ) -> Result<Vec<(&'static str, ParameterGroupSpec)>, ParallelPlanError> {
-    let replicated = |name: &str, spec: &dyn eredu_nn::DeclareLogicalParameters| {
-        eredu_runtime::logical_parameter_group(name, ParameterRole::Replicated, None, spec, |_| {
-            MemberSharding::Replicated
-        })
+    let replicated = |name: &str, spec: &dyn oi_kit_inference_nn::DeclareLogicalParameters| {
+        oi_kit_inference_runtime::logical_parameter_group(
+            name,
+            ParameterRole::Replicated,
+            None,
+            spec,
+            |_| MemberSharding::Replicated,
+        )
     };
     let embedding_norm = replicated("model.embed_norm", &args.pinned().embedding_norm)?;
     let mut groups = args
@@ -630,7 +636,7 @@ pub fn vision_layer_parameter_groups(
         .layer(index)
         .map_err(|error| invalid(error.to_string()))?;
     let root = format!("visual.layers.{index}");
-    let projection = eredu_runtime::logical_parameter_group(
+    let projection = oi_kit_inference_runtime::logical_parameter_group(
         &root,
         ParameterRole::Replicated,
         None,
@@ -640,9 +646,10 @@ pub fn vision_layer_parameter_groups(
     let mut members = projection.members().to_vec();
     members.sort_by(|left, right| left.target().cmp(right.target()));
     if let Some(norm) = &spec.norm {
-        members.extend(eredu_runtime::logical_parameter_members(norm, |_| {
-            MemberSharding::Replicated
-        })?);
+        members.extend(oi_kit_inference_runtime::logical_parameter_members(
+            norm,
+            |_| MemberSharding::Replicated,
+        )?);
     }
     Ok(vec![ParameterGroupSpec::new(
         root,
@@ -668,7 +675,7 @@ pub fn mtp_parameter_groups(
         .logical_parameters()
         .map_err(|error| invalid(error.to_string()))?;
     declarations.sort_by(|a, b| a.parameter.id.as_str().cmp(b.parameter.id.as_str()));
-    Ok(vec![eredu_runtime::logical_parameter_group(
+    Ok(vec![oi_kit_inference_runtime::logical_parameter_group(
         "model.mtp",
         ParameterRole::Replicated,
         None,
@@ -713,7 +720,7 @@ pub fn layer_parameter_groups(
                 .map_err(|error| invalid(error.to_string()))?,
         );
     }
-    let mut groups = vec![eredu_runtime::logical_parameter_group(
+    let mut groups = vec![oi_kit_inference_runtime::logical_parameter_group(
         format!("{attention}.query_heads"),
         ParameterRole::AttentionHeads,
         Some(dim(heads.projection.geometry.query_heads())?),
@@ -758,7 +765,7 @@ pub fn layer_parameter_groups(
             .logical_parameters()
             .map_err(|error| invalid(error.to_string()))?,
     );
-    groups.push(eredu_runtime::logical_parameter_group(
+    groups.push(oi_kit_inference_runtime::logical_parameter_group(
         format!("{attention}.key_value_heads"),
         ParameterRole::AttentionHeads,
         Some(dim(heads.projection.geometry.key_value_heads())?),
@@ -772,7 +779,7 @@ pub fn layer_parameter_groups(
                 .product
                 .logical_parameters()
                 .map_err(|error| invalid(error.to_string()))?;
-            groups.push(eredu_runtime::logical_parameter_group(
+            groups.push(oi_kit_inference_runtime::logical_parameter_group(
                 format!("{root}.dense.intermediate"),
                 ParameterRole::FeedForwardIntermediate,
                 Some(dim(dense.product.down.input)?),
@@ -804,14 +811,15 @@ pub fn layer_parameter_groups(
                     ParameterRole::SharedExpertIntermediate,
                 ),
             ] {
-                let eredu_nn::GatedProductGroupLayout::Packed { gate_up, .. } = bank.layout()
+                let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
+                    bank.layout()
                 else {
                     return Err(invalid(
                         "Inkling placement requires packed gated-product banks",
                     ));
                 };
                 let intermediate = dim(bank.intermediate_dimensions())?;
-                groups.push(eredu_runtime::logical_parameter_group(
+                groups.push(oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.moe.{name}.intermediate"),
                     role,
                     Some(intermediate),
@@ -826,7 +834,9 @@ pub fn layer_parameter_groups(
                                 axis: 1,
                                 segments: vec![0..intermediate, intermediate..2 * intermediate],
                             }
-                        } else if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+                        } else if parameter.role
+                            == oi_kit_inference_nn::LogicalParameterRole::LinearWeight
+                        {
                             partitioned(2)
                         } else {
                             MemberSharding::Replicated
@@ -834,7 +844,7 @@ pub fn layer_parameter_groups(
                     },
                 )?);
             }
-            groups.push(eredu_runtime::logical_parameter_group(
+            groups.push(oi_kit_inference_runtime::logical_parameter_group(
                 format!("{root}.moe.router"),
                 ParameterRole::Replicated,
                 None,
@@ -854,7 +864,7 @@ pub fn layer_parameter_groups(
                 .map_err(|error| invalid(error.to_string()))?,
         );
     }
-    groups.push(eredu_runtime::logical_parameter_group(
+    groups.push(oi_kit_inference_runtime::logical_parameter_group(
         format!("{root}.replicated"),
         ParameterRole::Replicated,
         None,

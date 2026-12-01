@@ -81,7 +81,7 @@ impl ContinuationMemoryPlan {
         let payload = |positions| {
             let mut input = request.input;
             input.model_positions = positions;
-            eredu_core::estimate_runtime_state_payload_lower_bound(
+            oi_kit_inference_core::estimate_runtime_state_payload_lower_bound(
                 &execution.state_layout,
                 input,
                 request.batch_size,
@@ -103,14 +103,14 @@ impl ContinuationMemoryPlan {
 fn raise_floor(bytes: &mut MemoryBytes, logical: u64) -> Result<(), CapabilityError> {
     if logical > bytes.lower_bytes {
         bytes.lower_bytes = logical;
-        bytes.kind = eredu_core::ObservationKind::Estimated;
+        bytes.kind = oi_kit_inference_core::ObservationKind::Estimated;
         bytes.detail.push_str("; lower bound includes required logical state payload, excluding optional tensors and allocation rounding");
     }
     bytes.validate()
 }
 
 /// Backend continuation observations never submit, settle or copy model state.
-pub trait ContinuationForecastSession<B: eredu_core::TextGenerationBackend>:
+pub trait ContinuationForecastSession<B: oi_kit_inference_core::TextGenerationBackend>:
     GenerationForecastSession<B>
 {
     /// Returns no projection for unsupported executables. An in-flight or poisoned
@@ -139,7 +139,7 @@ pub fn estimate_continuation_memory(
     // Reuse ordinary validation/uncertainty reporting on a minimal request, then
     // replace every phase. It must not evaluate a fictitious full-context prefill.
     let mut validation = request.clone();
-    validation.input = eredu_core::InputTokenCount::text(1);
+    validation.input = oi_kit_inference_core::InputTokenCount::text(1);
     validation.max_output_tokens = Some(0);
     validation.prefill_chunk_tokens = 1;
     let mut result = estimate_generation_memory(&validation)?;

@@ -1,6 +1,6 @@
 //! Exact physical placement over retained tensor-rank selections.
 use super::*;
-use eredu_runtime::{ArchitectureParameterDescription, LocalModelLayout};
+use oi_kit_inference_runtime::{ArchitectureParameterDescription, LocalModelLayout};
 
 impl TargetTensorPartition {
     /// Projects global parameters into the independently described local module shapes.
@@ -11,8 +11,12 @@ impl TargetTensorPartition {
         global: &ArchitectureParameterDescription,
         local: &ArchitectureParameterDescription,
     ) -> Result<LocalModelLayout, Error> {
-        eredu_runtime::project_parameter_selection_layout(&self.selections, global, Some(local))
-            .map_err(Error::from)
+        oi_kit_inference_runtime::project_parameter_selection_layout(
+            &self.selections,
+            global,
+            Some(local),
+        )
+        .map_err(Error::from)
     }
 }
 
@@ -29,8 +33,10 @@ impl TargetTensorPartition {
         expert_ranks: usize,
     ) -> Result<LocalModelLayout, Error> {
         let tensor = self.local_layout(global, tensor_local)?;
-        let topology = eredu_core::ParallelTopology::new(1, 1, expert_ranks, 1).map_err(invalid)?;
-        let rank = eredu_core::ParallelRankTopology::new(topology, expert_rank).map_err(invalid)?;
+        let topology =
+            oi_kit_inference_core::ParallelTopology::new(1, 1, expert_ranks, 1).map_err(invalid)?;
+        let rank = oi_kit_inference_core::ParallelRankTopology::new(topology, expert_rank)
+            .map_err(invalid)?;
         let realization = self.local_spec().expert_realization(rank)?;
         let groups = realization.local_global_group_indices();
         let first = *groups
@@ -61,7 +67,7 @@ impl TargetTensorPartition {
     pub fn projected_layout(
         &self,
         global: &ArchitectureParameterDescription,
-        rank: eredu_core::ParallelRankTopology,
+        rank: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<LocalModelLayout, Error> {
         if rank.tensor_parallel_rank() != self.rank() || rank.tensor_parallel_size() != self.ranks()
         {
@@ -69,8 +75,11 @@ impl TargetTensorPartition {
                 "projection topology differs from retained tensor coordinates",
             ));
         }
-        let tensor =
-            eredu_runtime::project_parameter_selection_layout(&self.selections, global, None)?;
+        let tensor = oi_kit_inference_runtime::project_parameter_selection_layout(
+            &self.selections,
+            global,
+            None,
+        )?;
         let experts = self.local_spec().expert_realization(rank)?;
         let groups = experts.local_global_group_indices();
         let first = *groups
@@ -123,7 +132,8 @@ fn project_expert_layout<'a>(
 ) -> Result<LocalModelLayout, Error> {
     let mut experts = std::collections::BTreeSet::new();
     for spec in expert_specs {
-        let eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } = spec.layout() else {
+        let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } = spec.layout()
+        else {
             if expert_ranks == 1 {
                 continue;
             }
@@ -163,7 +173,7 @@ fn project_expert_layout<'a>(
             ranges.insert(name, (0, range.clone()));
         }
     }
-    eredu_runtime::project_additional_parameter_ranges(&tensor, &ranges, expert_local)
+    oi_kit_inference_runtime::project_additional_parameter_ranges(&tensor, &ranges, expert_local)
         .map_err(Error::from)
 }
 
@@ -172,9 +182,9 @@ fn project_expert_layout<'a>(
 /// as actual traversal, rather than interpreting checkpoint layer numbers as units.
 pub(crate) fn partition_unit_observations(
     spec: &TargetSpec,
-    descriptor: &eredu_core::ArchitectureDescriptor,
+    descriptor: &oi_kit_inference_core::ArchitectureDescriptor,
 ) -> Result<Vec<crate::partitioned_execution::PartitionedUnitObservation>, String> {
-    use eredu_core::{SymbolicDimension as D, TensorAxis, UnitObservation};
+    use oi_kit_inference_core::{SymbolicDimension as D, TensorAxis, UnitObservation};
     let expected = vec![
         TensorAxis {
             name: "batch".into(),
@@ -193,8 +203,9 @@ pub(crate) fn partition_unit_observations(
             dimension: D::Known(spec.static_parameters.readout.geometry.hidden_size() as usize),
         },
     ];
-    let group = eredu_runtime::ExecutionGroupId::new(crate::decoder::TARGET_EXECUTION_GROUP)
-        .map_err(|error| error.to_string())?;
+    let group =
+        oi_kit_inference_runtime::ExecutionGroupId::new(crate::decoder::TARGET_EXECUTION_GROUP)
+            .map_err(|error| error.to_string())?;
     let mut points = Vec::new();
     for (unit, specification) in spec.units.iter().enumerate() {
         for seam in [UnitObservation::Input, UnitObservation::Output] {
@@ -203,7 +214,7 @@ pub(crate) fn partition_unit_observations(
                 continue;
             };
             if point.axes.as_ref() != Some(&expected)
-                || point.value_type != eredu_core::ObservationValueType::Tensor
+                || point.value_type != oi_kit_inference_core::ObservationValueType::Tensor
                 || descriptor.node(&point.node_id).is_none()
             {
                 return Err(format!(

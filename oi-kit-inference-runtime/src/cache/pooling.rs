@@ -1,7 +1,7 @@
 //! Pooling-window accumulation for compressed attention streams.
 
-use eredu_core::cache::mechanisms::{LiveCacheBackend, PoolingCacheStorage};
-use eredu_nn::PoolingWindows;
+use oi_kit_inference_core::cache::mechanisms::{LiveCacheBackend, PoolingCacheStorage};
+use oi_kit_inference_nn::PoolingWindows;
 
 type Storage<M> = <M as LiveCacheBackend>::Tensor;
 type Queue<M> = <M as LiveCacheBackend>::Queue;
@@ -275,7 +275,7 @@ impl<M: PoolingCacheStorage> PoolingCache<M> {
         if pooled_tokens == 0 {
             return Ok(None);
         }
-        let geometry = eredu_nn::attention_mask::PooledWindowVisibility::new(
+        let geometry = oi_kit_inference_nn::attention_mask::PooledWindowVisibility::new(
             query_tokens,
             offset,
             pooled_tokens,

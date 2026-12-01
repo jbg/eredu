@@ -103,7 +103,9 @@ pub(super) fn complete_output(
     policy: CommunicationCompletionPolicy,
     started: std::time::Instant,
 ) -> Result<()> {
-    use eredu_core::{BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait};
+    use oi_kit_inference_core::{
+        BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait,
+    };
     let remaining = policy.timeout().saturating_sub(started.elapsed());
     if remaining.is_zero() {
         return Err(Exception::custom(

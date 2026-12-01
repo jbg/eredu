@@ -1,15 +1,15 @@
 //! Resident LFM3 Audio conditional reference and released-payload replay.
 
 use clap::Parser;
-use eredu_architectures::lfm3::{
+use oi_kit_inference_architectures::lfm3::{
     audio::{
         AudioParameterResidency, AudioPlacement, AudioPrompt, BindingSource, CompletedSpeechFrame,
         DepthDecoder, Encoder, Feedback, PreparedAudio, Projector,
     },
     CompleteLfm3Kernel, LayeredModel,
 };
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_backend_mlx::{
     backend::{
         nn::shared::MlxNeuralBackend,
         runtime::checkpoint::store::MlxParameterMaterializationContext, ExecutionContext,
@@ -17,15 +17,15 @@ use eredu_backend_mlx::{
     native::{MlxComponentBinder, MlxRealtimeSupport, RandomState},
     MlxTensor,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::TensorSelection,
 };
-use eredu_evaluation::compare_checkpoint_logit_rows;
-use eredu_media::audio::{AudioWaveform, LogMelFeatures};
-use eredu_nn::{Index, Parameterized, Tensor};
-use eredu_runtime::state::HybridState;
-use eredu_runtime::{LayerWeightResidency, ResidentRuntime};
+use oi_kit_inference_evaluation::compare_checkpoint_logit_rows;
+use oi_kit_inference_media::audio::{AudioWaveform, LogMelFeatures};
+use oi_kit_inference_nn::{Index, Parameterized, Tensor};
+use oi_kit_inference_runtime::state::HybridState;
+use oi_kit_inference_runtime::{LayerWeightResidency, ResidentRuntime};
 use safemlx::{Array, Device, DeviceType};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -107,11 +107,11 @@ enum Residency {
     Disk,
 }
 
-type LocalAudio = eredu_architectures::lfm3::audio::ResidentAudio<
+type LocalAudio = oi_kit_inference_architectures::lfm3::audio::ResidentAudio<
     MlxNeuralBackend,
-    eredu_architectures::lfm3::audio::PlacedAudio<
+    oi_kit_inference_architectures::lfm3::audio::PlacedAudio<
         MlxComponentBinder,
-        eredu_architectures::lfm3::audio::ReplicatedAudio,
+        oi_kit_inference_architectures::lfm3::audio::ReplicatedAudio,
     >,
 >;
 
@@ -120,7 +120,7 @@ fn load_local_audio(
     residency: AudioParameterResidency,
     execution: &ExecutionContext,
 ) -> Result<LocalAudio, Box<dyn Error>> {
-    let prepared = eredu_architectures::lfm3::audio::PreparedResidentAudio::select(
+    let prepared = oi_kit_inference_architectures::lfm3::audio::PreparedResidentAudio::select(
         artifact,
         residency,
         AudioPlacement::Local,
@@ -137,8 +137,8 @@ impl Residency {
         eager_host: u64,
         disk_host: u64,
     ) -> Result<LayerWeightResidency, Box<dyn Error>> {
-        use eredu_core::residency::OffloadConfig;
-        use eredu_runtime::{DenseDiskStreamLoadOptions, LayerwiseLoadOptions};
+        use oi_kit_inference_core::residency::OffloadConfig;
+        use oi_kit_inference_runtime::{DenseDiskStreamLoadOptions, LayerwiseLoadOptions};
 
         Ok(match self {
             Self::Resident => LayerWeightResidency::FullyResident,
@@ -199,30 +199,32 @@ fn bind_with_dtype<M: Parameterized<MlxTensor>>(
             dtype: dtype.clone(),
         };
     }
-    let bindings = eredu_runtime::bind_module_recipe_subset(
+    let bindings = oi_kit_inference_runtime::bind_module_recipe_subset(
         module,
         source.as_ref(),
         &mut recipes,
         weights.shared_source_keys().clone(),
         |_| false,
-        <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<
+        <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
             MlxNeuralBackend,
         >>::parameter_target,
     )?;
-    let arrays = eredu_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
+    let arrays = oi_kit_inference_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
         source.as_ref(),
         &bindings,
         |owners| {
-            eredu_runtime::materialize_parameter_owners(
+            oi_kit_inference_runtime::materialize_parameter_owners(
                 source.as_ref(),
                 owners.iter().copied(),
                 &mut MlxParameterMaterializationContext::new(cpu, ctx),
             )
         },
     )?;
-    eredu_runtime::bind_materialized_unit(
+    oi_kit_inference_runtime::bind_materialized_unit(
         module,
-        eredu_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(arrays)?,
+        oi_kit_inference_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(
+            arrays,
+        )?,
     )?;
     Ok(())
 }
@@ -230,7 +232,7 @@ fn bind_with_dtype<M: Parameterized<MlxTensor>>(
 fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
     if let (Some(backbone), Some(projector)) = (&args.gguf_backbone, &args.gguf_projector) {
-        use eredu_architectures::realtime::{
+        use oi_kit_inference_architectures::realtime::{
             prepare_realtime_model, PreparedRealtimeArtifact, RealtimeArtifactRequest,
         };
         let manifest: Value = serde_json::from_slice(&std::fs::read(&args.reference)?)?;
@@ -473,7 +475,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 )?;
                 Ok(row.ranked_topk(1, ctx)?.1.to_i32_vec(ctx)?[0])
             })
-            .collect::<Result<Vec<_>, eredu_nn::Error>>()?;
+            .collect::<Result<Vec<_>, oi_kit_inference_nn::Error>>()?;
         for (&slot, &code) in slots.iter().zip(&sampled) {
             generated_ids[slot] = code;
         }
@@ -489,7 +491,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("expected speech frame".into());
     };
     let generated = MlxTensor::from_i32_slice(generated, &[1, 12], ctx)?;
-    let mut codec = eredu_codec::liquid::NeuralCodec::<MlxNeuralBackend>::new(&model.codec, ctx)?;
+    let mut codec =
+        oi_kit_inference_codec::liquid::NeuralCodec::<MlxNeuralBackend>::new(&model.codec, ctx)?;
     bind(&mut codec, &model.codec_weights, cpu.stream(), ctx)?;
     let mut codec_state =
         HybridState::<MlxCacheBackend>::device(model.codec.decoder_state_layout().clone(), &[])?;
@@ -603,7 +606,7 @@ fn compare_live_mel(
         .extract(AudioWaveform::new(pcm, 16_000)?)?;
     let mut session = load_local_audio(model, AudioParameterResidency::default(), &native)?
         .prepare_live_transcription()?;
-    session.enable_snapshots(eredu_core::execution_control::SnapshotLimits {
+    session.enable_snapshots(oi_kit_inference_core::execution_control::SnapshotLimits {
         max_snapshots: 1,
         max_branches: 1,
         retained_bytes: 1 << 28,
@@ -662,8 +665,8 @@ fn compare_live_pcm(
     blocks: &[LiveBlock],
     model: LocalAudio,
 ) -> Result<(usize, usize), Box<dyn Error>> {
-    use eredu_architectures::lfm3::audio::AudioTranscriptionError;
-    use eredu_core::execution_control::SnapshotLimits;
+    use oi_kit_inference_architectures::lfm3::audio::AudioTranscriptionError;
+    use oi_kit_inference_core::execution_control::SnapshotLimits;
     let mut session = model.prepare_pcm_transcription()?;
     session.enable_snapshots(SnapshotLimits {
         max_snapshots: 1,
@@ -783,7 +786,7 @@ fn compare_live_pcm(
 
 fn compare_live_block(
     index: usize,
-    result: &eredu_architectures::lfm3::audio::AudioTranscriptionBlock,
+    result: &oi_kit_inference_architectures::lfm3::audio::AudioTranscriptionBlock,
     block: &LiveBlock,
 ) {
     assert_eq!(result.audio_tokens, block.audio_tokens, "block {index}");
@@ -943,7 +946,7 @@ fn compare_gguf_depth(
         let actual = logits.as_array().evaluated()?.try_to_vec::<f32>()?;
         let reference = slots
             .iter()
-            .map(|&slot| -> Result<i32, eredu_nn::Error> {
+            .map(|&slot| -> Result<i32, oi_kit_inference_nn::Error> {
                 let start = slot * vocabulary;
                 let row = logits.index(
                     &[
@@ -990,10 +993,10 @@ fn compare_ingress_replay(
     artifact: PreparedAudio,
     execution: ExecutionContext,
 ) -> Result<(), Box<dyn Error>> {
-    use eredu_architectures::lfm3::audio::{
+    use oi_kit_inference_architectures::lfm3::audio::{
         AudioAdvance, AudioIngressRequest, AudioMode, AudioRequest, AudioSnapshotError,
     };
-    use eredu_core::execution_control::SnapshotLimits;
+    use oi_kit_inference_core::execution_control::SnapshotLimits;
 
     let pcm = audio_fixture();
     let prefix = [124894, 5];
@@ -1149,7 +1152,7 @@ fn tensor_replay(
     artifact: PreparedAudio,
     execution: ExecutionContext,
 ) -> Result<(), Box<dyn Error>> {
-    use eredu_architectures::lfm3::audio::{
+    use oi_kit_inference_architectures::lfm3::audio::{
         AudioAdvance, AudioMode, AudioParameterResidency, AudioRequest, PreparedResidentAudio,
     };
     use safemlx::distributed::{Backend, Group};
@@ -1192,15 +1195,15 @@ fn tensor_replay(
         let group = Group::init(true, Backend::Ring)?;
         let stages = args.pipeline_stages as usize;
         if stages == 1 {
-            let topology = eredu_core::ParallelTopology::new(group.size(), 1, 1, 1)?;
-            let rank = eredu_core::ParallelRankTopology::new(topology, group.rank())?;
+            let topology = oi_kit_inference_core::ParallelTopology::new(group.size(), 1, 1, 1)?;
+            let rank = oi_kit_inference_core::ParallelRankTopology::new(topology, group.rank())?;
             let prepared = PreparedResidentAudio::select(
                 artifact,
                 residency,
                 AudioPlacement::Tensor(rank),
                 &MlxRealtimeSupport::new(true),
             )?;
-            let world = eredu_runtime::PlacementRank::new(group.size(), group.rank())?;
+            let world = oi_kit_inference_runtime::PlacementRank::new(group.size(), group.rank())?;
             let collective = MlxComponentBinder::tensor_group(&group);
             prepared
                 .bind_tensor::<MlxNeuralBackend, _>(
@@ -1215,15 +1218,16 @@ fn tensor_replay(
             if group.size() % stages != 0 {
                 return Err("Audio cohort size must be divisible by its pipeline stages".into());
             }
-            let topology = eredu_core::ParallelTopology::new(group.size() / stages, stages, 1, 1)?;
-            let rank = eredu_core::ParallelRankTopology::new(topology, group.rank())?;
+            let topology =
+                oi_kit_inference_core::ParallelTopology::new(group.size() / stages, stages, 1, 1)?;
+            let rank = oi_kit_inference_core::ParallelRankTopology::new(topology, group.rank())?;
             let prepared = PreparedResidentAudio::select(
                 artifact,
                 residency,
                 AudioPlacement::Pipeline(rank),
                 &MlxRealtimeSupport::new(true),
             )?;
-            let world = eredu_runtime::PlacementRank::new(group.size(), group.rank())?;
+            let world = oi_kit_inference_runtime::PlacementRank::new(group.size(), group.rank())?;
             let mut session = prepared
                 .bind_pipeline::<MlxNeuralBackend, _, _>(
                     MlxComponentBinder::new(weights.stream(), execution.stream()),

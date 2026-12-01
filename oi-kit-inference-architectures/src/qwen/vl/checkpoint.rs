@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog},
     schema::{GgufCheckpointPlan, SafetensorsCheckpointPlan},
     store::TensorSelection,

@@ -1,7 +1,7 @@
 //! Native host readback of realtime tensors.
 
-use eredu_core::{realtime_mechanisms::RealtimeTensorReadback, BackendFailure};
-use eredu_nn::Tensor;
+use oi_kit_inference_core::{realtime_mechanisms::RealtimeTensorReadback, BackendFailure};
+use oi_kit_inference_nn::Tensor;
 use safemlx::{Array, Dtype, Stream};
 
 use crate::{backend::error::Error, MlxTensor};

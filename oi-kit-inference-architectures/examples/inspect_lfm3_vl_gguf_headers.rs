@@ -1,20 +1,20 @@
 //! Checks pinned VL backbone and projector headers and optional bounded projector reads.
 
-use eredu_architectures::lfm3::vision::{
+use oi_kit_inference_architectures::lfm3::vision::{
     resolve_gguf_projector, Declaration, PreparedVisionExecution, ProjectorConfig,
 };
-use eredu_architectures::{
+use oi_kit_inference_architectures::{
     configuration::MODEL_CONFIGURATIONS, replicated_text::lfm3_vl_requirements,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::RecipeDtype,
     store::{CheckpointLease, EncodedTensorLease, ReadPolicy, TensorReadRequest, TensorSelection},
 };
-use eredu_core::artifact::{
+use oi_kit_inference_core::artifact::{
     inspect_artifact_metadata, ArtifactCompanionRole, ArtifactMetadata, CheckpointMetadata,
     GgufCompanionMetadata, MetadataProvenance,
 };
-use eredu_gguf::{Checkpoint, CheckpointHeader, ConvertedTensor, Limits};
+use oi_kit_inference_gguf::{Checkpoint, CheckpointHeader, ConvertedTensor, Limits};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, error::Error, io::Read, path::Path};

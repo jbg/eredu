@@ -2,14 +2,15 @@ mod device_selection;
 
 use std::path::PathBuf;
 
-use eredu::{api::LoadedModel, runtime::chat::ChatTemplateRequest};
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::TokenOutput as _;
-use eredu_core::{ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig};
+use oi_kit_inference::{api::LoadedModel, runtime::chat::ChatTemplateRequest};
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::TokenOutput as _;
+use oi_kit_inference_core::{ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig};
 
 fn generate<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     prompt: &str,
@@ -40,7 +41,7 @@ fn main() -> anyhow::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let gguf_file = args.first().map(PathBuf::from).ok_or_else(|| {
         anyhow::anyhow!(
-            "usage: cargo run -p eredu --example gguf_generate -- <model.gguf> [prompt] [max-tokens] [temperature]"
+            "usage: cargo run -p oi-kit-inference --example gguf_generate -- <model.gguf> [prompt] [max-tokens] [temperature]"
         )
     })?;
     let prompt = args

@@ -10,7 +10,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use eredu_core::cache::mechanisms::CacheIoOperationKey;
+use oi_kit_inference_core::cache::mechanisms::CacheIoOperationKey;
 
 use super::{
     CacheIoAdmission, CacheIoCompletionDisposition, CacheIoExecutionState,
@@ -592,8 +592,8 @@ pub enum CacheIoWorkerError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::cache::mechanisms::CacheIoOperationKind;
-    use eredu_core::cache::{CacheBlockId, CacheRepresentation};
+    use oi_kit_inference_core::cache::mechanisms::CacheIoOperationKind;
+    use oi_kit_inference_core::cache::{CacheBlockId, CacheRepresentation};
     use std::{sync::mpsc, time::Duration};
 
     enum Task {

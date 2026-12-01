@@ -1,7 +1,7 @@
 //! Pixtral parameter ownership shared by source admission, construction and placement.
 use super::super::{FamilyConfig, PixtralConfig, PixtralPolicy};
 use crate::decoder::Config;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration, LogicalParameterRole,
     NormalizationConstructionSpec, NormalizationScale, ParameterSpec,
 };
@@ -19,13 +19,13 @@ fn linear(root: &str, input: i32, output: i32) -> Result<LinearSpec, Error> {
         bias: None,
         format: crate::linear_format::standard_linear_format(
             &format!("{root}.weight"),
-            eredu_checkpoint::LinearFormat::Dense,
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
         )?,
     })
 }
 fn norm(root: &str, width: i32, epsilon: f32) -> Result<NormalizationConstructionSpec, Error> {
     Ok(NormalizationConstructionSpec {
-        reduction: eredu_nn::NormalizationReduction::Native,
+        reduction: oi_kit_inference_nn::NormalizationReduction::Native,
         groups: None,
         dimensions: width,
         epsilon,
@@ -33,7 +33,7 @@ fn norm(root: &str, width: i32, epsilon: f32) -> Result<NormalizationConstructio
     })
 }
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
         .map_err(Error::backend_source)?;
     Ok(())
 }
@@ -128,13 +128,13 @@ pub struct LayerSpec {
     pub(crate) root: String,
     pub(crate) attention_norm: NormalizationConstructionSpec,
     pub(crate) ffn_norm: NormalizationConstructionSpec,
-    pub(crate) attention: eredu_nn::SelfAttentionProjectionSpec,
-    pub(crate) feed_forward: eredu_nn::SplitGatedProductSpec,
+    pub(crate) attention: oi_kit_inference_nn::SelfAttentionProjectionSpec,
+    pub(crate) feed_forward: oi_kit_inference_nn::SplitGatedProductSpec,
     pub(crate) width: i32,
 }
 impl LayerSpec {
-    const PRODUCT_POLICY: eredu_nn::GatedProductPolicy =
-        eredu_nn::GatedProductPolicy::ordinary_silu();
+    const PRODUCT_POLICY: oi_kit_inference_nn::GatedProductPolicy =
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_silu();
 
     fn new(config: &PixtralPolicy, index: usize) -> Result<Self, Error> {
         config.validate().map_err(Error::backend)?;
@@ -147,20 +147,24 @@ impl LayerSpec {
         let width = config.hidden_size;
         let projection =
             |field: &str, input, output| linear(&format!("{root}.{field}"), input, output);
-        let geometry =
-            eredu_nn::AttentionHeadGeometry::new(heads, heads, config.head_dim, config.head_dim)?;
+        let geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
+            heads,
+            heads,
+            config.head_dim,
+            config.head_dim,
+        )?;
         let spec = Self {
             attention_norm: norm(&format!("{root}.attention_norm"), width, 1e-5)?,
             ffn_norm: norm(&format!("{root}.ffn_norm"), width, 1e-5)?,
-            attention: eredu_nn::SelfAttentionProjectionSpec::new(
+            attention: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                 geometry,
-                eredu_nn::AttentionQueryLayout::QueryOnly,
+                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                 projection("attention.q_proj", width, geometry.query_width())?,
                 projection("attention.k_proj", width, geometry.key_width())?,
                 projection("attention.v_proj", width, geometry.value_width())?,
                 projection("attention.o_proj", geometry.attended_width(), width)?,
             )?,
-            feed_forward: eredu_nn::SplitGatedProductSpec::new(
+            feed_forward: oi_kit_inference_nn::SplitGatedProductSpec::new(
                 projection("feed_forward.gate_proj", width, intermediate)?,
                 projection("feed_forward.up_proj", width, intermediate)?,
                 projection("feed_forward.down_proj", intermediate, width)?,
@@ -185,7 +189,7 @@ impl LayerSpec {
             ));
         }
         let mut local = self.clone();
-        let geometry = eredu_nn::AttentionHeadGeometry::new(
+        let geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
             heads,
             heads,
             source.key_dimensions(),
@@ -205,15 +209,18 @@ impl LayerSpec {
     /// Projects exact global head/channel partition semantics from the declared slots.
     pub fn parameter_groups(
         &self,
-    ) -> Result<Vec<eredu_runtime::ParameterGroupSpec>, eredu_runtime::ParallelPlanError> {
-        use eredu_runtime::{
+    ) -> Result<
+        Vec<oi_kit_inference_runtime::ParameterGroupSpec>,
+        oi_kit_inference_runtime::ParallelPlanError,
+    > {
+        use oi_kit_inference_runtime::{
             logical_parameter_members, MemberSharding, ParameterGroupSpec, ParameterRole,
         };
         let mut groups = Vec::new();
         for norm in [&self.attention_norm, &self.ffn_norm] {
-            let p = norm
-                .logical_parameters()
-                .map_err(|e| eredu_runtime::ParallelPlanError::InvalidGroup(e.to_string()))?;
+            let p = norm.logical_parameters().map_err(|e| {
+                oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(e.to_string())
+            })?;
             groups.push(ParameterGroupSpec::new(
                 p[0].parameter.group.as_ref().expect("declared norm owner"),
                 ParameterRole::Replicated,
@@ -237,7 +244,7 @@ impl LayerSpec {
             self.attention.geometry.query_heads() as usize,
             attention,
         )?);
-        groups.push(eredu_runtime::logical_parameter_group(
+        groups.push(oi_kit_inference_runtime::logical_parameter_group(
             format!("{}.feed_forward", self.root),
             ParameterRole::FeedForwardIntermediate,
             Some(self.feed_forward.gate.output as usize),
@@ -263,7 +270,7 @@ impl LayerSpec {
 }
 impl DeclareLogicalParameters for LayerSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
-        if self.attention.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.attention.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || self.attention.geometry.query_heads() != self.attention.geometry.key_value_heads()
             || self.attention.geometry.key_dimensions()
                 != self.attention.geometry.value_dimensions()

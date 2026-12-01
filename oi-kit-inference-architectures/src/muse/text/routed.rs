@@ -4,12 +4,12 @@ use crate::muse::{
     equations::{specs::LearnedRmsNormSpec, RmsNormEquation},
     DecoderPolicy, RoutedFeedForwardEquation, WeightConvention,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, GatedProductGroupLayout, GroupScoring,
     GroupedGatedProductSpec, LinearSpec, LogicalParameterDeclaration, ParameterSpec,
     TopKGroupSelectionSpec, TopKGroupSelectorSpec,
 };
-use eredu_runtime::{MemberSharding, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_runtime::{MemberSharding, ParameterGroupSpec, ParameterRole};
 
 /// Decoder/latent projections and per-expert normalization around a routed bank.
 #[derive(Debug, Clone)]
@@ -56,8 +56,8 @@ impl DeclareLogicalParameters for CompressedDeclaration {
             || self.bank.input_dimensions() != self.compression.input.output
             || self.bank.output_dimensions() != self.compression.output.input
             || self.bank.group_count() > self.selector.selection().group_count()
-            || self.bank.policy() != eredu_nn::GatedProductPolicy::ordinary_silu()
-            || self.bank.reduction() != eredu_nn::GroupReduction::SequentialGroupOrder
+            || self.bank.policy() != oi_kit_inference_nn::GatedProductPolicy::ordinary_silu()
+            || self.bank.reduction() != oi_kit_inference_nn::GroupReduction::SequentialGroupOrder
         {
             return Err(Error::backend(
                 "Muse compressed expert geometry or equation mismatch",
@@ -73,7 +73,7 @@ impl DeclareLogicalParameters for CompressedDeclaration {
 #[derive(Debug, Clone)]
 pub enum Declaration {
     /// Router and experts share the original decoder-width input.
-    Direct(eredu_nn::RoutedGatedProductSpec),
+    Direct(oi_kit_inference_nn::RoutedGatedProductSpec),
     /// Router and experts consume different, explicitly connected activations.
     Compressed(CompressedDeclaration),
 }
@@ -151,24 +151,24 @@ impl Declaration {
             width,
             args.moe_intermediate_size,
             width,
-            eredu_nn::GatedProductPolicy::ordinary_silu(),
+            oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
             GatedProductGroupLayout::Packed {
                 gate_up: crate::linear_format::standard_expert_projection(
                     &gate_up,
                     None,
                     args.linear_format_for(&gate_up),
-                    eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                    oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
                 )?,
                 down: crate::linear_format::standard_expert_projection(
                     &down,
                     None,
                     args.linear_format_for(&down),
-                    eredu_nn::LinearRowLayout::Contiguous,
+                    oi_kit_inference_nn::LinearRowLayout::Contiguous,
                 )?,
             },
         )?;
         if compression.is_some() {
-            bank = bank.with_reduction(eredu_nn::GroupReduction::SequentialGroupOrder);
+            bank = bank.with_reduction(oi_kit_inference_nn::GroupReduction::SequentialGroupOrder);
         }
         let declaration = match compression {
             Some(compression) => Self::Compressed(CompressedDeclaration {
@@ -176,7 +176,7 @@ impl Declaration {
                 bank,
                 compression,
             }),
-            None => Self::Direct(eredu_nn::RoutedGatedProductSpec {
+            None => Self::Direct(oi_kit_inference_nn::RoutedGatedProductSpec {
                 selector,
                 experts: bank,
             }),
@@ -203,9 +203,9 @@ impl Declaration {
             )?
             .with_weight_policy(1e-15, coefficient_scale)?
             .with_order(if args.weight_convention == WeightConvention::HuggingFace {
-                eredu_nn::GroupSelectionOrder::Partition
+                oi_kit_inference_nn::GroupSelectionOrder::Partition
             } else {
-                eredu_nn::GroupSelectionOrder::Ranked
+                oi_kit_inference_nn::GroupSelectionOrder::Ranked
             }),
         })
     }
@@ -283,10 +283,10 @@ impl Declaration {
     pub(in crate::muse) fn project_formats(&mut self, args: &DecoderPolicy) -> Result<(), Error> {
         fn format(
             name: &str,
-            old: &eredu_nn::LinearFormatSpec,
+            old: &oi_kit_inference_nn::LinearFormatSpec,
             args: &DecoderPolicy,
-            rows: Option<eredu_nn::LinearRowLayout>,
-        ) -> Result<eredu_nn::LinearFormatSpec, Error> {
+            rows: Option<oi_kit_inference_nn::LinearRowLayout>,
+        ) -> Result<oi_kit_inference_nn::LinearFormatSpec, Error> {
             let mut format = match rows {
                 Some(rows) => crate::linear_format::standard_expert_format(
                     name,
@@ -316,8 +316,8 @@ impl Declaration {
                 "Muse source bank requires packed parameter ownership",
             ));
         };
-        let projection = |spec: &eredu_nn::GroupedProjectionSpec, rows| {
-            eredu_nn::GroupedProjectionSpec::new(
+        let projection = |spec: &oi_kit_inference_nn::GroupedProjectionSpec, rows| {
+            oi_kit_inference_nn::GroupedProjectionSpec::new(
                 spec.weight().clone(),
                 spec.bias().cloned(),
                 format(spec.weight().id.as_str(), spec.format(), args, Some(rows))?,
@@ -330,8 +330,11 @@ impl Declaration {
             source.output_dimensions(),
             source.policy(),
             GatedProductGroupLayout::Packed {
-                gate_up: projection(gate_up, eredu_nn::LinearRowLayout::equal_partitions(2)?)?,
-                down: projection(down, eredu_nn::LinearRowLayout::Contiguous)?,
+                gate_up: projection(
+                    gate_up,
+                    oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
+                )?,
+                down: projection(down, oi_kit_inference_nn::LinearRowLayout::Contiguous)?,
             },
         )?
         .with_reduction(source.reduction());
@@ -352,7 +355,7 @@ impl Declaration {
     }
     /// Validates complete references and geometry before backend allocation.
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
 
@@ -364,7 +367,7 @@ impl Declaration {
             ));
         };
         let intermediate = self.bank().intermediate_dimensions() as usize;
-        let mut groups = vec![eredu_runtime::logical_parameter_group(
+        let mut groups = vec![oi_kit_inference_runtime::logical_parameter_group(
             format!("{root}.experts.intermediate"),
             ParameterRole::ExpertIntermediate,
             Some(intermediate),
@@ -383,7 +386,7 @@ impl Declaration {
         .map_err(Error::backend_source)?];
         if let Some(spec) = self.compression() {
             groups.push(
-                eredu_runtime::logical_parameter_group(
+                oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.compression"),
                     ParameterRole::Replicated,
                     None,
@@ -394,7 +397,7 @@ impl Declaration {
             );
         }
         groups.push(
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 format!("{root}.router"),
                 ParameterRole::Replicated,
                 None,
@@ -411,8 +414,9 @@ impl DeclareLogicalParameters for Declaration {
         match self {
             Self::Direct(parameters) => {
                 if parameters.experts.output_dimensions() != parameters.selector.input_dimensions()
-                    || parameters.experts.policy() != eredu_nn::GatedProductPolicy::ordinary_silu()
-                    || parameters.experts.reduction() != eredu_nn::GroupReduction::Sum
+                    || parameters.experts.policy()
+                        != oi_kit_inference_nn::GatedProductPolicy::ordinary_silu()
+                    || parameters.experts.reduction() != oi_kit_inference_nn::GroupReduction::Sum
                 {
                     return Err(Error::backend(
                         "Muse direct expert residual geometry or equation mismatch",

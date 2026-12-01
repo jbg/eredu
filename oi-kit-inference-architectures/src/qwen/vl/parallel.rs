@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitecturePartition, LocalModelLayout, ParallelPlanError, PartitionOwnership, StateLayout,
 };
 
@@ -31,7 +31,8 @@ pub struct PartitionLocalGeometry {
     deepstack_layers: Vec<i32>,
     complete_state_layout: StateLayout,
     static_roles: Vec<String>,
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>,
+    expert_realization:
+        Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
     architecture_fingerprint: String,
 }
 
@@ -96,7 +97,7 @@ impl PartitionLocalGeometry {
     /// Immutable selected routed-expert realization.
     pub const fn expert_realization(
         &self,
-    ) -> Option<&crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>> {
+    ) -> Option<&crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>> {
         self.expert_realization.as_ref()
     }
 
@@ -427,8 +428,8 @@ pub fn partition_local_routed_geometry(
     layout: &LocalModelLayout,
     group_ranges: impl IntoIterator<Item = (impl AsRef<str>, Range<usize>)>,
     ownership: &PartitionOwnership,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<PartitionLocalGeometry, ParallelPlanError> {
     let args = declaration.args();
     if !args.text.is_moe() {
@@ -464,7 +465,9 @@ fn finish_partition_geometry(
     text_units: Range<usize>,
     text: qwen::PartitionLocalGeometry<qwen::ModelArgs>,
     ownership: &PartitionOwnership,
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>,
+    expert_realization: Option<
+        crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
+    >,
 ) -> Result<PartitionLocalGeometry, ParallelPlanError> {
     let vision_blocks = vision_units
         .clone()

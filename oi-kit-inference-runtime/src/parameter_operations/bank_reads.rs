@@ -91,10 +91,10 @@ pub trait BankParameterReadSource<T, C: ?Sized, E> {
     /// Installed cache used for member loans.
     type Residency: crate::residency::ResidencyAccess<
         Error: Into<E>,
-        Transfer: eredu_core::residency::ResidencyTransferOrdering<C, Error: Into<E>>,
+        Transfer: oi_kit_inference_core::residency::ResidencyTransferOrdering<C, Error: Into<E>>,
     >;
     /// Native scope that holds the exact loan through completion.
-    type Loan: eredu_core::residency::ParameterLoan<T, C, Error = E>;
+    type Loan: oi_kit_inference_core::residency::ParameterLoan<T, C, Error = E>;
 
     /// Snapshots the installed cache and replacement handles at the same boundary.
     fn read_resources(
@@ -122,7 +122,9 @@ impl BankParameterReadPlan<'_> {
         operation: &mut ParameterSlotOperation<'_, T, E>,
     ) -> Result<(), E> {
         use crate::residency::ResidencyAccess;
-        use eredu_core::residency::{MemoryTier, ParameterLoan, ResidencyTransferOrdering};
+        use oi_kit_inference_core::residency::{
+            MemoryTier, ParameterLoan, ResidencyTransferOrdering,
+        };
 
         let (residency, replacements) = source.read_resources(selected)?;
         self.with_slots(

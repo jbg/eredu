@@ -1,7 +1,7 @@
 //! Producer placement for separately invoked prepared prediction scopes.
 use super::*;
 use crate::prediction_extension::PreparedPredictionPlacement;
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::CaptureError,
     component::{ComponentExecutionScope, ComponentExecutionScopeKind, ComponentResidualBase},
 };
@@ -49,10 +49,12 @@ impl ComponentPartitionLayouts {
             for scope in &descriptor.component_scopes {
                 let invocation = match scope.kind {
                     ComponentExecutionScopeKind::Prediction { depth } => {
-                        eredu_core::speculative::SpeculativeCaptureScope::Prediction { depth }
+                        oi_kit_inference_core::speculative::SpeculativeCaptureScope::Prediction {
+                            depth,
+                        }
                     }
                     ComponentExecutionScopeKind::FusedPrediction => {
-                        eredu_core::speculative::SpeculativeCaptureScope::FusedProposal
+                        oi_kit_inference_core::speculative::SpeculativeCaptureScope::FusedProposal
                     }
                 };
                 execution.validate_scope(invocation)?;
@@ -98,16 +100,17 @@ impl ComponentPartitionLayouts {
                         })
                         .ok_or_else(|| ComponentPartitionError::MissingWeight(parameter.into()))?;
                     let owned = match group.owner() {
-                        eredu_runtime::ParameterGroupOwner::ExecutionUnit { group, .. } => {
-                            scope.execution_groups.iter().any(|id| id == group.as_str())
-                        }
-                        eredu_runtime::ParameterGroupOwner::StaticRole(role) => {
+                        oi_kit_inference_runtime::ParameterGroupOwner::ExecutionUnit {
+                            group,
+                            ..
+                        } => scope.execution_groups.iter().any(|id| id == group.as_str()),
+                        oi_kit_inference_runtime::ParameterGroupOwner::StaticRole(role) => {
                             scope.static_parameter_roles.contains(role)
                         }
-                        eredu_runtime::ParameterGroupOwner::StaticAnyOf(roles) => roles
+                        oi_kit_inference_runtime::ParameterGroupOwner::StaticAnyOf(roles) => roles
                             .iter()
                             .any(|role| scope.static_parameter_roles.contains(role)),
-                        eredu_runtime::ParameterGroupOwner::StaticUnitConsumers {
+                        oi_kit_inference_runtime::ParameterGroupOwner::StaticUnitConsumers {
                             role,
                             consumers,
                         } => {
@@ -164,7 +167,7 @@ impl ComponentPartitionLayouts {
                         {
                             owns(parameter)?;
                         }
-                        if let eredu_core::component::ComponentFusionSource::TokenEmbedding {
+                        if let oi_kit_inference_core::component::ComponentFusionSource::TokenEmbedding {
                             weight,
                             normalization,
                             ..
@@ -253,10 +256,10 @@ impl ComponentPartitionLayouts {
                 if crate::speculative_execution::speculative_capture_scope(
                     descriptor,
                     &point.node_id,
-                )? == eredu_core::speculative::SpeculativeCaptureScope::PredictionContext
+                )? == oi_kit_inference_core::speculative::SpeculativeCaptureScope::PredictionContext
                 {
                     execution.validate_scope(
-                        eredu_core::speculative::SpeculativeCaptureScope::PredictionContext,
+                        oi_kit_inference_core::speculative::SpeculativeCaptureScope::PredictionContext,
                     )?;
                     replicated_observation(
                         &mut self.layouts[rank].observations,
@@ -292,22 +295,24 @@ impl ComponentPartitionLayout {
         // typed prediction traversal runs each unit on every execution replica.
         for point in descriptor.observations.points.iter().filter(|point| {
             point.node_id == scope.node_id
-                || (point.position == eredu_core::ObservationPosition::ReadOnly
+                || (point.position == oi_kit_inference_core::ObservationPosition::ReadOnly
                     && descriptor.nodes.iter().any(|node| {
                         node.id == point.node_id
                             && matches!(
                                 node.kind,
-                                eredu_core::ArchitectureNodeKind::Embedding
-                                    | eredu_core::ArchitectureNodeKind::Normalization
+                                oi_kit_inference_core::ArchitectureNodeKind::Embedding
+                                    | oi_kit_inference_core::ArchitectureNodeKind::Normalization
                             )
                             && node.parent.as_deref() == Some(scope.node_id.as_str())
                     }))
         }) {
-            if matches!(point.value_type, eredu_core::ObservationValueType::Tensor)
-                && point
-                    .axes
-                    .as_ref()
-                    .is_some_and(|axes| axes.iter().any(|axis| axis.name == "hidden"))
+            if matches!(
+                point.value_type,
+                oi_kit_inference_core::ObservationValueType::Tensor
+            ) && point
+                .axes
+                .as_ref()
+                .is_some_and(|axes| axes.iter().any(|axis| axis.name == "hidden"))
             {
                 add(&point.path, "hidden")?;
             }
@@ -369,8 +374,9 @@ impl ComponentPartitionLayout {
                         CaptureError::Invalid("fusion normalization has no original seam".into())
                     })?;
                     add(original, "hidden")?;
-                    if let eredu_core::component::ComponentFusionSource::Observation { path } =
-                        &input.source
+                    if let oi_kit_inference_core::component::ComponentFusionSource::Observation {
+                        path,
+                    } = &input.source
                     {
                         add(path, "hidden")?;
                     }
@@ -444,8 +450,8 @@ impl ComponentPartitionLayout {
 fn observation_axes(
     descriptor: &ArchitectureDescriptor,
     path: &str,
-    position: eredu_core::ObservationPosition,
-) -> Result<Vec<eredu_core::TensorAxis>, ComponentPartitionError> {
+    position: oi_kit_inference_core::ObservationPosition,
+) -> Result<Vec<oi_kit_inference_core::TensorAxis>, ComponentPartitionError> {
     let point = descriptor
         .observations
         .get(path)
@@ -464,11 +470,11 @@ fn observation_axes(
 fn validate_residual_source(
     descriptor: &ArchitectureDescriptor,
     input: &str,
-    expansion: &eredu_core::component::ComponentFusionExpansion,
+    expansion: &oi_kit_inference_core::component::ComponentFusionExpansion,
     output: &str,
     effective_output: &str,
 ) -> Result<(), ComponentPartitionError> {
-    use eredu_core::{
+    use oi_kit_inference_core::{
         component::ComponentFusionExpansion, ObservationPosition as P, SymbolicDimension,
     };
     let invalid =
@@ -489,7 +495,7 @@ fn validate_residual_source(
         }
         source.insert(
             *axis,
-            eredu_core::TensorAxis {
+            oi_kit_inference_core::TensorAxis {
                 name: name.clone(),
                 dimension: SymbolicDimension::Known(*extent),
             },
@@ -505,10 +511,10 @@ fn validate_residual_source(
 
 fn validate_score_write(
     descriptor: &ArchitectureDescriptor,
-    write: &eredu_core::component::ComponentScoreWrite,
+    write: &oi_kit_inference_core::component::ComponentScoreWrite,
     logits: &str,
 ) -> Result<(), ComponentPartitionError> {
-    use eredu_core::{ObservationPosition as P, SymbolicDimension};
+    use oi_kit_inference_core::{ObservationPosition as P, SymbolicDimension};
     let invalid = || {
         CaptureError::Invalid("dynamic score write has inconsistent producer or geometry".into())
     };
@@ -527,9 +533,9 @@ fn validate_score_write(
         || input != observation_axes(descriptor, &write.projection_input, P::ReadOnly)?
         || output != observation_axes(descriptor, &write.effective_output, P::AfterIntervention)?
         || input[..input.len() - 1] != output[..output.len() - 1]
-        || !matches!(input.last(), Some(eredu_core::TensorAxis { name, dimension: SymbolicDimension::Known(width) }) if name == "hidden" && *width > 0)
+        || !matches!(input.last(), Some(oi_kit_inference_core::TensorAxis { name, dimension: SymbolicDimension::Known(width) }) if name == "hidden" && *width > 0)
         || output.last() != scores.last()
-        || !matches!(output.last(), Some(eredu_core::TensorAxis { name, dimension: SymbolicDimension::Known(width) }) if name == "vocabulary" && *width > 0)
+        || !matches!(output.last(), Some(oi_kit_inference_core::TensorAxis { name, dimension: SymbolicDimension::Known(width) }) if name == "vocabulary" && *width > 0)
         || descriptor
             .observations
             .get(&write.output)
@@ -564,11 +570,13 @@ fn validate_score_write(
 
 fn validate_projected_sum(
     descriptor: &ArchitectureDescriptor,
-    inputs: &[eredu_core::component::ComponentProjectedFusionInput],
+    inputs: &[oi_kit_inference_core::component::ComponentProjectedFusionInput],
     output: &str,
     effective_output: &str,
 ) -> Result<(), ComponentPartitionError> {
-    use eredu_core::{component::ComponentFusionExpansion, ObservationPosition, SymbolicDimension};
+    use oi_kit_inference_core::{
+        component::ComponentFusionExpansion, ObservationPosition, SymbolicDimension,
+    };
     let invalid = || {
         CaptureError::Invalid("projected residual sum has inconsistent geometry or timing".into())
     };
@@ -612,7 +620,7 @@ fn validate_projected_sum(
             || projected.len() != normalized.len()
             || projected[..projected.len() - 1] != normalized[..normalized.len() - 1]
             || [&normalized, &projected].iter().any(|shape| {
-                !matches!(shape.last(), Some(eredu_core::TensorAxis {
+                !matches!(shape.last(), Some(oi_kit_inference_core::TensorAxis {
                     name, dimension: SymbolicDimension::Known(width)
                 }) if name == "hidden" && *width > 0)
             })
@@ -629,7 +637,7 @@ fn validate_projected_sum(
             }
             projected.insert(
                 *axis,
-                eredu_core::TensorAxis {
+                oi_kit_inference_core::TensorAxis {
                     name: name.clone(),
                     dimension: SymbolicDimension::Known(*extent),
                 },

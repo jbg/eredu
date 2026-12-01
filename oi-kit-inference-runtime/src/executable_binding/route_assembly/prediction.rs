@@ -2,9 +2,9 @@
 
 use std::marker::PhantomData;
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::SubmissionBackend;
-use eredu_nn::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
     NeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
 };
@@ -34,7 +34,7 @@ use crate::{
     ReplicatedTextArchitecture, ReplicatedTextSession, RoutedBankProviders,
     RoutedLayeredArchitecture, RuntimeState,
 };
-use eredu_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::backend::TextExecutableTypes;
 
 use super::local::{Addressable, Failure};
 
@@ -79,7 +79,7 @@ where
     type Mechanisms<A>
         = N::Mechanisms<A>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static;
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static;
 
     fn session_context(&self) -> &B::Executor {
         self.resources.session_context()
@@ -87,7 +87,7 @@ where
 
     fn session_mechanisms<A>(&self, source: SharedCheckpointSource) -> Self::Mechanisms<A>
     where
-        A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     {
         self.resources.session_mechanisms(source)
     }
@@ -97,7 +97,7 @@ impl<B, N, G, P> NativeRoutedStorage<B> for LocalPrediction<N, G, P>
 where
     B: GroupedNeuralBackend
         + DistributedNeuralBackend
-        + eredu_core::checkpoint_mechanisms::CheckpointParameterBackend,
+        + oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend,
     N: NativeRoutedStorage<B>,
 {
     type Movement = N::Movement;
@@ -107,19 +107,21 @@ where
     type BankParameters = N::BankParameters;
     type BankMechanisms = N::BankMechanisms;
 
-    fn row_lookup_support(&self) -> impl eredu_core::preparation::rows::NativeRowLookupSupport {
+    fn row_lookup_support(
+        &self,
+    ) -> impl oi_kit_inference_core::preparation::rows::NativeRowLookupSupport {
         self.resources.row_lookup_support()
     }
 
     fn bank_residency_context(
         &self,
-    ) -> <Self::BankMechanisms as eredu_core::residency::ResidencyStorageMechanisms>::Context {
+    ) -> <Self::BankMechanisms as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Context{
         self.resources.bank_residency_context()
     }
 
     fn bank_materializer(
         &self,
-    ) -> impl eredu_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
+    ) -> impl oi_kit_inference_core::checkpoint_mechanisms::CheckpointEncodingMaterializer<
         Parameters = Self::BankParameters,
     > {
         self.resources.bank_materializer()
@@ -151,7 +153,7 @@ where
     N: RoutedSessionMechanisms<
         B,
         S,
-        WeightStorage = <X as eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
+        WeightStorage = <X as oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
         LocalResources: super::super::text_invocation::TextInvocationResources<Types: EmbeddedTextBinding<PredictionMaterializer = X>> + 'static,
     >,
     <LocalTextTypes<N> as TextExecutableTypes>::PredictionState:
@@ -164,7 +166,7 @@ where
             Embedded<N>,
             ExecutorTypes = Scheduler<N>,
         >,
-    Scheduler<N>: eredu_core::speculative::GenerationExecutorTypes<
+    Scheduler<N>: oi_kit_inference_core::speculative::GenerationExecutorTypes<
         Logits = <Embedded<N> as SpeculativeTensorMechanisms>::Logits,
         Completion = <Embedded<N> as SpeculativeTensorMechanisms>::Completion,
         Error = <Embedded<N> as SpeculativeTensorMechanisms>::Error,
@@ -176,7 +178,7 @@ where
     type Mechanisms<A>
         = N::Mechanisms<A>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone;
@@ -191,7 +193,7 @@ where
         store: SharedCheckpointSource,
     ) -> Result<(Self::Mechanisms<A>, crate::ReplicatedWeightOptions<N::WeightStorage>), Self::Error>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone,
@@ -209,7 +211,7 @@ where
         SelectedPrediction<A::Extension<X>>,
     >
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone;
@@ -229,7 +231,7 @@ where
     N: RoutedSessionMechanisms<
         B,
         S,
-        WeightStorage = <X as eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
+        WeightStorage = <X as oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
         LocalResources: super::super::text_invocation::TextInvocationResources<Types: EmbeddedTextBinding<PredictionMaterializer = X>> + 'static,
     >,
     <LocalTextTypes<N> as TextExecutableTypes>::PredictionState:
@@ -242,7 +244,7 @@ where
             Embedded<N>,
             ExecutorTypes = Scheduler<N>,
         >,
-    Scheduler<N>: eredu_core::speculative::GenerationExecutorTypes<
+    Scheduler<N>: oi_kit_inference_core::speculative::GenerationExecutorTypes<
         Logits = <Embedded<N> as SpeculativeTensorMechanisms>::Logits,
         Completion = <Embedded<N> as SpeculativeTensorMechanisms>::Completion,
         Error = <Embedded<N> as SpeculativeTensorMechanisms>::Error,
@@ -267,7 +269,7 @@ where
         extension: &mut A::Extension<X>,
     ) -> Result<crate::ReplicatedWeightOptions<N::WeightStorage>, Self::Error>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + PredictionTarget<B>
             + 'static,
     {
@@ -278,7 +280,7 @@ where
     type BoundRoutedPrediction<A>
         = BoundRoutedText<B, A, P, N::Mechanisms<A>, Self, (), SelectedPrediction<A::Extension<X>>>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + RoutedLayeredArchitecture<B, S>
             + PredictionTarget<B>
             + 'static,
@@ -300,7 +302,7 @@ where
     N: RoutedSessionMechanisms<
         B,
         S,
-        WeightStorage = <X as eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
+        WeightStorage = <X as oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
         LocalResources: super::super::text_invocation::TextInvocationResources<Types: EmbeddedTextBinding<PredictionMaterializer = X>> + 'static,
     >,
     <LocalTextTypes<N> as TextExecutableTypes>::PredictionState:
@@ -313,7 +315,7 @@ where
             Embedded<N>,
             ExecutorTypes = Scheduler<N>,
         >,
-    Scheduler<N>: eredu_core::speculative::GenerationExecutorTypes<
+    Scheduler<N>: oi_kit_inference_core::speculative::GenerationExecutorTypes<
         Logits = <Embedded<N> as SpeculativeTensorMechanisms>::Logits,
         Completion = <Embedded<N> as SpeculativeTensorMechanisms>::Completion,
         Error = <Embedded<N> as SpeculativeTensorMechanisms>::Error,
@@ -338,7 +340,7 @@ where
         extension: &mut A::Extension<X>,
     ) -> Result<crate::ReplicatedWeightOptions<N::WeightStorage>, Self::Error>
     where
-        A: CompositeArchitecture<B, S, Error = eredu_nn::Error> + PredictionTarget<B>,
+        A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error> + PredictionTarget<B>,
     {
         let residency = crate::speculative::prepare_prediction_residency::<A, B, X, _>(extension)?;
         Ok(crate::ReplicatedWeightOptions { supplementary: residency, ..Default::default() })
@@ -352,7 +354,7 @@ where
         SelectedPrediction<A::Extension<X>>,
     >
     where
-        A: CompositeArchitecture<B, S, Error = eredu_nn::Error> + PredictionTarget<B>,
+        A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error> + PredictionTarget<B>,
         A::InputPartPlan: 'static;
 
     type BoundCompositeRoutedPrediction<A>
@@ -366,7 +368,7 @@ where
         SelectedPrediction<A::Extension<X>>,
     >
     where
-        A: CompositeArchitecture<B, S, Error = eredu_nn::Error>
+        A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + RoutedLayeredArchitecture<B, S>
             + PredictionTarget<B>,
         A::InputPartPlan: 'static,
@@ -383,7 +385,7 @@ where
     G: LayerRuntimeState<B>,
     X: PredictionExtensionMaterializer<B>,
     Self: ReplicatedPredictionTargetVisitor<B, G, X, Output = O, Error = E>,
-    E: From<eredu_core::parameters::ParameterError>,
+    E: From<oi_kit_inference_core::parameters::ParameterError>,
 {
     type Output = O;
     type Error = E;
@@ -452,7 +454,7 @@ where
         + 'static
         + PredictionExtensionMaterializer<B, ModelState = S>
         + ReplicatedPredictionNative<B, S, Embedded<N>, ExecutorTypes = Scheduler<N>>,
-    Scheduler<N>: eredu_core::speculative::GenerationExecutorTypes<
+    Scheduler<N>: oi_kit_inference_core::speculative::GenerationExecutorTypes<
         Logits = <Embedded<N> as SpeculativeTensorMechanisms>::Logits,
         Completion = <Embedded<N> as SpeculativeTensorMechanisms>::Completion,
         Error = <Embedded<N> as SpeculativeTensorMechanisms>::Error,
@@ -474,7 +476,7 @@ where
     type BoundRetainedPrediction<A, W>
         = BoundRetainedRoutedPrediction<B, S, A, P, W, N, ()>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + RoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone,
@@ -507,7 +509,7 @@ where
         + 'static
         + PredictionExtensionMaterializer<B, ModelState = S>
         + ReplicatedPredictionNative<B, S, Embedded<N>, ExecutorTypes = Scheduler<N>>,
-    Scheduler<N>: eredu_core::speculative::GenerationExecutorTypes<
+    Scheduler<N>: oi_kit_inference_core::speculative::GenerationExecutorTypes<
         Logits = <Embedded<N> as SpeculativeTensorMechanisms>::Logits,
         Completion = <Embedded<N> as SpeculativeTensorMechanisms>::Completion,
         Error = <Embedded<N> as SpeculativeTensorMechanisms>::Error,
@@ -532,7 +534,8 @@ where
         =
         BoundRetainedRoutedPrediction<B, S, A, P, W, N, CompositeSessionIngress<A::AdmissionConfig>>
     where
-        A: CompositeArchitecture<B, S, Error = eredu_nn::Error> + RoutedLayeredArchitecture<B, S>,
+        A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+            + RoutedLayeredArchitecture<B, S>,
         A::InputPartPlan: 'static,
         A::StaticModules: Clone,
         W: PreparedRoutedPrediction<B, A>;

@@ -10,8 +10,8 @@ use super::{
     PreparedChatError, PreparedObservedGeneration,
 };
 use crate::runtime::{chat::constraints::ConstraintController, generation::streaming::*};
-use eredu_core::{capture::*, execution_control::*, generation::*, *};
-use eredu_runtime::execution_control::{
+use oi_kit_inference_core::{capture::*, execution_control::*, generation::*, *};
+use oi_kit_inference_runtime::execution_control::{
     GenerationLifecycle, ManagedTextContinuation, SamplingOverride, SamplingOverrideError,
     SamplingStateFacts, TextSamplingControlBackend, TokenChoiceController, TokenChoiceError,
 };
@@ -52,7 +52,7 @@ pub struct ControlledGenerationRecord {
 pub enum ControlledGenerationError {
     /// Requested mode conflicts with retained execution or lifecycle.
     #[error(transparent)]
-    DecodingMode(#[from] eredu_core::decoding::DecodingModeError),
+    DecodingMode(#[from] oi_kit_inference_core::decoding::DecodingModeError),
     /// Existing prepared-chat generation failure.
     #[error(transparent)]
     Generation(#[from] PreparedChatError),
@@ -67,10 +67,10 @@ pub enum ControlledGenerationError {
     Sampling(SamplingOverrideError<BackendFailure>),
     /// Complete native or host snapshot preparation/compatibility failure.
     #[error(transparent)]
-    Snapshot(eredu_runtime::execution_control::TextSnapshotError<BackendFailure>),
+    Snapshot(oi_kit_inference_runtime::execution_control::TextSnapshotError<BackendFailure>),
     /// Selected score admission or delivery failed.
     #[error(transparent)]
-    RefinementReadout(#[from] eredu_core::refinement::RefinementReadoutError),
+    RefinementReadout(#[from] oi_kit_inference_core::refinement::RefinementReadoutError),
     /// Invalid lifecycle transition or resource arithmetic.
     #[error(transparent)]
     Control(#[from] ExecutionControlError),
@@ -80,8 +80,10 @@ pub enum ControlledGenerationError {
 }
 
 #[cfg(feature = "tensor-capture")]
-impl From<eredu_core::run_preparation::TextCaptureSetupError> for ControlledGenerationError {
-    fn from(error: eredu_core::run_preparation::TextCaptureSetupError) -> Self {
+impl From<oi_kit_inference_core::run_preparation::TextCaptureSetupError>
+    for ControlledGenerationError
+{
+    fn from(error: oi_kit_inference_core::run_preparation::TextCaptureSetupError) -> Self {
         PreparedChatError::from(error).into()
     }
 }
@@ -131,10 +133,11 @@ impl<E: std::error::Error + Send + Sync + 'static> From<SamplingOverrideError<E>
 }
 
 impl<E: std::error::Error + Send + Sync + 'static>
-    From<eredu_runtime::execution_control::TextSnapshotError<E>> for ControlledGenerationError
+    From<oi_kit_inference_runtime::execution_control::TextSnapshotError<E>>
+    for ControlledGenerationError
 {
-    fn from(error: eredu_runtime::execution_control::TextSnapshotError<E>) -> Self {
-        use eredu_runtime::execution_control::TextSnapshotError as S;
+    fn from(error: oi_kit_inference_runtime::execution_control::TextSnapshotError<E>) -> Self {
+        use oi_kit_inference_runtime::execution_control::TextSnapshotError as S;
         Self::Snapshot(match error {
             S::Host(reason) => S::Host(reason),
             S::Controller(reason) => S::Controller(reason),
@@ -211,8 +214,8 @@ impl Delivery {
         &mut self,
         token: Option<(
             u32,
-            eredu_core::refinement::PredictionScoreKind,
-            eredu_core::refinement::GenerationPosition,
+            oi_kit_inference_core::refinement::PredictionScoreKind,
+            oi_kit_inference_core::refinement::GenerationPosition,
         )>,
         forced: bool,
         #[cfg(feature = "tensor-capture")] captures: Option<CapturedStep>,
@@ -222,7 +225,7 @@ impl Delivery {
         let prediction_index = self.prediction;
         let input_range = token
             .is_some_and(|(_, score, _)| {
-                score == eredu_core::refinement::PredictionScoreKind::CausalConditional
+                score == oi_kit_inference_core::refinement::PredictionScoreKind::CausalConditional
             })
             .then(|| {
                 if prediction_index == 0 {
@@ -277,14 +280,20 @@ impl Delivery {
     }
 }
 
-struct Source<'a, 'b, B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>, F> {
+struct Source<
+    'a,
+    'b,
+    B: TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
+    F,
+> {
     driver: &'a mut TextGenerationDriver<'b, B, S>,
     state: &'a mut ManagedTextContinuation<B, ControlConstraints, S>,
     delivery: &'a RefCell<(&'a mut Delivery, &'a mut F)>,
 }
 impl<
         B: TextGenerationBackend,
-        S: eredu_core::TextExecutionSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B>,
         F: FnMut(ControlledGenerationRecord) -> ControlFlow<()>,
     > CommittedTokenSource for Source<'_, '_, B, S, F>
 {
@@ -296,7 +305,7 @@ impl<
         map_source: impl FnOnce(Self::Error) -> E,
     ) -> Result<Option<T>, E> {
         self.driver.runtime().finish_text_preparation_cancellable(
-            eredu_core::run_preparation::TextPreparationStage::Delivery,
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Delivery,
             local.map(|value| (!cancelled).then_some(value)),
             |error| map_source(ControlledTextGenerationError::Preparation(error).into()),
         )
@@ -327,7 +336,7 @@ impl<
         let mut delivery = self.delivery.borrow_mut();
         let (delivery, emit) = &mut *delivery;
         match advancement {
-            Some(eredu_core::TextAdvancement::ModeChanged(acknowledgement)) => {
+            Some(oi_kit_inference_core::TextAdvancement::ModeChanged(acknowledgement)) => {
                 if let Some(event) = delivery.drafts.clear() {
                     delivery.send(
                         ObservedGenerationEvent::Draft {
@@ -350,7 +359,7 @@ impl<
                 Ok(SourceAdvancement::Progress)
             }
             None => Ok(SourceAdvancement::Finished),
-            Some(eredu_core::TextAdvancement::Progress(mut progress)) => {
+            Some(oi_kit_inference_core::TextAdvancement::Progress(mut progress)) => {
                 delivery.preparation_elapsed += started.elapsed();
                 let position = self.state.position();
                 let epoch = delivery.epoch;
@@ -369,7 +378,7 @@ impl<
                 );
                 Ok(SourceAdvancement::Progress)
             }
-            Some(eredu_core::TextAdvancement::Token(token)) => {
+            Some(oi_kit_inference_core::TextAdvancement::Token(token)) => {
                 if delivery.timing.time_to_first_token().is_none() {
                     delivery.timing = GenerationTiming::new(Some(
                         delivery.preparation_elapsed + started.elapsed(),
@@ -402,13 +411,13 @@ impl<
 pub struct ControlledGenerationSession<
     'a,
     B: TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
 > {
     driver: TextGenerationDriver<'a, B, S>,
     state: ManagedTextContinuation<B, ControlConstraints, S>,
     vocabulary: std::sync::Arc<tokenizers::Tokenizer>,
     tokenizer_identity: [u8; 32],
-    snapshot_budget: Option<eredu_runtime::execution_control::SnapshotBudget>,
+    snapshot_budget: Option<oi_kit_inference_runtime::execution_control::SnapshotBudget>,
     branch_growth_known: bool,
     cursor: CommittedGenerationCursor,
     pipeline: CommittedTokenPipeline<PreparedChatTokenDecoder>,
@@ -417,15 +426,16 @@ pub struct ControlledGenerationSession<
     delivery: Delivery,
 }
 
-impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
+impl<B: TextGenerationBackend, S: oi_kit_inference_core::TextExecutionSession<B>>
     ControlledGenerationSession<'_, B, S>
 {
     pub(super) fn step_with_refinement_readout(
         &mut self,
-        selections: Vec<eredu_core::refinement::RefinementScoreSelection>,
+        selections: Vec<oi_kit_inference_core::refinement::RefinementScoreSelection>,
         emit: impl FnMut(ControlledGenerationRecord) -> ControlFlow<()>,
-    ) -> Result<eredu_core::refinement::RefinementScoreRows, ControlledGenerationError> {
-        use eredu_core::refinement::RefinementReadoutError;
+    ) -> Result<oi_kit_inference_core::refinement::RefinementScoreRows, ControlledGenerationError>
+    {
+        use oi_kit_inference_core::refinement::RefinementReadoutError;
         self.state
             .configure_refinement_readout(&self.driver, selections)?;
         self.step(emit)?;
@@ -452,7 +462,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
         self.lifecycle.status()
     }
     /// Independent physical-work and authoritative-output coordinates.
-    pub fn position(&self) -> eredu_core::refinement::GenerationPosition {
+    pub fn position(&self) -> oi_kit_inference_core::refinement::GenerationPosition {
         self.state.position()
     }
 
@@ -477,17 +487,17 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
         self.delivery.control.clone()
     }
     /// Active policy, pending transition and effective committed position.
-    pub fn decoding_state(&self) -> eredu_core::decoding::DecodingState {
+    pub fn decoding_state(&self) -> oi_kit_inference_core::decoding::DecodingState {
         self.state.decoding_state()
     }
     /// Modes already realized by the retained execution.
-    pub fn decoding_capabilities(&self) -> eredu_core::decoding::DecodingCapabilities {
+    pub fn decoding_capabilities(&self) -> oi_kit_inference_core::decoding::DecodingCapabilities {
         self.state.decoding_capabilities()
     }
     /// Queues one validated mode change for the next settled block or transaction.
     pub fn request_decoding_mode(
         &self,
-        mode: eredu_core::decoding::DecodingMode,
+        mode: oi_kit_inference_core::decoding::DecodingMode,
     ) -> Result<(), ControlledGenerationError> {
         if self.delivery.cancellation.is_cancelled()
             || !matches!(
@@ -495,7 +505,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
                 GenerationStatus::Prepared | GenerationStatus::Paused
             )
         {
-            return Err(eredu_core::decoding::DecodingModeError::Terminal.into());
+            return Err(oi_kit_inference_core::decoding::DecodingModeError::Terminal.into());
         }
         self.state.request_decoding_mode(mode)?;
         Ok(())
@@ -647,7 +657,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
         });
         let cancelled = self.delivery.cancellation.is_cancelled();
         let result = self.driver.runtime().finish_text_preparation_cancellable(
-            eredu_core::run_preparation::TextPreparationStage::Delivery,
+            oi_kit_inference_core::run_preparation::TextPreparationStage::Delivery,
             local.map(|()| (!cancelled).then_some(())),
             |error| PreparedChatError::Backend(error).into(),
         );
@@ -882,7 +892,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
     }
 }
 
-impl<B: TextSamplingControlBackend<S>, S: eredu_core::TextExecutionSession<B>>
+impl<B: TextSamplingControlBackend<S>, S: oi_kit_inference_core::TextExecutionSession<B>>
     ControlledGenerationSession<'_, B, S>
 {
     /// Current temperature and RNG/adaptive compatibility facts at a quiescent
@@ -931,7 +941,7 @@ impl<B: TextSamplingControlBackend<S>, S: eredu_core::TextExecutionSession<B>>
     ) -> Result<(), ControlledGenerationError> {
         self.validate_choice_boundary()?;
         let before = B::sampling_control_facts(self.state.boundary(&mut self.driver)?.parts().1);
-        let after = eredu_runtime::execution_control::apply_sampling_override(
+        let after = oi_kit_inference_runtime::execution_control::apply_sampling_override(
             &mut self.state.boundary(&mut self.driver)?,
             request,
         )?;
@@ -948,7 +958,9 @@ impl<B: TextSamplingControlBackend<S>, S: eredu_core::TextExecutionSession<B>>
     }
 }
 
-impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedModel<B, S> {
+impl<B: TextGenerationBackend, S: oi_kit_inference_core::TextExecutionSession<B>>
+    LoadedModel<B, S>
+{
     /// Agrees a caller-owned preparation result before entering a distributed run.
     /// Use this around fallible media or opaque-prompt preparation. Every peer
     /// must call the same stage in the same order, including on local failure.
@@ -956,7 +968,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
     /// Charges are cumulative, and rejection alone never proves native completion.
     pub fn finish_text_preparation<T, E>(
         &self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
         local: Result<T, E>,
         map_backend: impl FnOnce(BackendFailure) -> E,
     ) -> Result<T, E> {
@@ -969,7 +981,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
     /// completed cancellation returns `Ok(None)` to every successful peer.
     pub fn finish_text_preparation_cancellable<T, E>(
         &self,
-        stage: eredu_core::run_preparation::TextPreparationStage,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
         local: Result<Option<T>, E>,
         map_backend: impl FnOnce(BackendFailure) -> E,
     ) -> Result<Option<T>, E> {
@@ -981,7 +993,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
     /// Model reset, snapshot restore and experimental branches do not refund them.
     pub fn text_preparation_usage(
         &self,
-    ) -> Result<eredu_core::run_preparation::TextPreparationUsage, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::run_preparation::TextPreparationUsage, BackendFailure> {
         self.runtime.text_preparation_usage()
     }
 
@@ -1001,7 +1013,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
             .clone()
             .unwrap_or_else(|| control.cancellation().clone());
         let preparation_started = Instant::now();
-        use eredu_core::run_preparation::TextPreparationStage as Stage;
+        use oi_kit_inference_core::run_preparation::TextPreparationStage as Stage;
         let host = (|| {
             if prepared.session_identity != self.session_identity {
                 return Err(CaptureError::Invalid(
@@ -1079,7 +1091,7 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
                 decoder: self.text_decoder(true),
             };
             let vocabulary = std::sync::Arc::clone(&decoder.decoder.tokenizer);
-            let domain = eredu_core::sampling::TokenDomain::new(
+            let domain = oi_kit_inference_core::sampling::TokenDomain::new(
                 self.token_validity
                     .allowed_mask()
                     .expect("facade always supplies a closed token domain")
@@ -1181,7 +1193,9 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
                 },
             ),
         }
-        .map_err(|error| PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error)));
+        .map_err(|error| {
+            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
+        });
         let prompt = self.runtime.finish_text_preparation(
             Stage::Prompt,
             prompt,
@@ -1243,24 +1257,25 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
-        S: eredu_core::TextExecutionSession<B> + eredu_core::ModelCapabilitySession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::ModelCapabilitySession<B>,
     > ControlledGenerationSession<'_, B, S>
 {
     /// Releases optional conversions at a completed, drained boundary without
     /// settling pending work. Preserves tokens, sampling state, epochs, snapshots
     /// and observation budgets. Subsequent inference can repopulate retention.
-    /// Returns [`eredu_core::residency::ParameterConversionTrimError::NotQuiescent`]
+    /// Returns [`oi_kit_inference_core::residency::ParameterConversionTrimError::NotQuiescent`]
     /// if no canonical settled boundary is available. Released claims do not
     /// promise physical reclamation or flush the allocator cache. Re-query
     /// continuation forecasts after trimming to refresh pending conversion costs.
     pub fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
-        use eredu_core::residency::ParameterConversionTrimError;
+        use oi_kit_inference_core::residency::ParameterConversionTrimError;
         if matches!(
             self.status(),
             GenerationStatus::Running | GenerationStatus::Failed
@@ -1281,8 +1296,10 @@ impl<
     pub fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
+        oi_kit_inference_core::BackendFailure,
     > {
         S::parameter_conversion_retention(self.driver.runtime())
     }

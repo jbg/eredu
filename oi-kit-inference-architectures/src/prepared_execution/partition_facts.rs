@@ -1,13 +1,13 @@
 //! Final partition metadata projected once from the retained architecture admission.
 
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureParameters, LayerWeightResidency, PartitionedExecutionPlan, PartitionedUnitScope,
 };
 
 use super::PreparedTextSessionFacts;
 use crate::partitioned_execution::{AdmittedRoutedPartition, PreparedPartitionedAdmission};
 
-pub use eredu_runtime::executable_binding::PreparedPartitionSessionFacts;
+pub use oi_kit_inference_runtime::executable_binding::PreparedPartitionSessionFacts;
 
 fn from_admission<B, A, R, Q, G, W>(
     prepared: &PreparedPartitionedAdmission<A, R, Q, G, W>,
@@ -18,7 +18,7 @@ fn from_admission<B, A, R, Q, G, W>(
     unit_scope: PartitionedUnitScope,
 ) -> Result<PreparedPartitionSessionFacts, String>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     A: ArchitectureParameters<B>,
     A::DefinitionError: std::fmt::Display,
 {
@@ -53,8 +53,8 @@ where
 pub(crate) fn dense_session_facts<B, A, G, W>(
     prepared: &PreparedPartitionedAdmission<
         A,
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ReplicatedTextRequirements,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ReplicatedTextRequirements,
         G,
         W,
     >,
@@ -63,7 +63,7 @@ pub(crate) fn dense_session_facts<B, A, G, W>(
     pipeline: bool,
 ) -> Result<PreparedPartitionSessionFacts, String>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     A: ArchitectureParameters<B>,
     A::DefinitionError: std::fmt::Display,
 {
@@ -88,7 +88,7 @@ where
 
 impl<B, A, G, W> AdmittedRoutedPartition<B, A, G, W>
 where
-    B: eredu_nn::GroupedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
     A: ArchitectureParameters<B>,
     A::DefinitionError: std::fmt::Display,
 {
@@ -109,7 +109,7 @@ impl<A, G, W> crate::composite_partitioned::AdmittedCompositePartition<A, G, W> 
     /// Projects publication/cache/session facts from the complete retained composite admission.
     pub fn session_facts<B>(&self) -> Result<PreparedPartitionSessionFacts, String>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         A: ArchitectureParameters<B>,
         A::DefinitionError: std::fmt::Display,
     {

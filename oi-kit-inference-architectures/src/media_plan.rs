@@ -4,10 +4,10 @@
 //! native arrays. Architecture policy validates those values and returns the
 //! decoder positions and scalar workspace implied by the family equations.
 
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::{CapabilityError, InputExtent, InputModality, InputPayloadKind};
-use eredu_core::{PreparedInputPart, PreparedModelInput};
-use eredu_runtime::executable_binding::input_admission::{
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::{CapabilityError, InputExtent, InputModality, InputPayloadKind};
+use oi_kit_inference_core::{PreparedInputPart, PreparedModelInput};
+use oi_kit_inference_runtime::executable_binding::input_admission::{
     batch_one_sequence, inspect_part, payload_name, u64_shape, unsupported, MediaAdmissionInput,
     MetadataValues,
 };
@@ -18,8 +18,8 @@ use crate::qwen::{
     vl::ModelArgs as QwenVlModelArgs,
 };
 
-pub use eredu_runtime::executable_binding::input_admission::text_only_input_part;
-pub use eredu_runtime::executable_binding::retained_session::{
+pub use oi_kit_inference_runtime::executable_binding::input_admission::text_only_input_part;
+pub use oi_kit_inference_runtime::executable_binding::retained_session::{
     capture_media_shape, MediaShapePlan, PreparedInputPartPlan,
 };
 
@@ -276,8 +276,10 @@ pub struct MuseVisionIngressPlan {
     pub patch_grid: Vec<(i32, i32, i32)>,
 }
 
-pub use eredu_runtime::composite_execution::AdmittedCompositeInput;
-pub(crate) use eredu_runtime::composite_execution::{admit_composite_input, CompositePartPlan};
+pub use oi_kit_inference_runtime::composite_execution::AdmittedCompositeInput;
+pub(crate) use oi_kit_inference_runtime::composite_execution::{
+    admit_composite_input, CompositePartPlan,
+};
 
 impl CompositePartPlan for QwenVlInputPartPlan {
     fn decoder_positions(&self) -> u64 {
@@ -1841,9 +1843,9 @@ pub fn muse_input_part<Tensor>(
                 || !descriptor.metadata().is_empty()
                 || !matches!(
                     descriptor.payload().dtype(),
-                    eredu_core::checkpoint::TensorDtype::F32
-                        | eredu_core::checkpoint::TensorDtype::F16
-                        | eredu_core::checkpoint::TensorDtype::Bf16
+                    oi_kit_inference_core::checkpoint::TensorDtype::F32
+                        | oi_kit_inference_core::checkpoint::TensorDtype::F16
+                        | oi_kit_inference_core::checkpoint::TensorDtype::Bf16
                 )
             {
                 return Err(unsupported(

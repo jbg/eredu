@@ -23,7 +23,7 @@ pub(crate) use distributed::MlxDistributedSession;
 pub use execution::ExecutionContext;
 pub use topology::{DeviceAssignment, MlxRankContext};
 
-use eredu_core::backend::{
+use oi_kit_inference_core::backend::{
     BackendDescriptor, BackendProvider, Completion, DeviceCapabilities, DeviceDescriptor,
     ModelLoadingBackend, SessionCapabilities, Submission,
 };

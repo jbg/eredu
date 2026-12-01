@@ -11,11 +11,11 @@ use crate::{
         target::{Mixer, MixerSpec},
     },
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DeclareLogicalParameters, DistributedNeuralBackend, GroupedNeuralBackend,
     LinearFormatSpec, RotaryPosition, TensorElementType,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ParameterProvider, RoutedBankId, RoutedObservationPoints, RuntimeAppendStreams,
     RuntimeStateComponents, StateLayout,
 };
@@ -38,7 +38,7 @@ pub struct PredictionSharedSpec {
     /// Full-residual fusion with the next-token embedding.
     pub fusion: PredictionFusionSpec,
     /// Prediction-specific gated collapse, without target readout parameters.
-    pub readout: eredu_nn::residual_streams::GatedResidualSpec,
+    pub readout: oi_kit_inference_nn::residual_streams::GatedResidualSpec,
 }
 impl PredictionSharedSpec {
     /// Builds the shared parameter namespace independently of decoder invocation limits.
@@ -59,7 +59,9 @@ impl PredictionSharedSpec {
     }
 }
 impl DeclareLogicalParameters for PredictionSharedSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.fusion.validate()?;
         self.readout.validate()?;
         if self.fusion.geometry != self.readout.geometry || self.readout.injection.is_some() {
@@ -69,7 +71,7 @@ impl DeclareLogicalParameters for PredictionSharedSpec {
         }
         let mut parameters = self.fusion.logical_parameters()?;
         parameters.extend(self.readout.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -97,8 +99,8 @@ pub struct PredictionSpec {
 }
 impl PredictionSpec {
     /// Optional mechanisms required before allocating the prediction owners.
-    pub fn required_operators(&self) -> eredu_nn::NeuralOperatorCapabilities {
-        use eredu_nn::NeuralOperatorCapabilities as C;
+    pub fn required_operators(&self) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
+        use oi_kit_inference_nn::NeuralOperatorCapabilities as C;
         self.units.iter().fold(
             C::BROADCAST_TO.union(C::SIGMOID).union(C::CAST_FLOAT),
             |required, unit| required.union(unit.mixer.required_operators()),
@@ -215,12 +217,14 @@ impl PredictionSpec {
         self.declarations()?;
         Ok(layout)
     }
-    fn declarations(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn declarations(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.shared.logical_parameters()?;
         for unit in &self.units {
             parameters.extend(unit.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -254,7 +258,8 @@ impl PredictionSpec {
             .map(|u| u.mixer.state_policy())
             .collect::<Result<Vec<_>, _>>()?;
         StateLayout::new(
-            eredu_core::LayerSchedule::new(policies.len(), policies).map_err(Error::backend)?,
+            oi_kit_inference_core::LayerSchedule::new(policies.len(), policies)
+                .map_err(Error::backend)?,
         )
         .map_err(Error::backend)
     }
@@ -266,7 +271,9 @@ impl PredictionUnitSpec {
     }
 }
 impl DeclareLogicalParameters for PredictionUnitSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let geometry = match &self.mixer {
             MixerSpec::Recurrent(spec) => spec.residual.geometry,
             MixerSpec::Indexed(spec) => spec.residual.geometry,
@@ -280,20 +287,22 @@ impl DeclareLogicalParameters for PredictionUnitSpec {
         }
         let mut parameters = self.mixer.logical_parameters()?;
         parameters.extend(self.feed_forward.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 }
 impl DeclareLogicalParameters for PredictionSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.state_geometry()?;
         self.declarations()
     }
 }
 
 /// Shared weights remain pinned while one prediction depth is acquired.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct PredictionShared<B: NeuralBackend> {
     fusion: PredictionFusion<B>,
@@ -321,7 +330,7 @@ impl<B: NeuralBackend> PredictionShared<B> {
     }
 }
 /// Materializable prediction block, consumed by the shared parameter-provider contract.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct PredictionUnit<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     mixer: Mixer<B>,
@@ -436,7 +445,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> PredictionUnit<B> {
     ) -> Result<PredictionForward<B::Tensor>, Error>
     where
         S: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let (rank, ranks) = self.tensor_partition.ok_or_else(|| {

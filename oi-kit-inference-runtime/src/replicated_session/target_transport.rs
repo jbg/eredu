@@ -1,5 +1,5 @@
 //! Bounded static-contribution transport inside the shared prediction transaction.
-use eredu_nn::{Error, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_nn::{Error, NeuralBackend, Tensor, TensorElementType};
 use sha2::{Digest, Sha256};
 
 /// The retained session's rank authority, agreement, publication and completion.
@@ -107,7 +107,7 @@ impl PredictionTensorAssemblyPlan {
         }
         checked_shape(&shape)?;
         let mut hash = Sha256::new();
-        hash.update(b"eredu-prediction-static-assembly-v1\0");
+        hash.update(b"oi-kit-inference-prediction-static-assembly-v1\0");
         hash.update((identity.len() as u64).to_le_bytes());
         hash.update(identity.as_bytes());
         hash.update(

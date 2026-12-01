@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::{
         RequestId, RequestStatus, Scheduler, SchedulerError, SchedulerLimits, SchedulerProgress,
         SchedulerReport, SemanticStateTransaction,
@@ -161,7 +161,7 @@ where
     config: VoiceChatSessionConfig,
     last_time: Duration,
     host_actions: Rc<()>,
-    snapshot_budget: Option<eredu_runtime::execution_control::SnapshotBudget>,
+    snapshot_budget: Option<oi_kit_inference_runtime::execution_control::SnapshotBudget>,
     failure: FailureSlot,
     lineage: Rc<RefCell<fork::ForkLineage>>,
 }
@@ -206,7 +206,7 @@ where
         state: VoiceChatPublicationState<S, D>,
         config: VoiceChatSessionConfig,
         last_time: Duration,
-        snapshot_budget: Option<eredu_runtime::execution_control::SnapshotBudget>,
+        snapshot_budget: Option<oi_kit_inference_runtime::execution_control::SnapshotBudget>,
         lineage: Rc<RefCell<fork::ForkLineage>>,
     ) -> Result<Self, VoiceChatSessionError> {
         let request = state.conversation().turn_identity().request();

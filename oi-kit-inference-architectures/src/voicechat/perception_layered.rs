@@ -1,6 +1,6 @@
 //! Perception equations over the shared resident and bounded unit traversal.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::perception_specs::{Declaration, PerceptionDeclaration};
 use super::{
@@ -8,17 +8,17 @@ use super::{
     perception::{PerceptionDimensions, PerceptionError, PerceptionOutput, PerceptionState},
     subsampling::CausalSubsampling,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         LayerCachePolicy, StateResidencyClass, StateTensorDimension, StateTensorDtype,
         StateTensorPolicy, StateTensorPresence, StateTensorRole,
     },
     BackendFailure, LayerSchedule,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Index, LinearOperator, NeuralBackend, Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -223,23 +223,23 @@ impl<T: Tensor> super::perception_rnnt::PerceptionCacheState for PerceptionRunti
         self.value.frames()
     }
 }
-impl<T> eredu_nn::RetainedTensorRoots<T> for PerceptionRuntimeState<T> {
+impl<T> oi_kit_inference_nn::RetainedTensorRoots<T> for PerceptionRuntimeState<T> {
     fn visit_retained_tensors<'a>(&'a self, visitor: &mut dyn FnMut(&'a T)) {
-        eredu_nn::RetainedTensorRoots::visit_retained_tensors(&self.value, visitor);
+        oi_kit_inference_nn::RetainedTensorRoots::visit_retained_tensors(&self.value, visitor);
     }
 }
-impl<T: eredu_runtime::execution_control::SnapshotValue>
-    eredu_runtime::execution_control::SnapshotValue for PerceptionRuntimeState<T>
+impl<T: oi_kit_inference_runtime::execution_control::SnapshotValue>
+    oi_kit_inference_runtime::execution_control::SnapshotValue for PerceptionRuntimeState<T>
 {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, BackendFailure> {
-        use eredu_core::execution_control::{ExecutionControlError, SnapshotEstimate};
+    ) -> Result<oi_kit_inference_core::execution_control::SnapshotEstimate, BackendFailure> {
+        use oi_kit_inference_core::execution_control::{ExecutionControlError, SnapshotEstimate};
         let bytes = self
             .layout
             .logical_metadata_bytes()
             .ok_or_else(|| BackendFailure::from_error(ExecutionControlError::Overflow))?;
-        eredu_runtime::execution_control::snapshot_value_estimate::<Self>([
+        oi_kit_inference_runtime::execution_control::snapshot_value_estimate::<Self>([
             self.value.estimate_snapshot_value(),
             Ok(SnapshotEstimate {
                 retained_bytes: bytes,
@@ -249,7 +249,7 @@ impl<T: eredu_runtime::execution_control::SnapshotValue>
     }
     fn copy_snapshot_value(
         &self,
-        retention: &eredu_runtime::execution_control::SnapshotRetention,
+        retention: &oi_kit_inference_runtime::execution_control::SnapshotRetention,
     ) -> Result<Self, BackendFailure> {
         Ok(Self {
             layout: self.layout.clone(),
@@ -358,7 +358,7 @@ pub struct PerceptionForward<T> {
 fn declared_parameters(
     declaration: &Declaration,
 ) -> Result<ArchitectureParameterDescription, PerceptionError> {
-    use eredu_runtime::ParameterGroupSpec;
+    use oi_kit_inference_runtime::ParameterGroupSpec;
     let graph = perception_graph()?;
     let layout = ExecutionUnitLayout::new(&graph, [1, declaration.blocks.len(), 1])?;
     let mut owned = Vec::new();
@@ -376,7 +376,7 @@ fn declared_parameters(
     add(
         0,
         0,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             super::perception_specs::SUBSAMPLING_ROOT,
             ParameterRole::Replicated,
             None,
@@ -390,7 +390,7 @@ fn declared_parameters(
             add(
                 1,
                 index,
-                eredu_runtime::logical_parameter_group(
+                oi_kit_inference_runtime::logical_parameter_group(
                     format!("{}.projections", ff.root),
                     ParameterRole::FeedForwardIntermediate,
                     Some(ff.network.up.output as usize),
@@ -414,7 +414,7 @@ fn declared_parameters(
         add(
             1,
             index,
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 format!("{}.projections", spec.attention.root),
                 ParameterRole::AttentionHeads,
                 Some(spec.attention.projection.geometry.query_heads() as usize),
@@ -442,7 +442,7 @@ fn declared_parameters(
         add(
             1,
             index,
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 format!("{}.replicated", spec.root),
                 ParameterRole::Replicated,
                 None,
@@ -454,7 +454,7 @@ fn declared_parameters(
     add(
         2,
         0,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             "stt_model.perception.proj",
             ParameterRole::Replicated,
             None,
@@ -503,16 +503,16 @@ pub(super) fn declared_local_dimensions(
             "perception requires equal complete attention head shards",
         ));
     }
-    let topology = eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(heads / local_heads, 1, 1, 1)
+    let topology = oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(heads / local_heads, 1, 1, 1)
             .map_err(|_| PerceptionError::Configuration("invalid perception tensor degree"))?,
         range.start / local_heads,
     )
     .map_err(|_| PerceptionError::Configuration("invalid perception tensor rank"))?;
     let expected =
-        eredu_runtime::derive_partitioned_local_layout(&description, topology).map_err(|_| {
-            PerceptionError::Configuration("perception tensor placement cannot be derived")
-        })?;
+        oi_kit_inference_runtime::derive_partitioned_local_layout(&description, topology).map_err(
+            |_| PerceptionError::Configuration("perception tensor placement cannot be derived"),
+        )?;
     if layout != &expected {
         return Err(PerceptionError::Configuration(
             "perception physical layout differs from its declared rank",
@@ -550,9 +550,9 @@ impl<B: NeuralBackend> ComponentKernel<B> for PerceptionKernel<B> {
     type Error = PerceptionError;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, PerceptionError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, PerceptionError> {
         let global = perception_state_layout(self.dimensions)?;
         let begin = state.global_layer_offset();
         let end = begin
@@ -566,7 +566,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for PerceptionKernel<B> {
                 "perception partition state differs from declared layout",
             ));
         }
-        eredu_runtime::ModelStateIdentity::new(
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             "nemotron_voicechat",
             "voicechat_perception",
             format!("{:?}:{:?}", self.dimensions, self.precision),
@@ -646,7 +646,7 @@ impl<B: NeuralBackend> ComponentEquations<B, PerceptionRuntimeState<B::Tensor>>
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut PerceptionRuntimeState<B::Tensor>,
         forward: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -892,19 +892,19 @@ where
 }
 
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<PerceptionError, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<PerceptionError, P>,
 ) -> PerceptionError {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => backend(error),
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => backend(error),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => backend(error),
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => backend(error),
     }
 }
 
 /// Bound perception weights with caller-owned Conformer state.
-pub type BoundPerception<B, P, C> = eredu_runtime::BoundLayerwiseComponent<
+pub type BoundPerception<B, P, C> = oi_kit_inference_runtime::BoundLayerwiseComponent<
     ComponentAdapter<ComponentDefinition, PerceptionKernel<B>>,
     B,
     P,
@@ -917,7 +917,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, PerceptionUnit<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn dimensions(&self) -> PerceptionDimensions {
         self.architecture().kernel().dimensions()

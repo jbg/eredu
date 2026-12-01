@@ -1,8 +1,8 @@
 //! Streaming synthesis over independently acquired LiquidCodec decoder weights.
 
 use super::*;
-use eredu_core::BackendFailure;
-use eredu_runtime::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_runtime::{
     ExecutionGraph, ExecutionGroupSpec, ExecutionUnitAddressMap, ExecutionUnitLayout,
     LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward, RuntimeLayerState,
 };
@@ -92,20 +92,20 @@ impl Declaration {
     /// Constructs the synthesis traversal through a generic parameter materializer.
     pub fn bind_decoder<B, M>(
         self,
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         invocations: ExecutionUnitAddressMap,
-        units: Vec<Vec<eredu_core::residency::parameter_binding::WeightBinding>>,
+        units: Vec<Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>>,
         context: &<B::Tensor as Tensor>::Context,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         mechanisms: &M,
     ) -> Result<PolicyDecoder<B, M::UnitPolicy<DecoderModule<B>>>, BackendFailure>
     where
         B: NeuralBackend,
-        M: eredu_runtime::ParameterUnitMechanisms<B>,
+        M: oi_kit_inference_runtime::ParameterUnitMechanisms<B>,
     {
         B::require_operator_capabilities(
             "LiquidCodec neural decoder",
-            eredu_nn::NeuralOperatorCapabilities::SIGMOID,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::SIGMOID,
         )
         .map_err(BackendFailure::from_error)?;
         if invocations
@@ -118,7 +118,7 @@ impl Declaration {
                 "LiquidCodec bindings differ from the retained decoder",
             )));
         }
-        let (policy, _) = eredu_runtime::bind_parameter_units(
+        let (policy, _) = oi_kit_inference_runtime::bind_parameter_units(
             mechanisms,
             source,
             invocations.clone(),

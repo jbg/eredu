@@ -1,18 +1,18 @@
 //! Communication and publication for the LFM3 language pipeline.
 
 use super::{PreparedLanguagePartition, SelectedLanguagePartition};
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     BoundaryDimensionContract, BoundaryRoleContract, CommunicationCompletionPolicy,
     CommunicationGroupRequirements, CommunicationManifest, CommunicationOperationRequirement,
     CommunicationRouteDescriptor, CommunicationRouteId, CommunicationTensorLimits,
     RoleExactBoundaryContract,
 };
-use eredu_core::communication::{CommunicationOperation, PipelineActivationDtype};
-use eredu_core::{
+use oi_kit_inference_core::communication::{CommunicationOperation, PipelineActivationDtype};
+use oi_kit_inference_core::{
     checkpoint::TensorDtype, BackendFailure, CollectiveGroupId, CompletionCancellationMode,
     ParallelRankTopology,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     project_communication_manifest, ArchitectureBoundary, ArchitectureGroupKind,
     LayeredPartitionDriver, PartitionBoundaryRoute, PartitionOutputPublication,
     PartitionedExecutionPlan, PipelineWireContract, TopologyCommunicationPlan,
@@ -56,7 +56,7 @@ impl SelectedLanguagePartition {
             });
         let vocab = args.vocab_size as usize;
         let max_hidden = hidden.checked_mul(context).ok_or_else(|| {
-            failure(eredu_nn::Error::backend(
+            failure(oi_kit_inference_nn::Error::backend(
                 "LFM3 pipeline hidden extent overflow",
             ))
         })?;
@@ -70,7 +70,7 @@ impl SelectedLanguagePartition {
         };
         let output_positions = self.vocabulary_prefix().map_or(1, |_| context);
         let max_output = vocab.checked_mul(output_positions).ok_or_else(|| {
-            failure(eredu_nn::Error::backend(
+            failure(oi_kit_inference_nn::Error::backend(
                 "LFM3 pipeline output extent overflow",
             ))
         })?;

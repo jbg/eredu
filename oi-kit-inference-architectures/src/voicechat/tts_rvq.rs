@@ -8,8 +8,10 @@ use super::{
     config::TtsConfig,
     tts_mog::{f32_shape, TtsError},
 };
-use eredu_codec::prvq::{quantize_residual_with_norms_and_score_reduction, DistanceMetric};
-use eredu_nn::{
+use oi_kit_inference_codec::prvq::{
+    quantize_residual_with_norms_and_score_reduction, DistanceMetric,
+};
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, Index, LinearOperator, NeuralBackend, Parameter, Parameterized,
     Tensor, TensorElementType,
 };
@@ -153,13 +155,13 @@ pub struct RvqBank<B: NeuralBackend> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for RvqBank<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         self.table.visit_parameters(visitor);
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         self.squared_norms.get_mut().take();
         self.table.visit_parameters_mut(visitor);
@@ -316,7 +318,9 @@ impl<B: NeuralBackend> RvqBank<B> {
                 context,
                 |scores| {
                     transition(phase + 1, true, scores.map_err(TtsError::from)).map_err(|error| {
-                        eredu_codec::Error::Backend(eredu_core::BackendFailure::from_error(error))
+                        oi_kit_inference_codec::Error::Backend(
+                            oi_kit_inference_core::BackendFailure::from_error(error),
+                        )
                     })
                 },
             );
@@ -423,13 +427,13 @@ impl<B: NeuralBackend> RvqProjection<B> {
 
 /// Resident RVQ execution through the same bank/projection traversal as bounded providers.
 pub struct RvqRefinement<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             super::tts_rvq_layered::RvqKernel<B>,
         >,
         B,
-        eredu_runtime::StatelessComponentState,
+        oi_kit_inference_runtime::StatelessComponentState,
     >,
 }
 impl<B: NeuralBackend> std::fmt::Debug for RvqRefinement<B> {
@@ -442,7 +446,7 @@ impl<B: NeuralBackend> std::fmt::Debug for RvqRefinement<B> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for RvqRefinement<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for group in self.runtime.units() {
             for unit in group {
@@ -452,7 +456,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for RvqRefinement<B> {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for group in self.runtime.units_mut() {
             for unit in group {
@@ -477,7 +481,7 @@ impl<B: NeuralBackend> RvqRefinement<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, TtsError> {
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::new(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::new(
                 super::tts_rvq_layered::RvqKernel::new(super::tts_rvq_specs::RvqDeclaration::new(
                     RvqDimensions {
                         cardinality,
@@ -488,7 +492,7 @@ impl<B: NeuralBackend> RvqRefinement<B> {
                 .into_component()?,
                 context,
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Adopts independently materialized codebook and shared projection units.
@@ -499,14 +503,14 @@ impl<B: NeuralBackend> RvqRefinement<B> {
     ) -> Result<Self, TtsError> {
         use super::tts_rvq_layered::{RvqKernel, RvqUnit};
         Ok(Self {
-            runtime: eredu_runtime::ResidentRuntime::from_units(
+            runtime: oi_kit_inference_runtime::ResidentRuntime::from_units(
                 RvqKernel::new(declaration)?.into_component()?,
                 vec![
                     vec![RvqUnit::Bank(bank)],
                     vec![RvqUnit::Projection(projection)],
                 ],
             )
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?,
+            .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?,
         })
     }
     /// Exact selected feedback geometry.
@@ -620,7 +624,7 @@ impl<B: NeuralBackend> RvqRefinement<B> {
         input: super::tts_rvq_layered::RvqInput<'_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<(B::Tensor, super::tts_rvq_layered::RvqForward<B::Tensor>), TtsError> {
-        let mut state = eredu_runtime::StatelessComponentState::new()?;
+        let mut state = oi_kit_inference_runtime::StatelessComponentState::new()?;
         self.runtime
             .forward_with_context(input, &mut state, context)
     }

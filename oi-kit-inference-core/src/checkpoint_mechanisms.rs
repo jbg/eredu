@@ -1,11 +1,11 @@
 //! Native materialization and transfer contracts for prepared checkpoint weights.
 
 use crate::{BackendFailure, Completion, SubmissionBackend};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     store::{CheckpointLease, CheckpointSource},
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 /// Native tile submission and readback for bounded checkpoint conversion.
 pub mod bounded_quantization;
@@ -57,7 +57,7 @@ pub trait CheckpointParameterBackend: NeuralBackend {
     fn materialize_recipe_with_layout(
         recipe: &DerivedWeightRecipe,
         source: &dyn CheckpointSource,
-        layout: eredu_nn::ParameterStorageLayout,
+        layout: oi_kit_inference_nn::ParameterStorageLayout,
         context: &Self::MaterializationContext,
     ) -> Result<Self::Materialization, Self::ParameterError> {
         let _ = layout;
@@ -97,12 +97,12 @@ pub struct ParameterBindingTarget {
     /// Logical shape expected by the destination.
     pub shape: Vec<usize>,
     /// Logical dtype expected by the destination.
-    pub dtype: eredu_checkpoint::recipe::RecipeDtype,
+    pub dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
     /// Source dtypes the backend can bind to this slot in addition to `dtype`.
     ///
     /// Admission preserves the recipe's dtype and byte accounting; it does not
     /// request conversion to the unloaded slot's initial dtype.
-    pub permitted_source_dtypes: Vec<eredu_checkpoint::recipe::RecipeDtype>,
+    pub permitted_source_dtypes: Vec<oi_kit_inference_checkpoint::recipe::RecipeDtype>,
 }
 
 /// Backend facts and encoding operations used by exact portable binding.
@@ -222,7 +222,7 @@ pub trait ModelBindingResources {
     fn floating_state_element(
         &self,
         source: &crate::checkpoint::TensorDtype,
-    ) -> Option<eredu_nn::TensorElementType>;
+    ) -> Option<oi_kit_inference_nn::TensorElementType>;
 
     /// Reports the native observation hooks.
     fn observation_mechanisms(&self) -> crate::ObservationMechanisms;
@@ -243,7 +243,7 @@ pub struct RankedTextPlacement;
 /// Exact native contexts and resource factories used to install text routes.
 pub trait TextBindingResources: ModelBindingResources {
     /// Native neural operators.
-    type Neural: eredu_nn::NeuralBackend;
+    type Neural: oi_kit_inference_nn::NeuralBackend;
     /// Native tensor and page storage used by portable state owners.
     type CacheStorage;
     /// Native predictor materialization hooks.
@@ -260,11 +260,11 @@ pub trait TextBindingContext<'a>: TextBindingResources {
     /// Borrows the exact execution context.
     fn text_execution(
         &'a self,
-    ) -> &'a <<Self::Neural as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context;
+    ) -> &'a <<Self::Neural as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context;
     /// Borrows the checkpoint materialization context.
     fn text_weights(
         &'a self,
-    ) -> &'a <<Self::Neural as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context;
+    ) -> &'a <<Self::Neural as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context;
     /// Borrows the local storage and native resource factories.
     fn text_resources(&'a self) -> Self::TextResources;
 }
@@ -276,7 +276,7 @@ pub trait TextPublicationResources {
     /// Native storage operations for any retained parameter bank.
     type BankStorage: crate::residency::observations::DenseResidencyMechanisms
         + crate::residency::NativeBankMechanisms<
-            Backend: eredu_nn::GroupedNeuralBackend<
+            Backend: oi_kit_inference_nn::GroupedNeuralBackend<
                 Tensor = <Self::Values as crate::backend::NativeTextValues>::Tensor,
             >,
             BankError = <Self::Values as crate::backend::NativeTextValues>::Error,
@@ -307,7 +307,7 @@ pub trait NativePredictionRead: crate::backend::NativeTextValues {
     type Reader<'a>;
     /// Opens a reader over the selected source and context.
     fn prediction_reader(
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         queue: &Self::Context,
     ) -> Self::Reader<'_>;
 }
@@ -320,7 +320,8 @@ where
     /// Allocator for exact pipeline boundary tensor shapes.
     type Allocator: crate::communication::PartitionTensorAllocator<B> + 'static;
     /// Native movement of rows for an admitted expert wave.
-    type ExpertMovement: eredu_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor> + 'static;
+    type ExpertMovement: oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement<B::Tensor>
+        + 'static;
 
     /// Supplies the rank's boundary tensor allocator.
     fn rank_allocator(&self) -> Self::Allocator;
@@ -369,7 +370,7 @@ pub trait ParameterReadScope {
         + Send
         + Sync
         + From<crate::BackendFailure>
-        + From<eredu_checkpoint::store::StoreError>
+        + From<oi_kit_inference_checkpoint::store::StoreError>
         + 'static;
 
     /// Number of slots available for staging ordinary materialization batches.
@@ -378,14 +379,17 @@ pub trait ParameterReadScope {
     /// Checks whether an exact binding can be initialized directly.
     fn direct_read(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
         binding: &crate::residency::parameter_binding::WeightBinding,
     ) -> Result<Option<Self::DirectRead>, Self::Error>;
 
     /// Submits byte-preserving reads into the requested layouts, in order.
     fn submit_direct(
         &mut self,
-        reads: Vec<(Self::DirectRead, eredu_nn::ParameterStorageLayout)>,
+        reads: Vec<(
+            Self::DirectRead,
+            oi_kit_inference_nn::ParameterStorageLayout,
+        )>,
     ) -> Result<Self::Pending, Self::Error>;
 
     /// Submits conversion or transfer for an exact source lease or derived recipe.
@@ -411,10 +415,10 @@ pub trait ParameterReadScope {
 /// The exact input of an ordinary parameter conversion or transfer.
 pub enum ParameterReadInput<'a> {
     /// Prepared checkpoint bytes for a directly bound source tensor.
-    Lease(eredu_checkpoint::store::CheckpointLease),
+    Lease(oi_kit_inference_checkpoint::store::CheckpointLease),
     /// A derived recipe and the restricted source supplying its inputs.
     Recipe(
-        &'a eredu_checkpoint::recipe::DerivedWeightRecipe,
-        &'a dyn eredu_checkpoint::store::CheckpointSource,
+        &'a oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        &'a dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ),
 }

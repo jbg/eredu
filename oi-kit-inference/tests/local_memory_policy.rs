@@ -1,17 +1,17 @@
 //! Native local-adapter policy coverage, separate from portable conformance.
 #![cfg(feature = "mlx")]
 
-use eredu::api::{GenerationMemoryOptions, GenerationMemoryPlacement};
-use eredu_backend_mlx::{
+use oi_kit_inference::api::{GenerationMemoryOptions, GenerationMemoryPlacement};
+use oi_kit_inference_backend_mlx::{
     allocator_cache_limit, allocator_cache_policy, preserve_allocator_cache_policy,
     set_allocator_cache_limit, MlxAllocatorCacheDefaults,
 };
-use eredu_core::InputTokenCount;
+use oi_kit_inference_core::InputTokenCount;
 
 #[test]
 fn runtime_default_policy_and_forecast_observation() {
-    use eredu_core::AllocatorCachePolicySource as Source;
-    let Ok(scenario) = std::env::var("EREDU_LOCAL_CACHE_POLICY_SCENARIO") else {
+    use oi_kit_inference_core::AllocatorCachePolicySource as Source;
+    let Ok(scenario) = std::env::var("OI_KIT_INFERENCE_LOCAL_CACHE_POLICY_SCENARIO") else {
         for scenario in ["automatic", "preserved", "explicit", "disabled"] {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
@@ -19,7 +19,7 @@ fn runtime_default_policy_and_forecast_observation() {
                     "runtime_default_policy_and_forecast_observation",
                     "--nocapture",
                 ])
-                .env("EREDU_LOCAL_CACHE_POLICY_SCENARIO", scenario)
+                .env("OI_KIT_INFERENCE_LOCAL_CACHE_POLICY_SCENARIO", scenario)
                 .output()
                 .unwrap();
             assert!(
@@ -44,15 +44,15 @@ fn runtime_default_policy_and_forecast_observation() {
     assert_eq!(initial.source, Source::NativeDefault);
     let input = InputTokenCount::text(16);
     let before = GenerationMemoryOptions::for_backend(
-        &eredu_backend_mlx::MlxBackendFactory::default(),
+        &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
         input,
         GenerationMemoryPlacement::Host,
     );
     assert_eq!(allocator_cache_policy().unwrap(), initial);
     assert!(before.backend_overhead.detail.contains("NativeDefault"));
-    let cpu = eredu_core::DevicePlan::new("mlx", "cpu:0").unwrap();
+    let cpu = oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap();
     let device_options = GenerationMemoryOptions::for_backend_device(
-        &eredu_backend_mlx::MlxBackendFactory::default(),
+        &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
         input,
         &cpu,
     )
@@ -74,7 +74,7 @@ fn runtime_default_policy_and_forecast_observation() {
     assert_eq!(allocator_cache_policy().unwrap(), initial);
     match scenario.as_str() {
         "automatic" => {
-            eredu_runtime::automatic_support::initialize_allocator_defaults(Some(
+            oi_kit_inference_runtime::automatic_support::initialize_allocator_defaults(Some(
                 &MlxAllocatorCacheDefaults,
             ))
             .unwrap();
@@ -116,13 +116,13 @@ fn runtime_default_policy_and_forecast_observation() {
             assert_eq!(configured.limit_bytes, initial.limit_bytes);
         }
     }
-    eredu_runtime::automatic_support::initialize_allocator_defaults(Some(
+    oi_kit_inference_runtime::automatic_support::initialize_allocator_defaults(Some(
         &MlxAllocatorCacheDefaults,
     ))
     .unwrap();
     assert_eq!(allocator_cache_policy().unwrap(), configured);
     let forecast = GenerationMemoryOptions::for_backend(
-        &eredu_backend_mlx::MlxBackendFactory::default(),
+        &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
         input,
         GenerationMemoryPlacement::Host,
     );
@@ -142,15 +142,15 @@ fn local_forecast_rejects_invalid_or_undiscovered_devices() {
         ("mlx", "cpu:1234"),
     ] {
         let error = GenerationMemoryOptions::for_backend_device(
-            &eredu_backend_mlx::MlxBackendFactory::default(),
+            &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
             InputTokenCount::text(16),
-            &eredu_core::DevicePlan::new(backend, device).unwrap(),
+            &oi_kit_inference_core::DevicePlan::new(backend, device).unwrap(),
         )
         .unwrap_err();
         assert!(matches!(
             error,
-            eredu::api::GenerationForecastError::Capability(
-                eredu_core::CapabilityError::InvalidConfiguration { .. }
+            oi_kit_inference::api::GenerationForecastError::Capability(
+                oi_kit_inference_core::CapabilityError::InvalidConfiguration { .. }
             )
         ));
     }
@@ -177,7 +177,7 @@ fn local_forecast_observes_and_restores_allocator_cache_policy() {
     let _restore = Restore(original);
     let input = InputTokenCount::text(16);
     let initial = GenerationMemoryOptions::for_backend(
-        &eredu_backend_mlx::MlxBackendFactory::default(),
+        &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
         input,
         GenerationMemoryPlacement::Host,
     );
@@ -185,14 +185,14 @@ fn local_forecast_observes_and_restores_allocator_cache_policy() {
     assert_eq!(allocator_cache_limit().unwrap(), original);
     assert_eq!(set_allocator_cache_limit(0).unwrap(), original);
     let zero = GenerationMemoryOptions::for_backend(
-        &eredu_backend_mlx::MlxBackendFactory::default(),
+        &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
         input,
         GenerationMemoryPlacement::Host,
     );
     assert_eq!(zero.backend_overhead.upper_bytes, Some(64 * 1024 * 1024));
     assert_eq!(set_allocator_cache_limit(1024 * 1024).unwrap(), 0);
     let changed = GenerationMemoryOptions::for_backend(
-        &eredu_backend_mlx::MlxBackendFactory::default(),
+        &oi_kit_inference_backend_mlx::MlxBackendFactory::default(),
         input,
         GenerationMemoryPlacement::Host,
     );

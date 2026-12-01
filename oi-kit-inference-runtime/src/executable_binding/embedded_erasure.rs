@@ -16,12 +16,12 @@ use crate::{
     LayeredArchitecture, ReplicatedTextExecutionStrategy, ReplicatedTextSession,
     ReplicatedTextSessionMechanisms, RuntimeState,
 };
-use eredu_core::backend::TextExecutableTypes;
-use eredu_core::{
+use oi_kit_inference_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::{
     speculative::{erasure::ErasedGenerationExecutor, GenerationExecutorTypes},
     BackendFailure, BackendFailureKind, SubmissionBackend,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, HyperNeuralBackend, ParameterSlotVisitor,
     Parameterized, Tensor, TensorParallelGroupedNeuralBackend,
 };
@@ -47,7 +47,7 @@ pub trait TextExecutablePrediction<M: TextExecutableTypes, Model>: Sized {
     /// Visits loaded prediction parameter slots.
     fn visit_parameter_slots(
         &mut self,
-        _visitor: &mut dyn eredu_nn::ParameterSlotVisitor<M::Tensor>,
+        _visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<M::Tensor>,
     ) {
     }
     /// Borrows one selected parameter module under its native lease.
@@ -71,8 +71,8 @@ impl<M: TextExecutableTypes, Model> TextExecutablePrediction<M, Model> for NoSel
 
 struct Slots<'a, T>(&'a mut dyn ParameterSlotVisitor<T>);
 
-impl<'a, T: 'a> eredu_nn::ParameterVisitorMut<'a, T> for Slots<'_, T> {
-    fn visit_mut(&mut self, metadata: eredu_nn::ParameterMetadata, value: &'a mut T) {
+impl<'a, T: 'a> oi_kit_inference_nn::ParameterVisitorMut<'a, T> for Slots<'_, T> {
+    fn visit_mut(&mut self, metadata: oi_kit_inference_nn::ParameterMetadata, value: &'a mut T) {
         self.0.visit_slot(metadata, value);
     }
 }
@@ -114,7 +114,7 @@ impl<B, X, E> PredictionModuleVisitor<B, X> for VisitSlots<'_, B::Tensor>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
         + HyperNeuralBackend,
     X: PredictionExtensionMaterializer<B, Error = E>,
 {
@@ -140,7 +140,7 @@ impl<B, X, E> PredictionModuleVisitor<B, X> for VisitSelectedSlots<'_, '_, B::Te
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
         + HyperNeuralBackend,
     X: PredictionExtensionMaterializer<B, Error = E>,
     E: From<BackendFailure>,
@@ -180,7 +180,7 @@ impl<B, X, E> PredictionModuleVisitor<B, X> for PublishSlots<'_, B::Tensor>
 where
     B: BlockwiseAttentionBackend
         + DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
         + HyperNeuralBackend,
     X: PredictionExtensionMaterializer<B, Error = E>,
 {
@@ -210,13 +210,14 @@ impl<A, B, S, R, D, I, N, P, M, X>
     TextExecutablePrediction<M, BoundTextSession<ReplicatedTextSession<A, B, R, D>, I, N, Self>>
     for SelectedPrediction<P>
 where
-    B: SubmissionBackend<Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context>
-        + BlockwiseAttentionBackend
+    B: SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        > + BlockwiseAttentionBackend
         + DistributedNeuralBackend
         + TensorParallelGroupedNeuralBackend
         + HyperNeuralBackend,
     S: RuntimeState<B> + 'static,
-    A: LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     R: ReplicatedTextSessionMechanisms<A, B, State = S>,
     R::PolicyError: std::error::Error + Send + Sync + 'static,
     R::Error: std::error::Error + Send + Sync + 'static,

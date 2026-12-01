@@ -7,17 +7,17 @@ mod inkling2_vision;
 #[path = "support/inkling2_vision.rs"]
 mod inkling2_vision_case;
 
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::{error::Error, MlxBackend},
     MlxTensor,
 };
 use safemlx::{Array, Stream};
 
-type MlxModelSession = eredu_runtime::text_session_driver::PreparedTextDriver<
+type MlxModelSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
     MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
-use eredu_core::ModelRuntime;
+use oi_kit_inference_core::ModelRuntime;
 use safemlx::Dtype;
 
 fn execution_streams() -> (Stream, Stream) {
@@ -47,12 +47,12 @@ fn released_diffusion_gguf_public_loader_matches_cached_reference() {
 }
 
 fn released_public_loader_reference(gguf: bool) {
-    use eredu_nn::Tensor;
+    use oi_kit_inference_nn::Tensor;
     let root = std::path::PathBuf::from(
-        std::env::var_os("EREDU_DIFFUSION_CHECKPOINT").expect("checkpoint path"),
+        std::env::var_os("OI_KIT_INFERENCE_DIFFUSION_CHECKPOINT").expect("checkpoint path"),
     );
     let reference_path = std::path::PathBuf::from(
-        std::env::var_os("EREDU_DIFFUSION_REFERENCE").expect("reference path"),
+        std::env::var_os("OI_KIT_INFERENCE_DIFFUSION_REFERENCE").expect("reference path"),
     );
     let manifest: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join("source_manifest.json")).unwrap()).unwrap();
@@ -68,17 +68,19 @@ fn released_public_loader_reference(gguf: bool) {
     );
     let (stream, weights) = execution_streams();
     let reference = Array::load_safetensors(reference_path, &stream).unwrap();
-    let backend = eredu_backend_mlx::native::backend(&stream, &weights);
-    let request = eredu_core::ModelLoadOptions::new(
-        eredu_runtime::NormalizedLoadRequest::default().with_weight_residency(
-            eredu_runtime::WeightResidency::with_independent_parameter_banks(
-                eredu_runtime::OrdinaryWeightResidency::FullyResident,
+    let backend = oi_kit_inference_backend_mlx::native::backend(&stream, &weights);
+    let request = oi_kit_inference_core::ModelLoadOptions::new(
+        oi_kit_inference_runtime::NormalizedLoadRequest::default().with_weight_residency(
+            oi_kit_inference_runtime::WeightResidency::with_independent_parameter_banks(
+                oi_kit_inference_runtime::OrdinaryWeightResidency::FullyResident,
                 Default::default(),
             ),
         ),
     );
     let path = if gguf {
-        std::path::PathBuf::from(std::env::var_os("EREDU_DIFFUSION_GGUF").expect("GGUF path"))
+        std::path::PathBuf::from(
+            std::env::var_os("OI_KIT_INFERENCE_DIFFUSION_GGUF").expect("GGUF path"),
+        )
     } else {
         root
     };
@@ -88,14 +90,14 @@ fn released_public_loader_reference(gguf: bool) {
             "24523b6c833c9ce9f5f34f9b333ab1517d73d6f1e76a103645353114c8028bc5"
         );
     }
-    let model = eredu_core::load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+    let model = oi_kit_inference_core::load_model::<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         &path,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
         request,
     )
     .unwrap();
@@ -180,7 +182,7 @@ fn released_public_loader_reference(gguf: bool) {
     ];
     let mut feedback = None;
     for (step, (tokens, canvas)) in cases.into_iter().enumerate() {
-        let prompt = eredu_runtime::text_session_driver::prepare_plain_text_prompt(
+        let prompt = oi_kit_inference_runtime::text_session_driver::prepare_plain_text_prompt(
             runtime.backend(),
             tokens.to_vec(),
         )
@@ -209,11 +211,11 @@ fn released_public_loader_reference(gguf: bool) {
                     let output = model.as_mut().attention_forward_with_observer(
                         &canvas,
                         Some(shared_feedback),
-                        eredu_core::decoding::AttentionInvocation::DIFFUSION,
+                        oi_kit_inference_core::decoding::AttentionInvocation::DIFFUSION,
                         None,
                         false,
                         &stream,
-                        &mut eredu_runtime::NoopObserver,
+                        &mut oi_kit_inference_runtime::NoopObserver,
                     )?;
                     output.evaluated()?;
                     Ok(output)
@@ -234,11 +236,11 @@ fn released_public_loader_reference(gguf: bool) {
                 let output = model.as_mut().attention_forward_with_observer(
                     &canvas,
                     feedback.as_ref(),
-                    eredu_core::decoding::AttentionInvocation::DIFFUSION,
+                    oi_kit_inference_core::decoding::AttentionInvocation::DIFFUSION,
                     None,
                     false,
                     &stream,
-                    &mut eredu_runtime::NoopObserver,
+                    &mut oi_kit_inference_runtime::NoopObserver,
                 )?;
                 output.evaluated()?;
                 Ok(output)
@@ -261,9 +263,9 @@ fn released_public_loader_reference(gguf: bool) {
                 .unwrap()
                 .cast_float(
                     if gguf {
-                        eredu_nn::TensorElementType::F32
+                        oi_kit_inference_nn::TensorElementType::F32
                     } else {
-                        eredu_nn::TensorElementType::Bf16
+                        oi_kit_inference_nn::TensorElementType::Bf16
                     },
                     &stream,
                 )

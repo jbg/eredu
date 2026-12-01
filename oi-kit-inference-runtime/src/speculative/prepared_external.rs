@@ -1,8 +1,8 @@
 //! Source and mechanism handoff for external draft construction.
 
 use crate::SelectedSpeculativeRealization;
-use eredu_core::speculative::assistant::ExternalAssistantBinder;
-use eredu_core::TokenizerCompatibilityProof;
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder;
+use oi_kit_inference_core::TokenizerCompatibilityProof;
 
 use super::{
     BoundAssistantRefVisitor, BoundAssistantVisitor, ExternalAssistantConstruction,
@@ -216,7 +216,7 @@ pub enum PreparedExternalDraft<A, S> {
 }
 
 /// Independent decoder and discovery retained from portable model construction.
-pub trait IndependentDraftModel<E: eredu_core::backend::TextExecutableTypes> {
+pub trait IndependentDraftModel<E: oi_kit_inference_core::backend::TextExecutableTypes> {
     /// Borrows the decoder for storage observation.
     fn executable(&self) -> &(dyn crate::executable_binding::ErasedTextExecutable<E> + 'static);
 
@@ -229,10 +229,10 @@ pub trait IndependentDraftModel<E: eredu_core::backend::TextExecutableTypes> {
     fn memory_geometry(
         &self,
         residency: Option<&crate::ResidencyReport>,
-    ) -> Result<crate::memory_forecast::LoadedMemoryGeometry, eredu_core::CapabilityError>;
+    ) -> Result<crate::memory_forecast::LoadedMemoryGeometry, oi_kit_inference_core::CapabilityError>;
 }
 
-impl<E: eredu_core::backend::TextExecutableTypes, C, P, T> IndependentDraftModel<E>
+impl<E: oi_kit_inference_core::backend::TextExecutableTypes, C, P, T> IndependentDraftModel<E>
     for crate::executable_binding::LoadedTextExecutable<
         crate::executable_binding::InstalledTextExecutable<E>,
         C,
@@ -253,19 +253,20 @@ impl<E: eredu_core::backend::TextExecutableTypes, C, P, T> IndependentDraftModel
     fn memory_geometry(
         &self,
         residency: Option<&crate::ResidencyReport>,
-    ) -> Result<crate::memory_forecast::LoadedMemoryGeometry, eredu_core::CapabilityError> {
+    ) -> Result<crate::memory_forecast::LoadedMemoryGeometry, oi_kit_inference_core::CapabilityError>
+    {
         self.memory_geometry(residency)
     }
 }
 
 /// Selected installation retained alongside the backend's completion resources.
-pub struct InstalledExternalDraft<D, E: eredu_core::backend::TextExecutableTypes> {
+pub struct InstalledExternalDraft<D, E: oi_kit_inference_core::backend::TextExecutableTypes> {
     execution: ExternalDraftExecution<D, E>,
     target_identity: String,
 }
 
 /// Constructed external executor paired with its retained portable selection.
-pub enum ExternalDraftExecution<D, E: eredu_core::backend::TextExecutableTypes> {
+pub enum ExternalDraftExecution<D, E: oi_kit_inference_core::backend::TextExecutableTypes> {
     /// Target-feature-conditioned assistant.
     Assistant(BoundAssistant<D>),
     /// Independently placed ordinary draft model.
@@ -279,7 +280,7 @@ pub enum ExternalDraftExecution<D, E: eredu_core::backend::TextExecutableTypes> 
     },
 }
 
-impl<D, E: eredu_core::backend::TextExecutableTypes> InstalledExternalDraft<D, E> {
+impl<D, E: oi_kit_inference_core::backend::TextExecutableTypes> InstalledExternalDraft<D, E> {
     pub(super) fn into_parts(self) -> (ExternalDraftExecution<D, E>, String) {
         (self.execution, self.target_identity)
     }
@@ -328,8 +329,10 @@ struct ObserveAssistantConversions;
 
 impl<B: ExternalAssistantBinder> BoundAssistantRefVisitor<B> for ObserveAssistantConversions {
     type Output = Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
+        oi_kit_inference_core::BackendFailure,
     >;
 
     fn visit<A: ExternalAssistantConstruction>(
@@ -344,8 +347,8 @@ struct TrimAssistantConversions;
 
 impl<B: ExternalAssistantBinder> BoundAssistantVisitor<B> for TrimAssistantConversions {
     type Output = Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     >;
 
     fn visit<A: ExternalAssistantConstruction>(
@@ -359,11 +362,11 @@ impl<B: ExternalAssistantBinder> BoundAssistantVisitor<B> for TrimAssistantConve
 impl<D> BoundAssistant<D> {
     pub(crate) fn memory_profile<B>(
         &self,
-        memory: eredu_core::capability::ParameterMemoryFacts,
+        memory: oi_kit_inference_core::capability::ParameterMemoryFacts,
         scratch: crate::memory_estimation::MemoryBytes,
     ) -> Result<
         Option<crate::memory_forecast::ConditionedAssistantMemoryProfile>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::BackendFailure,
     >
     where
         B: ExternalAssistantBinder,
@@ -378,7 +381,7 @@ impl<D> BoundAssistant<D> {
 }
 
 struct ObserveAssistantMemory {
-    memory: eredu_core::capability::ParameterMemoryFacts,
+    memory: oi_kit_inference_core::capability::ParameterMemoryFacts,
     residency: crate::LayerWeightResidency,
     scratch: crate::memory_estimation::MemoryBytes,
 }
@@ -386,7 +389,7 @@ struct ObserveAssistantMemory {
 impl<B: ExternalAssistantBinder> BoundAssistantRefVisitor<B> for ObserveAssistantMemory {
     type Output = Result<
         Option<crate::memory_forecast::ConditionedAssistantMemoryProfile>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::BackendFailure,
     >;
 
     fn visit<A: ExternalAssistantConstruction>(
@@ -397,13 +400,15 @@ impl<B: ExternalAssistantBinder> BoundAssistantRefVisitor<B> for ObserveAssistan
     }
 }
 
-impl<D, E: eredu_core::backend::TextExecutableTypes> InstalledExternalDraft<D, E> {
+impl<D, E: oi_kit_inference_core::backend::TextExecutableTypes> InstalledExternalDraft<D, E> {
     /// Reports the admitted participant's conversion budget and current allocation.
     pub fn parameter_conversion_retention<B: ExternalAssistantBinder>(
         &self,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
+        oi_kit_inference_core::BackendFailure,
     >
     where
         D: BoundAssistantDispatch<B>,
@@ -422,8 +427,8 @@ impl<D, E: eredu_core::backend::TextExecutableTypes> InstalledExternalDraft<D, E
     pub fn trim_parameter_conversions<B: ExternalAssistantBinder>(
         &mut self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     >
     where
         D: BoundAssistantDispatch<B>,
@@ -441,7 +446,7 @@ impl<D, E: eredu_core::backend::TextExecutableTypes> InstalledExternalDraft<D, E
     /// Projects memory for a selected conditioned assistant.
     pub fn conditioned_memory_profile<B: ExternalAssistantBinder>(
         &self,
-        memory: eredu_core::capability::ParameterMemoryFacts,
+        memory: oi_kit_inference_core::capability::ParameterMemoryFacts,
         scratch: crate::memory_estimation::MemoryBytes,
     ) -> Result<
         Option<crate::memory_forecast::ConditionedAssistantMemoryProfile>,
@@ -459,7 +464,7 @@ impl<D, E: eredu_core::backend::TextExecutableTypes> InstalledExternalDraft<D, E
     /// Projects the selected independent decoder using its installed parameter heads.
     pub fn autoregressive_memory_facts(
         &self,
-        memory: eredu_core::capability::ParameterMemoryFacts,
+        memory: oi_kit_inference_core::capability::ParameterMemoryFacts,
     ) -> Result<
         Option<crate::memory_forecast::LoadedMemoryProfile>,
         crate::memory_forecast::GenerationForecastError,
@@ -480,26 +485,30 @@ impl<A, S> PreparedExternalDraft<A, S> {
         target_identity: &str,
     ) -> Result<
         super::InstalledDraftSession<M::AssistantBinder, M::Resources>,
-        eredu_core::AutomaticPlanningError,
+        oi_kit_inference_core::AutomaticPlanningError,
     >
     where
-        M: eredu_core::automatic::DraftBindingResources<
+        M: oi_kit_inference_core::automatic::DraftBindingResources<
             Payload = InstalledExternalDraft<D, E>,
             AssistantBinder: ExternalAssistantBinder<
-                Error = <M::Backend as eredu_core::BackendProvider>::Error,
+                Error = <M::Backend as oi_kit_inference_core::BackendProvider>::Error,
             >,
         >,
         D: 'static,
-        E: eredu_core::backend::TextExecutableTypes,
+        E: oi_kit_inference_core::backend::TextExecutableTypes,
         A: PreparedAssistantExecution<M::AssistantBinder, Output = BoundAssistant<D>>,
-        S: eredu_core::BindModelSources<M::Backend, Model: IndependentDraftModel<E> + 'static>,
+        S: oi_kit_inference_core::BindModelSources<
+            M::Backend,
+            Model: IndependentDraftModel<E> + 'static,
+        >,
     {
-        let construction_error = |error: <M::Backend as eredu_core::BackendProvider>::Error| {
-            eredu_core::AutomaticPlanningError::Backend {
-                operation: "realize_external_drafter",
-                message: error.to_string(),
-            }
-        };
+        let construction_error =
+            |error: <M::Backend as oi_kit_inference_core::BackendProvider>::Error| {
+                oi_kit_inference_core::AutomaticPlanningError::Backend {
+                    operation: "realize_external_drafter",
+                    message: error.to_string(),
+                }
+            };
         let execution = match self {
             Self::Assistant(prepared) => ExternalDraftExecution::Assistant(
                 prepared
@@ -511,10 +520,12 @@ impl<A, S> PreparedExternalDraft<A, S> {
                 let (backend, placement) = mechanisms.model_binding();
                 let model = sources
                     .construct_model(backend, placement)
-                    .map_err(|error| eredu_core::AutomaticPlanningError::Backend {
-                        operation: "realize_external_drafter",
-                        message: error.to_string(),
-                    })?;
+                    .map_err(
+                        |error| oi_kit_inference_core::AutomaticPlanningError::Backend {
+                            operation: "realize_external_drafter",
+                            message: error.to_string(),
+                        },
+                    )?;
                 ExternalDraftExecution::Autoregressive {
                     model: Box::new(model.into_inner()),
                     selected,

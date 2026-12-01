@@ -76,7 +76,7 @@ pub(in crate::discovery) fn unit(
 fn kda(
     g: &mut Builder,
     spec: &crate::kimi_linear::specs::KdaSpec,
-    input_norm: &eredu_nn::NormalizationConstructionSpec,
+    input_norm: &oi_kit_inference_nn::NormalizationConstructionSpec,
     layer: usize,
     path: &str,
     node: &str,
@@ -106,7 +106,7 @@ fn kda(
             groups: 1,
         },
     };
-    let read = |projection: &eredu_nn::LinearSpec,
+    let read = |projection: &oi_kit_inference_nn::LinearSpec,
                 role,
                 rows,
                 projections,
@@ -181,8 +181,8 @@ fn kda(
                     taps: convolution.kernel_size as usize,
                     residual: false,
                     activation: match convolution.activation {
-                        eredu_nn::ConvolutionActivation::Identity => None,
-                        eredu_nn::ConvolutionActivation::Silu => {
+                        oi_kit_inference_nn::ConvolutionActivation::Identity => None,
+                        oi_kit_inference_nn::ConvolutionActivation::Silu => {
                             Some(ComponentNonlinearity::Silu {
                                 multiplier: ComponentScalar::new(1.0),
                             })
@@ -295,7 +295,7 @@ fn kda(
 fn mla(
     g: &mut Builder,
     spec: &crate::kimi_linear::specs::MlaSpec,
-    input_norm: &eredu_nn::NormalizationConstructionSpec,
+    input_norm: &oi_kit_inference_nn::NormalizationConstructionSpec,
     layer: usize,
     path: &str,
     attention: &str,
@@ -307,12 +307,14 @@ fn mla(
     let nope = spec.geometry.non_positional_dimensions() as usize;
     let rope = spec.geometry.positional_dimensions() as usize;
     let latent = spec.geometry.latent_dimensions() as usize;
-    let read = |projection: &eredu_nn::LinearSpec, role, rows, input_projections| ComponentRead {
-        input_projections,
-        ..declared_component_read(projection, format!("parameters:{prefix}"), role, rows)
+    let read = |projection: &oi_kit_inference_nn::LinearSpec, role, rows, input_projections| {
+        ComponentRead {
+            input_projections,
+            ..declared_component_read(projection, format!("parameters:{prefix}"), role, rows)
+        }
     };
-    let stage = |projection: &eredu_nn::LinearSpec,
-                 normalization: &eredu_nn::NormalizationConstructionSpec,
+    let stage = |projection: &oi_kit_inference_nn::LinearSpec,
+                 normalization: &oi_kit_inference_nn::NormalizationConstructionSpec,
                  output: &str| {
         declared_input_projection(
             projection,

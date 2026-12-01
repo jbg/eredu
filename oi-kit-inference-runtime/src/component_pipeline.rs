@@ -4,11 +4,11 @@ use crate::{
     ArchitecturePartition, BoundaryTensorDimension, BoundaryWireSchema, ExecutionUnitAddress,
     LocalModelLayout, PartitionExecutionError, PartitionedExecutionPlan, StateLayout,
 };
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     BoundaryDimensionContract, CommunicationManifest, CommunicationRouteDescriptor,
 };
-use eredu_core::communication::{BoundaryTensorDtype, PipelineActivationDtype};
-use eredu_core::{checkpoint::TensorDtype, CollectiveGroupId};
+use oi_kit_inference_core::communication::{BoundaryTensorDtype, PipelineActivationDtype};
+use oi_kit_inference_core::{checkpoint::TensorDtype, CollectiveGroupId};
 
 /// Cold mismatch between retained component execution and pipeline binding.
 #[derive(Debug, thiserror::Error)]
@@ -38,10 +38,10 @@ pub enum ComponentPipelinePreparationError<E> {
     LocalAgreement(#[from] crate::PipelineLocalAgreementError),
     /// Publication cannot cover its declared payload.
     #[error(transparent)]
-    Capability(#[from] eredu_core::communication::CommunicationCapabilityError),
+    Capability(#[from] oi_kit_inference_core::communication::CommunicationCapabilityError),
     /// An exact communication requirement cannot be represented.
     #[error(transparent)]
-    Manifest(#[from] eredu_core::communication::CommunicationManifestError),
+    Manifest(#[from] oi_kit_inference_core::communication::CommunicationManifestError),
     /// Retained selection disagrees with the component's contract.
     #[error("invalid {component} pipeline selection: {reason}")]
     Contract {
@@ -164,7 +164,8 @@ pub fn validate_component_pipeline<G, A: ArchitectureBoundary>(
         .operations()
         .iter()
         .any(|operation| {
-            operation.operation() == eredu_core::communication::CommunicationOperation::Broadcast
+            operation.operation()
+                == oi_kit_inference_core::communication::CommunicationOperation::Broadcast
                 && operation.exact_completion()
                 && operation.dtypes().contains(&activation_tensor_dtype)
         })
@@ -209,14 +210,14 @@ pub fn validate_component_pipeline<G, A: ArchitectureBoundary>(
             crate::validate_pipeline_local_agreement(manifest, id)?;
             if !group.requirements().operations().iter().any(|operation| {
                 operation.operation()
-                    == eredu_core::communication::CommunicationOperation::AllReduceSum
+                    == oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum
                     && operation.exact_completion()
                     && operation.dtypes().contains(&TensorDtype::F32)
             }) {
                 return Err(Contract("tensor group requires exact F32 sum reduction"));
             }
-            let topology = eredu_core::ParallelRankTopology::new(
-                eredu_core::ParallelTopology::new(group.members().len(), 1, 1, 1)
+            let topology = oi_kit_inference_core::ParallelRankTopology::new(
+                oi_kit_inference_core::ParallelTopology::new(group.members().len(), 1, 1, 1)
                     .map_err(|_| Contract("invalid tensor group size"))?,
                 group.local_index().expect("validated tensor rank"),
             )
@@ -292,7 +293,12 @@ pub fn validate_component_pipeline_ranges(
     count: usize,
     local_range: std::ops::Range<usize>,
     group: usize,
-    cuts: impl IntoIterator<Item = (eredu_core::communication::CommunicationRouteId, usize)>,
+    cuts: impl IntoIterator<
+        Item = (
+            oi_kit_inference_core::communication::CommunicationRouteId,
+            usize,
+        ),
+    >,
     manifest: &CommunicationManifest,
     plan: &PartitionedExecutionPlan,
     tensor_group: Option<CollectiveGroupId>,

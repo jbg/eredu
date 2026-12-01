@@ -1,12 +1,12 @@
 //! Cold selection of feature-conditioned assistants and ordinary autoregressive drafts.
 use crate::{prepared_sources::PreparedModelSources, processor_plan::ArtifactArchitecturePlan};
-use eredu_core::{
+use oi_kit_inference_core::{
     artifact::ArtifactError, ArtifactInspection, AutomaticPlanningError, DraftingPlan,
     ExecutionPlan, ExternalDraftArtifact, ModelLoadAdmission, ModelPreparationPlan,
 };
-use eredu_runtime::*;
+use oi_kit_inference_runtime::*;
 
-use eredu_core::speculative::assistant::ExternalAssistantBinder;
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder;
 /// Inspected external draft, before backend resources exist.
 pub enum ExternalDraftPreparation {
     /// A publisher-trained assistant consuming target features.
@@ -54,40 +54,45 @@ pub fn prepare_external_draft(
 }
 /// Exact prepared source and independent-draft selection.
 pub type PreparedAutoregressiveDraft =
-    eredu_runtime::speculative::PreparedAutoregressiveDraft<PreparedModelSources>;
+    oi_kit_inference_runtime::speculative::PreparedAutoregressiveDraft<PreparedModelSources>;
 
 /// Selected external execution with architecture-owned prepared sources.
-pub type PreparedExternalDraft = eredu_runtime::speculative::PreparedExternalDraft<
+pub type PreparedExternalDraft = oi_kit_inference_runtime::speculative::PreparedExternalDraft<
     crate::PreparedExternalAssistantExecution,
     PreparedModelSources,
 >;
 
-impl<F, D> eredu_core::automatic::ExecutionPlanComposition<F> for ArtifactArchitecturePlan
+impl<F, D> oi_kit_inference_core::automatic::ExecutionPlanComposition<F>
+    for ArtifactArchitecturePlan
 where
-    F: eredu_runtime::PlanMechanismFacts + eredu_core::automatic::ExecutionPlanNativeFactory,
+    F: oi_kit_inference_runtime::PlanMechanismFacts
+        + oi_kit_inference_core::automatic::ExecutionPlanNativeFactory,
     D: 'static,
-    F::Backend<D>: eredu_core::checkpoint_mechanisms::ModelBindingResources<
-        TextValues: eredu_core::backend::NativeTextValues,
+    F::Backend<D>: oi_kit_inference_core::checkpoint_mechanisms::ModelBindingResources<
+        TextValues: oi_kit_inference_core::backend::NativeTextValues,
     >,
     crate::PreparedExternalAssistantExecution: speculative::PreparedAssistantExecution<
         F::AssistantBinder,
         Output = speculative::BoundAssistant<D>,
     >,
     F::AssistantBinder: ExternalAssistantBinder,
-    eredu_runtime::AutomaticModelFacts<F::Preparation>:
-        eredu_core::ExecutionPlanTargetAdmission<Self, Preparation = crate::SelectedPreparation>,
-    crate::SelectedPreparation: eredu_core::ModelSourcePreparation<
+    oi_kit_inference_runtime::AutomaticModelFacts<F::Preparation>:
+        oi_kit_inference_core::ExecutionPlanTargetAdmission<
+            Self,
+            Preparation = crate::SelectedPreparation,
+        >,
+    crate::SelectedPreparation: oi_kit_inference_core::ModelSourcePreparation<
         Self,
-        Prepared: eredu_core::BindModelSources<F::Backend<D>>,
+        Prepared: oi_kit_inference_core::BindModelSources<F::Backend<D>>,
     >,
-    ExternalDraftFacts<F::Preparation>: eredu_core::ExternalDraftConstruction<
+    ExternalDraftFacts<F::Preparation>: oi_kit_inference_core::ExternalDraftConstruction<
         Self,
         F::Backend<D>,
         F::DraftBinding<
             D,
             speculative::InstalledExternalDraft<
                 D,
-                eredu_runtime::executable_binding::TextTypesFor<F::Backend<D>>,
+                oi_kit_inference_runtime::executable_binding::TextTypesFor<F::Backend<D>>,
             >,
         >,
         TargetPreparation = crate::SelectedPreparation,
@@ -96,26 +101,26 @@ where
     type Dispatch = D;
     type DraftPayload = speculative::InstalledExternalDraft<
         D,
-        eredu_runtime::executable_binding::TextTypesFor<F::Backend<D>>,
+        oi_kit_inference_runtime::executable_binding::TextTypesFor<F::Backend<D>>,
     >;
     type Preparation = crate::SelectedPreparation;
-    type TargetFacts = eredu_runtime::AutomaticModelFacts<F::Preparation>;
+    type TargetFacts = oi_kit_inference_runtime::AutomaticModelFacts<F::Preparation>;
     type DraftFacts = ExternalDraftFacts<F::Preparation>;
 
     type TargetOptions = Option<ParallelLoadRequest>;
 
     fn target_rank(parallel: &Self::TargetOptions) -> Option<(usize, usize)> {
-        eredu_runtime::execution_plan::execution_plan_world_rank(*parallel)
+        oi_kit_inference_runtime::execution_plan::execution_plan_world_rank(*parallel)
     }
 
     fn target_inputs(
         factory: &F,
-        device: Option<&eredu_core::DevicePlan>,
+        device: Option<&oi_kit_inference_core::DevicePlan>,
         parallel: Self::TargetOptions,
         support: Result<(), AutomaticPlanningError>,
-    ) -> <Self::TargetFacts as eredu_core::backend::AdmissionFacts>::Inputs {
+    ) -> <Self::TargetFacts as oi_kit_inference_core::backend::AdmissionFacts>::Inputs {
         (
-            eredu_runtime::execution_plan::ExecutionPlanPreparation {
+            oi_kit_inference_runtime::execution_plan::ExecutionPlanPreparation {
                 diagnostics: factory.residency_diagnostics(),
                 parallel,
                 native_support: support,
@@ -129,7 +134,7 @@ where
         factory: &F,
         plan: &ExecutionPlan,
     ) -> Result<
-        <Self::DraftFacts as eredu_core::backend::AdmissionFacts>::Inputs,
+        <Self::DraftFacts as oi_kit_inference_core::backend::AdmissionFacts>::Inputs,
         AutomaticPlanningError,
     > {
         match plan.drafting() {
@@ -146,7 +151,7 @@ pub(crate) fn external_draft_target_rank(
     plan: &ExecutionPlan,
     target: &ArtifactInspection<ArtifactArchitecturePlan>,
     selected: &crate::SelectedPreparation,
-) -> Result<eredu_core::ParallelRankTopology, AutomaticPlanningError> {
+) -> Result<oi_kit_inference_core::ParallelRankTopology, AutomaticPlanningError> {
     plan.validate_structure()
         .map_err(|e| AutomaticPlanningError::Invalid(e.to_string()))?;
     if !target
@@ -158,8 +163,8 @@ pub(crate) fn external_draft_target_rank(
         ));
     }
     let rank = selected.execution().parallel_topology().unwrap_or_else(|| {
-        eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(1, 1, 1, 1).expect("singleton topology"),
+        oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1).expect("singleton topology"),
             0,
         )
         .expect("singleton rank")
@@ -172,10 +177,10 @@ pub(crate) fn external_draft_target_rank(
     Ok(rank)
 }
 
-impl<B, M> eredu_core::ExecutionPlanDraftAdmission<ArtifactArchitecturePlan, B>
+impl<B, M> oi_kit_inference_core::ExecutionPlanDraftAdmission<ArtifactArchitecturePlan, B>
     for ExternalDraftFacts<M>
 where
-    B: eredu_core::ModelLoadingBackend,
+    B: oi_kit_inference_core::ModelLoadingBackend,
 
     M: PreparationMechanismProvider,
 {
@@ -186,7 +191,7 @@ where
     fn select(
         self,
         plan: &ExecutionPlan,
-        target: &eredu_core::SelectedExecutionPlanTarget<
+        target: &oi_kit_inference_core::SelectedExecutionPlanTarget<
             B,
             ArtifactArchitecturePlan,
             Self::TargetPreparation,
@@ -207,25 +212,25 @@ where
     }
 }
 
-impl<B, M, N, D, E> eredu_core::ExternalDraftConstruction<ArtifactArchitecturePlan, B, N>
+impl<B, M, N, D, E> oi_kit_inference_core::ExternalDraftConstruction<ArtifactArchitecturePlan, B, N>
     for ExternalDraftFacts<M>
 where
-    B: eredu_core::ModelLoadingBackend,
+    B: oi_kit_inference_core::ModelLoadingBackend,
 
     M: PreparationMechanismProvider,
-    N: eredu_core::automatic::DraftBindingResources<
+    N: oi_kit_inference_core::automatic::DraftBindingResources<
         Payload = speculative::InstalledExternalDraft<D, E>,
         AssistantBinder: ExternalAssistantBinder<
-            Error = <N::Backend as eredu_core::BackendProvider>::Error,
+            Error = <N::Backend as oi_kit_inference_core::BackendProvider>::Error,
         >,
     >,
     D: 'static,
-    E: eredu_core::backend::TextExecutableTypes,
+    E: oi_kit_inference_core::backend::TextExecutableTypes,
     crate::PreparedExternalAssistantExecution: speculative::PreparedAssistantExecution<
         N::AssistantBinder,
         Output = speculative::BoundAssistant<D>,
     >,
-    PreparedModelSources: eredu_core::BindModelSources<
+    PreparedModelSources: oi_kit_inference_core::BindModelSources<
         N::Backend,
         Model: speculative::IndependentDraftModel<E> + 'static,
     >,
@@ -401,8 +406,8 @@ pub fn prepare_execution_plan_draft(
         ),
         capture.clone(),
         SpeculativeMechanismRequirements::new([
-            eredu_core::speculative::SpeculativeMechanism::ExactCompletion,
-            eredu_core::speculative::SpeculativeMechanism::QueueBinding,
+            oi_kit_inference_core::speculative::SpeculativeMechanism::ExactCompletion,
+            oi_kit_inference_core::speculative::SpeculativeMechanism::QueueBinding,
         ]),
         cache,
     )

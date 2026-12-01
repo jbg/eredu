@@ -5,10 +5,10 @@ use crate::{
     media_plan::{AdmittedCompositeInput, QwenInputPartPlan},
     qwen4_exp::media::{MediaAdmissionConfig, MediaInputPartPlan},
 };
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::PreparedModelInput;
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::PreparedModelInput;
 
-impl<B, S> eredu_runtime::composite_execution::CompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::CompositeComponentKernel<B, S>
     for ConditionalKernel<B>
 where
     B: GroupedNeuralBackend + DistributedNeuralBackend,
@@ -68,14 +68,17 @@ where
         config: &Self::AdmissionConfig,
         input: &PreparedModelInput<B::Tensor>,
         inspector: &impl PreparedInputInspector<B::Tensor>,
-    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, eredu_core::CapabilityError> {
+    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, oi_kit_inference_core::CapabilityError>
+    {
         config
             .admit(input, inspector)
             .map(|proof| proof.into_composite())
-            .map_err(|error| eredu_core::CapabilityError::UnsupportedInput {
-                architecture: "qwen4_exp".into(),
-                reason: error.to_string(),
-            })
+            .map_err(
+                |error| oi_kit_inference_core::CapabilityError::UnsupportedInput {
+                    architecture: "qwen4_exp".into(),
+                    reason: error.to_string(),
+                },
+            )
     }
     fn prepared_prediction_token_ids(
         input: PreparedCompositeInput<'_, B::Tensor, Self::InputPartPlan>,
@@ -214,7 +217,7 @@ where
         &self,
         unit: usize,
         routed: bool,
-    ) -> Result<eredu_runtime::RoutedTensorReductions, Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedTensorReductions, Error> {
         let this = self;
         this.modules.target.routed_tensor_reductions(unit, routed)
     }
@@ -248,8 +251,8 @@ where
         {
             return Ok(None);
         }
-        use eredu_core::communication::BoundaryTensorDtype as K;
-        use eredu_runtime::BoundaryTensorDimension as D;
+        use oi_kit_inference_core::communication::BoundaryTensorDtype as K;
+        use oi_kit_inference_runtime::BoundaryTensorDimension as D;
         let (name, primary, sequence) = if destination_group == VISION_INDEX {
             let (patches, width) = continuation
                 .ok_or_else(|| Error::backend("missing vision continuation geometry"))?;
@@ -281,7 +284,7 @@ where
         schema: &ResolvedBoundaryWireSchema,
         hidden: &B::Tensor,
         forward: &Self::ForwardContext,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<Vec<ArchitectureBoundaryValue<B::Tensor>>>, Error> {
         let this = self;
         let mut values =
@@ -317,7 +320,7 @@ where
         _: &ResolvedBoundaryWireSchema,
         values: Vec<B::Tensor>,
         forward: &mut Self::ForwardContext,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<B::Tensor>, Error> {
         let this = self;
         if source_group != VISION_INDEX
@@ -368,7 +371,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>
             + RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     {
         let this = self;
         let request =

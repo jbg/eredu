@@ -1,7 +1,7 @@
 //! Type erasure for isolated text-executable state.
 
 use crate::execution_control::{SessionState, SessionStateSnapshot};
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{ControlSupport, SnapshotEstimate},
     BackendFailure,
 };

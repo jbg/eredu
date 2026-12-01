@@ -1,23 +1,23 @@
 //! Save, drop, lazily reopen, and continue an MLX text prompt cache.
 
-use eredu_runtime::text_session_driver::{PreparedTextPrompt, TextPromptView};
+use oi_kit_inference_runtime::text_session_driver::{PreparedTextPrompt, TextPromptView};
 use std::path::PathBuf;
 
 use clap::Parser;
-use eredu_backend_mlx::backend::{runtime::media::input::token_ids_part, MlxBackend};
-use eredu_backend_mlx::native::ExecutionContext;
-use eredu_backend_mlx::MlxTensor;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::backend::{runtime::media::input::token_ids_part, MlxBackend};
+use oi_kit_inference_backend_mlx::native::ExecutionContext;
+use oi_kit_inference_backend_mlx::MlxTensor;
+use oi_kit_inference_core::{
     cache::{PromptCacheDescriptor, PromptCacheOptions},
     load_model, BackendSession as _,
 };
-use eredu_runtime::{CacheResidencyPolicy, PagedCacheOptions};
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_runtime::{CacheResidencyPolicy, PagedCacheOptions};
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use safemlx::{transforms::async_eval_with_event, Array, Device, DeviceType};
 
-type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
+type LoadedSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
     MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
 
 #[derive(Debug, Parser)]
@@ -95,7 +95,7 @@ fn main() -> anyhow::Result<()> {
     let execution = ExecutionContext::new(Device::new(DeviceType::Gpu, 0));
     let weights = ExecutionContext::new(Device::new(DeviceType::Cpu, 0));
     let stream = execution.stream();
-    let backend = eredu_backend_mlx::native::backend(stream, weights.stream());
+    let backend = oi_kit_inference_backend_mlx::native::backend(stream, weights.stream());
     let selected_paged = if args.device_cache {
         None
     } else {
@@ -113,29 +113,28 @@ fn main() -> anyhow::Result<()> {
         }
         Some(paged)
     };
-    let request =
-        selected_paged
-            .clone()
-            .map_or_else(eredu_core::ModelLoadOptions::default, |paged| {
-                eredu_core::ModelLoadOptions::new(
-                    eredu_runtime::NormalizedLoadRequest::default()
-                        .with_state_residency(CacheResidencyPolicy::Paged(paged)),
-                )
-            });
+    let request = selected_paged.clone().map_or_else(
+        oi_kit_inference_core::ModelLoadOptions::default,
+        |paged| {
+            oi_kit_inference_core::ModelLoadOptions::new(
+                oi_kit_inference_runtime::NormalizedLoadRequest::default()
+                    .with_state_residency(CacheResidencyPolicy::Paged(paged)),
+            )
+        },
+    );
     let model = load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         &args.model_dir,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
         request,
     )?;
-    let mut session =
-        <LoadedSession as eredu_core::backend::ModelSessionInstaller<_>>::install_session(
-            &backend, model,
-        )?;
+    let mut session = <LoadedSession as oi_kit_inference_core::backend::ModelSessionInstaller<
+        _,
+    >>::install_session(&backend, model)?;
     let tokenizer = Tokenizer::from_file(args.model_dir.join("tokenizer.json"))
         .map_err(|error| anyhow::anyhow!(error.to_string()))?;
     let prefix_ids = tokenizer
@@ -180,7 +179,7 @@ fn main() -> anyhow::Result<()> {
     )?;
     let manifest = session.save_prompt_cache(
         &backend,
-        &eredu_runtime::DirectoryPromptCacheStore::new(&args.cache_dir, u64::MAX),
+        &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(&args.cache_dir, u64::MAX),
         descriptor.clone(),
         &prefix_ids,
         &PromptCacheOptions::new(Some("paged-prompt-cache-example".into()), args.replace)?,
@@ -190,7 +189,7 @@ fn main() -> anyhow::Result<()> {
 
     let inspected = session.load_prompt_cache(
         &backend,
-        &eredu_runtime::DirectoryPromptCacheStore::new(&args.cache_dir, u64::MAX),
+        &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(&args.cache_dir, u64::MAX),
         &descriptor,
         &prefix_ids,
         None,

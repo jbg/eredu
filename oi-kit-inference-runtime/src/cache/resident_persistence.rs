@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{
             PromptCacheBlockRestore, PromptCacheExport, PromptCacheExportBlock,

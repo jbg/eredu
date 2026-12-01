@@ -1,6 +1,6 @@
 //! Audio equations and typed parameter scopes shared by construction and cold consumers.
 use super::AudioPolicy;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     ClippedLinearSpec, DeclareLogicalParameters, Error, LayerNormalizationConstructionSpec,
     LinearSpec, LogicalParameterDeclaration, LogicalParameterRole, NormalizationConstructionSpec,
     ParameterSpec,
@@ -25,7 +25,7 @@ fn norm(c: &AudioPolicy, name: &str) -> Result<NormalizationConstructionSpec, Er
     let weight = parameter(name)?;
     let mut spec =
         NormalizationConstructionSpec::learned(c.hidden_size, c.rms_norm_eps, weight.clone());
-    spec.scale = eredu_nn::NormalizationScale::LearnedOffset { weight, offset: 0. };
+    spec.scale = oi_kit_inference_nn::NormalizationScale::LearnedOffset { weight, offset: 0. };
     spec.validate()?;
     Ok(spec)
 }
@@ -58,9 +58,9 @@ impl SubsampleSpec {
                 weight: Some(parameter(format!("{root}.norm.weight"))?),
                 bias: None,
                 arithmetic: if published_gguf && output % 32 == 0 {
-                    eredu_nn::LayerNormalizationArithmetic::BlockedFloat32
+                    oi_kit_inference_nn::LayerNormalizationArithmetic::BlockedFloat32
                 } else {
-                    eredu_nn::LayerNormalizationArithmetic::Native
+                    oi_kit_inference_nn::LayerNormalizationArithmetic::Native
                 },
             },
         })
@@ -124,7 +124,7 @@ impl StaticSpec {
             output,
             output_bias_enabled: c.output_projection_bias,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -164,21 +164,22 @@ impl DeclareLogicalParameters for StaticSpec {
 #[derive(Debug, Clone)]
 pub(crate) struct FeedForwardSpec {
     pub pre: NormalizationConstructionSpec,
-    pub network: eredu_nn::UnaryFeedForwardSpec,
-    pub first_bounds: Option<eredu_nn::LinearClippingSpec>,
-    pub second_bounds: Option<eredu_nn::LinearClippingSpec>,
+    pub network: oi_kit_inference_nn::UnaryFeedForwardSpec,
+    pub first_bounds: Option<oi_kit_inference_nn::LinearClippingSpec>,
+    pub second_bounds: Option<oi_kit_inference_nn::LinearClippingSpec>,
     pub post: NormalizationConstructionSpec,
     pub residual_weight: f32,
 }
 impl FeedForwardSpec {
-    const ACTIVATION: eredu_nn::UnaryActivation = eredu_nn::UnaryActivation::Silu;
+    const ACTIVATION: oi_kit_inference_nn::UnaryActivation =
+        oi_kit_inference_nn::UnaryActivation::Silu;
     fn new(c: &AudioPolicy, root: &str) -> Result<Self, Error> {
         let width = multiple(c.hidden_size, 4)?;
         let first = clipped_linear_spec(c, &format!("{root}.ffw_layer_1"), c.hidden_size, width)?;
         let second = clipped_linear_spec(c, &format!("{root}.ffw_layer_2"), width, c.hidden_size)?;
         Ok(Self {
             pre: norm(c, &format!("{root}.pre_layer_norm.weight"))?,
-            network: eredu_nn::UnaryFeedForwardSpec {
+            network: oi_kit_inference_nn::UnaryFeedForwardSpec {
                 up: first.linear,
                 down: second.linear,
                 activation: Self::ACTIVATION,
@@ -291,7 +292,7 @@ impl DeclareLogicalParameters for QueryScaleSpec {
 }
 #[derive(Debug, Clone)]
 pub(crate) struct AttentionSpec {
-    pub projections: eredu_nn::ClippedSelfAttentionProjectionSpec,
+    pub projections: oi_kit_inference_nn::ClippedSelfAttentionProjectionSpec,
     pub relative_key: LinearSpec,
     pub scale: QueryScaleSpec,
     pub chunk_size: i32,
@@ -304,16 +305,16 @@ impl AttentionSpec {
         let clipped = |field| {
             clipped_linear_spec(c, &format!("{root}.{field}"), c.hidden_size, c.hidden_size)
         };
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             c.num_attention_heads,
             c.num_attention_heads,
             c.head_dim(),
             c.head_dim(),
         )?;
         Ok(Self {
-            projections: eredu_nn::ClippedSelfAttentionProjectionSpec::new(
+            projections: oi_kit_inference_nn::ClippedSelfAttentionProjectionSpec::new(
                 heads,
-                eredu_nn::AttentionQueryLayout::QueryOnly,
+                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                 clipped("q_proj")?,
                 clipped("k_proj")?,
                 clipped("v_proj")?,
@@ -338,7 +339,7 @@ impl AttentionSpec {
     fn validate_geometry(&self) -> Result<(), Error> {
         let projection = &self.projections.projection;
         let heads = projection.geometry;
-        if projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || heads.query_heads() != heads.key_value_heads()
             || heads.key_dimensions() != heads.value_dimensions()
             || projection.query.input != heads.query_width()
@@ -398,11 +399,16 @@ impl BlockSpec {
             output: norm(c, &format!("{root}.norm_out.weight"))?,
             root,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
-    fn affines(&self) -> [(&LinearSpec, Option<&eredu_nn::LinearClippingSpec>); 10] {
+    fn affines(
+        &self,
+    ) -> [(
+        &LinearSpec,
+        Option<&oi_kit_inference_nn::LinearClippingSpec>,
+    ); 10] {
         let [query, key, value, output] = self.attention.projections.clipped_projections();
         [
             (&self.first.network.up, self.first.first_bounds.as_ref()),
@@ -477,7 +483,7 @@ fn clipped_linear_spec(
     prefix: &str,
     input: i32,
     output: i32,
-) -> Result<eredu_nn::ClippedLinearSpec, Error> {
+) -> Result<oi_kit_inference_nn::ClippedLinearSpec, Error> {
     super::super::media::clipped_linear(
         prefix,
         input,

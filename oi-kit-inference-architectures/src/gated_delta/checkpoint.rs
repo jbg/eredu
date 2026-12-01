@@ -1,5 +1,5 @@
 //! Portable head-layout recipes. Parameter names and encoding choices belong to callers.
-use eredu_checkpoint::{recipe::DerivedWeightRecipe as Recipe, store::TensorSelection};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe as Recipe, store::TensorSelection};
 
 /// Inverts tiled value-head storage into grouped key/value heads. `prefix` units
 /// on `axis` are unchanged (e.g. leading Q/K rows); every remaining head must be

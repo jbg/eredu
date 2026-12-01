@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     store::{
         CheckpointLease, CheckpointSource, EncodedTensorLease, ReadPolicy, StoreError,
@@ -113,15 +113,15 @@ fn read_float_range(
     let native_endian = matches!(lease, CheckpointLease::Gguf(_));
     let (dtype, bytes) = if let CheckpointLease::Gguf(gguf) = &lease {
         converted = gguf.materialize_portable()?.into_converted();
-        let eredu_gguf::ConvertedTensor::Dense(tensor) = &converted else {
+        let oi_kit_inference_gguf::ConvertedTensor::Dense(tensor) = &converted else {
             return Err(StoreError::Internal(
                 "host preprocessing requires dense coefficients".into(),
             ));
         };
         let dtype = match tensor.dtype {
-            eredu_gguf::DenseDtype::F32 => StoredDtype::F32,
-            eredu_gguf::DenseDtype::F16 => StoredDtype::F16,
-            eredu_gguf::DenseDtype::Bf16 => StoredDtype::BF16,
+            oi_kit_inference_gguf::DenseDtype::F32 => StoredDtype::F32,
+            oi_kit_inference_gguf::DenseDtype::F16 => StoredDtype::F16,
+            oi_kit_inference_gguf::DenseDtype::Bf16 => StoredDtype::BF16,
             _ => {
                 return Err(StoreError::Internal(
                     "non-floating host preprocessing coefficients".into(),

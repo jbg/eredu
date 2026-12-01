@@ -1,6 +1,8 @@
 [package]
-name = "eredu-text"
-version = "0.1.1"
+publish = ["crates-io"]
+documentation = "https://docs.rs/oi-kit-inference-text"
+name = "oi-kit-inference-text"
+version = "0.1.0"
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -33,4 +35,4 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2.workspace = true
 thiserror = "2"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
-eredu-gguf.workspace = true
+oi-kit-inference-gguf.workspace = true

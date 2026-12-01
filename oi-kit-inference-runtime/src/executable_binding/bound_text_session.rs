@@ -17,8 +17,8 @@ use crate::{
     ReplicatedTextExecutionStrategy, ReplicatedTextSession, ReplicatedTextSessionMechanisms,
     SelectedProcessorExecution,
 };
-use eredu_core::{parameters::ParameterError, SubmissionBackend};
-use eredu_nn::{
+use oi_kit_inference_core::{parameters::ParameterError, SubmissionBackend};
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
     NeuralBackend, Parameterized, Tensor,
 };
@@ -220,7 +220,7 @@ where
     N: TextInvocationResources,
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     M: ReplicatedTextSessionMechanisms<A, B>,
-    A: ReplicatedTextArchitecture<B, M::State, Error = eredu_nn::Error>,
+    A: ReplicatedTextArchitecture<B, M::State, Error = oi_kit_inference_nn::Error>,
     D: ReplicatedTextExecutionStrategy<A, B, M::State, M::ResidentPolicy, M::BoundedPolicy>,
     M::PolicyError: std::fmt::Display,
     M::Error: std::fmt::Display,
@@ -230,7 +230,7 @@ where
     /// independently of this state evidence.
     pub fn execute_text<O>(
         &mut self,
-        invocation: ReplicatedTextInvocation<B::Tensor, eredu_nn::Error>,
+        invocation: ReplicatedTextInvocation<B::Tensor, oi_kit_inference_nn::Error>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>>
@@ -259,19 +259,19 @@ where
                 .and_then(|tokens| {
                     if let Some(request) = capture {
                         let [batch, sequence] = tokens.shape() else {
-                            return Err(eredu_nn::Error::backend_source(
-                                eredu_core::capture::CaptureError::Invalid(
+                            return Err(oi_kit_inference_nn::Error::backend_source(
+                                oi_kit_inference_core::capture::CaptureError::Invalid(
                                     "prepared text input must have batch and sequence axes".into(),
                                 ),
                             ));
                         };
-                        let batch =
-                            u64::try_from(*batch).map_err(eredu_nn::Error::backend_source)?;
-                        let sequence =
-                            u64::try_from(*sequence).map_err(eredu_nn::Error::backend_source)?;
+                        let batch = u64::try_from(*batch)
+                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                        let sequence = u64::try_from(*sequence)
+                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
                         request
                             .validate_prefill(batch, sequence)
-                            .map_err(eredu_nn::Error::backend_source)?;
+                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     }
                     Ok(A::text_input(tokens, mask.as_ref()))
                 });
@@ -303,7 +303,7 @@ where
     N: TextInvocationResources,
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     M: ReplicatedTextSessionMechanisms<A, B>,
-    A: CompositeArchitecture<B, M::State, Error = eredu_nn::Error>,
+    A: CompositeArchitecture<B, M::State, Error = oi_kit_inference_nn::Error>,
     D: ReplicatedTextExecutionStrategy<A, B, M::State, M::ResidentPolicy, M::BoundedPolicy>,
     M::PolicyError: std::fmt::Display,
     M::Error: std::fmt::Display,
@@ -363,12 +363,12 @@ where
                         .resident_composite_prefill_boundaries(&self.ingress.admission, &prompt)?;
                     if !boundaries.is_empty() {
                         if prediction {
-                            return Err(eredu_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::backend_source(
                                 ChunkedPrefillContextError::Prediction,
                             ));
                         }
                         if capture.is_some() {
-                            return Err(eredu_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::backend_source(
                                 ChunkedPrefillContextError::CaptureGeometry,
                             ));
                         }
@@ -390,20 +390,20 @@ where
                         let [batch, sequence] = admitted.decoder_shape();
                         request
                             .validate_prefill(batch, sequence)
-                            .map_err(eredu_nn::Error::backend_source)?;
+                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     }
                     let tokens = usize::try_from(admitted.decoder_positions())
-                        .map_err(eredu_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     let chunk_tokens =
                         A::prefill_chunk_limit(admitted)?.filter(|&limit| limit < tokens);
                     if chunk_tokens.is_some() {
                         if prediction {
-                            return Err(eredu_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::backend_source(
                                 ChunkedPrefillContextError::Prediction,
                             ));
                         }
                         if capture.is_some() {
-                            return Err(eredu_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::backend_source(
                                 ChunkedPrefillContextError::CaptureGeometry,
                             ));
                         }
@@ -454,16 +454,19 @@ where
     }
 
     fn composite_invocation_input<'a>(
-        prompt: Result<&'a CompositePrompt<B::Tensor, A::InputPartPlan>, eredu_nn::Error>,
+        prompt: Result<
+            &'a CompositePrompt<B::Tensor, A::InputPartPlan>,
+            oi_kit_inference_nn::Error,
+        >,
     ) -> (
-        Result<A::Input<'a>, eredu_nn::Error>,
+        Result<A::Input<'a>, oi_kit_inference_nn::Error>,
         Option<&'a PreparedInputCacheIdentity>,
     ) {
         match prompt {
             Ok((prepared, admitted, identity)) => (
                 PreparedCompositeInput::new(prepared, admitted)
                     .map(A::prepared_input)
-                    .map_err(eredu_nn::Error::backend),
+                    .map_err(oi_kit_inference_nn::Error::backend),
                 identity.as_ref(),
             ),
             Err(error) => (Err(error), None),

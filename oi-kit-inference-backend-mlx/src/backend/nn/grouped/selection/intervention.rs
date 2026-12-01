@@ -1,14 +1,16 @@
 //! Native controls reuse the ordinary selector's projection, top-k and weights.
 use super::*;
-use eredu_nn::routing_intervention::{
+use oi_kit_inference_nn::routing_intervention::{
     execute_routing_intervention, GroupSelectionControl, RoutingMechanism, RoutingRows,
 };
 use safemlx::ops::indexing::{IntoStrideBy, TryIndexMutOp};
 
 impl TopKGroupSelector {
-    pub(crate) fn selection_spec(&self) -> Result<eredu_nn::TopKGroupSelectionSpec, Exception> {
-        use eredu_nn::GroupScoring as S;
-        eredu_nn::TopKGroupSelectionSpec::new(
+    pub(crate) fn selection_spec(
+        &self,
+    ) -> Result<oi_kit_inference_nn::TopKGroupSelectionSpec, Exception> {
+        use oi_kit_inference_nn::GroupScoring as S;
+        oi_kit_inference_nn::TopKGroupSelectionSpec::new(
             self.group_count,
             self.top_k,
             match self.score_function {
@@ -43,7 +45,7 @@ impl TopKGroupSelector {
             control,
         )
         .map_err(|error| Exception::custom(error.to_string()))?;
-        let output = |selection: eredu_nn::GroupSelection<Array>| {
+        let output = |selection: oi_kit_inference_nn::GroupSelection<Array>| {
             let (indices, scores, weights) = selection.into_parts();
             Ok::<_, Exception>(GroupSelectionOutput {
                 indices,
@@ -104,7 +106,7 @@ impl RoutingMechanism for NativeRouting<'_> {
     type Value = Array;
     type Rows = NativeRows;
     type Error = Exception;
-    fn policy(&self) -> Result<(eredu_nn::TopKGroupSelectionSpec, bool), Exception> {
+    fn policy(&self) -> Result<(oi_kit_inference_nn::TopKGroupSelectionSpec, bool), Exception> {
         Ok((
             self.selector.selection_spec()?,
             self.selector.learned_coefficient_scale.as_ref().is_some(),
@@ -174,11 +176,11 @@ impl RoutingMechanism for NativeRouting<'_> {
         &self,
         scores: &Array,
         ids: Array,
-    ) -> Result<eredu_nn::GroupSelection<Array>, Exception> {
+    ) -> Result<oi_kit_inference_nn::GroupSelection<Array>, Exception> {
         let output = self
             .selector
             .weights_for_indices(scores, ids, self.stream)?;
-        Ok(eredu_nn::GroupSelection::new(
+        Ok(oi_kit_inference_nn::GroupSelection::new(
             output.indices,
             output.scores,
             output.weights,

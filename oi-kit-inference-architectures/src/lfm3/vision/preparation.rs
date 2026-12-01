@@ -2,9 +2,9 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use eredu_core::{ArtifactInspection, SessionCapabilities};
-use eredu_nn::{DistributedNeuralBackend, Error, GroupedNeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::{ArtifactInspection, SessionCapabilities};
+use oi_kit_inference_nn::{DistributedNeuralBackend, Error, GroupedNeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentDefinition, PreparedComponent, ProcessorSelectionRequest,
     ReplicatedTextSelectionRequest, SelectedCompositeRealization, WeightLoweringKind,
 };
@@ -46,7 +46,9 @@ pub struct SelectedVlRankGraph {
 
 impl SelectedVlRankGraph {
     /// Manifest available to the loader before binding any checkpoint source.
-    pub fn communication_manifest(&self) -> &eredu_core::communication::CommunicationManifest {
+    pub fn communication_manifest(
+        &self,
+    ) -> &oi_kit_inference_core::communication::CommunicationManifest {
         self.placement.communication_manifest()
     }
 
@@ -65,13 +67,13 @@ pub struct PreparedVlDecoderStage<A> {
     /// Maximum prefill width admitted for vocabulary publication.
     pub prefix: std::num::NonZeroUsize,
     /// Rank-local mutable state layout.
-    pub state_layout: eredu_runtime::StateLayout,
+    pub state_layout: oi_kit_inference_runtime::StateLayout,
     /// Global ordinal of the first state-owning layer.
     pub global_layer_start: usize,
     /// Output publication selected for this stage.
-    pub publication: eredu_runtime::PartitionOutputPublication,
+    pub publication: oi_kit_inference_runtime::PartitionOutputPublication,
     /// Rank-local output authority.
-    pub output: eredu_runtime::PartitionOutputAuthority,
+    pub output: oi_kit_inference_runtime::PartitionOutputAuthority,
 }
 
 impl<A> PreparedVlDecoderStage<A> {
@@ -94,21 +96,24 @@ impl<A> PreparedVlDecoderStage<A> {
 /// Constructs the language component and retains VL-specific session geometry.
 pub fn prepare_vl_decoder_stage<B, S>(
     prepared: crate::lfm3::PreparedLanguagePartition,
-    residency: eredu_runtime::LayerWeightResidency,
+    residency: oi_kit_inference_runtime::LayerWeightResidency,
     communication: crate::lfm3::LanguagePipelineCommunication,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<
     PreparedVlDecoderStage<
-        eredu_runtime::PreparedComponentPipeline<crate::lfm3::PartitionedLayeredModel<B>>,
+        oi_kit_inference_runtime::PreparedComponentPipeline<
+            crate::lfm3::PartitionedLayeredModel<B>,
+        >,
     >,
-    eredu_core::BackendFailure,
+    oi_kit_inference_core::BackendFailure,
 >
 where
     B: GroupedNeuralBackend + DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
-    use eredu_core::BackendFailure;
+    use oi_kit_inference_core::BackendFailure;
 
     let contract = |message| BackendFailure::from_error(Error::backend(message));
     let prefix = prepared
@@ -148,7 +153,7 @@ where
         })
         .collect::<Result<_, BackendFailure>>()?;
     Ok(PreparedVlDecoderStage {
-        pipeline: eredu_runtime::PreparedComponentPipeline {
+        pipeline: oi_kit_inference_runtime::PreparedComponentPipeline {
             architecture,
             source,
             invocations,
@@ -157,7 +162,8 @@ where
             manifest: communication.manifest,
             plan: communication.plan,
             tensor_group: communication.tensor_group,
-            activation_dtype: eredu_core::communication::PipelineActivationDtype::Float32,
+            activation_dtype:
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
             residency,
         },
         prefix,
@@ -195,29 +201,34 @@ impl PreparedVlRankGraph {
         self,
         context: &<B::Tensor as Tensor>::Context,
         bind_pipeline: impl FnOnce(
-            eredu_runtime::PreparedComponentPipeline<crate::lfm3::PartitionedLayeredModel<B>>,
-        ) -> Result<D, eredu_core::BackendFailure>,
+            oi_kit_inference_runtime::PreparedComponentPipeline<
+                crate::lfm3::PartitionedLayeredModel<B>,
+            >,
+        ) -> Result<D, oi_kit_inference_core::BackendFailure>,
         bind_vision: impl FnOnce(
             super::PreparedVisionExecution,
-            eredu_runtime::LayerWeightResidency,
-        ) -> Result<V, eredu_core::BackendFailure>,
+            oi_kit_inference_runtime::LayerWeightResidency,
+        ) -> Result<V, oi_kit_inference_core::BackendFailure>,
         allocate_state: impl FnOnce(
-            eredu_runtime::StateLayout,
+            oi_kit_inference_runtime::StateLayout,
             usize,
-        ) -> Result<S, eredu_core::BackendFailure>,
-    ) -> Result<BoundVlRankSession<V, PreparedVlDecoderStage<D>, S>, eredu_core::BackendFailure>
+        ) -> Result<S, oi_kit_inference_core::BackendFailure>,
+    ) -> Result<
+        BoundVlRankSession<V, PreparedVlDecoderStage<D>, S>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         B: GroupedNeuralBackend + DistributedNeuralBackend,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState:
-            eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         let decoder_residency = self.weights.decoder_residency();
         let (weights, admission, capabilities, processor, raw_processor, session, dtype) =
             self.into_parts();
-        eredu_core::SessionAdmission::new(session)
+        oi_kit_inference_core::SessionAdmission::new(session)
             .validate(super::VL_SESSION_CAPABILITIES)
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let (vision, decoder) = weights.bind_components(
             |decoder, residency, communication| {
                 prepare_vl_decoder_stage::<B, S>(decoder, residency, communication, context)?
@@ -247,7 +258,7 @@ impl PreparedVlRankGraph {
         SelectedVlRankWeights,
         super::VisionPromptAdmission,
         crate::capability::CapabilityEstimate,
-        eredu_runtime::SelectedProcessorExecution,
+        oi_kit_inference_runtime::SelectedProcessorExecution,
         Option<PreparedProcessor>,
         SessionCapabilities,
         std::num::NonZeroU8,
@@ -285,7 +296,7 @@ pub struct BoundVlRankSession<V, D, S> {
     /// Retained capability estimate.
     pub capabilities: crate::capability::CapabilityEstimate,
     /// Selected processor execution.
-    pub processor: eredu_runtime::SelectedProcessorExecution,
+    pub processor: oi_kit_inference_runtime::SelectedProcessorExecution,
     /// Prepared raw-media processor, when selected.
     pub raw_processor: Option<PreparedProcessor>,
     /// Admitted session capabilities.
@@ -293,7 +304,7 @@ pub struct BoundVlRankSession<V, D, S> {
     /// Physical floating-state width in bytes.
     pub dtype: std::num::NonZeroU8,
     /// Selected rank-local decoder weight residency.
-    pub decoder_residency: eredu_runtime::LayerWeightResidency,
+    pub decoder_residency: oi_kit_inference_runtime::LayerWeightResidency,
 }
 
 impl SelectedVlGraph {
@@ -305,13 +316,13 @@ impl SelectedVlGraph {
         mechanisms: &impl PreparationMechanismProvider,
     ) -> Result<Self, Error> {
         let requirements = lfm3_vl_requirements(inspection).map_err(Error::backend_source)?;
-        let selected_execution = eredu_runtime::select_replicated_text_realization(
+        let selected_execution = oi_kit_inference_runtime::select_replicated_text_realization(
             &requirements.execution,
             execution,
             &mechanisms.replicated_text_capabilities(&requirements.execution, execution),
         )
         .map_err(Error::backend_source)?;
-        let selected_processor = eredu_runtime::select_processor_execution(
+        let selected_processor = oi_kit_inference_runtime::select_processor_execution(
             &requirements.processor,
             processor,
             &mechanisms.processor_capabilities(),
@@ -340,7 +351,7 @@ impl SelectedVlGraph {
     /// Retains decoder geometry and communication for a rank before preparing sources.
     pub fn select_rank(
         self,
-        rank: eredu_core::ParallelRankTopology,
+        rank: oi_kit_inference_core::ParallelRankTopology,
         prefix: std::num::NonZeroUsize,
         policies: VlWeightPolicies,
     ) -> Result<SelectedVlRankGraph, Error> {
@@ -383,10 +394,10 @@ impl PreparedVlGraph {
     ) -> Result<Self, Error> {
         let execution = selected.execution();
         let source = artifact.component_source()?;
-        eredu_runtime::validate_checkpoint_handoff(
+        oi_kit_inference_runtime::validate_checkpoint_handoff(
             execution.requirements(),
             source.as_ref(),
-            eredu_runtime::SourceHandoffScope::Primary,
+            oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
         .map_err(Error::backend_source)?;
         let definition = execution
@@ -414,12 +425,14 @@ impl PreparedVlGraph {
             definition.id(),
             definition.clone(),
             source,
-            |member| -> Result<_, eredu_runtime::ComponentPreparationError> {
+            |member| -> Result<_, oi_kit_inference_runtime::ComponentPreparationError> {
                 recipes.get(member.target()).cloned().ok_or_else(|| {
-                    eredu_runtime::ComponentPreparationError::ArchitectureMismatch(format!(
-                        "selected VL execution omitted parameter {:?}",
-                        member.target(),
-                    ))
+                    oi_kit_inference_runtime::ComponentPreparationError::ArchitectureMismatch(
+                        format!(
+                            "selected VL execution omitted parameter {:?}",
+                            member.target(),
+                        ),
+                    )
                 })
             },
         )
@@ -452,7 +465,7 @@ impl PreparedVlGraph {
     /// Capability projection for the modalities authorized by the selected processor.
     pub fn capabilities(
         &self,
-    ) -> Result<crate::capability::CapabilityEstimate, eredu_core::CapabilityError> {
+    ) -> Result<crate::capability::CapabilityEstimate, oi_kit_inference_core::CapabilityError> {
         crate::capability::lfm3_vl(
             &self.artifact.language,
             self.selected.processor().modalities(),
@@ -462,7 +475,7 @@ impl PreparedVlGraph {
     /// Projects the already selected lowering recipes onto a distributed decoder rank.
     pub fn select_rank(
         self,
-        rank: eredu_core::ParallelRankTopology,
+        rank: oi_kit_inference_core::ParallelRankTopology,
         prefix: std::num::NonZeroUsize,
         policies: VlWeightPolicies,
     ) -> Result<PreparedVlRankGraph, Error> {
@@ -532,10 +545,10 @@ impl PreparedVlGraph {
 }
 
 pub(crate) fn validate_rank_state(
-    execution: &eredu_runtime::SelectedReplicatedTextRealization,
+    execution: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
 ) -> Result<(), Error> {
     if execution.state().floating_dtype().is_none()
-        || execution.state().policy() != &eredu_runtime::CacheResidencyPolicy::Device
+        || execution.state().policy() != &oi_kit_inference_runtime::CacheResidencyPolicy::Device
         || execution.parameter_conversion_retention().is_some()
         || execution.prompt_cache()
     {

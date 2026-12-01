@@ -6,26 +6,26 @@
 #[path = "support/layerwise_bindings.rs"]
 mod layerwise_bindings;
 
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_runtime::state::HybridState;
 use layerwise_bindings::prepare_reference_storage;
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_runtime::state::HybridState;
 
 use std::{cell::RefCell, error::Error, path::PathBuf, sync::Arc, time::Instant};
 
 use clap::Parser;
-use eredu_architectures::muse::{self, DecoderConfig, LayeredModel, MuseIdentity};
-use eredu_backend_mlx::{
+use oi_kit_inference_architectures::muse::{self, DecoderConfig, LayeredModel, MuseIdentity};
+use oi_kit_inference_backend_mlx::{
     backend::{nn::shared::MlxNeuralBackend, ExecutionContext},
     MlxTensor,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     safetensors::SafetensorsMetadataCatalog,
     store::{open_prepared_safetensors_source, RestrictedCheckpointSource, SharedCheckpointSource},
     validation::resolve_safetensors_plan,
 };
-use eredu_evaluation::checkpoint_reference::{self, sha256};
-use eredu_nn::{AttentionCache, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_evaluation::checkpoint_reference::{self, sha256};
+use oi_kit_inference_nn::{AttentionCache, Tensor};
+use oi_kit_inference_runtime::{
     DenseDiskStreamLoadOptions, LayerWeightResidency, LayeredArchitecture, LayerwiseRuntime,
 };
 use safemlx::{Array, Device, DeviceType, Dtype, Stream};
@@ -79,38 +79,38 @@ fn layer_trace(
     reference_dir: &std::path::Path,
     output_dir: &std::path::Path,
     stream: &Stream,
-) -> Result<Value, eredu_nn::Error> {
+) -> Result<Value, oi_kit_inference_nn::Error> {
     if reference["step"] != step
         || reference["layer"] != layer
         || reference["shape"] != json!(value.shape())
     {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "reference decoder trace geometry differs",
         ));
     }
     let filename = format!("step-{step}-layer-{layer}.f32");
     if reference["file"] != filename {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "reference decoder trace path differs",
         ));
     }
-    let expected =
-        std::fs::read(reference_dir.join(&filename)).map_err(eredu_nn::Error::backend_source)?;
+    let expected = std::fs::read(reference_dir.join(&filename))
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     if reference["sha256"] != sha256(&expected) || expected.len() % 4 != 0 {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "reference decoder trace digest differs",
         ));
     }
     let actual = value
         .as_array()
         .as_dtype(Dtype::Float32, stream)
-        .map_err(eredu_nn::Error::backend_source)?
+        .map_err(oi_kit_inference_nn::Error::backend_source)?
         .into_evaluated()
-        .map_err(eredu_nn::Error::backend_source)?
+        .map_err(oi_kit_inference_nn::Error::backend_source)?
         .try_to_vec::<f32>()
-        .map_err(eredu_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     if actual.len() * 4 != expected.len() {
-        return Err(eredu_nn::Error::backend(
+        return Err(oi_kit_inference_nn::Error::backend(
             "reference decoder trace length differs",
         ));
     }
@@ -120,7 +120,9 @@ fn layer_trace(
     for (&actual, expected) in actual.iter().zip(expected.chunks_exact(4)) {
         let expected = f32::from_le_bytes(expected.try_into().unwrap());
         if !actual.is_finite() || !expected.is_finite() {
-            return Err(eredu_nn::Error::backend("nonfinite decoder trace"));
+            return Err(oi_kit_inference_nn::Error::backend(
+                "nonfinite decoder trace",
+            ));
         }
         let delta = (f64::from(actual) - f64::from(expected)).abs();
         maximum = maximum.max(delta);
@@ -131,7 +133,8 @@ fn layer_trace(
         .iter()
         .flat_map(|value| value.to_le_bytes())
         .collect::<Vec<_>>();
-    std::fs::write(output_dir.join(&filename), &bytes).map_err(eredu_nn::Error::backend_source)?;
+    std::fs::write(output_dir.join(&filename), &bytes)
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     println!("native trace step {step} layer {layer}: max_abs={maximum:.8} different={different}");
     Ok(
         json!({"step":step,"layer":layer,"shape":value.shape(),"file":filename,"sha256":sha256(&bytes),
@@ -146,7 +149,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let reference = read_json(args.reference.join("reference-evidence.json"))?;
     let inventory: Value = serde_json::from_str(include_str!(
-        "../../validation/fixtures/muse-spark/inventory.json"
+        "support/muse-spark/inventory.json"
     ))?;
     let proof_hash = checkpoint_reference::verify_payload(
         &args.checkpoint,
@@ -180,7 +183,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .flat_map(|group| &group.variants)
                 .flat_map(|variant| &variant.tensors),
         )
-        .filter(|tensor| tensor.role == eredu_checkpoint::schema::TensorRole::RecipeInput)
+        .filter(|tensor| {
+            tensor.role == oi_kit_inference_checkpoint::schema::TensorRole::RecipeInput
+        })
         .flat_map(|tensor| std::iter::once(tensor.key.clone()).chain(tensor.aliases.clone()))
         .filter(|key| resolution.source_keys().contains(key))
         .collect::<std::collections::BTreeSet<_>>();
@@ -245,22 +250,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         &weights,
         |key| recipe_inputs.contains(key),
         |modules, source| {
-            eredu_runtime::bind_module_recipe_subset(modules, source, &mut recipes.borrow_mut(), std::collections::BTreeSet::new(), |_| false, <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>>::parameter_target)
-                .map_err(|error| eredu_core::BackendFailure::from_error(error).into())
+            oi_kit_inference_runtime::bind_module_recipe_subset(modules, source, &mut recipes.borrow_mut(), std::collections::BTreeSet::new(), |_| false, <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>>::parameter_target)
+                .map_err(|error| oi_kit_inference_core::BackendFailure::from_error(error).into())
         },
         |unit, source| {
-            eredu_runtime::bind_module_recipe_subset(unit, source, &mut recipes.borrow_mut(), std::collections::BTreeSet::new(), |_| false, <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>>::parameter_target)
-                .map_err(|error| eredu_core::BackendFailure::from_error(error).into())
+            oi_kit_inference_runtime::bind_module_recipe_subset(unit, source, &mut recipes.borrow_mut(), std::collections::BTreeSet::new(), |_| false, <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>>::parameter_target)
+                .map_err(|error| oi_kit_inference_core::BackendFailure::from_error(error).into())
         },
     )?;
     if !recipes.borrow().is_empty() {
         return Err("native validation left unowned architecture recipe outputs".into());
     }
     println!("selected bounded runtime: {metadata:?}");
-    let policy = eredu_runtime::ParameterUnitPolicy::<
+    let policy = oi_kit_inference_runtime::ParameterUnitPolicy::<
         Backend,
         _,
-        eredu_backend_mlx::native::MlxComponentBinder,
+        oi_kit_inference_backend_mlx::native::MlxComponentBinder,
     >::bounded(policy);
     let mut runtime = LayerwiseRuntime::<Model, Backend, State, _>::new(model, policy);
     let mut state = State::device(muse::state_layout(&config)?, &[])?;
@@ -364,7 +369,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             mask: None,
         };
         let (actual, _) = runtime.forward_with_unit_executor_and_context_hook(
-            eredu_architectures::composite_execution::CompositeModelInput::Native(input),
+            oi_kit_inference_architectures::composite_execution::CompositeModelInput::Native(input),
             &mut state,
             stream,
             |architecture, group, index, unit, hidden, state, forward, context| {
@@ -480,7 +485,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "media": reference["media"],
         "reference_evidence_sha256": sha256(&std::fs::read(args.reference.join("reference-evidence.json"))?),
         "device": args.device, "residency": "ordinary dense disk stream, packed banks, selected-expert bounded conversion",
-        "atol": args.atol, "rtol": args.rtol, "eredu_comparison_verified": passed,
+        "atol": args.atol, "rtol": args.rtol, "oi_kit_inference_comparison_verified": passed,
         "elapsed_seconds": started.elapsed().as_secs_f64(), "steps": records});
     std::fs::write(
         args.output.join("comparison-evidence.json"),

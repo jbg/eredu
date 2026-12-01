@@ -3,11 +3,11 @@
 //! All retained component recipes are admitted before the first binding callback.
 //! The architecture owns composition; native visitors supply parameter mechanisms.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::collections::BTreeMap;
 
-use eredu_codec::{
+use oi_kit_inference_codec::{
     ear_decoder::DecoderUnit,
     ear_decoder_layered::BoundEarDecoder,
     ear_decoder_preparation::{DecoderPreparationError, PreparedDecoderBindings},
@@ -18,9 +18,9 @@ use eredu_codec::{
     prvq_layered::BoundQuantizer,
     prvq_preparation::{PreparedQuantizerBindings, QuantizerPreparationError},
 };
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
 use super::{
     artifact::{ParameterAdmission, RetainedVoiceChatArtifacts},
@@ -208,7 +208,7 @@ impl PreparedSpeechProviders {
         policy: super::quantization::SpeechQuantizationPolicy,
         parameters: &BTreeMap<String, ParameterAdmission>,
     ) -> Result<Self, ProviderConstructionError> {
-        use eredu_checkpoint::recipe::RecipeDtype;
+        use oi_kit_inference_checkpoint::recipe::RecipeDtype;
         let mut selected = parameters.clone();
         if let Some(quantization) = policy.function_head {
             let eligible = std::collections::BTreeSet::from([self

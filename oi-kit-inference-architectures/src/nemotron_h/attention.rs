@@ -1,6 +1,6 @@
 //! Nemotron-H unpositioned grouped-query attention policy.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionArithmetic, DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration,
     NeuralBackend, ParameterSpec, Tensor,
 };
@@ -30,14 +30,14 @@ pub(crate) fn linear_spec(
             args.weight_quantization_for(&weight).into(),
         )?,
     };
-    eredu_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
+    oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
     Ok(spec)
 }
 
 /// Complete no-RoPE attention declaration for global or rank-local heads.
 #[derive(Debug, Clone)]
 pub(crate) struct AttentionParameters {
-    pub projection: eredu_nn::SelfAttentionProjectionSpec,
+    pub projection: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     pub arithmetic: AttentionArithmetic,
 }
 
@@ -48,7 +48,7 @@ impl AttentionParameters {
         query_heads: i32,
         key_value_heads: i32,
     ) -> Result<Self, Error> {
-        let geometry = eredu_nn::AttentionHeadGeometry::new(
+        let geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
             query_heads,
             key_value_heads,
             args.head_dim,
@@ -56,9 +56,9 @@ impl AttentionParameters {
         )?;
         let spec = Self {
             arithmetic: AttentionArithmetic::Fused,
-            projection: eredu_nn::SelfAttentionProjectionSpec::new(
+            projection: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                 geometry,
-                eredu_nn::AttentionQueryLayout::QueryOnly,
+                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                 linear_spec(
                     args,
                     &format!("{prefix}.q_proj"),
@@ -89,18 +89,18 @@ impl AttentionParameters {
                 )?,
             )?,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
 
     pub(crate) fn state_policy(
         &self,
-        attention: eredu_core::AttentionPolicy,
-    ) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
+        attention: oi_kit_inference_core::AttentionPolicy,
+    ) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
         self.logical_parameters()?;
         let geometry = self.projection.geometry;
-        eredu_core::cache::LayerCachePolicy::key_value(
+        oi_kit_inference_core::cache::LayerCachePolicy::key_value(
             attention,
             geometry.key_value_heads(),
             geometry.key_dimensions(),
@@ -110,7 +110,7 @@ impl AttentionParameters {
 
     pub(crate) fn construct<B: NeuralBackend>(
         self,
-        attention: eredu_core::AttentionPolicy,
+        attention: oi_kit_inference_core::AttentionPolicy,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Attention<B>, Error> {
         self.logical_parameters()?;
@@ -136,7 +136,7 @@ impl AttentionParameters {
 
 impl DeclareLogicalParameters for AttentionParameters {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
-        if self.projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || self.projection.query.input != self.projection.output.output
             || self.projection.geometry.key_dimensions()
                 != self.projection.geometry.value_dimensions()

@@ -1,7 +1,7 @@
 //! Exact physical parameter placement from retained family-authored selections.
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::store::TensorSelection;
+use oi_kit_inference_checkpoint::store::TensorSelection;
 
 use crate::{
     ArchitectureParameterDescription, LocalModelLayout, LocalTensorLayout, OwnedParameterGroupSpec,
@@ -54,7 +54,7 @@ pub enum ParameterSelectionLayoutError {
     },
 }
 
-impl From<ParameterSelectionLayoutError> for eredu_nn::Error {
+impl From<ParameterSelectionLayoutError> for oi_kit_inference_nn::Error {
     fn from(error: ParameterSelectionLayoutError) -> Self {
         Self::backend_source(error)
     }

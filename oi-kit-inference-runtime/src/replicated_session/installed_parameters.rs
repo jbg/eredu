@@ -3,8 +3,8 @@ use crate::parameter_operations::{
     prepare_bank_parameter_slots, PreparedBankParameter, PreparedBankParameterMember,
     PreparedParameterLocation, PreparedParameterSlot,
 };
-use eredu_checkpoint::quantization::WeightMaterializationReport;
-use eredu_core::parameters::ParameterError;
+use oi_kit_inference_checkpoint::quantization::WeightMaterializationReport;
+use oi_kit_inference_core::parameters::ParameterError;
 
 /// Materialization facts for one bound prediction module.
 pub struct PredictionModuleParameters {

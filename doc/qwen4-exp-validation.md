@@ -3,7 +3,7 @@
 Flash-Next is the distinct `ModelKind::Qwen4Exp` family. SafeTensors admission accepts
 `qwen4_exp` and `qwen4_exp_text`; GGUF admission accepts `qwen4exp`. Its configuration,
 checkpoint recipes, equations, state geometry and parallel plans belong to
-`eredu-architectures`. MLX supplies generic native mechanisms and typed binding.
+`oi-kit-inference-architectures`. MLX supplies generic native mechanisms and typed binding.
 
 ## Execution coverage
 
@@ -88,7 +88,7 @@ payload verification or inference parity.
 | FP8 `model.safetensors.index.json` | `0419e2c2dfbb925257d7409405433a793cf7ff7d96f3eba882a815ec6d9fe7a6` |
 | FP8 `config.json` | `c22eb0a053eed62e18f0184d3ca62d3798f208c3e00b9feee939fc3dbacdc8ca` |
 
-The compact fixtures in `eredu-architectures/src/qwen4_exp/checkpoint/fixtures/`
+The compact fixtures in `oi-kit-inference-architectures/src/qwen4_exp/checkpoint/fixtures/`
 retain each header's URL revision, filename and SHA-256, plus the published FP8 exclusions. Table preparation performs exactly
 three small control reads for BF16 and four for FP8. Recipe construction for
 static, target, prediction, vision and individual expert owners adds no payload reads.
@@ -102,7 +102,7 @@ use separate matrices and 128×128 block-scale companions. Exact multipliers are
 Reproduce metadata inspection outside the tracked tree, without weight downloads:
 
 ```sh
-python3 eredu-evaluation/scripts/qwen4_exp_catalog.py /external/qwen4-exp-metadata --download
+python3 oi-kit-inference-evaluation/scripts/qwen4_exp_catalog.py /external/qwen4-exp-metadata --download
 ```
 
 Add `--fixture /tmp/qwen4-exp-catalog-fixtures` to independently regenerate compact
@@ -127,11 +127,11 @@ parity is unvalidated unless explicitly recorded below.
 
 ## CLI and released-reference tools
 
-Use `eredu-cli` for target generation and
+Use `oi-kit-inference-cli` for target generation and
 practical timing/telemetry (substitute an actual local checkpoint):
 
 ```sh
-cargo run --release -p eredu-cli -- --model /path/to/Flash-Next \
+cargo run --release -p oi-kit-inference-cli -- --model /path/to/Flash-Next \
   --no-auto --speculative-draft-tokens 0 --temperature 0 --max-tokens 32 \
   --timing --telemetry-json /tmp/flash-next-run.json \
   --memory-report /tmp/flash-next-memory.json "Explain why the sky is blue."
@@ -143,12 +143,12 @@ relative-L2/cosine/top-five/argmax thresholds above. These commands are the exis
 interface, not a claim that released Flash-Next weights have passed:
 
 ```sh
-cargo run --release -p eredu --no-default-features --features mlx,metal --example checkpoint_probe -- \
+cargo run --release -p oi-kit-inference --no-default-features --features mlx,metal --example checkpoint_probe -- \
   --model /path/to/Flash-Next --device gpu --input-ids 1,3,2,5 \
   --decode-steps 16 --output /tmp/flash-next-actual
 python validation/reference_runner.py --probe /tmp/flash-next-actual.json \
   --model /path/to/Flash-Next --device cuda:0 --output /tmp/flash-next-reference
-cargo run --release -p eredu-evaluation --bin eredu-parity -- \
+cargo run --release -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
   --actual /tmp/flash-next-actual.json --reference /tmp/flash-next-reference.json \
   --output /tmp/flash-next-parity.json
 ```
@@ -184,9 +184,9 @@ selects 1/32 of available memory, capped at 2 GiB, reaching the cap when at leas
 model-weight residency or resize the cache during a request.
 
 ```sh
-CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/eredu" \
-  cargo build --release -p eredu-cli
-HF_HUB_CACHE="/Volumes/External SSD/hf" target/release/eredu \
+CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/oi-kit-inference" \
+  cargo build --release -p oi-kit-inference-cli
+HF_HUB_CACHE="/Volumes/External SSD/hf" target/release/oi-kit-inference \
   -m agentionai/Qwen3.8-Flash-Next-AP-GGUF:AP-Q4_K_XL \
   --revision 0061a60e46ad672a73cec31cb627dc841d4760a4 \
   --verbose --max-tokens 512 \

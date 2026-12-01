@@ -3,7 +3,7 @@ use super::{
     specs::{self, ParameterConstruction as P},
     VisionConfig,
 };
-use eredu_nn::{DeclareLogicalParameters, Error};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error};
 
 /// Immutable source slots, separate from vision invocations and selected placement.
 #[derive(Debug, Clone)]
@@ -33,7 +33,7 @@ impl Declaration {
     pub fn root(&self) -> &str {
         &self.root
     }
-    pub(super) fn position(&self) -> &eredu_nn::EmbeddingSpec {
+    pub(super) fn position(&self) -> &oi_kit_inference_nn::EmbeddingSpec {
         let P::Position(spec) = &self.slots[0] else {
             unreachable!()
         };
@@ -56,8 +56,8 @@ impl Declaration {
         index: usize,
     ) -> Result<
         (
-            &eredu_nn::LayerNormalizationConstructionSpec,
-            [&eredu_nn::LinearSpec; 2],
+            &oi_kit_inference_nn::LayerNormalizationConstructionSpec,
+            [&oi_kit_inference_nn::LinearSpec; 2],
         ),
         Error,
     > {
@@ -84,17 +84,17 @@ impl Declaration {
             ));
         }
         let old = spec.attention.geometry;
-        let g = eredu_nn::AttentionHeadGeometry::new(
+        let g = oi_kit_inference_nn::AttentionHeadGeometry::new(
             heads,
             heads,
             old.key_dimensions(),
             old.value_dimensions(),
         )?;
         spec.attention.geometry = g;
-        spec.attention.layout = eredu_nn::FusedProjectionLayout::new([
-            eredu_nn::FusedProjectionSegment::new("query", g.query_width())?,
-            eredu_nn::FusedProjectionSegment::new("key", g.key_width())?,
-            eredu_nn::FusedProjectionSegment::new("value", g.value_width())?,
+        spec.attention.layout = oi_kit_inference_nn::FusedProjectionLayout::new([
+            oi_kit_inference_nn::FusedProjectionSegment::new("query", g.query_width())?,
+            oi_kit_inference_nn::FusedProjectionSegment::new("key", g.key_width())?,
+            oi_kit_inference_nn::FusedProjectionSegment::new("value", g.value_width())?,
         ])?;
         spec.attention.qkv.output = spec.attention.layout.output_width();
         spec.attention.output.input = g.attended_width();
@@ -110,8 +110,8 @@ impl Declaration {
         intermediate: i32,
     ) -> Result<
         (
-            eredu_nn::LayerNormalizationConstructionSpec,
-            [eredu_nn::LinearSpec; 2],
+            oi_kit_inference_nn::LayerNormalizationConstructionSpec,
+            [oi_kit_inference_nn::LinearSpec; 2],
         ),
         Error,
     > {
@@ -132,7 +132,7 @@ impl Declaration {
     /// Selects aligned affine slots using retained logical input geometry.
     pub fn with_quantization(
         &self,
-        quantization: eredu_checkpoint::WeightQuantization,
+        quantization: oi_kit_inference_checkpoint::WeightQuantization,
     ) -> Result<Self, Error> {
         quantization.validate().map_err(Error::backend_source)?;
         let mut config = self.config.clone();
@@ -184,7 +184,7 @@ impl Declaration {
         }
         config.validate().map_err(Error::backend_source)?;
         let mut result = self.clone();
-        let apply = |spec: &mut eredu_nn::LinearSpec| -> Result<(), Error> {
+        let apply = |spec: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             let name = spec.weight.id.as_str();
             let relative = self.relative(name)?;
             spec.format = crate::linear_format::project_matrix_format(
@@ -208,25 +208,27 @@ impl Declaration {
         }
         result.config = config;
         result.validate_formats()?;
-        eredu_nn::validate_logical_parameter_topology(&result.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&result.logical_parameters()?)
             .map_err(Error::backend_source)?;
         validate_storage(&result)?;
         Ok(result)
     }
 }
 fn validate_storage(spec: &(impl DeclareLogicalParameters + ?Sized)) -> Result<(), Error> {
-    eredu_runtime::logical_parameter_group(
+    oi_kit_inference_runtime::logical_parameter_group(
         "vision declaration",
-        eredu_runtime::ParameterRole::Replicated,
+        oi_kit_inference_runtime::ParameterRole::Replicated,
         None,
         spec,
-        |_| eredu_runtime::MemberSharding::Replicated,
+        |_| oi_kit_inference_runtime::MemberSharding::Replicated,
     )
     .map_err(Error::backend_source)?;
     Ok(())
 }
 impl DeclareLogicalParameters for Declaration {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.slots.as_slice().logical_parameters()
     }
 }

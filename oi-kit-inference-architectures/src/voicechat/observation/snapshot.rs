@@ -1,7 +1,9 @@
 //! Independent host publication copies for bounded session snapshots.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
 use super::{OwnedHostOutput, OwnedSpeechChunk, TranscriptionOutput};
 

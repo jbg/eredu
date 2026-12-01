@@ -1,4 +1,4 @@
-use eredu_checkpoint::{schema::StoredDtypeConstraint, StoredDtype};
+use oi_kit_inference_checkpoint::{schema::StoredDtypeConstraint, StoredDtype};
 use safetensors::tensor::{serialize_to_file, Dtype as SafeDtype, TensorView};
 use std::path::Path;
 
@@ -29,11 +29,11 @@ const TINY_NATIVE_CONFIG: &str = r#"{
 
 pub(super) fn write_tiny_native_artifact(directory: &Path) {
     let config_json = TINY_NATIVE_CONFIG;
-    let config = eredu_architectures::moshi::MoshiConfig::from_json(config_json)
+    let config = oi_kit_inference_architectures::moshi::MoshiConfig::from_json(config_json)
         .expect("tiny native Moshi config");
-    let contract = eredu_architectures::moshi::parameter_contract(&config)
+    let contract = oi_kit_inference_architectures::moshi::parameter_contract(&config)
         .expect("tiny native parameter declaration");
-    let plan = eredu_architectures::moshi::safetensors_plan(&contract)
+    let plan = oi_kit_inference_architectures::moshi::safetensors_plan(&contract)
         .expect("tiny native SafeTensors plan");
     assert!(plan.layout_groups.is_empty());
 

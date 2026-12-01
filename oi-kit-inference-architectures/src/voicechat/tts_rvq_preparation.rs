@@ -1,18 +1,18 @@
 //! Cold exact binding plans for independently leased TTS RVQ units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{RecipeDtype, RecipeError},
     store::SharedCheckpointSource,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_runtime::{ComponentPreparationError, LocalModelLayout, PreparedComponent};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_runtime::{ComponentPreparationError, LocalModelLayout, PreparedComponent};
 
 use super::{
     artifact::{ParameterAdmission, RetainedVoiceChatArtifacts},
@@ -32,10 +32,12 @@ pub enum RvqPreparationError {
     Preparation(#[from] ComponentPreparationError),
     /// Selected communication lacks membership, bounded completion or required operations.
     #[error(transparent)]
-    Coordination(#[from] eredu_runtime::replicated_execution::CollectiveCoordinationError),
+    Coordination(
+        #[from] oi_kit_inference_runtime::replicated_execution::CollectiveCoordinationError,
+    ),
     /// An exact communication requirement is malformed.
     #[error(transparent)]
-    Communication(#[from] eredu_core::communication::CommunicationManifestError),
+    Communication(#[from] oi_kit_inference_core::communication::CommunicationManifestError),
     /// RVQ geometry cannot be constructed.
     #[error(transparent)]
     Rvq(#[from] TtsError),
@@ -106,14 +108,14 @@ impl PreparedRvqBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundRvq<B, H::UnitPolicy<RvqUnit<B>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -146,7 +148,7 @@ impl PreparedRvqBindings {
             None => RvqKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
         BoundRvq::bind(
             architecture,
@@ -164,7 +166,7 @@ impl PreparedRvqBindings {
     /// applying its recipes a second time. Source authority remains unchanged.
     pub fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), RvqPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -203,7 +205,7 @@ impl PreparedRvqBindings {
     ) -> (
         RvqDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {
@@ -219,31 +221,34 @@ impl PreparedRvqBindings {
 /// Actual batch/time limits are checked against retained authority at execution.
 pub fn validate_parallel_communication(
     dimensions: RvqDimensions,
-    manifest: &eredu_core::communication::CommunicationManifest,
-    group: eredu_core::CollectiveGroupId,
+    manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+    group: oi_kit_inference_core::CollectiveGroupId,
 ) -> Result<(), RvqPreparationError> {
-    use eredu_core::checkpoint::TensorDtype;
-    use eredu_core::communication::CommunicationOperation;
-    use eredu_core::communication::{CommunicationOperationRequirement, CommunicationTensorLimits};
+    use oi_kit_inference_core::checkpoint::TensorDtype;
+    use oi_kit_inference_core::communication::CommunicationOperation;
+    use oi_kit_inference_core::communication::{
+        CommunicationOperationRequirement, CommunicationTensorLimits,
+    };
     dimensions.validate()?;
-    let selected = eredu_runtime::replicated_execution::validate_collective_coordination(
-        manifest,
-        group,
-        [CommunicationOperationRequirement::tensors(
-            CommunicationOperation::AllReduceSum,
-            [TensorDtype::F32],
-            CommunicationTensorLimits::new(
-                1,
-                3,
-                dimensions
-                    .cardinality
-                    .max(dimensions.latent)
-                    .max(dimensions.hidden) as usize,
-                None,
-            )?,
-            true,
-        )?],
-    )?;
+    let selected =
+        oi_kit_inference_runtime::replicated_execution::validate_collective_coordination(
+            manifest,
+            group,
+            [CommunicationOperationRequirement::tensors(
+                CommunicationOperation::AllReduceSum,
+                [TensorDtype::F32],
+                CommunicationTensorLimits::new(
+                    1,
+                    3,
+                    dimensions
+                        .cardinality
+                        .max(dimensions.latent)
+                        .max(dimensions.hidden) as usize,
+                    None,
+                )?,
+                true,
+            )?],
+        )?;
     if selected.members().len() > dimensions.latent as usize {
         return Err(RvqPreparationError::Parallel(
             "tensor degree exceeds latent width".into(),

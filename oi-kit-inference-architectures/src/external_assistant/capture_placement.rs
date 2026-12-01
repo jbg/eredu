@@ -1,7 +1,9 @@
 //! Retained producer sites for external target captures, resolved without artifacts or devices.
 use crate::component_partition::{ComponentPartitionError, ComponentPartitionLayouts};
-use eredu_core::{capture::CaptureError, ParallelRankTopology, SymbolicDimension as Dim};
-use eredu_runtime::{ForwardCaptureBundle, ForwardCaptureSlot};
+use oi_kit_inference_core::{
+    capture::CaptureError, ParallelRankTopology, SymbolicDimension as Dim,
+};
+use oi_kit_inference_runtime::{ForwardCaptureBundle, ForwardCaptureSlot};
 
 /// Exact prepared target placement and ordered complete hidden capture sites.
 /// Symbolic batch/sequence dimensions resolve from architecture-admitted input.
@@ -11,14 +13,14 @@ pub struct PreparedTargetCapturePlacement {
     execution_identity: String,
     prototype: ForwardCaptureBundle,
     invocation_limits: (i32, i32),
-    publication: eredu_core::communication::CommunicationGroupRequirements,
+    publication: oi_kit_inference_core::communication::CommunicationGroupRequirements,
 }
 
 impl PreparedTargetCapturePlacement {
     /// Shares source-free producer discovery between cold and bound construction.
     pub(crate) fn prepare(
         selected: &crate::SelectedExecution,
-        descriptor: &eredu_core::ArchitectureDescriptor,
+        descriptor: &oi_kit_inference_core::ArchitectureDescriptor,
         execution_identity: &str,
         paths: &[String],
         component_layouts: impl FnOnce(
@@ -34,14 +36,14 @@ impl PreparedTargetCapturePlacement {
         let element = match selected.partitioned_activation_dtype().ok_or_else(|| {
             CaptureError::Invalid("capture selection has no transport precision".into())
         })? {
-            eredu_core::communication::PipelineActivationDtype::Float16 => {
-                eredu_nn::TensorElementType::F16
+            oi_kit_inference_core::communication::PipelineActivationDtype::Float16 => {
+                oi_kit_inference_nn::TensorElementType::F16
             }
-            eredu_core::communication::PipelineActivationDtype::Bfloat16 => {
-                eredu_nn::TensorElementType::Bf16
+            oi_kit_inference_core::communication::PipelineActivationDtype::Bfloat16 => {
+                oi_kit_inference_nn::TensorElementType::Bf16
             }
-            eredu_core::communication::PipelineActivationDtype::Float32 => {
-                eredu_nn::TensorElementType::F32
+            oi_kit_inference_core::communication::PipelineActivationDtype::Float32 => {
+                oi_kit_inference_nn::TensorElementType::F32
             }
             _ => {
                 return Err(CaptureError::Unsupported(
@@ -94,9 +96,15 @@ impl PreparedTargetCapturePlacement {
         )
         .into_iter()
         .filter_map(|dtype| match dtype {
-            eredu_core::checkpoint::TensorDtype::F16 => Some(eredu_nn::TensorElementType::F16),
-            eredu_core::checkpoint::TensorDtype::Bf16 => Some(eredu_nn::TensorElementType::Bf16),
-            eredu_core::checkpoint::TensorDtype::F32 => Some(eredu_nn::TensorElementType::F32),
+            oi_kit_inference_core::checkpoint::TensorDtype::F16 => {
+                Some(oi_kit_inference_nn::TensorElementType::F16)
+            }
+            oi_kit_inference_core::checkpoint::TensorDtype::Bf16 => {
+                Some(oi_kit_inference_nn::TensorElementType::Bf16)
+            }
+            oi_kit_inference_core::checkpoint::TensorDtype::F32 => {
+                Some(oi_kit_inference_nn::TensorElementType::F32)
+            }
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -192,7 +200,7 @@ impl PreparedTargetCapturePlacement {
         let bundle = ForwardCaptureBundle::new(slots).map_err(CaptureError::Invalid)?;
         self.publication
             .validate_requirement(
-                &eredu_core::communication::CommunicationOperationRequirement::failure_agreement(
+                &oi_kit_inference_core::communication::CommunicationOperationRequirement::failure_agreement(
                     true,
                 ),
             )
@@ -202,17 +210,17 @@ impl PreparedTargetCapturePlacement {
                 .permitted_elements()
                 .iter()
                 .map(|element| match element {
-                    eredu_nn::TensorElementType::F16 => {
-                        Ok(eredu_core::checkpoint::TensorDtype::F16)
+                    oi_kit_inference_nn::TensorElementType::F16 => {
+                        Ok(oi_kit_inference_core::checkpoint::TensorDtype::F16)
                     }
-                    eredu_nn::TensorElementType::Bf16 => {
-                        Ok(eredu_core::checkpoint::TensorDtype::Bf16)
+                    oi_kit_inference_nn::TensorElementType::Bf16 => {
+                        Ok(oi_kit_inference_core::checkpoint::TensorDtype::Bf16)
                     }
-                    eredu_nn::TensorElementType::F32 => {
-                        Ok(eredu_core::checkpoint::TensorDtype::F32)
+                    oi_kit_inference_nn::TensorElementType::F32 => {
+                        Ok(oi_kit_inference_core::checkpoint::TensorDtype::F32)
                     }
-                    eredu_nn::TensorElementType::F64 => {
-                        Ok(eredu_core::checkpoint::TensorDtype::F64)
+                    oi_kit_inference_nn::TensorElementType::F64 => {
+                        Ok(oi_kit_inference_core::checkpoint::TensorDtype::F64)
                     }
                     _ => Err(CaptureError::Unsupported(
                         "capture publication precision is unsupported".into(),
@@ -222,9 +230,9 @@ impl PreparedTargetCapturePlacement {
             // The shared publication protocol announces the owner's actual
             // scalar type in one exact F32 header before allocating receivers.
             if slot.permitted_elements().len() > 1
-                && !dtypes.contains(&eredu_core::checkpoint::TensorDtype::F32)
+                && !dtypes.contains(&oi_kit_inference_core::checkpoint::TensorDtype::F32)
             {
-                dtypes.push(eredu_core::checkpoint::TensorDtype::F32);
+                dtypes.push(oi_kit_inference_core::checkpoint::TensorDtype::F32);
             }
             let elements = slot
                 .shape()
@@ -237,7 +245,7 @@ impl PreparedTargetCapturePlacement {
                 .ok_or_else(|| {
                     CaptureError::Invalid("capture publication extent overflows".into())
                 })?;
-            let limits = eredu_core::communication::CommunicationTensorLimits::new(
+            let limits = oi_kit_inference_core::communication::CommunicationTensorLimits::new(
                 1,
                 slot.shape().len(),
                 elements,
@@ -245,8 +253,8 @@ impl PreparedTargetCapturePlacement {
             )
             .map_err(|error| CaptureError::Invalid(error.to_string()))?;
             let requirement =
-                eredu_core::communication::CommunicationOperationRequirement::tensors(
-                    eredu_core::communication::CommunicationOperation::Broadcast,
+                oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+                    oi_kit_inference_core::communication::CommunicationOperation::Broadcast,
                     dtypes,
                     limits,
                     true,
@@ -260,7 +268,7 @@ impl PreparedTargetCapturePlacement {
     }
 }
 
-impl eredu_runtime::executable_binding::discovery::ExternalTargetCapturePlacement
+impl oi_kit_inference_runtime::executable_binding::discovery::ExternalTargetCapturePlacement
     for PreparedTargetCapturePlacement
 {
     fn resolve(&self, decoder_shape: [u64; 2]) -> Result<ForwardCaptureBundle, CaptureError> {

@@ -18,7 +18,10 @@ pub struct PreparedVoiceChatPhrase {
 impl PreparedVoiceChatPhrase {
     pub(super) fn snapshot_retention(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
         let mut estimate = super::conversation::host_storage::<Self>(
             self.tokens.capacity(),
             std::mem::size_of::<i32>(),

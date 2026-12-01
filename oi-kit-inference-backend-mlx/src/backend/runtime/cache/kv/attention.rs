@@ -7,8 +7,8 @@ use crate::backend::nn::{
     ordered_bf16_attention::OrderedBf16Attention,
 };
 use crate::MlxTensor;
-use eredu_core::cache::mechanisms::AttentionScan;
-use eredu_nn::paged_attention::{
+use oi_kit_inference_core::cache::mechanisms::AttentionScan;
+use oi_kit_inference_nn::paged_attention::{
     mask_columns, merge_softmax, page_visibility, requires_value_pass, retained_page_ranges,
     SoftmaxPartial,
 };
@@ -41,7 +41,7 @@ pub struct BlockwiseAttentionAccumulator {
     output_dtype: Dtype,
     scale: f32,
     softcap: Option<f32>,
-    arithmetic: eredu_nn::AttentionArithmetic,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     pass: usize,
     ordered: Option<OrderedBf16Attention>,
     causal: bool,
@@ -96,7 +96,7 @@ impl BlockwiseAttentionAccumulator {
             output_dtype: queries.dtype(),
             scale,
             softcap: None,
-            arithmetic: eredu_nn::AttentionArithmetic::Fused,
+            arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
             pass: 0,
             ordered: None,
             causal: true,
@@ -141,7 +141,7 @@ impl BlockwiseAttentionAccumulator {
     /// Chooses score rounding before any cache block is consumed.
     pub fn set_arithmetic(
         &mut self,
-        arithmetic: eredu_nn::AttentionArithmetic,
+        arithmetic: oi_kit_inference_nn::AttentionArithmetic,
         stream: &Stream,
     ) -> Result<(), Exception> {
         if self.running_max.is_some() {
@@ -364,7 +364,7 @@ impl BlockwiseAttentionAccumulator {
         let mut scores = if ordered_scores {
             let query = self.queries.as_dtype(dot_dtype, stream)?;
             let reduction =
-                BatchedDotReduction::for_scores(eredu_nn::arithmetic::Bf16DotGeometry {
+                BatchedDotReduction::for_scores(oi_kit_inference_nn::arithmetic::Bf16DotGeometry {
                     rows: self.query_len as u64,
                     width: self.head_dim as u64,
                     columns: self.context_end as u64,
@@ -381,7 +381,7 @@ impl BlockwiseAttentionAccumulator {
                 .as_dtype(Dtype::Float32, stream)?
                 .multiply(Array::from_f32(self.scale), stream)?
                 .as_dtype(self.output_dtype, stream)?
-        } else if self.arithmetic == eredu_nn::AttentionArithmetic::Float32 {
+        } else if self.arithmetic == oi_kit_inference_nn::AttentionArithmetic::Float32 {
             grouped_head_product(&self.queries, &keys, stream)?
                 .multiply(Array::from_f32(self.scale), stream)?
         } else {
@@ -514,14 +514,14 @@ impl BlockwiseAttentionAccumulator {
                     |left, right, stream| {
                         maximum(left.as_array(), right.as_array(), stream)
                             .map(MlxTensor::from_array)
-                            .map_err(eredu_nn::Error::backend_source)
+                            .map_err(oi_kit_inference_nn::Error::backend_source)
                     },
                     |input, stream| {
                         input
                             .as_array()
                             .exp(stream)
                             .map(MlxTensor::from_array)
-                            .map_err(eredu_nn::Error::backend_source)
+                            .map_err(oi_kit_inference_nn::Error::backend_source)
                     },
                 )
                 .map_err(|error| Exception::custom(error.to_string()))?;

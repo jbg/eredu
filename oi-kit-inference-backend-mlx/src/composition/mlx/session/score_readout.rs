@@ -109,9 +109,9 @@ pub(super) fn count_mask(
 
 pub(super) fn read_selected(
     scores: &Array,
-    selections: Vec<eredu_core::refinement::RefinementScoreSelection>,
+    selections: Vec<oi_kit_inference_core::refinement::RefinementScoreSelection>,
     stream: &Stream,
-) -> Result<eredu_core::refinement::RefinementScoreRows, Exception> {
+) -> Result<oi_kit_inference_core::refinement::RefinementScoreRows, Exception> {
     selections
         .into_iter()
         .map(|selection| {
@@ -128,7 +128,7 @@ pub(super) fn read_selected(
                 .map(|token_id| {
                     let score =
                         scalar_f32(row.try_index_device(token_id as i32, stream)?, |_| {})? as f32;
-                    Ok(eredu_core::refinement::RefinementSelectedScore {
+                    Ok(oi_kit_inference_core::refinement::RefinementSelectedScore {
                         token_id,
                         score,
                         log_probability: (f64::from(score) - maximum) - log_mass,

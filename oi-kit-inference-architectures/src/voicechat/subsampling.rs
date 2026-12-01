@@ -4,7 +4,9 @@
 //! receive OHWI views over NHWC activations. Streaming window ownership and the
 //! removal of overlapping output frames belong to the perception driver.
 
-use eredu_nn::{Error, LinearOperator, NeuralBackend, PadMode, Parameter, Parameterized, Tensor};
+use oi_kit_inference_nn::{
+    Error, LinearOperator, NeuralBackend, PadMode, Parameter, Parameterized, Tensor,
+};
 
 use super::config::PerceptionEncoderConfig;
 

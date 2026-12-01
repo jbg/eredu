@@ -14,7 +14,7 @@
 
 use std::{cell::RefCell, collections::HashMap, fmt::Write, sync::Arc};
 
-use eredu_gguf::{Endian as GgufEndian, GgmlType, IQuantCodebook};
+use oi_kit_inference_gguf::{Endian as GgufEndian, GgmlType, IQuantCodebook};
 use safemlx::DeviceType;
 use safemlx::{
     error::Exception,

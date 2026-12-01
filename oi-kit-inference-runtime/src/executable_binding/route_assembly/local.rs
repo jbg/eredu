@@ -1,8 +1,8 @@
 //! Portable local visitors over native resource factories.
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::{BackendFailure, SubmissionBackend};
-use eredu_nn::{DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::{BackendFailure, SubmissionBackend};
+use oi_kit_inference_nn::{DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, Tensor};
 
 use crate::executable_binding::{
     routed_session::{
@@ -19,7 +19,7 @@ use crate::{
     ReplicatedTextArchitecture, ReplicatedTextSession, RoutedBankProviders,
     RoutedLayeredArchitecture, RuntimeState,
 };
-use eredu_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::backend::TextExecutableTypes;
 
 impl<B, S, N> ReplicatedTextArchitectureVisitor<B, S> for N
 where
@@ -35,7 +35,7 @@ where
     type Mechanisms<A>
         = N::Mechanisms<A>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone;
 
     fn context(&self) -> &B::Executor {
@@ -44,7 +44,7 @@ where
 
     fn mechanisms<A>(&self, store: SharedCheckpointSource) -> Self::Mechanisms<A>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone,
     {
         self.session_mechanisms(store)
@@ -58,7 +58,7 @@ where
         NoSelectedPrediction,
     >
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone;
 
     fn construction_failure(error: String) -> Self::Error {
@@ -99,7 +99,7 @@ where
     type BoundRouted<A>
         = BoundRoutedText<B, A, P, N::Mechanisms<A>, N, ()>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + RoutedLayeredArchitecture<B, S>
             + 'static,
         A::StaticModules: Clone;
@@ -137,13 +137,14 @@ where
         NoSelectedPrediction,
     >
     where
-        A: CompositeArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::InputPartPlan: 'static;
 
     type BoundCompositeRouted<A>
         = BoundRoutedText<B, A, P, N::Mechanisms<A>, N, CompositeSessionIngress<A::AdmissionConfig>>
     where
-        A: CompositeArchitecture<B, S, Error = eredu_nn::Error> + RoutedLayeredArchitecture<B, S>,
+        A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+            + RoutedLayeredArchitecture<B, S>,
         A::InputPartPlan: 'static,
         A::StaticModules: Clone;
 }

@@ -1,20 +1,21 @@
 use std::path::PathBuf;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     artifact::{inspect_artifact_source, ArtifactSource, CompanionSelection},
     backend::MultimodalPreparationSession,
     Media, MultimodalRequest, MultimodalSegment, RgbImage,
 };
-use eredu_evaluation::{compare_checkpoint_logit_rows, ParityMetrics};
+use oi_kit_inference_evaluation::{compare_checkpoint_logit_rows, ParityMetrics};
 use safemlx::{Array, Dtype};
 
-pub fn load_request(streamed: bool) -> eredu_runtime::NormalizedLoadRequest {
-    use eredu_runtime::{
+pub fn load_request(streamed: bool) -> oi_kit_inference_runtime::NormalizedLoadRequest {
+    use oi_kit_inference_runtime::{
         DenseDiskStreamLoadOptions, OrdinaryWeightResidency, ParameterBankLoadOptions,
     };
     let (ordinary, banks) = if streamed {
         let options = DenseDiskStreamLoadOptions::new(8 << 30, 0, 0, 0).unwrap();
-        let bank = eredu_core::residency::OffloadConfig::new(Some(2 << 30), None, 1).unwrap();
+        let bank =
+            oi_kit_inference_core::residency::OffloadConfig::new(Some(2 << 30), None, 1).unwrap();
         (
             OrdinaryWeightResidency::DenseDiskStream(options),
             ParameterBankLoadOptions::new(bank, 512 << 20, 256 << 20).unwrap(),
@@ -25,17 +26,19 @@ pub fn load_request(streamed: bool) -> eredu_runtime::NormalizedLoadRequest {
             ParameterBankLoadOptions::default(),
         )
     };
-    eredu_runtime::NormalizedLoadRequest::default().with_weight_residency(
-        eredu_runtime::WeightResidency::with_independent_parameter_banks(ordinary, banks),
+    oi_kit_inference_runtime::NormalizedLoadRequest::default().with_weight_residency(
+        oi_kit_inference_runtime::WeightResidency::with_independent_parameter_banks(
+            ordinary, banks,
+        ),
     )
 }
 
 pub fn acceptance(
-    backend: eredu_backend_mlx::backend::MlxBackend<'_>,
+    backend: oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
     stream: &safemlx::Stream,
-    options: eredu_core::ModelLoadOptions<
-        eredu_runtime::NormalizedLoadRequest,
-        eredu_backend_mlx::backend::DeviceAssignment,
+    options: oi_kit_inference_core::ModelLoadOptions<
+        oi_kit_inference_runtime::NormalizedLoadRequest,
+        oi_kit_inference_backend_mlx::backend::DeviceAssignment,
     >,
     publishes_scores: bool,
     layout: &str,
@@ -46,7 +49,7 @@ pub fn acceptance(
 ) -> Option<Vec<f64>> {
     let path = |name| {
         PathBuf::from(
-            std::env::var_os(format!("EREDU_MINI_VISION_{name}"))
+            std::env::var_os(format!("OI_KIT_INFERENCE_MINI_VISION_{name}"))
                 .expect("Mini vision fixture path"),
         )
     };
@@ -93,20 +96,23 @@ pub fn acceptance(
 
     let inspection = inspect_artifact_source(
         &source,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
     )
     .unwrap();
-    let prepared = eredu_core::prepare_inspected_model::<_, _, eredu_runtime::ModelLoadFacts<_>>(
-        &backend, inspection, options,
-    )
+    let prepared = oi_kit_inference_core::prepare_inspected_model::<
+        _,
+        _,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
+    >(&backend, inspection, options)
     .unwrap();
-    type Session<'a> = eredu_runtime::text_session_driver::PreparedTextDriver<
-        eredu_backend_mlx::backend::MlxBackend<'a>,
-        eredu_backend_mlx::native::MlxSessionMechanisms,
+    type Session<'a> = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'a>,
+        oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
     >;
-    let mut runtime = eredu_core::ModelRuntime::install::<Session<'_>>(backend, prepared).unwrap();
+    let mut runtime =
+        oi_kit_inference_core::ModelRuntime::install::<Session<'_>>(backend, prepared).unwrap();
     let prompt = <Session<'_> as MultimodalPreparationSession<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
     >>::prepare_multimodal_input(runtime.session(), &request, &mut |_| -> Result<
         Vec<u32>,
         std::io::Error,
@@ -173,10 +179,10 @@ pub fn acceptance(
 }
 
 #[cfg(any(feature = "distributed", feature = "tensor-capture"))]
-pub fn dspark_residency() -> eredu_core::ResidencyPlan {
-    use eredu_core::ResidencyPlan;
+pub fn dspark_residency() -> oi_kit_inference_core::ResidencyPlan {
+    use oi_kit_inference_core::ResidencyPlan;
     const DEVICE_BYTES: u64 = 1152 << 20;
-    match std::env::var("EREDU_MINI_DSPARK_RESIDENCY").as_deref() {
+    match std::env::var("OI_KIT_INFERENCE_MINI_DSPARK_RESIDENCY").as_deref() {
         Err(std::env::VarError::NotPresent) | Ok("resident") => ResidencyPlan::FullyResident,
         Ok("host") => ResidencyPlan::LayerwiseHost {
             device_layer_window: 1,
@@ -194,9 +200,9 @@ pub fn dspark_residency() -> eredu_core::ResidencyPlan {
 }
 
 #[cfg(any(feature = "distributed", feature = "tensor-capture"))]
-pub fn dspark_image_prompt(gguf: bool) -> eredu_core::MultimodalRequest {
-    use eredu_core::{Media, MultimodalRequest, MultimodalSegment, RgbImage};
-    let rgb = std::fs::read(std::env::var_os("EREDU_MINI_VISION_RGB").unwrap()).unwrap();
+pub fn dspark_image_prompt(gguf: bool) -> oi_kit_inference_core::MultimodalRequest {
+    use oi_kit_inference_core::{Media, MultimodalRequest, MultimodalSegment, RgbImage};
+    let rgb = std::fs::read(std::env::var_os("OI_KIT_INFERENCE_MINI_VISION_RGB").unwrap()).unwrap();
     let (prefix, suffix) = if gguf {
         (
             vec![27, 91, 1424, 277, 911, 91, 29, 200005],

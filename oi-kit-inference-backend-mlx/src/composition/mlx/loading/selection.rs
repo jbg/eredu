@@ -18,7 +18,7 @@ impl MlxModelPlacement {
 
 /// Validates the exact rank assignment without inspecting the model request.
 pub(crate) fn direct_rank(
-    topology: Option<eredu_core::ParallelRankTopology>,
+    topology: Option<oi_kit_inference_core::ParallelRankTopology>,
     device: Option<crate::backend::DeviceAssignment>,
 ) -> Result<Option<crate::backend::MlxRankContext>, Error> {
     if !cfg!(feature = "distributed") && topology.is_some() {
@@ -55,31 +55,33 @@ impl MlxPreparationMechanisms {
     }
 }
 
-impl eredu_core::preparation::NativePreparation for MlxPreparationMechanisms {
+impl oi_kit_inference_core::preparation::NativePreparation for MlxPreparationMechanisms {
     fn row_lookup_support(
         &self,
-    ) -> Option<&dyn eredu_core::preparation::rows::NativeRowLookupSupport> {
+    ) -> Option<&dyn oi_kit_inference_core::preparation::rows::NativeRowLookupSupport> {
         Some(&crate::backend::runtime::residency::parameter_bank::MlxRowLookupSupport)
     }
 
     fn input_score_attention_workspace(
         &self,
-    ) -> Option<eredu_core::attention::InputScoreAttentionMechanism> {
+    ) -> Option<oi_kit_inference_core::attention::InputScoreAttentionMechanism> {
         Some(crate::backend::nn::attention::INPUT_SCORE_WORKSPACE)
     }
 
-    fn recipe_materialization_workspace<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+    fn recipe_materialization_workspace<
+        C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+    >(
         &self,
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
         source: &C,
     ) -> Result<u64, String> {
-        eredu_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
+        oi_kit_inference_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
             recipe, source,
         )
     }
 
-    fn observation_mechanisms(&self) -> eredu_core::ObservationMechanisms {
-        eredu_core::ObservationMechanisms {
+    fn observation_mechanisms(&self) -> oi_kit_inference_core::ObservationMechanisms {
+        oi_kit_inference_core::ObservationMechanisms {
             activation_tensors: cfg!(feature = "tensor-capture"),
             routing_tensors: cfg!(feature = "tensor-capture"),
             routed_unit_tensors: cfg!(feature = "tensor-capture"),
@@ -87,38 +89,40 @@ impl eredu_core::preparation::NativePreparation for MlxPreparationMechanisms {
         }
     }
 
-    fn capture_capabilities(&self) -> eredu_core::capture::CaptureCapabilities {
+    fn capture_capabilities(&self) -> oi_kit_inference_core::capture::CaptureCapabilities {
         super::super::session::capture_capabilities()
     }
 
-    fn preparation_capabilities(&self) -> eredu_core::PreparationMechanismCapabilities {
+    fn preparation_capabilities(&self) -> oi_kit_inference_core::PreparationMechanismCapabilities {
         super::super::structural::preparation_mechanism_capabilities()
     }
 
     fn supports_grouped_operation(
         &self,
-        requirement: eredu_nn::GroupedOperationRequirement,
+        requirement: oi_kit_inference_nn::GroupedOperationRequirement,
     ) -> bool {
         super::super::replicated_text::GROUPED_OPERATION_CAPABILITIES.contains(&requirement)
     }
 
     fn replicated_text_support(
         &self,
-    ) -> Option<&dyn eredu_core::preparation::ReplicatedTextMechanismSupport> {
+    ) -> Option<&dyn oi_kit_inference_core::preparation::ReplicatedTextMechanismSupport> {
         Some(&self.text)
     }
 
-    fn processor_capabilities(&self) -> eredu_core::media::MediaPrimitiveCapabilities {
+    fn processor_capabilities(&self) -> oi_kit_inference_core::media::MediaPrimitiveCapabilities {
         super::super::processor::capabilities()
     }
 
     fn speculative_capabilities(
         &self,
-    ) -> eredu_core::speculative::SpeculativeMechanismCapabilities {
+    ) -> oi_kit_inference_core::speculative::SpeculativeMechanismCapabilities {
         super::super::speculative::speculative_mechanism_capabilities()
     }
 
-    fn communication_capabilities(&self) -> eredu_core::communication::CommunicationCapabilities {
+    fn communication_capabilities(
+        &self,
+    ) -> oi_kit_inference_core::communication::CommunicationCapabilities {
         crate::backend::runtime::distributed::topology::mlx_communication_capabilities()
     }
 }

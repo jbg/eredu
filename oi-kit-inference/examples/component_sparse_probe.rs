@@ -1,12 +1,12 @@
 //! Released sparse-checkpoint evidence through public portable contracts.
-//! Pair with eredu-evaluation/scripts/component_sparse_reference.py.
+//! Pair with oi-kit-inference-evaluation/scripts/component_sparse_reference.py.
 mod component_sparse_analysis;
 mod component_sparse_scores;
 use anyhow::{ensure, Context};
-use eredu::api::*;
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference::api::*;
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     capture::*, component::*, execution_control::SnapshotLimits, intervention::*, parameters::*,
     ArchitectureDescriptor, ExecutionPlan, GenerationConfigOverrides,
 };
@@ -146,7 +146,7 @@ fn parameter_selection<'a>(
 fn record_step(
     event: ObservedGenerationRecord,
     paths: &BTreeMap<String, (String, &str)>,
-    precision: &mut BTreeMap<String, eredu_core::checkpoint::TensorDtype>,
+    precision: &mut BTreeMap<String, oi_kit_inference_core::checkpoint::TensorDtype>,
     steps: &mut BTreeMap<u64, Value>,
     measure_precision: bool,
 ) -> ControlFlow<()> {
@@ -179,7 +179,8 @@ fn record_step(
             }
             match record.payload {
                 Some(CapturePayload::Tensor(tensor)) => {
-                    let eredu_core::TensorObservationData::F32(values) = tensor.data() else {
+                    let oi_kit_inference_core::TensorObservationData::F32(values) = tensor.data()
+                    else {
                         panic!("host float values")
                     };
                     if record.path == "model.logits" {
@@ -205,7 +206,7 @@ fn record_step(
                 Some(CapturePayload::RoutedUnits(payload)) => {
                     let (key, mode) = &paths[&record.path];
                     let rows = payload.rows.iter().map(|row| {
-                                let eredu_core::TensorObservationData::F32(values) = row.values.data() else { panic!("routed host values") };
+                                let oi_kit_inference_core::TensorObservationData::F32(values) = row.values.data() else { panic!("routed host values") };
                                 json!({"token":row.token,"slot":row.slot,"expert":row.expert,"coefficient":row.coefficient,"values":values})
                             }).collect::<Vec<_>>();
                     entry["captures"][key][*mode] = json!(rows);
@@ -234,7 +235,8 @@ fn main() -> anyhow::Result<()> {
     let prefix: Vec<u32> = serde_json::from_value(reference["prefix_ids"].clone())?;
     let graph = inspect_architecture(path)?;
     let device = args.get(2).map(String::as_str).unwrap_or("cpu:0");
-    let execution = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", device)?);
+    let execution =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", device)?);
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), path, &execution, None)?
             .into_parts();
@@ -611,9 +613,9 @@ fn main() -> anyhow::Result<()> {
                 continue;
             }
             ensure!(
-                graph
-                    .node(&write.node_id)
-                    .is_some_and(|node| node.kind == eredu_core::ArchitectureNodeKind::Mixer),
+                graph.node(&write.node_id).is_some_and(
+                    |node| node.kind == oi_kit_inference_core::ArchitectureNodeKind::Mixer
+                ),
                 "fixture expects complete mixer writes"
             );
             let key = format!("convolution:{}", write.layer_index);
@@ -635,7 +637,7 @@ fn main() -> anyhow::Result<()> {
     };
     let capture = CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections,
         limits: CaptureLimits {
             per_step: budget,
@@ -736,9 +738,15 @@ fn main() -> anyhow::Result<()> {
                     (&g.activation, vec![1, 3], "sequence")
                 };
                 let dtype = match precision.get(target) {
-                    Some(eredu_core::checkpoint::TensorDtype::F32) => InterventionDtype::Float32,
-                    Some(eredu_core::checkpoint::TensorDtype::Bf16) => InterventionDtype::Bfloat16,
-                    Some(eredu_core::checkpoint::TensorDtype::F16) => InterventionDtype::Float16,
+                    Some(oi_kit_inference_core::checkpoint::TensorDtype::F32) => {
+                        InterventionDtype::Float32
+                    }
+                    Some(oi_kit_inference_core::checkpoint::TensorDtype::Bf16) => {
+                        InterventionDtype::Bfloat16
+                    }
+                    Some(oi_kit_inference_core::checkpoint::TensorDtype::F16) => {
+                        InterventionDtype::Float16
+                    }
                     other => anyhow::bail!("unmeasured precision {target}: {other:?}"),
                 };
                 operations.push(InterventionOperation {
@@ -789,7 +797,7 @@ fn main() -> anyhow::Result<()> {
                     trial == "baseline",
                 )
             },
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )?;
         output["trials"][trial] = json!(steps.into_values().collect::<Vec<_>>());
         if score_mode {
@@ -853,7 +861,7 @@ fn main() -> anyhow::Result<()> {
                 &[],
                 Default::default(),
                 |event| record_step(event.generation, &paths, &mut precision, &mut steps, false),
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )?;
             let child_trace = TraceLimits {
                 per_record_bytes: trace.per_record_bytes,
@@ -864,7 +872,7 @@ fn main() -> anyhow::Result<()> {
             // the copied capture plans; this is a logical reservation.
             let snapshot_retention = child_trace
                 .total_bytes
-                .checked_mul(std::mem::size_of::<eredu_core::SemanticEvent>() as u64 + 1)
+                .checked_mul(std::mem::size_of::<oi_kit_inference_core::SemanticEvent>() as u64 + 1)
                 .and_then(|bytes| bytes.checked_add(1 << 30))
                 .context("snapshot reservation overflow")?;
             run.enable_snapshots(SnapshotLimits {

@@ -2,8 +2,8 @@
 
 use std::ops::Range;
 
-use eredu_nn::VocabularyParallelRange;
-use eredu_runtime::{
+use oi_kit_inference_nn::VocabularyParallelRange;
+use oi_kit_inference_runtime::{
     ArchitecturePartition, LocalModelLayout, ParallelPlanError, PartitionOwnership, StateLayout,
 };
 
@@ -22,7 +22,7 @@ pub struct LocalGeometry {
     embedding_range: VocabularyParallelRange,
     output_range: Option<VocabularyParallelRange>,
     state_layout: StateLayout,
-    parameters: std::sync::Arc<eredu_runtime::ArchitectureParameterDescription>,
+    parameters: std::sync::Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
     architecture_fingerprint: String,
 }
 
@@ -398,21 +398,25 @@ impl ConditionalPartitionLocalFoundation {
         let boundary = partition.boundary_schema();
         let expected_auxiliary = (0..geometry.deepstack_layers.len())
             .map(|index| {
-                eredu_runtime::BoundaryTensorSpec::new(
+                oi_kit_inference_runtime::BoundaryTensorSpec::new(
                     format!("deepstack.{index}"),
                     [
-                        eredu_runtime::BoundaryTensorDimension::Batch,
-                        eredu_runtime::BoundaryTensorDimension::Sequence,
-                        eredu_runtime::BoundaryTensorDimension::Fixed(parsed.text.hidden_size),
+                        oi_kit_inference_runtime::BoundaryTensorDimension::Batch,
+                        oi_kit_inference_runtime::BoundaryTensorDimension::Sequence,
+                        oi_kit_inference_runtime::BoundaryTensorDimension::Fixed(
+                            parsed.text.hidden_size,
+                        ),
                     ],
-                    eredu_core::communication::BoundaryTensorDtype::Activation,
+                    oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                 )
             })
             .collect::<Vec<_>>();
         if boundary.deepstack_count() != geometry.deepstack_layers.len()
-            || eredu_runtime::ArchitectureBoundary::primary_tensor_spec(boundary)
-                != eredu_runtime::BoundaryTensorSpec::primary_activation(parsed.text.hidden_size)
-            || eredu_runtime::ArchitectureBoundary::auxiliary_tensor_specs(boundary)
+            || oi_kit_inference_runtime::ArchitectureBoundary::primary_tensor_spec(boundary)
+                != oi_kit_inference_runtime::BoundaryTensorSpec::primary_activation(
+                    parsed.text.hidden_size,
+                )
+            || oi_kit_inference_runtime::ArchitectureBoundary::auxiliary_tensor_specs(boundary)
                 != expected_auxiliary
         {
             return Err(invalid(
@@ -648,7 +652,7 @@ fn conditional_partition_local_geometry_impl(
 }
 
 fn local_width(
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
     name: &str,
     axis: usize,
 ) -> Result<i32, ParallelPlanError> {
@@ -667,7 +671,7 @@ fn local_width(
 pub fn local_block_config(
     config: &HybridConfig,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<HybridConfig, ParallelPlanError> {
     let root = format!("model.layers.{layer}");
     let policy = config.layer_schedule.get(layer).copied().ok_or_else(|| {
@@ -681,7 +685,7 @@ pub fn local_unit_config(
     config: &HybridConfig,
     group: usize,
     index: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<HybridConfig, ParallelPlanError> {
     if group == 0 {
         return local_block_config(config, index, layout);
@@ -694,7 +698,7 @@ pub fn local_unit_config(
     local_config_at(
         config,
         &format!("mtp.layers.{}", group - 1),
-        HybridLayerPolicy::SelfAttention(eredu_core::attention::AttentionPolicy::Full),
+        HybridLayerPolicy::SelfAttention(oi_kit_inference_core::attention::AttentionPolicy::Full),
         layout,
     )
 }
@@ -703,7 +707,7 @@ fn local_config_at(
     config: &HybridConfig,
     root: &str,
     policy: HybridLayerPolicy,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<HybridConfig, ParallelPlanError> {
     let mut local = config.policy().clone();
     match policy {

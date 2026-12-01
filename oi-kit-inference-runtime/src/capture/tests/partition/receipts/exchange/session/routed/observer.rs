@@ -112,13 +112,13 @@ impl CaptureBackend for ObserverBackend {
         &mut self,
         tensor: &Value,
         _: BoundedCompletionWait,
-    ) -> Result<eredu_core::BoundedCompletionOutcome, Self::Error> {
+    ) -> Result<oi_kit_inference_core::BoundedCompletionOutcome, Self::Error> {
         assert_eq!(tensor.shape.last(), Some(&4));
         self.calls[0].fetch_add(1, Ordering::SeqCst);
         if self.source_failure {
             return Err(std::io::Error::other("source completion sentinel"));
         }
-        Ok(eredu_core::BoundedCompletionOutcome::Completed)
+        Ok(oi_kit_inference_core::BoundedCompletionOutcome::Completed)
     }
 }
 
@@ -126,7 +126,7 @@ fn invoke(
     observer: &mut dyn RoutedUnitObserver<Value>,
     owned: &RoutedUnitCaptureOwnership,
     fault: Option<&str>,
-) -> Result<(), eredu_nn::Error> {
+) -> Result<(), oi_kit_inference_nn::Error> {
     let mut tags = vec![];
     let mut experts = vec![];
     for token in 0..3usize {
@@ -177,7 +177,7 @@ fn invoke(
         |observer| {
             let observer = observer.unwrap();
             if fault == Some("provider") {
-                return Err(eredu_nn::Error::backend("provider sentinel"));
+                return Err(oi_kit_inference_nn::Error::backend("provider sentinel"));
             }
             let groups = Value {
                 shape: vec![rows, 1],
@@ -211,7 +211,7 @@ fn invoke(
                     data: TensorObservationData::F32(vec![]),
                 };
                 let batch = |values| RoutedUnitBatch {
-                    units: eredu_nn::GroupedUnitBatch {
+                    units: oi_kit_inference_nn::GroupedUnitBatch {
                         values,
                         group_indices: &groups,
                         token_indices: &groups,

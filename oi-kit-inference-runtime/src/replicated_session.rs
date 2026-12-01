@@ -4,7 +4,7 @@
 
 use crate::bounded_execution::units::{BindBoundedPolicy, BindResidentPolicy};
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -12,13 +12,15 @@ use std::{
     path::Path,
 };
 
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     validate_prompt_cache_model_identity, PromptCacheDescriptor, PromptCacheError,
     PromptCacheManifest, PromptCacheModelIdentity, PromptCacheOptions, PromptCacheStoreError,
     PromptCacheTopology,
 };
-use eredu_core::{DistributedCommitEpoch, DistributedCommitOutcome, DistributedCommitPhase};
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_core::{
+    DistributedCommitEpoch, DistributedCommitOutcome, DistributedCommitPhase,
+};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 pub(crate) mod capture_bundle;
 mod composite;
@@ -56,11 +58,11 @@ use crate::{
     ReplicatedTextOutputSelection, ReplicatedTextParameterPresence, RoutedLayeredArchitecture,
     RuntimeState, SelectedReplicatedTextRealization, SelectedStateRealization, StateError,
 };
-use eredu_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::CommunicationManifest;
 
 use crate::parameter_operations::LayeredParameterOwner;
 
-pub use eredu_core::capability::ParameterMemoryFacts;
+pub use oi_kit_inference_core::capability::ParameterMemoryFacts;
 
 /// Portable state lifecycle used by a replicated text session.
 pub trait ReplicatedTextState<B>
@@ -80,7 +82,7 @@ where
     type Error;
 
     /// Preserves a portable failure and its source at the session boundary.
-    fn parameter_storage_error(error: eredu_core::BackendFailure) -> Self::Error;
+    fn parameter_storage_error(error: oi_kit_inference_core::BackendFailure) -> Self::Error;
 
     /// Portable cache owner accepted by state allocation.
     type LiveCache: crate::cache::live::SelectedLiveCache;
@@ -90,7 +92,7 @@ where
         &mut self,
         selected: &crate::state::StateAllocation<'_>,
         cache: Option<Self::LiveCache>,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
         context: &<<B as NeuralBackend>::Tensor as Tensor>::Context,
     ) -> Result<Self::State, Self::Error>;
@@ -144,7 +146,7 @@ where
         restored: <Self::CacheRestore as crate::cache::live::RestoreCache<
             <<B as NeuralBackend>::Tensor as Tensor>::Context,
         >>::Restored,
-        rank: Option<eredu_core::cache::CacheRankIdentity>,
+        rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
         prefix: i32,
         layer_frontiers: &[i32],
@@ -152,7 +154,7 @@ where
     ) -> Result<Self::State, Self::Error>;
 
     /// Stable export inventory and exact native transfer operations.
-    type CacheExport: eredu_core::cache::mechanisms::PromptCacheExport;
+    type CacheExport: oi_kit_inference_core::cache::mechanisms::PromptCacheExport;
 
     /// Finalizes native page tails and exposes the selected export inventory.
     fn cache_export(
@@ -166,15 +168,15 @@ where
     fn publish_resident_cache(
         &self,
         _state: &mut Self::State,
-        _store: &dyn eredu_core::cache::PromptCacheStore,
+        _store: &dyn oi_kit_inference_core::cache::PromptCacheStore,
         _descriptor: PromptCacheDescriptor,
         _prefix: &[u32],
         _options: &PromptCacheOptions,
         _context: &B::Executor,
     ) -> Result<PromptCacheManifest, Self::Error> {
         Err(Self::parameter_storage_error(
-            eredu_core::BackendFailure::new(
-                eredu_core::BackendFailureKind::Unsupported,
+            oi_kit_inference_core::BackendFailure::new(
+                oi_kit_inference_core::BackendFailureKind::Unsupported,
                 std::io::Error::other("resident prompt-cache state is unavailable"),
             ),
         ))
@@ -189,8 +191,8 @@ where
         _context: &B::Executor,
     ) -> Result<(), Self::Error> {
         Err(Self::parameter_storage_error(
-            eredu_core::BackendFailure::new(
-                eredu_core::BackendFailureKind::Unsupported,
+            oi_kit_inference_core::BackendFailure::new(
+                oi_kit_inference_core::BackendFailureKind::Unsupported,
                 std::io::Error::other("resident prompt-cache state is unavailable"),
             ),
         ))
@@ -234,17 +236,21 @@ where
     /// Optional parameter facts from storage supplied already bound by the caller.
     fn prebound_materialization_report(
         &mut self,
-    ) -> Result<Option<eredu_checkpoint::quantization::WeightMaterializationReport>, Self::Error>
-    {
+    ) -> Result<
+        Option<oi_kit_inference_checkpoint::quantization::WeightMaterializationReport>,
+        Self::Error,
+    > {
         Ok(None)
     }
 
     /// Backend facts for exact parameter encodings.
-    type Parameters: eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<B>;
+    type Parameters: oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<B>;
 
     /// Supplies the retained checkpoint when parameters require binding.
     /// A session whose parameters are already realized supplies no source.
-    fn parameter_source(&self) -> Option<eredu_checkpoint::store::SharedCheckpointSource>;
+    fn parameter_source(
+        &self,
+    ) -> Option<oi_kit_inference_checkpoint::store::SharedCheckpointSource>;
 
     /// Observes the plan when parameters arrived already bound.
     fn observe_prebound_parameter_tasks(
@@ -293,7 +299,7 @@ where
 fn realize_live_state_at<B, M>(
     mechanisms: &mut M,
     selected: &SelectedStateRealization,
-    rank: Option<eredu_core::cache::CacheRankIdentity>,
+    rank: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
     global_layer_start: usize,
     context: &<<B as NeuralBackend>::Tensor as Tensor>::Context,
 ) -> Result<M::State, M::Error>
@@ -340,11 +346,11 @@ impl<B, U, N> ReplicatedUnitBinding<B, U> for N
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     N: ReplicatedTextPrimitives<B, UnitStorage = crate::ParameterUnitStorage<B, N>>
-        + eredu_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>,
+        + oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>,
     U: 'static,
-    N::UnitOperations: eredu_core::residency::NativeResidentUnits<
+    N::UnitOperations: oi_kit_inference_core::residency::NativeResidentUnits<
         B,
-        <N::ResidencyMechanisms as eredu_core::residency::ResidencyStorageMechanisms>::Transfer,
+        <N::ResidencyMechanisms as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Transfer,
     >,
     crate::ParameterUnitPolicy<B, U, N>: LayerwisePolicy<B, U>
         + BindResidentPolicy<B, U, N::UnitStorage>
@@ -496,7 +502,7 @@ where
 
     fn visit_loaded_parameters(
         &mut self,
-        visitor: &mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+        visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
     ) -> bool {
         match &mut self.kind {
             ReplicatedTextRuntimeKind::Resident(runtime) => {
@@ -542,7 +548,7 @@ where
         ReplicatedTextSessionError<A::Error, R::Error, std::convert::Infallible>,
     >
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: RoutedLayeredArchitecture<B, S>,
         Provider: ParameterProvider<B>,
         Provider::Error: std::fmt::Display,
@@ -642,7 +648,7 @@ where
     /// False means unavailable and must be returned before visiting any slot.
     fn visit_loaded_parameters(
         _runtime: &mut Self::Runtime,
-        _visitor: &mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+        _visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
     ) -> bool {
         false
     }
@@ -856,7 +862,7 @@ where
 
     fn visit_loaded_parameters(
         runtime: &mut Self::Runtime,
-        visitor: &mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+        visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
     ) -> bool {
         runtime.visit_loaded_parameters(visitor)
     }
@@ -979,7 +985,7 @@ impl<A, B, S, R, P, Provider> ReplicatedTextExecutionStrategy<A, B, S, R, P>
     for RoutedReplicatedTextExecution<Provider>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::GroupedNeuralBackend,
+        + oi_kit_inference_nn::GroupedNeuralBackend,
     S: RuntimeState<B>,
     A: LayeredArchitecture<B, S> + RoutedLayeredArchitecture<B, S>,
     R: LayerwisePolicy<B, A::Unit>,
@@ -999,7 +1005,7 @@ where
 
     fn visit_loaded_parameters(
         runtime: &mut Self::Runtime,
-        visitor: &mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+        visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
     ) -> bool {
         runtime.visit_loaded_parameters(visitor)
     }
@@ -1086,7 +1092,7 @@ impl<A, B, S, R, P, Provider> ReplicatedRuntimeExecutionStrategy<A, B, S, R, P>
     for RoutedReplicatedTextExecution<Provider>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::GroupedNeuralBackend,
+        + oi_kit_inference_nn::GroupedNeuralBackend,
     S: RuntimeState<B>,
     A: LayeredArchitecture<B, S> + RoutedLayeredArchitecture<B, S>,
     R: LayerwisePolicy<B, A::Unit>,
@@ -1139,8 +1145,8 @@ mod restoration_witness_tests {
 #[derive(Default)]
 struct ReplicatedParameterMetadata {
     slots: Vec<crate::parameter_operations::PreparedParameterSlot>,
-    declarations: Vec<eredu_nn::ParameterMetadata>,
-    report: Option<eredu_checkpoint::quantization::WeightMaterializationReport>,
+    declarations: Vec<oi_kit_inference_nn::ParameterMetadata>,
+    report: Option<oi_kit_inference_checkpoint::quantization::WeightMaterializationReport>,
 }
 
 impl ReplicatedParameterMetadata {
@@ -1174,7 +1180,7 @@ where
     partition_parameters: Option<std::sync::Arc<crate::ArchitectureParameterDescription>>,
     prompt_cache_identity: Option<PromptCacheModelIdentity>,
     committed_prompt_input_identity: Option<PreparedInputCacheIdentity>,
-    local_token_prefix: Option<eredu_core::cache::PromptCacheTokenDigest>,
+    local_token_prefix: Option<oi_kit_inference_core::cache::PromptCacheTokenDigest>,
     next_commit_epoch: DistributedCommitEpoch,
     complete_text_prefill: bool,
     active_commit_epoch: Option<DistributedCommitEpoch>,
@@ -1699,7 +1705,7 @@ impl SessionStateRealization {
 /// Complete transactional checkpoint including composite prompt-input identity.
 pub struct ReplicatedTextSessionCheckpoint<C> {
     state: C,
-    local_token_prefix: Option<eredu_core::cache::PromptCacheTokenDigest>,
+    local_token_prefix: Option<oi_kit_inference_core::cache::PromptCacheTokenDigest>,
     prompt_input_identity: Option<PreparedInputCacheIdentity>,
     next_commit_epoch: DistributedCommitEpoch,
     last_commit_outcome: Option<DistributedCommitOutcome>,
@@ -1729,7 +1735,7 @@ pub enum ReplicatedTextInvocation<T, E> {
         /// Optional additive attention mask.
         mask: Option<T>,
         /// Installed observation geometry, if capture is active.
-        capture: Option<eredu_core::capture::CaptureRequestShape>,
+        capture: Option<oi_kit_inference_core::capture::CaptureRequestShape>,
     },
     /// Cached execution for the prepared token positions.
     Decode(Result<T, E>),
@@ -1752,9 +1758,9 @@ where
     /// Bounded residency failed.
     Policy(P),
     /// An installed parameter policy could not report its storage.
-    ParameterReport(eredu_core::BackendFailure),
+    ParameterReport(oi_kit_inference_core::BackendFailure),
     /// Portable parameter memory projection failed.
-    ParameterMemory(eredu_core::capability::CapabilityError),
+    ParameterMemory(oi_kit_inference_core::capability::CapabilityError),
     /// A native mechanism failed.
     Mechanism(M),
     /// Shared admission failed before the driver received mutable model state.
@@ -2613,7 +2619,7 @@ where
     /// driver after exact materialization preparation completed.
     pub const fn materialization_report(
         &self,
-    ) -> Option<&eredu_checkpoint::quantization::WeightMaterializationReport> {
+    ) -> Option<&oi_kit_inference_checkpoint::quantization::WeightMaterializationReport> {
         self.parameter_metadata.report.as_ref()
     }
 
@@ -2622,7 +2628,7 @@ where
     /// authority remain with the construction driver.
     pub fn record_auxiliary_materialization(
         &mut self,
-        report: eredu_checkpoint::quantization::WeightMaterializationReport,
+        report: oi_kit_inference_checkpoint::quantization::WeightMaterializationReport,
     ) {
         self.parameter_metadata
             .report
@@ -2652,7 +2658,7 @@ where
     }
 
     /// Describes prepared physical slots without acquiring their residency units.
-    pub fn parameter_declarations(&self) -> &[eredu_nn::ParameterMetadata] {
+    pub fn parameter_declarations(&self) -> &[oi_kit_inference_nn::ParameterMetadata] {
         &self.parameter_metadata.declarations
     }
 
@@ -2671,8 +2677,8 @@ where
         &self,
         query: &crate::execution_resources::PreparedResourceQuery,
     ) -> Result<
-        eredu_core::resources::ResourceDescription,
-        eredu_core::resources::ResourceDescriptionError,
+        oi_kit_inference_core::resources::ResourceDescription,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
     > {
         crate::execution_resources::describe_prepared_resources(
             &self.selected,
@@ -2707,7 +2713,7 @@ where
     /// The visitor must prepare fallible work before publishing replacement handles.
     pub fn visit_loaded_parameters(
         &mut self,
-        visitor: &mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+        visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
     ) -> bool {
         D::visit_loaded_parameters(&mut self.execution, visitor)
     }
@@ -3125,16 +3131,20 @@ where
     /// Admits a complete composite prompt and erases the selected chunked request.
     pub fn start_composite_prefill(
         &mut self,
-        input: Result<CompositePrompt<B::Tensor, A::InputPartPlan>, eredu_nn::Error>,
+        input: Result<CompositePrompt<B::Tensor, A::InputPartPlan>, oi_kit_inference_nn::Error>,
         max_tokens: usize,
-        capture: Option<eredu_core::capture::CaptureRequestShape>,
+        capture: Option<oi_kit_inference_core::capture::CaptureRequestShape>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<
         crate::prefill::ErasedPrefillCursor,
         ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>,
     >
     where
-        A: crate::composite_execution::CompositeArchitecture<B, M::State, Error = eredu_nn::Error>,
+        A: crate::composite_execution::CompositeArchitecture<
+            B,
+            M::State,
+            Error = oi_kit_inference_nn::Error,
+        >,
         A::PrefillRequest: 'static,
         <A::PrefillRequest as crate::prefill::ChunkedPrefillRequest<A, B, M::State>>::Continuation:
             'static,
@@ -3148,7 +3158,7 @@ where
                 let [batch, sequence] = input.1.decoder_shape();
                 capture
                     .validate_prefill(batch, sequence)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
             }
             Ok(input)
         });
@@ -3404,7 +3414,7 @@ where
         &mut self,
         tokens: &B::Tensor,
         feedback: Option<&B::Tensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         pass: ExpertPass,
         context: &B::Executor,
         observer: &mut O,
@@ -4100,7 +4110,7 @@ where
     /// Validates and replaces state from a reusable prompt cache.
     pub fn load_prompt_cache(
         &mut self,
-        store: &dyn eredu_core::cache::PromptCacheStore,
+        store: &dyn oi_kit_inference_core::cache::PromptCacheStore,
         expected: &PromptCacheDescriptor,
         prefix_token_ids: &[u32],
         context: &<<B as NeuralBackend>::Tensor as Tensor>::Context,
@@ -4115,7 +4125,7 @@ where
     /// Installs the admitted immutable generation without reopening its store.
     fn restore_prompt_cache(
         &mut self,
-        read: &dyn eredu_core::cache::PromptCacheRead,
+        read: &dyn oi_kit_inference_core::cache::PromptCacheRead,
         expected: &PromptCacheDescriptor,
         prefix_token_ids: &[u32],
         input: Option<PreparedInputCacheIdentity>,
@@ -4154,7 +4164,7 @@ where
     /// Opens a prompt cache only when its content identity matches the admitted prepared input.
     pub fn load_prompt_cache_for_input(
         &mut self,
-        store: &dyn eredu_core::cache::PromptCacheStore,
+        store: &dyn oi_kit_inference_core::cache::PromptCacheStore,
         expected: &PromptCacheDescriptor,
         prefix_token_ids: &[u32],
         input_identity: PreparedInputCacheIdentity,
@@ -4222,7 +4232,7 @@ where
     /// Validates identity and persists the current state through native bytes.
     pub fn save_prompt_cache(
         &mut self,
-        store: &dyn eredu_core::cache::PromptCacheStore,
+        store: &dyn oi_kit_inference_core::cache::PromptCacheStore,
         descriptor: PromptCacheDescriptor,
         prefix_token_ids: &[u32],
         options: &PromptCacheOptions,
@@ -4268,7 +4278,7 @@ where
     /// Persists state only when the descriptor names the successfully committed prepared input.
     pub fn save_prompt_cache_for_input(
         &mut self,
-        store: &dyn eredu_core::cache::PromptCacheStore,
+        store: &dyn oi_kit_inference_core::cache::PromptCacheStore,
         descriptor: PromptCacheDescriptor,
         prefix_token_ids: &[u32],
         options: &PromptCacheOptions,
@@ -4336,7 +4346,7 @@ where
         let provisional = local.map(|(selected_state, identity)| {
             let path = crate::prompt_cache_rank_path(directory, expected.topology());
             let store = crate::DirectoryPromptCacheStore::new(path, u64::MAX);
-            let read = eredu_core::cache::PromptCacheStore::open(&store)?
+            let read = oi_kit_inference_core::cache::PromptCacheStore::open(&store)?
                 .ok_or_else(prompt_cache::empty_store)?;
             prompt_cache::restore_cached_state::<A, B, M>(
                 &mut self.mechanisms,
@@ -4471,11 +4481,11 @@ where
     pub fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         D::parameter_telemetry(&self.execution)
-            .ok_or(eredu_core::residency::ParameterConversionTrimError::Unsupported)?
+            .ok_or(oi_kit_inference_core::residency::ParameterConversionTrimError::Unsupported)?
             .trim_local_conversions()
     }
 
@@ -4483,11 +4493,13 @@ where
     pub fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
         ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>,
     > {
         Ok(self.parameter_residency()?.map_or_else(
-            eredu_core::residency::unreported_parameter_conversion_retention,
+            oi_kit_inference_core::residency::unreported_parameter_conversion_retention,
             |report| report.offload().parameter_conversion_retention().clone(),
         ))
     }
@@ -4496,7 +4508,7 @@ where
     pub fn parameter_memory_observation(
         &self,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeParameterMemoryObservation>,
+        Option<oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation>,
         ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>,
     > {
         self.parameter_memory_observation_with_banks([])
@@ -4506,7 +4518,7 @@ where
         &self,
         banks: impl IntoIterator<Item = crate::text_session_driver::capability::BankMemoryFacts>,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeParameterMemoryObservation>,
+        Option<oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation>,
         ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>,
     > {
         let Some(facts) = self
@@ -4529,7 +4541,7 @@ where
             )
             .map_err(ReplicatedTextSessionError::ParameterMemory)?;
         Ok(Some(
-            eredu_core::speculative::SpeculativeParameterMemoryObservation {
+            oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation {
                 parameters,
                 parameter_conversions,
                 available: facts.available,
@@ -5279,7 +5291,7 @@ where
     }
 
     /// Session facilities bound by the selected execution and state realization.
-    pub const fn session_capabilities(&self) -> eredu_core::SessionCapabilities {
+    pub const fn session_capabilities(&self) -> oi_kit_inference_core::SessionCapabilities {
         self.selected.session()
     }
 
@@ -5668,12 +5680,14 @@ where
                     crate::WeightLoweringKind::Direct | crate::WeightLoweringKind::Derived
                 )
             }))
-            && executable == eredu_checkpoint::LinearFormat::MxFp4
+            && executable == oi_kit_inference_checkpoint::LinearFormat::MxFp4
             && matches!(
                 parameter.source_encoding(),
-                Some(eredu_checkpoint::SourceTensorEncoding::Safetensors(
-                    eredu_checkpoint::StoredDtype::U8
-                ))
+                Some(
+                    oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(
+                        oi_kit_inference_checkpoint::StoredDtype::U8
+                    )
+                )
             )
         {
             expected_shape = parameter
@@ -5698,17 +5712,19 @@ where
                 return Ok(packed);
             };
             let bits = match executable {
-                eredu_checkpoint::LinearFormat::Affine(config) => usize::try_from(config.bits)
-                    .map_err(|_| {
+                oi_kit_inference_checkpoint::LinearFormat::Affine(config) => {
+                    usize::try_from(config.bits).map_err(|_| {
                         format!(
                             "selected parameter {:?} has invalid affine packing bits",
                             parameter.name()
                         )
-                    })?,
-                eredu_checkpoint::LinearFormat::MxFp4 | eredu_checkpoint::LinearFormat::NvFp4 => 4,
-                eredu_checkpoint::LinearFormat::Dense
-                | eredu_checkpoint::LinearFormat::E4M3BlockFp8(_) => return Ok(packed),
-                eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
+                    })?
+                }
+                oi_kit_inference_checkpoint::LinearFormat::MxFp4
+                | oi_kit_inference_checkpoint::LinearFormat::NvFp4 => 4,
+                oi_kit_inference_checkpoint::LinearFormat::Dense
+                | oi_kit_inference_checkpoint::LinearFormat::E4M3BlockFp8(_) => return Ok(packed),
+                oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
                     if selected_lowering.transforms_payload() {
                         return Err(format!(
                             "selected parameter {:?} cannot apply a load-time GGUF transform",
@@ -5799,7 +5815,7 @@ where
                 Some(parameter)
                     if matches!(
                         parameter.source_encoding(),
-                        Some(eredu_checkpoint::SourceTensorEncoding::Gguf { .. })
+                        Some(oi_kit_inference_checkpoint::SourceTensorEncoding::Gguf { .. })
                     ) =>
                 {
                     let [source] = parameter.physical_sources() else {
@@ -5822,7 +5838,7 @@ where
 }
 
 fn validate_selected_state(selected: &SelectedReplicatedTextRealization) -> Result<(), String> {
-    use eredu_core::cache::StateResidencyClass;
+    use oi_kit_inference_core::cache::StateResidencyClass;
 
     if !selected.topology().is_replicated() {
         return Err("selected replicated-text topology is not replicated".into());
@@ -5978,7 +5994,7 @@ fn install_resident_policy<A, B, M>(
     storage: M::UnitStorage,
     units: Vec<A::Unit>,
     context: &B::Executor,
-) -> Result<M::ResidentPolicy, eredu_core::BackendFailure>
+) -> Result<M::ResidentPolicy, oi_kit_inference_core::BackendFailure>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     M: ReplicatedTextSessionMechanisms<A, B>,

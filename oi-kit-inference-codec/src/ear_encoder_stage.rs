@@ -1,10 +1,10 @@
 //! Portable execution of a bound pipeline stage.
 
 use crate::ear_encoder_layered::EncoderKernel;
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::Tensor;
-use eredu_runtime::StatelessComponentState;
-use eredu_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::StatelessComponentState;
+use oi_kit_inference_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
 
 /// Typed architecture retained by a selected stage.
 pub type EarEncoderPipelineArchitecture<B> =
@@ -38,7 +38,7 @@ impl<P> EarEncoderPipeline<P> {
         stream: &<B::Tensor as Tensor>::Context,
     ) -> Result<(B::Tensor, DistributedCommitOutcome), BackendFailure>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
         P: BoundComponentPipeline<EarEncoderPipelineArchitecture<B>, B, StatelessComponentState>,
     {
         let mut state = StatelessComponentState::new().map_err(BackendFailure::from_error)?;

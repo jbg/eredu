@@ -1,15 +1,15 @@
 use std::{ops::Range, sync::Arc};
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_checkpoint::{recipe::RecipeDtype, StoredDtype};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{recipe::RecipeDtype, StoredDtype};
+use oi_kit_inference_core::{
     cache::mechanisms::{
         CacheHostBuffer, CacheHostTensor, CacheTensorStorage, CacheTransferLane,
         LiveCacheAppendBackend, LiveCacheBackend, ResidentAppendStorage, ResidentKeyValueStorage,
     },
     BackendFailure, BackendFailureKind,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     mechanism_memory::{MechanismInvocation, MechanismMemoryContract},
     AttentionRequest, Error, Index, NeuralBackend, Tensor,
 };
@@ -145,7 +145,9 @@ impl LiveCacheBackend for CandleCacheStorage {
     }
 
     fn dtype(tensor: &CandleTensor) -> StoredDtype {
-        eredu_checkpoint::store::stored_dtype_from_safetensors(tensor.value.dtype().into())
+        oi_kit_inference_checkpoint::store::stored_dtype_from_safetensors(
+            tensor.value.dtype().into(),
+        )
     }
 
     fn bytes(tensor: &CandleTensor) -> u64 {
@@ -359,13 +361,16 @@ impl CacheTensorStorage for CandleCacheStorage {
         Self::concatenate_tokens(&[&left, source, &right], axis, queue)
     }
 
-    fn snapshot_tensor_costs() -> Option<eredu_core::cache::mechanisms::CacheSnapshotTensorCosts> {
-        Some(eredu_core::cache::mechanisms::CacheSnapshotTensorCosts {
-            tensor_metadata: 4096,
-            dimension_metadata: 16,
-            copy_buffers: 2,
-            floating_width: 8,
-        })
+    fn snapshot_tensor_costs(
+    ) -> Option<oi_kit_inference_core::cache::mechanisms::CacheSnapshotTensorCosts> {
+        Some(
+            oi_kit_inference_core::cache::mechanisms::CacheSnapshotTensorCosts {
+                tensor_metadata: 4096,
+                dimension_metadata: 16,
+                copy_buffers: 2,
+                floating_width: 8,
+            },
+        )
     }
 
     fn fork_tensor(tensor: &CandleTensor) -> Result<CandleTensor, BackendFailure> {
@@ -474,7 +479,7 @@ impl ResidentKeyValueStorage for CandleCacheStorage {
 /// Retains cache state and copy authority through native device settlement.
 pub struct CandleCopyScope<R: 'static>(crate::device::CandleSettlement<R>);
 
-impl<R: 'static> eredu_core::cache::mechanisms::CacheCopyScope<CandleTensor, R>
+impl<R: 'static> oi_kit_inference_core::cache::mechanisms::CacheCopyScope<CandleTensor, R>
     for CandleCopyScope<R>
 {
     fn resources(&self) -> &R {
@@ -497,7 +502,7 @@ impl<R: 'static> eredu_core::cache::mechanisms::CacheCopyScope<CandleTensor, R>
     }
 }
 
-impl eredu_core::cache::mechanisms::CacheCopySubmission for CandleCacheStorage {
+impl oi_kit_inference_core::cache::mechanisms::CacheCopySubmission for CandleCacheStorage {
     type CopyScope<R: 'static> = CandleCopyScope<R>;
 
     fn begin_copy<R: 'static>(

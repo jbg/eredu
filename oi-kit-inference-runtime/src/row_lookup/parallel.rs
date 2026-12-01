@@ -1,7 +1,7 @@
 //! One table owner publishes compact row results to a tensor-parallel group.
 use std::{borrow::Borrow, marker::PhantomData};
 
-use eredu_nn::{DistributedNeuralBackend, ParameterId, Tensor};
+use oi_kit_inference_nn::{DistributedNeuralBackend, ParameterId, Tensor};
 
 use super::{admit, RowLookupError, RowLookupProvider, RowLookupSpec};
 use crate::ParameterBankAccess;

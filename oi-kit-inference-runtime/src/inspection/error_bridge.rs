@@ -62,7 +62,7 @@ where
     }
     fn prepare_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
         pass: crate::ExpertPass,
     ) -> Result<(), X> {
         let value = self.observer.prepare_transaction(epoch, pass);
@@ -70,23 +70,30 @@ where
     }
     fn coordinate_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
     ) -> Result<(), X> {
         let value = self.observer.coordinate_transaction(epoch);
         result(&mut self.failure, &mut self.to_execution, value)
     }
-    fn complete_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch) -> Result<(), X> {
+    fn complete_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+    ) -> Result<(), X> {
         let value = self.observer.complete_transaction(epoch);
         result(&mut self.failure, &mut self.to_execution, value)
     }
-    fn finish_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch, committed: bool) {
+    fn finish_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        committed: bool,
+    ) {
         self.observer.finish_transaction(epoch, committed);
     }
     fn routing_control(
         &mut self,
         path: &str,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, X> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, X> {
         let value = self.observer.routing_control(path, rows);
         result(&mut self.failure, &mut self.to_execution, value)
     }
@@ -125,7 +132,7 @@ where
         &mut self,
         path: &str,
         prototype: &T,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<T, X>,
     ) -> Result<(), X> {
         let convert = &mut self.to_observer;
@@ -159,7 +166,10 @@ mod tests {
         events: Vec<&'static str>,
     }
     impl crate::RoutedUnitObserver<i32> for Observer {
-        fn observe(&mut self, _: &crate::RoutedUnitBatch<'_, i32>) -> Result<(), eredu_nn::Error> {
+        fn observe(
+            &mut self,
+            _: &crate::RoutedUnitBatch<'_, i32>,
+        ) -> Result<(), oi_kit_inference_nn::Error> {
             Ok(())
         }
         fn invocation_active(&self) -> bool {
@@ -172,7 +182,7 @@ mod tests {
         }
         fn prepare_transaction(
             &mut self,
-            _: eredu_core::DistributedCommitEpoch,
+            _: oi_kit_inference_core::DistributedCommitEpoch,
             _: crate::ExpertPass,
         ) -> Result<(), Failure> {
             self.events.push("prepare");
@@ -180,19 +190,23 @@ mod tests {
         }
         fn coordinate_transaction(
             &mut self,
-            _: eredu_core::DistributedCommitEpoch,
+            _: oi_kit_inference_core::DistributedCommitEpoch,
         ) -> Result<(), Failure> {
             self.events.push("coordinate");
             Ok(())
         }
         fn complete_transaction(
             &mut self,
-            _: eredu_core::DistributedCommitEpoch,
+            _: oi_kit_inference_core::DistributedCommitEpoch,
         ) -> Result<(), Failure> {
             self.events.push("complete");
             Ok(())
         }
-        fn finish_transaction(&mut self, _: eredu_core::DistributedCommitEpoch, committed: bool) {
+        fn finish_transaction(
+            &mut self,
+            _: oi_kit_inference_core::DistributedCommitEpoch,
+            committed: bool,
+        ) {
             self.events.push(if committed { "commit" } else { "abort" });
         }
         fn observe(&mut self, _: &str, value: &i32) -> Result<(), Failure> {
@@ -207,7 +221,7 @@ mod tests {
             &mut self,
             path: &str,
             _: &i32,
-            source: &eredu_core::capture::GeneratedCaptureSource,
+            source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
             generate: &mut dyn FnMut() -> Result<i32, Failure>,
         ) -> Result<(), Failure> {
             self.remaining = self
@@ -244,7 +258,7 @@ mod tests {
             events: vec![],
         };
         let generated = Cell::new(0);
-        let source = eredu_core::capture::GeneratedCaptureSource {
+        let source = oi_kit_inference_core::capture::GeneratedCaptureSource {
             creation_bytes: 16,
             source_dtype: None,
         };
@@ -288,7 +302,7 @@ mod tests {
             |n: u32| Failure(Rc::new(n)),
             |e: &Failure| *e.0,
         );
-        let epoch = eredu_core::DistributedCommitEpoch::new(7).unwrap();
+        let epoch = oi_kit_inference_core::DistributedCommitEpoch::new(7).unwrap();
         assert!(bridge.transactional());
         bridge
             .prepare_transaction(epoch, crate::ExpertPass::Prefill)
@@ -300,7 +314,7 @@ mod tests {
             .unwrap()
             .invocation_active());
         bridge.observe_replica("replica", &0).unwrap();
-        let source = eredu_core::capture::GeneratedCaptureSource {
+        let source = oi_kit_inference_core::capture::GeneratedCaptureSource {
             creation_bytes: 16,
             source_dtype: None,
         };

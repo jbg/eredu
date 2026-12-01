@@ -87,11 +87,11 @@ impl ObservationHookSupport {
 /// observation support and backend arithmetic facts. Read-only catalog values
 /// never acquire intervention capabilities through this projection.
 pub fn intervention_support(
-    mut points: Vec<eredu_core::intervention::InterventionPoint>,
-    capture: &eredu_core::capture::CaptureDiscovery,
-    mechanisms: &eredu_core::intervention::InterventionMechanisms,
-) -> eredu_core::intervention::InterventionDiscovery {
-    use eredu_core::{intervention::*, ObservationSupportStatus as S};
+    mut points: Vec<oi_kit_inference_core::intervention::InterventionPoint>,
+    capture: &oi_kit_inference_core::capture::CaptureDiscovery,
+    mechanisms: &oi_kit_inference_core::intervention::InterventionMechanisms,
+) -> oi_kit_inference_core::intervention::InterventionDiscovery {
+    use oi_kit_inference_core::{intervention::*, ObservationSupportStatus as S};
     for point in &mut points {
         point
             .operations
@@ -103,7 +103,7 @@ pub fn intervention_support(
             .score_stages
             .retain(|stage| mechanisms.score_stages.contains(stage));
         let path = if point.routing.is_some() {
-            eredu_core::RoutingObservationField::SelectedExperts.path(&point.path)
+            oi_kit_inference_core::RoutingObservationField::SelectedExperts.path(&point.path)
         } else {
             point.path.clone()
         };
@@ -143,16 +143,16 @@ pub struct ObservationExecutionContext {
     /// An execution configuration was successfully selected.
     pub selected: bool,
     /// Side-effect-free native collector facts.
-    pub mechanisms: eredu_core::ObservationMechanisms,
+    pub mechanisms: oi_kit_inference_core::ObservationMechanisms,
 }
 
 /// Resolves support without modifying the logical graph or inventing observations.
 pub fn observation_support(
-    catalog: &eredu_core::ObservationCatalog,
+    catalog: &oi_kit_inference_core::ObservationCatalog,
     context: ObservationExecutionContext,
-) -> eredu_core::ObservationSupportReport {
+) -> oi_kit_inference_core::ObservationSupportReport {
     observation_support_with_partition(catalog, context, |_| {
-        eredu_core::ObservationSupportStatus::Unverified(
+        oi_kit_inference_core::ObservationSupportStatus::Unverified(
             "Partition-local ownership and routing observation coverage are not yet described"
                 .into(),
         )
@@ -164,17 +164,19 @@ pub fn observation_support(
 /// points whose architecture phase and native activation mechanism are available.
 /// It must describe the actual selected ownership and submit no native work.
 pub fn observation_support_with_partition(
-    catalog: &eredu_core::ObservationCatalog,
+    catalog: &oi_kit_inference_core::ObservationCatalog,
     context: ObservationExecutionContext,
-    mut partition: impl FnMut(&eredu_core::ObservationPoint) -> eredu_core::ObservationSupportStatus,
-) -> eredu_core::ObservationSupportReport {
-    eredu_core::ObservationSupportReport {
-        schema_version: eredu_core::DISCOVERY_SCHEMA_VERSION,
+    mut partition: impl FnMut(
+        &oi_kit_inference_core::ObservationPoint,
+    ) -> oi_kit_inference_core::ObservationSupportStatus,
+) -> oi_kit_inference_core::ObservationSupportReport {
+    oi_kit_inference_core::ObservationSupportReport {
+        schema_version: oi_kit_inference_core::DISCOVERY_SCHEMA_VERSION,
         capture: Default::default(),
         points: catalog
             .points
             .iter()
-            .map(|point| eredu_core::ObservationSupport {
+            .map(|point| oi_kit_inference_core::ObservationSupport {
                 path: point.path.clone(),
                 prefill: point_support(point, point.prefill, context, &mut partition),
                 decode: point_support(point, point.decode, context, &mut partition),
@@ -185,12 +187,14 @@ pub fn observation_support_with_partition(
 }
 
 fn point_support(
-    point: &eredu_core::ObservationPoint,
+    point: &oi_kit_inference_core::ObservationPoint,
     phase_available: bool,
     context: ObservationExecutionContext,
-    partition: &mut impl FnMut(&eredu_core::ObservationPoint) -> eredu_core::ObservationSupportStatus,
-) -> eredu_core::ObservationSupportStatus {
-    use eredu_core::{ObservationRequirement as R, ObservationSupportStatus as S};
+    partition: &mut impl FnMut(
+        &oi_kit_inference_core::ObservationPoint,
+    ) -> oi_kit_inference_core::ObservationSupportStatus,
+) -> oi_kit_inference_core::ObservationSupportStatus {
+    use oi_kit_inference_core::{ObservationRequirement as R, ObservationSupportStatus as S};
     if !phase_available {
         return S::Unsupported("The architecture does not emit this point in this phase".into());
     }
@@ -210,7 +214,7 @@ fn point_support(
     }
     if matches!(
         point.value_type,
-        eredu_core::ObservationValueType::RoutedUnits { .. }
+        oi_kit_inference_core::ObservationValueType::RoutedUnits { .. }
     ) && !context.mechanisms.routed_unit_tensors
     {
         return S::Unsupported("Backend does not collect bounded routed-unit values".into());
@@ -347,7 +351,7 @@ pub struct RoutingObservation<'a, T> {
 impl<T> RoutingObservation<'_, T> {
     /// Enumerates only present event fields using the same typed paths as discovery.
     pub fn for_each_tensor(&self, mut visit: impl FnMut(String, &T)) {
-        use eredu_core::RoutingObservationField as Field;
+        use oi_kit_inference_core::RoutingObservationField as Field;
         for (field, value) in [
             (Field::SelectedExperts, Some(self.selected_experts)),
             (Field::SelectedScores, Some(self.selected_scores)),
@@ -384,7 +388,7 @@ pub trait ActivationObserver<T, E> {
     /// submit collectives: peers may be rejecting their own local admission.
     fn prepare_transaction(
         &mut self,
-        _epoch: eredu_core::DistributedCommitEpoch,
+        _epoch: oi_kit_inference_core::DistributedCommitEpoch,
         _pass: crate::ExpertPass,
     ) -> Result<(), E> {
         Ok(())
@@ -394,7 +398,7 @@ pub trait ActivationObserver<T, E> {
     /// boundary. Every rank participates, including inactive pipeline stages.
     fn coordinate_transaction(
         &mut self,
-        _epoch: eredu_core::DistributedCommitEpoch,
+        _epoch: oi_kit_inference_core::DistributedCommitEpoch,
     ) -> Result<(), E> {
         Ok(())
     }
@@ -404,14 +408,18 @@ pub trait ActivationObserver<T, E> {
     /// must remain provisional until `finish_transaction` reports commitment.
     fn complete_transaction(
         &mut self,
-        _epoch: eredu_core::DistributedCommitEpoch,
+        _epoch: oi_kit_inference_core::DistributedCommitEpoch,
     ) -> Result<(), E> {
         Ok(())
     }
 
     /// Publishes staged records after commitment or discards them after failure.
     /// This infallible notification must perform no native work or communication.
-    fn finish_transaction(&mut self, _epoch: eredu_core::DistributedCommitEpoch, _committed: bool) {
+    fn finish_transaction(
+        &mut self,
+        _epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        _committed: bool,
+    ) {
     }
 
     /// Obtains a validated control before the selector dispatches any experts.
@@ -420,7 +428,7 @@ pub trait ActivationObserver<T, E> {
         &mut self,
         _path: &str,
         _token_rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, E> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, E> {
         Ok(None)
     }
 
@@ -472,7 +480,7 @@ pub trait ActivationObserver<T, E> {
         &mut self,
         path: &str,
         _prototype: &T,
-        _source: &eredu_core::capture::GeneratedCaptureSource,
+        _source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<T, E>,
     ) -> Result<(), E> {
         self.observe(path, &generate()?)
@@ -510,21 +518,28 @@ impl<T, E, O: ActivationObserver<T, E> + ?Sized> ActivationObserver<T, E>
     }
     fn prepare_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
         pass: crate::ExpertPass,
     ) -> Result<(), E> {
         self.0.prepare_transaction(epoch, pass)
     }
     fn coordinate_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
     ) -> Result<(), E> {
         self.0.coordinate_transaction(epoch)
     }
-    fn complete_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch) -> Result<(), E> {
+    fn complete_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+    ) -> Result<(), E> {
         self.0.complete_transaction(epoch)
     }
-    fn finish_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch, committed: bool) {
+    fn finish_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        committed: bool,
+    ) {
         self.0.finish_transaction(epoch, committed)
     }
     fn observe(&mut self, path: &str, value: &T) -> Result<(), E> {
@@ -537,7 +552,7 @@ impl<T, E, O: ActivationObserver<T, E> + ?Sized> ActivationObserver<T, E>
         &mut self,
         path: &str,
         prototype: &T,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<T, E>,
     ) -> Result<(), E> {
         self.0.observe_generated(path, prototype, source, generate)
@@ -549,7 +564,7 @@ impl<T, E, O: ActivationObserver<T, E> + ?Sized> ActivationObserver<T, E>
         &mut self,
         path: &str,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, E> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, E> {
         self.0.routing_control(path, rows)
     }
     fn routing_applied(
@@ -575,13 +590,16 @@ impl<T, E, O: ActivationObserver<T, E> + ?Sized> ActivationObserver<T, E>
 /// including early returns and unwinding. Native rollback stays with the session.
 pub(crate) struct ObservationTransactionGuard<'a, T, E, O: ActivationObserver<T, E> + ?Sized> {
     pub(crate) observer: &'a mut O,
-    epoch: eredu_core::DistributedCommitEpoch,
+    epoch: oi_kit_inference_core::DistributedCommitEpoch,
     active: bool,
     marker: std::marker::PhantomData<fn(T) -> E>,
 }
 
 impl<'a, T, E, O: ActivationObserver<T, E> + ?Sized> ObservationTransactionGuard<'a, T, E, O> {
-    pub(crate) fn new(observer: &'a mut O, epoch: eredu_core::DistributedCommitEpoch) -> Self {
+    pub(crate) fn new(
+        observer: &'a mut O,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+    ) -> Self {
         let active = observer.transactional();
         Self {
             observer,
@@ -614,8 +632,8 @@ pub struct RoutingDecision<'a, T> {
     pub coefficients: &'a T,
 }
 
-impl<'a, T> From<&'a eredu_nn::GroupSelection<T>> for RoutingDecision<'a, T> {
-    fn from(routes: &'a eredu_nn::GroupSelection<T>) -> Self {
+impl<'a, T> From<&'a oi_kit_inference_nn::GroupSelection<T>> for RoutingDecision<'a, T> {
+    fn from(routes: &'a oi_kit_inference_nn::GroupSelection<T>) -> Self {
         Self {
             ids: routes.group_indices(),
             coefficients: routes.coefficients(),
@@ -645,8 +663,8 @@ impl UnitObservationBoundaries {
     /// Declares ordinary boundaries around one logical unit path.
     pub fn around(unit: &str) -> Self {
         Self::new(
-            Some(eredu_core::UnitObservation::Input.path(unit)),
-            Some(eredu_core::UnitObservation::Output.path(unit)),
+            Some(oi_kit_inference_core::UnitObservation::Input.path(unit)),
+            Some(oi_kit_inference_core::UnitObservation::Output.path(unit)),
         )
     }
 
@@ -708,14 +726,18 @@ where
 /// Observes final model logits and applies an optional replacement.
 ///
 /// Family and topology adapters must return this value, rather than merely
-/// reporting [`eredu_core::MODEL_LOGITS_OBSERVATION_PATH`], so final-output
+/// reporting [`oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH`], so final-output
 /// intervention has the same semantics as every other activation point.
 pub fn observe_model_logits<T, E, O>(observer: &mut O, logits: &T) -> Result<T, E>
 where
     T: Clone,
     O: ActivationObserver<T, E> + ?Sized,
 {
-    observe_and_intervene(observer, eredu_core::MODEL_LOGITS_OBSERVATION_PATH, logits)
+    observe_and_intervene(
+        observer,
+        oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
+        logits,
+    )
 }
 
 /// Zero-sized observer used by the ordinary unobserved inference path.
@@ -731,7 +753,7 @@ impl<T, E> ActivationObserver<T, E> for NoopObserver {
         &mut self,
         _: &str,
         _: &T,
-        _: &eredu_core::capture::GeneratedCaptureSource,
+        _: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         _: &mut dyn FnMut() -> Result<T, E>,
     ) -> Result<(), E> {
         Ok(())
@@ -756,7 +778,7 @@ mod tests {
 
     #[test]
     fn prediction_declarations_require_hooks_in_the_selected_call_path() {
-        use eredu_core::*;
+        use oi_kit_inference_core::*;
         let catalog = ObservationCatalog {
             schema_version: DISCOVERY_SCHEMA_VERSION,
             completeness: DescriptionCompleteness::Complete,
@@ -824,7 +846,7 @@ mod tests {
 
     #[test]
     fn partition_placement_cannot_override_phase_selection_or_collector_gates() {
-        use eredu_core::*;
+        use oi_kit_inference_core::*;
         let point = ObservationPoint {
             path: "component".into(),
             node_id: "node".into(),
@@ -906,7 +928,7 @@ mod tests {
 
     #[test]
     fn sparse_partition_support_requires_its_native_collector_and_exact_hook() {
-        use eredu_core::*;
+        use oi_kit_inference_core::*;
         let sparse = ObservationHookSupport::default().with_routed_units(true);
         assert!(sparse.supports(ObservationHookSite::RoutedUnits));
         assert!(!sparse.supports(ObservationHookSite::Unit));
@@ -976,13 +998,13 @@ mod tests {
 
         impl ActivationObserver<i32, ()> for ReplacingLogits {
             fn observe(&mut self, path: &str, value: &i32) -> Result<(), ()> {
-                assert_eq!(path, eredu_core::MODEL_LOGITS_OBSERVATION_PATH);
+                assert_eq!(path, oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH);
                 assert_eq!(*value, 3);
                 Ok(())
             }
 
             fn intervene(&mut self, path: &str, value: &i32) -> Result<Option<i32>, ()> {
-                assert_eq!(path, eredu_core::MODEL_LOGITS_OBSERVATION_PATH);
+                assert_eq!(path, oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH);
                 Ok(Some(value + 4))
             }
         }
@@ -991,7 +1013,7 @@ mod tests {
         // Ordinary observers receive no duplicate observation or intervention
         // from a nonpublishing rank's differently valued source.
         BorrowedActivationObserver(&mut ReplacingLogits)
-            .observe_replica(eredu_core::MODEL_LOGITS_OBSERVATION_PATH, &99)
+            .observe_replica(oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH, &99)
             .unwrap();
     }
 

@@ -1,6 +1,6 @@
 //! Two independently specified K2 routing equations.
 use super::{ExpertBank, ModelArgs};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, GatedProductGroupLayout, GatedProductPolicy,
     GroupedGatedProductSpec, GroupedLinearActivation, GroupedLinearSpec, GroupedProjectionSpec,
     ParameterSpec, TopKGroupSelectorSpec,
@@ -42,15 +42,15 @@ pub(super) fn router_spec(
         crate::linear_format::standard_linear_format(&name, args.linear_format_for(&name))?,
         args.routing_spec(bank)?,
     )?;
-    spec = spec.with_arithmetic(eredu_nn::RoutingArithmetic {
-        projection: eredu_nn::RoutingPrecision::Input,
-        scores: eredu_nn::RoutingPrecision::Float32,
-        coefficients: eredu_nn::RoutingPrecision::Input,
+    spec = spec.with_arithmetic(oi_kit_inference_nn::RoutingArithmetic {
+        projection: oi_kit_inference_nn::RoutingPrecision::Input,
+        scores: oi_kit_inference_nn::RoutingPrecision::Float32,
+        coefficients: oi_kit_inference_nn::RoutingPrecision::Input,
     });
     if args.moe_gate_bias {
         spec = spec.with_correction_bias(parameter(&format!("{root}.bias"))?)?;
     }
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
         .map_err(Error::backend_source)?;
     Ok(spec)
 }
@@ -76,7 +76,7 @@ pub(super) fn value_expert_spec(
             crate::linear_format::standard_linear_format(&name, args.linear_format_for(&name))?,
         )?,
     )
-    .map(|spec| spec.with_reduction(eredu_nn::GroupReduction::SequentialGroupOrder))
+    .map(|spec| spec.with_reduction(oi_kit_inference_nn::GroupReduction::SequentialGroupOrder))
 }
 
 /// Canonical packed SwiGLU bank consumed by ordinary expert providers.
@@ -108,10 +108,13 @@ pub(super) fn feed_forward_expert_spec(
         GatedProductGroupLayout::Packed {
             gate_up: projection(
                 "gate_up_proj",
-                eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
             )?,
-            down: projection("down_proj", eredu_nn::LinearRowLayout::Contiguous)?,
+            down: projection(
+                "down_proj",
+                oi_kit_inference_nn::LinearRowLayout::Contiguous,
+            )?,
         },
     )
-    .map(|spec| spec.with_reduction(eredu_nn::GroupReduction::SequentialGroupOrder))
+    .map(|spec| spec.with_reduction(oi_kit_inference_nn::GroupReduction::SequentialGroupOrder))
 }

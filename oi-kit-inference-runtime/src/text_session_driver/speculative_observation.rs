@@ -2,7 +2,7 @@
 
 use std::ops::DerefMut;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextTransactionMechanisms,
     speculative::{SpeculativeActivationCapture, SpeculativeControlError},
     BackendFailure, SessionAuthorityError,

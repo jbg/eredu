@@ -4,12 +4,14 @@
 //! parameters remain independent of candidate caches, and returning a candidate
 //! does not establish native completion or publish either component's state.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 use super::{
     perception::{Perception, PerceptionDimensions, PerceptionError, PerceptionState},
@@ -193,13 +195,13 @@ pub enum PerceptionRnntError {
     #[error("perception expected committed epoch {expected:?}, observed {observed:?}")]
     PerceptionCommit {
         /// Caller-recorded component epoch.
-        expected: eredu_core::DistributedCommitEpoch,
+        expected: oi_kit_inference_core::DistributedCommitEpoch,
         /// Exact observed decision, including indeterminate completion.
-        observed: eredu_core::DistributedCommitOutcome,
+        observed: oi_kit_inference_core::DistributedCommitOutcome,
     },
     /// A neutral tensor operation failed, preserving its original source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 }
 
 /// Ordinary perception and RNNT parameters with one shared encoder invocation.
@@ -272,7 +274,7 @@ impl<B: NeuralBackend, P: PerceptionExecution<B>, J: RnntExecution<B>> Perceptio
     pub fn prepare_silence(
         &mut self,
         prepared: &super::silence::PreparedSilenceConditioning,
-        output_dtype: eredu_nn::TensorElementType,
+        output_dtype: oi_kit_inference_nn::TensorElementType,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, super::silence::SilenceConditioningError> {
         prepared.execute::<B, P>(&mut self.perception, output_dtype, context)

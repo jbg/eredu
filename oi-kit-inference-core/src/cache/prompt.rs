@@ -1445,7 +1445,10 @@ where
         .collect::<Vec<_>>();
     fields.sort_unstable();
     let mut hasher = Sha256::new();
-    hash_component(&mut hasher, b"eredu-prompt-cache-architecture-v1");
+    hash_component(
+        &mut hasher,
+        b"oi-kit-inference-prompt-cache-architecture-v1",
+    );
     hash_component(&mut hasher, model_family.as_bytes());
     for (key, value) in fields {
         hash_component(&mut hasher, key.as_bytes());
@@ -1727,7 +1730,7 @@ mod tests {
     }
 
     #[test]
-    fn architecture_fingerprint_uses_the_eredu_domain() {
+    fn architecture_fingerprint_uses_the_oi_kit_inference_domain() {
         let fingerprint = derive_prompt_cache_architecture_fingerprint(
             "llama",
             [("layers", "32"), ("hidden_size", "4096")],

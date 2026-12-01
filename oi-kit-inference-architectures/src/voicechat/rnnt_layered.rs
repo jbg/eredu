@@ -3,21 +3,21 @@
 //! Each invocation owns only an unpublished neural phase. The shared RNNT
 //! execution trait owns priming, hypothesis capacity and the greedy label loop.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::rnnt::{
     encoder_projection_input, step_predictor_layer, RnntDimensions, RnntError, RnntExecution,
     RnntPredictionState,
 };
 use super::rnnt_specs::{Declaration, RnntDeclaration, UnitSpec, EMBEDDING, PREDICTOR};
-use eredu_core::BackendFailure;
-use eredu_nn::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
     recurrent::{Lstm, LstmState},
     DistributedNeuralBackend, EmbeddingLookupPolicy, EmbeddingOperator, EmbeddingSpec,
     LinearOperator, LinearSpec, NeuralBackend, Parameterized, RetainedTensorRoots, Tensor,
     VocabularyParallelRange,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel, ComponentUnit,
@@ -255,18 +255,18 @@ pub(crate) fn rnnt_local_dimensions_for_description(
         vocabulary_start: start as i32,
         vocabulary_end: end as i32,
     };
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |group| {
             Ok::<_, RnntError>(if group.role() == ParameterRole::Vocabulary {
-                eredu_runtime::ParameterGroupSelection::BalancedAxis {
+                oi_kit_inference_runtime::ParameterGroupSelection::BalancedAxis {
                     axis: 0,
                     global_extent: range.global_vocabulary,
                     range: range.local.clone(),
                 }
             } else {
-                eredu_runtime::ParameterGroupSelection::Logical(None)
+                oi_kit_inference_runtime::ParameterGroupSelection::Logical(None)
             })
         },
     )?;
@@ -281,25 +281,25 @@ struct ParallelRnnt<B: NeuralBackend> {
         EmbeddingSpec,
         VocabularyParallelRange,
         &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Embedding, eredu_nn::Error>,
+    ) -> Result<B::Embedding, oi_kit_inference_nn::Error>,
     output: fn(
         LinearSpec,
         VocabularyParallelRange,
         &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Linear, eredu_nn::Error>,
+    ) -> Result<B::Linear, oi_kit_inference_nn::Error>,
     lookup: fn(
         &mut B::Embedding,
         &B::Tensor,
         EmbeddingLookupPolicy,
         &B::ParallelContext,
         &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>,
     project: fn(
         &mut B::Linear,
         &B::Tensor,
         &B::ParallelContext,
         &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>,
 }
 
 /// Canonical phase graph and independently materializable RNNT units.
@@ -576,7 +576,7 @@ pub(super) fn declared_parameter_description(
             } else {
                 ParameterRole::Replicated
             };
-            let spec = eredu_runtime::logical_parameter_group(
+            let spec = oi_kit_inference_runtime::logical_parameter_group(
                 name,
                 role,
                 None,
@@ -618,9 +618,9 @@ impl<B: NeuralBackend, const PREDICTOR: bool> ComponentKernel<B> for RnntKernel<
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, RnntError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, RnntError> {
         if state.global_layer_offset() != 0
             || *state.layout() != StatelessComponentState::state_layout()?
         {
@@ -628,7 +628,7 @@ impl<B: NeuralBackend, const PREDICTOR: bool> ComponentKernel<B> for RnntKernel<
                 "RNNT traversal state identity mismatch",
             ));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "nemotron_voicechat",
             match Self::selection() {
                 RnntSelection::Complete => "voicechat_rnnt",
@@ -699,7 +699,7 @@ impl<B: NeuralBackend, const PREDICTOR: bool> ComponentEquations<B, StatelessCom
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut StatelessComponentState,
         _: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -754,16 +754,16 @@ impl<B: NeuralBackend, const PREDICTOR: bool> ComponentEquations<B, StatelessCom
 }
 
 pub(crate) fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<RnntError, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<RnntError, P>,
 ) -> RnntError {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -878,7 +878,7 @@ impl<B: DistributedNeuralBackend, const PREDICTOR: bool> RnntKernel<B, PREDICTOR
             .local
             .range(self.dimensions)
             .balanced_peer_widths(B::parallel_size(parallel), B::parallel_rank(parallel))?;
-        eredu_runtime::validate_tensor_parallel_layout(
+        oi_kit_inference_runtime::validate_tensor_parallel_layout(
             "voicechat.rnnt",
             self.definition.parameters(),
             &selected.layout,
@@ -889,7 +889,7 @@ impl<B: DistributedNeuralBackend, const PREDICTOR: bool> RnntKernel<B, PREDICTOR
     }
 }
 impl<B: DistributedNeuralBackend, const PREDICTOR: bool>
-    ParallelComponentKernel<B, eredu_runtime::StatelessComponentState>
+    ParallelComponentKernel<B, oi_kit_inference_runtime::StatelessComponentState>
     for RnntKernel<B, PREDICTOR>
 {
     fn begin_parallel<'a>(

@@ -1,13 +1,13 @@
 use super::*;
 #[cfg(feature = "tensor-capture")]
-use eredu::api::TraceLimits;
-use eredu::api::{
+use oi_kit_inference::api::TraceLimits;
+use oi_kit_inference::api::{
     ChatContentFormat, ChatInputPreparationError, ChatInputRequest, ChatMessage, ChatPart,
     ChatPreparationOptions, ChatToolArgumentFormat, ChatToolCall,
 };
 #[cfg(feature = "tensor-capture")]
-use eredu_core::capture::CapturePlan;
-use eredu_core::MediaRequestError;
+use oi_kit_inference_core::capture::CapturePlan;
+use oi_kit_inference_core::MediaRequestError;
 use serde_json::json;
 #[cfg(feature = "tensor-capture")]
 use std::ops::ControlFlow;
@@ -79,7 +79,7 @@ fn typed_chat_input_preserves_text_whitespace_and_explicit_joining() {
     let output = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Text,
+            output_mode: oi_kit_inference::api::OutputMode::Text,
             input,
             settings: settings(),
             caller_stop_sequences: &[],
@@ -112,7 +112,7 @@ fn automatic_prepared_chat_allowance() {
             })
             .unwrap();
         let request = GenerationRequest {
-            output_mode: eredu::api::OutputMode::Text,
+            output_mode: oi_kit_inference::api::OutputMode::Text,
             input: PreparedChatInput::rendered_prompt(&chat),
             settings: Default::default(),
             caller_stop_sequences: &[],
@@ -124,8 +124,8 @@ fn automatic_prepared_chat_allowance() {
         if expected == 0 {
             assert!(matches!(
                 session.generate(request),
-                Err(eredu::api::PreparedChatError::Generation(
-                    eredu_core::GenerationError::NoOutputPositions {
+                Err(oi_kit_inference::api::PreparedChatError::Generation(
+                    oi_kit_inference_core::GenerationError::NoOutputPositions {
                         positions: 2,
                         context: 2
                     }
@@ -138,7 +138,10 @@ fn automatic_prepared_chat_allowance() {
             assert_eq!(forecast.request.max_output_tokens, Some(expected));
             let output = session.generate(request).unwrap();
             assert_eq!(output.token_ids.len() as u64, expected);
-            assert_eq!(output.finish_reason, eredu_core::FinishReason::MaxTokens);
+            assert_eq!(
+                output.finish_reason,
+                oi_kit_inference_core::FinishReason::MaxTokens
+            );
         }
     }
 }
@@ -170,7 +173,7 @@ fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
                 .with_controlled(
                     GenerationRequest {
                         input,
-                        output_mode: eredu::api::OutputMode::Text,
+                        output_mode: oi_kit_inference::api::OutputMode::Text,
                         settings: Default::default(),
                         caller_stop_sequences: &[],
                         cancellation: Default::default(),
@@ -207,7 +210,7 @@ fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
                         events.push(record.generation.event);
                         ControlFlow::Continue(())
                     },
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
             session
@@ -227,7 +230,7 @@ fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
                         events.push(record.event);
                         ControlFlow::Continue(())
                     },
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap()
                 .token_ids
@@ -237,7 +240,9 @@ fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
         let visible: Vec<_> = events
             .into_iter()
             .filter_map(|event| match event {
-                eredu::api::ObservedGenerationEvent::Semantic { event, .. } => Some(event),
+                oi_kit_inference::api::ObservedGenerationEvent::Semantic { event, .. } => {
+                    Some(event)
+                }
                 _ => None,
             })
             .collect();
@@ -276,7 +281,7 @@ fn typed_chat_input_rejects_lost_duplicated_transformed_or_reordered_media() {
     let mut model = unicode_model_with_template(None, 64, CONTENT);
     let request = ChatInputRequest {
         messages: vec![ChatMessage::User(vec![
-            ChatPart::Text("<eredu_".into()),
+            ChatPart::Text("<oi_kit_inference_".into()),
             ChatPart::Text("media_0_0>".into()),
             image(),
         ])],
@@ -287,7 +292,7 @@ fn typed_chat_input_rejects_lost_duplicated_transformed_or_reordered_media() {
     assert!(first
         .chat()
         .rendered_prompt()
-        .starts_with("<eredu_media_0_0>"));
+        .starts_with("<oi_kit_inference_media_0_0>"));
     assert_eq!(
         first.chat().rendered_prompt(),
         second.chat().rendered_prompt()
@@ -426,13 +431,15 @@ fn typed_chat_input_counted_media_uses_existing_speculative_and_forecast_routes(
     let mut request = (
         SpeculativeDraft::Embedded,
         GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             input,
 
             settings: PreparedChatGenerationSettings {
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                    SpeculationOptions::default(),
-                )),
+                decoding_mode: Some(
+                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                        SpeculationOptions::default(),
+                    ),
+                ),
                 ..Default::default()
             },
             caller_stop_sequences: &[],
@@ -449,7 +456,7 @@ fn typed_chat_input_counted_media_uses_existing_speculative_and_forecast_routes(
     assert_eq!(forecast.request.max_output_tokens, Some(26));
     let output = {
         let (drafting, mut request) = request;
-        request.output_mode = eredu::api::OutputMode::Text;
+        request.output_mode = oi_kit_inference::api::OutputMode::Text;
         model.drafting_session(drafting, None).generate(request)
     }
     .unwrap();
@@ -494,7 +501,7 @@ fn typed_chat_input_cannot_cross_sessions_or_change_rendered_chat() {
     let error = other
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Text,
+            output_mode: oi_kit_inference::api::OutputMode::Text,
             input,
             settings: settings(),
             caller_stop_sequences: &[],
@@ -504,7 +511,7 @@ fn typed_chat_input_cannot_cross_sessions_or_change_rendered_chat() {
         })
         .unwrap_err();
     assert!(
-        matches!(error, eredu::api::PreparedChatError::Backend(ref error)
-        if error.kind() == eredu_core::BackendFailureKind::InvalidSession)
+        matches!(error, oi_kit_inference::api::PreparedChatError::Backend(ref error)
+        if error.kind() == oi_kit_inference_core::BackendFailureKind::InvalidSession)
     );
 }

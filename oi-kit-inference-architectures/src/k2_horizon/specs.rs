@@ -1,7 +1,7 @@
 //! Shared K2 parameter ownership, with source encodings and invocation state kept separate.
 use super::{ExpertBank, ModelArgs};
 use crate::decoder::topology::BlockParameters;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, GroupedLinearSpec, LinearSpec, LogicalParameterDeclaration,
     ParameterSpec, TopKGroupSelectorSpec,
 };
@@ -11,7 +11,7 @@ use eredu_nn::{
 fn shared_expert_parameters(
     args: &ModelArgs,
     layer: usize,
-) -> Result<Option<eredu_nn::SplitGatedProductSpec>, Error> {
+) -> Result<Option<oi_kit_inference_nn::SplitGatedProductSpec>, Error> {
     // Routing counts remain global while these affine dimensions may be
     // owner-local; a local bank can contain fewer experts than global top-k.
     if args.num_hidden_layers <= 0
@@ -46,11 +46,11 @@ fn shared_expert_parameters(
             )?,
         })
     };
-    Ok(Some(eredu_nn::SplitGatedProductSpec::new(
+    Ok(Some(oi_kit_inference_nn::SplitGatedProductSpec::new(
         linear("gate_proj", args.hidden_size, width)?,
         linear("up_proj", args.hidden_size, width)?,
         linear("down_proj", width, args.hidden_size)?,
-        eredu_nn::GatedProductPolicy::ordinary_silu(),
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
     )?))
 }
 #[derive(Debug, Clone)]
@@ -62,8 +62,8 @@ impl DeclareLogicalParameters for ValueSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         if self.router.input_dimensions() != self.experts.input_dimensions()
             || self.experts.group_count() > self.router.selection().group_count()
-            || self.experts.activation() != eredu_nn::GroupedLinearActivation::Silu
-            || self.experts.reduction() != eredu_nn::GroupReduction::SequentialGroupOrder
+            || self.experts.activation() != oi_kit_inference_nn::GroupedLinearActivation::Silu
+            || self.experts.reduction() != oi_kit_inference_nn::GroupReduction::SequentialGroupOrder
         {
             return Err(Error::backend(
                 "K2 routed value geometry or equation mismatch",
@@ -76,19 +76,19 @@ impl DeclareLogicalParameters for ValueSpec {
 }
 #[derive(Debug, Clone)]
 pub(crate) struct RoutedSpec {
-    pub parameters: eredu_nn::RoutedGatedProductSpec,
-    pub shared: Option<eredu_nn::SplitGatedProductSpec>,
+    pub parameters: oi_kit_inference_nn::RoutedGatedProductSpec,
+    pub shared: Option<oi_kit_inference_nn::SplitGatedProductSpec>,
 }
 impl DeclareLogicalParameters for RoutedSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         let experts = &self.parameters.experts;
         if experts.output_dimensions() != experts.input_dimensions()
-            || experts.policy() != eredu_nn::GatedProductPolicy::ordinary_silu()
-            || experts.reduction() != eredu_nn::GroupReduction::SequentialGroupOrder
+            || experts.policy() != oi_kit_inference_nn::GatedProductPolicy::ordinary_silu()
+            || experts.reduction() != oi_kit_inference_nn::GroupReduction::SequentialGroupOrder
             || self.shared.as_ref().is_some_and(|shared| {
                 shared.gate.input != experts.input_dimensions()
                     || shared.down.output != experts.output_dimensions()
-                    || shared.policy != eredu_nn::GatedProductPolicy::ordinary_silu()
+                    || shared.policy != oi_kit_inference_nn::GatedProductPolicy::ordinary_silu()
             })
         {
             return Err(Error::backend(
@@ -125,7 +125,7 @@ impl BlockSpec {
         )?;
         let routed = if args.is_sparse_layer(layer) {
             Some(RoutedSpec {
-                parameters: eredu_nn::RoutedGatedProductSpec {
+                parameters: oi_kit_inference_nn::RoutedGatedProductSpec {
                     selector: super::routing::router_spec(args, layer, ExpertBank::FeedForward)?,
                     experts: super::routing::feed_forward_expert_spec(args, layer)?,
                 },
@@ -147,7 +147,7 @@ impl BlockSpec {
             values,
             routed,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -161,7 +161,7 @@ impl BlockSpec {
             .routed
             .map(|spec| spec.with_local_geometry(local))
             .transpose()?;
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(self)
     }

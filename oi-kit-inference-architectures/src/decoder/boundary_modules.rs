@@ -4,7 +4,7 @@ use super::*;
 /// Pinned decoder resources with an optional architecture-owned residual boundary.
 /// Input-only owners retain vocabulary parameters; output owners retain the
 /// readout and the actual tied or untied vocabulary owner.
-#[derive(eredu_nn::Parameterized)]
+#[derive(oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct BoundaryModules<B: NeuralBackend, D: DecoderBoundary<B>> {
     /// Input or tied-output vocabulary storage, when selected.
@@ -71,7 +71,7 @@ impl<B: NeuralBackend, D: DecoderBoundary<B>> BoundaryModules<B, D> {
     }
 
     /// Visits exactly the physically retained canonical storage roles.
-    pub fn visit<V: eredu_runtime::StaticParameterVisitor<B>>(
+    pub fn visit<V: oi_kit_inference_runtime::StaticParameterVisitor<B>>(
         &self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
@@ -88,7 +88,7 @@ impl<B: NeuralBackend, D: DecoderBoundary<B>> BoundaryModules<B, D> {
     }
 
     /// Mutably visits those same physical resource owners.
-    pub fn visit_mut<V: eredu_runtime::StaticParameterVisitorMut<B>>(
+    pub fn visit_mut<V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>>(
         &mut self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
@@ -122,7 +122,9 @@ impl<B: NeuralBackend, D: DecoderBoundary<B>> BoundaryModules<B, D> {
         .project(&hidden, context, instrumentation)
     }
 }
-impl<B: eredu_nn::DistributedNeuralBackend, D: DecoderBoundary<B>> BoundaryModules<B, D> {
+impl<B: oi_kit_inference_nn::DistributedNeuralBackend, D: DecoderBoundary<B>>
+    BoundaryModules<B, D>
+{
     /// Projects prediction-collapsed values through the selected vocabulary owner.
     pub(crate) fn project_instrumented(
         &mut self,

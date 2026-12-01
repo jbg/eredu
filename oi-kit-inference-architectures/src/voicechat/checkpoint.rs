@@ -16,7 +16,7 @@ mod transformer;
 
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     schema::{
         CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint,
@@ -25,7 +25,7 @@ use eredu_checkpoint::{
     store::TensorSelection,
     StoredDtype,
 };
-use eredu_gguf::GgmlType;
+use oi_kit_inference_gguf::GgmlType;
 
 use super::config::VoiceChatConfig;
 
@@ -83,7 +83,7 @@ impl GgufLayout {
 /// Strict released SafeTensors catalog, including affine companions and host buffers.
 pub fn safetensors_plan(
     config: &VoiceChatConfig,
-    formats: &BTreeMap<String, eredu_checkpoint::LinearFormat>,
+    formats: &BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
 ) -> Result<SafetensorsCheckpointPlan, String> {
     config.validate().map_err(|e| e.to_string())?;
     SafetensorsCheckpointPlan::new(
@@ -98,14 +98,14 @@ pub fn safetensors_plan(
                         StoredDtypeConstraint::Exact(StoredDtype::I64),
                     )])
                 } else {
-                    eredu_checkpoint::schema::matrix_for_linear_format(
+                    oi_kit_inference_checkpoint::schema::matrix_for_linear_format(
                         t.key.clone(),
                         std::iter::empty::<String>(),
                         t.shape,
                         formats
                             .get(&t.key)
                             .copied()
-                            .unwrap_or(eredu_checkpoint::LinearFormat::Dense),
+                            .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense),
                         None,
                     )
                     .map_err(|e| e.to_string())
@@ -122,7 +122,7 @@ pub fn safetensors_plan(
 }
 
 pub(crate) fn validate_linear_formats(
-    formats: &BTreeMap<String, eredu_checkpoint::LinearFormat>,
+    formats: &BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
 ) -> Result<(), String> {
     let eligible: std::collections::BTreeSet<_> = released_catalog()?
         .into_iter()
@@ -133,7 +133,8 @@ pub(crate) fn validate_linear_formats(
         if !eligible.contains(name)
             || !matches!(
                 format,
-                eredu_checkpoint::LinearFormat::Dense | eredu_checkpoint::LinearFormat::Affine(_)
+                oi_kit_inference_checkpoint::LinearFormat::Dense
+                    | oi_kit_inference_checkpoint::LinearFormat::Affine(_)
             )
         {
             return Err(format!("unsupported physical projection format for {name}"));
@@ -147,7 +148,7 @@ pub(crate) fn validate_linear_formats(
 /// Geometry and companions are admitted by the same matrix schema as dense input.
 pub fn configured_formats(
     source: &serde_json::Value,
-) -> Result<BTreeMap<String, eredu_checkpoint::LinearFormat>, String> {
+) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>, String> {
     let Some(declarations) = source
         .get("quantization")
         .or_else(|| source.pointer("/mlx_conversion/quantization/modules"))
@@ -170,10 +171,13 @@ pub fn configured_formats(
             if !eligible.contains(&name) {
                 return Err(format!("unknown affine projection {module}"));
             }
-            let format: eredu_checkpoint::AffineQuantization =
+            let format: oi_kit_inference_checkpoint::AffineQuantization =
                 serde_json::from_value(declaration.clone()).map_err(|e| e.to_string())?;
             format.validate().map_err(|e| e.to_string())?;
-            Ok((name, eredu_checkpoint::LinearFormat::Affine(format)))
+            Ok((
+                name,
+                oi_kit_inference_checkpoint::LinearFormat::Affine(format),
+            ))
         })
         .collect()
 }
@@ -182,17 +186,19 @@ pub fn configured_formats(
 /// Missing tensors remain ordinary schema errors; no payload is read.
 pub fn safetensors_formats(
     config: &VoiceChatConfig,
-    catalog: &dyn eredu_checkpoint::validation::SafetensorsCatalog,
-) -> Result<BTreeMap<String, eredu_checkpoint::LinearFormat>, String> {
+    catalog: &dyn oi_kit_inference_checkpoint::validation::SafetensorsCatalog,
+) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>, String> {
     config.validate().map_err(|e| e.to_string())?;
     let keys: std::collections::BTreeSet<_> = catalog.keys().into_iter().collect();
     released_catalog()?
         .into_iter()
         .filter(|t| t.accepts_affine_format() && keys.contains(&t.key))
         .map(|t| {
-            eredu_checkpoint::schema::infer_matrix_linear_format(catalog, &t.key, &t.shape)
-                .map(|format| (t.key, format))
-                .map_err(|e| e.to_string())
+            oi_kit_inference_checkpoint::schema::infer_matrix_linear_format(
+                catalog, &t.key, &t.shape,
+            )
+            .map(|format| (t.key, format))
+            .map_err(|e| e.to_string())
         })
         .collect()
 }
@@ -332,7 +338,7 @@ pub fn parameter_sources(
 /// Reconstructs the complete container's declarative NeMo configuration.
 /// Values are retained JSON data; Python target names are never executed.
 pub fn config_from_gguf_metadata(
-    metadata: &BTreeMap<String, eredu_gguf::MetadataValue>,
+    metadata: &BTreeMap<String, oi_kit_inference_gguf::MetadataValue>,
 ) -> Result<VoiceChatConfig, String> {
     let mut source = serde_json::Map::new();
     for (key, value) in metadata {
@@ -360,7 +366,7 @@ pub fn config_from_gguf_metadata(
 pub fn validate_gguf_metadata(
     config: &VoiceChatConfig,
     layout: GgufLayout,
-    metadata: &BTreeMap<String, eredu_gguf::MetadataValue>,
+    metadata: &BTreeMap<String, oi_kit_inference_gguf::MetadataValue>,
 ) -> Result<(), String> {
     config.validate().map_err(|e| e.to_string())?;
     for (key, expected) in metadata_expectations(layout)? {
@@ -549,7 +555,7 @@ struct ReleasedTensor {
     integer: bool,
     quantized: bool,
     // Construction encoding retained for ordinary affine source targets only.
-    affine_source_format: Option<eredu_nn::LinearFormatSpec>,
+    affine_source_format: Option<oi_kit_inference_nn::LinearFormatSpec>,
 }
 impl ReleasedTensor {
     fn accepts_affine_format(&self) -> bool {
@@ -612,7 +618,7 @@ fn released_catalog() -> Result<Vec<ReleasedTensor>, String> {
     add(&mut out, Component::Tts, "tts_model.tts_model.embed_subword.bos_eos_emb.special_flags", &[], &[131072], true, false);
     add(&mut out, Component::Tts, "tts_model.tts_model.embed_subword.subword_flag_emb.is_continuation", &[], &[131073], true, false);
     add(&mut out, Component::Tts, "tts_model.tts_model.embed_subword.subword_flag_emb.pad_tensor", &[], &[], true, false);
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declaration = super::rnnt_specs::released_declaration()
         .map_err(|e| e.to_string())?;
     let declaration = declaration.spec();

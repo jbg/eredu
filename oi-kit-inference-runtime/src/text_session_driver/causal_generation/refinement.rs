@@ -12,7 +12,7 @@ use crate::{
     text_session_driver::TextExecutable,
     NoopObserver,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     decoding::DecodingMode,
     refinement::{
         GenerationPhase, PredictionScoreKind, RefinementPolicy, RefinementReadoutError,
@@ -27,7 +27,7 @@ pub(super) struct LocalRefinementBlock {
     block: BlockRefinementState<HostRefinement>,
     declaration: RefinementExecutionPolicy,
     parameter_epoch: Option<u64>,
-    feedback_element: Option<eredu_nn::TensorElementType>,
+    feedback_element: Option<oi_kit_inference_nn::TensorElementType>,
 }
 
 impl LocalRefinementBlock {
@@ -42,12 +42,12 @@ impl LocalRefinementBlock {
 
     pub(super) fn estimate_snapshot(
         &self,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         let copied = self.block.snapshot_host_bytes()?;
         let mut bytes = Some(copied);
         self.block
             .visit_retained_values(|value| bytes = add_retained_value(bytes, value));
-        Some(eredu_core::execution_control::SnapshotEstimate {
+        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
             retained_bytes: bytes?,
             copy_bytes: copied,
         })
@@ -189,7 +189,7 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
                 ScoreRow = Vec<f32>,
                 Sample = u32,
                 TextValues: NativeTextValues<InputTensor = B::InputTensor>,
-            > + eredu_core::backend::TextTransactionMechanisms<Error = BackendFailure>,
+            > + oi_kit_inference_core::backend::TextTransactionMechanisms<Error = BackendFailure>,
         R: DerefMut<Target = TextSessionResourcesFor<B, N>>,
     {
         let local =
@@ -245,7 +245,7 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
                         context,
                         capture,
                         prediction,
-                        eredu_core::capture::CapturePhase::Prefill,
+                        oi_kit_inference_core::capture::CapturePhase::Prefill,
                         shape,
                     )?;
                     session.advance_observed_prefill(backend, Ok(prompt), None, &mut observer)?
@@ -319,7 +319,7 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
                         context,
                         capture,
                         prediction,
-                        eredu_core::capture::CapturePhase::Decode,
+                        oi_kit_inference_core::capture::CapturePhase::Decode,
                         shape,
                     )?;
                     session.advance_refinement(
@@ -393,8 +393,8 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
         context: &'a <N::TextValues as NativeTextValues>::Context,
         capture: &'a mut crate::capture::CaptureSession,
         prediction: u64,
-        phase: eredu_core::capture::CapturePhase,
-        shape: eredu_core::capture::CaptureInvocationShape,
+        phase: oi_kit_inference_core::capture::CapturePhase,
+        shape: oi_kit_inference_core::capture::CaptureInvocationShape,
     ) -> Result<
         impl crate::ActivationObserver<<N::TextValues as NativeTextValues>::Tensor, BackendFailure> + 'a,
         BackendFailure,
@@ -404,7 +404,7 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
         N: TextSessionMechanisms<B, Resources = R> + 'a,
     {
         let collector = N::local_capture(context, None).ok_or_else(|| {
-            BackendFailure::from_error(eredu_core::capture::CaptureError::Unsupported(
+            BackendFailure::from_error(oi_kit_inference_core::capture::CaptureError::Unsupported(
                 "no local refinement collector".into(),
             ))
         })?;

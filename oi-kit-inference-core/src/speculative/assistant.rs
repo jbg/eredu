@@ -7,8 +7,8 @@ use crate::{
     speculative::SpeculativeQueueMechanisms,
     BackendFailure, BoundedCompletion,
 };
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::CheckpointSource};
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::CheckpointSource};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 type Context<B> = <<B as NeuralBackend>::Tensor as Tensor>::Context;
 
@@ -25,8 +25,8 @@ pub trait ExternalAssistantOperators: Sized + 'static {
         Context = Queue<Self>,
     >;
     /// Native tensor operators and weights.
-    type NeuralBackend: eredu_nn::GroupedNeuralBackend<Tensor = Self::Tensor>
-        + eredu_nn::DistributedNeuralBackend
+    type NeuralBackend: oi_kit_inference_nn::GroupedNeuralBackend<Tensor = Self::Tensor>
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + Clone;
     /// Checkpoint materialization resources.
     type Binder: ExternalAssistantBinder<
@@ -134,8 +134,8 @@ pub trait ExternalAssistantOperators: Sized + 'static {
 pub trait ExternalAssistantBinder: Sized {
     /// Neural operations used by portable assistant construction.
     type Backend: CheckpointParameterBackend<Tensor: Tensor<Context: Clone>>
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + Clone;
     /// Parameter allocation and transfer mechanisms on the assistant streams.
     type Storage: crate::checkpoint_mechanisms::unit_binding::NativeParameterUnitBinding<

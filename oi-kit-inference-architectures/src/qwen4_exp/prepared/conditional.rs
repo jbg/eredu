@@ -5,7 +5,7 @@ use crate::qwen4_exp::{
     conditional::{self, ConditionalKernel, ConditionalModel},
     media::MediaIngress,
 };
-use eredu_runtime::{ReplicatedTextParameterOwner as Owner, ReplicatedTextRequirements};
+use oi_kit_inference_runtime::{ReplicatedTextParameterOwner as Owner, ReplicatedTextRequirements};
 fn invalid(e: impl std::fmt::Display) -> PreparationError {
     PreparationError::Contract(e.to_string())
 }
@@ -46,11 +46,12 @@ impl TargetExecutionPlan {
                 .filter(|key| !key.starts_with("model.visual."))
                 .collect(),
         )?);
-        let source: SharedCheckpointSource =
-            Arc::new(eredu_checkpoint::store::CompositeCheckpointSource::new([
+        let source: SharedCheckpointSource = Arc::new(
+            oi_kit_inference_checkpoint::store::CompositeCheckpointSource::new([
                 target_source,
                 vision.artifact().clone(),
-            ])?);
+            ])?,
+        );
         let physical = super::requirements::physical_sources(source.as_ref())?;
         let blocks = (0..vision.config().layer_count())
             .map(|index| vision.block(index).map(|block| block.recipes().clone()))
@@ -82,14 +83,14 @@ impl TargetExecutionPlan {
 }
 /// Shared header/bound graph authoring. This accepts metadata, never payload authority.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn joint_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub(super) fn joint_requirements<C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized>(
     target: &crate::routed_text::RoutedTextRequirements,
     spec: &TargetSpec,
     vision_scope: &crate::qwen::vision::Declaration,
     vision_static: &BTreeMap<String, DerivedWeightRecipe>,
     vision_blocks: &[BTreeMap<String, DerivedWeightRecipe>],
     source: &C,
-    physical: &BTreeMap<String, eredu_runtime::ReplicatedTextPhysicalSource>,
+    physical: &BTreeMap<String, oi_kit_inference_runtime::ReplicatedTextPhysicalSource>,
     media_identity: &str,
 ) -> Result<crate::routed_text::RoutedTextRequirements, PreparationError> {
     let definition = conditional::definition(&spec.definition()?, vision_scope)?;
@@ -104,11 +105,13 @@ pub(super) fn joint_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?S
             .ok_or_else(|| invalid(format!("vision slot {name} has no declared owner")))?
             .owner();
         match owner {
-            eredu_runtime::ParameterGroupOwner::StaticRole(role) => {
+            oi_kit_inference_runtime::ParameterGroupOwner::StaticRole(role) => {
                 Ok(Owner::StaticRole(role.clone()))
             }
-            eredu_runtime::ParameterGroupOwner::ExecutionUnit {
-                group, global_unit, ..
+            oi_kit_inference_runtime::ParameterGroupOwner::ExecutionUnit {
+                group,
+                global_unit,
+                ..
             } => Ok(Owner::ExecutionUnit {
                 group: group.as_str().into(),
                 unit: *global_unit,
@@ -157,7 +160,7 @@ pub(super) fn joint_requirements<C: eredu_checkpoint::recipe::RecipeCatalog + ?S
     outputs.extend(declared.outputs);
     let mut parameters = old.parameters().to_vec();
     parameters.extend(declared.parameters);
-    let identity = eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+    let identity = oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
         "qwen4_exp.conditional.v2",
         [
             ("target", old.architecture_identity().to_owned()),
@@ -224,7 +227,7 @@ impl ConditionalExecutionPlan {
         self,
         selected: crate::routed_text::SelectedRoutedTextRealization,
         processor: crate::qwen4_exp::media::processor::SelectedMediaProcessor,
-        prediction_state: Option<eredu_runtime::SelectedStateRealization>,
+        prediction_state: Option<oi_kit_inference_runtime::SelectedStateRealization>,
     ) -> Result<SelectedConditionalExecution, TargetSelectionError> {
         Ok(SelectedConditionalExecution {
             selected: self.plan.bind_selected(selected, prediction_state)?,
@@ -244,24 +247,26 @@ impl ConditionalExecutionPlan {
     /// Exact independent prediction-state facts, when a prediction role was prepared.
     pub fn prediction_state_requirements(
         &self,
-    ) -> Option<&eredu_runtime::StateRealizationRequirements> {
+    ) -> Option<&oi_kit_inference_runtime::StateRealizationRequirements> {
         self.plan.prediction_state_requirements()
     }
     /// Processor requirements from retained visual artifacts and prepared-input policy.
     pub fn processor_requirements(
         &self,
-    ) -> Result<eredu_runtime::ProcessorExecutionRequirements, eredu_runtime::ProcessorSelectionError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::ProcessorExecutionRequirements,
+        oi_kit_inference_runtime::ProcessorSelectionError,
+    > {
         self.ingress.processor_requirements()
     }
     /// Selects every ordinary vision/target parameter using the same bounded policy.
     pub fn select(
         self,
         request: &crate::routed_text::RoutedTextSelectionRequest,
-        mechanisms: &eredu_runtime::BackendMechanismCapabilities,
-        prediction: Option<&eredu_runtime::StateMechanismCapabilities>,
-        inputs: &eredu_runtime::ProcessorSelectionRequest,
-        media: &eredu_runtime::MediaPrimitiveCapabilities,
+        mechanisms: &oi_kit_inference_runtime::BackendMechanismCapabilities,
+        prediction: Option<&oi_kit_inference_runtime::StateMechanismCapabilities>,
+        inputs: &oi_kit_inference_runtime::ProcessorSelectionRequest,
+        media: &oi_kit_inference_runtime::MediaPrimitiveCapabilities,
     ) -> Result<SelectedConditionalExecution, TargetSelectionError> {
         let processor = self.ingress.select_processor(inputs, media)?;
         Ok(SelectedConditionalExecution {
@@ -273,13 +278,13 @@ impl ConditionalExecutionPlan {
 }
 impl SelectedConditionalExecution {
     /// Independent predictor state retained by the joint conditional selection.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.selected.prediction_state()
     }
 
     fn selected_vision_scopes(
         &self,
-    ) -> Result<Arc<crate::qwen::vision::Declaration>, eredu_nn::Error> {
+    ) -> Result<Arc<crate::qwen::vision::Declaration>, oi_kit_inference_nn::Error> {
         let mut vision = self.ingress.vision().config().clone();
         vision.linear_formats.clear();
         let text = self.selected.selected.text();
@@ -299,11 +304,11 @@ impl SelectedConditionalExecution {
     /// checkpoint formats and actual execution-context mechanism facts. The explicit
     /// activation representation is a conditional assumption, not inferred binding
     /// state. Missing promotion/storage/retirement facts prevent physical admission.
-    pub fn encoder_memory<B: eredu_nn::NeuralBackend>(
+    pub fn encoder_memory<B: oi_kit_inference_nn::NeuralBackend>(
         &self,
         input: &crate::qwen4_exp::media::AdmittedMediaInput<'_, B::Tensor>,
-        element: eredu_nn::TensorElementType,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        element: oi_kit_inference_nn::TensorElementType,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::qwen::vision::VisionMemoryReport, crate::qwen4_exp::media::MediaInputError>
     {
         input.validate_policy(self.ingress.admission_config())?;
@@ -330,12 +335,12 @@ impl SelectedConditionalExecution {
     /// Describes whole-request rotary preparation using retained position geometry
     /// and selected native context facts, independently from optional encoder work.
     /// Logical payload descriptions do not admit native scratch or physical pools.
-    pub fn request_rotary_memory<B: eredu_nn::NeuralBackend>(
+    pub fn request_rotary_memory<B: oi_kit_inference_nn::NeuralBackend>(
         &self,
         input: &crate::qwen4_exp::media::AdmittedMediaInput<'_, B::Tensor>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
-        eredu_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
         crate::qwen4_exp::media::MediaInputError,
     > {
         input.validate_policy(self.ingress.admission_config())?;
@@ -352,7 +357,7 @@ impl SelectedConditionalExecution {
     pub fn parameter_materialization_workspace(
         &self,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         self.selected
             .parameter_materialization_workspace(mechanisms)
     }
@@ -367,7 +372,7 @@ impl SelectedConditionalExecution {
     /// Constructs the joint architecture through the ordinary prepared routed handoff.
     pub fn prepare<B, S>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         (
             crate::routed_text::PreparedRoutedTextArchitecture<ConditionalModel<B>>,
@@ -376,11 +381,13 @@ impl SelectedConditionalExecution {
         PreparationError,
     >
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     {
         self.prepare_with::<B, S, _>(context, |architecture| architecture)
     }
@@ -389,7 +396,7 @@ impl SelectedConditionalExecution {
     /// providers, source authority and retained processor selection.
     pub fn prepare_composite<B, S>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         (
             crate::routed_text::PreparedRoutedTextArchitecture<ConditionalModel<B>>,
@@ -399,11 +406,13 @@ impl SelectedConditionalExecution {
         PreparationError,
     >
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     {
         let processor = self.processor.clone();
         let (prepared, source) = self.prepare_with::<B, S, _>(context, std::convert::identity)?;
@@ -416,20 +425,20 @@ impl SelectedConditionalExecution {
     /// rejected before construction starts by this target-only visitor.
     pub fn visit_composite<B, S, V>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         visitor: V,
     ) -> Result<V::Output, crate::prepared_execution::PreparedExecutionError<V::Error>>
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-            > + eredu_nn::GroupedNeuralBackend
-            + eredu_nn::DistributedNeuralBackend
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+            > + oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
             + Clone
             + 'static,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         V: crate::replicated_text::CompositeTextArchitectureVisitor<
             B,
             S,
@@ -437,7 +446,7 @@ impl SelectedConditionalExecution {
             crate::replicated_text::CompositeTextRequirements,
             crate::replicated_text::RoutedCompositeRequirements,
         >,
-    {
+{
         use crate::prepared_execution::PreparedExecutionError;
         if self.selected.prediction_state().is_some() {
             return Err(PreparedExecutionError::UnavailablePrediction);
@@ -463,17 +472,20 @@ impl SelectedConditionalExecution {
         .map_err(PreparedExecutionError::Architecture)?;
         let mechanisms = visitor.session_mechanisms(source.clone());
         let (session, facts) =
-            eredu_runtime::executable_binding::routed_session::construct_selected_routed_composite_session(
+            oi_kit_inference_runtime::executable_binding::routed_session::construct_selected_routed_composite_session(
                 &visitor, prepared, mechanisms, Default::default(), source, &[],
             )?;
-        let executable = eredu_runtime::executable_binding::routed_session::bind_routed_composite(
-            &visitor, session, facts,
-        );
-        Ok(eredu_runtime::executable_binding::install_text_route::<
-            V::BoundCompositeRouted<_>,
-            _,
-            _,
-        >(executable))
+        let executable =
+            oi_kit_inference_runtime::executable_binding::routed_session::bind_routed_composite(
+                &visitor, session, facts,
+            );
+        Ok(
+            oi_kit_inference_runtime::executable_binding::install_text_route::<
+                V::BoundCompositeRouted<_>,
+                _,
+                _,
+            >(executable),
+        )
     }
 
     /// Constructs the conditional target and independent predictor from one retained
@@ -481,41 +493,41 @@ impl SelectedConditionalExecution {
     /// provider retains the complete declared target/prediction parameter view.
     pub fn visit_composite_prediction<B, S, V>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         visitor: V,
         binding: crate::prepared_execution::RetainedPredictionBinding,
     ) -> Result<V::Output, crate::prepared_execution::PreparedExecutionError<V::Error>>
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-            > + eredu_nn::TensorParallelGroupedNeuralBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::HyperNeuralBackend
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+            > + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::HyperNeuralBackend
             + Clone
             + 'static,
-        S: eredu_runtime::LayerRuntimeState<B>
-            + eredu_runtime::PredictionModelState<
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>
+            + oi_kit_inference_runtime::PredictionModelState<
                 B,
-                LayerState: eredu_runtime::RuntimeAppendStreams<B>,
+                LayerState: oi_kit_inference_runtime::RuntimeAppendStreams<B>,
             >,
-        <S as eredu_runtime::LayerRuntimeState<B>>::LayerState:
-            eredu_nn::AttentionCache<B::Tensor>
-                + eredu_runtime::RuntimeStateComponents<B>
-                + eredu_runtime::RuntimeAppendStreams<B>,
+        <S as oi_kit_inference_runtime::LayerRuntimeState<B>>::LayerState:
+            oi_kit_inference_nn::AttentionCache<B::Tensor>
+                + oi_kit_inference_runtime::RuntimeStateComponents<B>
+                + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         V: crate::replicated_text::CompositeTextArchitectureVisitor<
                 B,
                 S,
                 crate::SelectedRoutedBank,
                 crate::replicated_text::CompositeTextRequirements,
                 crate::replicated_text::RoutedCompositeRequirements,
-            > + eredu_runtime::executable_binding::routed_session::RetainedCompositePrediction<
+            > + oi_kit_inference_runtime::executable_binding::routed_session::RetainedCompositePrediction<
                 B,
                 S,
                 crate::SelectedRoutedBank,
                 Published = V::Output,
             >,
-    {
+{
         use crate::prepared_execution::PreparedExecutionError;
         if self.selected.prediction_state().is_none() {
             return Err(PreparedExecutionError::PredictionSourceMismatch);
@@ -527,10 +539,10 @@ impl SelectedConditionalExecution {
             .processor_requirements()
             .map_err(|error| PreparedExecutionError::Architecture(error.to_string()))?;
         let admission = self.ingress.admission_config().clone();
-        let provider_source = eredu_runtime::restrict_checkpoint_handoff(
+        let provider_source = oi_kit_inference_runtime::restrict_checkpoint_handoff(
             requirements.text(),
             self.selected.plan.target.artifact.clone(),
-            eredu_runtime::SourceHandoffScope::Complete,
+            oi_kit_inference_runtime::SourceHandoffScope::Complete,
         )
         .map_err(|handoff| PreparedExecutionError::Architecture(handoff.to_string()))?;
         let prediction = self
@@ -550,7 +562,7 @@ impl SelectedConditionalExecution {
             admission,
         )
         .map_err(PreparedExecutionError::Architecture)?;
-        eredu_runtime::executable_binding::routed_session::construct_retained_composite_prediction(
+        oi_kit_inference_runtime::executable_binding::routed_session::construct_retained_composite_prediction(
             visitor,
             prepared,
             prediction,
@@ -562,7 +574,7 @@ impl SelectedConditionalExecution {
 
     fn prepare_with<B, S, A>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         adapt: impl Fn(ConditionalModel<B>) -> A,
     ) -> Result<
         (
@@ -572,23 +584,25 @@ impl SelectedConditionalExecution {
         PreparationError,
     >
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
-        A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>
-            + eredu_runtime::RoutedLayeredArchitecture<B, S>,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+            + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>,
         A::StaticModules: Clone,
     {
         let vision = self.selected_vision_scopes()?;
         let SelectedTargetExecution { plan, selected, .. } = self.selected;
         crate::routed_text::validate_selected_routed_handoff(&plan.requirements, &selected)
             .map_err(invalid)?;
-        let execution_source = eredu_runtime::restrict_checkpoint_handoff(
+        let execution_source = oi_kit_inference_runtime::restrict_checkpoint_handoff(
             plan.requirements.text(),
             plan.target.artifact.clone(),
-            eredu_runtime::SourceHandoffScope::Primary,
+            oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
         .map_err(|handoff| invalid(handoff.to_string()))?;
         let source_vision = self.ingress.vision().scopes().clone();

@@ -2,11 +2,11 @@
 
 use super::FamilyConfig;
 use crate::decoder::Config;
-use eredu_core::{
+use oi_kit_inference_core::{
     decoding::{DecodingModeError, SpeculationOptions},
     refinement::{MaskedRefinementOptions, MaskedSampling, RefinementPolicy},
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     generation::refinement::architecture::BlockRefinementGeometry,
     speculative::shared_backbone::{SharedBackboneDraftOptions, SharedBackboneExecutionPolicy},
 };
@@ -83,7 +83,7 @@ impl FamilyConfig {
                 })?;
                 let projection = declaration.projection();
                 Ok::<_, DecodingModeError>(
-                    eredu_runtime::speculative::shared_backbone::SharedDraftAdapterGeometry {
+                    oi_kit_inference_runtime::speculative::shared_backbone::SharedDraftAdapterGeometry {
                         rank: std::num::NonZeroU32::new(projection.down.output as u32)
                             .expect("validated positive adapter rank"),
                         input: std::num::NonZeroU32::new(projection.down.input as u32)

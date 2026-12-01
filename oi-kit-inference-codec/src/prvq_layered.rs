@@ -8,10 +8,12 @@ use crate::{
     prvq_specs::QuantizerSpec,
     Error,
 };
-use eredu_core::BackendFailure;
-use eredu_core::SubmissionBackend;
-use eredu_nn::{DistributedNeuralBackend, Index, NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_nn::{
+    DistributedNeuralBackend, Index, NeuralBackend, Tensor, TensorElementType,
+};
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -46,13 +48,13 @@ pub(crate) fn declared_local_dimensions(
     if range.is_empty() || range.end > geometry.channels as usize {
         return Err(invalid("invalid quantizer channel partition"));
     }
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |_| {
-            Ok::<_, Error>(eredu_runtime::ParameterGroupSelection::Logical(Some(
-                range.clone(),
-            )))
+            Ok::<_, Error>(oi_kit_inference_runtime::ParameterGroupSelection::Logical(
+                Some(range.clone()),
+            ))
         },
     )?;
     Ok(QuantizerLocalDimensions {
@@ -436,13 +438,16 @@ pub(crate) fn declared_parameters(
             format!("{prefix}.codebook.{depth}"),
             ParameterRole::Channels,
             geometry.channels as usize,
-            eredu_runtime::logical_parameter_members(&declaration.codebooks[depth], |parameter| {
-                if parameter.parameter.id == declaration.codebooks[depth].means().id {
-                    MemberSharding::Partitioned { axis: 1 }
-                } else {
-                    MemberSharding::Replicated
-                }
-            })?,
+            oi_kit_inference_runtime::logical_parameter_members(
+                &declaration.codebooks[depth],
+                |parameter| {
+                    if parameter.parameter.id == declaration.codebooks[depth].means().id {
+                        MemberSharding::Partitioned { axis: 1 }
+                    } else {
+                        MemberSharding::Replicated
+                    }
+                },
+            )?,
         )?;
         owned.push(OwnedParameterGroupSpec::new(
             ParameterGroupOwner::execution_unit(
@@ -469,15 +474,15 @@ impl<B: NeuralBackend> ComponentKernel<B> for QuantizerKernel<B> {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Error> {
         if state.global_layer_offset() != 0
             || *state.layout() != StatelessComponentState::state_layout()?
         {
             return Err(invalid("residual quantizer stateless layout mismatch"));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "probabilistic_rvq",
             "quantizer",
             format!("{:?}:{}", self.geometry, self.prefix),
@@ -530,7 +535,7 @@ impl<B: NeuralBackend> ComponentEquations<B, StatelessComponentState> for Quanti
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut StatelessComponentState,
         _: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -593,15 +598,16 @@ impl<B: DistributedNeuralBackend> QuantizerKernel<B> {
             .parallel
             .as_ref()
             .ok_or_else(|| invalid("parallel quantizer requires rank-local construction"))?;
-        let topology = eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(B::parallel_size(parallel), 1, 1, 1)
+        let topology = oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(B::parallel_size(parallel), 1, 1, 1)
                 .map_err(|_| invalid("invalid quantizer tensor degree"))?,
             B::parallel_rank(parallel),
         )
         .map_err(|_| invalid("invalid quantizer tensor rank"))?;
         let description = declared_parameters(&self.declaration)?;
-        let expected = eredu_runtime::derive_partitioned_local_layout(&description, topology)
-            .map_err(|_| invalid("quantizer tensor placement cannot be derived"))?;
+        let expected =
+            oi_kit_inference_runtime::derive_partitioned_local_layout(&description, topology)
+                .map_err(|_| invalid("quantizer tensor placement cannot be derived"))?;
         if selected != &expected {
             return Err(invalid(
                 "quantizer layout differs from its tensor communicator",
@@ -690,7 +696,8 @@ impl<B: DistributedNeuralBackend> QuantizerKernel<B> {
         )
     }
 }
-impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::StatelessComponentState>
+impl<B: DistributedNeuralBackend>
+    ParallelComponentKernel<B, oi_kit_inference_runtime::StatelessComponentState>
     for QuantizerKernel<B>
 {
     fn begin_parallel<'a>(
@@ -727,16 +734,16 @@ impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::Stat
 }
 
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<Error, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<Error, P>,
 ) -> Error {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -893,7 +900,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, Codebook<B::Tensor>>,
 {
-    units: eredu_runtime::BoundStatelessComponent<
+    units: oi_kit_inference_runtime::BoundStatelessComponent<
         ComponentAdapter<ComponentDefinition, QuantizerKernel<B>>,
         B,
         P,
@@ -907,7 +914,7 @@ where
     P: LayerwisePolicy<B, Codebook<B::Tensor>>,
 {
     pub(crate) fn new(
-        units: eredu_runtime::BoundStatelessComponent<
+        units: oi_kit_inference_runtime::BoundStatelessComponent<
             ComponentAdapter<ComponentDefinition, QuantizerKernel<B>>,
             B,
             P,
@@ -918,19 +925,19 @@ where
     }
 }
 
-impl<B, P, C> eredu_runtime::UnitPolicyResidency for BoundQuantizer<B, P, C>
+impl<B, P, C> oi_kit_inference_runtime::UnitPolicyResidency for BoundQuantizer<B, P, C>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    P: LayerwisePolicy<B, Codebook<B::Tensor>> + eredu_runtime::UnitPolicyResidency,
+    P: LayerwisePolicy<B, Codebook<B::Tensor>> + oi_kit_inference_runtime::UnitPolicyResidency,
     P::Error: std::fmt::Display,
 {
-    fn residency(&self) -> Result<eredu_runtime::ResidencyReport, BackendFailure> {
+    fn residency(&self) -> Result<oi_kit_inference_runtime::ResidencyReport, BackendFailure> {
         self.units.residency()
     }
 
     fn dense_stream_report(
         &self,
-    ) -> Result<Option<eredu_runtime::DenseDiskStreamReport>, BackendFailure> {
+    ) -> Result<Option<oi_kit_inference_runtime::DenseDiskStreamReport>, BackendFailure> {
         self.units.dense_stream_report()
     }
 }
@@ -945,7 +952,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, Codebook<B::Tensor>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     let (runtime, cohort) = bound.units.parts_mut();
     if let Some(cohort) = cohort {
@@ -971,7 +978,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, Codebook<B::Tensor>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn validate_coordinated_execution(&self) -> Result<(), Error> {
         Ok(())

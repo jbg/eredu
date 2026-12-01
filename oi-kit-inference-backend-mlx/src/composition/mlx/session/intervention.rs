@@ -2,7 +2,7 @@
 
 use super::bounded_capture::NativeCapture;
 use super::*;
-use eredu_core::{capture::*, intervention::*};
+use oi_kit_inference_core::{capture::*, intervention::*};
 use safemlx::ops::indexing::{ArrayIndex, IntoStrideBy, TryIndexMutOp};
 
 mod routed;
@@ -69,7 +69,7 @@ impl InterventionEstimator for NativeInterventionEstimator {
                 "MLX sparse partition edit exceeds signed indexing".into(),
             ));
         }
-        eredu_core::intervention::estimate_routed_unit_edit(routes, units, action)
+        oi_kit_inference_core::intervention::estimate_routed_unit_edit(routes, units, action)
     }
     fn routed_unit_usage(
         &self,
@@ -78,7 +78,9 @@ impl InterventionEstimator for NativeInterventionEstimator {
         slice: &ResolvedCaptureSlice,
         action: &InterventionAction,
     ) -> Result<CaptureUsage, CaptureError> {
-        eredu_core::intervention::estimate_local_routed_unit_edit(geometry, source, slice, action)
+        oi_kit_inference_core::intervention::estimate_local_routed_unit_edit(
+            geometry, source, slice, action,
+        )
     }
 
     fn validate_geometry(

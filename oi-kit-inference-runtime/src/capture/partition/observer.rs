@@ -1,6 +1,6 @@
 //! Shared lifecycle integration for globally admitted partition observations.
 use super::*;
-use eredu_core::{Completion, DistributedCommitEpoch};
+use oi_kit_inference_core::{Completion, DistributedCommitEpoch};
 
 /// Architecture-owned producers and all ranks that execute the actual hook.
 /// Replicas may be hook members without producing duplicate capture fragments.
@@ -211,7 +211,7 @@ pub struct PartitionCaptureObserver<
     size_receipts: bool,
     routed_path: Option<String>,
     routed_active: bool,
-    routed_error: Option<&'a dyn Fn(eredu_nn::Error) -> eredu_nn::Error>,
+    routed_error: Option<&'a dyn Fn(oi_kit_inference_nn::Error) -> oi_kit_inference_nn::Error>,
 }
 
 impl<'a, B: CaptureBackend, T: PartitionCaptureHookTransport, L: ?Sized, N, F>
@@ -253,13 +253,16 @@ impl<'a, B: CaptureBackend, T: PartitionCaptureHookTransport, L: ?Sized, N, F>
     /// The handler must preserve the original cause and performs no native work.
     pub fn with_routed_error_handler(
         mut self,
-        handler: &'a dyn Fn(eredu_nn::Error) -> eredu_nn::Error,
+        handler: &'a dyn Fn(oi_kit_inference_nn::Error) -> oi_kit_inference_nn::Error,
     ) -> Self {
         self.routed_error = Some(handler);
         self
     }
 
-    fn routed_result<R>(&self, result: Result<R, eredu_nn::Error>) -> Result<R, eredu_nn::Error> {
+    fn routed_result<R>(
+        &self,
+        result: Result<R, oi_kit_inference_nn::Error>,
+    ) -> Result<R, oi_kit_inference_nn::Error> {
         result.map_err(|error| match self.routed_error {
             Some(handler) => handler(error),
             None => error,
@@ -270,7 +273,7 @@ impl<'a, B: CaptureBackend, T: PartitionCaptureHookTransport, L: ?Sized, N, F>
     /// and protocol, using the native activation mechanism and retained layout.
     pub fn with_interventions(mut self) -> Self
     where
-        B: eredu_core::intervention::InterventionBackend,
+        B: oi_kit_inference_core::intervention::InterventionBackend,
         L: crate::intervention::PartitionActivationLayout + PartitionCaptureLayout,
         T::Error: Send + Sync + 'static,
         <T::Completion as Completion>::Error: Send + Sync + 'static,
@@ -533,7 +536,7 @@ where
                         .as_ref()
                         .expect("prepared intervention step")[index]
                         .outcome
-                        != eredu_core::intervention::InterventionOutcome::Missing
+                        != oi_kit_inference_core::intervention::InterventionOutcome::Missing
                     {
                         continue;
                     }
@@ -667,7 +670,7 @@ where
         &mut self,
         path: &str,
         prototype: &B::Tensor,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     ) -> Result<(), E> {
         let started = std::time::Instant::now();

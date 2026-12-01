@@ -2,11 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_checkpoint::store::{CheckpointSource, SharedCheckpointSource, StoreError};
-use eredu_core::residency::{OffloadError, OffloadUnitId, OffloadUnitSpec, ResidencyPolicy};
+use oi_kit_inference_checkpoint::store::{CheckpointSource, SharedCheckpointSource, StoreError};
+use oi_kit_inference_core::residency::{
+    OffloadError, OffloadUnitId, OffloadUnitSpec, ResidencyPolicy,
+};
 
 use crate::{ExecutionUnitAddress, LayerWeightResidency};
-use eredu_core::residency::parameter_binding::{
+use oi_kit_inference_core::residency::parameter_binding::{
     physical_binding_bytes, OffloadUnit, ResidencyDeclarationError, WeightBinding,
 };
 
@@ -360,7 +362,7 @@ pub fn execution_unit_resource_requirements(
 pub enum ParameterResourcePreparationError {
     /// A native capacity estimate failed.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
     /// The selected residency policy is invalid.
     #[error(transparent)]
     Policy(#[from] crate::WeightResidencyPolicyError),
@@ -432,7 +434,7 @@ pub fn prepare_parameter_resources(
     unit_bindings: Vec<Vec<WeightBinding>>,
     supplementary: Vec<SupplementaryResidencyUnit>,
     ignored: impl Fn(&str) -> bool,
-    host_capacity: impl Fn(&[WeightBinding]) -> Result<u64, eredu_core::BackendFailure>,
+    host_capacity: impl Fn(&[WeightBinding]) -> Result<u64, oi_kit_inference_core::BackendFailure>,
 ) -> Result<PreparedParameterResources, ParameterResourcePreparationError> {
     let unit_count = invocations.storage_layout().len();
     if unit_count == 0 || unit_bindings.len() != unit_count {
@@ -480,8 +482,10 @@ pub struct ParameterResourcePreparation {
     pinned: crate::PreparedStaticUnit,
     units: PreparedExecutionUnitResources,
     auxiliary: crate::AuxiliaryWeightRequirements,
-    sources:
-        std::collections::BTreeMap<OffloadUnitId, eredu_checkpoint::store::SharedCheckpointSource>,
+    sources: std::collections::BTreeMap<
+        OffloadUnitId,
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    >,
 }
 
 /// Complete parameter plan consumed by native materialization and cold reporting.
@@ -492,12 +496,14 @@ pub struct PreparedParameterResources {
     /// Exact invocation references and physical layout used for admission.
     pub invocations: crate::ExecutionUnitAddressMap,
     /// Validated initial resource policies and capacity limits.
-    pub plan: eredu_core::residency::OffloadPlan,
+    pub plan: oi_kit_inference_core::residency::OffloadPlan,
     /// Independent physical definitions, including pinned and auxiliary owners.
     pub definitions: Vec<OffloadUnit>,
     /// Restricted sources retained for auxiliary physical owners.
-    pub sources:
-        std::collections::BTreeMap<OffloadUnitId, eredu_checkpoint::store::SharedCheckpointSource>,
+    pub sources: std::collections::BTreeMap<
+        OffloadUnitId,
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    >,
     /// Ordinary physical resource identities in physical catalog order.
     pub unit_ids: Vec<OffloadUnitId>,
     /// Pinned resource identity, absent for an empty pinned module.
@@ -513,11 +519,13 @@ impl PreparedParameterResources {
     /// Auxiliary owners retain independent source views even when keys coincide.
     pub fn restrict_primary_source(
         &self,
-        source: eredu_checkpoint::store::SharedCheckpointSource,
-    ) -> Result<eredu_checkpoint::store::SharedCheckpointSource, eredu_checkpoint::store::StoreError>
-    {
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         Ok(std::sync::Arc::new(
-            eredu_checkpoint::store::RestrictedCheckpointSource::including(
+            oi_kit_inference_checkpoint::store::RestrictedCheckpointSource::including(
                 source,
                 "prepared primary parameters",
                 self.primary_source_keys.clone(),
@@ -551,7 +559,7 @@ impl ParameterResourcePreparation {
     pub fn push_auxiliary<E>(
         mut self,
         definition: OffloadUnit,
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         shared: bool,
         host_capacity: impl FnOnce(&[WeightBinding]) -> Result<u64, E>,
     ) -> Result<Self, E>
@@ -559,7 +567,7 @@ impl ParameterResourcePreparation {
         E: From<ResidencyDeclarationError>
             + From<OffloadError>
             + From<crate::BoundedResidencySizingError>
-            + From<eredu_checkpoint::store::StoreError>,
+            + From<oi_kit_inference_checkpoint::store::StoreError>,
     {
         let keys = definition
             .bindings()
@@ -567,7 +575,7 @@ impl ParameterResourcePreparation {
             .flat_map(|binding| binding.checkpoint_keys().into_iter().map(str::to_owned))
             .collect();
         let source = std::sync::Arc::new(
-            eredu_checkpoint::store::RestrictedCheckpointSource::including(
+            oi_kit_inference_checkpoint::store::RestrictedCheckpointSource::including(
                 source,
                 definition.id().as_str(),
                 keys,
@@ -630,7 +638,7 @@ impl ParameterResourcePreparation {
             self.units.specs.insert(0, spec);
             id
         });
-        let plan = eredu_core::residency::OffloadPlan::new(config, self.units.specs)?;
+        let plan = oi_kit_inference_core::residency::OffloadPlan::new(config, self.units.specs)?;
         let metadata = crate::LayerwiseModelMetadata::new(
             "generic",
             None,

@@ -51,7 +51,7 @@ pub struct PackedGatedProductGroups {
     /// Exact gate activation, bounds, sigmoid multiplier, and up offset.
     pub policy: GatedProductPolicy,
     /// Weighted expert accumulation order and rounding.
-    pub reduction: eredu_nn::GroupReduction,
+    pub reduction: oi_kit_inference_nn::GroupReduction,
     /// Optional encoding for the concatenated gate/up projection.
     pub gate_up_affine: Option<WeightQuantization>,
     /// Optional encoding for the down projection.
@@ -63,7 +63,7 @@ pub struct PackedGatedProductGroups {
     /// Whether projections use checkpoint-native block FP8.
     pub native_fp8: bool,
     /// Architecture-declared independent block origins of the gate/up rows.
-    pub gate_up_row_layout: eredu_nn::LinearRowLayout,
+    pub gate_up_row_layout: oi_kit_inference_nn::LinearRowLayout,
     #[param]
     /// Concatenated gate/up weights shaped `[groups, 2 * intermediate, hidden]`.
     pub gate_up_proj: PhysicalParam<Array>,
@@ -247,17 +247,17 @@ impl PackedGatedProductGroups {
             hidden_dim,
             intermediate_dim,
             policy: GatedProductPolicy::ordinary_silu(),
-            reduction: eredu_nn::GroupReduction::Sum,
+            reduction: oi_kit_inference_nn::GroupReduction::Sum,
             gate_up_affine,
             down_affine,
             gate_up_iquant,
             down_iquant,
             native_fp8: false,
             gate_up_row_layout: if gate_up_affine == Some(WeightQuantization::NvFp4) {
-                eredu_nn::LinearRowLayout::equal_partitions(2)
+                oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)
                     .map_err(|error| Exception::custom(error.to_string()))?
             } else {
-                eredu_nn::LinearRowLayout::Contiguous
+                oi_kit_inference_nn::LinearRowLayout::Contiguous
             },
             gate_up_proj,
             gate_up_proj_bias: if projection_biases[0] {
@@ -316,8 +316,8 @@ impl PackedGatedProductGroups {
     /// Rebuilds projection storage for native block-FP8 group tensors.
     pub fn with_native_fp8(
         mut self,
-        format: eredu_checkpoint::BlockFp8Format,
-        row_layout: eredu_nn::LinearRowLayout,
+        format: oi_kit_inference_checkpoint::BlockFp8Format,
+        row_layout: oi_kit_inference_nn::LinearRowLayout,
         stream: &Stream,
     ) -> Result<Self, Exception> {
         if format.block_rows != 128 || format.block_columns != 128 {
@@ -326,8 +326,8 @@ impl PackedGatedProductGroups {
             ));
         }
         let scale_dtype = match format.scale_encoding {
-            eredu_checkpoint::BlockFp8ScaleEncoding::FloatingPoint => Dtype::Float32,
-            eredu_checkpoint::BlockFp8ScaleEncoding::Ue8m0 => Dtype::Uint8,
+            oi_kit_inference_checkpoint::BlockFp8ScaleEncoding::FloatingPoint => Dtype::Float32,
+            oi_kit_inference_checkpoint::BlockFp8ScaleEncoding::Ue8m0 => Dtype::Uint8,
         };
         let ceil128 = |value: i32| (value + 127) / 128;
         let scale_rows = row_layout
@@ -580,7 +580,7 @@ impl PackedGatedProductGroups {
                     &mut packed_rows,
                     None,
                     None,
-                    eredu_nn::LinearRowLayout::Contiguous,
+                    oi_kit_inference_nn::LinearRowLayout::Contiguous,
                     column_sum,
                     stream,
                 )?;
@@ -700,7 +700,7 @@ impl PackedGatedProductGroups {
                 "uncombined grouped output geometry mismatch",
             ));
         }
-        if self.reduction == eredu_nn::GroupReduction::Sum {
+        if self.reduction == oi_kit_inference_nn::GroupReduction::Sum {
             return sum_slots(outputs, top_k_weights, stream);
         }
         let plan = topk_group_plan(top_k_index, stream)?;
@@ -808,7 +808,7 @@ impl PackedGatedProductGroups {
             if routed_bf16 && !compact { 256 } else { 512 },
         ) as i32;
         if !combined
-            || self.reduction != eredu_nn::GroupReduction::Sum
+            || self.reduction != oi_kit_inference_nn::GroupReduction::Sum
             || super::selection::routed_sum_dtype(
                 slots,
                 self.hidden_dim,

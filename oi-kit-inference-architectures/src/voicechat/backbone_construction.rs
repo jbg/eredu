@@ -1,8 +1,8 @@
 //! Exact retained binding plans for the ordinary Nemotron runtime.
 
-use eredu_core::residency::ParameterConversionRetentionEligibility;
-use eredu_nn::{AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::residency::ParameterConversionRetentionEligibility;
+use oi_kit_inference_nn::{AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentDefinition, LayerRuntimeState, LayerWeightResidency, LocalComponentPolicy,
     PreparedComponent, PreparedLocalComponent, RuntimeStateComponents,
 };
@@ -17,7 +17,7 @@ pub enum BackboneConstructionError {
     Preparation(#[from] BackbonePreparationError),
     /// Ordinary Nemotron module or runtime construction failed.
     #[error(transparent)]
-    Architecture(#[from] eredu_nn::Error),
+    Architecture(#[from] oi_kit_inference_nn::Error),
 }
 
 impl PreparedBackboneParameters {

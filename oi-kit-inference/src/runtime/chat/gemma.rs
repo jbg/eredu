@@ -431,7 +431,7 @@ mod tests {
         CommittedTokenPipeline, RawTokenDecoder, SemanticEventSink, TokenDecoderBackend,
         ToolRuntimeParser,
     };
-    use eredu_core::generation::{FinishReason, SemanticEvent};
+    use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
 
     #[test]
     fn structural_channel_identity_controls_reasoning_state() {

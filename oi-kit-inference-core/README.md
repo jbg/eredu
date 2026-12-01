@@ -1,10 +1,10 @@
-# eredu-core
+# oi-kit-inference-core
 
-`eredu-core` provides backend-neutral contracts and orchestration for
+`oi-kit-inference-core` provides backend-neutral contracts and orchestration for
 language-model runtimes. It has no dependency on a concrete accelerator
 runtime.
 
-Most applications should use [`eredu`](https://github.com/jbg/eredu/tree/main/eredu). Use this crate
+Most applications should use [`oi-kit-inference`](https://github.com/aaif-goose/oi-kit-inference/tree/main/oi-kit-inference). Use this crate
 directly when implementing an execution backend or reusing its portable
 planning and scheduling components.
 
@@ -48,7 +48,7 @@ Capabilities fail closed. Optional facilities such as multimodal preparation,
 speculative decoding, realtime execution, transfers, and collectives are
 separate contracts attached to the selected backend or session.
 
-See the [backend architecture guide](https://github.com/jbg/eredu/blob/main/doc/backend-architecture.md) for the
+See the [backend architecture guide](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/backend-architecture.md) for the
 ownership rules and backend implementation checklist.
 
 ## License

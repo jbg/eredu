@@ -1,12 +1,14 @@
 [package]
-name = "eredu-evaluation"
-version = "0.5.0"
+publish = ["crates-io"]
+documentation = "https://docs.rs/oi-kit-inference-evaluation"
+name = "oi-kit-inference-evaluation"
+version = "0.1.0"
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Backend-neutral evaluation drivers for Eredu models"
+description = "Backend-neutral evaluation drivers for oi-kit-inference models"
 include = [
     "src/**",
     "tests/**",
@@ -19,19 +21,19 @@ include = [
 ]
 
 [features]
-tensor-capture = ["eredu-core/tensor-capture", "eredu-runtime/tensor-capture", "eredu-architectures/tensor-capture"]
+tensor-capture = ["oi-kit-inference-core/tensor-capture", "oi-kit-inference-runtime/tensor-capture", "oi-kit-inference-architectures/tensor-capture"]
 
 [lints]
 workspace = true
 
 [dependencies]
-eredu-checkpoint.workspace = true
-eredu-gguf.workspace = true
-eredu-architectures.workspace = true
-eredu-codec.workspace = true
-eredu-core.workspace = true
-eredu-nn.workspace = true
-eredu-runtime.workspace = true
+oi-kit-inference-checkpoint.workspace = true
+oi-kit-inference-gguf.workspace = true
+oi-kit-inference-architectures.workspace = true
+oi-kit-inference-codec.workspace = true
+oi-kit-inference-core.workspace = true
+oi-kit-inference-nn.workspace = true
+oi-kit-inference-runtime.workspace = true
 clap = { version = "4", features = ["derive"] }
 safetensors = "0.8"
 sentencepiece-rs = "0.2.2"

@@ -1,7 +1,7 @@
 //! Coordinates of declared intermediate read stages, before the terminal read.
 
 use super::*;
-use eredu_core::{component::ComponentInputProjection, SymbolicDimension};
+use oi_kit_inference_core::{component::ComponentInputProjection, SymbolicDimension};
 
 pub(super) fn insert_observation(
     observations: &mut BTreeMap<String, PartitionedObservation>,
@@ -23,7 +23,7 @@ pub(super) fn insert_observation(
 pub(super) fn insert_read_output(
     observations: &mut BTreeMap<String, PartitionedObservation>,
     descriptor: &ArchitectureDescriptor,
-    read: &eredu_core::component::ComponentRead,
+    read: &oi_kit_inference_core::component::ComponentRead,
     tensor: Option<&LocalTensorLayout>,
 ) -> Result<(), ComponentPartitionError> {
     let Some(path) = &read.projection_output else {
@@ -32,7 +32,7 @@ pub(super) fn insert_read_output(
     let point = descriptor
         .observations
         .get(path)
-        .ok_or_else(|| eredu_core::capture::CaptureError::MissingPath(path.clone()))?;
+        .ok_or_else(|| oi_kit_inference_core::capture::CaptureError::MissingPath(path.clone()))?;
     let width = point
         .axes
         .as_ref()
@@ -42,7 +42,7 @@ pub(super) fn insert_read_output(
             _ => None,
         })
         .ok_or_else(|| ComponentPartitionError::InvalidPlacement(read.weight.clone()))?;
-    if point.position != eredu_core::ObservationPosition::ReadOnly
+    if point.position != oi_kit_inference_core::ObservationPosition::ReadOnly
         || tensor.is_some_and(|tensor| tensor.global_shape().first() != Some(&width))
     {
         return Err(ComponentPartitionError::InvalidPlacement(
@@ -90,7 +90,9 @@ fn insert_row_output(
             .points
             .iter()
             .find(|point| point.path == path)
-            .ok_or_else(|| eredu_core::capture::CaptureError::MissingPath(path.into()))?;
+            .ok_or_else(|| {
+                oi_kit_inference_core::capture::CaptureError::MissingPath(path.into())
+            })?;
         let mut axes = point
             .axes
             .iter()

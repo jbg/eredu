@@ -1,6 +1,6 @@
 use super::*;
-use eredu::api::GenerationOutput;
-use eredu_core::GenerationCancellationToken;
+use oi_kit_inference::api::GenerationOutput;
+use oi_kit_inference_core::GenerationCancellationToken;
 use std::time::{Duration, Instant};
 
 // Both public output aliases support the same consumer without mode-specific
@@ -55,13 +55,13 @@ fn prepared_ttft_counts_eos_and_stop_tokens_without_visible_output() {
                 let output = model
                     .drafting_session(SpeculativeDraft::Embedded, None)
                     .generate(GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input,
 
-                        settings: eredu::api::PreparedChatGenerationSettings {
+                        settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                             decoding_mode: Some(
-                                eredu_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
                                     Default::default(),
                                 ),
                             ),
@@ -77,7 +77,7 @@ fn prepared_ttft_counts_eos_and_stop_tokens_without_visible_output() {
                 let output = model
                     .session()
                     .generate(GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input,
                         settings: settings(),
@@ -118,13 +118,13 @@ fn prepared_ttft_distinguishes_cancellation_before_and_after_commitment() {
                 let output = model
                     .drafting_session(SpeculativeDraft::Embedded, None)
                     .generate(GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input,
 
-                        settings: eredu::api::PreparedChatGenerationSettings {
+                        settings: oi_kit_inference::api::PreparedChatGenerationSettings {
                             decoding_mode: Some(
-                                eredu_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
                                     Default::default(),
                                 ),
                             ),
@@ -140,7 +140,7 @@ fn prepared_ttft_distinguishes_cancellation_before_and_after_commitment() {
                 let output = model
                     .session()
                     .generate(GenerationRequest {
-                        output_mode: eredu::api::OutputMode::Semantic,
+                        output_mode: oi_kit_inference::api::OutputMode::Semantic,
                         control_handle: None,
                         input,
                         settings: settings(),
@@ -167,7 +167,7 @@ fn speculative_batch_ttft_uses_a_shared_origin_and_excludes_cancelled_lanes() {
     let started = Instant::now();
     let output = model
         .generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             drafting: SpeculativeDraft::Embedded,
             lanes: [
                 GenerationCancellationToken::new(),
@@ -178,16 +178,18 @@ fn speculative_batch_ttft_uses_a_shared_origin_and_excludes_cancelled_lanes() {
             .map(|cancellation| PreparedChatSpeculativeBatchLane {
                 control_handle: None,
                 input: PreparedChatInput::rendered_prompt(&chat),
-                settings: eredu::api::PreparedChatGenerationSettings {
-                    decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                        eredu_core::decoding::SpeculationOptionsRequest {
-                            max_draft_tokens: NonZeroUsize::new(2).unwrap(),
-                            scheduler: Default::default(),
-                            ..Default::default()
-                        }
-                        .try_into()
-                        .expect("validated speculation options"),
-                    )),
+                settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                    decoding_mode: Some(
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                max_draft_tokens: NonZeroUsize::new(2).unwrap(),
+                                scheduler: Default::default(),
+                                ..Default::default()
+                            }
+                            .try_into()
+                            .expect("validated speculation options"),
+                        ),
+                    ),
                     ..settings()
                 },
                 caller_stop_sequences: &[],
@@ -224,22 +226,24 @@ fn speculative_ttft_counts_a_buffered_unicode_token_cancelled_before_text() {
     let mut events = Vec::new();
     let output = model
         .generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             drafting: SpeculativeDraft::Embedded,
             lanes: vec![
                 PreparedChatSpeculativeBatchLane {
                     control_handle: None,
                     input: PreparedChatInput::rendered_prompt(&chat),
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                max_draft_tokens: NonZeroUsize::new(2).unwrap(),
-                                scheduler: Default::default(),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    max_draft_tokens: NonZeroUsize::new(2).unwrap(),
+                                    scheduler: Default::default(),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..settings()
                     },
                     caller_stop_sequences: &[],
@@ -249,16 +253,18 @@ fn speculative_ttft_counts_a_buffered_unicode_token_cancelled_before_text() {
                 PreparedChatSpeculativeBatchLane {
                     control_handle: None,
                     input: PreparedChatInput::rendered_prompt(&chat),
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                max_draft_tokens: NonZeroUsize::new(2).unwrap(),
-                                scheduler: Default::default(),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    max_draft_tokens: NonZeroUsize::new(2).unwrap(),
+                                    scheduler: Default::default(),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..settings()
                     },
                     caller_stop_sequences: &[],
@@ -289,7 +295,7 @@ fn speculative_ttft_counts_a_buffered_unicode_token_cancelled_before_text() {
 
 #[test]
 fn observed_ttft_counts_a_buffered_unicode_token_before_record_delivery() {
-    use eredu::api::ObservedGenerationEvent;
+    use oi_kit_inference::api::ObservedGenerationEvent;
     use std::ops::ControlFlow;
 
     let mut probe = unicode_model(None);
@@ -322,7 +328,7 @@ fn observed_ttft_counts_a_buffered_unicode_token_before_record_delivery() {
                 }
                 _ => ControlFlow::Continue(()),
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(output.token_ids, [first]);

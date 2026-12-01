@@ -10,15 +10,15 @@ pub(crate) type PredictionPlacementSlot = Arc<OnceLock<Arc<PreparedPredictionPla
 pub struct PreparedPredictionPlacement {
     topology: ParallelRankTopology,
     qwen4_spec: Option<Arc<crate::qwen4_exp::mtp::PredictionSpec>>,
-    parameters: Option<Arc<eredu_runtime::ArchitectureParameterDescription>>,
+    parameters: Option<Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>>,
     layout: Option<Arc<LocalModelLayout>>,
-    modules: Vec<eredu_runtime::prediction_resources::PreparedPredictionModule>,
-    state: Vec<eredu_runtime::prediction_resources::PredictionStateLayer>,
+    modules: Vec<oi_kit_inference_runtime::prediction_resources::PreparedPredictionModule>,
+    state: Vec<oi_kit_inference_runtime::prediction_resources::PredictionStateLayer>,
 }
 impl PreparedPredictionPlacement {
     pub(crate) fn from_prepared(
         topology: ParallelRankTopology,
-        parameters: Option<Arc<eredu_runtime::ArchitectureParameterDescription>>,
+        parameters: Option<Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>>,
         layout: Option<Arc<LocalModelLayout>>,
     ) -> Self {
         Self {
@@ -34,10 +34,10 @@ impl PreparedPredictionPlacement {
     pub(super) fn qwen4(
         topology: ParallelRankTopology,
         spec: Arc<crate::qwen4_exp::mtp::PredictionSpec>,
-        parameters: Arc<eredu_runtime::ArchitectureParameterDescription>,
+        parameters: Arc<oi_kit_inference_runtime::ArchitectureParameterDescription>,
         layout: Arc<LocalModelLayout>,
-        modules: Vec<eredu_runtime::prediction_resources::PreparedPredictionModule>,
-        state: &eredu_runtime::StateLayout,
+        modules: Vec<oi_kit_inference_runtime::prediction_resources::PreparedPredictionModule>,
+        state: &oi_kit_inference_runtime::StateLayout,
     ) -> Self {
         let mut placement = Self::from_prepared(topology, Some(parameters), Some(layout));
         placement.qwen4_spec = Some(spec);
@@ -48,7 +48,7 @@ impl PreparedPredictionPlacement {
             .zip(state.layer_prefix_offsets())
             .enumerate()
             .map(|(layer, (policy, processed_token_offset))| {
-                eredu_runtime::prediction_resources::PredictionStateLayer {
+                oi_kit_inference_runtime::prediction_resources::PredictionStateLayer {
                     layer,
                     policy: policy.clone(),
                     processed_token_offset,
@@ -59,11 +59,13 @@ impl PreparedPredictionPlacement {
     }
 
     /// Actual local module declarations, in ordinary parameter traversal order.
-    pub fn modules(&self) -> &[eredu_runtime::prediction_resources::PreparedPredictionModule] {
+    pub fn modules(
+        &self,
+    ) -> &[oi_kit_inference_runtime::prediction_resources::PreparedPredictionModule] {
         &self.modules
     }
     /// Exact local state policies consumed by the prediction materializer.
-    pub fn state(&self) -> &[eredu_runtime::prediction_resources::PredictionStateLayer] {
+    pub fn state(&self) -> &[oi_kit_inference_runtime::prediction_resources::PredictionStateLayer] {
         &self.state
     }
 
@@ -73,7 +75,9 @@ impl PreparedPredictionPlacement {
     }
     /// The global parameter declaration used to compile sharded prediction units.
     /// An unsharded complete module has no partition parameter compiler.
-    pub fn parameters(&self) -> Option<&eredu_runtime::ArchitectureParameterDescription> {
+    pub fn parameters(
+        &self,
+    ) -> Option<&oi_kit_inference_runtime::ArchitectureParameterDescription> {
         self.parameters.as_deref()
     }
     /// The very same local placement lent to native module materialization.
@@ -105,7 +109,7 @@ impl PreparedPredictionPlacement {
                 .map_err(|error| error.to_string());
         }
         let tensor = tensor_rank(topology).map_err(|error| error.to_string())?;
-        eredu_runtime::derive_partitioned_local_layout(parameters, tensor)
+        oi_kit_inference_runtime::derive_partitioned_local_layout(parameters, tensor)
             .map(|layout| Some(Arc::new(layout)))
     }
 }
@@ -232,7 +236,7 @@ where
                 .zip(state.layer_prefix_offsets())
                 .enumerate()
                 .map(|(layer, (policy, processed_token_offset))| {
-                    eredu_runtime::prediction_resources::PredictionStateLayer {
+                    oi_kit_inference_runtime::prediction_resources::PredictionStateLayer {
                         layer,
                         policy: policy.clone(),
                         processed_token_offset,

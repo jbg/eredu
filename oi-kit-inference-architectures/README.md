@@ -1,6 +1,6 @@
-# eredu-architectures
+# oi-kit-inference-architectures
 
-`eredu-architectures` provides Eredu's backend-neutral text, multimodal, and
+`oi-kit-inference-architectures` provides oi-kit-inference's backend-neutral text, multimodal, and
 realtime model families. It owns model configuration, checkpoint schemas,
 parameter topology, state geometry, parallel semantic plans, and model
 execution equations. It also owns the total cold selector, architecture-aware
@@ -13,22 +13,22 @@ native contexts, materializers, visitors and final adapters. Explicit state-prof
 sets share visitor dispatch while retaining each profile's static trait bounds;
 a minimal key/value route does not require optional neural mechanisms.
 
-Architecture implementations are generic over the traits from `eredu-nn`.
+Architecture implementations are generic over the traits from `oi-kit-inference-nn`.
 Concrete backends retain control of tensors, storage, graph construction,
 kernel fusion, streams, caches, and collectives. This keeps every model family
 available without enabling a concrete backend or native runtime.
 
 Architecture-owned processor requests are executed as portable host
-transformations through `eredu-media`; a concrete backend receives only the
+transformations through `oi-kit-inference-media`; a concrete backend receives only the
 validated processed buffer and lowers it to its native tensor type.
 
 Most applications should use
-[`eredu`](https://github.com/jbg/eredu/tree/main/eredu). Backend authors and
-model-family integrations can use this crate with `eredu-runtime` and
-`eredu-nn` to assemble portable execution.
+[`oi-kit-inference`](https://github.com/aaif-goose/oi-kit-inference/tree/main/oi-kit-inference). Backend authors and
+model-family integrations can use this crate with `oi-kit-inference-runtime` and
+`oi-kit-inference-nn` to assemble portable execution.
 
 See the [backend architecture
-guide](https://github.com/jbg/eredu/blob/main/doc/backend-architecture.md) for
+guide](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/backend-architecture.md) for
 the ownership and dependency rules.
 
 ## License

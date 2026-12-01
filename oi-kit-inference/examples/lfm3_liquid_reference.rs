@@ -1,24 +1,24 @@
 //! Pinned LiquidCodec component and complete neural execution comparisons.
 use clap::Parser;
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext;
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext;
+use oi_kit_inference_backend_mlx::{
     backend::{nn::shared::MlxNeuralBackend, ExecutionContext},
     MlxTensor,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     safetensors::SafetensorsMetadataCatalog, store::open_prepared_safetensors_source,
     validation::resolve_safetensors_plan,
 };
-use eredu_codec::{
+use oi_kit_inference_codec::{
     liquid::{
         Analysis, Config, Declaration, NeuralCodec, Quantizer, QuantizerSpec, Synthesis, Tokenizer,
     },
     spectral::OverlapAddStream,
     AudioTokenizer,
 };
-use eredu_nn::{Index, Tensor};
-use eredu_runtime::state::HybridState;
+use oi_kit_inference_nn::{Index, Tensor};
+use oi_kit_inference_runtime::state::HybridState;
 use safemlx::{Array, Device, DeviceType};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -30,10 +30,13 @@ use std::{
 };
 type Backend = MlxNeuralBackend;
 struct StateFactory;
-impl eredu_runtime::ArchitectureStateFactory<Backend> for StateFactory {
+impl oi_kit_inference_runtime::ArchitectureStateFactory<Backend> for StateFactory {
     type State = HybridState<MlxCacheBackend>;
     type Error = safemlx::error::Exception;
-    fn realize(&mut self, layout: &eredu_runtime::StateLayout) -> Result<Self::State, Self::Error> {
+    fn realize(
+        &mut self,
+        layout: &oi_kit_inference_runtime::StateLayout,
+    ) -> Result<Self::State, Self::Error> {
         HybridState::<MlxCacheBackend>::device(layout.clone(), &[])
             .map_err(safemlx::error::Exception::from_source)
     }
@@ -132,57 +135,61 @@ fn main() -> Result<(), Box<dyn Error>> {
     let reference =
         Array::load_safetensors(args.reference.join("reference.safetensors"), io.stream())?;
     let mut quantizer = Quantizer::<Backend>::new(&spec, stream)?;
-    let bindings = eredu_runtime::bind_module_recipe_subset(
+    let bindings = oi_kit_inference_runtime::bind_module_recipe_subset(
         &quantizer,
         source.as_ref(),
         &mut BTreeMap::new(),
         std::collections::BTreeSet::new(),
         |_| false,
-        <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<
+        <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
             MlxNeuralBackend,
         >>::parameter_target,
     )?;
-    let arrays = eredu_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
+    let arrays = oi_kit_inference_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
         source.as_ref(),
         &bindings,
         |owners| {
-            eredu_runtime::materialize_parameter_owners(
+            oi_kit_inference_runtime::materialize_parameter_owners(
                 source.as_ref(),
                 owners.iter().copied(),
                 &mut MlxParameterMaterializationContext::new(io.stream(), stream),
             )
         },
     )?;
-    eredu_runtime::bind_materialized_unit(
+    oi_kit_inference_runtime::bind_materialized_unit(
         &mut quantizer,
-        eredu_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(arrays)?,
+        oi_kit_inference_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(
+            arrays,
+        )?,
     )?;
     let mut neural = if args.neural {
         let mut model = NeuralCodec::<Backend>::new(&declaration, stream)?;
-        let bindings = eredu_runtime::bind_module_recipe_subset(
+        let bindings = oi_kit_inference_runtime::bind_module_recipe_subset(
             &model,
             source.as_ref(),
             &mut BTreeMap::new(),
             std::collections::BTreeSet::new(),
             |_| false,
-            <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<
+            <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
                 MlxNeuralBackend,
             >>::parameter_target,
         )?;
-        let arrays = eredu_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
-            source.as_ref(),
-            &bindings,
-            |owners| {
-                eredu_runtime::materialize_parameter_owners(
-                    source.as_ref(),
-                    owners.iter().copied(),
-                    &mut MlxParameterMaterializationContext::new(io.stream(), stream),
-                )
-            },
-        )?;
-        eredu_runtime::bind_materialized_unit(
+        let arrays = oi_kit_inference_runtime::materialize_checkpoint_bindings::<
+            MlxNeuralBackend,
+            _,
+            _,
+        >(source.as_ref(), &bindings, |owners| {
+            oi_kit_inference_runtime::materialize_parameter_owners(
+                source.as_ref(),
+                owners.iter().copied(),
+                &mut MlxParameterMaterializationContext::new(io.stream(), stream),
+            )
+        })?;
+        oi_kit_inference_runtime::bind_materialized_unit(
             &mut model,
-            eredu_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(arrays)?,
+            oi_kit_inference_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(
+                arrays,
+            )?,
         )?;
         Some(Tokenizer::new(model, StateFactory))
     } else {

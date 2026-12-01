@@ -1,11 +1,11 @@
 //! Host operations for finite speech tasks over retained execution.
 
-use eredu_core::realtime_mechanisms::RealtimeStartupMechanisms;
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms;
+use oi_kit_inference_core::SubmissionBackend;
 
-use eredu_core::sampling::SamplingBackend;
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_core::sampling::SamplingBackend;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, Tensor};
 
 use super::{
     AudioAdvance, AudioExecutionKernel, AudioIngress, AudioIngressError, AudioIngressRequest,

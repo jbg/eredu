@@ -8,7 +8,7 @@
 //! this staging ceiling. These limits do not replace completion-owned retention
 //! or session authority and do not establish a whole-request physical peak.
 
-use eredu_core::{checkpoint::TensorDtype, InputTensorIdentity, PreparedInputIdentity};
+use oi_kit_inference_core::{checkpoint::TensorDtype, InputTensorIdentity, PreparedInputIdentity};
 
 /// Independent per-copy ceilings. Zero denies that resource.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -175,8 +175,8 @@ impl InputTransferBudget {
 }
 
 /// Reports the portable wire and native staging costs for one prepared input.
-pub fn prepared_input_transfer_resources<M: eredu_core::input::InputTensorTransfer>(
-    input: &eredu_core::PreparedModelInput<M::Tensor>,
+pub fn prepared_input_transfer_resources<M: oi_kit_inference_core::input::InputTensorTransfer>(
+    input: &oi_kit_inference_core::PreparedModelInput<M::Tensor>,
     mechanisms: &M,
 ) -> Result<InputTransferResources, InputTransferError> {
     InputTransferResources::from_identity_with_staging(input.identity(), |tensor| {
@@ -200,22 +200,22 @@ pub enum PreparedInputTransferError {
     Admission(#[from] InputTransferError),
     /// Native transfer could not complete.
     #[error(transparent)]
-    Copy(#[from] eredu_core::BackendFailure),
+    Copy(#[from] oi_kit_inference_core::BackendFailure),
     /// Returned values do not describe the original wire input.
     #[error(transparent)]
-    Destination(#[from] eredu_core::PreparedInputError),
+    Destination(#[from] oi_kit_inference_core::PreparedInputError),
 }
 
 /// Admits the copy, reconstructs the destination, and preserves semantic identity.
-pub fn transfer_prepared_input<M: eredu_core::input::InputTensorTransfer>(
-    input: &eredu_core::PreparedModelInput<M::Tensor>,
+pub fn transfer_prepared_input<M: oi_kit_inference_core::input::InputTensorTransfer>(
+    input: &oi_kit_inference_core::PreparedModelInput<M::Tensor>,
     cache_identity: Option<&crate::PreparedInputCacheIdentity>,
     mechanisms: &M,
     context: &M::Context,
     budget: InputTransferBudget,
 ) -> Result<
     (
-        eredu_core::PreparedModelInput<M::Tensor>,
+        oi_kit_inference_core::PreparedModelInput<M::Tensor>,
         Option<crate::PreparedInputCacheIdentity>,
         InputTransferResources,
     ),
@@ -232,8 +232,8 @@ pub fn transfer_prepared_input<M: eredu_core::input::InputTensorTransfer>(
             context,
             resources.staging_capacity_bytes,
         )
-        .map_err(eredu_core::BackendFailure::from_error)?;
-    let copied = eredu_core::PreparedModelInput::from_identity_wire_values(
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
+    let copied = oi_kit_inference_core::PreparedModelInput::from_identity_wire_values(
         input.identity().clone(),
         copied,
         |value| mechanisms.identity(value),
@@ -244,7 +244,7 @@ pub fn transfer_prepared_input<M: eredu_core::input::InputTensorTransfer>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::{
+    use oi_kit_inference_core::{
         InputMetadataKey, InputModality, InputPartDescriptor, InputPayloadKind, InputTensorIdentity,
     };
 

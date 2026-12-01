@@ -4,9 +4,9 @@ use crate::{
     capture::partition::{PartitionCaptureDiscoveryLayout, PartitionCaptureHookTransport},
     speculative::SpeculativeActivationExecution,
 };
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::communication::CommunicationSessionIdentity;
-use eredu_core::{
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::CommunicationSessionIdentity;
+use oi_kit_inference_core::{
     capture::CaptureError, intervention::InterventionMechanisms,
     speculative::SpeculativeActivationDiscovery, CollectiveGroupId, ObservationPoint,
     ObservationSupportStatus,

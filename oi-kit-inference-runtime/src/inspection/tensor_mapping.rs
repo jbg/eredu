@@ -2,10 +2,10 @@
 
 use super::{ActivationObserver, RoutingDecision, RoutingObservation};
 use crate::{ExpertPass, RoutedUnitBatch, RoutedUnitInvocation, RoutedUnitObserver};
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::GeneratedCaptureSource, observation::ObserverTensorMapping, DistributedCommitEpoch,
 };
-use eredu_nn::{routing_intervention::GroupSelectionControl, Error};
+use oi_kit_inference_nn::{routing_intervention::GroupSelectionControl, Error};
 
 /// Portable forwarding of an activation observer through native tensor conversions.
 pub struct MappedActivationObserver<'a, O: ?Sized, M> {

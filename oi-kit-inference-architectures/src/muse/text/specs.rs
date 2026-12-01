@@ -1,11 +1,13 @@
 //! Typed gated-attention slots and per-invocation execution policy.
 
 use crate::muse::{AttentionEquation, DecoderPolicy, WeightConvention};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration,
     NormalizationConstructionSpec, ParameterSpec, RotarySpec,
 };
-use eredu_runtime::{MemberSharding, ParameterGroupSpec, ParameterRole, PartitionUnitAssignment};
+use oi_kit_inference_runtime::{
+    MemberSharding, ParameterGroupSpec, ParameterRole, PartitionUnitAssignment,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AttentionGeometry {
@@ -27,7 +29,7 @@ impl From<&DecoderPolicy> for AttentionGeometry {
 #[derive(Debug, Clone)]
 pub(crate) struct AttentionParameters {
     pub root: String,
-    pub projection: eredu_nn::SelfAttentionProjectionSpec,
+    pub projection: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     pub gate: LinearSpec,
     pub norms: Vec<NormalizationConstructionSpec>,
 }
@@ -68,7 +70,7 @@ impl AttentionParameters {
         geometry: AttentionGeometry,
         root: &str,
         gate: &str,
-        format: impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
         norm_epsilon: Option<f32>,
     ) -> Result<Self, Error> {
         let AttentionGeometry {
@@ -77,7 +79,7 @@ impl AttentionParameters {
             key_value_heads,
             head_width,
         } = geometry;
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             query_heads,
             key_value_heads,
             head_width,
@@ -111,9 +113,9 @@ impl AttentionParameters {
             .unwrap_or_default();
         let parameters = Self {
             root: root.into(),
-            projection: eredu_nn::SelfAttentionProjectionSpec::new(
+            projection: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                 heads,
-                eredu_nn::AttentionQueryLayout::QueryOnly,
+                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                 linear("q_proj", hidden, heads.query_width())?,
                 linear("k_proj", hidden, heads.key_width())?,
                 linear("v_proj", hidden, heads.value_width())?,
@@ -122,7 +124,7 @@ impl AttentionParameters {
             gate: linear(gate, hidden, heads.attended_width())?,
             norms,
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -143,7 +145,7 @@ impl AttentionParameters {
         queries.extend(self.projection.output.logical_parameters()?);
         let mut keys = self.projection.key.logical_parameters()?;
         keys.extend(self.projection.value.logical_parameters()?);
-        let mut query_group = eredu_runtime::logical_parameter_group(
+        let mut query_group = oi_kit_inference_runtime::logical_parameter_group(
             format!("{}.query_heads", self.root),
             ParameterRole::AttentionHeads,
             Some(self.projection.geometry.query_heads() as usize),
@@ -164,7 +166,7 @@ impl AttentionParameters {
             },
         )
         .map_err(Error::backend_source)?;
-        let mut key_group = eredu_runtime::logical_parameter_group(
+        let mut key_group = oi_kit_inference_runtime::logical_parameter_group(
             format!("{}.key_value_heads", self.root),
             ParameterRole::AttentionHeads,
             Some(self.projection.geometry.key_value_heads() as usize),
@@ -185,7 +187,7 @@ impl AttentionParameters {
         let mut groups = vec![query_group, key_group];
         if !self.norms.is_empty() {
             groups.push(
-                eredu_runtime::logical_parameter_group(
+                oi_kit_inference_runtime::logical_parameter_group(
                     format!("{}.qk_norm", self.root),
                     ParameterRole::Replicated,
                     None,
@@ -201,7 +203,7 @@ impl AttentionParameters {
 impl DeclareLogicalParameters for AttentionParameters {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         let heads = self.projection.geometry;
-        if self.projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || heads.key_dimensions() != heads.value_dimensions()
             || self.projection.output.output != self.projection.query.input
             || self.gate.input != self.projection.query.input
@@ -226,11 +228,11 @@ impl DeclareLogicalParameters for AttentionParameters {
 pub(crate) struct AttentionSpec {
     pub parameters: AttentionParameters,
     pub scale: f32,
-    pub policy: eredu_core::AttentionPolicy,
+    pub policy: oi_kit_inference_core::AttentionPolicy,
     pub uses_rope: bool,
     pub epsilon: f32,
     pub equation: AttentionEquation,
-    pub arithmetic: eredu_nn::AttentionArithmetic,
+    pub arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     pub qk_scale_factor: f32,
     pub query_scale: Option<f32>,
     pub rotary: RotarySpec,
@@ -249,10 +251,10 @@ impl AttentionSpec {
         )
     }
     /// This invocation's mutable cache, independent of parameter ownership.
-    pub fn state_policy(&self) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
+    pub fn state_policy(&self) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
         self.parameters.logical_parameters()?;
         let heads = self.parameters.projection.geometry;
-        eredu_core::cache::LayerCachePolicy::key_value(
+        oi_kit_inference_core::cache::LayerCachePolicy::key_value(
             self.policy,
             heads.key_value_heads(),
             heads.key_dimensions(),
@@ -317,8 +319,8 @@ pub(crate) fn dense_parameters(
     hidden: i32,
     intermediate: i32,
     root: &str,
-    format: impl Fn(&str) -> eredu_checkpoint::LinearFormat,
-) -> Result<eredu_nn::SplitGatedProductSpec, Error> {
+    format: impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
+) -> Result<oi_kit_inference_nn::SplitGatedProductSpec, Error> {
     let projection = |field, input, output| -> Result<LinearSpec, Error> {
         let name = format!("{root}.{field}.weight");
         Ok(LinearSpec {
@@ -329,18 +331,18 @@ pub(crate) fn dense_parameters(
             format: crate::linear_format::standard_linear_format(&name, format(&name))?,
         })
     };
-    eredu_nn::SplitGatedProductSpec::new(
+    oi_kit_inference_nn::SplitGatedProductSpec::new(
         projection("gate_proj", hidden, intermediate)?,
         projection("up_proj", hidden, intermediate)?,
         projection("down_proj", intermediate, hidden)?,
-        eredu_nn::GatedProductPolicy::ordinary_silu(),
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
     )
 }
 pub(crate) fn dense_parameter_group(
     root: &str,
-    parameters: &eredu_nn::SplitGatedProductSpec,
+    parameters: &oi_kit_inference_nn::SplitGatedProductSpec,
 ) -> Result<ParameterGroupSpec, Error> {
-    eredu_runtime::logical_parameter_group(
+    oi_kit_inference_runtime::logical_parameter_group(
         format!("{root}.intermediate"),
         ParameterRole::FeedForwardIntermediate,
         Some(parameters.down.input as usize),
@@ -543,7 +545,7 @@ impl BlockScalarSpec {
         Ok(spec)
     }
     fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
     pub fn norm_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
@@ -571,7 +573,7 @@ impl DsparkEdgeSpec {
         hidden: i32,
         epsilon: f32,
         captures: i32,
-        format: impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let input = hidden
             .checked_mul(captures)
@@ -605,7 +607,7 @@ impl DsparkEdgeSpec {
                 )?,
             ],
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -622,7 +624,7 @@ impl DeclareLogicalParameters for DsparkEdgeSpec {
 #[derive(Debug, Clone)]
 pub(crate) struct DsparkBlockParameters {
     pub attention: AttentionParameters,
-    pub dense: eredu_nn::SplitGatedProductSpec,
+    pub dense: oi_kit_inference_nn::SplitGatedProductSpec,
     pub scalar: BlockScalarSpec,
 }
 impl DsparkBlockParameters {
@@ -630,7 +632,7 @@ impl DsparkBlockParameters {
         geometry: AttentionGeometry,
         intermediate: i32,
         layer: usize,
-        format: impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
         policy: DsparkScalarPolicy,
     ) -> Result<Self, Error> {
         let root = format!("layers.{layer}");
@@ -650,7 +652,7 @@ impl DsparkBlockParameters {
             )?,
             scalar: BlockScalarSpec::dspark_geometry(geometry.hidden, layer, policy)?,
         };
-        eredu_nn::validate_logical_parameter_scope(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_scope(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -671,7 +673,7 @@ impl DsparkBlockParameters {
                 "DSpark local dimensions exceed retained parameters",
             ));
         }
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             queries,
             keys,
             old.key_dimensions(),
@@ -687,7 +689,7 @@ impl DsparkBlockParameters {
         local.dense.gate.output = intermediate;
         local.dense.up.output = intermediate;
         local.dense.down.input = intermediate;
-        eredu_nn::validate_logical_parameter_scope(&local.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_scope(&local.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(local)
     }
@@ -737,7 +739,7 @@ impl AttentionParameters {
                 "Muse selected attention heads exceed source geometry",
             ));
         }
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             queries,
             keys,
             source.key_dimensions(),
@@ -755,7 +757,7 @@ impl AttentionParameters {
     }
 }
 pub(in crate::muse) fn project_dense_formats(
-    spec: &mut eredu_nn::SplitGatedProductSpec,
+    spec: &mut oi_kit_inference_nn::SplitGatedProductSpec,
     policy: &DecoderPolicy,
 ) -> Result<(), Error> {
     for spec in [&mut spec.gate, &mut spec.up, &mut spec.down] {

@@ -4,8 +4,8 @@ use crate::{
     configuration::{GgufModelConfig, SafetensorsModelConfig},
     processor_plan::ArtifactArchitecturePlan,
 };
-use eredu_core::{CapabilityError, StateMemoryLayout};
-use eredu_runtime::{execution_topology::*, memory_estimation::WorkspaceGeometry};
+use oi_kit_inference_core::{CapabilityError, StateMemoryLayout};
+use oi_kit_inference_runtime::{execution_topology::*, memory_estimation::WorkspaceGeometry};
 
 /// Architecture payload geometry; incomplete mechanisms never reject execution.
 #[derive(Debug, Clone)]
@@ -24,7 +24,7 @@ pub struct GenerationMemoryGeometry {
 pub fn selected_generation_memory_geometry(
     plan: &ArtifactArchitecturePlan,
     execution: &crate::SelectedExecution,
-) -> Result<eredu_runtime::memory_forecast::LoadedMemoryGeometry, CapabilityError> {
+) -> Result<oi_kit_inference_runtime::memory_forecast::LoadedMemoryGeometry, CapabilityError> {
     let mut geometry = generation_memory_geometry(plan)?;
     let text = execution.text_realization();
     geometry.execution_topology = text.requirements().execution_topology().cloned();
@@ -51,7 +51,7 @@ pub fn selected_generation_memory_geometry(
     }
     if !matches!(
         text.state().policy(),
-        eredu_runtime::CacheResidencyPolicy::Device
+        oi_kit_inference_runtime::CacheResidencyPolicy::Device
     ) {
         geometry.assumptions.push(
             "logical cache payload excludes mechanism-specific offload staging and transport"
@@ -78,7 +78,10 @@ pub fn selected_generation_memory_geometry(
                 .derived_output()
                 .map(|o| o.dtype().clone())
                 .or_else(|| task.source_encoding().scalar_dtype().map(Into::into));
-            matches!(dtype, Some(eredu_checkpoint::recipe::RecipeDtype::F32))
+            matches!(
+                dtype,
+                Some(oi_kit_inference_checkpoint::recipe::RecipeDtype::F32)
+            )
         });
         if nominal.is_some_and(|width| width < 4) && wider {
             let bytes = text
@@ -104,24 +107,26 @@ pub fn selected_generation_memory_geometry(
             topology.selected_parameter_promotion_bytes = Some(bytes);
         }
     }
-    Ok(eredu_runtime::memory_forecast::LoadedMemoryGeometry {
-        state_layout: geometry.state_layout,
-        workspace: None,
-        execution_topology: geometry.execution_topology,
-        input_score_attention_mechanism: execution.input_score_attention_workspace(),
-        scalar_bytes: text
-            .state()
-            .floating_dtype()
-            .ok_or_else(|| {
-                CapabilityError::Observation("selected floating state dtype unavailable".into())
-            })?
-            .bytes(),
-        fully_resident: matches!(
-            text.residency(),
-            eredu_runtime::LayerWeightResidency::FullyResident
-        ),
-        assumptions: geometry.assumptions,
-    })
+    Ok(
+        oi_kit_inference_runtime::memory_forecast::LoadedMemoryGeometry {
+            state_layout: geometry.state_layout,
+            workspace: None,
+            execution_topology: geometry.execution_topology,
+            input_score_attention_mechanism: execution.input_score_attention_workspace(),
+            scalar_bytes: text
+                .state()
+                .floating_dtype()
+                .ok_or_else(|| {
+                    CapabilityError::Observation("selected floating state dtype unavailable".into())
+                })?
+                .bytes(),
+            fully_resident: matches!(
+                text.residency(),
+                oi_kit_inference_runtime::LayerWeightResidency::FullyResident
+            ),
+            assumptions: geometry.assumptions,
+        },
+    )
 }
 
 /// Projects ordinary capabilities and construction topology before backend selection.
@@ -203,9 +208,9 @@ pub fn generation_memory_geometry(
             })?;
             crate::capability::inkling2_loop_with_modalities(
                 text,
-                eredu_core::InputModalities {
+                oi_kit_inference_core::InputModalities {
                     image: plan.has_processor(),
-                    ..eredu_core::InputModalities::TEXT
+                    ..oi_kit_inference_core::InputModalities::TEXT
                 },
             )?
         }

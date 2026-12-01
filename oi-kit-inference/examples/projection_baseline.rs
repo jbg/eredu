@@ -1,12 +1,12 @@
 //! Native diagnostic baseline; collection/replay is separate from ordinary timings.
 use anyhow::{ensure, Context};
-use eredu::api::LoadedModel;
-use eredu_backend_mlx::allocator_memory;
-use eredu_backend_mlx::{
+use oi_kit_inference::api::LoadedModel;
+use oi_kit_inference_backend_mlx::allocator_memory;
+use oi_kit_inference_backend_mlx::{
     backend::nn::projection_profile::{CastGemmReference, ProjectionCapture},
     MlxBackendFactory,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::ParameterConversionRetentionPolicy, ExecutionPlan, GenerationConfigOverrides,
     TextGenerationConfig,
 };
@@ -41,9 +41,10 @@ fn main() -> anyhow::Result<()> {
         positions > 0 && samples > 0,
         "positions/samples must be positive"
     );
-    eredu_backend_mlx::set_allocator_cache_limit(0)?;
-    let plan = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "metal:0")?)
-        .with_parameter_conversion_retention(Some(policy));
+    oi_kit_inference_backend_mlx::set_allocator_cache_limit(0)?;
+    let plan =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "metal:0")?)
+            .with_parameter_conversion_retention(Some(policy));
     let factory = MlxBackendFactory::default();
     let (mut model, _) =
         LoadedModel::load_execution_plan(&factory, &path, &plan, None)?.into_parts();
@@ -61,7 +62,7 @@ fn main() -> anyhow::Result<()> {
         model.synchronize()?;
         let before = allocator_memory()?.active_bytes();
         let retained_before = model.parameter_conversion_retention()?;
-        eredu_backend_mlx::reset_allocator_peak()?;
+        oi_kit_inference_backend_mlx::reset_allocator_peak()?;
         let capture = if mode != "baseline" {
             Some(ProjectionCapture::begin(128)?)
         } else {
@@ -132,7 +133,7 @@ fn main() -> anyhow::Result<()> {
         "Replay uses settled real arrays in an idle process. Peak growth is MLX active allocation above its per-sample baseline, not process RSS.",
         "First replay samples are separate; capture and reference construction may already warm compiled kernels.",
         "Short-row cases slice actual prefill inputs; they are verification-shaped projection workloads, not end-to-end speculative decoding.",
-        "eredu_dispatch inherits conversion retention from collection and preceding replays; cast/native_mixed/preconverted_gemm isolate explicit conversion states.",
+        "oi_kit_inference_dispatch inherits conversion retention from collection and preceding replays; cast/native_mixed/preconverted_gemm isolate explicit conversion states.",
         "GPU evaluation timing excludes eager work during graph construction. Total wall timing includes it; per-phase times are not additive end-to-end latency."]});
     std::fs::write(&args[1], serde_json::to_vec_pretty(&result)?)?;
     Ok(())

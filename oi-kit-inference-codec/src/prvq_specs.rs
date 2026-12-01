@@ -3,11 +3,11 @@ use crate::{
     prvq::{invalid, Geometry},
     Error,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, LogicalParameterDeclaration, LogicalParameterRole, ParameterSpec,
 };
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
         .map_err(|error| invalid(error.to_string()))
 }
 /// One frozen mean table and its independently retained scalar variance.
@@ -77,7 +77,9 @@ impl CodebookSpec {
     }
 }
 impl DeclareLogicalParameters for CodebookSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         Ok(vec![
             LogicalParameterDeclaration::new(
                 &self.means,
@@ -127,12 +129,14 @@ impl QuantizerSpec {
     /// Projects canonical parameter groups and residency ownership from these slots.
     pub fn parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, Error> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, Error> {
         crate::prvq_layered::declared_parameters(self)
     }
 }
 impl DeclareLogicalParameters for QuantizerSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         self.codebooks[..].logical_parameters()
     }
 }

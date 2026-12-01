@@ -8,16 +8,16 @@ fn architecture<E>(error: impl std::fmt::Display) -> DenseDecoderPartitionedDisp
 pub(super) fn prepare_routed<B, S, V>(
     args: &crate::diffusion_gemma::FamilyConfig,
     selected: SelectedPartitionedAdmission<SelectedRoutedTextRealization, RoutedTextRequirements>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     V: FamilyRoutedPartitionVisitor<B, S, crate::diffusion_gemma::model::TextModel<B>>,
 {
     let selected_args = args
@@ -146,19 +146,19 @@ where
 pub(super) fn prepare_dense<B, S, V>(
     args: &crate::diffusion_gemma::FamilyConfig,
     selected: SelectedPartitionedAdmission<
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ReplicatedTextRequirements,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ReplicatedTextRequirements,
     >,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     V: PartitionedArchitectureVisitor<B, S>,
 {
     let selected_args = args
@@ -249,7 +249,7 @@ where
         .requirements()
         .validate_binding(&partition)
         .map_err(architecture)?;
-    let tasks = eredu_runtime::partition_selected_replicated_text_materialization_tasks(
+    let tasks = oi_kit_inference_runtime::partition_selected_replicated_text_materialization_tasks(
         selected.materialization_tasks(),
         &parameters,
         &partition,

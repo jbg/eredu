@@ -1,6 +1,6 @@
 //! Bounded JSON record accounting shared by every inspected generation path.
 
-use eredu_core::capture::{CaptureBudget, CaptureError};
+use oi_kit_inference_core::capture::{CaptureBudget, CaptureError};
 use serde::{Deserialize, Serialize};
 
 /// Limits on the entire JSON trace, including prompt, decoded text, provenance,

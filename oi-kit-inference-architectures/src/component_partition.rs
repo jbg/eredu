@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::PartitionCaptureCombination,
     component::{ComponentCoordinateMap, ComponentGroup, ComponentWritePartition},
     ArchitectureDescriptor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     inspection::ObservationHookSite, ArchitectureParameterDescription, LocalModelLayout,
     LocalTensorLayout, TensorPlacement,
 };
@@ -81,7 +81,7 @@ impl PartitionedObservation {
 /// ownership. This is descriptive metadata, not distributed capture admission.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ComponentPartitionLayout {
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
     groups: BTreeMap<String, PartitionedComponentGroup>,
     paths: BTreeMap<String, String>,
     observations: BTreeMap<String, PartitionedObservation>,
@@ -110,13 +110,13 @@ impl ComponentPartitionLayout {
     /// execute the invocation. This grants no distributed execution authority.
     pub fn project_intervention<'a>(
         &'a self,
-        plan: &'a eredu_core::intervention::AdmittedInterventionPlan,
+        plan: &'a oi_kit_inference_core::intervention::AdmittedInterventionPlan,
         operation: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
         max_regions: usize,
     ) -> Result<
-        Option<eredu_runtime::intervention::PartitionActivationProjection<'a>>,
+        Option<oi_kit_inference_runtime::intervention::PartitionActivationProjection<'a>>,
         ComponentPartitionError,
     > {
         self.project_intervention_at(plan, operation, phase, prediction, None, max_regions)
@@ -125,17 +125,17 @@ impl ComponentPartitionLayout {
     /// Projects an explicitly shaped forward without changing the admitted operation.
     pub fn project_intervention_at<'a>(
         &'a self,
-        plan: &'a eredu_core::intervention::AdmittedInterventionPlan,
+        plan: &'a oi_kit_inference_core::intervention::AdmittedInterventionPlan,
         operation: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
-        invocation: Option<eredu_core::capture::CaptureInvocationShape>,
+        invocation: Option<oi_kit_inference_core::capture::CaptureInvocationShape>,
         max_regions: usize,
     ) -> Result<
-        Option<eredu_runtime::intervention::PartitionActivationProjection<'a>>,
+        Option<oi_kit_inference_runtime::intervention::PartitionActivationProjection<'a>>,
         ComponentPartitionError,
     > {
-        use eredu_core::capture::CaptureError;
+        use oi_kit_inference_core::capture::CaptureError;
         let operation_plan = plan.plan().operations.get(operation).ok_or_else(|| {
             CaptureError::Invalid("unknown partition intervention operation".into())
         })?;
@@ -177,17 +177,18 @@ impl ComponentPartitionLayout {
             .ok_or_else(|| {
                 CaptureError::Unsupported("partition intervention shape is unresolved".into())
             })?;
-        let projection = eredu_runtime::intervention::PartitionActivationProjection::new_at(
-            plan,
-            operation,
-            phase,
-            prediction,
-            invocation,
-            &shape,
-            axis,
-            coordinates,
-            max_regions,
-        )?;
+        let projection =
+            oi_kit_inference_runtime::intervention::PartitionActivationProjection::new_at(
+                plan,
+                operation,
+                phase,
+                prediction,
+                invocation,
+                &shape,
+                axis,
+                coordinates,
+                max_regions,
+            )?;
         let projection = match placement.combination() {
             PartitionCaptureCombination::Disjoint => projection,
             PartitionCaptureCombination::SumF64ToF32 => {
@@ -202,7 +203,7 @@ impl ComponentPartitionLayout {
     }
 
     /// Exact world rank whose invocation ownership and scalar storage are described.
-    pub const fn topology(&self) -> eredu_core::ParallelRankTopology {
+    pub const fn topology(&self) -> oi_kit_inference_core::ParallelRankTopology {
         self.topology
     }
 
@@ -229,12 +230,15 @@ impl ComponentPartitionLayout {
     /// This grants no peer-publication or transport authority.
     pub fn project_capture(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
         selection_index: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
         max_fragments: usize,
-    ) -> Result<Option<eredu_core::capture::CaptureSlicePartition>, ComponentPartitionError> {
+    ) -> Result<
+        Option<oi_kit_inference_core::capture::CaptureSlicePartition>,
+        ComponentPartitionError,
+    > {
         self.project_capture_at(
             plan,
             selection_index,
@@ -248,14 +252,17 @@ impl ComponentPartitionLayout {
     /// Projects explicit invocation axes through this retained local ownership.
     pub fn project_capture_at(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
         selection_index: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
-        invocation: Option<eredu_core::capture::CaptureInvocationShape>,
+        invocation: Option<oi_kit_inference_core::capture::CaptureInvocationShape>,
         max_fragments: usize,
-    ) -> Result<Option<eredu_core::capture::CaptureSlicePartition>, ComponentPartitionError> {
-        use eredu_core::capture::{resolve_slice, CaptureError, CaptureSlicePartition};
+    ) -> Result<
+        Option<oi_kit_inference_core::capture::CaptureSlicePartition>,
+        ComponentPartitionError,
+    > {
+        use oi_kit_inference_core::capture::{resolve_slice, CaptureError, CaptureSlicePartition};
         let selection =
             plan.plan().selections.get(selection_index).ok_or_else(|| {
                 CaptureError::Invalid("unknown component capture selection".into())
@@ -309,7 +316,7 @@ impl ComponentPartitionLayout {
         descriptor: &ArchitectureDescriptor,
         components: &[ComponentGroup],
         layout: &LocalModelLayout,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
         owns_parameter_invocation: &impl Fn(&str) -> Result<bool, ComponentPartitionError>,
     ) -> Result<Self, ComponentPartitionError> {
         let mut groups = BTreeMap::new();
@@ -435,7 +442,7 @@ impl ComponentPartitionLayout {
                     local.then_some(layout),
                 )?;
             }
-            if let eredu_core::component::ComponentActivation::Attention {
+            if let oi_kit_inference_core::component::ComponentActivation::Attention {
                 query_heads,
                 head_width,
                 attended_head_normalization: Some(head),
@@ -443,17 +450,17 @@ impl ComponentPartitionLayout {
             } = &component.activation_equation
             {
                 let point = descriptor.observations.get(&head.input).ok_or_else(|| {
-                    eredu_core::capture::CaptureError::MissingPath(head.input.clone())
+                    oi_kit_inference_core::capture::CaptureError::MissingPath(head.input.clone())
                 })?;
                 let axes = point.axes.as_deref().ok_or_else(|| {
                     ComponentPartitionError::InvalidPlacement(component.id.clone())
                 })?;
-                if point.position != eredu_core::ObservationPosition::ReadOnly
+                if point.position != oi_kit_inference_core::ObservationPosition::ReadOnly
                     || !matches!(axes, [batch, heads, sequence, channels]
-                        if batch.dimension == eredu_core::SymbolicDimension::Batch
-                            && heads.dimension == eredu_core::SymbolicDimension::Known(*query_heads)
-                            && sequence.dimension == eredu_core::SymbolicDimension::Sequence
-                            && channels.dimension == eredu_core::SymbolicDimension::Known(*head_width))
+                        if batch.dimension == oi_kit_inference_core::SymbolicDimension::Batch
+                            && heads.dimension == oi_kit_inference_core::SymbolicDimension::Known(*query_heads)
+                            && sequence.dimension == oi_kit_inference_core::SymbolicDimension::Sequence
+                            && channels.dimension == oi_kit_inference_core::SymbolicDimension::Known(*head_width))
                 {
                     return Err(ComponentPartitionError::InvalidPlacement(
                         component.id.clone(),
@@ -490,7 +497,7 @@ impl ComponentPartitionLayout {
                     && topology.tensor_parallel_size() > 1
                 {
                     if component.output_normalization.is_some() || component.write_bias.is_some() {
-                        return Err(eredu_core::capture::CaptureError::Unsupported(
+                        return Err(oi_kit_inference_core::capture::CaptureError::Unsupported(
                             "additive component write requires an explicit bias-free, unnormalized TP equation".into(),
                         ).into());
                     }
@@ -515,14 +522,14 @@ impl ComponentPartitionLayout {
         descriptor: &ArchitectureDescriptor,
         parameters: &ArchitectureParameterDescription,
         layout: &LocalModelLayout,
-        topology: eredu_core::ParallelRankTopology,
-        ownership: &eredu_runtime::PartitionOwnership,
-        owned_groups: &[eredu_runtime::PipelineGroupOwnership],
+        topology: oi_kit_inference_core::ParallelRankTopology,
+        ownership: &oi_kit_inference_runtime::PartitionOwnership,
+        owned_groups: &[oi_kit_inference_runtime::PipelineGroupOwnership],
         publication_owner: usize,
         selected_routed: Option<&crate::SelectedRoutedTextRealization>,
-        component: Option<&eredu_runtime::ComponentDefinition>,
+        component: Option<&oi_kit_inference_runtime::ComponentDefinition>,
     ) -> Result<Self, ComponentPartitionError> {
-        let owns_invocation = |address: eredu_runtime::ExecutionUnitAddress| {
+        let owns_invocation = |address: oi_kit_inference_runtime::ExecutionUnitAddress| {
             let group = parameters.unit_layout().group_id(address.group());
             owned_groups.iter().any(|owned| {
                 Some(owned.group()) == group && owned.units().contains(&address.index())
@@ -598,8 +605,8 @@ impl ComponentPartitionLayout {
         // containing unit after TP reduction. Their hidden values are replicated
         // on that unit's ranks, independently of contribution parameter shards.
         for node in descriptor.nodes.iter().filter(|node| {
-            node.kind == eredu_core::ArchitectureNodeKind::ResidualAdd
-                || (node.kind == eredu_core::ArchitectureNodeKind::DecoderBlock
+            node.kind == oi_kit_inference_core::ArchitectureNodeKind::ResidualAdd
+                || (node.kind == oi_kit_inference_core::ArchitectureNodeKind::DecoderBlock
                     && descriptor
                         .layer_groups
                         .iter()
@@ -608,7 +615,7 @@ impl ComponentPartitionLayout {
                         .any(|execution| execution.node_id == node.id))
         }) {
             if crate::speculative_execution::speculative_capture_scope(descriptor, &node.id)?
-                != eredu_core::speculative::SpeculativeCaptureScope::Target
+                != oi_kit_inference_core::speculative::SpeculativeCaptureScope::Target
             {
                 continue;
             }
@@ -644,7 +651,7 @@ impl ComponentPartitionLayout {
                 }
                 continue;
             }
-            let owner = if node.kind == eredu_core::ArchitectureNodeKind::DecoderBlock {
+            let owner = if node.kind == oi_kit_inference_core::ArchitectureNodeKind::DecoderBlock {
                 capture_bundle::block_invocation_owner(descriptor, parameters, &node.id)?
             } else {
                 residual_invocation_owner(descriptor, parameters, &node.id)?
@@ -670,8 +677,8 @@ impl ComponentPartitionLayout {
                 axes.iter().any(|axis| {
                     matches!(
                         axis.dimension,
-                        eredu_core::SymbolicDimension::MediaPositions
-                            | eredu_core::SymbolicDimension::ProjectedMediaPositions
+                        oi_kit_inference_core::SymbolicDimension::MediaPositions
+                            | oi_kit_inference_core::SymbolicDimension::ProjectedMediaPositions
                     )
                 })
             })
@@ -715,8 +722,8 @@ impl ComponentPartitionLayout {
                     (ownership.owns_output(), ObservationHookSite::Readout),
                 )?;
             }
-            if readout.logits != eredu_core::MODEL_LOGITS_OBSERVATION_PATH {
-                return Err(eredu_core::capture::CaptureError::Invalid(
+            if readout.logits != oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH {
+                return Err(oi_kit_inference_core::capture::CaptureError::Invalid(
                     "component readout does not name the public final-output seam".into(),
                 )
                 .into());
@@ -728,7 +735,7 @@ impl ComponentPartitionLayout {
                     .as_ref()
                     .or(normalization.normalization.bias.as_ref())
                     .ok_or_else(|| {
-                        eredu_core::capture::CaptureError::Unsupported(
+                        oi_kit_inference_core::capture::CaptureError::Unsupported(
                             "block normalization has no parameter-owned invocation".into(),
                         )
                     })?;
@@ -748,7 +755,7 @@ impl ComponentPartitionLayout {
             }
             for residual in &readout.block_transforms {
                 let invalid = || {
-                    eredu_core::capture::CaptureError::Invalid(format!(
+                    oi_kit_inference_core::capture::CaptureError::Invalid(format!(
                         "block transform has no matching residual invocation: {}",
                         residual.transform_id
                     ))
@@ -771,7 +778,7 @@ impl ComponentPartitionLayout {
                 // sharing. Resolve the input's containing block and prove the
                 // declared layer before registering its complete residual axes.
                 for _ in 0..descriptor.nodes.len() {
-                    if node.kind == eredu_core::ArchitectureNodeKind::DecoderBlock {
+                    if node.kind == oi_kit_inference_core::ArchitectureNodeKind::DecoderBlock {
                         break;
                     }
                     let parent = node.parent.as_ref().ok_or_else(&invalid)?;
@@ -781,7 +788,7 @@ impl ComponentPartitionLayout {
                         .find(|node| &node.id == parent)
                         .ok_or_else(&invalid)?;
                 }
-                if node.kind != eredu_core::ArchitectureNodeKind::DecoderBlock
+                if node.kind != oi_kit_inference_core::ArchitectureNodeKind::DecoderBlock
                     || node.layer_index != Some(residual.layer_index)
                 {
                     return Err(invalid().into());
@@ -792,14 +799,16 @@ impl ComponentPartitionLayout {
                         .iter()
                         .any(|owned| owned.group() == group && owned.units().contains(&unit))
                 });
-                let input = if point.position == eredu_core::ObservationPosition::AfterIntervention
+                let input = if point.position
+                    == oi_kit_inference_core::ObservationPosition::AfterIntervention
                 {
                     let input = transform
                         .input
                         .strip_suffix(".effective")
                         .ok_or_else(&invalid)?;
                     let original = descriptor.observations.get(input).ok_or_else(&invalid)?;
-                    if original.position != eredu_core::ObservationPosition::BeforeIntervention
+                    if original.position
+                        != oi_kit_inference_core::ObservationPosition::BeforeIntervention
                         || original.axes != point.axes
                         || original.node_id != point.node_id
                     {
@@ -844,7 +853,7 @@ impl ComponentPartitionLayout {
                 // this unit, independently of source parameter residency.
                 if descriptor.nodes.iter().any(|node| {
                     node.id == write.node_id
-                        && node.kind == eredu_core::ArchitectureNodeKind::ResidualAdd
+                        && node.kind == oi_kit_inference_core::ArchitectureNodeKind::ResidualAdd
                 }) {
                     for point in descriptor.observations.points.iter().filter(|point| {
                         point.node_id == write.node_id
@@ -911,7 +920,7 @@ impl ComponentPartitionLayout {
             &mut observations,
             descriptor,
             layout,
-            eredu_core::speculative::SpeculativeCaptureScope::Target,
+            oi_kit_inference_core::speculative::SpeculativeCaptureScope::Target,
             &owns_parameter_invocation,
         )?;
         // Architectures with a single root output norm may declare its complete
@@ -944,22 +953,22 @@ impl ComponentPartitionLayout {
             .observations
             .points
             .iter()
-            .any(|point| point.path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH)
+            .any(|point| point.path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH)
         {
             replicated_observation(
                 &mut observations,
                 descriptor,
-                eredu_core::MODEL_LOGITS_OBSERVATION_PATH,
+                oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
                 "vocabulary",
                 ownership.owns_output(),
                 ObservationHookSite::Publication,
             )?;
             let logits = observations
-                .get_mut(eredu_core::MODEL_LOGITS_OBSERVATION_PATH)
+                .get_mut(oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH)
                 .expect("registered logits");
             logits.exports = topology.global_rank() == publication_owner;
             if logits.exports && logits.coordinates.is_none() {
-                return Err(eredu_core::capture::CaptureError::Invalid(
+                return Err(oi_kit_inference_core::capture::CaptureError::Invalid(
                     "publication owner has no final-output invocation".into(),
                 )
                 .into());
@@ -987,17 +996,19 @@ impl ComponentPartitionLayout {
     }
 }
 
-impl eredu_runtime::intervention::PartitionActivationLayout for ComponentPartitionLayouts {
+impl oi_kit_inference_runtime::intervention::PartitionActivationLayout
+    for ComponentPartitionLayouts
+{
     fn routed_activation_members<'a>(
         &'a self,
-        plan: &eredu_core::intervention::AdmittedInterventionPlan,
+        plan: &oi_kit_inference_core::intervention::AdmittedInterventionPlan,
         operation: usize,
         max_members: usize,
     ) -> Result<
-        Vec<eredu_runtime::intervention::PartitionRoutedActivationMember<'a>>,
-        eredu_core::capture::CaptureError,
+        Vec<oi_kit_inference_runtime::intervention::PartitionRoutedActivationMember<'a>>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        use eredu_core::capture::CaptureError;
+        use oi_kit_inference_core::capture::CaptureError;
         let point = plan
             .points()
             .get(operation)
@@ -1026,7 +1037,7 @@ impl eredu_runtime::intervention::PartitionActivationLayout for ComponentPartiti
                     ));
                 }
                 members.push(
-                    eredu_runtime::intervention::PartitionRoutedActivationMember {
+                    oi_kit_inference_runtime::intervention::PartitionRoutedActivationMember {
                         rank,
                         ownership,
                         input_width: retained.input_width(),
@@ -1038,12 +1049,12 @@ impl eredu_runtime::intervention::PartitionActivationLayout for ComponentPartiti
     }
     fn activation_region_bound(
         &self,
-        plan: &eredu_core::intervention::AdmittedInterventionPlan,
+        plan: &oi_kit_inference_core::intervention::AdmittedInterventionPlan,
         operation: usize,
         _max_members: usize,
         max_regions: usize,
-    ) -> Result<usize, eredu_core::capture::CaptureError> {
-        use eredu_core::{capture::CaptureError, intervention::InterventionAction};
+    ) -> Result<usize, oi_kit_inference_core::capture::CaptureError> {
+        use oi_kit_inference_core::{capture::CaptureError, intervention::InterventionAction};
         let operation = plan
             .plan()
             .operations
@@ -1087,15 +1098,15 @@ impl eredu_runtime::intervention::PartitionActivationLayout for ComponentPartiti
     }
     fn activation_members<'a>(
         &'a self,
-        plan: &'a eredu_core::intervention::AdmittedInterventionPlan,
+        plan: &'a oi_kit_inference_core::intervention::AdmittedInterventionPlan,
         operation: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
         max_members: usize,
         max_regions: usize,
     ) -> Result<
-        Vec<eredu_runtime::intervention::PartitionActivationMember<'a>>,
-        eredu_core::capture::CaptureError,
+        Vec<oi_kit_inference_runtime::intervention::PartitionActivationMember<'a>>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.activation_members_at(
             plan,
@@ -1110,18 +1121,18 @@ impl eredu_runtime::intervention::PartitionActivationLayout for ComponentPartiti
 
     fn activation_members_at<'a>(
         &'a self,
-        plan: &'a eredu_core::intervention::AdmittedInterventionPlan,
+        plan: &'a oi_kit_inference_core::intervention::AdmittedInterventionPlan,
         operation: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
-        invocation: Option<eredu_core::capture::CaptureInvocationShape>,
+        invocation: Option<oi_kit_inference_core::capture::CaptureInvocationShape>,
         max_members: usize,
         max_regions: usize,
     ) -> Result<
-        Vec<eredu_runtime::intervention::PartitionActivationMember<'a>>,
-        eredu_core::capture::CaptureError,
+        Vec<oi_kit_inference_runtime::intervention::PartitionActivationMember<'a>>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        use eredu_core::capture::CaptureError;
+        use oi_kit_inference_core::capture::CaptureError;
         if max_members == 0 || max_regions == 0 {
             return Err(CaptureError::Invalid(
                 "partition intervention bounds must be positive".into(),
@@ -1161,10 +1172,12 @@ impl eredu_runtime::intervention::PartitionActivationLayout for ComponentPartiti
                         "partition intervention membership or region bound exceeded".into(),
                     ));
                 }
-                members.push(eredu_runtime::intervention::PartitionActivationMember {
-                    rank,
-                    projection,
-                });
+                members.push(
+                    oi_kit_inference_runtime::intervention::PartitionActivationMember {
+                        rank,
+                        projection,
+                    },
+                );
             }
         }
         if members.is_empty() {
@@ -1181,7 +1194,7 @@ impl eredu_runtime::intervention::PartitionActivationLayout for ComponentPartiti
 fn register_routed_boundaries(
     observations: &mut BTreeMap<String, PartitionedObservation>,
     descriptor: &ArchitectureDescriptor,
-    components: &[eredu_core::component::RoutedComponentGroup],
+    components: &[oi_kit_inference_core::component::RoutedComponentGroup],
     owns_node: impl Fn(&str) -> Result<bool, ComponentPartitionError>,
 ) -> Result<(), ComponentPartitionError> {
     for component in components {
@@ -1207,17 +1220,16 @@ fn register_routed_boundaries(
                 .input
                 .strip_suffix(".effective")
                 .unwrap_or(&transform.input);
-            let point = descriptor
-                .observations
-                .get(path)
-                .ok_or_else(|| eredu_core::capture::CaptureError::MissingPath(path.into()))?;
+            let point = descriptor.observations.get(path).ok_or_else(|| {
+                oi_kit_inference_core::capture::CaptureError::MissingPath(path.into())
+            })?;
             let routes = component
                 .routes_per_token
                 .ok_or_else(|| ComponentPartitionError::InvalidPlacement(component.id.clone()))?;
             if !point.axes.as_ref().is_some_and(|axes| matches!(axes.as_slice(), [token, route, channel]
-                if token.dimension == eredu_core::SymbolicDimension::TokenRows
-                    && route.dimension == eredu_core::SymbolicDimension::Known(routes)
-                    && channel.dimension == eredu_core::SymbolicDimension::Known(component.output_width))) {
+                if token.dimension == oi_kit_inference_core::SymbolicDimension::TokenRows
+                    && route.dimension == oi_kit_inference_core::SymbolicDimension::Known(routes)
+                    && channel.dimension == oi_kit_inference_core::SymbolicDimension::Known(component.output_width))) {
                 return Err(ComponentPartitionError::InvalidPlacement(component.id.clone()));
             }
             // Each routed output is complete across tensor ranks before this
@@ -1225,14 +1237,15 @@ fn register_routed_boundaries(
             boundaries.push((&transform.input, Some(component.output_width)));
         }
         for (path, width) in boundaries {
-            let point = descriptor
-                .observations
-                .get(path)
-                .ok_or_else(|| eredu_core::capture::CaptureError::MissingPath(path.clone()))?;
+            let point = descriptor.observations.get(path).ok_or_else(|| {
+                oi_kit_inference_core::capture::CaptureError::MissingPath(path.clone())
+            })?;
             let axis = point.axes.as_ref().and_then(|axes| axes.last()).filter(|axis|
-                matches!(axis.dimension, eredu_core::SymbolicDimension::Known(actual) if actual > 0 && width.is_none_or(|width| width == actual)))
+                matches!(axis.dimension, oi_kit_inference_core::SymbolicDimension::Known(actual) if actual > 0 && width.is_none_or(|width| width == actual)))
                 .ok_or_else(|| ComponentPartitionError::InvalidPlacement(component.id.clone()))?;
-            let original = if point.position == eredu_core::ObservationPosition::AfterIntervention {
+            let original = if point.position
+                == oi_kit_inference_core::ObservationPosition::AfterIntervention
+            {
                 path.strip_suffix(".effective").ok_or_else(|| {
                     ComponentPartitionError::InvalidPlacement(component.id.clone())
                 })?
@@ -1256,8 +1269,8 @@ fn residual_invocation_owner<'a>(
     descriptor: &ArchitectureDescriptor,
     parameters: &'a ArchitectureParameterDescription,
     node_id: &str,
-) -> Result<&'a eredu_runtime::ParameterGroupOwner, ComponentPartitionError> {
-    use eredu_core::capture::CaptureError;
+) -> Result<&'a oi_kit_inference_runtime::ParameterGroupOwner, ComponentPartitionError> {
+    use oi_kit_inference_core::capture::CaptureError;
     let mut current = Some(node_id);
     for _ in 0..=descriptor.nodes.len() {
         let Some(id) = current else {
@@ -1278,8 +1291,8 @@ fn node_invocation_owner<'a>(
     descriptor: &ArchitectureDescriptor,
     parameters: &'a ArchitectureParameterDescription,
     node_id: &str,
-) -> Result<&'a eredu_runtime::ParameterGroupOwner, ComponentPartitionError> {
-    use eredu_core::capture::CaptureError;
+) -> Result<&'a oi_kit_inference_runtime::ParameterGroupOwner, ComponentPartitionError> {
+    use oi_kit_inference_core::capture::CaptureError;
     let invalid = || {
         CaptureError::Invalid(format!(
             "residual write has no unique unit owner: {node_id}"
@@ -1320,7 +1333,7 @@ fn node_invocation_owner<'a>(
             matched = true;
             if !matches!(
                 owned.owner(),
-                eredu_runtime::ParameterGroupOwner::ExecutionUnit { .. }
+                oi_kit_inference_runtime::ParameterGroupOwner::ExecutionUnit { .. }
             ) || owner.is_some_and(|previous| previous != owned.owner())
             {
                 return Err(invalid().into());
@@ -1357,7 +1370,7 @@ fn replicated_observation(
     local: bool,
     site: ObservationHookSite,
 ) -> Result<(), ComponentPartitionError> {
-    use eredu_core::{capture::CaptureError, SymbolicDimension};
+    use oi_kit_inference_core::{capture::CaptureError, SymbolicDimension};
     let point = descriptor
         .observations
         .points
@@ -1369,7 +1382,7 @@ fn replicated_observation(
         .as_ref()
         .ok_or_else(|| CaptureError::Unsupported("replicated observation has no axes".into()))?;
     let mut matching = axes.iter().filter(|candidate| candidate.name == axis);
-    let Some(eredu_core::TensorAxis {
+    let Some(oi_kit_inference_core::TensorAxis {
         dimension: SymbolicDimension::Known(width),
         ..
     }) = matching.next()
@@ -1408,13 +1421,13 @@ fn replicated_observation(
 /// Compile once per retained execution and reuse across selections and forwards.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ComponentPartitionLayouts {
-    topology: eredu_core::ParallelTopology,
+    topology: oi_kit_inference_core::ParallelTopology,
     layouts: Vec<ComponentPartitionLayout>,
 }
 
 impl ComponentPartitionLayouts {
     pub(crate) fn new(
-        topology: eredu_core::ParallelTopology,
+        topology: oi_kit_inference_core::ParallelTopology,
         layouts: Vec<ComponentPartitionLayout>,
     ) -> Result<Self, ComponentPartitionError> {
         if layouts.len() != topology.world_size()
@@ -1422,7 +1435,7 @@ impl ComponentPartitionLayouts {
                 layout.topology.global_rank() != rank || layout.topology.topology() != topology
             })
         {
-            return Err(eredu_core::capture::CaptureError::Invalid(
+            return Err(oi_kit_inference_core::capture::CaptureError::Invalid(
                 "component layouts do not match the complete rank topology".into(),
             )
             .into());
@@ -1431,7 +1444,7 @@ impl ComponentPartitionLayouts {
     }
 
     /// Exact retained global topology.
-    pub const fn topology(&self) -> eredu_core::ParallelTopology {
+    pub const fn topology(&self) -> oi_kit_inference_core::ParallelTopology {
         self.topology
     }
 
@@ -1463,8 +1476,8 @@ impl ComponentPartitionLayouts {
     pub fn observation_combination(
         &self,
         path: &str,
-    ) -> Result<PartitionCaptureCombination, eredu_core::capture::CaptureError> {
-        use eredu_core::capture::CaptureError;
+    ) -> Result<PartitionCaptureCombination, oi_kit_inference_core::capture::CaptureError> {
+        use oi_kit_inference_core::capture::CaptureError;
         let mut combination = None;
         for layout in &self.layouts {
             let current = if let Some(point) = layout.observation(path) {
@@ -1518,19 +1531,19 @@ impl ComponentPartitionLayouts {
     pub fn capture_hook_support(
         &self,
         path: &str,
-        hooks: eredu_runtime::inspection::ObservationHookSupport,
-    ) -> eredu_core::ObservationSupportStatus {
+        hooks: oi_kit_inference_runtime::inspection::ObservationHookSupport,
+    ) -> oi_kit_inference_core::ObservationSupportStatus {
         let Some(site) = self.observation_site(path) else {
-            return eredu_core::ObservationSupportStatus::Unverified(
+            return oi_kit_inference_core::ObservationSupportStatus::Unverified(
                 "global observation ownership is not yet implemented for this point".into(),
             );
         };
         if !hooks.supports(site) {
-            return eredu_core::ObservationSupportStatus::Unverified(
+            return oi_kit_inference_core::ObservationSupportStatus::Unverified(
                 "selected architecture and executor do not declare the required internal observation hook".into(),
             );
         }
-        eredu_core::ObservationSupportStatus::Supported
+        oi_kit_inference_core::ObservationSupportStatus::Supported
     }
 
     /// All ranks that execute a declared component observation, including
@@ -1564,11 +1577,11 @@ impl ComponentPartitionLayouts {
         &self,
         request: ComponentCaptureProjectionRequest<'_>,
     ) -> Result<
-        Vec<eredu_runtime::capture::partition::PartitionCaptureProducer>,
+        Vec<oi_kit_inference_runtime::capture::partition::PartitionCaptureProducer>,
         ComponentPartitionError,
     > {
-        use eredu_core::capture::CaptureError;
-        use eredu_runtime::capture::partition::PartitionCaptureProducer;
+        use oi_kit_inference_core::capture::CaptureError;
+        use oi_kit_inference_runtime::capture::partition::PartitionCaptureProducer;
         if request.max_producers == 0 {
             return Err(CaptureError::Invalid("component producer bound is zero".into()).into());
         }
@@ -1651,22 +1664,22 @@ impl ComponentPartitionLayouts {
 /// This is cold descriptive input; it grants no native work or delivery authority.
 pub struct ComponentCaptureProjectionRequest<'a> {
     /// Original admitted capture plan, shared across every rank.
-    pub plan: &'a eredu_core::capture::AdmittedCapturePlan,
+    pub plan: &'a oi_kit_inference_core::capture::AdmittedCapturePlan,
     /// Selection ordinal in that plan.
     pub selection_index: usize,
     /// Actual forward phase.
-    pub phase: eredu_core::capture::CapturePhase,
+    pub phase: oi_kit_inference_core::capture::CapturePhase,
     /// Prediction ordinal, distinct from positions selected within a tensor.
     pub prediction: u64,
     /// Independently admitted physical invocation axes; ordinary requests use None.
-    pub invocation: Option<eredu_core::capture::CaptureInvocationShape>,
+    pub invocation: Option<oi_kit_inference_core::capture::CaptureInvocationShape>,
     /// Maximum retained distinct producer maps.
     pub max_producers: usize,
     /// Maximum native fragments summed across all chosen producers.
     pub max_fragments: usize,
 }
 
-impl eredu_runtime::capture::partition::PartitionCaptureDiscoveryLayout
+impl oi_kit_inference_runtime::capture::partition::PartitionCaptureDiscoveryLayout
     for ComponentPartitionLayouts
 {
     fn capture_world_size(&self) -> usize {
@@ -1678,69 +1691,71 @@ impl eredu_runtime::capture::partition::PartitionCaptureDiscoveryLayout
     }
 }
 
-impl eredu_runtime::capture::partition::PartitionCaptureLayout for ComponentPartitionLayouts {
+impl oi_kit_inference_runtime::capture::partition::PartitionCaptureLayout
+    for ComponentPartitionLayouts
+{
     fn capture_combination(
         &self,
         path: &str,
-    ) -> Result<PartitionCaptureCombination, eredu_core::capture::CaptureError> {
+    ) -> Result<PartitionCaptureCombination, oi_kit_inference_core::capture::CaptureError> {
         self.observation_combination(path)
     }
     fn routed_capture_placement(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
         index: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
-        limits: eredu_runtime::capture::partition::PartitionCaptureReceiptLimits,
+        limits: oi_kit_inference_runtime::capture::partition::PartitionCaptureReceiptLimits,
     ) -> Result<
-        eredu_runtime::capture::partition::PartitionRoutedCapturePlacement,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_runtime::capture::partition::PartitionRoutedCapturePlacement,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.routed_capture_placement_at(plan, index, phase, prediction, None, limits)
     }
 
     fn routed_capture_placement_at(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
         index: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
-        invocation: Option<eredu_core::capture::CaptureInvocationShape>,
-        limits: eredu_runtime::capture::partition::PartitionCaptureReceiptLimits,
+        invocation: Option<oi_kit_inference_core::capture::CaptureInvocationShape>,
+        limits: oi_kit_inference_runtime::capture::partition::PartitionCaptureReceiptLimits,
     ) -> Result<
-        eredu_runtime::capture::partition::PartitionRoutedCapturePlacement,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_runtime::capture::partition::PartitionRoutedCapturePlacement,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.routed_placement(plan, index, phase, prediction, invocation, limits)
     }
 
     fn capture_placement(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
         index: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
-        limits: eredu_runtime::capture::partition::PartitionCaptureReceiptLimits,
+        limits: oi_kit_inference_runtime::capture::partition::PartitionCaptureReceiptLimits,
     ) -> Result<
-        eredu_runtime::capture::partition::PartitionCapturePlacement,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_runtime::capture::partition::PartitionCapturePlacement,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         self.capture_placement_at(plan, index, phase, prediction, None, limits)
     }
 
     fn capture_placement_at(
         &self,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
         index: usize,
-        phase: eredu_core::capture::CapturePhase,
+        phase: oi_kit_inference_core::capture::CapturePhase,
         prediction: u64,
-        invocation: Option<eredu_core::capture::CaptureInvocationShape>,
-        limits: eredu_runtime::capture::partition::PartitionCaptureReceiptLimits,
+        invocation: Option<oi_kit_inference_core::capture::CaptureInvocationShape>,
+        limits: oi_kit_inference_runtime::capture::partition::PartitionCaptureReceiptLimits,
     ) -> Result<
-        eredu_runtime::capture::partition::PartitionCapturePlacement,
-        eredu_core::capture::CaptureError,
+        oi_kit_inference_runtime::capture::partition::PartitionCapturePlacement,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        use eredu_core::capture::CaptureError;
+        use oi_kit_inference_core::capture::CaptureError;
         let producers = self
             .capture_producers(ComponentCaptureProjectionRequest {
                 invocation,
@@ -1787,7 +1802,7 @@ impl eredu_runtime::capture::partition::PartitionCaptureLayout for ComponentPart
             })
             .collect::<Result<_, _>>()?;
         Ok(
-            eredu_runtime::capture::partition::PartitionCapturePlacement {
+            oi_kit_inference_runtime::capture::partition::PartitionCapturePlacement {
                 producers,
                 hook_members,
                 source_shapes,
@@ -1869,9 +1884,12 @@ fn derive_tensor_axis_coordinates(
                 if chunk == 0 || global[axis].div_ceil(chunk) != units {
                     return Err(invalid());
                 }
-                let physical =
-                    eredu_runtime::partition_chunk_range(global[axis], chunk, range.clone())
-                        .map_err(|_| invalid())?;
+                let physical = oi_kit_inference_runtime::partition_chunk_range(
+                    global[axis],
+                    chunk,
+                    range.clone(),
+                )
+                .map_err(|_| invalid())?;
                 if physical != (*start..*end) {
                     return Err(invalid());
                 }
@@ -1942,7 +1960,7 @@ fn derive_tensor_axis_coordinates(
 pub enum ComponentPartitionError {
     /// The global capture admission cannot project onto this component layout.
     #[error(transparent)]
-    Capture(#[from] eredu_core::capture::CaptureError),
+    Capture(#[from] oi_kit_inference_core::capture::CaptureError),
     /// A logical invocation has no declared output projection.
     #[error(
         "component projection weight {0:?} is absent from the parameter description or layout"
@@ -1956,7 +1974,7 @@ pub enum ComponentPartitionError {
     InvalidPlacement(String),
     /// The architecture's scalar axis or mask is malformed.
     #[error(transparent)]
-    Coordinates(#[from] eredu_core::component::ComponentCoordinateError),
+    Coordinates(#[from] oi_kit_inference_core::component::ComponentCoordinateError),
     /// Parallel layout could not be derived from the supplied parameter description.
     #[error("component parameter layout: {0}")]
     ParameterLayout(String),

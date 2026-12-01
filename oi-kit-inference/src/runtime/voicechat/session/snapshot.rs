@@ -2,8 +2,10 @@
 
 use super::super::publication::snapshot::PublicationSnapshot;
 use super::*;
-use eredu_core::execution_control::{SnapshotLimits, SnapshotUsage};
-use eredu_runtime::execution_control::{IsolatedStateCopy, SnapshotBudget, SnapshotValue};
+use oi_kit_inference_core::execution_control::{SnapshotLimits, SnapshotUsage};
+use oi_kit_inference_runtime::execution_control::{
+    IsolatedStateCopy, SnapshotBudget, SnapshotValue,
+};
 
 /// Reusable complete idle-session snapshot, charged to its original copy budget.
 ///

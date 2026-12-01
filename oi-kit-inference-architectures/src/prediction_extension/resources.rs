@@ -1,14 +1,18 @@
 //! Resource topology projected from ordinary invocation discovery and selection.
-use eredu_core::speculative::{SpeculativeCaptureBinding, SpeculativeCaptureScope};
-use eredu_runtime::prediction_resources::{EmbeddedPredictionTopology, PredictionExecutionMode};
+use oi_kit_inference_core::speculative::{SpeculativeCaptureBinding, SpeculativeCaptureScope};
+use oi_kit_inference_runtime::prediction_resources::{
+    EmbeddedPredictionTopology, PredictionExecutionMode,
+};
 
 impl crate::SelectedPreparation {
     /// Additional prediction invocations retained by cold selection. This reads
     /// neither payloads nor native resources. Missing mechanisms remain explicit.
     pub fn embedded_prediction_topology(
         &self,
-    ) -> Result<Option<EmbeddedPredictionTopology>, eredu_core::resources::ResourceDescriptionError>
-    {
+    ) -> Result<
+        Option<EmbeddedPredictionTopology>,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
+    > {
         let Some(selected) = self.prediction_realization() else {
             return Ok(None);
         };
@@ -36,7 +40,7 @@ impl crate::SelectedPreparation {
         let mut state_layers = Vec::new();
         for node in &descriptor.nodes {
             // Container-only prediction roots are not physical invocations.
-            if node.kind == eredu_core::ArchitectureNodeKind::Prediction
+            if node.kind == oi_kit_inference_core::ArchitectureNodeKind::Prediction
                 && !descriptor
                     .speculative_invocations
                     .iter()
@@ -129,14 +133,17 @@ impl crate::SelectedPreparation {
                         "prediction state layer {layer} is absent from selected state"
                     ))
                 })?;
-                Ok(eredu_runtime::prediction_resources::PredictionStateLayer {
-                    layer,
-                    policy: policy.clone(),
-                    processed_token_offset: processed_token_offset
-                        .ok_or_else(|| invalid("prediction state prefix is missing"))?,
-                })
+                Ok(
+                    oi_kit_inference_runtime::prediction_resources::PredictionStateLayer {
+                        layer,
+                        policy: policy.clone(),
+                        processed_token_offset: processed_token_offset
+                            .ok_or_else(|| invalid("prediction state prefix is missing"))?,
+                    },
+                )
             })
-            .collect::<Result<Vec<_>, eredu_core::resources::ResourceDescriptionError>>()?;
+            .collect::<Result<Vec<_>, oi_kit_inference_core::resources::ResourceDescriptionError>>(
+            )?;
         let (mut execution_topology, mut missing) = match extension.map(|extension| extension.complete_architecture().model()) {
             Some(crate::configuration::SafetensorsModelConfig::QwenHybrid(args)) => (
                 Some(crate::qwen::hybrid::topology::prediction(&args.text).map_err(|e| invalid(e.to_string()))?),
@@ -172,17 +179,19 @@ impl crate::SelectedPreparation {
         }))
     }
 }
-fn invalid(reason: impl Into<String>) -> eredu_core::resources::ResourceDescriptionError {
-    eredu_core::resources::ResourceDescriptionError::Invalid(reason.into())
+fn invalid(
+    reason: impl Into<String>,
+) -> oi_kit_inference_core::resources::ResourceDescriptionError {
+    oi_kit_inference_core::resources::ResourceDescriptionError::Invalid(reason.into())
 }
 
 // Actual materialization tasks override source/config encodings, including load-time
 // quantization. Canonical names preserve the target's shared embedding/readout.
 fn apply_selected_formats(
-    topology: &mut eredu_runtime::execution_topology::TextExecutionTopology,
-    selected: &eredu_runtime::SelectedReplicatedTextRealization,
-) -> Result<(), eredu_core::resources::ResourceDescriptionError> {
-    use eredu_runtime::execution_topology::*;
+    topology: &mut oi_kit_inference_runtime::execution_topology::TextExecutionTopology,
+    selected: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+) -> Result<(), oi_kit_inference_core::resources::ResourceDescriptionError> {
+    use oi_kit_inference_runtime::execution_topology::*;
     let tasks = selected
         .materialization_tasks()
         .iter()
@@ -203,7 +212,10 @@ fn apply_selected_formats(
             .derived_output()
             .map(|o| o.dtype().clone())
             .or_else(|| task.source_encoding().scalar_dtype().map(Into::into));
-        matches!(dtype, Some(eredu_checkpoint::recipe::RecipeDtype::F32))
+        matches!(
+            dtype,
+            Some(oi_kit_inference_checkpoint::recipe::RecipeDtype::F32)
+        )
     });
     if selected
         .state()

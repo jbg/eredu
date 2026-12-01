@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, collections::BTreeMap};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeError},
     store::{CheckpointSource, TensorSelection},
 };
@@ -21,7 +21,7 @@ pub struct WeightBinding {
     recipe: Option<DerivedWeightRecipe>,
     quantization_companions: Option<QuantizationCompanionBindings>,
     expected_bytes: u64,
-    storage_layout: eredu_nn::ParameterStorageLayout,
+    storage_layout: oi_kit_inference_nn::ParameterStorageLayout,
 }
 
 /// Exact local outputs created by one load-time packed-weight transform.
@@ -61,13 +61,16 @@ impl QuantizationCompanionBindings {
 
 impl WeightBinding {
     /// Selects an optional physical layout without changing source or byte accounting.
-    pub fn with_storage_layout(mut self, layout: eredu_nn::ParameterStorageLayout) -> Self {
+    pub fn with_storage_layout(
+        mut self,
+        layout: oi_kit_inference_nn::ParameterStorageLayout,
+    ) -> Self {
         self.storage_layout = layout;
         self
     }
 
     /// Preferred immutable storage, retaining canonical logical geometry.
-    pub const fn storage_layout(&self) -> eredu_nn::ParameterStorageLayout {
+    pub const fn storage_layout(&self) -> oi_kit_inference_nn::ParameterStorageLayout {
         self.storage_layout
     }
 
@@ -93,7 +96,7 @@ impl WeightBinding {
             recipe: None,
             quantization_companions: None,
             expected_bytes,
-            storage_layout: eredu_nn::ParameterStorageLayout::Canonical,
+            storage_layout: oi_kit_inference_nn::ParameterStorageLayout::Canonical,
         })
     }
 
@@ -115,7 +118,7 @@ impl WeightBinding {
             recipe: Some(recipe),
             quantization_companions: None,
             expected_bytes,
-            storage_layout: eredu_nn::ParameterStorageLayout::Canonical,
+            storage_layout: oi_kit_inference_nn::ParameterStorageLayout::Canonical,
         })
     }
 
@@ -138,7 +141,7 @@ impl WeightBinding {
             recipe: None,
             quantization_companions: None,
             expected_bytes,
-            storage_layout: eredu_nn::ParameterStorageLayout::Canonical,
+            storage_layout: oi_kit_inference_nn::ParameterStorageLayout::Canonical,
         })
     }
 

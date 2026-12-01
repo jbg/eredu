@@ -2,14 +2,14 @@
 use crate::api::{LoadedModel, PreparedChatGenerationSettings};
 use crate::runtime::chat::ChatTemplateRequest;
 use anyhow::{ensure, Context, Result};
-use eredu_core::{
+use oi_kit_inference_core::{
     refinement::*, GenerationConfigOverrides, TextExecutionSession, TextGenerationBackend,
 };
 use serde_json::json;
 use std::{collections::BTreeSet, ops::ControlFlow};
 
 use super::{DecisionAnswer, DecisionQuestion, DecisionRequest, DecisionResponse, DecisionResult};
-use eredu_core::decision::{ChoiceAnswer, ChoiceProbability};
+use oi_kit_inference_core::decision::{ChoiceAnswer, ChoiceProbability};
 
 fn alternatives(q: &DecisionQuestion) -> Result<(&str, Vec<ChoiceProbability>)> {
     let option = |label: &str| ChoiceProbability {
@@ -238,7 +238,7 @@ pub fn evaluate_refinement<B: TextGenerationBackend, S: TextExecutionSession<B>>
                     ..Default::default()
                 },
                 seed,
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::Diffusion {
+                decoding_mode: Some(oi_kit_inference_core::decoding::DecodingMode::Diffusion {
                     policy: Some(policy),
                 }),
                 ..Default::default()

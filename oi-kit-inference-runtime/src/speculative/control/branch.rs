@@ -27,7 +27,7 @@ pub struct SpeculativeBranchInfo {
 
 pub(super) struct Branch<E: SpeculativeExecutor, S: SpeculativeSampling, C> {
     state: Rc<Saved<E, S, C>>,
-    control: eredu_core::decoding::GenerationCommandOwner,
+    control: oi_kit_inference_core::decoding::GenerationCommandOwner,
     run_id: u64,
     _reservation: SnapshotReservation,
 }

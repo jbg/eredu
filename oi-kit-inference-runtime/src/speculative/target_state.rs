@@ -2,11 +2,11 @@
 
 use std::{any::Any, marker::PhantomData};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::mechanisms::CacheTensorStorage, execution_control::SnapshotEstimate, BackendFailure,
     BackendFailureKind,
 };
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 
 use crate::{executable_binding::text_invocation::TextPredictionLane, state::PortableTextState};
 

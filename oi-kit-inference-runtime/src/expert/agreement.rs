@@ -1,6 +1,6 @@
 //! Execution votes around whole provider calls, including idle addressable owners.
 use super::*;
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 
 /// A peer rejected its local provider work before the next model collective.
 #[derive(Debug, Clone, Copy, thiserror::Error)]
@@ -39,7 +39,7 @@ where
     F: FnMut(bool) -> Result<bool, Error>,
 {
     type Error = Error;
-    fn has_row_parameter(&self, parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         self.provider.has_row_parameter(parameter)
     }
     fn lookup_rows(
@@ -47,7 +47,7 @@ where
         spec: &crate::RowLookupSpec,
         rows: &[u64],
         access: crate::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::RowLookupError> {
         let local = self.provider.lookup_rows(spec, rows, access, context);
         finish(local, &mut self.agree).map_err(crate::RowLookupError::Tensor)
@@ -56,7 +56,8 @@ where
         &mut self,
         bank: RoutedBankId,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Error>
+    {
         self.provider
             .routing_control(bank, rows)
             .map_err(Error::backend_source)

@@ -1,13 +1,13 @@
 //! LFM3 normalization, residual, and token-mixing assembly.
 
-use eredu_core::cache::StateTensorRole;
-use eredu_nn::{
+use oi_kit_inference_core::cache::StateTensorRole;
+use oi_kit_inference_nn::{
     AttentionCache, CausalDepthwiseConvolutionSpec, ConvolutionActivation,
     DeclareLogicalParameters, Error, GatedShortConvolution, GatedShortConvolutionSpec,
     GroupedNeuralBackend, LinearSpec, NeuralBackend, NormalizationConstructionSpec,
     NormalizationOperator, ParameterSpec, Parameterized, RotarySpec, Tensor,
 };
-use eredu_runtime::{FixedShapeRegion, RuntimeStateComponents};
+use oi_kit_inference_runtime::{FixedShapeRegion, RuntimeStateComponents};
 
 use crate::decoder::{
     Attention, AttentionInput, ComponentInstrumentation, DecoderProjectionOperator,
@@ -57,7 +57,7 @@ pub enum TokenMixer<B: NeuralBackend> {
 /// One exact LFM3 decoder block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Block<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Block<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Scheduled token mixer.
     pub mixer: TokenMixer<B>,
     /// Dense feed-forward operator.
@@ -200,8 +200,8 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
         history: Option<&'a B::Tensor>,
     ) -> Vec<&'a B::Tensor> {
         struct Bindings<'a, T>(Vec<&'a T>);
-        impl<'a, T> eredu_nn::ParameterVisitor<'a, T> for Bindings<'a, T> {
-            fn visit(&mut self, _: eredu_nn::ParameterMetadata, value: &'a T) {
+        impl<'a, T> oi_kit_inference_nn::ParameterVisitor<'a, T> for Bindings<'a, T> {
+            fn visit(&mut self, _: oi_kit_inference_nn::ParameterMetadata, value: &'a T) {
                 self.0.push(value);
             }
         }
@@ -347,13 +347,13 @@ impl BlockGeometry {
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Block<B> {
     pub(crate) fn from_parameters(
         layer: usize,
         parameters: super::declarations::BlockParameters,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let mixer = match parameters.mixer {
             super::declarations::MixerParameters::Convolution(spec) => {
@@ -440,7 +440,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         C: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         self.forward_decision_parallel_observed(
             hidden,
@@ -463,7 +463,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         C: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         if !self.has_global_attention() {
             return self.forward_parallel_observed(
@@ -699,7 +699,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         C: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         self.forward_parallel_observed(
             hidden,
@@ -723,7 +724,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Block<B> {
     ) -> Result<B::Tensor, Error>
     where
         C: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         self.forward_partition_instrumented_with_feed_forward(
             hidden,
@@ -895,8 +897,8 @@ fn finish_feed_forward<B: NeuralBackend>(
 }
 
 // A four-lane FP32 sum and one cast match the released BF16 CPU reference.
-pub(super) const SHORT_CONVOLUTION_ARITHMETIC: eredu_nn::ConvolutionArithmetic =
-    eredu_nn::ConvolutionArithmetic::FourLaneFloat32Affine;
+pub(super) const SHORT_CONVOLUTION_ARITHMETIC: oi_kit_inference_nn::ConvolutionArithmetic =
+    oi_kit_inference_nn::ConvolutionArithmetic::FourLaneFloat32Affine;
 
 pub(crate) fn short_convolution_spec(
     args: &ModelArgs,
@@ -948,18 +950,18 @@ pub(crate) fn short_convolution_spec(
 /// Exact global or rank-local attention slots, head geometry and arithmetic.
 #[derive(Debug, Clone)]
 pub(crate) struct AttentionParameters {
-    pub projection: eredu_nn::SelfAttentionProjectionSpec,
+    pub projection: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     pub query_norm: NormalizationConstructionSpec,
     pub key_norm: NormalizationConstructionSpec,
     pub rotary: RotarySpec,
-    pub arithmetic: eredu_nn::AttentionArithmetic,
+    pub arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     pub gate: LinearSpec,
 }
 
 impl AttentionParameters {
     pub fn new(args: &ModelArgs, root: &str, geometry: BlockGeometry) -> Result<Self, Error> {
         let head = attention_head_dim(args)?;
-        let heads = eredu_nn::AttentionHeadGeometry::new(
+        let heads = oi_kit_inference_nn::AttentionHeadGeometry::new(
             geometry.query_heads,
             geometry.key_value_heads,
             head,
@@ -977,13 +979,13 @@ impl AttentionParameters {
         let sliding = matches!(
             args.layer_policy(layer).map(|p| p.operator),
             Some(super::OperatorPolicy::SelfAttention(
-                eredu_core::AttentionPolicy::Sliding { .. }
+                oi_kit_inference_core::AttentionPolicy::Sliding { .. }
             ))
         );
         let spec = Self {
-            projection: eredu_nn::SelfAttentionProjectionSpec::new(
+            projection: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
                 heads,
-                eredu_nn::AttentionQueryLayout::QueryOnly,
+                oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                 projection("q_proj", args.hidden_size, heads.query_width())?,
                 projection("k_proj", args.hidden_size, heads.key_width())?,
                 projection("v_proj", args.hidden_size, heads.value_width())?,
@@ -993,7 +995,7 @@ impl AttentionParameters {
             key_norm: norm("k_norm")?,
             rotary: RotarySpec {
                 // The reference rounds sine and cosine to the activation dtype before the F32 rotation.
-                arithmetic: eredu_nn::RotaryArithmetic::InputTableFloat32Products,
+                arithmetic: oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products,
                 dimensions: head,
                 base: if sliding {
                     args.rope.sliding_theta
@@ -1001,7 +1003,7 @@ impl AttentionParameters {
                     args.rope.theta
                 },
                 traditional: false,
-                algorithm: eredu_nn::RotaryAlgorithm::ZeroTail {
+                algorithm: oi_kit_inference_nn::RotaryAlgorithm::ZeroTail {
                     rotary_fraction: if sliding {
                         1.0
                     } else {
@@ -1009,7 +1011,7 @@ impl AttentionParameters {
                     },
                 },
             },
-            arithmetic: eredu_nn::AttentionArithmetic::InputScores,
+            arithmetic: oi_kit_inference_nn::AttentionArithmetic::InputScores,
             gate: projection("gate_proj", args.hidden_size, heads.query_heads())?,
         };
         spec.logical_parameters()?;
@@ -1018,7 +1020,7 @@ impl AttentionParameters {
 
     pub(crate) fn construct<B: NeuralBackend>(
         self,
-        policy: eredu_core::AttentionPolicy,
+        policy: oi_kit_inference_core::AttentionPolicy,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Attention<B>, Error> {
         self.logical_parameters()?;
@@ -1045,9 +1047,11 @@ impl AttentionParameters {
 }
 
 impl DeclareLogicalParameters for AttentionParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let heads = self.projection.geometry;
-        if self.projection.query_layout != eredu_nn::AttentionQueryLayout::QueryOnly
+        if self.projection.query_layout != oi_kit_inference_nn::AttentionQueryLayout::QueryOnly
             || self.projection.query.input != self.projection.output.output
             || heads.key_dimensions() != heads.value_dimensions()
             || self.query_norm.dimensions != heads.key_dimensions()
@@ -1068,7 +1072,7 @@ impl DeclareLogicalParameters for AttentionParameters {
             ));
         }
         parameters.extend(self.gate.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -1099,11 +1103,11 @@ fn attention_projection_spec(
 /// Ordinary block construction topology, independent of native memory policy.
 pub(crate) fn execution_topology(
     declaration: &super::Declaration,
-) -> Result<eredu_runtime::execution_topology::TextExecutionTopology, Error> {
-    use eredu_runtime::execution_topology::*;
+) -> Result<oi_kit_inference_runtime::execution_topology::TextExecutionTopology, Error> {
+    use oi_kit_inference_runtime::execution_topology::*;
     let gain = |spec: &NormalizationConstructionSpec| -> Result<String, Error> {
         match &spec.scale {
-            eredu_nn::NormalizationScale::Learned(weight) => Ok(weight.id.to_string()),
+            oi_kit_inference_nn::NormalizationScale::Learned(weight) => Ok(weight.id.to_string()),
             _ => Err(Error::backend(
                 "LFM3 topology requires learned normalization",
             )),
@@ -1135,8 +1139,10 @@ pub(crate) fn execution_topology(
                     kv_heads: positive(spec.projection.geometry.key_value_heads())?,
                     key_width: positive(spec.projection.geometry.key_dimensions())?,
                     value_width: positive(spec.projection.geometry.value_dimensions())?,
-                    input_scores: spec.arithmetic == eredu_nn::AttentionArithmetic::InputScores,
-                    float32_attention: spec.arithmetic == eredu_nn::AttentionArithmetic::Float32,
+                    input_scores: spec.arithmetic
+                        == oi_kit_inference_nn::AttentionArithmetic::InputScores,
+                    float32_attention: spec.arithmetic
+                        == oi_kit_inference_nn::AttentionArithmetic::Float32,
                     softcap: false,
                     sinks: false,
                     projections: [

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run current-source CLI memory forecasts against fresh-process observations.
 
-Build first: cargo build -p eredu-cli --locked
+Build first: cargo build -p oi-kit-inference-cli --locked
 Run outside the sandbox on Metal. The checkpoint and outputs stay outside source.
 macOS time RSS is a process high-water mark; MLX peak is allocator active bytes.
 Neither counter measures total unified physical-memory pressure.
@@ -19,7 +19,7 @@ import time
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/eredu"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/oi-kit-inference"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--prompt-lengths", type=int, nargs="+", default=[32, 2000])
     parser.add_argument("--chunks", type=int, nargs="+", default=[0, 512])

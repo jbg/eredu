@@ -45,9 +45,9 @@ pub use partitioned::{
 };
 
 use crate::decoder::StaticModuleSpec;
-use eredu_core::cache::PromptCacheTopology;
-use eredu_nn::Error;
-use eredu_runtime::{ModelStateIdentity, StateLayout};
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{ModelStateIdentity, StateLayout};
 
 mod language_communication;
 mod language_partition;
@@ -58,7 +58,7 @@ pub use language_partition::{PreparedLanguagePartition, SelectedLanguagePartitio
 pub(crate) const CHUNKED_TEXT_PREFILL: bool = true;
 
 /// Input to the LFM3 language traversal, including the requested readout.
-pub enum Lfm3Input<'a, T: eredu_nn::Tensor> {
+pub enum Lfm3Input<'a, T: oi_kit_inference_nn::Tensor> {
     /// Ordinary vocabulary output from token IDs and an optional mask.
     Text(crate::decoder::LayeredInput<'a, T>),
     /// Speech-conditioned input and normalized hidden output for Audio.
@@ -71,7 +71,7 @@ pub enum Lfm3Input<'a, T: eredu_nn::Tensor> {
     Decision(&'a decision::DecisionPrompt<'a, T>),
 }
 
-impl<'a, T: eredu_nn::Tensor> Lfm3Input<'a, T> {
+impl<'a, T: oi_kit_inference_nn::Tensor> Lfm3Input<'a, T> {
     fn tokens(&self) -> &'a T {
         match self {
             Self::Text(input) => input.tokens,
@@ -165,7 +165,7 @@ impl<'a, T: eredu_nn::Tensor> Lfm3Input<'a, T> {
     }
 }
 
-fn update_pipeline_tensor_digest<T: eredu_nn::Tensor>(
+fn update_pipeline_tensor_digest<T: oi_kit_inference_nn::Tensor>(
     digest: &mut sha2::Sha256,
     tensor: &T,
     context: &T::Context,
@@ -176,7 +176,7 @@ fn update_pipeline_tensor_digest<T: eredu_nn::Tensor>(
         digest.update(dimension.to_le_bytes());
     }
     for value in tensor
-        .cast_float(eredu_nn::TensorElementType::F32, context)?
+        .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
         .to_f32_vec(context)?
     {
         digest.update(value.to_bits().to_le_bytes());
@@ -192,10 +192,10 @@ pub struct ForwardContext<T> {
 }
 
 /// Complete LFM3 execution through the shared typed component adapter.
-pub type LayeredModel<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type LayeredModel<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     CompleteLfm3Kernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 
 /// Declares cache identity independently of its backend realization.
@@ -214,7 +214,7 @@ pub fn state_identity(
             "LFM3 owns layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         "lfm3",
         args.model_type.clone(),
         prompt_cache_architecture_fingerprint(args),

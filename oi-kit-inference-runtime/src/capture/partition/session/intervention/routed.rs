@@ -1,6 +1,6 @@
 //! Sparse operations use the same admitted owner, epoch, votes and outcome frame.
 use super::*;
-use eredu_core::intervention::*;
+use oi_kit_inference_core::intervention::*;
 use std::collections::BTreeSet;
 
 pub(super) struct SparseWork {
@@ -125,11 +125,12 @@ impl CaptureSession {
         }
         let first = projections[0].ownership;
         let mut digest = Sha256::new();
-        digest.update(b"eredu-partition-sparse-intervention-v1\0");
+        digest.update(b"oi-kit-inference-partition-sparse-intervention-v1\0");
         digest.update(run.plan.intent_identity().as_bytes());
         digest.update((index as u64).to_le_bytes());
         let mut local = None;
-        let mut reported: Vec<&eredu_core::component::RoutedComponentCoordinateMap> = Vec::new();
+        let mut reported: Vec<&oi_kit_inference_core::component::RoutedComponentCoordinateMap> =
+            Vec::new();
         let mut coverage = 0u64;
         for member in projections {
             let owned = member.ownership;
@@ -593,7 +594,7 @@ impl CaptureSession {
 fn validate_origins(
     sparse: &SparseWork,
     rows: u64,
-    origins: Option<eredu_core::capture::RoutedUnitOrigins<'_>>,
+    origins: Option<oi_kit_inference_core::capture::RoutedUnitOrigins<'_>>,
 ) -> Result<(), CaptureError> {
     let owned = &sparse
         .local

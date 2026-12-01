@@ -1,5 +1,5 @@
 //! Exact SafeTensors conversion plans used by architecture preparation.
 
-pub use eredu_checkpoint::checkpoint_conversion::{
+pub use oi_kit_inference_checkpoint::checkpoint_conversion::{
     SafetensorsQuantizationPlan, SafetensorsQuantizationPlanError, SafetensorsQuantizationTarget,
 };

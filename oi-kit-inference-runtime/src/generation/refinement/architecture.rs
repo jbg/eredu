@@ -1,7 +1,7 @@
 //! Architecture-owned input equations for iterative token-block execution.
 
 use crate::{LayeredArchitecture, RuntimeState};
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 use std::num::NonZeroU32;
 
 /// Positive trained score geometry retained by cold execution selection.
@@ -16,8 +16,8 @@ pub struct BlockRefinementGeometry {
 impl BlockRefinementGeometry {
     pub(crate) fn validate_readout(
         self,
-        selections: &[eredu_core::refinement::RefinementScoreSelection],
-    ) -> Result<(), eredu_core::refinement::RefinementReadoutError> {
+        selections: &[oi_kit_inference_core::refinement::RefinementScoreSelection],
+    ) -> Result<(), oi_kit_inference_core::refinement::RefinementReadoutError> {
         if selections.is_empty()
             || selections.iter().any(|selection| {
                 selection.position >= self.canvas_length.get()
@@ -28,7 +28,7 @@ impl BlockRefinementGeometry {
                         .any(|id| *id >= self.vocabulary_size.get())
             })
         {
-            return Err(eredu_core::refinement::RefinementReadoutError::Geometry);
+            return Err(oi_kit_inference_core::refinement::RefinementReadoutError::Geometry);
         }
         Ok(())
     }
@@ -83,7 +83,7 @@ pub struct RefinementExecutionPolicy {
     /// Complete trained invocation geometry.
     pub geometry: BlockRefinementGeometry,
     /// Validated numerical defaults.
-    pub policy: eredu_core::refinement::RefinementPolicy,
+    pub policy: oi_kit_inference_core::refinement::RefinementPolicy,
     /// Whether the same architecture also supplies causal conditional sampling.
     pub causal_sampling: bool,
     /// Whether context scores seed the first tentative masked position.
@@ -94,7 +94,7 @@ impl RefinementExecutionPolicy {
     /// Entropy feedback retains its published root seed; masked refinement uses
     /// a separate stream from causal target sampling.
     pub const fn randomness_substream(self) -> Option<usize> {
-        use eredu_core::refinement::RefinementPolicy;
+        use oi_kit_inference_core::refinement::RefinementPolicy;
         match self.policy {
             RefinementPolicy::EntropyFeedback(_) => None,
             RefinementPolicy::MaskedUnmasking { .. } => Some(1),
@@ -103,11 +103,13 @@ impl RefinementExecutionPolicy {
     /// Resolves request controls without touching parameters or mutable state.
     pub fn prepare(
         self,
-        requested: Option<eredu_core::refinement::RefinementPolicy>,
+        requested: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
         temperature: f32,
-    ) -> Result<eredu_core::refinement::RefinementPolicy, eredu_core::decoding::DecodingModeError>
-    {
-        use eredu_core::refinement::RefinementPolicy as P;
+    ) -> Result<
+        oi_kit_inference_core::refinement::RefinementPolicy,
+        oi_kit_inference_core::decoding::DecodingModeError,
+    > {
+        use oi_kit_inference_core::refinement::RefinementPolicy as P;
         let policy = match (self.policy, requested) {
             (P::EntropyFeedback(default), None) => P::EntropyFeedback(default),
             (P::EntropyFeedback(_), Some(policy @ P::EntropyFeedback(_))) => policy,
@@ -122,7 +124,7 @@ impl RefinementExecutionPolicy {
                 options.temperature = temperature;
                 P::MaskedUnmasking {
                     config: options.try_into().map_err(|_| {
-                        eredu_core::decoding::DecodingModeError::Unsupported(
+                        oi_kit_inference_core::decoding::DecodingModeError::Unsupported(
                             "refinement temperature",
                         )
                     })?,
@@ -137,9 +139,11 @@ impl RefinementExecutionPolicy {
                 Some(policy @ P::MaskedUnmasking { mask_token_id, .. }),
             ) if expected == mask_token_id => policy,
             _ => {
-                return Err(eredu_core::decoding::DecodingModeError::Unsupported(
-                    "refinement equations differ from retained architecture",
-                ));
+                return Err(
+                    oi_kit_inference_core::decoding::DecodingModeError::Unsupported(
+                        "refinement equations differ from retained architecture",
+                    ),
+                );
             }
         };
         Ok(policy)

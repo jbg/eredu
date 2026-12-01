@@ -142,8 +142,8 @@ impl From<crate::parameters::ParameterError> for BackendFailure {
     }
 }
 
-impl From<eredu_nn::Error> for BackendFailure {
-    fn from(error: eredu_nn::Error) -> Self {
+impl From<oi_kit_inference_nn::Error> for BackendFailure {
+    fn from(error: oi_kit_inference_nn::Error) -> Self {
         Self::from_error(error)
     }
 }

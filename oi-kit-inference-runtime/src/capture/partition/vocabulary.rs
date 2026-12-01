@@ -1,6 +1,6 @@
 //! Complete-source vocabulary reductions; no shard-local probability is global evidence.
 use super::*;
-use eredu_core::ObservationPosition;
+use oi_kit_inference_core::ObservationPosition;
 
 fn invalid(message: &str) -> CaptureError {
     CaptureError::Invalid(message.into())

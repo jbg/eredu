@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use eredu_core::decision::{ChoiceQuestion, DecisionQuestion};
+use oi_kit_inference_core::decision::{ChoiceQuestion, DecisionQuestion};
 
 use super::readout::{ChoiceReadout, PointerKind, Readout};
 use super::{DecisionError, QuestionPlan, TextChoicePreparation, IM_END, IM_START};

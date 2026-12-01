@@ -8,11 +8,11 @@ use crate::{
     LocalModelLayout, ParameterGroupOwner, ParameterMemberSpec, ParameterResourceRecipes,
     ParameterStorageId, RecipeBindingError,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeAlias, RecipeDtype, RecipeError},
     store::{CheckpointSource, RestrictedCheckpointSource, SharedCheckpointSource, StoreError},
 };
-use eredu_core::residency::parameter_binding::{WeightBinding, WeightBindingPlan};
+use oi_kit_inference_core::residency::parameter_binding::{WeightBinding, WeightBindingPlan};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Failure preparing exact component resources without allocating native values.
@@ -55,7 +55,7 @@ pub enum ComponentPreparationError {
         /// Retained component identity.
         component: String,
         /// Rejected exact rank topology.
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     },
     /// A selected placement cannot be applied.
     #[error(transparent)]
@@ -101,7 +101,7 @@ pub enum ComponentPreparationError {
     },
 }
 
-impl From<ComponentPreparationError> for eredu_nn::Error {
+impl From<ComponentPreparationError> for oi_kit_inference_nn::Error {
     fn from(error: ComponentPreparationError) -> Self {
         Self::backend_source(error)
     }
@@ -467,10 +467,10 @@ impl<D: ComponentPreparationDeclaration> PreparedComponent<D> {
     pub fn with_storage_preferences<B, S, A>(
         mut self,
         architecture: &A,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self, A::Error>
     where
-        B: eredu_nn::NeuralBackend,
+        B: oi_kit_inference_nn::NeuralBackend,
         S: crate::RuntimeState<B>,
         A: crate::LayeredArchitecture<B, S>,
         A::Error: From<ComponentPreparationError>,
@@ -516,7 +516,7 @@ impl<D: ComponentPreparationDeclaration> PreparedComponent<D> {
     /// Family topology restrictions and additional geometry checks remain separate.
     pub fn parallel_layout(
         &self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<LocalModelLayout, ComponentPreparationError> {
         let layout =
             crate::derive_partitioned_local_layout(self.declaration.parameters(), topology)
@@ -541,7 +541,7 @@ impl<D: ComponentPreparationDeclaration> PreparedComponent<D> {
     /// Family geometry validation and consuming recipe placement remain separate.
     pub fn tensor_parallel_layout(
         &self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<LocalModelLayout, ComponentPreparationError> {
         if topology.pipeline_parallel_size() != 1
             || topology.expert_parallel_size() != 1
@@ -978,7 +978,7 @@ fn retain_aliases(
 
 fn place_resources(
     bindings: Vec<WeightBinding>,
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     layout: &LocalModelLayout,
 ) -> Result<Vec<WeightBinding>, ComponentPreparationError> {
     let plan = WeightBindingPlan::new(&bindings).map_err(RecipeBindingError::from)?;

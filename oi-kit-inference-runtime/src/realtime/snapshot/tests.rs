@@ -1,7 +1,7 @@
 use super::*;
 use crate::execution_control::{IsolatedStateSnapshot, SnapshotBudget};
-use eredu_core::execution_control::SnapshotRetention;
-use eredu_core::{
+use oi_kit_inference_core::execution_control::SnapshotRetention;
+use oi_kit_inference_core::{
     execution_control::SnapshotLimits, scheduler::SemanticStateTransaction, Completion,
 };
 use std::{cell::Cell, convert::Infallible, rc::Rc};

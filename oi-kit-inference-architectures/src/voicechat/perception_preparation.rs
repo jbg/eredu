@@ -1,18 +1,18 @@
 //! Cold exact binding plans for independently leased perception units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::collections::BTreeMap;
 
 use super::perception_layered::{BoundPerception, PerceptionKernel, PerceptionUnit};
-use eredu_checkpoint::{recipe::RecipeError, store::SharedCheckpointSource};
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::{recipe::RecipeError, store::SharedCheckpointSource};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentPreparationError, LocalModelLayout, PreparedComponent, RecipeBindingError,
 };
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
 use super::{
     artifact::{ParameterAdmission, RetainedVoiceChatArtifacts},
@@ -129,14 +129,14 @@ impl PreparedPerceptionBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundPerception<B, H::UnitPolicy<PerceptionUnit<B>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -150,15 +150,18 @@ impl PreparedPerceptionBindings {
         let selected = if let Some(cohort) = &cohort {
             let (manifest, group) = cohort.selection();
             let width = self.dimensions().block.width as usize;
-            let sum = eredu_core::communication::CommunicationOperationRequirement::tensors(
-                eredu_core::communication::CommunicationOperation::AllReduceSum,
-                [eredu_core::checkpoint::TensorDtype::F32],
-                eredu_core::communication::CommunicationTensorLimits::new(1, 3, width, None)
+            let sum =
+                oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+                    oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum,
+                    [oi_kit_inference_core::checkpoint::TensorDtype::F32],
+                    oi_kit_inference_core::communication::CommunicationTensorLimits::new(
+                        1, 3, width, None,
+                    )
                     .map_err(BackendFailure::from_error)?,
-                true,
-            )
-            .map_err(BackendFailure::from_error)?;
-            eredu_runtime::replicated_execution::validate_collective_coordination(
+                    true,
+                )
+                .map_err(BackendFailure::from_error)?;
+            oi_kit_inference_runtime::replicated_execution::validate_collective_coordination(
                 manifest,
                 group,
                 [sum],
@@ -182,9 +185,9 @@ impl PreparedPerceptionBindings {
             None => PerceptionKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
-        eredu_runtime::BoundLayerwiseComponent::bind(
+        oi_kit_inference_runtime::BoundLayerwiseComponent::bind(
             architecture,
             source,
             invocations,
@@ -199,7 +202,7 @@ impl PreparedPerceptionBindings {
     /// Selects complete-stack tensor placement through the shared physical planner.
     pub fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), PerceptionPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -218,7 +221,7 @@ impl PreparedPerceptionBindings {
     /// provider layout and must be consumed by a partition traversal.
     pub fn into_partition<G>(
         self,
-        partition: &eredu_runtime::ArchitecturePartition<
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             G,
             super::perception_layered::PerceptionBoundarySchema,
         >,
@@ -261,7 +264,7 @@ impl PreparedPerceptionBindings {
     }
 
     /// Complete semantic declaration retained through precision and placement selection.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
 
@@ -271,7 +274,7 @@ impl PreparedPerceptionBindings {
     ) -> (
         PerceptionDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {
@@ -287,7 +290,7 @@ impl PreparedPerceptionBindings {
 /// A parameter-only stage has no state and owns only its selected recipes.
 pub struct PreparedPerceptionPartitionBindings {
     prepared: PreparedComponent<PerceptionDeclaration>,
-    state_layout: Option<eredu_runtime::StateLayout>,
+    state_layout: Option<oi_kit_inference_runtime::StateLayout>,
 }
 impl PreparedPerceptionPartitionBindings {
     /// Global scope retained alongside exact selected stage resources.
@@ -314,16 +317,20 @@ impl PreparedPerceptionPartitionBindings {
     /// Canonical addresses and their exact resident/bounded materialization recipes.
     pub fn unit_bindings(
         &self,
-    ) -> impl ExactSizeIterator<Item = (eredu_runtime::ExecutionUnitAddress, &[WeightBinding])>
-    {
+    ) -> impl ExactSizeIterator<
+        Item = (
+            oi_kit_inference_runtime::ExecutionUnitAddress,
+            &[WeightBinding],
+        ),
+    > {
         self.prepared.addressed_unit_bindings()
     }
     /// Selected block cache schedule; absent for a parameter-only stage.
-    pub fn state_layout(&self) -> Option<&eredu_runtime::StateLayout> {
+    pub fn state_layout(&self) -> Option<&oi_kit_inference_runtime::StateLayout> {
         self.state_layout.as_ref()
     }
     /// Complete definition with global cache identities and parameter ownership.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
     /// Consumes exact stage authority without rebasing canonical unit addresses.
@@ -332,10 +339,13 @@ impl PreparedPerceptionPartitionBindings {
     ) -> (
         PerceptionDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
-        Vec<(eredu_runtime::ExecutionUnitAddress, Vec<WeightBinding>)>,
-        Option<eredu_runtime::StateLayout>,
+        Vec<(
+            oi_kit_inference_runtime::ExecutionUnitAddress,
+            Vec<WeightBinding>,
+        )>,
+        Option<oi_kit_inference_runtime::StateLayout>,
     ) {
         let (declaration, local_layout, invocations, source, units) = self
             .prepared

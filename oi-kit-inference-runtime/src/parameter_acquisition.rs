@@ -6,8 +6,8 @@ use crate::{
     AddressableBankMemberError, BindingPlacementError, ReplicatedTextContractError,
     ReplicatedTextMaterializationTask, ReplicatedTextParameterOwner,
 };
-use eredu_checkpoint::recipe::RecipeError;
-use eredu_core::residency::parameter_binding::ResidencyDeclarationError;
+use oi_kit_inference_checkpoint::recipe::RecipeError;
+use oi_kit_inference_core::residency::parameter_binding::ResidencyDeclarationError;
 
 /// Invalid resource ownership, selected geometry or parameter accounting.
 #[derive(Debug, thiserror::Error)]
@@ -76,7 +76,7 @@ pub enum ParameterAcquisitionError {
     },
 }
 
-impl From<ParameterAcquisitionError> for eredu_core::artifact::ArtifactError {
+impl From<ParameterAcquisitionError> for oi_kit_inference_core::artifact::ArtifactError {
     fn from(error: ParameterAcquisitionError) -> Self {
         Self::Preparation {
             source: Box::new(error),
@@ -251,9 +251,9 @@ pub fn order_parameter_acquisition_units(
 pub fn local_parameter_acquisition_units(
     tasks: &[ReplicatedTextMaterializationTask],
     layout: &crate::LocalModelLayout,
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
 ) -> Result<Vec<ParameterAcquisitionUnit>, ParameterAcquisitionError> {
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::{DerivedWeightRecipe, RecipeMetadata},
         store::TensorSelection,
     };
@@ -261,13 +261,14 @@ pub fn local_parameter_acquisition_units(
         name: &str,
         recipe: DerivedWeightRecipe,
         layout: &crate::LocalModelLayout,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<RecipeMetadata, ParameterAcquisitionError> {
         let bytes = recipe.infer(source)?.byte_len();
-        let binding = eredu_core::residency::parameter_binding::WeightBinding::from_recipe(
-            name, recipe, bytes,
-        )?
-        .with_logical_target(name)?;
+        let binding =
+            oi_kit_inference_core::residency::parameter_binding::WeightBinding::from_recipe(
+                name, recipe, bytes,
+            )?
+            .with_logical_target(name)?;
         let mut placed = crate::place_weight_bindings(vec![binding], source, layout)?;
         placed
             .pop()
@@ -346,9 +347,9 @@ pub fn local_parameter_acquisition_units(
 /// No source payload is read and independent resources remain separately leased.
 pub fn partition_parameter_acquisition_bindings(
     units: &[ParameterAcquisitionUnit],
-    bindings: Vec<eredu_core::residency::parameter_binding::WeightBinding>,
+    bindings: Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
 ) -> Result<
-    Vec<Vec<eredu_core::residency::parameter_binding::WeightBinding>>,
+    Vec<Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>>,
     ParameterAcquisitionError,
 > {
     let mut owners = std::collections::BTreeMap::new();
@@ -392,7 +393,8 @@ pub fn partition_parameter_acquisition_bindings(
         });
     }
     for (unit, bindings) in units.iter().zip(&partitioned) {
-        let actual = eredu_core::residency::parameter_binding::physical_binding_bytes(bindings)?;
+        let actual =
+            oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes(bindings)?;
         if actual != unit.parameter_bytes() {
             return Err(ParameterAcquisitionError::Extent {
                 owner: unit.owner().clone(),

@@ -1,10 +1,10 @@
 //! Ordered depth-prediction slice units.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, EmbeddingLookupPolicy, EmbeddingOperator, EmbeddingSpec, Error, LinearOperator,
     LinearSpec, NeuralBackend, ParameterSpec, Tensor, VocabularyParallelRange,
 };
-use eredu_runtime::{LayerRuntimeState, VocabularyModulePlacement};
+use oi_kit_inference_runtime::{LayerRuntimeState, VocabularyModulePlacement};
 
 use super::{block, MoshiPolicy, MoshiTransformerConfig};
 
@@ -17,17 +17,19 @@ pub(super) struct DepthConstruction {
     pub(super) output: LinearSpec,
 }
 
-impl eredu_nn::DeclareLogicalParameters for DepthConstruction {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+impl oi_kit_inference_nn::DeclareLogicalParameters for DepthConstruction {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters =
-            eredu_nn::DeclareLogicalParameters::logical_parameters(&self.embedding)?;
-        parameters.extend(eredu_nn::DeclareLogicalParameters::logical_parameters(
-            &self.input,
-        )?);
-        parameters.extend(eredu_nn::DeclareLogicalParameters::logical_parameters(
-            &self.output,
-        )?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+            oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self.embedding)?;
+        parameters.extend(
+            oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self.input)?,
+        );
+        parameters.extend(
+            oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self.output)?,
+        );
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -82,15 +84,15 @@ impl DepthConstruction {
             input,
             output,
         };
-        eredu_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
+        oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&spec)?;
         Ok(spec)
     }
 }
 
 /// One ordered codebook slice with its own projections and shared decoder blocks.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct DepthSlice<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct DepthSlice<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Previous-decision embedding.
     pub embedding: B::Embedding,
     /// Temporal-to-depth projection.
@@ -103,7 +105,7 @@ pub struct DepthSlice<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     index: usize,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DepthSlice<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DepthSlice<B> {
     /// Builds one canonical depth slice.
     pub fn new(
         parameters: &super::MoshiParameterContract,

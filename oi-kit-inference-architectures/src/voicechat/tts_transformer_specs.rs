@@ -1,7 +1,7 @@
 //! Embedded speech/character parameter declarations composed from shared decoder specs.
 use super::tts_transformer::TransformerConfig;
 use crate::decoder::topology::EmbeddedParameters;
-use eredu_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
 /// Complete parameter ownership for a causal speech or bidirectional character stack.
 #[derive(Debug, Clone)]
 pub struct TransformerSpec {
@@ -27,7 +27,7 @@ impl TransformerSpec {
     /// Projects physical format and arithmetic extensions through retained affine identities.
     pub(crate) fn with_policy(&self, config: &TransformerConfig) -> Result<Self, Error> {
         use crate::decoder::Config;
-        let projection = |spec: &mut eredu_nn::LinearSpec| -> Result<(), Error> {
+        let projection = |spec: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             spec.format = crate::linear_format::project_matrix_format(
                 &spec.weight,
                 &spec.format,
@@ -61,12 +61,12 @@ impl TransformerSpec {
                     projection(&mut block.attention.output)?;
                     if let Some(feed) = &mut block.feed_forward {
                         match feed {
-                            eredu_nn::GatedProductSpec::Split(spec) => {
+                            oi_kit_inference_nn::GatedProductSpec::Split(spec) => {
                                 projection(&mut spec.gate)?;
                                 projection(&mut spec.up)?;
                                 projection(&mut spec.down)?;
                             }
-                            eredu_nn::GatedProductSpec::Fused(_) => {
+                            oi_kit_inference_nn::GatedProductSpec::Fused(_) => {
                                 return Err(Error::backend(
                                     "TTS requires independent gated projections",
                                 ))
@@ -86,7 +86,7 @@ impl TransformerSpec {
             parameters: self.parameters.map_blocks(config, |_, block| {
                 let old = block.attention.geometry;
                 block.with_geometry(
-                    eredu_nn::AttentionHeadGeometry::new(
+                    oi_kit_inference_nn::AttentionHeadGeometry::new(
                         config.num_attention_heads(),
                         config.num_key_value_heads(),
                         old.key_dimensions(),
@@ -106,7 +106,7 @@ impl TransformerSpec {
 pub struct TransformerDeclaration {
     config: TransformerConfig,
     spec: TransformerSpec,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
 }
 impl TransformerDeclaration {
     /// Declares one causal speech or bidirectional character stack before allocation.
@@ -139,7 +139,7 @@ impl TransformerDeclaration {
         &self.config
     }
     /// Complete source-free ownership and invocation/state projection.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
     /// Selects arithmetic without changing canonical source identities, geometry or bindings.
@@ -156,7 +156,7 @@ impl TransformerDeclaration {
     /// Projects admitted physical companions through the retained affine identities.
     pub fn with_formats(
         mut self,
-        formats: std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+        formats: std::collections::BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
     ) -> Result<Self, super::tts_transformer_layered::TransformerError> {
         self.config = self.config.with_formats(formats);
         let canonical = self.config.clone().with_precision(Default::default());
@@ -174,7 +174,7 @@ impl TransformerDeclaration {
     }
     pub(crate) fn with_state_layout(
         mut self,
-        state: eredu_runtime::StateLayout,
+        state: oi_kit_inference_runtime::StateLayout,
     ) -> Result<Self, super::tts_transformer_layered::TransformerError> {
         self.definition = self.definition.with_state_layout(state)?;
         Ok(self)
@@ -184,13 +184,13 @@ impl TransformerDeclaration {
     ) -> (
         TransformerConfig,
         TransformerSpec,
-        eredu_runtime::ComponentDefinition,
+        oi_kit_inference_runtime::ComponentDefinition,
     ) {
         (self.config, self.spec, self.definition)
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for TransformerDeclaration {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for TransformerDeclaration {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }

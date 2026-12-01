@@ -3,12 +3,12 @@ use super::FamilyConfig;
 use crate::gemma4::{
     ModalityProjector, VisionConfig, VisionInput, VisionLayer, VisionState, VisionStatic,
 };
-use eredu_nn::{Error, NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_nn::{Error, NeuralBackend, Parameterized, Tensor};
 
 /// Pinned patch/position/standardization and image-to-text parameters.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct ImageStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct ImageStatic<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// The released image tower under the encoder's physical parameter root.
     pub tower: Option<VisionStatic<B>>,
     /// Weightless normalization and learned projection into text width.
@@ -16,7 +16,7 @@ pub struct ImageStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     config: VisionConfig,
 }
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ImageStatic<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ImageStatic<B> {
     /// Declares the family's exact image parameters without loading tensors.
     pub fn new(
         config: &FamilyConfig,

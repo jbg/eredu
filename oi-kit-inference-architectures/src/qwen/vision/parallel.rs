@@ -1,14 +1,16 @@
 //! Semantic tensor-parallel placement for the shared Qwen vision tower.
 
-use eredu_runtime::{MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_runtime::{
+    MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole,
+};
 
 use super::specs::rooted;
-use eredu_nn::LogicalParameterRole;
+use oi_kit_inference_nn::LogicalParameterRole;
 
 fn tensor<'a>(
-    layout: &'a eredu_runtime::LocalModelLayout,
+    layout: &'a oi_kit_inference_runtime::LocalModelLayout,
     name: &str,
-) -> Result<&'a eredu_runtime::LocalTensorLayout, ParallelPlanError> {
+) -> Result<&'a oi_kit_inference_runtime::LocalTensorLayout, ParallelPlanError> {
     layout.tensor(name).ok_or_else(|| {
         ParallelPlanError::InvalidTensor(format!("missing local vision layout for {name}"))
     })
@@ -18,7 +20,7 @@ fn tensor<'a>(
 pub fn local_block_geometry(
     declaration: &super::Declaration,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<(i32, i32), ParallelPlanError> {
     let spec = declaration.block(layer).map_err(invalid)?.clone();
     let qkv = tensor(layout, spec.attention.qkv.weight.id.as_str())?;
@@ -38,11 +40,15 @@ pub fn local_block_geometry(
 
 fn norm(
     prefix: &str,
-    spec: &eredu_nn::LayerNormalizationConstructionSpec,
+    spec: &oi_kit_inference_nn::LayerNormalizationConstructionSpec,
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
-    eredu_runtime::logical_parameter_group(prefix, ParameterRole::Replicated, None, spec, |_| {
-        MemberSharding::Replicated
-    })
+    oi_kit_inference_runtime::logical_parameter_group(
+        prefix,
+        ParameterRole::Replicated,
+        None,
+        spec,
+        |_| MemberSharding::Replicated,
+    )
 }
 
 /// The paired projections share a semantic partition domain. Their identities,
@@ -51,26 +57,32 @@ fn projections(
     name: String,
     role: ParameterRole,
     units: usize,
-    specs: [eredu_nn::LinearSpec; 2],
+    specs: [oi_kit_inference_nn::LinearSpec; 2],
     column_weight: MemberSharding,
     column_bias: MemberSharding,
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
     let column = &specs[0];
-    eredu_runtime::logical_parameter_group(name, role, Some(units), specs.as_slice(), |d| {
-        if d.parameter.id == column.weight.id {
-            column_weight.clone()
-        } else if column
-            .bias
-            .as_ref()
-            .is_some_and(|bias| bias.id == d.parameter.id)
-        {
-            column_bias.clone()
-        } else if d.role == LogicalParameterRole::LinearWeight {
-            MemberSharding::Partitioned { axis: 1 }
-        } else {
-            MemberSharding::Replicated
-        }
-    })
+    oi_kit_inference_runtime::logical_parameter_group(
+        name,
+        role,
+        Some(units),
+        specs.as_slice(),
+        |d| {
+            if d.parameter.id == column.weight.id {
+                column_weight.clone()
+            } else if column
+                .bias
+                .as_ref()
+                .is_some_and(|bias| bias.id == d.parameter.id)
+            {
+                column_bias.clone()
+            } else if d.role == LogicalParameterRole::LinearWeight {
+                MemberSharding::Partitioned { axis: 1 }
+            } else {
+                MemberSharding::Replicated
+            }
+        },
+    )
 }
 fn merger(
     declaration: &super::Declaration,
@@ -134,7 +146,7 @@ pub fn static_parallel_parameter_groups(
 ) -> Result<Vec<ParameterGroupSpec>, ParallelPlanError> {
     Ok(owned_static_parallel_parameter_groups(
         declaration,
-        eredu_runtime::ExecutionGroupId::new("vision").map_err(invalid)?,
+        oi_kit_inference_runtime::ExecutionGroupId::new("vision").map_err(invalid)?,
         "vision",
     )?
     .into_iter()
@@ -146,9 +158,9 @@ pub fn static_parallel_parameter_groups(
 /// Shared storage has one physical copy on each partition containing a consumer.
 pub fn owned_static_parallel_parameter_groups(
     declaration: &super::Declaration,
-    execution_group: eredu_runtime::ExecutionGroupId,
+    execution_group: oi_kit_inference_runtime::ExecutionGroupId,
     role: &str,
-) -> Result<Vec<eredu_runtime::OwnedParameterGroupSpec>, ParallelPlanError> {
+) -> Result<Vec<oi_kit_inference_runtime::OwnedParameterGroupSpec>, ParallelPlanError> {
     Ok(static_resource_groups(declaration, execution_group, role)?
         .into_iter()
         .map(|(_, group)| group)
@@ -198,12 +210,12 @@ impl VisionStaticSelection {
     /// Encoded companions and normalization/projection groups remain indivisible.
     pub fn from_parameter_bindings(
         declaration: std::sync::Arc<super::Declaration>,
-        execution_group: eredu_runtime::ExecutionGroupId,
+        execution_group: oi_kit_inference_runtime::ExecutionGroupId,
         role: &str,
-        bindings: &[eredu_runtime::OwnedParameterGroupSpec],
+        bindings: &[oi_kit_inference_runtime::OwnedParameterGroupSpec],
     ) -> Result<Self, ParallelPlanError> {
         let declared = static_resource_groups(&declaration, execution_group, role)?;
-        let resources = eredu_runtime::select_complete_pinned_resources(
+        let resources = oi_kit_inference_runtime::select_complete_pinned_resources(
             &format!("vision {:?}", declaration.root()),
             declared.iter().map(|(resource, group)| (*resource, group)),
             bindings,
@@ -225,10 +237,16 @@ impl VisionStaticSelection {
 
 fn static_resource_groups(
     declaration: &super::Declaration,
-    execution_group: eredu_runtime::ExecutionGroupId,
+    execution_group: oi_kit_inference_runtime::ExecutionGroupId,
     role: &str,
-) -> Result<Vec<(StaticResource, eredu_runtime::OwnedParameterGroupSpec)>, ParallelPlanError> {
-    use eredu_runtime::{OwnedParameterGroupSpec, ParameterGroupOwner};
+) -> Result<
+    Vec<(
+        StaticResource,
+        oi_kit_inference_runtime::OwnedParameterGroupSpec,
+    )>,
+    ParallelPlanError,
+> {
+    use oi_kit_inference_runtime::{OwnedParameterGroupSpec, ParameterGroupOwner};
     let config = declaration.config();
     let root = declaration.root();
     let last = config
@@ -242,7 +260,7 @@ fn static_resource_groups(
             StaticResource::Ingress,
             OwnedParameterGroupSpec::new(
                 ParameterGroupOwner::static_role(role),
-                eredu_runtime::logical_parameter_group(
+                oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.position"),
                     ParameterRole::Replicated,
                     None,
@@ -255,7 +273,7 @@ fn static_resource_groups(
             StaticResource::Ingress,
             OwnedParameterGroupSpec::new(
                 ParameterGroupOwner::static_role(role),
-                eredu_runtime::logical_parameter_group(
+                oi_kit_inference_runtime::logical_parameter_group(
                     format!("{root}.patch"),
                     ParameterRole::Replicated,
                     None,
@@ -295,7 +313,7 @@ fn static_resource_groups(
 /// Resolves local main/deepstack merger intermediate widths.
 pub fn local_merger_widths(
     declaration: &super::Declaration,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<Vec<i32>, ParallelPlanError> {
     let config = declaration.config();
     let root = declaration.root();

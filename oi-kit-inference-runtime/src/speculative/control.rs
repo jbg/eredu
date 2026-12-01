@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::execution_control::{SnapshotBudget, SnapshotReservation, TraceBudget, TraceLimits};
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{
         ExecutionControlError, SnapshotEstimate, SnapshotLimits, SnapshotResourceKind,
         SnapshotUsage,
@@ -25,12 +25,12 @@ pub struct ControlledSpeculativeOptions {
     /// Admitted raw-logit selections, captured independently for draft and target.
     /// Other activation paths require a backend with phase-aware capture support.
     #[cfg(feature = "tensor-capture")]
-    pub capture: Option<eredu_core::capture::AdmittedCapturePlan>,
+    pub capture: Option<oi_kit_inference_core::capture::AdmittedCapturePlan>,
     /// Internal forward observations and interventions under one cumulative
     /// invocation budget. Physical sequence positions are independent of the
     /// scheduler's prediction coordinate and the sampler's one-row captures.
     #[cfg(feature = "tensor-capture")]
-    pub activations: Option<eredu_core::speculative::AdmittedSpeculativeActivations>,
+    pub activations: Option<oi_kit_inference_core::speculative::AdmittedSpeculativeActivations>,
     /// Snapshot retention and copying limits. `None` disables snapshots.
     pub snapshots: Option<SnapshotLimits>,
 }
@@ -49,7 +49,7 @@ pub struct ControlledSpeculativeActivation {
     /// Restore epoch which performed the invocation.
     pub epoch: u64,
     /// Original invocation evidence, including aborted forward status.
-    pub activation: eredu_core::speculative::SpeculativeActivationCapture,
+    pub activation: oi_kit_inference_core::speculative::SpeculativeActivationCapture,
 }
 
 impl Default for ControlledSpeculativeOptions {
@@ -119,13 +119,13 @@ pub struct ControlledSpeculativeStep {
     pub status: SpeculativeRequestStatus,
     /// Current mode, queued transition and settled commitment acknowledgement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decoding: Option<eredu_core::decoding::DecodingState>,
+    pub decoding: Option<oi_kit_inference_core::decoding::DecodingState>,
     /// Proposal block when created, extended or promoted from optimistic work.
     /// A promoted block can contain previously reported, reused proposals.
     pub drafted: Option<SpeculativeProposalView>,
     /// Settled tentative diffusion suffix and its complete canvas commitment cursor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refinement: Option<eredu_core::speculative::RefinementProposalView>,
+    pub refinement: Option<oi_kit_inference_core::speculative::RefinementProposalView>,
     /// Completed verification with explicit acceptance and rejection.
     pub verification: Option<SpeculativeVerificationRecord>,
     /// Newly committed tokens; proposals are excluded.
@@ -138,13 +138,13 @@ pub struct ControlledSpeculativeStep {
     pub sampling: Option<crate::execution_control::SamplingStateFacts>,
     /// Bounded raw-logit captures, including tentative draft and target rows.
     #[cfg(feature = "tensor-capture")]
-    pub captures: Vec<eredu_core::speculative::SpeculativePredictionCapture>,
+    pub captures: Vec<oi_kit_inference_core::speculative::SpeculativePredictionCapture>,
     /// Internal component evidence from actual forwards in this action. Physical
     /// rows, scheduler coordinates and tentative phases remain distinct. These
     /// records share this step's run/restore identity and transport accounting.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg(feature = "tensor-capture")]
-    pub activations: Vec<eredu_core::speculative::SpeculativeActivationCapture>,
+    pub activations: Vec<oi_kit_inference_core::speculative::SpeculativeActivationCapture>,
     /// Active time to the first committed target token, before its callbacks.
     pub timing: GenerationTiming,
     /// Active host duration of this action, including synchronous publication.
@@ -173,13 +173,13 @@ impl SpeculativeSnapshotHandle {
 /// Returning from the controlling closure cancels and safely settles unfinished work.
 pub trait ControlledSpeculativeSession {
     /// Active execution and queued mode commands over retained parameters.
-    fn decoding_state(&self) -> Option<eredu_core::decoding::DecodingState> {
+    fn decoding_state(&self) -> Option<oi_kit_inference_core::decoding::DecodingState> {
         None
     }
     /// Queues one transition for the next settled canonical boundary.
     fn request_decoding_mode(
         &mut self,
-        _mode: eredu_core::decoding::DecodingMode,
+        _mode: oi_kit_inference_core::decoding::DecodingMode,
     ) -> Result<(), SpeculativeControlError> {
         Err(SpeculativeControlError::Unsupported(
             "session has no decoding mode control",
@@ -188,7 +188,7 @@ pub trait ControlledSpeculativeSession {
     /// Binds cross-thread commands to the same logical request.
     fn bind_control_handle(
         &self,
-        _handle: &eredu_core::execution_control::GenerationControlHandle,
+        _handle: &oi_kit_inference_core::execution_control::GenerationControlHandle,
     ) -> Result<(), SpeculativeControlError> {
         Err(SpeculativeControlError::Unsupported(
             "session has no decoding command mailbox",
@@ -199,18 +199,20 @@ pub trait ControlledSpeculativeSession {
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
-        Err(eredu_core::residency::ParameterConversionTrimError::Unsupported)
+        Err(oi_kit_inference_core::residency::ParameterConversionTrimError::Unsupported)
     }
 
     /// Reads role-labelled retention budgets, including while native work is pending.
     /// Does not poll, settle, reserve, evaluate, or advance the controlled run.
     fn parameter_conversion_retention(
         &self,
-    ) -> Result<eredu_core::residency::ExecutionConversionRetentionReport, SpeculativeControlError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::residency::ExecutionConversionRetentionReport,
+        SpeculativeControlError,
+    > {
         Err(SpeculativeControlError::Unsupported(
             "conversion retention observation",
         ))
@@ -239,7 +241,7 @@ pub trait ControlledSpeculativeSession {
     #[cfg(feature = "tensor-capture")]
     fn readmit_activation_interventions(
         &mut self,
-        plan: eredu_core::speculative::AdmittedSpeculativeActivations,
+        plan: oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
     ) -> Result<(), SpeculativeControlError>;
     /// Current scheduler phase, or `Prefill` before the first step.
     fn status(&self) -> SpeculativeRequestStatus;
@@ -284,7 +286,7 @@ pub trait ControlledSpeculativeSession {
     #[cfg(feature = "tensor-capture")]
     fn intervene(
         &mut self,
-        plans: Vec<eredu_core::speculative::SpeculativeInterventionPlan>,
+        plans: Vec<oi_kit_inference_core::speculative::SpeculativeInterventionPlan>,
     ) -> Result<(), SpeculativeControlError>;
     /// Current restore epoch.
     fn epoch(&self) -> u64;
@@ -304,7 +306,7 @@ pub trait ControlledSpeculativeSession {
     /// Resource limits are still enforced when `snapshot` reserves its storage.
     fn can_snapshot(&self) -> bool;
     /// Snapshot capability with an explicit reason for unavailable state or mechanisms.
-    fn snapshot_support(&self) -> eredu_core::execution_control::ControlSupport;
+    fn snapshot_support(&self) -> oi_kit_inference_core::execution_control::ControlSupport;
     /// Saves canonical model, sampler, random and semantic state under the budget.
     fn snapshot(&mut self) -> Result<SpeculativeSnapshotHandle, SpeculativeControlError>;
     /// Restores an immutable snapshot; sequence and resource usage never rewind.
@@ -356,9 +358,10 @@ where
     failed: bool,
     vocabulary: usize,
     #[cfg(feature = "tensor-capture")]
-    intervention_discovery: Option<eredu_core::intervention::InterventionDiscovery>,
+    intervention_discovery: Option<oi_kit_inference_core::intervention::InterventionDiscovery>,
     #[cfg(feature = "tensor-capture")]
-    activation_discovery: Option<eredu_core::speculative::SpeculativeActivationDiscovery>,
+    activation_discovery:
+        Option<oi_kit_inference_core::speculative::SpeculativeActivationDiscovery>,
     forecast_profiles: Option<(
         crate::memory_forecast::LoadedMemoryProfile,
         crate::memory_forecast::SpeculativeMemoryProfile,
@@ -373,7 +376,7 @@ where
     C: SpeculativeConstraint,
     P: SpeculativePublisher<C>,
 {
-    fn request(&self) -> Option<&eredu_core::SpeculativeRequest<'a, E, S, C, P>> {
+    fn request(&self) -> Option<&oi_kit_inference_core::SpeculativeRequest<'a, E, S, C, P>> {
         self.id.and_then(|id| self.scheduler.requests.request(id))
     }
     fn healthy(&self) -> Result<(), SpeculativeControlError> {
@@ -388,8 +391,8 @@ where
         &mut self,
         local: Result<T, SpeculativeControlError>,
     ) -> Result<T, SpeculativeControlError> {
-        let stage = eredu_core::run_preparation::TextPreparationStage::Delivery;
-        let result = eredu_core::run_preparation::finish_preparation(
+        let stage = oi_kit_inference_core::run_preparation::TextPreparationStage::Delivery;
+        let result = oi_kit_inference_core::run_preparation::finish_preparation(
             stage,
             local,
             |status| {
@@ -607,12 +610,12 @@ where
     C: SpeculativeConstraint,
     P: SpeculativePublisher<C>,
 {
-    fn decoding_state(&self) -> Option<eredu_core::decoding::DecodingState> {
+    fn decoding_state(&self) -> Option<oi_kit_inference_core::decoding::DecodingState> {
         self.request().map(|request| request.decoding_state())
     }
     fn request_decoding_mode(
         &mut self,
-        mode: eredu_core::decoding::DecodingMode,
+        mode: oi_kit_inference_core::decoding::DecodingMode,
     ) -> Result<(), SpeculativeControlError> {
         self.healthy()?;
         self.request()
@@ -624,7 +627,7 @@ where
     }
     fn bind_control_handle(
         &self,
-        handle: &eredu_core::execution_control::GenerationControlHandle,
+        handle: &oi_kit_inference_core::execution_control::GenerationControlHandle,
     ) -> Result<(), SpeculativeControlError> {
         self.healthy()?;
         self.request()
@@ -637,23 +640,27 @@ where
     fn trim_parameter_conversions(
         &mut self,
     ) -> Result<
-        eredu_core::residency::ExecutionConversionRetentionTrimReport,
-        eredu_core::residency::ParameterConversionTrimError,
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         if self.failed
             || !self
                 .request()
                 .is_some_and(|request| request.is_control_boundary())
         {
-            return Err(eredu_core::residency::ParameterConversionTrimError::NotQuiescent);
+            return Err(
+                oi_kit_inference_core::residency::ParameterConversionTrimError::NotQuiescent,
+            );
         }
         self.scheduler.executor.trim_parameter_conversions()
     }
 
     fn parameter_conversion_retention(
         &self,
-    ) -> Result<eredu_core::residency::ExecutionConversionRetentionReport, SpeculativeControlError>
-    {
+    ) -> Result<
+        oi_kit_inference_core::residency::ExecutionConversionRetentionReport,
+        SpeculativeControlError,
+    > {
         self.scheduler
             .executor
             .parameter_conversion_retention()
@@ -676,7 +683,7 @@ where
     #[cfg(feature = "tensor-capture")]
     fn readmit_activation_interventions(
         &mut self,
-        plan: eredu_core::speculative::AdmittedSpeculativeActivations,
+        plan: oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
     ) -> Result<(), SpeculativeControlError> {
         self.healthy()?;
         if self.lane.is_none() {
@@ -755,7 +762,7 @@ where
                 "sampler has no prospective sampling control",
             ))?;
         let action = crate::execution_control::validate_sampling_override::<
-            eredu_core::BackendFailure,
+            oi_kit_inference_core::BackendFailure,
         >(facts, request)
         .map_err(|e| match e {
             crate::execution_control::SamplingOverrideError::Invalid(reason) => {
@@ -800,7 +807,7 @@ where
     #[cfg(feature = "tensor-capture")]
     fn intervene(
         &mut self,
-        plans: Vec<eredu_core::speculative::SpeculativeInterventionPlan>,
+        plans: Vec<oi_kit_inference_core::speculative::SpeculativeInterventionPlan>,
     ) -> Result<(), SpeculativeControlError> {
         self.healthy()?;
         if !plans.is_empty() {
@@ -918,11 +925,11 @@ where
     fn can_snapshot(&self) -> bool {
         matches!(
             self.snapshot_support(),
-            eredu_core::execution_control::ControlSupport::Supported
+            oi_kit_inference_core::execution_control::ControlSupport::Supported
         )
     }
-    fn snapshot_support(&self) -> eredu_core::execution_control::ControlSupport {
-        use eredu_core::execution_control::ControlSupport;
+    fn snapshot_support(&self) -> oi_kit_inference_core::execution_control::ControlSupport {
+        use oi_kit_inference_core::execution_control::ControlSupport;
         let reason = if self.failed {
             Some("session failed")
         } else if self.budget.is_none() {
@@ -1027,9 +1034,10 @@ pub struct DriveControlledSpeculation<'f, F> {
     failure: &'f mut Option<SpeculativeControlError>,
     vocabulary: usize,
     #[cfg(feature = "tensor-capture")]
-    intervention_discovery: Option<eredu_core::intervention::InterventionDiscovery>,
+    intervention_discovery: Option<oi_kit_inference_core::intervention::InterventionDiscovery>,
     #[cfg(feature = "tensor-capture")]
-    activation_discovery: Option<eredu_core::speculative::SpeculativeActivationDiscovery>,
+    activation_discovery:
+        Option<oi_kit_inference_core::speculative::SpeculativeActivationDiscovery>,
     forecast_profiles: Option<(
         crate::memory_forecast::LoadedMemoryProfile,
         crate::memory_forecast::SpeculativeMemoryProfile,
@@ -1038,7 +1046,7 @@ pub struct DriveControlledSpeculation<'f, F> {
 impl<'f, F> DriveControlledSpeculation<'f, F> {
     /// Starts active preparation timing before facade and backend preparation.
     pub fn new(
-        scheduler: eredu_core::generation::SpeculativeSchedulerOptions,
+        scheduler: oi_kit_inference_core::generation::SpeculativeSchedulerOptions,
         options: ControlledSpeculativeOptions,
         drive: F,
         failure: &'f mut Option<SpeculativeControlError>,
@@ -1066,7 +1074,7 @@ impl<F> DriveControlledSpeculation<'_, F> {
     /// Retains the source policy across control commands, snapshots and forks.
     pub fn with_speculation_limits(
         mut self,
-        limits: Option<eredu_core::decoding::SpeculationLimits>,
+        limits: Option<oi_kit_inference_core::decoding::SpeculationLimits>,
     ) -> Self {
         self.run = self.run.with_speculation_limits(limits);
         self
@@ -1087,7 +1095,7 @@ impl<F> DriveControlledSpeculation<'_, F> {
     #[cfg(feature = "tensor-capture")]
     pub fn with_activation_discovery(
         mut self,
-        discovery: Option<eredu_core::speculative::SpeculativeActivationDiscovery>,
+        discovery: Option<oi_kit_inference_core::speculative::SpeculativeActivationDiscovery>,
     ) -> Self {
         self.activation_discovery = discovery;
         self
@@ -1096,7 +1104,7 @@ impl<F> DriveControlledSpeculation<'_, F> {
     #[cfg(feature = "tensor-capture")]
     pub fn with_intervention_discovery(
         mut self,
-        discovery: Option<eredu_core::intervention::InterventionDiscovery>,
+        discovery: Option<oi_kit_inference_core::intervention::InterventionDiscovery>,
     ) -> Self {
         self.intervention_discovery = discovery;
         self
@@ -1115,7 +1123,7 @@ where
         self,
         executor: &'a mut E,
         mut lanes: Vec<PreparedSpeculativeLane<'a, E, S, C, P>>,
-        topology: eredu_core::SpeculativeExecutionTopology,
+        topology: oi_kit_inference_core::SpeculativeExecutionTopology,
         optimistic_execution_available: bool,
         component_timings_collected: bool,
         context: E::Context<'a>,
@@ -1135,8 +1143,8 @@ where
             } else {
                 Ok(())
             };
-            let stage = eredu_core::run_preparation::TextPreparationStage::Request;
-            eredu_core::run_preparation::finish_preparation(
+            let stage = oi_kit_inference_core::run_preparation::TextPreparationStage::Request;
+            oi_kit_inference_core::run_preparation::finish_preparation(
                 stage,
                 local,
                 |status| executor.agree_text_preparation(stage, status, context),
@@ -1163,8 +1171,9 @@ where
                 }
                 Ok(())
             })();
-            let stage = eredu_core::run_preparation::TextPreparationStage::Instrumentation;
-            eredu_core::run_preparation::finish_preparation(
+            let stage =
+                oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation;
+            oi_kit_inference_core::run_preparation::finish_preparation(
                 stage,
                 local,
                 |status| executor.agree_text_preparation(stage, status, context),
@@ -1245,7 +1254,9 @@ where
         result.map_err(|error| {
             let message = error.to_string();
             *self.failure = Some(error);
-            SpeculativeDriverError::Output(eredu_core::SpeculativeOutputError::publication(message))
+            SpeculativeDriverError::Output(
+                oi_kit_inference_core::SpeculativeOutputError::publication(message),
+            )
         })
     }
 }

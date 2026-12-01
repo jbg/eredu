@@ -5,11 +5,11 @@ use super::{
     perception_layered::{validate_perception_partition, PerceptionBoundarySchema},
     perception_preparation::PreparedPerceptionPartitionBindings,
 };
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::communication::PipelineActivationDtype;
-use eredu_core::{BackendFailure, CollectiveGroupId};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::PipelineActivationDtype;
+use oi_kit_inference_core::{BackendFailure, CollectiveGroupId};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend};
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureGroupKind, ArchitecturePartition,
     ComponentPipelinePreparationError, ComponentRankMechanisms, LayerWeightResidency,
     LayerwiseModelMetadata, PartitionedExecutionPlan,
@@ -17,7 +17,8 @@ use eredu_runtime::{
 
 use super::perception_stage::{PerceptionPipeline, PerceptionPipelineArchitecture};
 
-type Pipeline<B> = eredu_runtime::PreparedComponentPipeline<PerceptionPipelineArchitecture<B>>;
+type Pipeline<B> =
+    oi_kit_inference_runtime::PreparedComponentPipeline<PerceptionPipelineArchitecture<B>>;
 
 /// Retained source recipes and exact partition/transport authority.
 /// This component selection does not advertise a coupled distributed session.
@@ -58,7 +59,7 @@ impl PreparedPerceptionPipelineBindings {
                 ));
             }
         }
-        eredu_runtime::validate_component_pipeline(
+        oi_kit_inference_runtime::validate_component_pipeline(
             bindings.definition().parameters(),
             &partition,
             bindings.unit_bindings().map(|(address, _)| address),
@@ -77,7 +78,7 @@ impl PreparedPerceptionPipelineBindings {
             i32::MAX as usize,
             |_| {
                 partition.boundary_schema().wire_schema().map_err(|_| {
-                    eredu_runtime::PipelineBindingError::Contract(
+                    oi_kit_inference_runtime::PipelineBindingError::Contract(
                         "invalid component boundary schema",
                     )
                 })
@@ -138,12 +139,12 @@ impl PreparedPerceptionPipelineBindings {
     /// Builds the typed stage from its retained source, ownership and communication plan.
     fn into_pipeline<B: NeuralBackend>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<
         (
             Pipeline<B>,
             super::perception::PerceptionDimensions,
-            Option<eredu_runtime::StateLayout>,
+            Option<oi_kit_inference_runtime::StateLayout>,
             PerceptionRuntimeState<B::Tensor>,
         ),
         BackendFailure,
@@ -159,7 +160,7 @@ impl PreparedPerceptionPipelineBindings {
         .map_err(BackendFailure::from_error)?;
         let state = PerceptionRuntimeState::for_partition(architecture.kernel(), None)
             .map_err(BackendFailure::from_error)?;
-        let pipeline = eredu_runtime::PreparedComponentPipeline {
+        let pipeline = oi_kit_inference_runtime::PreparedComponentPipeline {
             architecture,
             source,
             invocations,

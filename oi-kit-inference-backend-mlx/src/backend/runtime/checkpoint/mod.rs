@@ -9,7 +9,7 @@
 //! materialize as a `u8` runtime array.
 //!
 //! Aliases and packed/split/fused choices are represented as mutually
-//! exclusive `eredu_checkpoint::schema::AlternativeLayoutGroup` variants. Companion tensors
+//! exclusive `oi_kit_inference_checkpoint::schema::AlternativeLayoutGroup` variants. Companion tensors
 //! are ordinary constraints supplied by the architecture; validation contains
 //! no companion naming convention. Architecture adapters feed the same
 //! physical plan through structural admission to derive the exact bindings

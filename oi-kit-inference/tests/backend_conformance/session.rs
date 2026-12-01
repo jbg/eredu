@@ -1,8 +1,8 @@
 use super::*;
-use eredu::api::{
+use oi_kit_inference::api::{
     GenerationControlOptions, GenerationOutput, GenerationStep, OutputMode, PlannedModel,
 };
-use eredu_core::decoding::{DecodingMode, DecodingModeError, SpeculationOptionsRequest};
+use oi_kit_inference_core::decoding::{DecodingMode, DecodingModeError, SpeculationOptionsRequest};
 
 fn load(
     source: usize,
@@ -27,7 +27,7 @@ fn load(
             adaptive_lookahead: false,
         },
         2 => DraftingPlan::External {
-            residency: eredu_core::ResidencyPlan::FullyResident,
+            residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
             model: assistant.path().display().to_string(),
             placement: DraftPlacementPlan::Target,
             max_draft_tokens: 2,
@@ -43,7 +43,7 @@ fn load(
         target.path(),
         &plan,
         None,
-        eredu::api::TextModelOptions {
+        oi_kit_inference::api::TextModelOptions {
             chat_template: Some(QWEN_TEMPLATE.into()),
         },
     )
@@ -66,13 +66,13 @@ fn run(
             ..Default::default()
         })
         .unwrap();
-    let cancellation = eredu_core::GenerationCancellationToken::new();
+    let cancellation = oi_kit_inference_core::GenerationCancellationToken::new();
     if cancel == Some(true) {
         cancellation.cancel();
     }
     let cancel_on_event = cancellation.clone();
     let mut events = Vec::new();
-    let control = eredu_core::execution_control::GenerationControlHandle::default();
+    let control = oi_kit_inference_core::execution_control::GenerationControlHandle::default();
     let request = GenerationRequest {
         input: PreparedChatInput::token_ids(&chat, vec![3, 4]),
         output_mode: mode,
@@ -195,14 +195,18 @@ fn planned_generation_rejects_larger_proposals_and_lookahead_before_execution() 
             };
             assert!(matches!(
                 session.forecast_generation(&request, &Default::default()),
-                Err(eredu::api::GenerationForecastError::Generation(
-                    eredu_core::GenerationError::DecodingMode(DecodingModeError::Unsupported(_))
+                Err(oi_kit_inference::api::GenerationForecastError::Generation(
+                    oi_kit_inference_core::GenerationError::DecodingMode(
+                        DecodingModeError::Unsupported(_)
+                    )
                 ))
             ));
             assert!(matches!(
                 session.generate(request),
                 Err(PreparedChatError::Generation(
-                    eredu_core::GenerationError::DecodingMode(DecodingModeError::Unsupported(_))
+                    oi_kit_inference_core::GenerationError::DecodingMode(
+                        DecodingModeError::Unsupported(_)
+                    )
                 ))
             ));
         }
@@ -211,7 +215,7 @@ fn planned_generation_rejects_larger_proposals_and_lookahead_before_execution() 
 
 #[test]
 fn source_policy_survives_initial_ar_mode_restore_and_branch_exchange() {
-    use eredu::api::{GenerationControlOptions, SpeculativeControlError};
+    use oi_kit_inference::api::{GenerationControlOptions, SpeculativeControlError};
     for source in [1, 2] {
         let (_target, _assistant, mut session) = load(source);
         let selected = session.drafting_options().unwrap().unwrap();
@@ -248,12 +252,14 @@ fn source_policy_survives_initial_ar_mode_restore_and_branch_exchange() {
             .with_controlled(
                 request,
                 GenerationControlOptions {
-                    speculative_snapshots: Some(eredu_core::execution_control::SnapshotLimits {
-                        max_snapshots: 1,
-                        max_branches: 1,
-                        retained_bytes: 16 << 20,
-                        cumulative_copy_bytes: 64 << 20,
-                    }),
+                    speculative_snapshots: Some(
+                        oi_kit_inference_core::execution_control::SnapshotLimits {
+                            max_snapshots: 1,
+                            max_branches: 1,
+                            retained_bytes: 16 << 20,
+                            cumulative_copy_bytes: 64 << 20,
+                        },
+                    ),
                     ..Default::default()
                 },
                 |control| {

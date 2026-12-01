@@ -45,7 +45,7 @@ Run the complete facade example, with an artifact containing tokenizer and chat
 metadata:
 
 ```sh
-cargo run -p eredu --no-default-features --features mlx,tensor-capture --example observed_generate -- /path/to/artifact "Explain gravity" 8
+cargo run -p oi-kit-inference --no-default-features --features mlx,tensor-capture --example observed_generate -- /path/to/artifact "Explain gravity" 8
 ```
 
 The example discovers a supported activation, captures a summary and a 16-value
@@ -564,7 +564,7 @@ preview, summary and histogram payloads after reservation without calling the
 source factory. Partition delivery reuses that host constructor for its currently
 supported raw, summary and histogram transforms. Unknown empty raw precision remains a typed rejection. Nonempty
 sources are checked against their declaration before transformation; native FP8
-supplies F32 through `eredu-nn::GeneratedTensorSource`. Dtype-dependent native
+supplies F32 through `oi-kit-inference-nn::GeneratedTensorSource`. Dtype-dependent native
 estimators use `CaptureBackend::estimate_generated` to price the actual source.
 
 Ordinary native observation adapters preserve structured capture policy and native

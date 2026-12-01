@@ -3,8 +3,8 @@
 /// External assistant adapters over neutral family equations and state.
 pub mod external;
 
-use eredu_core::speculative::{SpeculativeMechanism, SpeculativeMechanismCapabilities};
-use eredu_core::{
+use oi_kit_inference_core::speculative::{SpeculativeMechanism, SpeculativeMechanismCapabilities};
+use oi_kit_inference_core::{
     BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait, Completion,
     CompletionCancellationMode, SpeculativeDraftRandomPosition,
 };

@@ -5,7 +5,7 @@ use crate::{
     executable_binding::retained_session::PreparedInputPartPlan,
     executable_binding::ErasedTextExecutable, CapabilityEstimate, ResidencyReport,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextTransactionMechanisms,
     capability::{NativeExecutionMemory, NativeMemoryFacts},
     input::PreparedInputInspector,
@@ -51,7 +51,8 @@ pub trait TextCapabilityMechanisms<B: TextGenerationBackend>:
             ));
         }
         let inspector =
-            <Self::TextValues as eredu_core::backend::NativeTextValues>::input_inspector();
+            <Self::TextValues as oi_kit_inference_core::backend::NativeTextValues>::input_inspector(
+            );
         plans
             .into_iter()
             .zip(input.parts)
@@ -132,7 +133,7 @@ fn prepared_media_bytes<T>(
 impl<B, N, G> ModelCapabilitySession<B> for TextSessionDriver<N::Resources, N, G>
 where
     B: TextGenerationBackend,
-    Self: eredu_core::backend::TextOperationDriver<
+    Self: oi_kit_inference_core::backend::TextOperationDriver<
         B,
         Prompt = crate::text_session_driver::TextPromptFor<B>,
     >,
@@ -226,7 +227,7 @@ where
         batch_size: u64,
     ) -> Result<RuntimeStateEstimate, CapabilityError> {
         let session = runtime.session();
-        eredu_core::estimate_runtime_state(
+        oi_kit_inference_core::estimate_runtime_state(
             N::capability(&session.resources().model).state_layout(),
             input,
             max_output_tokens,
@@ -321,7 +322,7 @@ pub fn static_memory_from_residency_and_components(
     native: NativeMemoryFacts,
 ) -> Result<StaticMemoryReport, CapabilityError> {
     let retention = residency.as_ref().map_or_else(
-        eredu_core::residency::unreported_parameter_conversion_retention,
+        oi_kit_inference_core::residency::unreported_parameter_conversion_retention,
         |report| report.offload().parameter_conversion_retention().clone(),
     );
     let mut conversions = residency

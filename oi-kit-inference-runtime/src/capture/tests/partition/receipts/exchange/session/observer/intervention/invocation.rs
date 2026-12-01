@@ -113,7 +113,7 @@ fn verify_invocation_scopes(scoped: bool) {
                         if scoped {
                             crate::inspection::with_speculative_activation(
                                 Some(&mut owner),
-                                eredu_core::speculative::SpeculativeActivationPhase::Verification,
+                                oi_kit_inference_core::speculative::SpeculativeActivationPhase::Verification,
                                 rows as usize,
                                 |observer| execute(observer.unwrap()),
                             )
@@ -121,7 +121,7 @@ fn verify_invocation_scopes(scoped: bool) {
                         } else {
                             use crate::inspection::SpeculativeActivationObserver;
                             owner.begin_activation_invocation(
-                                eredu_core::speculative::SpeculativeActivationPhase::Verification,
+                                oi_kit_inference_core::speculative::SpeculativeActivationPhase::Verification,
                                 (rows as usize).into(),
                             ).unwrap();
                             owner.with_activation_observer(&mut execute).unwrap();
@@ -201,13 +201,13 @@ impl crate::ActivationObserver<Value, Error> for ScopedPartition<'_> {
 impl crate::inspection::SpeculativeActivationObserver<Value, Error> for ScopedPartition<'_> {
     fn begin_activation_invocation(
         &mut self,
-        phase: eredu_core::speculative::SpeculativeActivationPhase,
+        phase: oi_kit_inference_core::speculative::SpeculativeActivationPhase,
         geometry: crate::inspection::SpeculativeActivationGeometry,
     ) -> Result<(), Error> {
         let sequence = geometry.sequence;
         assert_eq!(
             phase,
-            eredu_core::speculative::SpeculativeActivationPhase::Verification
+            oi_kit_inference_core::speculative::SpeculativeActivationPhase::Verification
         );
         assert_eq!(sequence as u64, self.invocation.sequence);
         self.session

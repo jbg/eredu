@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     eval([&q, &v, &g, &b])?;
     memory::reset_peak_memory()?;
     let baseline = memory::active_memory()?;
-    let (state, output) = eredu_backend_mlx::backend::nn::gated_delta::gated_delta_scan(
+    let (state, output) = oi_kit_inference_backend_mlx::backend::nn::gated_delta::gated_delta_scan(
         &q, &q, &v, &g, &b, None, &stream,
     )?;
     eval([&state, &output])?;

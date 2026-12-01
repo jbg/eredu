@@ -1,7 +1,7 @@
 //! Backend-neutral neural audio codec architectures.
 //!
 //! This crate keeps codec implementations optional and separate from
-//! `eredu`. Realtime language models can operate on discrete codec tokens,
+//! `oi-kit-inference`. Realtime language models can operate on discrete codec tokens,
 //! while applications that need audio encode/decode can depend on this crate.
 
 #![warn(missing_docs)]
@@ -64,7 +64,7 @@ pub mod spectral;
 /// EAR codec spectral reconstruction and bounded complex history.
 pub mod ear_spectral;
 
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 /// Common interface for neural audio tokenizers.
 pub trait AudioTokenizer {
@@ -109,7 +109,7 @@ pub struct AudioTokenizerConfig {
 pub enum Error {
     /// Shared component declaration or invocation failure.
     #[error(transparent)]
-    Component(#[from] eredu_runtime::ComponentDefinitionError),
+    Component(#[from] oi_kit_inference_runtime::ComponentDefinitionError),
     /// A completed streaming layer requires reset before accepting more input.
     #[error("streaming codec layer has finished; reset before submitting input")]
     StreamFinished,
@@ -120,37 +120,37 @@ pub enum Error {
 
     /// Portable layered execution graph failure.
     #[error(transparent)]
-    Graph(#[from] eredu_runtime::ExecutionGraphError),
+    Graph(#[from] oi_kit_inference_runtime::ExecutionGraphError),
 
     /// Portable layered execution unit layout failure.
     #[error(transparent)]
-    UnitLayout(#[from] eredu_runtime::ExecutionUnitLayoutError),
+    UnitLayout(#[from] oi_kit_inference_runtime::ExecutionUnitLayoutError),
 
     /// Portable layered execution state failure.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
 
     /// Portable layered execution schedule failure.
     #[error(transparent)]
-    Schedule(#[from] eredu_core::LayerScheduleError),
+    Schedule(#[from] oi_kit_inference_core::LayerScheduleError),
 
     /// Portable layered execution parameters failure.
     #[error(transparent)]
-    Parameters(#[from] eredu_runtime::ParallelPlanError),
+    Parameters(#[from] oi_kit_inference_runtime::ParallelPlanError),
 
     /// Portable layered execution ownership failure.
     #[error(transparent)]
-    Ownership(#[from] eredu_runtime::ArchitectureParameterError),
+    Ownership(#[from] oi_kit_inference_runtime::ArchitectureParameterError),
 
     /// Portable layered execution identity failure.
     #[error(transparent)]
-    Identity(#[from] eredu_core::cache::PromptCacheError),
+    Identity(#[from] oi_kit_inference_core::cache::PromptCacheError),
 
     /// Portable layered execution backend failure.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
 
     /// Underlying neural-compute backend error.
     #[error(transparent)]
-    Compute(#[from] eredu_nn::Error),
+    Compute(#[from] oi_kit_inference_nn::Error),
 }

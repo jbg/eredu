@@ -1,7 +1,7 @@
 //! Backend-neutral Qwen3-VL ownership composed from shared text and vision specifications.
 
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ComponentDefinition, ComponentUnit, ExecutionGraph,
     ExecutionGroupId, ExecutionGroupSpec, ExecutionUnitLayout, OwnedParameterGroupSpec,
     ParameterGroupOwner,
@@ -114,7 +114,7 @@ pub fn component_definition(
 fn component_state(
     declaration: &super::Declaration,
     geometry: Option<&LocalGeometry>,
-) -> Result<eredu_runtime::StateLayout, Error> {
+) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
     match geometry {
         Some(geometry) => {
             geometry
@@ -149,15 +149,18 @@ fn component_units(
         .collect()
 }
 
-fn component_transport() -> Vec<eredu_runtime::ArchitectureGroupTransport> {
+fn component_transport() -> Vec<oi_kit_inference_runtime::ArchitectureGroupTransport> {
     vec![
-        eredu_runtime::ArchitectureGroupTransport {
-            placement: eredu_runtime::ArchitectureGroupPlacement::Pipeline,
-            kind: eredu_runtime::ArchitectureGroupKind::VisionEncoder,
+        oi_kit_inference_runtime::ArchitectureGroupTransport {
+            placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::Pipeline,
+            kind: oi_kit_inference_runtime::ArchitectureGroupKind::VisionEncoder,
             first_owner_static_roles: vec!["vision".into()],
             last_owner_static_roles: Vec::new(),
-            merge_destination: eredu_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
-            parallel_subgroup: Some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded),
+            merge_destination:
+                oi_kit_inference_runtime::ArchitectureMergeDestination::FirstPipelineOwner,
+            parallel_subgroup: Some(
+                oi_kit_inference_runtime::ArchitectureParallelSubgroup::TensorSharded,
+            ),
             request_optional: true,
         },
         crate::transport::decoder(),
@@ -165,7 +168,7 @@ fn component_transport() -> Vec<eredu_runtime::ArchitectureGroupTransport> {
 }
 
 fn invalid(definition: &ComponentDefinition, resource: impl Into<String>) -> Error {
-    eredu_runtime::ComponentDefinitionError::Invalid {
+    oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: definition.id().into(),
         resource: resource.into(),
     }
@@ -208,7 +211,7 @@ pub(crate) fn select_definition(
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained = super::local_geometry(declaration, layout).map_err(Error::backend_source)?;
-        let full = eredu_nn::VocabularyParallelRange {
+        let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.text.vocab_size as usize,
             local: 0..args.text.vocab_size as usize,
         };

@@ -2,7 +2,7 @@
 use super::*;
 use crate::decoder::ComponentInstrumentation;
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> VlKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VlKernel<B> {
     fn component_text_entry<O>(
         &self,
         index: usize,
@@ -10,12 +10,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> VlKernel<B> {
         observer: &mut O,
     ) -> Result<Option<B::Tensor>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if index != 0 {
             return Ok(None);
         }
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         ComponentInstrumentation::new("readout", &mut borrowed)
             .apply("embedding", hidden.clone())
             .map(Some)
@@ -29,15 +29,15 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> VlKernel<B> {
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new("readout", &mut borrowed);
         self.finish_readout(hidden, parallel, context, &mut instrumentation)
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> VlKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VlKernel<B> {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn forward_components<S, P, O>(
         &mut self,
@@ -57,7 +57,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> VlKernel<B> {
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if group != 1 {
             return self.forward_unit_with_provider(
@@ -79,7 +79,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> VlKernel<B> {
         let path = format!("{}.layers.{index}", self.args.text.parameter_root);
         let points = self.args.text.routed_observation_points(&path, index);
         let state_ordinal = self.text_state_ordinal(index)?;
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new(&path, &mut borrowed);
         let output = block.body.forward_routed_observed(
             block.output_norm.as_mut(),
@@ -105,8 +105,10 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> VlKernel<B> {
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    VlKernel<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > VlKernel<B>
 {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn forward_components_parallel<S, P, O>(
@@ -126,9 +128,9 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if group != 1 {
             return self.forward_unit_with_provider_parallel(
@@ -150,7 +152,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
         let path = format!("{}.layers.{index}", self.args.text.parameter_root);
         let points = self.args.text.routed_observation_points(&path, index);
         let state_ordinal = self.text_state_ordinal(index)?;
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new(&path, &mut borrowed);
         let output = block.body.forward_routed_parallel_observed(
             block.output_norm.as_mut(),

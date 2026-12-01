@@ -1,6 +1,6 @@
 //! Hybrid vision equations over ordinary neutral neural mechanisms.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     multimodal::multi_axis_rotary_embeddings,
     sequence_layout::{patch_positions, validate_patch_grid, PatchTraversal},
     AttentionArithmetic, AttentionRequest, Error, Index, LayerNorm, LinearOperator, NeuralBackend,
@@ -409,7 +409,7 @@ pub struct VisionBlock<B: NeuralBackend> {
     #[parameter(skip)]
     config: VisionConfig,
     #[parameter(skip)]
-    gated_product: eredu_nn::GatedProductPolicy,
+    gated_product: oi_kit_inference_nn::GatedProductPolicy,
 }
 
 impl<B: NeuralBackend> VisionBlock<B> {

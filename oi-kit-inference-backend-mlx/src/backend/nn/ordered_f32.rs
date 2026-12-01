@@ -1,6 +1,6 @@
 //! MLX arrays and native kernels for ordered binary32 arithmetic.
 
-use eredu_nn::arithmetic::ordered_f32;
+use oi_kit_inference_nn::arithmetic::ordered_f32;
 use safemlx::{
     error::Exception,
     fast::{CustomKernelConfig, MetalKernel},
@@ -337,7 +337,7 @@ fn inline_attention(
 
 pub(super) fn relative_prefill(
     queries: &Array,
-    input: &eredu_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
+    input: &oi_kit_inference_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
     sinks: &Array,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
@@ -489,7 +489,7 @@ fn metal_decode_values(
 /// Relative decode with an explicitly bounded, reusable score workspace.
 pub(super) fn prepared_relative_decode(
     queries: &Array,
-    input: &eredu_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
+    input: &oi_kit_inference_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
     sinks: &Array,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
@@ -593,7 +593,7 @@ pub(super) fn prepared_relative_decode(
 
 fn relative_dimensions(
     queries: &Array,
-    input: &eredu_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
+    input: &oi_kit_inference_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
     score_width: i32,
     leading: i32,
 ) -> Array {
@@ -619,7 +619,7 @@ fn relative_dimensions(
 /// Scores causal queries against retained keys with a learned relative profile.
 pub(super) fn relative_attention_scores(
     queries: &Array,
-    input: &eredu_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
+    input: &oi_kit_inference_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
     sinks: &Array,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
@@ -650,7 +650,7 @@ pub(super) fn relative_attention_scores(
 }
 
 fn supports_relative_scores(
-    input: &eredu_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
+    input: &oi_kit_inference_nn::RelativeAttentionInput<'_, crate::MlxTensor>,
     sinks: &Array,
     stream: &Stream,
 ) -> Result<bool, Exception> {
@@ -961,7 +961,7 @@ pub(crate) fn l2_clip(
     gain: Option<&Array>,
     threshold: f32,
     epsilon: f32,
-    arithmetic: eredu_nn::L2ClipArithmetic,
+    arithmetic: oi_kit_inference_nn::L2ClipArithmetic,
     output: Dtype,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
@@ -989,10 +989,13 @@ pub(crate) fn l2_clip(
             "GAIN_ROWS",
             gain.map_or(0, |g| (g.size() / width as usize) as i32),
         )
-        .with_template_arg_bool("BLOCKED", arithmetic == eredu_nn::L2ClipArithmetic::Blocked)
+        .with_template_arg_bool(
+            "BLOCKED",
+            arithmetic == oi_kit_inference_nn::L2ClipArithmetic::Blocked,
+        )
         .with_template_arg_bool(
             "FOUR_LANE",
-            arithmetic == eredu_nn::L2ClipArithmetic::FourLane,
+            arithmetic == oi_kit_inference_nn::L2ClipArithmetic::FourLane,
         )
         .with_grid([32, rows, 1])
         .with_thread_group([32, 1, 1])
@@ -1228,7 +1231,7 @@ pub(super) fn packed_gated_silu_header() -> String {
     // Suppress contraction only in the activation code, leaving the packed
     // projection body on the same arithmetic as its standalone kernel.
     format!(
-        "#define EREDU_LOCAL_EXP_CONTRACTION\n{}",
+        "#define OI_KIT_INFERENCE_LOCAL_EXP_CONTRACTION\n{}",
         row_arithmetic_header()
     )
 }

@@ -1,11 +1,11 @@
 //! Nemotron-H dense and routed ReLU-squared feed-forward operators.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, GroupScoring, GroupSelectionOperator, GroupedNeuralBackend,
     GroupedRelu2Spec, LogicalParameterDeclaration, NeuralBackend, ParameterSpec, Parameterized,
     Tensor, TopKGroupSelectionSpec, TopKGroupSelectorSpec,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ParameterProvider, ResidentExpertProvider, RoutedExpertRequest, TensorParallelParameterProvider,
 };
 
@@ -16,7 +16,7 @@ use super::ModelArgs;
 /// Complete dense or shared ReLU-squared branch at global or local width.
 #[derive(Debug, Clone)]
 pub(crate) struct DenseParameters {
-    pub network: eredu_nn::UnaryFeedForwardSpec,
+    pub network: oi_kit_inference_nn::UnaryFeedForwardSpec,
 }
 
 impl DenseParameters {
@@ -37,13 +37,13 @@ impl DenseParameters {
         )?;
         down.format = down.format.with_exact_zero_inputs();
         let spec = Self {
-            network: eredu_nn::UnaryFeedForwardSpec::new(
+            network: oi_kit_inference_nn::UnaryFeedForwardSpec::new(
                 up,
                 down,
-                eredu_nn::UnaryActivation::ReluSquared,
+                oi_kit_inference_nn::UnaryActivation::ReluSquared,
             )?,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -64,7 +64,7 @@ impl DenseParameters {
 impl DeclareLogicalParameters for DenseParameters {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         if self.network.up.input != self.network.down.output
-            || self.network.activation != eredu_nn::UnaryActivation::ReluSquared
+            || self.network.activation != oi_kit_inference_nn::UnaryActivation::ReluSquared
             || !self.network.down.format.exact_zero_inputs()
         {
             return Err(Error::backend(
@@ -84,7 +84,7 @@ pub struct DenseMlp<B: NeuralBackend> {
     /// Down projection.
     pub down_proj: B::Linear,
     #[parameter(skip)]
-    activation: eredu_nn::UnaryActivation,
+    activation: oi_kit_inference_nn::UnaryActivation,
 }
 
 impl<B: NeuralBackend> DenseMlp<B> {
@@ -122,7 +122,7 @@ impl<B: NeuralBackend> DenseMlp<B> {
     }
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> DenseMlp<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> DenseMlp<B> {
     /// Executes a row-parallel down projection.
     pub fn forward_parallel(
         &mut self,
@@ -162,7 +162,7 @@ impl DeclareLogicalParameters for SparseMoeSpec {
         let mut parameters = self.selector.logical_parameters()?;
         parameters.extend(self.experts.logical_parameters()?);
         parameters.extend(self.shared.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -236,11 +236,14 @@ impl SparseMoeSpec {
 /// Grouped sigmoid selection: routing, packed ReLU² experts, and one shared expert.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct SparseMoe<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct SparseMoe<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     layer: usize,
     #[parameter(skip)]
-    resident_unit_coordinates: Option<(eredu_core::component::ComponentCoordinateMap, bool)>,
+    resident_unit_coordinates: Option<(
+        oi_kit_inference_core::component::ComponentCoordinateMap,
+        bool,
+    )>,
     /// Grouped correction-bias router.
     pub gate: B::Selector,
     /// Packed routed experts.
@@ -249,7 +252,7 @@ pub struct SparseMoe<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacken
     pub shared_experts: DenseMlp<B>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> SparseMoe<B> {
     pub(crate) fn from_spec(
         layer: usize,
         spec: SparseMoeSpec,
@@ -275,7 +278,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
     ) -> Result<B::Tensor, Error> {
         self.forward_with_provider(
             input,
-            eredu_runtime::ExpertPass::Prefill,
+            oi_kit_inference_runtime::ExpertPass::Prefill,
             context,
             &mut ResidentExpertProvider,
         )
@@ -285,7 +288,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
     pub fn forward_with_provider<P>(
         &mut self,
         input: &B::Tensor,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         context: &<B::Tensor as Tensor>::Context,
         provider: &mut P,
     ) -> Result<B::Tensor, Error>
@@ -299,7 +302,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
                 &mut self.experts,
                 RoutedExpertRequest {
                     unit_observer: None,
-                    bank: eredu_runtime::RoutedBankId::new(0),
+                    bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                     layer: self.layer,
                     input,
                     routes: &routes,
@@ -319,47 +322,47 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
         path: &str,
         expert_count: i32,
         input: &B::Tensor,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
         provider: &mut P,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
-        let routes = eredu_runtime::select_routes_with_observer(
+        let routes = oi_kit_inference_runtime::select_routes_with_observer(
             &mut self.gate,
             input,
             context,
             path,
             observer,
         )?;
-        let routed = eredu_runtime::with_routed_unit_observer(
+        let routed = oi_kit_inference_runtime::with_routed_unit_observer(
             observer,
             path,
             RoutedExpertRequest {
                 unit_observer: None,
-                bank: eredu_runtime::RoutedBankId::new(0),
+                bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                 layer: self.layer,
                 input,
                 routes: &routes,
                 pass,
             },
             |request| {
-                eredu_runtime::with_resident_unit_coordinates(
+                oi_kit_inference_runtime::with_resident_unit_coordinates(
                     self.resident_unit_coordinates.as_ref(),
                     request,
                     |request| provider.forward_relu2_routed(&mut self.experts, request, context),
                 )
             },
         )
-        .map_err(eredu_runtime::ObservedExpertProviderError::into_neural_error)?;
+        .map_err(oi_kit_inference_runtime::ObservedExpertProviderError::into_neural_error)?;
         let routed = restore_routed_precision(routed, input, context)?;
         let shared = self.forward_shared_observed(path, input, None, context, observer)?;
         let combined = routed.add(&shared, context)?;
-        observer.observe_routing(eredu_runtime::RoutingObservation {
+        observer.observe_routing(oi_kit_inference_runtime::RoutingObservation {
             path,
             selected_experts: routes.group_indices(),
             selected_scores: routes.selected_scores(),
@@ -371,7 +374,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
             combined_output: Some(&combined),
             expert_count,
         })?;
-        eredu_runtime::observe_and_intervene(observer, &format!("{path}.output"), &combined)
+        oi_kit_inference_runtime::observe_and_intervene(
+            observer,
+            &format!("{path}.output"),
+            &combined,
+        )
     }
 
     /// Observes actual TP expert units and the reduced routed/shared result.
@@ -381,37 +388,37 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
         path: &str,
         expert_count: i32,
         input: &B::Tensor,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
         provider: &mut P,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
         P: TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
-        let routes = eredu_runtime::select_routes_with_observer(
+        let routes = oi_kit_inference_runtime::select_routes_with_observer(
             &mut self.gate,
             input,
             context,
             path,
             observer,
         )?;
-        let routed = eredu_runtime::with_routed_unit_observer(
+        let routed = oi_kit_inference_runtime::with_routed_unit_observer(
             observer,
             path,
             RoutedExpertRequest {
                 unit_observer: None,
-                bank: eredu_runtime::RoutedBankId::new(0),
+                bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                 layer: self.layer,
                 input,
                 routes: &routes,
                 pass,
             },
             |request| {
-                eredu_runtime::with_resident_unit_coordinates(
+                oi_kit_inference_runtime::with_resident_unit_coordinates(
                     self.resident_unit_coordinates.as_ref(),
                     request,
                     |request| {
@@ -425,14 +432,15 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
                 )
             },
         )
-        .map_err(eredu_runtime::ObservedExpertProviderError::into_neural_error)?;
-        let routed =
-            eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(routed, parallel, context)?;
+        .map_err(oi_kit_inference_runtime::ObservedExpertProviderError::into_neural_error)?;
+        let routed = oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
+            routed, parallel, context,
+        )?;
         let routed = restore_routed_precision(routed, input, context)?;
         let shared =
             self.forward_shared_observed(path, input, Some(parallel), context, observer)?;
         let combined = routed.add(&shared, context)?;
-        observer.observe_routing(eredu_runtime::RoutingObservation {
+        observer.observe_routing(oi_kit_inference_runtime::RoutingObservation {
             path,
             selected_experts: routes.group_indices(),
             selected_scores: routes.selected_scores(),
@@ -444,12 +452,16 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
             combined_output: Some(&combined),
             expert_count,
         })?;
-        eredu_runtime::observe_and_intervene(observer, &format!("{path}.output"), &combined)
+        oi_kit_inference_runtime::observe_and_intervene(
+            observer,
+            &format!("{path}.output"),
+            &combined,
+        )
     }
 
     pub(crate) fn bind_resident_unit_coordinates(
         &mut self,
-        coordinates: eredu_core::component::ComponentCoordinateMap,
+        coordinates: oi_kit_inference_core::component::ComponentCoordinateMap,
         partitioned: bool,
     ) {
         self.resident_unit_coordinates = Some((coordinates, partitioned));
@@ -467,13 +479,13 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let unit_path = routing_path
             .strip_suffix(".routing")
             .unwrap_or(routing_path);
         let path = format!("{unit_path}.shared");
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation =
             crate::decoder::ComponentInstrumentation::new(&path, &mut borrowed);
         let input = instrumentation.apply("feed_forward.input", input.clone())?;
@@ -491,7 +503,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
     pub fn forward_parallel_with_provider<P>(
         &mut self,
         input: &B::Tensor,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
         provider: &mut P,
@@ -506,7 +518,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
                 &mut self.experts,
                 RoutedExpertRequest {
                     unit_observer: None,
-                    bank: eredu_runtime::RoutedBankId::new(0),
+                    bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                     layer: self.layer,
                     input,
                     routes: &routes,
@@ -516,8 +528,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SparseMoe<B> 
                 context,
             )
             .map_err(Error::backend_source)?;
-        let routed =
-            eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(routed, parallel, context)?;
+        let routed = oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
+            routed, parallel, context,
+        )?;
         let routed = restore_routed_precision(routed, input, context)?;
         routed.add(
             &self
@@ -582,13 +595,13 @@ fn expert_bank_spec_at(args: &ModelArgs, experts_prefix: &str) -> Result<Grouped
             &up_name,
             None,
             args.weight_quantization_for(&up_name).into(),
-            eredu_nn::LinearRowLayout::Contiguous,
+            oi_kit_inference_nn::LinearRowLayout::Contiguous,
         )?,
         standard_expert_projection(
             &down_name,
             None,
             args.weight_quantization_for(&down_name).into(),
-            eredu_nn::LinearRowLayout::Contiguous,
+            oi_kit_inference_nn::LinearRowLayout::Contiguous,
         )?,
     )
 }

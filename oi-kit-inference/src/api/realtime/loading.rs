@@ -1,7 +1,7 @@
 //! Protocol-specific options for architecture-dispatched realtime loading.
 
-use eredu_architectures::voicechat::component_residency::VoiceChatResidencyPolicy;
-use eredu_runtime::{CacheResidencyPolicy, NormalizedLoadRequest};
+use oi_kit_inference_architectures::voicechat::component_residency::VoiceChatResidencyPolicy;
+use oi_kit_inference_runtime::{CacheResidencyPolicy, NormalizedLoadRequest};
 
 use super::VoiceChatStartOptions;
 
@@ -9,7 +9,8 @@ use super::VoiceChatStartOptions;
 #[derive(Debug, Clone)]
 pub struct SpeechSessionOptions {
     /// Eligible matrix transformations, realized through bounded prepared storage.
-    pub quantization: eredu_architectures::voicechat::quantization::SpeechQuantizationPolicy,
+    pub quantization:
+        oi_kit_inference_architectures::voicechat::quantization::SpeechQuantizationPolicy,
     /// Conversation, queue, sampling and recorded-time controls.
     pub conversation: VoiceChatStartOptions,
     /// Exact independent parameter pools for the selected speech graph.

@@ -2,12 +2,12 @@
 
 use std::collections::HashMap;
 
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_core::{
     cache::derive_prompt_cache_architecture_fingerprint, AttentionPolicy, InputModalities,
     LayerSchedule,
 };
-use eredu_gguf::{MetadataArray, MetadataValue};
+use oi_kit_inference_gguf::{MetadataArray, MetadataValue};
 use serde::Deserialize;
 
 /// Invalid or unsupported Inkling configuration.
@@ -416,7 +416,7 @@ pub struct AudioConfig {
 }
 impl AudioConfig {
     /// Validates normalized source policy and declares parameters once.
-    pub fn new(policy: AudioPolicy) -> Result<Self, eredu_nn::Error> {
+    pub fn new(policy: AudioPolicy) -> Result<Self, oi_kit_inference_nn::Error> {
         let parameters = super::audio::Parameters::new(&policy)?;
         Ok(Self {
             policy,
@@ -434,7 +434,7 @@ impl AudioConfig {
     pub fn with_formats(
         &self,
         formats: HashMap<String, WeightQuantization>,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let formats = (!formats.is_empty()).then_some(formats);
         if formats == self.policy.quantized_weight_configs {
             return Ok(self.clone());
@@ -450,7 +450,7 @@ impl AudioConfig {
     }
 }
 impl TryFrom<AudioPolicy> for AudioConfig {
-    type Error = eredu_nn::Error;
+    type Error = oi_kit_inference_nn::Error;
     fn try_from(policy: AudioPolicy) -> Result<Self, Self::Error> {
         Self::new(policy)
     }
@@ -461,10 +461,11 @@ impl std::ops::Deref for AudioConfig {
         &self.policy
     }
 }
-impl eredu_nn::DeclareLogicalParameters for AudioConfig {
+impl oi_kit_inference_nn::DeclareLogicalParameters for AudioConfig {
     fn logical_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
         self.parameters.logical_parameters()
     }
 }
@@ -520,7 +521,7 @@ pub struct VisionConfig {
 }
 impl VisionConfig {
     /// Validates normalized source policy and declares parameters once.
-    pub fn new(policy: VisionPolicy) -> Result<Self, eredu_nn::Error> {
+    pub fn new(policy: VisionPolicy) -> Result<Self, oi_kit_inference_nn::Error> {
         let parameters = super::vision::Parameters::new(&policy)?;
         Ok(Self {
             policy,
@@ -538,7 +539,7 @@ impl VisionConfig {
     pub fn with_formats(
         &self,
         formats: HashMap<String, WeightQuantization>,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let formats = (!formats.is_empty()).then_some(formats);
         if formats == self.policy.quantized_weight_configs {
             return Ok(self.clone());
@@ -554,7 +555,7 @@ impl VisionConfig {
     }
 }
 impl TryFrom<VisionPolicy> for VisionConfig {
-    type Error = eredu_nn::Error;
+    type Error = oi_kit_inference_nn::Error;
     fn try_from(policy: VisionPolicy) -> Result<Self, Self::Error> {
         Self::new(policy)
     }
@@ -565,10 +566,11 @@ impl std::ops::Deref for VisionConfig {
         &self.policy
     }
 }
-impl eredu_nn::DeclareLogicalParameters for VisionConfig {
+impl oi_kit_inference_nn::DeclareLogicalParameters for VisionConfig {
     fn logical_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
         self.parameters.logical_parameters()
     }
 }
@@ -682,16 +684,18 @@ impl ModelArgs {
     pub(crate) fn common(
         &self,
         layer: usize,
-    ) -> Result<&super::text::CommonParameters, eredu_nn::Error> {
+    ) -> Result<&super::text::CommonParameters, oi_kit_inference_nn::Error> {
         self.common.get(layer).ok_or_else(|| {
-            eredu_nn::Error::backend("Inkling common invocation is outside its declared source")
+            oi_kit_inference_nn::Error::backend(
+                "Inkling common invocation is outside its declared source",
+            )
         })
     }
     pub(crate) fn local_common(
         &self,
         layer: usize,
         local: &TextArgs,
-    ) -> Result<super::text::CommonParameters, eredu_nn::Error> {
+    ) -> Result<super::text::CommonParameters, oi_kit_inference_nn::Error> {
         let source = self.common(layer)?;
         if local == &self.text_config {
             return Ok(source.clone());
@@ -700,7 +704,7 @@ impl ModelArgs {
         let windowed = source.attention.policy.window().is_some();
         source.localized(local.query_heads(windowed), local.key_value_heads(windowed))
     }
-    fn validate_local_text(&self, local: &TextArgs) -> Result<(), eredu_nn::Error> {
+    fn validate_local_text(&self, local: &TextArgs) -> Result<(), oi_kit_inference_nn::Error> {
         if local == &self.text_config {
             return Ok(());
         }
@@ -717,16 +721,16 @@ impl ModelArgs {
             || local.moe_intermediate_size() <= 0
             || local.moe_intermediate_size() > self.text_config.moe_intermediate_size()
         {
-            return Err(eredu_nn::Error::backend("Inkling local common projection changes non-placement policy or exceeds source widths"));
+            return Err(oi_kit_inference_nn::Error::backend("Inkling local common projection changes non-placement policy or exceeds source widths"));
         }
         Ok(())
     }
     pub(crate) fn feed_forward(
         &self,
         layer: usize,
-    ) -> Result<&super::text::FeedForwardParameters, eredu_nn::Error> {
+    ) -> Result<&super::text::FeedForwardParameters, oi_kit_inference_nn::Error> {
         self.feed_forward.get(layer).ok_or_else(|| {
-            eredu_nn::Error::backend(
+            oi_kit_inference_nn::Error::backend(
                 "Inkling feed-forward invocation is outside its declared source",
             )
         })
@@ -734,10 +738,10 @@ impl ModelArgs {
     pub(crate) fn dense(
         &self,
         layer: usize,
-    ) -> Result<&super::text::DenseParameters, eredu_nn::Error> {
+    ) -> Result<&super::text::DenseParameters, oi_kit_inference_nn::Error> {
         match self.feed_forward(layer)? {
             super::text::FeedForwardParameters::Dense(p) => Ok(p),
-            _ => Err(eredu_nn::Error::backend(
+            _ => Err(oi_kit_inference_nn::Error::backend(
                 "Inkling invocation does not own a dense branch",
             )),
         }
@@ -745,10 +749,10 @@ impl ModelArgs {
     pub(crate) fn sparse(
         &self,
         layer: usize,
-    ) -> Result<&super::text::SparseParameters, eredu_nn::Error> {
+    ) -> Result<&super::text::SparseParameters, oi_kit_inference_nn::Error> {
         match self.feed_forward(layer)? {
             super::text::FeedForwardParameters::Sparse(p) => Ok(p),
-            _ => Err(eredu_nn::Error::backend(
+            _ => Err(oi_kit_inference_nn::Error::backend(
                 "Inkling invocation does not own a sparse branch",
             )),
         }
@@ -768,14 +772,15 @@ impl ModelArgs {
         &self,
         layer: usize,
         local: &TextArgs,
-    ) -> Result<super::text::FeedForwardParameters, eredu_nn::Error> {
+    ) -> Result<super::text::FeedForwardParameters, oi_kit_inference_nn::Error> {
         self.validate_local_text(local)?;
         self.feed_forward(layer)?.localized(local)
     }
     fn text_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
-        use eredu_nn::DeclareLogicalParameters;
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let mut parameters = self.pinned.logical_parameters()?;
         parameters.extend(self.common.logical_parameters()?);
         parameters.extend(self.feed_forward.logical_parameters()?);
@@ -783,11 +788,11 @@ impl ModelArgs {
         Ok(parameters)
     }
     fn validate_parameters(&self) -> Result<(), ConfigError> {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let declarations = self
             .logical_parameters()
             .map_err(|e| invalid(e.to_string()))?;
-        eredu_nn::validate_logical_parameter_topology(&declarations)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
             .map_err(|e| invalid(e.to_string()))?;
         let text_parameters = self.text_parameters().map_err(|e| invalid(e.to_string()))?;
         crate::format_references::validate_matrices(
@@ -924,10 +929,11 @@ impl ModelArgs {
         }
     }
 }
-impl eredu_nn::DeclareLogicalParameters for ModelArgs {
+impl oi_kit_inference_nn::DeclareLogicalParameters for ModelArgs {
     fn logical_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
         let mut parameters = self.text_parameters()?;
         if let Some(audio) = &self.audio_config {
             parameters.extend(audio.logical_parameters()?);

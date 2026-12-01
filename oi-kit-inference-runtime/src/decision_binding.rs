@@ -1,16 +1,17 @@
 //! Portable construction of a decision program from native resources.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     decision::{DecisionBinding, DecisionBindingFactory},
     BackendFailure, DevicePlan,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::LayerWeightResidency;
 
 /// Portable decision state over the native component cache storage.
-pub type DecisionState<B> =
-    crate::state::HybridState<<B as eredu_core::backend::LocalComponentStorage>::CacheStorage>;
+pub type DecisionState<B> = crate::state::HybridState<
+    <B as oi_kit_inference_core::backend::LocalComponentStorage>::CacheStorage,
+>;
 
 /// Family-owned construction that consumes ordinary backend mechanisms.
 pub trait PreparedDecisionProgram<B: NeuralBackend, S, M, C, I> {
@@ -40,7 +41,7 @@ pub fn bind_decision_model<D, F, P>(
 where
     D: DecisionBinding,
     F: DecisionBindingFactory<Binding = D>,
-    <D::Backend as eredu_core::backend::LocalComponentStorage>::CacheStorage:
+    <D::Backend as oi_kit_inference_core::backend::LocalComponentStorage>::CacheStorage:
         crate::state::HybridCacheStorage,
     P: PreparedDecisionProgram<
         D::Backend,

@@ -4,7 +4,7 @@ use super::{
     residual::{mixer_spec, ResidualBoundary},
 };
 use crate::decoder::StaticModules;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     residual_streams::GatedResidualSpec, DeclareLogicalParameters, EmbeddingSpec, Error,
     LinearFormatSpec, LinearSpec, LogicalParameterDeclaration, NeuralBackend, ParameterSpec,
     Tensor,
@@ -100,7 +100,7 @@ impl DeclareLogicalParameters for StaticParameters {
         if let Some(head) = &self.head {
             parameters.extend(head.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }

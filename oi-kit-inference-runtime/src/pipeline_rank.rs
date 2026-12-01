@@ -3,7 +3,7 @@ use crate::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureMergeDestination,
     PartitionOwnership, PartitionState,
 };
-use eredu_core::ParallelRankTopology;
+use oi_kit_inference_core::ParallelRankTopology;
 use std::ops::Range;
 
 /// Invalid rank-local projection of a retained execution declaration.
@@ -41,7 +41,7 @@ pub enum PipelineRankError {
     Ownership(#[from] crate::ArchitecturePartitionError),
     /// Publication coordinates are inconsistent with the selected topology.
     #[error(transparent)]
-    Topology(#[from] eredu_core::TopologyError),
+    Topology(#[from] oi_kit_inference_core::TopologyError),
     /// The output group has no publication destination.
     #[error("output group has no publication ownership")]
     MissingPublicationOwner,
@@ -426,12 +426,14 @@ fn project_pipeline_rank(
         topology,
         groups,
         ownership,
-        publication_owner: topology.global_rank_for(eredu_core::ParallelCoordinates::new(
-            0,
-            output_pipeline.ok_or(PipelineRankError::MissingPublicationOwner)?,
-            0,
-            topology.data_parallel_rank(),
-        ))?,
+        publication_owner: topology.global_rank_for(
+            oi_kit_inference_core::ParallelCoordinates::new(
+                0,
+                output_pipeline.ok_or(PipelineRankError::MissingPublicationOwner)?,
+                0,
+                topology.data_parallel_rank(),
+            ),
+        )?,
         state,
         parameter_targets,
     })

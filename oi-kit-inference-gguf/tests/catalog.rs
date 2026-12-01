@@ -1,4 +1,4 @@
-use eredu_gguf::{
+use oi_kit_inference_gguf::{
     Checkpoint, ConvertedTensor, DenseTensorSpan, DenseTensorSpanPlan, Endian, Error, GgmlType,
     LogicalDtype, MetadataValue, TensorDescriptor, TensorInput, TensorSelection,
     TensorSelectionPlan, Writer, WriterOptions,
@@ -1187,7 +1187,7 @@ fn rejects_inconsistent_shard_counts() {
 
 #[test]
 fn supplied_headers_validate_shards_and_never_open_payload_paths() {
-    use eredu_gguf::{CheckpointHeader, Limits, Reader};
+    use oi_kit_inference_gguf::{CheckpointHeader, Limits, Reader};
     let root = tempfile::tempdir().unwrap();
     let mut headers = Vec::new();
     for shard in 0..2 {

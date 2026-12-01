@@ -10,12 +10,14 @@ use crate::parameter_operations::{
 };
 use crate::residency::{PreparedResidency, ResidencyInstallation};
 use crate::{ParameterBankKey, RowResidencyRange};
-use eredu_checkpoint::recipe::RecipeCatalog;
-use eredu_core::checkpoint_mechanisms::{
+use oi_kit_inference_checkpoint::recipe::RecipeCatalog;
+use oi_kit_inference_core::checkpoint_mechanisms::{
     CheckpointEncodingMaterializer, CheckpointParameterBackend,
 };
-use eredu_core::residency::parameter_binding::preflight_bindings;
-use eredu_core::residency::{MemoryTier, OffloadConfig, ResidencyPolicy, ResidencyStorage};
+use oi_kit_inference_core::residency::parameter_binding::preflight_bindings;
+use oi_kit_inference_core::residency::{
+    MemoryTier, OffloadConfig, ResidencyPolicy, ResidencyStorage,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Invalid selected or returned independent bank resources.
@@ -191,13 +193,13 @@ impl PreparedSelectedAddressableBank {
 
 /// Admits native formats and prepares exact resident resources before opening a native pool.
 pub fn prepare_selected_addressable_bank<M: CheckpointEncodingMaterializer>(
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     catalog: AddressableBankCatalog,
     rows: &crate::SelectedRowLookups,
     support: &impl crate::RowLookupMechanismSupport,
     native: &M,
-) -> Result<PreparedAddressableBankStorage<M::Parameters>, eredu_core::BackendFailure> {
-    use eredu_core::BackendFailure;
+) -> Result<PreparedAddressableBankStorage<M::Parameters>, oi_kit_inference_core::BackendFailure> {
+    use oi_kit_inference_core::BackendFailure;
 
     let options = rows.options();
     rows.validate_binding(options.offload(), support)
@@ -216,8 +218,9 @@ pub fn prepare_selected_addressable_bank<M: CheckpointEncodingMaterializer>(
     .map_err(BackendFailure::from_error)?;
     let formats = transforms.formats().to_vec();
     let mut source = source;
-    let mut materialization: Option<eredu_checkpoint::quantization::WeightMaterializationReport> =
-        None;
+    let mut materialization: Option<
+        oi_kit_inference_checkpoint::quantization::WeightMaterializationReport,
+    > = None;
     for group in transforms.into_groups() {
         let (transform, selected) = group.into_parts();
         let (converted, rewritten, report) = materialize_addressable_bank_conversion(
@@ -255,20 +258,20 @@ pub fn prepare_selected_addressable_bank<M: CheckpointEncodingMaterializer>(
 
 /// Checks admitted bindings against native format support without reading payloads.
 pub fn preflight_addressable_bank<M: CheckpointEncodingMaterializer>(
-    source: &dyn eredu_checkpoint::store::CheckpointSource,
+    source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     entries: &[AddressableBankEntry],
     _native: &M,
-) -> Result<(), eredu_core::BackendFailure> {
+) -> Result<(), oi_kit_inference_core::BackendFailure> {
     for entry in entries {
         preflight_bindings::<M::Parameters>(source, entry.unit().bindings())
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     }
     Ok(())
 }
 
 /// Transforms one selected bank encoding group and binds its rewritten checkpoint keys.
 pub fn materialize_addressable_bank_conversion(
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     entries: Vec<AddressableBankEntry>,
     transform: crate::AddressableBindingTransform,
     selected: &BTreeSet<(ParameterBankKey, String)>,
@@ -276,14 +279,14 @@ pub fn materialize_addressable_bank_conversion(
     native: &impl CheckpointEncodingMaterializer,
 ) -> Result<
     (
-        eredu_checkpoint::store::SharedCheckpointSource,
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         Vec<AddressableBankEntry>,
-        eredu_checkpoint::quantization::WeightMaterializationReport,
+        oi_kit_inference_checkpoint::quantization::WeightMaterializationReport,
     ),
-    eredu_core::BackendFailure,
+    oi_kit_inference_core::BackendFailure,
 > {
-    use eredu_checkpoint::quantization::PreparedQuantizedSource;
-    use eredu_core::BackendFailure;
+    use oi_kit_inference_checkpoint::quantization::PreparedQuantizedSource;
+    use oi_kit_inference_core::BackendFailure;
     use std::sync::Arc;
 
     let (plan, bindings) = super::prepare_addressable_bank_quantization(
@@ -294,7 +297,7 @@ pub fn materialize_addressable_bank_conversion(
         max_working_set_bytes,
     )
     .map_err(BackendFailure::from_error)?;
-    let source: eredu_checkpoint::store::SharedCheckpointSource =
+    let source: oi_kit_inference_checkpoint::store::SharedCheckpointSource =
         Arc::new(PreparedQuantizedSource::new(source, plan).map_err(BackendFailure::from_error)?);
     let report = crate::checkpoint_quantization::realize_prepared_quantization(&source, || {
         native.weights_quantizer()
@@ -316,8 +319,8 @@ pub struct AddressableBankStorage<R> {
     members: PreparedBankParameterIndex,
     placements: BTreeMap<ParameterBankKey, AddressableBankMemberPlacement>,
     options: crate::ParameterBankLoadOptions,
-    formats: Vec<eredu_checkpoint::WeightQuantization>,
-    materialization: Option<eredu_checkpoint::quantization::WeightMaterializationReport>,
+    formats: Vec<oi_kit_inference_checkpoint::WeightQuantization>,
+    materialization: Option<oi_kit_inference_checkpoint::quantization::WeightMaterializationReport>,
 }
 
 impl<B: CheckpointParameterBackend> PreparedAddressableBankStorage<B> {
@@ -351,8 +354,8 @@ impl<R> AddressableBankStorage<R> {
         PreparedBankParameterIndex,
         BTreeMap<ParameterBankKey, AddressableBankMemberPlacement>,
         crate::ParameterBankLoadOptions,
-        Vec<eredu_checkpoint::WeightQuantization>,
-        Option<eredu_checkpoint::quantization::WeightMaterializationReport>,
+        Vec<oi_kit_inference_checkpoint::WeightQuantization>,
+        Option<oi_kit_inference_checkpoint::quantization::WeightMaterializationReport>,
     ) {
         (
             self.residency,
@@ -369,12 +372,12 @@ impl<R> AddressableBankStorage<R> {
 /// Resolves the selected local members before preparing an addressable storage pool.
 pub fn prepare_addressable_bank_members<M: CheckpointEncodingMaterializer>(
     members: &[crate::AddressableBankMember],
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     rows: &crate::SelectedRowLookups,
     support: &impl crate::RowLookupMechanismSupport,
     native: &M,
-) -> Result<PreparedAddressableBankStorage<M::Parameters>, eredu_core::BackendFailure> {
-    use eredu_core::BackendFailure;
+) -> Result<PreparedAddressableBankStorage<M::Parameters>, oi_kit_inference_core::BackendFailure> {
+    use oi_kit_inference_core::BackendFailure;
     let plans = super::plan_addressable_bank_bindings(members, &*source, |_, recipe, store| {
         native.lower_mxfp4(recipe, store)
     })

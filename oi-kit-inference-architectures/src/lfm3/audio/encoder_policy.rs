@@ -2,10 +2,10 @@
 
 use super::*;
 use crate::lfm3::audio::{placement::prepare_audio_units, ArtifactError, BindingSource};
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_runtime::{
     ExecutionGraph, ExecutionGroupSpec, ExecutionUnitAddressMap, ExecutionUnitLayout,
     LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward, RuntimeLayerState,
 };
@@ -55,7 +55,7 @@ pub struct PreparedAudioEncoder {
 impl PreparedAudioEncoder {
     pub(in crate::lfm3::audio) fn parameter_bytes(
         &self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<u64, crate::lfm3::audio::ResidentAudioError> {
         crate::lfm3::audio::placement::admit_audio_weights(
             "encoder",
@@ -69,7 +69,7 @@ impl PreparedAudioEncoder {
     pub(in crate::lfm3::audio) fn new(
         declaration: Declaration,
         weights: &BindingSource,
-        dtype: &eredu_checkpoint::recipe::RecipeDtype,
+        dtype: &oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> Result<Self, ArtifactError> {
         let (source, units) = prepare_audio_units(
             weights,
@@ -92,11 +92,11 @@ impl PreparedAudioEncoder {
 
     pub(in crate::lfm3) fn from_safetensors(
         declaration: Declaration,
-        resolution: &eredu_checkpoint::validation::ResolvedCheckpointPlan,
+        resolution: &oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan,
         source: SharedCheckpointSource,
-        dtype: eredu_checkpoint::recipe::RecipeDtype,
+        dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> Result<Self, Error> {
-        use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
+        use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
 
         let mut aliases = declaration.safetensors_recipes(resolution)?;
         let recipes = declaration
@@ -117,8 +117,11 @@ impl PreparedAudioEncoder {
         declaration: Declaration,
         source: SharedCheckpointSource,
         scope: &str,
-        recipes: std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-        dtype: eredu_checkpoint::recipe::RecipeDtype,
+        recipes: std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
+        dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> Result<Self, Error> {
         let weights =
             BindingSource::from_recipes(source, scope, recipes).map_err(Error::backend_source)?;
@@ -129,12 +132,12 @@ impl PreparedAudioEncoder {
     pub fn bind<B, M>(
         self,
         context: &<B::Tensor as Tensor>::Context,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         mechanisms: &M,
     ) -> Result<PolicyEncoder<B, M::UnitPolicy<EncoderModule<B>>>, BackendFailure>
     where
         B: NeuralBackend,
-        M: eredu_runtime::ParameterUnitMechanisms<B>,
+        M: oi_kit_inference_runtime::ParameterUnitMechanisms<B>,
     {
         let Self {
             declaration,
@@ -142,7 +145,7 @@ impl PreparedAudioEncoder {
             invocations,
             units,
         } = self;
-        let (policy, _) = eredu_runtime::bind_parameter_units(
+        let (policy, _) = oi_kit_inference_runtime::bind_parameter_units(
             mechanisms,
             source,
             invocations.clone(),
@@ -186,14 +189,14 @@ pub trait AudioEncoder<B: NeuralBackend, S> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error>;
     /// Cache geometry for one independently projected clip.
-    fn state_layout(&self) -> &eredu_runtime::StateLayout;
+    fn state_layout(&self) -> &oi_kit_inference_runtime::StateLayout;
 
     /// Projects one complete clip into decoder-width rows with fresh encoder state.
     fn project_clip(
         &mut self,
-        features: &eredu_media::audio::LogMelFeatures,
+        features: &oi_kit_inference_media::audio::LogMelFeatures,
         context: &<B::Tensor as Tensor>::Context,
-        allocate: impl FnOnce(&eredu_runtime::StateLayout) -> Result<S, BackendFailure>,
+        allocate: impl FnOnce(&oi_kit_inference_runtime::StateLayout) -> Result<S, BackendFailure>,
     ) -> Result<B::Tensor, BackendFailure> {
         let frames = i32::try_from(features.frames).map_err(BackendFailure::from_error)?;
         let bins = i32::try_from(features.mel_bins).map_err(BackendFailure::from_error)?;
@@ -312,7 +315,7 @@ where
     P: LayerwisePolicy<B, EncoderModule<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
 {
-    fn state_layout(&self) -> &eredu_runtime::StateLayout {
+    fn state_layout(&self) -> &oi_kit_inference_runtime::StateLayout {
         self.declaration.state_layout()
     }
 

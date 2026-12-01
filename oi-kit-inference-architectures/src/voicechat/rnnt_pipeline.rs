@@ -11,9 +11,9 @@ use super::{
     },
     rnnt_coordination,
 };
-use eredu_core::{DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::replicated_execution::ReplicatedCoordinator;
+use oi_kit_inference_core::{DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator;
 use std::{marker::PhantomData, ops::Range};
 
 const PROTOCOL: u64 = 0x524e4e5450500001;
@@ -34,7 +34,7 @@ pub trait RnntPredictorExecution<B: NeuralBackend> {
         if let Some(parent) = parent {
             parent.validate(self.dimensions(), &self.predictor_ownership())?;
             let f32_row = |tensor: &B::Tensor| {
-                tensor.element_type() == Some(eredu_nn::TensorElementType::F32)
+                tensor.element_type() == Some(oi_kit_inference_nn::TensorElementType::F32)
             };
             if !f32_row(parent.output())
                 || parent

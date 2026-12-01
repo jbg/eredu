@@ -3,15 +3,15 @@
 use std::{path::PathBuf, time::Instant};
 
 use clap::Parser;
-use eredu_backend_mlx::backend::runtime::generation::MlxSamplingBackend;
-use eredu_backend_mlx::native::ExecutionContext;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::backend::runtime::generation::MlxSamplingBackend;
+use oi_kit_inference_backend_mlx::native::ExecutionContext;
+use oi_kit_inference_core::{
     load_model,
     residency::{MemoryTier, OffloadConfig, TransferDirection},
     BackendSession as _,
 };
-use eredu_runtime::text_session_driver::TextPromptView;
-use eredu_runtime::{
+use oi_kit_inference_runtime::text_session_driver::TextPromptView;
+use oi_kit_inference_runtime::{
     DefaultSampler, DenseDiskStreamLoadOptions, LayerwiseLoadOptions, Sampler, WeightResidency,
 };
 use safemlx::{Array, Device, DeviceType};
@@ -59,9 +59,9 @@ struct Args {
     stream_queue_capacity: usize,
 }
 
-type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
-    eredu_backend_mlx::backend::MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+type LoadedSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
+    oi_kit_inference_backend_mlx::backend::MlxBackend<'static>,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
 
 fn main() -> anyhow::Result<()> {
@@ -105,23 +105,23 @@ fn main() -> anyhow::Result<()> {
             .with_memory_sampling(true, true);
         WeightResidency::layerwise_host(layerwise)
     };
-    let backend = eredu_backend_mlx::native::backend(stream, weights.stream());
+    let backend = oi_kit_inference_backend_mlx::native::backend(stream, weights.stream());
     let model = load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         &args.model_dir,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
-        eredu_core::ModelLoadOptions::new(
-            eredu_runtime::NormalizedLoadRequest::default().with_weight_residency(weight_residency),
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
+        oi_kit_inference_core::ModelLoadOptions::new(
+            oi_kit_inference_runtime::NormalizedLoadRequest::default()
+                .with_weight_residency(weight_residency),
         ),
     )?;
-    let mut session =
-        <LoadedSession as eredu_core::backend::ModelSessionInstaller<_>>::install_session(
-            &backend, model,
-        )?;
+    let mut session = <LoadedSession as oi_kit_inference_core::backend::ModelSessionInstaller<
+        _,
+    >>::install_session(&backend, model)?;
 
     if let Some(report) = session.dense_stream_report()? {
         let offload = report.residency().offload();
@@ -144,8 +144,11 @@ fn main() -> anyhow::Result<()> {
 
     stream.synchronize()?;
     let prompt_array = Array::from_slice(&prompt, &[1, prompt.len() as i32]);
-    let prompt_parts =
-        [eredu_backend_mlx::backend::runtime::media::input::token_ids_part(&prompt_array)?];
+    let prompt_parts = [
+        oi_kit_inference_backend_mlx::backend::runtime::media::input::token_ids_part(
+            &prompt_array,
+        )?,
+    ];
     let prefill_started = Instant::now();
     let _ = session
         .prefill(&backend, TextPromptView::new(&prompt_parts).into())?

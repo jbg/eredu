@@ -7,11 +7,11 @@ use crate::{
     residency::ResidencyDriver, DenseDiskStreamReport, ParameterUnitLayout,
     ParameterUnitStorageResources, ResidencyReport, ResidentLayerGroupReport,
 };
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::residency::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::residency::{
     ParameterConversionRetentionTrimReport, ParameterConversionTrimError, UnitRetirement,
 };
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 
 /// Exact prepared unit resources disagreed with the installed layout.
 #[derive(Debug, thiserror::Error)]
@@ -27,15 +27,15 @@ pub enum UnitStorageError {
     ResidentUnitCount,
 }
 
-type StaticPin<N> = eredu_core::residency::ResidencyLease<
-    <<N as eredu_core::residency::ResidencyStorageMechanisms>::Storage
-        as eredu_core::residency::ResidencyStorage>::Copy,
+type StaticPin<N> = oi_kit_inference_core::residency::ResidencyLease<
+    <<N as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Storage
+        as oi_kit_inference_core::residency::ResidencyStorage>::Copy,
 >;
 
 /// Static parameter pin and resident transfer protected by native retirement.
 pub type ResidentUnitRetention<N, O> = (
     <O as UnitRetirement>::RetainedResource<Option<StaticPin<N>>>,
-    <N as eredu_core::residency::ResidencyStorageMechanisms>::Transfer,
+    <N as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Transfer,
 );
 
 /// Portable owner of the residency ledger, selected unit layout and native operations.
@@ -97,7 +97,7 @@ where
     pub fn into_resident_units<B, U>(
         self,
         units: Vec<U>,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<
         ResidentUnitPolicy<B, N, O::Module<U>, ResidentUnitRetention<N, O>, O::Error>,
         O::Error,
@@ -126,7 +126,7 @@ where
                 >::try_from_named_weights(O::resident_weights(
                     &transfer, ordinal,
                 )?)
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 super::population::install_unit::<
                     <O as NativeResidentUnits<B, N::Transfer>>::Parameters,
                     _,

@@ -3,12 +3,12 @@ use super::*;
 use crate::qwen4_exp::mtp::{PredictionLimits, PredictionSpec};
 use crate::routed_text::SelectedRoutedTextRealization;
 use checkpoint::SafetensorsTableSourcePlan;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::SafetensorsCheckpointPlan,
     validation::{CatalogTensorMetadata, ResolvedCheckpointPlan, SafetensorsCatalog},
 };
-use eredu_core::cache::append_stream::AppendStreamBinding;
-use eredu_runtime::{ReplicatedTextPhysicalSource, SelectedRowLookupPlans};
+use oi_kit_inference_core::cache::append_stream::AppendStreamBinding;
+use oi_kit_inference_runtime::{ReplicatedTextPhysicalSource, SelectedRowLookupPlans};
 
 /// Header-only target, prediction and vision contract. This value needs neither a
 /// readable source nor backend resources. Source provenance becomes authoritative
@@ -41,7 +41,7 @@ impl SafetensorsCatalog for HeaderCatalog {
 }
 impl HeaderCatalog {
     pub(super) fn tensor_bytes(metadata: &CatalogTensorMetadata) -> Option<u64> {
-        use eredu_checkpoint::StoredDtype;
+        use oi_kit_inference_checkpoint::StoredDtype;
         let width = match metadata.stored_dtype {
             StoredDtype::I64 => 8u64,
             StoredDtype::F32 => 4,
@@ -55,18 +55,18 @@ impl HeaderCatalog {
             .try_fold(width, |n, &axis| n.checked_mul(axis as u64))
     }
 }
-impl eredu_checkpoint::recipe::RecipeCatalog for HeaderCatalog {
+impl oi_kit_inference_checkpoint::recipe::RecipeCatalog for HeaderCatalog {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, StoreError> {
+    ) -> Result<oi_kit_inference_checkpoint::store::TensorMetadata, StoreError> {
         let metadata = self
             .0
             .get(key)
             .ok_or_else(|| StoreError::UnknownTensor { key: key.into() })?;
         let bytes = Self::tensor_bytes(metadata)
             .ok_or_else(|| StoreError::PreparedCatalogMismatch { key: key.into() })?;
-        Ok(eredu_checkpoint::store::TensorMetadata {
+        Ok(oi_kit_inference_checkpoint::store::TensorMetadata {
             name: key.into(),
             logical_shape: metadata.shape.clone(),
             physical_shape: metadata.shape.clone(),
@@ -81,18 +81,19 @@ impl SafetensorsTargetPlan {
     /// The target and projector are selected jointly; the target-only entry rejects this intent.
     pub fn conditional_execution_plan_for_load(
         &self,
-        request: &eredu_runtime::NormalizedLoadRequest,
-        element: eredu_nn::TensorElementType,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+        element: oi_kit_inference_nn::TensorElementType,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
         vision: VisionPlan,
         physical: BTreeMap<String, ReplicatedTextPhysicalSource>,
     ) -> Result<ConditionalHeaderExecutionPlan, TargetLoadError> {
-        let eredu_runtime::MediaLoadRequest::Required(media) = request.media_execution() else {
+        let oi_kit_inference_runtime::MediaLoadRequest::Required(media) = request.media_execution()
+        else {
             return Err(TargetLoadError::MissingMediaPolicy);
         };
         let target_request = request
             .clone()
-            .with_media_execution(eredu_runtime::MediaLoadRequest::Disabled);
+            .with_media_execution(oi_kit_inference_runtime::MediaLoadRequest::Disabled);
         let target = self.execution_plan_for_load(&target_request, element, support, physical)?;
         Ok(target
             .with_vision(vision)?
@@ -211,7 +212,7 @@ impl SafetensorsTargetPlan {
             let header = &self.catalog.0[key];
             if entry.catalog_key() != key
                 || entry.source_encoding()
-                    != &eredu_checkpoint::SourceTensorEncoding::Safetensors(
+                    != &oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(
                         header.stored_dtype.clone(),
                     )
                 || Some(entry.encoded_byte_len()) != HeaderCatalog::tensor_bytes(header)
@@ -268,7 +269,7 @@ impl SafetensorsTargetPlan {
             .map(|(key, header)| {
                 (
                     key.clone(),
-                    eredu_checkpoint::store::TensorMetadata {
+                    oi_kit_inference_checkpoint::store::TensorMetadata {
                         name: key.clone(),
                         logical_shape: header.shape.clone(),
                         physical_shape: header.shape.clone(),
@@ -410,10 +411,10 @@ impl SafetensorsTargetPlan {
         limits: TargetLimits,
         row_limits: RowLookupLimits,
         policy: ResidencyPolicy,
-    ) -> Result<eredu_runtime::RowLookupDescriptors, PreparationError> {
+    ) -> Result<oi_kit_inference_runtime::RowLookupDescriptors, PreparationError> {
         let spec = self.target_spec(limits)?;
         if row_limits.requests < limits.lookup_rows {
-            return Err(eredu_runtime::RowLookupError::Budget {
+            return Err(oi_kit_inference_runtime::RowLookupError::Budget {
                 resource: "target lookup requests",
                 required: limits.lookup_rows as u64,
                 limit: row_limits.requests as u64,
@@ -432,7 +433,7 @@ impl SafetensorsTargetPlan {
                 )?);
             }
         }
-        Ok(eredu_runtime::RowLookupDescriptors::new(
+        Ok(oi_kit_inference_runtime::RowLookupDescriptors::new(
             entries,
             spec.units.len(),
         )?)
@@ -443,9 +444,9 @@ impl SafetensorsTargetPlan {
     /// through subsequent ordinary mechanism selection and source binding.
     pub fn execution_plan_for_load(
         &self,
-        request: &eredu_runtime::NormalizedLoadRequest,
-        element: eredu_nn::TensorElementType,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+        element: oi_kit_inference_nn::TensorElementType,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
         physical: BTreeMap<String, ReplicatedTextPhysicalSource>,
     ) -> Result<TargetPreparationPlan, TargetLoadError> {
         self.normalize(physical)?
@@ -455,9 +456,9 @@ impl SafetensorsTargetPlan {
     /// Retains a normalized TP/PP request through source-free mechanism selection.
     pub fn partition_execution_plan_for_load(
         &self,
-        request: &eredu_runtime::NormalizedLoadRequest,
-        element: eredu_nn::TensorElementType,
-        support: &impl eredu_runtime::RowLookupMechanismSupport,
+        request: &oi_kit_inference_runtime::NormalizedLoadRequest,
+        element: oi_kit_inference_nn::TensorElementType,
+        support: &impl oi_kit_inference_runtime::RowLookupMechanismSupport,
         physical: BTreeMap<String, ReplicatedTextPhysicalSource>,
     ) -> Result<TargetPartitionExecutionPlan, TargetLoadError> {
         let partition = super::partition_selection::load_partition_request(request)?;

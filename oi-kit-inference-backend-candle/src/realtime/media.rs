@@ -2,7 +2,7 @@
 
 use std::convert::Infallible;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     communication::pipeline::NativePipelineWorld,
     execution_control::SnapshotRetention,
     input::MediaInputLowering,

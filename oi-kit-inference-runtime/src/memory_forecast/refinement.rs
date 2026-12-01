@@ -70,7 +70,7 @@ fn estimate_refinement_inner(
     let numerical = MemoryBytes {
         lower_bytes: 0,
         upper_bytes: plan.bytes_per_vocabulary_entry.upper_bytes.map(|n| checked_mul(n, numerical_entries)).transpose()?,
-        kind: eredu_core::ObservationKind::Estimated,
+        kind: oi_kit_inference_core::ObservationKind::Estimated,
         detail: "complete refinement position scores, feedback, noise and processing envelope; independent of shortened output allowance".into(),
     };
     // Canvas tokens, selected-token retention, validity and confidence coordinates.

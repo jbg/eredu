@@ -10,20 +10,20 @@ use crate::{
     text_session_driver::capture::TextCaptureMechanisms,
 };
 #[cfg(feature = "tensor-capture")]
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::TextCaptureNative,
     intervention::{AdmittedInterventionPlan, InterventionDiscovery},
     speculative::{AdmittedSpeculativeActivations, SpeculativeActivationDiscovery},
     ModelRuntime,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{AdmittedCapturePlan, CaptureError},
     MODEL_LOGITS_OBSERVATION_PATH,
 };
 
 /// Reports observation support on the installed session and names its draft source type.
-pub trait SpeculativeGenerationBackend<S: eredu_core::BackendSession<Self>>:
-    eredu_core::TextGenerationBackend
+pub trait SpeculativeGenerationBackend<S: oi_kit_inference_core::BackendSession<Self>>:
+    oi_kit_inference_core::TextGenerationBackend
 {
     /// Backend-owned separately prepared draft model.
     type Drafter;
@@ -33,8 +33,8 @@ pub trait SpeculativeGenerationBackend<S: eredu_core::BackendSession<Self>>:
     #[cfg(feature = "tensor-capture")]
     fn speculative_activation_discovery(
         _runtime: &ModelRuntime<Self, S>,
-    ) -> Result<SpeculativeActivationDiscovery, eredu_core::capture::CaptureError> {
-        Err(eredu_core::capture::CaptureError::Unsupported(
+    ) -> Result<SpeculativeActivationDiscovery, oi_kit_inference_core::capture::CaptureError> {
+        Err(oi_kit_inference_core::capture::CaptureError::Unsupported(
             "backend has no scoped speculative activation admission".into(),
         ))
     }
@@ -44,7 +44,7 @@ pub trait SpeculativeGenerationBackend<S: eredu_core::BackendSession<Self>>:
     fn validate_speculative_activations(
         runtime: &ModelRuntime<Self, S>,
         plan: &AdmittedSpeculativeActivations,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         plan.validate(&Self::speculative_activation_discovery(runtime)?)
     }
 
@@ -52,9 +52,11 @@ pub trait SpeculativeGenerationBackend<S: eredu_core::BackendSession<Self>>:
     #[cfg(feature = "tensor-capture")]
     fn speculative_intervention_discovery(
         _runtime: &ModelRuntime<Self, S>,
-    ) -> Result<eredu_core::intervention::InterventionDiscovery, eredu_core::capture::CaptureError>
-    {
-        Err(eredu_core::capture::CaptureError::Unsupported(
+    ) -> Result<
+        oi_kit_inference_core::intervention::InterventionDiscovery,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
+        Err(oi_kit_inference_core::capture::CaptureError::Unsupported(
             "backend has no speculative tensor interventions".into(),
         ))
     }
@@ -62,10 +64,10 @@ pub trait SpeculativeGenerationBackend<S: eredu_core::BackendSession<Self>>:
     #[cfg(feature = "tensor-capture")]
     fn validate_speculative_interventions(
         _runtime: &ModelRuntime<Self, S>,
-        _capture: &eredu_core::capture::AdmittedCapturePlan,
-        _plan: &eredu_core::intervention::AdmittedInterventionPlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
-        Err(eredu_core::capture::CaptureError::Unsupported(
+        _capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+        _plan: &oi_kit_inference_core::intervention::AdmittedInterventionPlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
+        Err(oi_kit_inference_core::capture::CaptureError::Unsupported(
             "backend has no speculative tensor interventions".into(),
         ))
     }
@@ -75,12 +77,12 @@ pub trait SpeculativeGenerationBackend<S: eredu_core::BackendSession<Self>>:
     #[cfg(feature = "tensor-capture")]
     fn validate_speculative_capture(
         _runtime: &ModelRuntime<Self, S>,
-        plan: &eredu_core::capture::AdmittedCapturePlan,
-    ) -> Result<(), eredu_core::capture::CaptureError> {
+        plan: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
         if plan.is_empty() {
             Ok(())
         } else {
-            Err(eredu_core::capture::CaptureError::Unsupported(
+            Err(oi_kit_inference_core::capture::CaptureError::Unsupported(
                 "backend has no bounded speculative capture".into(),
             ))
         }
@@ -115,7 +117,7 @@ fn discover<B, N>(
     session: &TextSessionDriver<N::Resources, N>,
 ) -> Result<SpeculativeActivationDiscovery, CaptureError>
 where
-    B: eredu_core::BackendProvider,
+    B: oi_kit_inference_core::BackendProvider,
     N: TextSessionMechanisms<B> + TextCaptureMechanisms<N::Retained>,
     N::ControlTransport: PartitionCaptureHookTransport,
 {
@@ -149,11 +151,11 @@ where
     B: SpeculativeBatchBinding<Mechanisms = M>,
     M: ExternalBatchMechanisms<B>,
     M::SessionMechanisms: TextCaptureMechanisms<
-        <M::SessionMechanisms as eredu_core::backend::TextSessionNative<B>>::Retained,
+        <M::SessionMechanisms as oi_kit_inference_core::backend::TextSessionNative<B>>::Retained,
     >,
-    <M::SessionMechanisms as eredu_core::backend::TextSessionNative<B>>::ControlTransport:
+    <M::SessionMechanisms as oi_kit_inference_core::backend::TextSessionNative<B>>::ControlTransport:
         PartitionCaptureHookTransport,
-    BatchSession<B, M>: eredu_core::BackendSession<B>,
+    BatchSession<B, M>: oi_kit_inference_core::BackendSession<B>,
 {
     type Drafter = super::BatchDraft<B, M>;
 

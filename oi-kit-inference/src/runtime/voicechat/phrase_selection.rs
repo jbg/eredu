@@ -2,8 +2,8 @@
 
 use std::{num::NonZeroUsize, sync::Arc};
 
-use eredu_core::sampling::host_random::HostRandomState;
-use eredu_core::{
+use oi_kit_inference_core::sampling::host_random::HostRandomState;
+use oi_kit_inference_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate},
     BackendFailure,
 };

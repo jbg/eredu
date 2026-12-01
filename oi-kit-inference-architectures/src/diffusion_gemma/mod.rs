@@ -31,7 +31,7 @@ pub use config::{ConfigError, EncoderAttention, FamilyConfig, FamilyPolicy};
 /// invocations borrow these histories and own no second key/value state.
 pub fn state_layout(
     config: &FamilyConfig,
-) -> Result<eredu_runtime::StateLayout, eredu_runtime::StateError> {
+) -> Result<oi_kit_inference_runtime::StateLayout, oi_kit_inference_runtime::StateError> {
     let layers = config
         .text
         .layer_schedule
@@ -41,11 +41,14 @@ pub fn state_layout(
             config
                 .attention(layer)
                 .and_then(|spec| spec.state_policy(None, Vec::new()))
-                .map_err(|error| eredu_runtime::StateError::InvalidResidency(error.to_string()))
+                .map_err(|error| {
+                    oi_kit_inference_runtime::StateError::InvalidResidency(error.to_string())
+                })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    eredu_runtime::StateLayout::new(
-        eredu_core::LayerSchedule::new(layers.len(), layers)
-            .map_err(|error| eredu_runtime::StateError::InvalidResidency(error.to_string()))?,
+    oi_kit_inference_runtime::StateLayout::new(
+        oi_kit_inference_core::LayerSchedule::new(layers.len(), layers).map_err(|error| {
+            oi_kit_inference_runtime::StateError::InvalidResidency(error.to_string())
+        })?,
     )
 }

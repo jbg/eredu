@@ -8,7 +8,7 @@ use crate::execution_control::{
     snapshot_value_estimate, ForkStateEstimate, IsolatedStateCopy, IsolatedStateFork,
     SnapshotReservation, SnapshotValue,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate},
     BackendFailure,
 };
@@ -206,7 +206,7 @@ where
     P: Clone + SnapshotValue,
     S: Clone + SnapshotValue,
     R: Clone + SnapshotValue,
-    C: eredu_core::Completion,
+    C: oi_kit_inference_core::Completion,
 {
     fn estimate_fork_branch(branch: &Self::Branch) -> Result<u64, BackendFailure> {
         let model = M::estimate_fork_branch(&branch.model_state)?;

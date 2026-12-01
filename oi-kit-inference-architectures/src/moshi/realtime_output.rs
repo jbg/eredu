@@ -1,10 +1,12 @@
 //! Moshi/PersonaPlex host output projection from declared realtime channels.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     RealtimeChannelId, RealtimeChannelLayout, RealtimeDecisionDiagnostics, RealtimeOutputFrame,
     RealtimeSpeechConfig,
 };
-use eredu_runtime::{CompletedRealtimeFrame, RealtimeHostChannelValues, RealtimeIngressContract};
+use oi_kit_inference_runtime::{
+    CompletedRealtimeFrame, RealtimeHostChannelValues, RealtimeIngressContract,
+};
 
 /// Architecture-owned mapping from canonical Moshi channels to public codec frames.
 #[derive(Debug, Clone)]
@@ -24,7 +26,7 @@ impl MoshiRealtimeOutputProjection {
 }
 
 impl
-    eredu_runtime::RealtimeHostOutputProjection<
+    oi_kit_inference_runtime::RealtimeHostOutputProjection<
         CompletedRealtimeFrame<RealtimeHostChannelValues, RealtimeDecisionDiagnostics>,
     > for MoshiRealtimeOutputProjection
 {
@@ -35,7 +37,7 @@ impl
         self,
         frame: CompletedRealtimeFrame<RealtimeHostChannelValues, RealtimeDecisionDiagnostics>,
     ) -> Result<Self::Output, Self::Error> {
-        eredu_runtime::validate_completed_realtime_host_frame(&frame)
+        oi_kit_inference_runtime::validate_completed_realtime_host_frame(&frame)
             .map_err(MoshiRealtimeOutputError::HostValues)?;
         if frame.channels() != &self.channels {
             return Err(MoshiRealtimeOutputError::LayoutMismatch);
@@ -132,7 +134,7 @@ fn batch_major(columns: &[&[i32]], batch: usize) -> Result<Vec<i32>, MoshiRealti
 pub enum MoshiRealtimeOutputError {
     /// A host payload violates its declared geometry, kind or domain.
     #[error(transparent)]
-    HostValues(#[from] eredu_runtime::RealtimeChannelIngressError),
+    HostValues(#[from] oi_kit_inference_runtime::RealtimeChannelIngressError),
     /// Completion and selected architecture differ.
     #[error("completed realtime layout differs from the selected Moshi layout")]
     LayoutMismatch,

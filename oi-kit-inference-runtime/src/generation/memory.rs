@@ -1,6 +1,6 @@
 use super::{DefaultSampler, GenerationSampler, MirostatV2Sampler};
-use eredu_core::{TextGenerationConfig, TextSamplingStrategy};
-use eredu_nn::{
+use oi_kit_inference_core::{TextGenerationConfig, TextSamplingStrategy};
+use oi_kit_inference_nn::{
     mechanism_memory::{MechanismInvocation, SamplingMode},
     Error, TensorElementType,
 };

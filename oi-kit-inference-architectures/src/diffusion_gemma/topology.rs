@@ -1,8 +1,8 @@
 //! Cold invocation geometry uses the same projection declarations as construction.
 use super::FamilyConfig;
 use crate::gemma4::FeedForwardPolicy;
-use eredu_nn::{AttentionArithmetic, Error};
-use eredu_runtime::execution_topology::*;
+use oi_kit_inference_nn::{AttentionArithmetic, Error};
+use oi_kit_inference_runtime::execution_topology::*;
 
 /// Shared context/refinement stack; shared matrices retain one parameter identity.
 pub(crate) fn text(config: &FamilyConfig) -> Result<TextExecutionTopology, Error> {
@@ -51,7 +51,7 @@ pub(crate) fn text(config: &FamilyConfig) -> Result<TextExecutionTopology, Error
                 value_width: attention_spec.geometry.value_dimensions() as u64,
                 input_scores: args.attention_arithmetic == AttentionArithmetic::InputScores,
                 float32_attention: args.attention_arithmetic
-                    == eredu_nn::AttentionArithmetic::Float32,
+                    == oi_kit_inference_nn::AttentionArithmetic::Float32,
                 softcap: false,
                 sinks: false,
                 projections: attention,

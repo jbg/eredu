@@ -1,5 +1,7 @@
-use eredu_core::session_authority::{RetainedExecutionPayload, RetainedPayloadOperation};
-use eredu_core::speculative::assistant::ExternalAssistantBinder;
+use oi_kit_inference_core::session_authority::{
+    RetainedExecutionPayload, RetainedPayloadOperation,
+};
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder;
 
 use super::*;
 use crate::backend::ordinary_retirement::{self, OrdinaryRetirement};
@@ -8,7 +10,7 @@ use crate::{
     backend::runtime::checkpoint::store::MlxParameterMaterializationContext,
     native::MlxComponentBinder,
 };
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::CheckpointSource};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::CheckpointSource};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -69,7 +71,7 @@ impl ExternalAssistantBinder for MlxAssistantBinder {
         recipe: &DerivedWeightRecipe,
         source: &dyn CheckpointSource,
     ) -> Result<u64, Error> {
-        eredu_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
+        oi_kit_inference_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
             recipe, source,
         )
         .map_err(Error::ArchitectureModel)
@@ -219,10 +221,13 @@ impl<P: 'static> RetainedExecutionPayload for MlxDraftStorage<P> {
     }
 }
 
-impl<P: 'static> eredu_core::capability::NativePlacementMemory for MlxDraftStorage<P> {
+impl<P: 'static> oi_kit_inference_core::capability::NativePlacementMemory for MlxDraftStorage<P> {
     fn placement_memory(
         &self,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::capability::ParameterMemoryFacts,
+        oi_kit_inference_core::BackendFailure,
+    > {
         crate::composition::mlx::capability::placement_memory(&self.payload.stream)
     }
 
@@ -261,10 +266,10 @@ impl<Dispatch: 'static, P: 'static> MlxDraftBinding<Dispatch, P> {
     }
 }
 
-impl<Dispatch: 'static, P: 'static> eredu_core::automatic::DraftBindingResources
+impl<Dispatch: 'static, P: 'static> oi_kit_inference_core::automatic::DraftBindingResources
     for MlxDraftBinding<Dispatch, P>
 {
-    type Generation = eredu_core::backend::AdvancedTextGeneration;
+    type Generation = oi_kit_inference_core::backend::AdvancedTextGeneration;
     type Backend = crate::backend::MlxBackend<'static, Dispatch>;
     type AssistantBinder = MlxAssistantBinder;
     type Payload = P;
@@ -281,7 +286,7 @@ impl<Dispatch: 'static, P: 'static> eredu_core::automatic::DraftBindingResources
         &self,
     ) -> (
         &Self::Backend,
-        <Self::Backend as eredu_core::ModelLoadingBackend>::Binding,
+        <Self::Backend as oi_kit_inference_core::ModelLoadingBackend>::Binding,
     ) {
         (
             &self.backend,
@@ -292,7 +297,7 @@ impl<Dispatch: 'static, P: 'static> eredu_core::automatic::DraftBindingResources
     fn finish_binding(
         mut self,
         value: P,
-    ) -> Result<Self::Resources, eredu_core::AutomaticPlanningError> {
+    ) -> Result<Self::Resources, oi_kit_inference_core::AutomaticPlanningError> {
         let stream = self.backend.stream();
         let payload = Rc::new(OrdinaryRetirement::new(DrafterPayload {
             payload: value,
@@ -302,7 +307,7 @@ impl<Dispatch: 'static, P: 'static> eredu_core::automatic::DraftBindingResources
         self.recovery.seal();
         let status = self.recovery.wait();
         if !status.settled || status.failed || status.blocked {
-            return Err(eredu_core::AutomaticPlanningError::Backend {
+            return Err(oi_kit_inference_core::AutomaticPlanningError::Backend {
                 operation: "realize_external_drafter",
                 message: "native drafter materialization failed or remains unresolved".into(),
             });
@@ -314,12 +319,12 @@ impl<Dispatch: 'static, P: 'static> eredu_core::automatic::DraftBindingResources
             poisoned: self.poisoned,
             _retirement: ordinary_retirement::ReclaimOnDrop,
         };
-        stream
-            .synchronize()
-            .map_err(|error| eredu_core::AutomaticPlanningError::Backend {
+        stream.synchronize().map_err(|error| {
+            oi_kit_inference_core::AutomaticPlanningError::Backend {
                 operation: "complete_external_drafter_load",
                 message: error.to_string(),
-            })?;
+            }
+        })?;
         Ok(retained)
     }
 }

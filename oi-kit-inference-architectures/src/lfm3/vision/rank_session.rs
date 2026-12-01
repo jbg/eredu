@@ -1,14 +1,14 @@
 //! Portable execution of a bound vision and decoder rank.
 
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::PreparedModelInput;
-use eredu_core::{
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::PreparedModelInput;
+use oi_kit_inference_core::{
     capture::CaptureRequestShape, BackendFailure, CapabilityError, DistributedCommitEpoch,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     execution_control::SessionState, prefill::RetainedPrefillAdvance, BoundComponentPipeline,
     DecoderPipelineState, LayerwisePolicy, PreparedInputCacheIdentity, RuntimeStateComponents,
     UnitPolicyResidency,
@@ -25,17 +25,17 @@ use crate::{
 };
 
 /// Architecture-owned VL rank assembled from portable component mechanisms.
-pub(crate) struct VlRankSession<B: eredu_nn::NeuralBackend, P, D, S> {
+pub(crate) struct VlRankSession<B: oi_kit_inference_nn::NeuralBackend, P, D, S> {
     vision: PolicyVision<B, P>,
     decoder: PreparedVlDecoderStage<D>,
     driver: VlSessionDriver<S>,
     capabilities: crate::capability::CapabilityEstimate,
-    session: eredu_core::SessionCapabilities,
-    residency: eredu_runtime::LayerWeightResidency,
+    session: oi_kit_inference_core::SessionCapabilities,
+    residency: oi_kit_inference_runtime::LayerWeightResidency,
     epoch: DistributedCommitEpoch,
 }
 
-impl<B: eredu_nn::NeuralBackend, P, D, S> VlRankSession<B, P, D, S> {
+impl<B: oi_kit_inference_nn::NeuralBackend, P, D, S> VlRankSession<B, P, D, S> {
     pub(crate) fn new(
         bound: BoundVlRankSession<PolicyVision<B, P>, PreparedVlDecoderStage<D>, S>,
     ) -> Self {
@@ -66,7 +66,7 @@ where
     fn capabilities(&self) -> &crate::capability::CapabilityEstimate {
         &self.capabilities
     }
-    fn session_capabilities(&self) -> eredu_core::SessionCapabilities {
+    fn session_capabilities(&self) -> oi_kit_inference_core::SessionCapabilities {
         self.session
     }
     fn state(&self) -> &SessionState<S> {
@@ -78,18 +78,20 @@ where
     fn publication(
         &self,
     ) -> Option<(
-        eredu_runtime::PartitionOutputPublication,
-        eredu_runtime::PartitionOutputAuthority,
+        oi_kit_inference_runtime::PartitionOutputPublication,
+        oi_kit_inference_runtime::PartitionOutputAuthority,
     )> {
         Some((self.decoder.publication, self.decoder.output))
     }
-    fn component_residency(&self) -> Result<Vec<eredu_runtime::ResidencyReport>, BackendFailure> {
+    fn component_residency(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_runtime::ResidencyReport>, BackendFailure> {
         Ok(vec![
             self.vision.policy().residency()?,
             self.decoder.pipeline.residency()?,
         ])
     }
-    fn decoder_residency(&self) -> eredu_runtime::LayerWeightResidency {
+    fn decoder_residency(&self) -> oi_kit_inference_runtime::LayerWeightResidency {
         self.residency
     }
     fn input_plans(
@@ -129,7 +131,10 @@ where
         &mut self,
         cursor: &mut Self::Cursor,
         context: &<B::Tensor as Tensor>::Context,
-        _: &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+        _: &mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
     ) -> Result<Option<RetainedPrefillAdvance<B::Tensor>>, BackendFailure> {
         let vision = &mut self.vision;
         let state = self.driver.state_mut().get_mut();
@@ -165,7 +170,10 @@ where
         &mut self,
         tokens: Result<B::Tensor, BackendFailure>,
         context: &<B::Tensor as Tensor>::Context,
-        _: &mut dyn eredu_runtime::ActivationObserver<B::Tensor, eredu_nn::Error>,
+        _: &mut dyn oi_kit_inference_runtime::ActivationObserver<
+            B::Tensor,
+            oi_kit_inference_nn::Error,
+        >,
     ) -> Result<B::Tensor, BackendFailure> {
         let input = match tokens {
             Ok(ref tokens) => Ok(Lfm3Input::Text(LayeredInput { tokens, mask: None })),

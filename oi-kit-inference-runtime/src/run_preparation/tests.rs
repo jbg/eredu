@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     consensus::{BoundedConsensusTransport, ConsensusTransport},
     BoundedCompletionOutcome, Submission,
 };
@@ -168,13 +168,14 @@ fn ranks<R: Send>(
                         fenced: AtomicBool::new(false),
                         fault: if rank == 1 { fault } else { Fault::None },
                     };
-                    let manifest = eredu_core::communication::CommunicationManifest::new(
-                        2,
-                        rank,
-                        vec![],
-                        vec![],
-                    )
-                    .unwrap();
+                    let manifest =
+                        oi_kit_inference_core::communication::CommunicationManifest::new(
+                            2,
+                            rank,
+                            vec![],
+                            vec![],
+                        )
+                        .unwrap();
                     let identity = crate::establish_communication_session(
                         &transport,
                         &manifest,
@@ -385,8 +386,13 @@ fn exhausted_accounting_and_unsupported_completion_submit_nothing() {
 #[test]
 fn repeated_setup_identity_cannot_attach_to_another_preparation_owner() {
     ranks(Fault::None, |rank, transport, owner| {
-        let manifest =
-            eredu_core::communication::CommunicationManifest::new(2, rank, vec![], vec![]).unwrap();
+        let manifest = oi_kit_inference_core::communication::CommunicationManifest::new(
+            2,
+            rank,
+            vec![],
+            vec![],
+        )
+        .unwrap();
         let other = crate::establish_communication_session(
             transport,
             &manifest,
@@ -411,10 +417,10 @@ fn repeated_setup_identity_cannot_attach_to_another_preparation_owner() {
     });
 }
 
-fn schedule_state(index: usize) -> eredu_core::SpeculativeScheduleState {
-    eredu_core::SpeculativeScheduleState {
-        request: eredu_core::SpeculativeRequestId::new(index),
-        status: eredu_core::SpeculativeRequestStatus::TargetVerificationInFlight,
+fn schedule_state(index: usize) -> oi_kit_inference_core::SpeculativeScheduleState {
+    oi_kit_inference_core::SpeculativeScheduleState {
+        request: oi_kit_inference_core::SpeculativeRequestId::new(index),
+        status: oi_kit_inference_core::SpeculativeRequestStatus::TargetVerificationInFlight,
         cancellation_requested: false,
         verification_complete: false,
         verification_deadline_expired: false,
@@ -483,8 +489,11 @@ fn speculative_table_and_lifecycle_mismatches_fence_all_participants() {
                     0 => {
                         states.pop();
                     }
-                    1 => states[0].status = eredu_core::SpeculativeRequestStatus::ReadyToDraft,
-                    _ => states[0].request = eredu_core::SpeculativeRequestId::new(7),
+                    1 => {
+                        states[0].status =
+                            oi_kit_inference_core::SpeculativeRequestStatus::ReadyToDraft
+                    }
+                    _ => states[0].request = oi_kit_inference_core::SpeculativeRequestId::new(7),
                 }
             }
             assert!(owner
@@ -528,7 +537,7 @@ fn speculative_scheduler_exchange_failures_are_confirmed_before_return() {
 
 #[test]
 fn decoding_commands_reach_every_rank_and_cancellation_wins_without_refunding_transport() {
-    use eredu_core::decoding::{DecodingCoordination, DecodingMode, SpeculationOptions};
+    use oi_kit_inference_core::decoding::{DecodingCoordination, DecodingMode, SpeculationOptions};
     let modes = [
         DecodingMode::Autoregressive,
         DecodingMode::Diffusion { policy: None },
@@ -572,7 +581,7 @@ fn decoding_commands_reach_every_rank_and_cancellation_wins_without_refunding_tr
 
 #[test]
 fn conflicting_decoding_commands_reject_without_model_work_and_allow_corrected_retry() {
-    use eredu_core::decoding::{DecodingCoordination, DecodingMode, SpeculationOptions};
+    use oi_kit_inference_core::decoding::{DecodingCoordination, DecodingMode, SpeculationOptions};
     ranks(Fault::None, |rank, transport, owner| {
         let local = DecodingCoordination {
             active: DecodingMode::Autoregressive,
@@ -607,7 +616,7 @@ fn conflicting_decoding_commands_reject_without_model_work_and_allow_corrected_r
 
 #[test]
 fn decoding_control_exchange_failures_are_confirmed_and_fence_before_model_work() {
-    use eredu_core::decoding::{DecodingCoordination, DecodingMode};
+    use oi_kit_inference_core::decoding::{DecodingCoordination, DecodingMode};
     for fault in [
         Fault::Decode,
         Fault::Short,

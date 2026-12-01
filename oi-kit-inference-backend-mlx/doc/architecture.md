@@ -1,32 +1,32 @@
 # MLX backend architecture
 
-This guide describes the MLX-specific realization of Eredu's
+This guide describes the MLX-specific realization of oi-kit-inference's
 [backend-neutral architecture](../../doc/backend-architecture.md). Model-family
 configuration, checkpoint schemas, parameter topology, execution equations,
-and state geometry live in `eredu-architectures`. Portable composition binds
+and state geometry live in `oi-kit-inference-architectures`. Portable composition binds
 selected models using the MLX storage and execution mechanisms supplied here.
 
 ## Public surfaces
 
-Reusable mechanics are rooted at `eredu_backend_mlx::backend::{nn, runtime,
+Reusable mechanics are rooted at `oi_kit_inference_backend_mlx::backend::{nn, runtime,
 ...}`. The `native` module is an explicit escape hatch for backend tooling that
 needs mechanism bindings, execution contexts, or random state. Raw MLX
 arrays, streams, devices, operations, and distributed groups retain their
 canonical `safemlx` paths instead of being re-exported by the backend. The flat
-crate root exposes the narrow adapters used by the `eredu` facade.
+crate root exposes the narrow adapters used by the `oi-kit-inference` facade.
 
 - `backend::MlxBackend` provides native resources for model and session
   binding and owns its execution and weight-materialization streams.
 - `backend::nn::shared::MlxNeuralBackend` is the stateless selector that
   implements neutral neural, parameter, submission, and transfer traits.
 - `MlxTensor` is a transparent, zero-copy wrapper around `safemlx::Array` and
-  implements `eredu_nn::Tensor`.
+  implements `oi_kit_inference_nn::Tensor`.
 - The portable text driver constructs and owns the installed executable,
   together with the exact native cache and distributed context. MLX supplies
   borrowed binding resources and realizes communication from the agreed
   manifest. The portable rank visitors retain the realized handles directly.
 
-The crate never depends on the `eredu` facade. MLX arrays, streams, devices,
+The crate never depends on the `oi-kit-inference` facade. MLX arrays, streams, devices,
 events, groups, and exceptions do not appear in neutral core or facade
 signatures.
 
@@ -70,7 +70,7 @@ binding, host media processing, admission/report assembly, replicated-session
 construction, and logical distributed placement come from neutral crates.
 Public native checkpoint types include MLX materializers, materialized
 tensors, and native errors. Checkpoint conversion options, reports, shard
-discovery and publication use the portable `eredu-checkpoint` APIs. The MLX
+discovery and publication use the portable `oi-kit-inference-checkpoint` APIs. The MLX
 packer handles selected dense tensors through that crate's encoding contract.
 
 GGUF family selection and structural admission use the architecture registry.
@@ -101,7 +101,7 @@ The facade's `mlx` feature selects this adapter. Its weak `metal`, `cuda`,
 `image`, `audio`, and `nccl` features configure the adapter but do not select
 it. Direct CUDA facade builds therefore use `--no-default-features` with
 `--features mlx,cuda`; `metal` and `cuda` are mutually exclusive. The
-`eredu-cli` `metal` and `cuda` convenience features both select `mlx`, and
+`oi-kit-inference-cli` `metal` and `cuda` convenience features both select `mlx`, and
 `nccl` selects `cuda`.
 
 This crate has no default features and disables `safemlx` defaults, so direct
@@ -109,13 +109,13 @@ users explicitly select native execution support. Enable `image` or `audio`
 for the corresponding processor support. Neutral codec constructors use the
 base generic checkpoint and parameter-materialization mechanisms.
 
-Application clients pass `eredu_core::ExecutionPlan` and this crate's
-`MlxBackendFactory` to `eredu::api::LoadedModel::load_execution_plan`. Models,
+Application clients pass `oi_kit_inference_core::ExecutionPlan` and this crate's
+`MlxBackendFactory` to `oi_kit_inference::api::LoadedModel::load_execution_plan`. Models,
 requests, and controls retain their backend parameters. `ExecutionPlan`
-provides portable policy for `eredu::api::inspect_execution`.
+provides portable policy for `oi_kit_inference::api::inspect_execution`.
 Backend tooling may
 instead pass a checked neutral `ParallelRankTopology` and a process-local
-`native::DeviceAssignment` through `eredu_core::ModelLoadOptions`. Selection
+`native::DeviceAssignment` through `oi_kit_inference_core::ModelLoadOptions`. Selection
 projects the architecture's exact groups and routes into an opaque manifest
 before payload access. The neutral runtime validates complete-world groups,
 routes, capabilities, and realization waves before MLX binds the prepared
@@ -139,7 +139,7 @@ Completed output is observed through `BackendSession::observe_output`.
 With `tensor-capture`, bounded execution binds architecture-named activation
 points to capture plans and delivers distributed values according to their
 selected producer layout. Comparison policy,
-statistics, and evaluation drivers remain in `eredu-evaluation`.
+statistics, and evaluation drivers remain in `oi-kit-inference-evaluation`.
 
 Collective support is reported only when the backend instance has an attached
 world communicator. Realtime Moshi and PersonaPlex routes report

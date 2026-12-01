@@ -1,12 +1,12 @@
 //! Backend-neutral causal-model and token-sampling contracts.
 
 use crate::execution_control::TokenChoiceController;
-use eredu_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
-use eredu_core::{
+use oi_kit_inference_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
+use oi_kit_inference_core::{
     generation::ResolvedGenerationConfig, SpeculativeTokenFilterController, TokenFilter,
     TokenFilterController,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 pub(crate) mod host_sampling;
 mod memory;
@@ -19,7 +19,7 @@ pub use memory::sampling_invocation;
 /// Conservative logical retention for an independently owned command mailbox.
 /// Includes its mutex, saved policy and shared-owner bookkeeping.
 pub fn mode_mailbox_bytes() -> u64 {
-    (std::mem::size_of::<std::sync::Mutex<eredu_core::decoding::DecodingState>>()
+    (std::mem::size_of::<std::sync::Mutex<oi_kit_inference_core::decoding::DecodingState>>()
         + 4 * std::mem::size_of::<usize>()) as u64
 }
 
@@ -71,9 +71,9 @@ pub trait SpeculativeSampler<B: SamplingBackend> {
         _token: u32,
         _domain: TokenDomain,
         _position: usize,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError> {
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError> {
         Err(
-            eredu_core::speculative::SpeculativeControlError::Unsupported(
+            oi_kit_inference_core::speculative::SpeculativeControlError::Unsupported(
                 "sampler has no token forcing",
             ),
         )
@@ -133,7 +133,7 @@ pub trait SpeculativeSampler<B: SamplingBackend> {
         context: &B::Context,
         capture: impl FnOnce(
             &B::Logits,
-            Option<eredu_core::capture::CaptureTokenDomain<'_>>,
+            Option<oi_kit_inference_core::capture::CaptureTokenDomain<'_>>,
         ) -> Result<B::Logits, B::Error>,
     ) -> Result<B::Logits, B::Error>
     where
@@ -163,7 +163,7 @@ pub trait SpeculativeSampler<B: SamplingBackend> {
         context: &B::Context,
         capture: impl FnOnce(
             &B::Logits,
-            Option<eredu_core::capture::CaptureTokenDomain<'_>>,
+            Option<oi_kit_inference_core::capture::CaptureTokenDomain<'_>>,
         ) -> Result<B::Logits, B::Error>,
     ) -> Result<B::Logits, B::Error>
     where
@@ -285,7 +285,7 @@ where
         context: &B::Context,
         capture: impl FnOnce(
             &B::Logits,
-            Option<eredu_core::capture::CaptureTokenDomain<'_>>,
+            Option<oi_kit_inference_core::capture::CaptureTokenDomain<'_>>,
         ) -> Result<B::Logits, B::Error>,
     ) -> Result<B::Logits, B::Error> {
         let decision = self
@@ -304,9 +304,9 @@ where
         token: u32,
         domain: TokenDomain,
         position: usize,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError> {
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError> {
         use crate::execution_control::TokenChoiceError;
-        use eredu_core::speculative::SpeculativeControlError;
+        use oi_kit_inference_core::speculative::SpeculativeControlError;
         self.controller
             .force_at(token, domain, position)
             .map_err(|error| match error {
@@ -386,7 +386,7 @@ where
         context: &B::Context,
         capture: impl FnOnce(
             &B::Logits,
-            Option<eredu_core::capture::CaptureTokenDomain<'_>>,
+            Option<oi_kit_inference_core::capture::CaptureTokenDomain<'_>>,
         ) -> Result<B::Logits, B::Error>,
     ) -> Result<B::Logits, B::Error> {
         let decision = self
@@ -543,7 +543,10 @@ pub struct GenerationSampler {
 impl crate::execution_control::SnapshotValue for GenerationSampler {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
         crate::execution_control::snapshot_value_estimate::<Self>([self
             .generated_tokens
             .estimate_snapshot_value()])
@@ -552,7 +555,7 @@ impl crate::execution_control::SnapshotValue for GenerationSampler {
     fn copy_snapshot_value(
         &self,
         retention: &crate::execution_control::SnapshotRetention,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Ok(Self {
             generated_tokens: self.generated_tokens.copy_snapshot_value(retention)?,
             ..*self

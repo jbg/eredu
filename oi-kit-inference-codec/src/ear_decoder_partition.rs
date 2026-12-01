@@ -5,10 +5,10 @@ use crate::{
     streaming::StreamPhase,
     Error,
 };
-use eredu_core::communication::BoundaryTensorDtype as Dtype;
-use eredu_core::communication::CommunicationRouteId;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+use oi_kit_inference_core::communication::CommunicationRouteId;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureBoundaryError, ArchitectureBoundaryValue,
     ArchitecturePartition, BoundaryTensorDimension as Dim, BoundaryTensorSpec, ComponentAdapter,
     ComponentDefinition, LayeredForwardState, LayeredPartitionInput, LayeredPartitionOutput,
@@ -18,7 +18,7 @@ use eredu_runtime::{
 use std::{collections::BTreeMap, ops::Range};
 
 fn boundary_error(error: ArchitectureBoundaryError) -> Error {
-    eredu_nn::Error::backend_source(error).into()
+    oi_kit_inference_nn::Error::backend_source(error).into()
 }
 
 /// Request identity and exact completed global cut accompanying an activation.
@@ -128,7 +128,7 @@ impl ArchitectureBoundary for DecoderBoundarySchema {
         )?])
     }
     fn decode<T>(&self, tensors: Vec<T>) -> Result<DecoderBoundary<T>, ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         Ok(DecoderBoundary {
             request: tensors.into_iter().next().expect("validated cardinality"),
         })
@@ -468,16 +468,18 @@ impl<T: Tensor> DecoderRuntimeState<T> {
         Ok(next)
     }
 }
-impl<T: Tensor> eredu_nn::RetainedTensorRoots<T> for DecoderRuntimeState<T> {
+impl<T: Tensor> oi_kit_inference_nn::RetainedTensorRoots<T> for DecoderRuntimeState<T> {
     fn visit_retained_tensors<'a>(&'a self, visitor: &mut dyn FnMut(&'a T)) {
-        eredu_nn::RetainedTensorRoots::visit_retained_tensors(&self.value, visitor);
+        oi_kit_inference_nn::RetainedTensorRoots::visit_retained_tensors(&self.value, visitor);
     }
 }
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate},
     BackendFailure,
 };
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 impl SnapshotValue for DecoderPartitionStateIdentity {
     fn estimate_snapshot_value(&self) -> Result<SnapshotEstimate, BackendFailure> {
         snapshot_value_estimate::<Self>([
@@ -619,7 +621,7 @@ impl<B: DistributedNeuralBackend>
         input: LayeredPartitionInput<'_, B::Tensor, DecoderBoundary<B::Tensor>>,
         mask: Option<&B::Tensor>,
         state: &mut DecoderRuntimeState<B::Tensor>,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
     ) -> Result<LayeredForwardState<B::Tensor, DecoderForward>, Error> {
         if mask.is_some() || selected.first_state_ordinal != 0 {
             return Err(invalid(
@@ -714,11 +716,11 @@ impl<B: DistributedNeuralBackend>
         input: Self::Input<'a>,
         incoming: Option<(B::Tensor, DecoderBoundary<B::Tensor>)>,
         state: &mut DecoderRuntimeState<B::Tensor>,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
         _: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, DecoderForward>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if selected.first_state_ordinal != 0 {
             return Err(invalid(

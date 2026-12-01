@@ -1,7 +1,7 @@
 //! Portable erasure and invocation of a typed retained prefill session.
 
-use eredu_checkpoint::quantization::WeightMaterializationReport;
-use eredu_core::{
+use oi_kit_inference_checkpoint::quantization::WeightMaterializationReport;
+use oi_kit_inference_core::{
     capture::CaptureRequestShape,
     communication::CommunicationAuthority,
     input::PreparedInputInspector,
@@ -20,7 +20,7 @@ use crate::{
     ActivationObserver, CacheResidencyReport, CapabilityEstimate, DenseDiskStreamReport,
     ResidencyReport,
 };
-use eredu_core::PreparedModelInput;
+use oi_kit_inference_core::PreparedModelInput;
 
 use super::{
     erased_text::{ErasedTextExecutable, InstalledTextExecutable},
@@ -29,7 +29,7 @@ use super::{
     },
     PreparedTextSessionFacts,
 };
-use eredu_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::backend::TextExecutableTypes;
 
 /// Native conversions used by portable text invocation.
 pub trait TextTensorMechanisms: TextExecutableTypes {
@@ -39,7 +39,7 @@ pub trait TextTensorMechanisms: TextExecutableTypes {
     type TensorObserver: ObserverTensorMapping<
         InvocationTensor = Self::Tensor,
         ObserverTensor = Self::InvocationTensor,
-        InvocationError = eredu_nn::Error,
+        InvocationError = oi_kit_inference_nn::Error,
         ObserverError = Self::Error,
     >;
 
@@ -58,7 +58,7 @@ pub trait TextTensorMechanisms: TextExecutableTypes {
 
 /// Native state and communication observations needed by retained execution.
 pub trait RetainedTextMechanisms:
-    TextTensorMechanisms<Tensor: eredu_nn::Tensor<Context = Self::Context>>
+    TextTensorMechanisms<Tensor: oi_kit_inference_nn::Tensor<Context = Self::Context>>
 {
     /// State backing the installed decoder.
     type State: TextSnapshotStorage<Self::Context> + 'static;
@@ -105,7 +105,7 @@ where
     }
     let admitted = session.session_capabilities();
     let realized = SessionCapabilities::new(false, admitted.output_observation(), false);
-    eredu_core::SessionAdmission::new(admitted).validate(realized)?;
+    oi_kit_inference_core::SessionAdmission::new(admitted).validate(realized)?;
     let facts = PreparedTextSessionFacts::from_parts(
         session.capabilities().clone(),
         session
@@ -205,7 +205,7 @@ where
         &self,
     ) -> Option<(
         &M::Group,
-        &eredu_core::communication::CommunicationAuthority,
+        &oi_kit_inference_core::communication::CommunicationAuthority,
         &M::Context,
         usize,
     )> {

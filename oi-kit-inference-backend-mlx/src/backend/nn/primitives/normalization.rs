@@ -1,6 +1,6 @@
 //! Backend-owned RMS normalization.
 
-use eredu_backend_mlx_macros::PhysicalParameters;
+use oi_kit_inference_backend_mlx_macros::PhysicalParameters;
 use safemlx::{error::Exception, Array, Dtype, Stream};
 
 use crate::module::{Module, PhysicalParam};

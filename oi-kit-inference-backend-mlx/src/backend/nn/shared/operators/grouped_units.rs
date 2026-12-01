@@ -1,5 +1,5 @@
 use super::*;
-use eredu_nn::{GroupedUnitBatch, GroupedUnitObserver};
+use oi_kit_inference_nn::{GroupedUnitBatch, GroupedUnitObserver};
 
 struct NativeUnitObserver<'a> {
     inner: &'a mut dyn GroupedUnitObserver<MlxTensor>,

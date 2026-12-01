@@ -1,5 +1,5 @@
 use super::*;
-use eredu_runtime::memory_forecast::{
+use oi_kit_inference_runtime::memory_forecast::{
     ConditionedAssistantMemoryProfile, ConditionedPredictionBody, ConditionedPredictionScoring,
     ConditionedPredictionTopology, SpeculativeForecastSession, SpeculativeMemoryProfile,
 };
@@ -11,9 +11,9 @@ struct ConditionedFixture {
 impl SpeculativeForecastSession<MockBackend, ConditionedFixture> for MockSession {
     fn speculative_memory_profile(
         _: &ModelRuntime<MockBackend, Self>,
-        drafting: &eredu_core::SpeculativeDraft<'_, ConditionedFixture>,
+        drafting: &oi_kit_inference_core::SpeculativeDraft<'_, ConditionedFixture>,
     ) -> Result<Option<SpeculativeMemoryProfile>, GenerationForecastError> {
-        let eredu_core::SpeculativeDraft::External(assistant) = drafting else {
+        let oi_kit_inference_core::SpeculativeDraft::External(assistant) = drafting else {
             panic!("external fixture required")
         };
         Ok(Some(SpeculativeMemoryProfile {
@@ -56,16 +56,16 @@ fn fixture_conditioned_profile(scratch: MemoryBytes) -> ConditionedAssistantMemo
                 candidates: 5,
             },
         },
-        parameters: eredu_core::speculative::SpeculativeParameterMemoryObservation {
+        parameters: oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation {
             parameters: base.parameters,
             parameter_conversions: Some(vec![]),
             available: base.available,
             allocator_cache_limit: base.allocator_cache_limit,
         },
-        residency: eredu_runtime::LayerWeightResidency::FullyResident,
+        residency: oi_kit_inference_runtime::LayerWeightResidency::FullyResident,
         parameter_bounds: None,
         parameter_loading: Some(
-            eredu_runtime::memory_forecast::ParameterLoadingMemoryProfile {
+            oi_kit_inference_runtime::memory_forecast::ParameterLoadingMemoryProfile {
                 source_payload: MemoryBytes::exact(0),
                 host_workspace: MemoryBytes::exact(0),
                 execution_workspace: MemoryBytes::exact(0),
@@ -82,17 +82,17 @@ fn conditioned_facade_forecast_preserves_both_owners_and_fixed_block_on_recomput
     let mut assistant = ConditionedFixture {
         scratch: MemoryBytes::exact(0),
     };
-    let settings = eredu::api::PreparedChatGenerationSettings {
-        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-            Default::default(),
-        )),
+    let settings = oi_kit_inference::api::PreparedChatGenerationSettings {
+        decoding_mode: Some(
+            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(Default::default()),
+        ),
         ..settings
     };
     let forecast = model
         .forecast_speculative_token_ids(
             &[1; 17],
             settings,
-            &eredu_core::SpeculativeDraft::External(&mut assistant),
+            &oi_kit_inference_core::SpeculativeDraft::External(&mut assistant),
             &Default::default(),
         )
         .unwrap();
@@ -117,7 +117,7 @@ fn conditioned_facade_forecast_preserves_both_owners_and_fixed_block_on_recomput
     for phase in forecast.estimate.domains[0]
         .phases
         .iter()
-        .filter(|p| p.phase != eredu::api::MemoryPhase::Loading)
+        .filter(|p| p.phase != oi_kit_inference::api::MemoryPhase::Loading)
     {
         assert_eq!(phase.parameters.lower_bytes, 8192);
         assert_eq!(phase.parameters.upper_bytes, Some(8192));
@@ -139,14 +139,15 @@ fn conditioned_facade_forecast_preserves_both_owners_and_fixed_block_on_recomput
         Some(2)
     );
     let encoded = serde_json::to_value(&shorter).unwrap();
-    let decoded: eredu::api::GenerationForecast = serde_json::from_value(encoded).unwrap();
+    let decoded: oi_kit_inference::api::GenerationForecast =
+        serde_json::from_value(encoded).unwrap();
     assert_eq!(decoded.speculative, shorter.speculative);
     assistant.scratch = MemoryBytes::unknown("fixture unobserved native scratch");
     let unknown = model
         .forecast_speculative_token_ids(
             &[1; 17],
             settings,
-            &eredu_core::SpeculativeDraft::External(&mut assistant),
+            &oi_kit_inference_core::SpeculativeDraft::External(&mut assistant),
             &Default::default(),
         )
         .unwrap();
@@ -160,9 +161,9 @@ fn conditioned_facade_forecast_preserves_both_owners_and_fixed_block_on_recomput
 
 #[test]
 fn conditioned_parameter_pools_use_capacity_and_cache_limits_without_hiding_unknowns() {
-    use eredu_core::{residency::OffloadConfig, PhysicalMemorySemantics};
-    use eredu_runtime::memory_forecast::ParameterResidencyMemoryBounds;
-    use eredu_runtime::{LayerWeightResidency, LayerwiseLoadOptions};
+    use oi_kit_inference_core::{residency::OffloadConfig, PhysicalMemorySemantics};
+    use oi_kit_inference_runtime::memory_forecast::ParameterResidencyMemoryBounds;
+    use oi_kit_inference_runtime::{LayerWeightResidency, LayerwiseLoadOptions};
 
     let residency = LayerWeightResidency::LayerwiseHost(LayerwiseLoadOptions::new(
         OffloadConfig::new(Some(250), Some(1000), 1).unwrap(),
@@ -191,7 +192,11 @@ fn conditioned_parameter_pools_use_capacity_and_cache_limits_without_hiding_unkn
         profile
     };
     let prepare = |profile: ConditionedAssistantMemoryProfile| {
-        profile.into_request(eredu_core::InputTokenCount::text(1), 3, &Default::default())
+        profile.into_request(
+            oi_kit_inference_core::InputTokenCount::text(1),
+            3,
+            &Default::default(),
+        )
     };
     let (unified, _) = prepare(make(PhysicalMemorySemantics::Unified, false, 100)).unwrap();
     assert_eq!(unified.domains.len(), 1);
@@ -215,7 +220,10 @@ fn conditioned_parameter_pools_use_capacity_and_cache_limits_without_hiding_unkn
     );
     let (host, _) = prepare(make(PhysicalMemorySemantics::SeparateTiers, true, 100)).unwrap();
     assert_eq!(host.domains.len(), 1);
-    assert_eq!(host.domains[0].domain, eredu::api::MemoryDomain::Host);
+    assert_eq!(
+        host.domains[0].domain,
+        oi_kit_inference::api::MemoryDomain::Host
+    );
     assert_eq!(host.domains[0].resident_parameters.upper_bytes, Some(1162));
     let mut missing = make(PhysicalMemorySemantics::Unified, false, 100);
     missing.parameter_bounds = None;
@@ -236,7 +244,7 @@ fn conditioned_parameter_pools_use_capacity_and_cache_limits_without_hiding_unkn
     ] {
         let mut profile = make(semantics, host_execution, 100);
         profile.parameter_loading = Some(
-            eredu_runtime::memory_forecast::ParameterLoadingMemoryProfile {
+            oi_kit_inference_runtime::memory_forecast::ParameterLoadingMemoryProfile {
                 source_payload: MemoryBytes::estimated(0, 71, "retained source backing"),
                 host_workspace: MemoryBytes::estimated(0, 99, "host transfer graph"),
                 execution_workspace: MemoryBytes::estimated(0, 131, "native transfer graph"),
@@ -259,7 +267,7 @@ fn conditioned_parameter_pools_use_capacity_and_cache_limits_without_hiding_unkn
     assert!(prepare(wrong_policy).is_err());
 
     let direct = LayerWeightResidency::DenseDiskStream(
-        eredu_runtime::DenseDiskStreamLoadOptions::new(400, 0, 0, 0).unwrap(),
+        oi_kit_inference_runtime::DenseDiskStreamLoadOptions::new(400, 0, 0, 0).unwrap(),
     );
     let direct = ParameterResidencyMemoryBounds::from_unit_capacities(
         [(100, 128), (200, 256), (300, 512)],

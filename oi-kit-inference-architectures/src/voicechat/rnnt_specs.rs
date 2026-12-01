@@ -3,7 +3,7 @@ use super::{
     rnnt::{RnntDimensions, RnntError},
     rnnt_layered::RnntPhase,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     recurrent::LstmLayerSpec, DeclareLogicalParameters, EmbeddingSpec, Error, LinearSpec,
     LogicalParameterDeclaration, ParameterSpec,
 };
@@ -28,7 +28,9 @@ fn affine(
         output,
         weight: parameter(weight, group)?,
         bias: Some(parameter(bias, group)?),
-        format: eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?,
+        format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
+        )?,
     })
 }
 #[derive(Debug, Clone)]
@@ -51,8 +53,8 @@ impl UnitSpec {
                 vocabulary: d.vocab_size + 1,
                 dimensions: d.predictor_width,
                 weight: parameter(EMBEDDING.into(), &group)?,
-                format: eredu_nn::LinearFormatSpec::unscaled(
-                    eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+                    oi_kit_inference_checkpoint::LinearFormat::Dense,
                 )?,
             }),
             RnntPhase::Predictor => {
@@ -87,7 +89,7 @@ impl UnitSpec {
                 )?)
             }
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -122,8 +124,10 @@ impl Declaration {
                 })
                 .collect::<Result<_, RnntError>>()?,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         Ok(declaration)
     }
     fn project(&self, phases: &[RnntPhase]) -> Result<Self, RnntError> {
@@ -141,7 +145,7 @@ impl Declaration {
                 })
                 .collect::<Result<_, _>>()?,
         };
-        eredu_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(selected)
     }
@@ -181,7 +185,7 @@ impl DeclareLogicalParameters for Declaration {
 pub struct RnntDeclaration<const RECURRENT: bool = true> {
     dimensions: RnntDimensions,
     spec: Declaration,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
 }
 impl RnntDeclaration<true> {
     /// Declares the complete transducer without native resources or invocation state.
@@ -223,13 +227,13 @@ impl<const RECURRENT: bool> RnntDeclaration<RECURRENT> {
         self.dimensions
     }
     /// Parameter, invocation and independently leased boundary projection.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
     /// Resolves coherent vocabulary rows and every replicated member.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<super::rnnt_layered::RnntLocalDimensions, RnntError> {
         super::rnnt_layered::rnnt_local_dimensions_for_description(
             &self.spec,
@@ -245,15 +249,15 @@ impl<const RECURRENT: bool> RnntDeclaration<RECURRENT> {
     ) -> (
         RnntDimensions,
         Declaration,
-        eredu_runtime::ComponentDefinition,
+        oi_kit_inference_runtime::ComponentDefinition,
     ) {
         (self.dimensions, self.spec, self.definition)
     }
 }
-impl<const RECURRENT: bool> eredu_runtime::ComponentPreparationDeclaration
+impl<const RECURRENT: bool> oi_kit_inference_runtime::ComponentPreparationDeclaration
     for RnntDeclaration<RECURRENT>
 {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }
@@ -263,7 +267,7 @@ impl<const RECURRENT: bool> eredu_runtime::ComponentPreparationDeclaration
 pub struct RnntPredictorDeclaration {
     dimensions: RnntDimensions,
     spec: Declaration,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
 }
 impl RnntPredictorDeclaration {
     /// Complete transducer geometry retained with the selected recurrent scope.
@@ -271,15 +275,15 @@ impl RnntPredictorDeclaration {
         self.dimensions
     }
     /// Global recurrent ownership, state layout and partition semantics.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
     pub(crate) fn spec(&self) -> &Declaration {
         &self.spec
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for RnntPredictorDeclaration {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for RnntPredictorDeclaration {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }

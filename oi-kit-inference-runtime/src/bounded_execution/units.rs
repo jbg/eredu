@@ -5,7 +5,7 @@ pub use binding::{BindBoundedPolicy, BindResidentPolicy};
 mod resident;
 pub use resident::{ResidentUnit, ResidentUnitError, ResidentUnitPolicy};
 mod storage;
-use eredu_core::residency::{NativeBoundedUnits, NativeResidentUnits};
+use oi_kit_inference_core::residency::{NativeBoundedUnits, NativeResidentUnits};
 pub use storage::{BoundUnitStorage, UnitStorageError};
 mod selected;
 pub use selected::{
@@ -20,10 +20,10 @@ pub type BoundParameterUnitPolicy<B, U, N, O, I> = SelectedLayerwisePolicy<
         N,
         <O as NativeResidentUnits<
             B,
-            <N as eredu_core::residency::ResidencyStorageMechanisms>::Transfer,
+            <N as oi_kit_inference_core::residency::ResidencyStorageMechanisms>::Transfer,
         >>::Module<U>,
         storage::ResidentUnitRetention<N, O>,
-        <O as eredu_core::residency::UnitRetirement>::Error,
+        <O as oi_kit_inference_core::residency::UnitRetirement>::Error,
     >,
     BoundUnitStorage<N, O>,
     <O as NativeBoundedUnits>::Lease<U>,
@@ -38,12 +38,12 @@ use std::{
 };
 
 use crate::MaterializedUnit;
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::CheckpointParameterBackend,
     residency::{MemoryTier, OffloadUnitId},
     BackendFailure,
 };
-use eredu_nn::Parameterized;
+use oi_kit_inference_nn::Parameterized;
 
 mod population;
 pub use population::SelectiveUnitParameters;

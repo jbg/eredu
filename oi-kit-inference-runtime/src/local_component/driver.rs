@@ -1,13 +1,13 @@
 //! Portable invocation of a local architecture using an installed unit policy.
 
-use eredu_core::backend::LocalComponentStorage;
+use oi_kit_inference_core::backend::LocalComponentStorage;
 use std::borrow::Borrow;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::{ParameterConversionRetentionTrimReport, ParameterConversionTrimError},
     BackendFailure, SubmissionBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     ActivationObserver, BoundLocalComponent, DenseDiskStreamReport, LayeredArchitecture,
@@ -71,18 +71,18 @@ where
     S: crate::state::PortableTextState<B, B::CacheStorage>,
     P: LayerwisePolicy<B, A::Unit> + UnitPolicyResidency + LocalParameterRetention,
     P::Error: std::error::Error + Send + Sync + 'static,
-    A: LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+    A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     A::Unit: 'static,
 {
     fn execute(
         &mut self,
         input: A::Input<'_>,
         state: &mut S,
-        observer: &mut dyn ActivationObserver<B::Tensor, eredu_nn::Error>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+        observer: &mut dyn ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.runtime
             .forward_with_observer(input, state, self.executor.borrow(), observer)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn execute_routed_with_capture<F>(
@@ -91,10 +91,10 @@ where
         state: &mut S,
         pass: crate::ExpertPass,
         provider: &mut F,
-        observer: &mut dyn ActivationObserver<B::Tensor, eredu_nn::Error>,
-    ) -> Result<(B::Tensor, Option<B::Tensor>), eredu_nn::Error>
+        observer: &mut dyn ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>,
+    ) -> Result<(B::Tensor, Option<B::Tensor>), oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend,
+        B: oi_kit_inference_nn::GroupedNeuralBackend,
         A: crate::RoutedLayeredArchitecture<B, S>,
         F: crate::ParameterProvider<B>,
         F::Error: std::fmt::Display,
@@ -109,7 +109,7 @@ where
                 observer,
             )
             .map(|(scores, forward)| (scores, A::prediction_target_capture(&forward).cloned()))
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn execute_parallel(
@@ -117,13 +117,13 @@ where
         input: A::Input<'_>,
         state: &mut S,
         parallel: &B::ParallelContext,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
         A: crate::ParallelLayeredArchitecture<B, S>,
     {
         self.runtime
             .forward_parallel(input, state, parallel, self.executor.borrow())
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn state_layout(&self) -> &StateLayout {
@@ -132,8 +132,8 @@ where
 
     fn readout(
         &mut self,
-        project: impl FnOnce(&mut A, &Context<B>) -> Result<B::Tensor, eredu_nn::Error>,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+        project: impl FnOnce(&mut A, &Context<B>) -> Result<B::Tensor, oi_kit_inference_nn::Error>,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         project(self.runtime.architecture_mut(), self.executor.borrow())
     }
 
@@ -169,11 +169,11 @@ where
     S: RuntimeState<B>,
     P: LayerwisePolicy<B, A::Unit>,
     P::Error: std::fmt::Display,
-    A: LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     A::Unit: 'static,
 {
     type Architecture = A;
-    type Error = crate::LayerwiseRuntimeError<eredu_nn::Error, P::Error>;
+    type Error = crate::LayerwiseRuntimeError<oi_kit_inference_nn::Error, P::Error>;
 
     fn architecture_mut(&mut self) -> &mut A {
         self.runtime.architecture_mut()
@@ -195,7 +195,7 @@ where
     S: RuntimeState<B>,
     P: LayerwisePolicy<B, A::Unit>,
     P::Error: std::fmt::Display,
-    A: crate::ParallelLayeredArchitecture<B, S, Error = eredu_nn::Error>,
+    A: crate::ParallelLayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     A::Unit: 'static,
 {
     fn invoke_parallel<'a>(

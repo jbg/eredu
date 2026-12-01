@@ -1,9 +1,9 @@
 //! Sparse invocation placement from retained bank policy and logical parameters.
 use super::*;
-use eredu_core::capture::{AdmittedCapturePlan, CapturePhase, CaptureSlicePartition};
-use eredu_core::capture::{CaptureError, RoutedUnitCaptureOwnership};
-use eredu_core::routing::RoutedUnitGeometry;
-use eredu_runtime::capture::partition::{
+use oi_kit_inference_core::capture::{AdmittedCapturePlan, CapturePhase, CaptureSlicePartition};
+use oi_kit_inference_core::capture::{CaptureError, RoutedUnitCaptureOwnership};
+use oi_kit_inference_core::routing::RoutedUnitGeometry;
+use oi_kit_inference_runtime::capture::partition::{
     PartitionCaptureReceiptLimits, PartitionRoutedCapturePlacement, PartitionRoutedCaptureProducer,
     PartitionRoutedCaptureSource,
 };
@@ -46,8 +46,8 @@ pub(in crate::component_partition) fn derive_observations(
     descriptor: &ArchitectureDescriptor,
     parameters: &ArchitectureParameterDescription,
     layout: &LocalModelLayout,
-    topology: eredu_core::ParallelRankTopology,
-    owned_groups: &[eredu_runtime::PipelineGroupOwnership],
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    owned_groups: &[oi_kit_inference_runtime::PipelineGroupOwnership],
     selected: &crate::SelectedRoutedTextRealization,
 ) -> Result<BTreeMap<String, PartitionedRoutedObservation>, ComponentPartitionError> {
     use crate::routed_text::RoutedGroupedPlan;
@@ -58,27 +58,28 @@ pub(in crate::component_partition) fn derive_observations(
         // RoutedExperts is a child operation whose parameter ownership is
         // explicitly inherited from its enclosing MixtureOfExperts invocation.
         let invocation = if node.parameter_groups.is_empty()
-            && node.kind == eredu_core::ArchitectureNodeKind::RoutedExperts
+            && node.kind == oi_kit_inference_core::ArchitectureNodeKind::RoutedExperts
         {
             let parent = node
                 .parent
                 .as_deref()
                 .and_then(|id| descriptor.node(id))
                 .ok_or_else(invalid)?;
-            if parent.kind != eredu_core::ArchitectureNodeKind::MixtureOfExperts {
+            if parent.kind != oi_kit_inference_core::ArchitectureNodeKind::MixtureOfExperts {
                 return Err(invalid());
             }
             parent
         } else {
             node
         };
-        let eredu_runtime::ParameterGroupOwner::ExecutionUnit {
+        let oi_kit_inference_runtime::ParameterGroupOwner::ExecutionUnit {
             group, global_unit, ..
         } = super::super::node_invocation_owner(descriptor, parameters, &invocation.id)?
         else {
             return Err(invalid());
         };
-        let Some(bank) = selected.bank(eredu_runtime::RoutedBankId::new(component.bank)) else {
+        let Some(bank) = selected.bank(oi_kit_inference_runtime::RoutedBankId::new(component.bank))
+        else {
             // Discovery may also describe an extension absent from this selection.
             // Its missing placement cannot authorize capture through this executor.
             continue;
@@ -181,12 +182,12 @@ pub(in crate::component_partition) fn derive_observations(
                 .iter()
                 .find(|point| &point.path == path)
                 .ok_or_else(invalid)?;
-            if !matches!(&point.value_type, eredu_core::ObservationValueType::RoutedUnits { routing, geometry: declared } if routing == &component.routing && declared == &geometry)
+            if !matches!(&point.value_type, oi_kit_inference_core::ObservationValueType::RoutedUnits { routing, geometry: declared } if routing == &component.routing && declared == &geometry)
                 || point.position
                     != if effective {
-                        eredu_core::ObservationPosition::AfterIntervention
+                        oi_kit_inference_core::ObservationPosition::AfterIntervention
                     } else {
-                        eredu_core::ObservationPosition::BeforeIntervention
+                        oi_kit_inference_core::ObservationPosition::BeforeIntervention
                     }
             {
                 return Err(invalid());
@@ -217,7 +218,7 @@ pub(in crate::component_partition) fn derive_observations(
 fn catalog_invocation(
     component: &RoutedComponentGroup,
     bank: &crate::SelectedRoutedBank,
-    owner: &eredu_runtime::ExecutionGroupId,
+    owner: &oi_kit_inference_runtime::ExecutionGroupId,
     owner_unit: usize,
 ) -> Result<(usize, crate::ExpertResidencyDistribution), ComponentPartitionError> {
     let invalid = || ComponentPartitionError::InvalidPlacement(component.id.clone());
@@ -265,7 +266,7 @@ fn catalog_invocation(
 /// or target-bank policy participates in this invocation.
 pub(in crate::component_partition) fn prediction_observations(
     descriptor: &ArchitectureDescriptor,
-    components: &[eredu_core::component::RoutedComponentGroup],
+    components: &[oi_kit_inference_core::component::RoutedComponentGroup],
     layout: &LocalModelLayout,
 ) -> Result<BTreeMap<String, PartitionedRoutedObservation>, ComponentPartitionError> {
     let mut observations = BTreeMap::new();
@@ -290,7 +291,7 @@ pub(in crate::component_partition) fn prediction_observations(
                 .iter()
                 .find(|point| &point.path == path)
                 .ok_or_else(invalid)?;
-            let eredu_core::ObservationValueType::RoutedUnits { routing, geometry } =
+            let oi_kit_inference_core::ObservationValueType::RoutedUnits { routing, geometry } =
                 &point.value_type
             else {
                 return Err(invalid());
@@ -300,9 +301,9 @@ pub(in crate::component_partition) fn prediction_observations(
                 || geometry.units_per_expert != component.units_per_expert as u64
                 || point.position
                     != if effective {
-                        eredu_core::ObservationPosition::AfterIntervention
+                        oi_kit_inference_core::ObservationPosition::AfterIntervention
                     } else {
-                        eredu_core::ObservationPosition::BeforeIntervention
+                        oi_kit_inference_core::ObservationPosition::BeforeIntervention
                     }
             {
                 return Err(invalid());
@@ -335,7 +336,7 @@ impl ComponentPartitionLayouts {
         index: usize,
         phase: CapturePhase,
         prediction: u64,
-        invocation: Option<eredu_core::capture::CaptureInvocationShape>,
+        invocation: Option<oi_kit_inference_core::capture::CaptureInvocationShape>,
         limits: PartitionCaptureReceiptLimits,
     ) -> Result<PartitionRoutedCapturePlacement, CaptureError> {
         let invalid = |message: &str| CaptureError::Invalid(message.into());
@@ -360,14 +361,14 @@ impl ComponentPartitionLayouts {
             .ok_or_else(|| CaptureError::MissingPath(selection.path.clone()))?;
         if !matches!(
             selection.transform,
-            eredu_core::capture::CaptureTransform::RoutedUnits
+            oi_kit_inference_core::capture::CaptureTransform::RoutedUnits
         ) || point.position
             != if first.effective {
-                eredu_core::ObservationPosition::AfterIntervention
+                oi_kit_inference_core::ObservationPosition::AfterIntervention
             } else {
-                eredu_core::ObservationPosition::BeforeIntervention
+                oi_kit_inference_core::ObservationPosition::BeforeIntervention
             }
-            || !matches!(&point.value_type, eredu_core::ObservationValueType::RoutedUnits { routing, geometry } if routing == &first.routing && geometry == &first.geometry)
+            || !matches!(&point.value_type, oi_kit_inference_core::ObservationValueType::RoutedUnits { routing, geometry } if routing == &first.routing && geometry == &first.geometry)
         {
             return Err(invalid("routed capture differs from the retained bank"));
         }
@@ -386,7 +387,7 @@ impl ComponentPartitionLayouts {
         {
             return Err(invalid("routed capture axes differ from the selected bank"));
         }
-        let slice = eredu_core::capture::resolve_slice(point, selection, &shape)?;
+        let slice = oi_kit_inference_core::capture::resolve_slice(point, selection, &shape)?;
         let mut sources = Vec::new();
         let mut producers = Vec::new();
         let mut coordinates = Vec::new();

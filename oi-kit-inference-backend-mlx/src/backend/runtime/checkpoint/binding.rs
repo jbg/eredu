@@ -3,11 +3,11 @@
 //! These helpers keep checkpoint-name expansion, shape validation, byte
 //! accounting, and resident-lease assignment independent of model families.
 
-use eredu_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend;
-use eredu_core::checkpoint_mechanisms::{
+use oi_kit_inference_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend;
+use oi_kit_inference_core::checkpoint_mechanisms::{
     ParameterBindingTarget, ParameterReadInput, ParameterReadScope,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
 
 use safemlx::Stream;
 
@@ -20,11 +20,11 @@ use crate::{
         MlxParameterMaterializationContext, WeightMaterialization,
     },
 };
-use eredu_checkpoint::recipe::DerivedWeightRecipe;
+use oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe;
 
 const MODEL_LOAD_MATERIALIZATION_BUFFERS: usize = 2;
 
-impl eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>
+impl oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>
     for MlxNeuralBackend
 {
     fn parameter_target(parameter: &crate::MlxTensor) -> Option<ParameterBindingTarget> {
@@ -33,16 +33,17 @@ impl eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBack
 
     fn lower_mxfp4(
         recipe: DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
-    ) -> Result<DerivedWeightRecipe, eredu_core::BackendFailure> {
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+    ) -> Result<DerivedWeightRecipe, oi_kit_inference_core::BackendFailure> {
         recipe
             .lower_mxfp4_words(source)
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn quantizer(
         context: &Stream,
-    ) -> Result<Box<dyn BoundedQuantizationBackend + '_>, eredu_core::BackendFailure> {
+    ) -> Result<Box<dyn BoundedQuantizationBackend + '_>, oi_kit_inference_core::BackendFailure>
+    {
         Ok(Box::new(
             super::bounded_quantization::MlxBoundedQuantizer::new(context),
         ))
@@ -61,7 +62,7 @@ impl ParameterReadScope for MlxParameterMaterializationContext {
 
     fn direct_read(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
         binding: &WeightBinding,
     ) -> Result<Option<DirectRecipeRead>, ModuleBindingError> {
         DirectRecipeRead::for_binding(source, binding).map_err(Into::into)
@@ -69,7 +70,10 @@ impl ParameterReadScope for MlxParameterMaterializationContext {
 
     fn submit_direct(
         &mut self,
-        reads: Vec<(DirectRecipeRead, eredu_nn::ParameterStorageLayout)>,
+        reads: Vec<(
+            DirectRecipeRead,
+            oi_kit_inference_nn::ParameterStorageLayout,
+        )>,
     ) -> Result<WeightMaterialization, ModuleBindingError> {
         let (reads, layouts): (Vec<_>, Vec<_>) = reads.into_iter().unzip();
         let inputs = DirectRecipeRead::materialize_many(reads, self.source_stream())?;
@@ -125,7 +129,7 @@ impl ParameterReadScope for MlxParameterMaterializationContext {
     }
 
     fn checkpoint_capacity_exhausted(error: &ModuleBindingError) -> bool {
-        use eredu_checkpoint::store::StoreError::CapacityExhausted;
+        use oi_kit_inference_checkpoint::store::StoreError::CapacityExhausted;
         matches!(
             error,
             ModuleBindingError::CheckpointStore(CapacityExhausted { .. })
@@ -153,14 +157,14 @@ fn mlx_parameter_binding_target(parameter: &crate::MlxTensor) -> Option<Paramete
         // Other packed and integer parameters retain exact representation matching.
         permitted_source_dtypes: match parameter.as_array().dtype() {
             safemlx::Dtype::Float16 | safemlx::Dtype::Bfloat16 | safemlx::Dtype::Float32 => vec![
-                eredu_checkpoint::recipe::RecipeDtype::F16,
-                eredu_checkpoint::recipe::RecipeDtype::BF16,
-                eredu_checkpoint::recipe::RecipeDtype::F32,
+                oi_kit_inference_checkpoint::recipe::RecipeDtype::F16,
+                oi_kit_inference_checkpoint::recipe::RecipeDtype::BF16,
+                oi_kit_inference_checkpoint::recipe::RecipeDtype::F32,
             ],
             safemlx::Dtype::Uint8 => vec![
-                eredu_checkpoint::recipe::RecipeDtype::U8,
-                eredu_checkpoint::recipe::RecipeDtype::F8E4M3,
-                eredu_checkpoint::recipe::RecipeDtype::F8E8M0,
+                oi_kit_inference_checkpoint::recipe::RecipeDtype::U8,
+                oi_kit_inference_checkpoint::recipe::RecipeDtype::F8E4M3,
+                oi_kit_inference_checkpoint::recipe::RecipeDtype::F8E8M0,
             ],
             _ => Vec::new(),
         },
@@ -172,10 +176,10 @@ fn mlx_parameter_binding_target(parameter: &crate::MlxTensor) -> Option<Paramete
 pub enum ModuleBindingError {
     /// Portable materialization failure.
     #[error(transparent)]
-    Operation(#[from] eredu_core::BackendFailure),
+    Operation(#[from] oi_kit_inference_core::BackendFailure),
     /// Backend-neutral checkpoint inspection or lease acquisition failed.
     #[error(transparent)]
-    CheckpointStore(#[from] eredu_checkpoint::store::StoreError),
+    CheckpointStore(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// MLX checkpoint materialization failed.
     #[error(transparent)]
     CheckpointMaterialization(

@@ -1,7 +1,7 @@
 //! Native recurrent operator dispatch and CPU kernels.
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_nn::{Error, GatedDeltaScanInput, GatedDeltaScanOutput};
+use oi_kit_inference_nn::{Error, GatedDeltaScanInput, GatedDeltaScanOutput};
 use rayon::prelude::*;
 
 use crate::CandleTensor;
@@ -134,12 +134,13 @@ pub(crate) fn gated_delta_scan(
                             *state *= factor;
                         }
                         let delta = (value
-                            - eredu_nn::arithmetic::ordered_f32::unpacked_dot(row, key))
+                            - oi_kit_inference_nn::arithmetic::ordered_f32::unpacked_dot(row, key))
                             * beta[group];
                         for (state, &key) in row.iter_mut().zip(key) {
                             *state = key.mul_add(delta, *state);
                         }
-                        *out = eredu_nn::arithmetic::ordered_f32::unpacked_dot(row, query);
+                        *out =
+                            oi_kit_inference_nn::arithmetic::ordered_f32::unpacked_dot(row, query);
                     }
                 }
                 (state_rows, output)
@@ -172,10 +173,10 @@ pub(crate) fn gated_delta_scan(
 }
 
 pub(crate) fn selective_state_space_scan(
-    input: eredu_nn::SelectiveStateSpaceScanInput<'_, CandleTensor>,
+    input: oi_kit_inference_nn::SelectiveStateSpaceScanInput<'_, CandleTensor>,
     context: &crate::CandleContext,
-) -> Result<eredu_nn::SelectiveStateSpaceScanOutput<CandleTensor>, Error> {
-    use eredu_nn::{SelectiveStateSpaceScanOutput, Tensor, TensorElementType};
+) -> Result<oi_kit_inference_nn::SelectiveStateSpaceScanOutput<CandleTensor>, Error> {
+    use oi_kit_inference_nn::{SelectiveStateSpaceScanOutput, Tensor, TensorElementType};
 
     if input.chunk_size == 0 {
         return Err(Error::backend(
@@ -208,7 +209,7 @@ pub(crate) fn selective_state_space_scan(
         value.to_f32_vec(context)
     };
     let initial = input.initial_state.map(read).transpose()?;
-    let (state, output) = eredu_nn::reference_selective_state_space_scan(
+    let (state, output) = oi_kit_inference_nn::reference_selective_state_space_scan(
         batch as usize,
         sequence as usize,
         heads as usize,

@@ -1,21 +1,21 @@
 //! Ordinary non-gated affine/activation/affine feed-forward execution.
 use super::ComponentInstrumentation;
-use eredu_nn::{Error, LinearOperator, NeuralBackend, Tensor};
+use oi_kit_inference_nn::{Error, LinearOperator, NeuralBackend, Tensor};
 
 /// Discovery equation for the independently declared executable activation.
 pub fn component(
-    activation: eredu_nn::UnaryActivation,
-) -> eredu_core::component::ComponentNonlinearity {
-    use eredu_core::component::ComponentNonlinearity as C;
+    activation: oi_kit_inference_nn::UnaryActivation,
+) -> oi_kit_inference_core::component::ComponentNonlinearity {
+    use oi_kit_inference_core::component::ComponentNonlinearity as C;
     match activation {
-        eredu_nn::UnaryActivation::Gelu => C::Gelu,
-        eredu_nn::UnaryActivation::GeluApproximate
-        | eredu_nn::UnaryActivation::GeluApproximateF16 => C::GeluApproximate,
-        eredu_nn::UnaryActivation::Silu => C::Silu {
-            multiplier: eredu_core::component::ComponentScalar::new(1.0),
+        oi_kit_inference_nn::UnaryActivation::Gelu => C::Gelu,
+        oi_kit_inference_nn::UnaryActivation::GeluApproximate
+        | oi_kit_inference_nn::UnaryActivation::GeluApproximateF16 => C::GeluApproximate,
+        oi_kit_inference_nn::UnaryActivation::Silu => C::Silu {
+            multiplier: oi_kit_inference_core::component::ComponentScalar::new(1.0),
         },
-        eredu_nn::UnaryActivation::Relu => C::Relu,
-        eredu_nn::UnaryActivation::ReluSquared => C::ReluSquared,
+        oi_kit_inference_nn::UnaryActivation::Relu => C::Relu,
+        oi_kit_inference_nn::UnaryActivation::ReluSquared => C::ReluSquared,
     }
 }
 
@@ -26,7 +26,7 @@ pub fn forward<B: NeuralBackend>(
     input: &B::Tensor,
     read: &mut B::Linear,
     write: &mut B::Linear,
-    activation: eredu_nn::UnaryActivation,
+    activation: oi_kit_inference_nn::UnaryActivation,
     parallel: Option<&B::ParallelContext>,
     context: &<B::Tensor as Tensor>::Context,
     instrumentation: &mut ComponentInstrumentation<'_, B::Tensor>,

@@ -1,6 +1,6 @@
 //! Audio composition with selected language and speech input traversal.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 #[cfg(feature = "audio")]
 mod ingress;
@@ -31,15 +31,17 @@ use crate::lfm3::{
     omni::{OmniProjectedRows, OmniPrompt, OmniReadout},
     vision::MediaTokens,
 };
-use eredu_codec::liquid::{DecoderExecution, DecoderModule, DecoderState, PolicyDecoder};
-use eredu_core::sampling::SamplingBackend;
-use eredu_core::{
+use oi_kit_inference_codec::liquid::{
+    DecoderExecution, DecoderModule, DecoderState, PolicyDecoder,
+};
+use oi_kit_inference_core::sampling::SamplingBackend;
+use oi_kit_inference_core::{
     execution_control::SnapshotEstimate, scheduler::SemanticStateTransaction, BackendFailure,
     Completion,
 };
-use eredu_media::audio::LogMelFeatures;
-use eredu_nn::{DistributedNeuralBackend, GroupedNeuralBackend, Index, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_media::audio::LogMelFeatures;
+use oi_kit_inference_nn::{DistributedNeuralBackend, GroupedNeuralBackend, Index, Tensor};
+use oi_kit_inference_runtime::{
     execution_control::{
         snapshot_value_estimate, ForkStateEstimate, IsolatedStateCopy, IsolatedStateFork,
         SnapshotReservation, SnapshotRetainedGrowth, SnapshotValue,
@@ -48,10 +50,10 @@ use eredu_runtime::{
 };
 use std::{marker::PhantomData, sync::Arc};
 
-type Context<B> = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context;
+type Context<B> = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context;
 
 /// A portable language route paired with its native graph mechanisms.
-pub trait ResidentAudioBinding<B>: eredu_runtime::RealtimeGraphMechanisms<B>
+pub trait ResidentAudioBinding<B>: oi_kit_inference_runtime::RealtimeGraphMechanisms<B>
 where
     B: GroupedNeuralBackend + DistributedNeuralBackend,
 {
@@ -102,7 +104,7 @@ pub enum ResidentAudioError {
     Selection(String),
     /// A component parameter residency policy is invalid.
     #[error(transparent)]
-    Residency(#[from] eredu_runtime::WeightResidencyPolicyError),
+    Residency(#[from] oi_kit_inference_runtime::WeightResidencyPolicyError),
     /// The shared realtime driver could not start.
     #[error(transparent)]
     Session(#[from] AudioSessionError),
@@ -145,7 +147,7 @@ impl PreparedResidentAudio {
         artifact: PreparedAudio,
         residency: AudioParameterResidency,
         placement: AudioPlacement,
-        support: &impl eredu_runtime::RealtimeMechanismSupport,
+        support: &impl oi_kit_inference_runtime::RealtimeMechanismSupport,
     ) -> Result<Self, ResidentAudioError> {
         Self::select_with_markers(artifact, None, residency, placement, support)
     }
@@ -156,7 +158,7 @@ impl PreparedResidentAudio {
         artifact: &PreparedOmni,
         residency: AudioParameterResidency,
         placement: AudioPlacement,
-        support: &impl eredu_runtime::RealtimeMechanismSupport,
+        support: &impl oi_kit_inference_runtime::RealtimeMechanismSupport,
     ) -> Result<Self, ResidentAudioError> {
         Self::select_with_markers(
             artifact.speech().clone(),
@@ -172,7 +174,7 @@ impl PreparedResidentAudio {
         omni_markers: Option<MediaTokens>,
         residency: AudioParameterResidency,
         placement: AudioPlacement,
-        support: &impl eredu_runtime::RealtimeMechanismSupport,
+        support: &impl oi_kit_inference_runtime::RealtimeMechanismSupport,
     ) -> Result<Self, ResidentAudioError> {
         let facts = support.facts();
         for (component, policy) in [
@@ -217,7 +219,7 @@ impl PreparedResidentAudio {
                 .expect("selected Audio state layer")
             {
                 if support.state_component_placements(component).0
-                    != Some(eredu_runtime::StateComponentPlacement::Device)
+                    != Some(oi_kit_inference_runtime::StateComponentPlacement::Device)
                 {
                     return Err(ResidentAudioError::Selection(format!(
                         "device language state {} at layer {layer}",
@@ -630,7 +632,7 @@ where
     }
 }
 
-fn last_position<T: Tensor>(hidden: &T, ctx: &T::Context) -> Result<T, eredu_nn::Error> {
+fn last_position<T: Tensor>(hidden: &T, ctx: &T::Context) -> Result<T, oi_kit_inference_nn::Error> {
     hidden.index(
         &[Index::Full, Index::At(hidden.dim(1) - 1), Index::Full],
         ctx,

@@ -1,8 +1,10 @@
 //! Released residual identities and the architecture-owned shared decoder boundary.
 use super::config::Config;
 use crate::decoder::{ComponentInstrumentation, DecoderBoundary};
-use eredu_nn::residual_streams::{GatedResidual, GatedResidualSpec, ResidualStreamGeometry};
-use eredu_nn::{
+use oi_kit_inference_nn::residual_streams::{
+    GatedResidual, GatedResidualSpec, ResidualStreamGeometry,
+};
+use oi_kit_inference_nn::{
     Error, LinearFormatSpec, LinearSpec, NeuralBackend, NormalizationConstructionSpec,
     NormalizationScale, ParameterSpec, Tensor,
 };
@@ -36,7 +38,7 @@ pub fn mixer_spec(
     let spec = GatedResidualSpec {
         geometry,
         normalization: NormalizationConstructionSpec {
-            reduction: eredu_nn::NormalizationReduction::Native,
+            reduction: oi_kit_inference_nn::NormalizationReduction::Native,
             dimensions: width,
             groups: Some(geometry.streams()),
             epsilon: config.norm_epsilon,
@@ -57,7 +59,7 @@ pub fn mixer_spec(
 
 /// Expands ordinary/media embeddings and collapses complete residual streams using
 /// the released gated mixer. No extra final RMSNorm is applied after this collapse.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct ResidualBoundary<B: NeuralBackend> {
     #[parameter(skip)]
@@ -85,7 +87,7 @@ impl<B: NeuralBackend> ResidualBoundary<B> {
         }
         B::require_operator_capabilities(
             "qwen4_exp residual boundary",
-            eredu_nn::NeuralOperatorCapabilities::BROADCAST_TO,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::BROADCAST_TO,
         )?;
         Ok(Self {
             geometry: spec.geometry,

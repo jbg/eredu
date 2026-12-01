@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     ObservationSelector, ObservationSet, ObservationValue, TensorObservation, TensorObservationData,
 };
 use serde::{Deserialize, Serialize};
@@ -647,14 +647,14 @@ mod tests {
         let mut actual = ObservationSet::new();
         actual
             .insert(
-                eredu_core::MODEL_LOGITS_OBSERVATION_PATH,
+                oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
                 tensor(vec![1, 3], vec![0.0, 2.0, 1.0]),
             )
             .unwrap();
         let mut reference = ObservationSet::new();
         reference
             .insert(
-                eredu_core::MODEL_LOGITS_OBSERVATION_PATH,
+                oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
                 tensor(vec![1, 3], vec![0.0, 2.1, 0.9]),
             )
             .unwrap();

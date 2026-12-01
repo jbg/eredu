@@ -1,7 +1,7 @@
 //! Released assistant neural comparison through the shared unit-policy runtime.
 //! This does not register a target family or establish speculative session parity.
 use clap::Parser;
-use eredu_architectures::muse::{
+use oi_kit_inference_architectures::muse::{
     assistant::{
         integration::{
             MuseAssistantConfig, MuseAssistantModule, MuseAssistantParameterDefinition,
@@ -11,8 +11,8 @@ use eredu_architectures::muse::{
     },
     DecoderConfig,
 };
-use eredu_backend_mlx::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
-use eredu_checkpoint::{
+use oi_kit_inference_backend_mlx::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
+use oi_kit_inference_checkpoint::{
     safetensors::SafetensorsMetadataCatalog,
     schema::{
         CatalogPolicy, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
@@ -21,8 +21,8 @@ use eredu_checkpoint::{
     store::open_prepared_safetensors_source,
     validation::resolve_safetensors_plan,
 };
-use eredu_nn::{Linear, LinearFormatSpec, LinearSpec, ParameterSpec, Tensor};
-use eredu_runtime::LayerWeightResidency;
+use oi_kit_inference_nn::{Linear, LinearFormatSpec, LinearSpec, ParameterSpec, Tensor};
+use oi_kit_inference_runtime::LayerWeightResidency;
 use safemlx::{Array, Device, DeviceType, Dtype, Stream};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -148,22 +148,24 @@ struct Trace<'a> {
     stream: &'a Stream,
     records: Vec<Value>,
 }
-impl eredu_runtime::ActivationObserver<MlxTensor, eredu_nn::Error> for Trace<'_> {
-    fn observe(&mut self, path: &str, value: &MlxTensor) -> Result<(), eredu_nn::Error> {
+impl oi_kit_inference_runtime::ActivationObserver<MlxTensor, oi_kit_inference_nn::Error>
+    for Trace<'_>
+{
+    fn observe(&mut self, path: &str, value: &MlxTensor) -> Result<(), oi_kit_inference_nn::Error> {
         for (layer, records) in self
             .expected
             .as_array()
-            .ok_or_else(|| eredu_nn::Error::backend("missing layer traces"))?
+            .ok_or_else(|| oi_kit_inference_nn::Error::backend("missing layer traces"))?
             .iter()
             .enumerate()
         {
             for (suffix, record) in records
                 .as_object()
-                .ok_or_else(|| eredu_nn::Error::backend("missing trace records"))?
+                .ok_or_else(|| oi_kit_inference_nn::Error::backend("missing trace records"))?
             {
                 if path == format!("draft.layers.{layer}.{suffix}") {
                     let record = compare(value, record, self.args, self.stream)
-                        .map_err(|error| eredu_nn::Error::backend(error.to_string()))?;
+                        .map_err(|error| oi_kit_inference_nn::Error::backend(error.to_string()))?;
                     println!(
                         "{path}: max_abs={} outside={}",
                         record["max_abs"], record["outside_tolerance"]
@@ -276,7 +278,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             vec![SafetensorsTensorConstraint::required(
                 name,
                 vec![target.vocab_size as usize, target.hidden_size as usize],
-                StoredDtypeConstraint::Exact(eredu_checkpoint::StoredDtype::BF16),
+                StoredDtypeConstraint::Exact(oi_kit_inference_checkpoint::StoredDtype::BF16),
             )],
             Vec::new(),
             CatalogPolicy::non_strict(),
@@ -296,27 +298,29 @@ fn main() -> Result<(), Box<dyn Error>> {
                 output: target.vocab_size,
                 weight: ParameterSpec::trainable(name)?,
                 bias: None,
-                format: LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?,
+                format: LinearFormatSpec::unscaled(
+                    oi_kit_inference_checkpoint::LinearFormat::Dense,
+                )?,
             },
             &stream,
         )?;
-        let bindings = eredu_runtime::bind_module_recipe_subset(
+        let bindings = oi_kit_inference_runtime::bind_module_recipe_subset(
             &linear,
             source.as_ref(),
             &mut BTreeMap::new(),
             std::collections::BTreeSet::new(),
             |_| false,
-            <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<
+            <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
                 MlxNeuralBackend,
             >>::parameter_target,
         )?;
-        let mut arrays = eredu_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
-            source.as_ref(),
-            &bindings,
-            |owners| {
-                eredu_runtime::materialize_parameter_owners(source.as_ref(), owners.iter().copied(), &mut eredu_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext::new(&weights, &stream))
-            },
-        )?;
+        let mut arrays = oi_kit_inference_runtime::materialize_checkpoint_bindings::<
+            MlxNeuralBackend,
+            _,
+            _,
+        >(source.as_ref(), &bindings, |owners| {
+            oi_kit_inference_runtime::materialize_parameter_owners(source.as_ref(), owners.iter().copied(), &mut oi_kit_inference_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext::new(&weights, &stream))
+        })?;
         if arrays.len() != 1 {
             return Err("borrowed head must materialize one exact parameter".into());
         }
@@ -328,14 +332,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bindings = units
         .iter()
         .map(|unit| {
-            eredu_runtime::bind_module_recipe_subset(unit, source.as_ref(), &mut BTreeMap::new(), std::collections::BTreeSet::new(), |_| false, <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>>::parameter_target)
+            oi_kit_inference_runtime::bind_module_recipe_subset(unit, source.as_ref(), &mut BTreeMap::new(), std::collections::BTreeSet::new(), |_| false, <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<MlxNeuralBackend>>::parameter_target)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let (policy, _) = eredu_runtime::prepare_parameter_unit_storage(
-        &eredu_backend_mlx::native::MlxComponentBinder::new(&weights, &stream),
+    let (policy, _) = oi_kit_inference_runtime::prepare_parameter_unit_storage(
+        &oi_kit_inference_backend_mlx::native::MlxComponentBinder::new(&weights, &stream),
         source,
-        &mut eredu_runtime::EmptyParameterModule,
-        &eredu_runtime::ExecutionUnitAddressMap::identity(definition.unit_layout()),
+        &mut oi_kit_inference_runtime::EmptyParameterModule,
+        &oi_kit_inference_runtime::ExecutionUnitAddressMap::identity(definition.unit_layout()),
         LayerWeightResidency::FullyResident,
         Vec::new(),
         bindings,
@@ -395,7 +399,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 &committed,
                 end,
                 &stream,
-                &mut eredu_architectures::decoder::ComponentInstrumentation::new(
+                &mut oi_kit_inference_architectures::decoder::ComponentInstrumentation::new(
                     "draft", &mut trace,
                 ),
             )?

@@ -1,7 +1,7 @@
 //! Lazy row bindings over an exact retained compact checkpoint recipe.
 use super::*;
-use eredu_checkpoint::rows::{PreparedRowSource, RowReadLimits};
-use eredu_core::residency::OffloadUnitRange;
+use oi_kit_inference_checkpoint::rows::{PreparedRowSource, RowReadLimits};
+use oi_kit_inference_core::residency::OffloadUnitRange;
 use std::sync::Arc;
 
 /// One uniform row namespace sharing a prepared source and local binding name.
@@ -48,7 +48,7 @@ impl RowResidencyRange {
         &self.binding
     }
     /// Retained recipe output geometry (encoded width for packed blocks).
-    pub fn metadata(&self) -> &eredu_checkpoint::recipe::RecipeMetadata {
+    pub fn metadata(&self) -> &oi_kit_inference_checkpoint::recipe::RecipeMetadata {
         self.source.metadata()
     }
     /// Exact cold residency namespace.
@@ -57,7 +57,7 @@ impl RowResidencyRange {
     }
     /// Source retained for every deferred row acquisition, with dynamic recipe
     /// inference caching disabled.
-    pub fn source(&self) -> &dyn eredu_checkpoint::store::CheckpointSource {
+    pub fn source(&self) -> &dyn oi_kit_inference_checkpoint::store::CheckpointSource {
         self.source.as_ref()
     }
     /// Whether two bindings retain the same exact prepared source and namespace.
@@ -91,11 +91,11 @@ impl RowResidencyRange {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::DerivedWeightRecipe,
         store::{MemoryWeightStore, SharedCheckpointSource, TensorSelection},
     };
-    use eredu_core::residency::{OffloadConfig, ResidencyPolicy};
+    use oi_kit_inference_core::residency::{OffloadConfig, ResidencyPolicy};
     fn fixture() -> (
         SharedCheckpointSource,
         Arc<PreparedRowSource>,
@@ -148,13 +148,13 @@ mod tests {
             range.clone(),
             table_metadata,
             crate::RowLookupSpec {
-                parameter: eredu_nn::ParameterId::new("table").unwrap(),
+                parameter: oi_kit_inference_nn::ParameterId::new("table").unwrap(),
                 bank: 4,
                 unit: 7,
                 rows: 8,
                 dimensions: 2,
                 encoding: crate::RowEncoding::Dense,
-                output_type: eredu_nn::TensorElementType::F32,
+                output_type: oi_kit_inference_nn::TensorElementType::F32,
             },
             None,
             crate::RowLookupLimits {

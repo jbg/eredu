@@ -1,6 +1,6 @@
 //! Decoder-only feedback slots, separate from shared-stack invocation ownership.
 use crate::gemma4::ModelArgs;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LogicalParameterDeclaration, NormalizationConstructionSpec,
     ParameterSpec,
 };
@@ -11,15 +11,15 @@ pub struct Declaration {
     /// Normalization of feedback; evaluated for both supplied and zero feedback.
     pub pre_norm: NormalizationConstructionSpec,
     /// Complete GELU-tanh gated product, including affine slots and connectivity.
-    pub product: eredu_nn::SplitGatedProductSpec,
+    pub product: oi_kit_inference_nn::SplitGatedProductSpec,
     /// Independent weightless RMS equation after adding the feedback signal.
     pub output_epsilon: f32,
 }
 impl Declaration {
     /// Parameter owner, independent of context and refinement state identities.
     pub const ROOT: &'static str = "model.decoder.self_conditioning";
-    const PRODUCT_POLICY: eredu_nn::GatedProductPolicy =
-        eredu_nn::GatedProductPolicy::ordinary_gelu_approximate();
+    const PRODUCT_POLICY: oi_kit_inference_nn::GatedProductPolicy =
+        oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu_approximate();
     /// Declares the released global feedback equation without allocating tensors.
     pub(super) fn new(args: &ModelArgs) -> Result<Self, Error> {
         let width = args
@@ -42,7 +42,7 @@ impl Declaration {
                 ParameterSpec::trainable(format!("{}.pre_norm.weight", Self::ROOT))
                     .map_err(Error::backend)?,
             ),
-            product: eredu_nn::SplitGatedProductSpec::new(
+            product: oi_kit_inference_nn::SplitGatedProductSpec::new(
                 linear("gate_proj", args.hidden_size, width)?,
                 linear("up_proj", args.hidden_size, width)?,
                 linear("down_proj", width, args.hidden_size)?,
@@ -68,7 +68,7 @@ impl Declaration {
     }
     /// Rejects incompatible geometry, equations and unresolved or conflicting identities.
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         self.parameter_groups()?;
         Ok(())
@@ -145,8 +145,10 @@ impl Declaration {
         Ok(())
     }
 
-    pub(crate) fn parameter_groups(&self) -> Result<Vec<eredu_runtime::ParameterGroupSpec>, Error> {
-        use eredu_runtime::{logical_parameter_group, MemberSharding, ParameterRole};
+    pub(crate) fn parameter_groups(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_runtime::ParameterGroupSpec>, Error> {
+        use oi_kit_inference_runtime::{logical_parameter_group, MemberSharding, ParameterRole};
         let norm = logical_parameter_group(
             format!("{}.norm", Self::ROOT),
             ParameterRole::Replicated,

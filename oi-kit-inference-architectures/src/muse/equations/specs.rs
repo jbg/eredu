@@ -1,7 +1,7 @@
 //! Typed normalization and residual construction slots, independent of native tensors.
 
 use super::{RmsGain, RmsNormEquation};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LogicalParameterDeclaration, LogicalParameterRole,
     NormalizationConstructionSpec, NormalizationScale, ParameterSpec,
 };
@@ -29,9 +29,9 @@ impl LearnedRmsNormSpec {
                 Some(1)
             },
             reduction: if matches!(equation, RmsNormEquation::OutputScaled(_)) {
-                eredu_nn::NormalizationReduction::Native
+                oi_kit_inference_nn::NormalizationReduction::Native
             } else {
-                eredu_nn::NormalizationReduction::Cascaded
+                oi_kit_inference_nn::NormalizationReduction::Cascaded
             },
             scale: if equation.gain() == RmsGain::Centered {
                 NormalizationScale::LearnedOffset {

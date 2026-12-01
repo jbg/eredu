@@ -1,6 +1,6 @@
 //! Native placement and resources for the portable execution-plan driver.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     automatic::{
         ColdPlanPlacement, HardwareBackendProfile, HardwareDeviceKind, HardwareDeviceProfile,
     },
@@ -65,7 +65,9 @@ impl BackendHardware for CandleBackendFactory {
         let (memory, detail) = match crate::memory::discover_memory(self.placement) {
             Ok(memory) => (memory, None),
             Err(error) => (
-                eredu_core::host_memory::observe(eredu_core::PhysicalMemorySemantics::Unknown),
+                oi_kit_inference_core::host_memory::observe(
+                    oi_kit_inference_core::PhysicalMemorySemantics::Unknown,
+                ),
                 Some(error.to_string()),
             ),
         };
@@ -123,12 +125,15 @@ impl PlanMechanismFacts for CandleBackendFactory {
     }
 }
 
-impl eredu_core::preparation::BackendInspection for CandleBackendFactory {
+impl oi_kit_inference_core::preparation::BackendInspection for CandleBackendFactory {
     fn device_uses_host_memory(&self, device: &DevicePlan) -> Result<bool, BackendFailure> {
         self.plan_placement(device, None)
             .map(CandlePlacement::is_cpu)
             .map_err(|error| {
-                BackendFailure::new(eredu_core::BackendFailureKind::InvalidInput, error)
+                BackendFailure::new(
+                    oi_kit_inference_core::BackendFailureKind::InvalidInput,
+                    error,
+                )
             })
     }
 
@@ -137,7 +142,7 @@ impl eredu_core::preparation::BackendInspection for CandleBackendFactory {
             return Ok(0);
         }
         Err(BackendFailure::new(
-            eredu_core::BackendFailureKind::Unsupported,
+            oi_kit_inference_core::BackendFailureKind::Unsupported,
             std::io::Error::other(if self.placement.is_cpu() {
                 "Candle CPU has no backend-owned allocator cache"
             } else {
@@ -153,7 +158,7 @@ impl eredu_core::preparation::BackendInspection for CandleBackendFactory {
 
     fn allocator_observation(
         &self,
-    ) -> Result<Option<eredu_core::AllocatorObservation>, BackendFailure> {
+    ) -> Result<Option<oi_kit_inference_core::AllocatorObservation>, BackendFailure> {
         Ok(Some(crate::memory::observation(self.placement)))
     }
 }
@@ -181,7 +186,7 @@ impl ColdPlanPlacement for CandleBackendFactory {
     }
 }
 
-impl eredu_core::automatic::ExecutionPlanNativeFactory for CandleBackendFactory {
+impl oi_kit_inference_core::automatic::ExecutionPlanNativeFactory for CandleBackendFactory {
     type Backend<D: 'static> = CandleContext;
     type AssistantBinder = CandleContext;
     type DraftBinding<D: 'static, P: 'static> = CandleDraftBinding<P>;
@@ -202,9 +207,9 @@ impl eredu_core::automatic::ExecutionPlanNativeFactory for CandleBackendFactory 
 
     fn open_draft<D: 'static, P: 'static>(
         &self,
-        binding: eredu_core::automatic::ExternalDraftBinding<'_, CandleContext>,
+        binding: oi_kit_inference_core::automatic::ExternalDraftBinding<'_, CandleContext>,
     ) -> Result<CandleDraftBinding<P>, AutomaticPlanningError> {
-        use eredu_core::DraftPlacementPlan;
+        use oi_kit_inference_core::DraftPlacementPlan;
 
         let (placement, target) = binding.into_parts();
         if target.placement() != self.placement {
@@ -240,12 +245,13 @@ pub struct CandleDraftBinding<P> {
     payload: std::marker::PhantomData<fn() -> P>,
 }
 
-impl<P: 'static> eredu_core::automatic::DraftBindingResources for CandleDraftBinding<P> {
-    type Generation = eredu_core::backend::CausalTextGeneration;
+impl<P: 'static> oi_kit_inference_core::automatic::DraftBindingResources for CandleDraftBinding<P> {
+    type Generation = oi_kit_inference_core::backend::CausalTextGeneration;
     type Backend = CandleContext;
     type AssistantBinder = CandleContext;
     type Payload = P;
-    type Resources = eredu_core::eager_completion::EagerRetainedPayload<P, CandleContext>;
+    type Resources =
+        oi_kit_inference_core::eager_completion::EagerRetainedPayload<P, CandleContext>;
 
     fn assistant_binder(&self) -> CandleContext {
         self.context.clone()
@@ -259,10 +265,12 @@ impl<P: 'static> eredu_core::automatic::DraftBindingResources for CandleDraftBin
         let payload = crate::device::CandleSettlement::new(&self.context, payload)
             .finish()
             .map_err(|error| planning_error("complete_candle_draft_load", error))?;
-        Ok(eredu_core::eager_completion::EagerRetainedPayload::new(
-            payload,
-            self.context,
-        ))
+        Ok(
+            oi_kit_inference_core::eager_completion::EagerRetainedPayload::new(
+                payload,
+                self.context,
+            ),
+        )
     }
 }
 

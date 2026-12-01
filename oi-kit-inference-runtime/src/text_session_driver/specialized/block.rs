@@ -1,19 +1,19 @@
 //! Portable ownership of resident block-refinement advancement.
 
 use crate::text_session_driver::TextSessionResourcesFor;
-use eredu_core::refinement::RefinementBackend;
-use eredu_core::refinement::RefinementFinalizationBackend;
+use oi_kit_inference_core::refinement::RefinementBackend;
+use oi_kit_inference_core::refinement::RefinementFinalizationBackend;
 
-use eredu_core::backend::TextTransactionMechanisms;
+use oi_kit_inference_core::backend::TextTransactionMechanisms;
 use std::{ops::DerefMut, sync::Arc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{CaptureError, CapturePhase},
     refinement::{GenerationPhase, RefinementCanvas},
     BackendError, Completion, ModelRuntime, PendingTextInput, TextOperationOutput,
     TokenSamplingDecision,
 };
-use eredu_nn::Error as NeuralError;
+use oi_kit_inference_nn::Error as NeuralError;
 
 use crate::SpeculativeSampler;
 use crate::{
@@ -28,7 +28,7 @@ use crate::{
     },
     NoopObserver,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     input::CommittedTokenTensors,
     refinement::TextRefinementNative,
     sampling::{SamplingBackend, TokenDomain},
@@ -45,7 +45,7 @@ use super::{
 type Refinement<B> = <B as TextModeBinding>::Refinement;
 type BlockToken<B> = <Refinement<B> as RefinementBackend>::Token;
 type BlockLogits<B> = <Refinement<B> as RefinementBackend>::Logits;
-type Native<B> = <B as eredu_core::backend::SharedTextNative>::Native;
+type Native<B> = <B as oi_kit_inference_core::backend::SharedTextNative>::Native;
 type Executable<B> = <Native<B> as TextSessionMechanisms<B>>::Executable;
 type ExecutableTypes<B> = crate::text_session_driver::SessionTextTypes<B, Native<B>>;
 /// Request-owned state used to advance a retained refinement block.
@@ -67,8 +67,9 @@ struct BlockTextState<'a, B: TextModeBinding> {
     /// Caller-supplied partial canvas.
     pub canvas: Option<Arc<RefinementCanvas>>,
     /// Selected readback for one refinement forward.
-    readout_selection: &'a mut Option<Vec<eredu_core::refinement::RefinementScoreSelection>>,
-    readout_rows: &'a mut Option<eredu_core::refinement::RefinementScoreRows>,
+    readout_selection:
+        &'a mut Option<Vec<oi_kit_inference_core::refinement::RefinementScoreSelection>>,
+    readout_rows: &'a mut Option<oi_kit_inference_core::refinement::RefinementScoreRows>,
     /// Optional request observation.
     pub capture: Option<&'a mut CaptureSession>,
 }
@@ -90,7 +91,7 @@ fn block_state<B: TextModeBinding>(state: &mut State<B>) -> BlockTextState<'_, B
 }
 
 pub(super) trait BlockTextDriver<B: super::TextModeBinding>:
-    eredu_core::BackendSession<B> + Sized
+    oi_kit_inference_core::BackendSession<B> + Sized
 {
     fn advance_block(
         runtime: &mut ModelRuntime<B, Self>,
@@ -134,11 +135,11 @@ where
                 Error = <Refinement<B> as RefinementBackend>::Error,
             >,
             ScoreTensor = <<B as TextModeBinding>::Shared as AutoregressiveMechanisms>::Logits,
-            InvocationCompletion = <N as eredu_core::backend::TextSessionNative<B>>::Completion,
+            InvocationCompletion = <N as oi_kit_inference_core::backend::TextSessionNative<B>>::Completion,
             ConditioningFormat = <Refinement<B> as RefinementBackend>::ConditioningFormat,
         >,
     BlockLogits<B>:
-        eredu_nn::Tensor<Context = <Executable<B> as TextExecutable<ExecutableTypes<B>>>::Context>,
+        oi_kit_inference_nn::Tensor<Context = <Executable<B> as TextExecutable<ExecutableTypes<B>>>::Context>,
     B::Error: From<BackendError>
         + From<BackendFailure>
         + From<NeuralError>
@@ -148,7 +149,7 @@ where
             B,
             Resources = R,
             Prefill = crate::text_session_driver::TextPromptFor<B>,
-            TextValues: eredu_core::backend::NativeTextValues<
+            TextValues: oi_kit_inference_core::backend::NativeTextValues<
                 InputTensor = I,
                 Scores = <<B as TextModeBinding>::Shared as AutoregressiveMechanisms>::Logits,
             >,
@@ -187,7 +188,7 @@ where
         if state.decoding.refinement.is_none()
             && matches!(
                 state.decoding.mode,
-                eredu_core::decoding::DecodingMode::Diffusion { policy: None }
+                oi_kit_inference_core::decoding::DecodingMode::Diffusion { policy: None }
             )
         {
             if let Some(policy) = shared_policy {

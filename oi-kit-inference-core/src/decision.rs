@@ -1,6 +1,6 @@
 //! Portable inputs and results for non-autoregressive decisions.
 
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{BackendFailure, DevicePlan};
 

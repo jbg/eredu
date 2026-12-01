@@ -1,7 +1,7 @@
 //! Shared tower invocation geometry. Storage facts remain invocation-local: lazy
 //! execution, returned features and parameter owners do not share one lifetime.
 use super::{VisionAttentionPolicy, VisionConfig, VisionMode};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     mechanism_memory::{element_bytes, MechanismInvocation, MechanismMemoryContract},
     AttentionArithmetic, Error, TensorElementType,
 };
@@ -59,8 +59,12 @@ fn segments(
     config: &VisionConfig,
     grids: &[(i32, i32, i32)],
 ) -> Result<(u64, BTreeMap<u64, u64>, BTreeMap<u64, u64>), Error> {
-    eredu_nn::sequence_layout::validate_patch_grid(grids, config.spatial_merge_size, None)
-        .map_err(Error::backend)?;
+    oi_kit_inference_nn::sequence_layout::validate_patch_grid(
+        grids,
+        config.spatial_merge_size,
+        None,
+    )
+    .map_err(Error::backend)?;
     if config.mode == VisionMode::WindowScheduled && config.window_size <= 0 {
         return Err(Error::backend("vision window size must be positive"));
     }
@@ -115,7 +119,7 @@ impl VisionConfig {
         let mut full_chunks = 0u64;
         let mut window_chunks = 0u64;
         for grid in grids {
-            let n = eredu_nn::sequence_layout::validate_patch_grid(
+            let n = oi_kit_inference_nn::sequence_layout::validate_patch_grid(
                 std::slice::from_ref(&grid),
                 self.spatial_merge_size,
                 None,
@@ -293,7 +297,7 @@ impl super::Declaration {
                 .get(name.as_str())
                 .ok_or_else(|| Error::backend(format!("unresolved vision projection {name}")))?;
             let invocation = MechanismInvocation::Projection {
-                arithmetic: eredu_nn::LinearArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
                 rows,
                 input: spec.input as u64,
                 output: spec.output as u64,

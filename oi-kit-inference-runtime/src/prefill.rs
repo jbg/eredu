@@ -1,6 +1,6 @@
 //! Request cursors advanced through ordinary session transactions.
 use crate::{LayeredArchitecture, RuntimeState};
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 use std::{ops::Range, sync::Arc};
 
 mod erased;
@@ -61,7 +61,7 @@ pub enum PrefillStep {
 /// Backend-neutral progress and retained storage of a resumable prefill request.
 pub trait RetainedPrefillCursor: Clone {
     /// Tensor roots shared by cursor snapshots.
-    type Tensor: eredu_nn::Tensor;
+    type Tensor: oi_kit_inference_nn::Tensor;
     /// Failure when the cursor can no longer advance.
     type Error: std::error::Error + Send + Sync + 'static;
 

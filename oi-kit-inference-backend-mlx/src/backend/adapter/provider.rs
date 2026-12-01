@@ -140,7 +140,7 @@ impl<Dispatch> ModelLoadingBackend for MlxBackend<'_, Dispatch> {
 
     fn bind_load_placement(
         &self,
-        rank: Option<eredu_core::ParallelRankTopology>,
+        rank: Option<oi_kit_inference_core::ParallelRankTopology>,
         device: Option<Self::LoadPlacement>,
     ) -> Result<Self::Binding, Self::Error> {
         let rank = crate::composition::mlx::loading::direct_rank(rank, device)?;

@@ -1,11 +1,11 @@
 //! Kimi Linear normalization, residual, and heterogeneous mixer assembly.
 
 use crate::decoder::ComponentInstrumentation;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, CompressedAttentionCache, Error, GroupedNeuralBackend,
     NeuralBackend, NormalizationOperator, Parameterized, Tensor,
 };
-use eredu_runtime::{ParameterProvider, RuntimeStateComponents};
+use oi_kit_inference_runtime::{ParameterProvider, RuntimeStateComponents};
 
 use super::{FeedForward, KimiDeltaAttention, KimiLatentAttention};
 
@@ -27,7 +27,9 @@ where
 #[parameterized(tensor = "B::Tensor")]
 pub struct Block<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
 {
     /// Scheduled heterogeneous token mixer.
     pub mixer: TokenMixer<B>,
@@ -63,8 +65,8 @@ impl<B: NeuralBackend> KdaReplicatedBlock<B> {
         parameters: super::declarations::BlockParameters,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        use eredu_nn::DeclareLogicalParameters;
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        use oi_kit_inference_nn::DeclareLogicalParameters;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let super::declarations::FeedForwardParameters::Dense(feed_forward) =
             parameters.feed_forward
@@ -126,8 +128,8 @@ impl<B: NeuralBackend + BlockwiseAttentionBackend> ReplicatedBlock<B> {
         parameters: super::declarations::BlockParameters,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        use eredu_nn::DeclareLogicalParameters;
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        use oi_kit_inference_nn::DeclareLogicalParameters;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let super::declarations::FeedForwardParameters::Dense(feed_forward) =
             parameters.feed_forward
@@ -220,15 +222,17 @@ pub struct BlockGeometry {
 
 impl<B> Block<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
 {
     pub(crate) fn from_parameters(
         layer: usize,
         parameters: super::declarations::BlockParameters,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        use eredu_nn::DeclareLogicalParameters;
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        use oi_kit_inference_nn::DeclareLogicalParameters;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let mixer = match parameters.mixer {
             super::declarations::MixerParameters::Kda(p) => {
@@ -277,9 +281,9 @@ where
         P::Error: std::fmt::Display,
     {
         let pass = if hidden.dim(1) > 1 {
-            eredu_runtime::ExpertPass::Prefill
+            oi_kit_inference_runtime::ExpertPass::Prefill
         } else {
-            eredu_runtime::ExpertPass::Decode
+            oi_kit_inference_runtime::ExpertPass::Decode
         };
         self.forward_with_feed_forward(hidden, mask, state, context, |policy, input, context| {
             policy.forward_with_provider(input, pass, context, provider)
@@ -374,7 +378,8 @@ where
     ) -> Result<B::Tensor, Error>
     where
         C: RuntimeStateComponents<B> + CompressedAttentionCache<B::Tensor>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         self.forward_parallel_with_feed_forward(
             hidden,

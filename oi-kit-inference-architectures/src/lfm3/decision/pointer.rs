@@ -2,7 +2,7 @@
 
 use std::{collections::VecDeque, ops::Range};
 
-use eredu_core::decision::{SpanExtraction, TextSpan};
+use oi_kit_inference_core::decision::{SpanExtraction, TextSpan};
 
 use super::{readout::interpolate, DecisionError};
 

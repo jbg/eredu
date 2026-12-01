@@ -1,6 +1,6 @@
 //! Backend-owned rotary-position module state.
 
-use eredu_backend_mlx_macros::PhysicalParameters;
+use oi_kit_inference_backend_mlx_macros::PhysicalParameters;
 use safemlx::{error::Exception, Array, Stream};
 
 use crate::module::Module;

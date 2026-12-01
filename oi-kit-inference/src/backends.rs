@@ -1,6 +1,6 @@
 //! Feature-gated native factories for artifact inspection and planned loading.
 
 #[cfg(feature = "candle")]
-pub use eredu_backend_candle::CandleBackendFactory;
+pub use oi_kit_inference_backend_candle::CandleBackendFactory;
 #[cfg(feature = "mlx")]
-pub use eredu_backend_mlx::MlxBackendFactory;
+pub use oi_kit_inference_backend_mlx::MlxBackendFactory;

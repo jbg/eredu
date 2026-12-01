@@ -1,7 +1,7 @@
 # Completion events
 
 The `safemlx` implementation crate exposes completion events for one submission
-of selected lazy MLX graph outputs. Eredu's MLX backend uses these events to
+of selected lazy MLX graph outputs. oi-kit-inference's MLX backend uses these events to
 observe a submission from the host or order a compatible consumer stream
 without draining unrelated work.
 
@@ -62,5 +62,5 @@ event handles. Distributed schedulers perform their own descriptor and success
 consensus before publishing a result.
 
 Completion events do not physically cancel kernels or committed command
-buffers. Eredu's submitted-work cancellation contract is described in
+buffers. oi-kit-inference's submitted-work cancellation contract is described in
 [Cancellation and bounded execution](../../doc/cancellation.md).

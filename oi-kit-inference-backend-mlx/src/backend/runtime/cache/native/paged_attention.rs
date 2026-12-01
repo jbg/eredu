@@ -5,7 +5,7 @@ use crate::{
     backend::runtime::cache::kv::{BlockwiseAttentionAccumulator, KeyValueAttentionBlock},
     MlxTensor,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::mechanisms::{
         AttentionScan, CacheAttentionAccumulator, PagedAttentionGeometry, PagedAttentionOperands,
         PagedKeyValueStorage,
@@ -20,7 +20,9 @@ struct MlxCacheAttention {
     score_bytes_per_position: u64,
 }
 
-impl eredu_core::cache::mechanisms::CacheAttentionAccumulator<Array, Stream> for MlxCacheAttention {
+impl oi_kit_inference_core::cache::mechanisms::CacheAttentionAccumulator<Array, Stream>
+    for MlxCacheAttention
+{
     fn scan(&self) -> AttentionScan {
         self.accumulator.scan()
     }
@@ -33,13 +35,13 @@ impl eredu_core::cache::mechanisms::CacheAttentionAccumulator<Array, Stream> for
 
     fn accumulate(
         &mut self,
-        source: eredu_core::cache::mechanisms::CacheAttentionInput,
+        source: oi_kit_inference_core::cache::mechanisms::CacheAttentionInput,
         positions: std::ops::Range<i64>,
         [keys, values]: [&Array; 2],
         stream: &Stream,
         retention: impl Sized + 'static,
-    ) -> Result<u64, eredu_core::BackendFailure> {
-        use eredu_core::cache::mechanisms::CacheAttentionInput;
+    ) -> Result<u64, oi_kit_inference_core::BackendFailure> {
+        use oi_kit_inference_core::cache::mechanisms::CacheAttentionInput;
         let block = KeyValueAttentionBlock::unleased(
             positions.start,
             positions.end,
@@ -67,17 +69,18 @@ impl eredu_core::cache::mechanisms::CacheAttentionAccumulator<Array, Stream> for
         if source == CacheAttentionInput::SealedPage {
             super::with_cache_read(stream, retention, accumulate)?;
         } else {
-            accumulate().map_err(eredu_core::BackendFailure::from_error)?;
+            accumulate().map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         }
         Ok(scratch.saturating_add(self.accumulator.ordered_workspace_bytes(score_bytes)))
     }
 
-    fn finish(self, stream: &Stream) -> Result<Array, eredu_core::BackendFailure> {
+    fn finish(self, stream: &Stream) -> Result<Array, oi_kit_inference_core::BackendFailure> {
         let output = self
             .accumulator
             .finish(stream)
-            .map_err(eredu_core::BackendFailure::from_error)?;
-        safemlx::transforms::eval([&output]).map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
+        safemlx::transforms::eval([&output])
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         Ok(output)
     }
 }
@@ -118,8 +121,11 @@ impl MlxCacheAttention {
 
 impl PagedKeyValueStorage for MlxCacheBackend {
     fn describe_paged_append(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error> {
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    > {
         crate::backend::nn::memory::describe(invocation)
     }
 
@@ -132,7 +138,7 @@ impl PagedKeyValueStorage for MlxCacheBackend {
     }
 
     fn paged_relative_attention(
-        input: &eredu_nn::RelativeAttentionInput<'_, MlxTensor>,
+        input: &oi_kit_inference_nn::RelativeAttentionInput<'_, MlxTensor>,
         geometry: PagedAttentionGeometry,
         stream: &Stream,
     ) -> Result<impl CacheAttentionAccumulator<Array, Stream>, BackendFailure> {
@@ -154,7 +160,7 @@ impl PagedKeyValueStorage for MlxCacheBackend {
     }
 
     fn indexed_positions(
-        input: &eredu_nn::IndexedAttentionInput<'_, MlxTensor>,
+        input: &oi_kit_inference_nn::IndexedAttentionInput<'_, MlxTensor>,
         batch: i32,
         query: i32,
         stream: &Stream,
@@ -164,7 +170,7 @@ impl PagedKeyValueStorage for MlxCacheBackend {
     }
 
     fn attend_indexed_row(
-        input: &eredu_nn::IndexedAttentionInput<'_, MlxTensor>,
+        input: &oi_kit_inference_nn::IndexedAttentionInput<'_, MlxTensor>,
         batch: i32,
         query: i32,
         slots: &[Option<i32>],

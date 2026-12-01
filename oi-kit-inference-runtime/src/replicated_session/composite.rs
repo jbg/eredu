@@ -4,8 +4,8 @@ use super::*;
 use crate::composite_execution::{
     AdmittedCompositeInput, CompositeArchitecture, PreparedCompositeInput,
 };
-use eredu_core::capture::CaptureRequestShape;
-use eredu_core::PreparedModelInput;
+use oi_kit_inference_core::capture::CaptureRequestShape;
+use oi_kit_inference_core::PreparedModelInput;
 
 /// Prepared tensors, exact ingress plan, and optional reusable prefix identity.
 pub type CompositePrompt<T, P> = (
@@ -19,28 +19,28 @@ pub enum CompositeTextInvocation<T, P> {
     /// An unobserved prefill with a final-position readout.
     FinalPositionPrefill {
         /// Exact prepared input or a local preparation failure.
-        prompt: Result<CompositePrompt<T, P>, eredu_nn::Error>,
+        prompt: Result<CompositePrompt<T, P>, oi_kit_inference_nn::Error>,
         /// An internal fragment overrides the input identity, including when nonfinal.
         fragment_identity: Option<Option<PreparedInputCacheIdentity>>,
     },
     /// Prefill with ordinary score rows, optional capture, and architecture chunking.
     Prefill {
         /// Exact prepared input or a local preparation failure.
-        prompt: Result<CompositePrompt<T, P>, eredu_nn::Error>,
+        prompt: Result<CompositePrompt<T, P>, oi_kit_inference_nn::Error>,
         /// Selected invocation geometry for bounded capture.
         capture: Option<CaptureRequestShape>,
         /// Whether a prediction extension participates in this invocation.
         prediction: bool,
     },
     /// Cached decode for the prepared input positions.
-    Decode(Result<CompositePrompt<T, P>, eredu_nn::Error>),
+    Decode(Result<CompositePrompt<T, P>, oi_kit_inference_nn::Error>),
 }
 
 impl<A, B, M, D> ReplicatedTextSession<A, B, M, D>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     M: ReplicatedTextSessionMechanisms<A, B>,
-    A: CompositeArchitecture<B, M::State, Error = eredu_nn::Error>,
+    A: CompositeArchitecture<B, M::State, Error = oi_kit_inference_nn::Error>,
     D: ReplicatedTextExecutionStrategy<A, B, M::State, M::ResidentPolicy, M::BoundedPolicy>,
     M::PolicyError: std::fmt::Display,
     M::Error: std::fmt::Display,
@@ -50,14 +50,14 @@ where
         &self,
         config: &A::AdmissionConfig,
         prompt: &CompositePrompt<B::Tensor, A::InputPartPlan>,
-    ) -> Result<Vec<usize>, eredu_nn::Error> {
+    ) -> Result<Vec<usize>, oi_kit_inference_nn::Error> {
         if self.selected.residency() != crate::LayerWeightResidency::FullyResident
             || !self.selected.topology().is_replicated()
         {
             return Ok(Vec::new());
         }
-        let input =
-            PreparedCompositeInput::new(&prompt.0, &prompt.1).map_err(eredu_nn::Error::backend)?;
+        let input = PreparedCompositeInput::new(&prompt.0, &prompt.1)
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         Ok(A::resident_prefill_boundaries(config, input))
     }
 
@@ -86,7 +86,7 @@ where
                 for (index, (prepared, admitted)) in spans.iter().enumerate() {
                     let input = PreparedCompositeInput::new(prepared, admitted)
                         .map(A::prepared_input)
-                        .map_err(eredu_nn::Error::backend);
+                        .map_err(oi_kit_inference_nn::Error::backend);
                     let last = index + 1 == count;
                     let identity = if last { identity.clone() } else { None };
                     // Preserve the packed reduction that sees every row in the span.
@@ -94,9 +94,9 @@ where
                         .prefill_input_result_with_observer(input, identity, context, observer)?;
                     if publish_last && last {
                         if final_position_only && !selects_position {
-                            let rows = eredu_nn::sequence::length(&output)
+                            let rows = oi_kit_inference_nn::sequence::length(&output)
                                 .map_err(ReplicatedTextSessionError::Architecture)?;
-                            return eredu_nn::sequence::row(
+                            return oi_kit_inference_nn::sequence::row(
                                 &output,
                                 rows.saturating_sub(1),
                                 true,
@@ -190,7 +190,7 @@ where
         config: &A::AdmissionConfig,
         prompt: &CompositePrompt<B::Tensor, A::InputPartPlan>,
         feedback: Option<&B::Tensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         pass: ExpertPass,
         context: &B::Executor,
         observer: &mut O,
@@ -198,7 +198,7 @@ where
     where
         O: ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
-        use eredu_core::decoding::AttentionInvocation;
+        use oi_kit_inference_core::decoding::AttentionInvocation;
 
         if !A::supports_attention_invocation(config, invocation)
             || (invocation == AttentionInvocation::CAUSAL && feedback.is_some())
@@ -227,7 +227,7 @@ where
         let input = Self::composite_attention_input(
             prompt,
             None,
-            eredu_core::decoding::AttentionInvocation::CAUSAL,
+            oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL,
         )?;
         self.sequence_output_with_observer(input, ExpertPass::Prefill, context, observer)
             .map(|output| (output, count))
@@ -236,12 +236,14 @@ where
     fn composite_attention_input<'a>(
         prompt: &'a CompositePrompt<B::Tensor, A::InputPartPlan>,
         feedback: Option<&'a B::Tensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> Result<A::Input<'a>, ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>> {
         let mut input = PreparedCompositeInput::new(&prompt.0, &prompt.1)
             .map_err(ReplicatedTextSessionError::Contract)?
             .with_attention_invocation(invocation);
-        if invocation.visibility == eredu_core::decoding::AttentionVisibility::PrefixAndBlock {
+        if invocation.visibility
+            == oi_kit_inference_core::decoding::AttentionVisibility::PrefixAndBlock
+        {
             input = input.with_refinement(feedback);
         }
         Ok(A::prepared_input(input))
@@ -262,7 +264,9 @@ where
     {
         let cursor = cursor.chunked_mut::<A, B, M::State>().map_err(|error| {
             ReplicatedTextSessionError::BeforeStateMutation(Box::new(
-                ReplicatedTextSessionError::Architecture(eredu_nn::Error::backend_source(error)),
+                ReplicatedTextSessionError::Architecture(
+                    oi_kit_inference_nn::Error::backend_source(error),
+                ),
             ))
         })?;
         self.advance_prefill(cursor, context, observer)

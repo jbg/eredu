@@ -1,15 +1,15 @@
 //! Portable composition of native residency facts and request calibration.
 use super::*;
-use eredu_core::{InputTokenCount, Observed};
+use oi_kit_inference_core::{InputTokenCount, Observed};
 fn observed(value: &Observed<u64>) -> Option<u64> {
     value.value().copied()
 }
 fn failure(error: impl std::fmt::Display) -> GenerationForecastError {
     CapabilityError::Observation(error.to_string()).into()
 }
-fn chunk_tokens(policy: eredu_core::PrefillChunkPolicy, positions: u64) -> u64 {
+fn chunk_tokens(policy: oi_kit_inference_core::PrefillChunkPolicy, positions: u64) -> u64 {
     match policy {
-        eredu_core::PrefillChunkPolicy::Unchunked => positions.max(1),
+        oi_kit_inference_core::PrefillChunkPolicy::Unchunked => positions.max(1),
         bounded => bounded.unresolved_limit().get() as u64,
     }
 }
@@ -49,7 +49,7 @@ pub fn loaded_generation_request(
     profile: LoadedMemoryProfile,
     input: InputTokenCount,
     output: u64,
-    prefill: eredu_core::PrefillChunkPolicy,
+    prefill: oi_kit_inference_core::PrefillChunkPolicy,
     contract: ForecastExecutionContract,
     options: &GenerationForecastOptions,
 ) -> Result<(GenerationMemoryRequest, Vec<String>), GenerationForecastError> {

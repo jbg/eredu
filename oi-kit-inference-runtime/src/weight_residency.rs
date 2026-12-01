@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::{
         CacheEvictionPolicy, MemoryTier, OffloadConfig, OffloadError, OffloadUnitId,
         OffloadUnitSpec, ResidencyPolicy,
@@ -10,7 +10,7 @@ use eredu_core::{
     DEFAULT_MAX_CACHED_SHARDS,
 };
 
-use eredu_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
 
 /// Current plus next unit retained by dense streamed execution.
 pub const DENSE_TRANSFER_WINDOW: usize = 2;
@@ -97,17 +97,17 @@ impl AuxiliaryWeightRequirements {
     /// Admits one independently materialized auxiliary owner using backend host-capacity facts.
     pub fn admit<E>(
         self,
-        definition: &eredu_core::residency::parameter_binding::OffloadUnit,
+        definition: &oi_kit_inference_core::residency::parameter_binding::OffloadUnit,
         residency: LayerWeightResidency,
         shared: bool,
         host_capacity: impl FnOnce(&[WeightBinding]) -> Result<u64, E>,
     ) -> Result<(Self, OffloadUnitSpec), E>
     where
-        E: From<eredu_core::residency::parameter_binding::ResidencyDeclarationError>
+        E: From<oi_kit_inference_core::residency::parameter_binding::ResidencyDeclarationError>
             + From<OffloadError>
             + From<crate::BoundedResidencySizingError>,
     {
-        let bytes = eredu_core::residency::parameter_binding::physical_binding_bytes(
+        let bytes = oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes(
             definition.bindings(),
         )?;
         let host = host_capacity(definition.bindings())?;
@@ -182,7 +182,7 @@ impl StaticUnitBindings {
 pub struct PreparedStaticUnit {
     /// Physical definition and pinned-device policy, when parameters exist.
     pub resource: Option<(
-        eredu_core::residency::parameter_binding::OffloadUnit,
+        oi_kit_inference_core::residency::parameter_binding::OffloadUnit,
         OffloadUnitSpec,
     )>,
     /// Exact module-local destinations populated from the pinned lease.
@@ -197,11 +197,12 @@ impl StaticUnitBindings {
     /// Admits exact pinned resources without constructing a native module or reading payloads.
     pub fn prepare<E>(self) -> Result<PreparedStaticUnit, E>
     where
-        E: From<eredu_core::residency::parameter_binding::ResidencyDeclarationError>
+        E: From<oi_kit_inference_core::residency::parameter_binding::ResidencyDeclarationError>
             + From<OffloadError>,
     {
-        let bytes =
-            eredu_core::residency::parameter_binding::physical_binding_bytes(&self.bindings)?;
+        let bytes = oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes(
+            &self.bindings,
+        )?;
         let parameters = self
             .bindings
             .iter()
@@ -216,7 +217,7 @@ impl StaticUnitBindings {
             None
         } else {
             Some((
-                eredu_core::residency::parameter_binding::OffloadUnit::new(
+                oi_kit_inference_core::residency::parameter_binding::OffloadUnit::new(
                     self.id.clone(),
                     self.bindings,
                 )?,
@@ -1020,7 +1021,7 @@ impl ExecutionResidency {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct LayerwiseModelMetadata {
     effective_model_type: String,
-    quantization: Option<eredu_checkpoint::WeightQuantization>,
+    quantization: Option<oi_kit_inference_checkpoint::WeightQuantization>,
     layer_count: usize,
     static_device_bytes: u64,
     residency: ExecutionResidency,
@@ -1028,7 +1029,7 @@ pub struct LayerwiseModelMetadata {
     maximum_device_layer_bytes: u64,
     maximum_host_layer_bytes: u64,
     device_layer_capacity: usize,
-    materialization: Option<eredu_checkpoint::quantization::WeightMaterializationReport>,
+    materialization: Option<oi_kit_inference_checkpoint::quantization::WeightMaterializationReport>,
 }
 
 impl LayerwiseModelMetadata {
@@ -1036,7 +1037,7 @@ impl LayerwiseModelMetadata {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         effective_model_type: impl Into<String>,
-        quantization: Option<eredu_checkpoint::WeightQuantization>,
+        quantization: Option<oi_kit_inference_checkpoint::WeightQuantization>,
         layer_count: usize,
         static_device_bytes: u64,
         residency: ExecutionResidency,
@@ -1065,14 +1066,19 @@ impl LayerwiseModelMetadata {
     }
 
     /// Replaces checkpoint-native packed quantization metadata.
-    pub fn set_quantization(&mut self, quantization: Option<eredu_checkpoint::WeightQuantization>) {
+    pub fn set_quantization(
+        &mut self,
+        quantization: Option<oi_kit_inference_checkpoint::WeightQuantization>,
+    ) {
         self.quantization = quantization;
     }
 
     /// Replaces bounded load-time materialization telemetry.
     pub fn set_materialization(
         &mut self,
-        materialization: Option<eredu_checkpoint::quantization::WeightMaterializationReport>,
+        materialization: Option<
+            oi_kit_inference_checkpoint::quantization::WeightMaterializationReport,
+        >,
     ) {
         self.materialization = materialization;
     }
@@ -1083,7 +1089,7 @@ impl LayerwiseModelMetadata {
     }
 
     /// Returns checkpoint-native packed quantization metadata, if present.
-    pub const fn quantization(&self) -> Option<eredu_checkpoint::WeightQuantization> {
+    pub const fn quantization(&self) -> Option<oi_kit_inference_checkpoint::WeightQuantization> {
         self.quantization
     }
 
@@ -1125,7 +1131,7 @@ impl LayerwiseModelMetadata {
     /// Returns bounded load-time materialization telemetry.
     pub const fn materialization(
         &self,
-    ) -> Option<&eredu_checkpoint::quantization::WeightMaterializationReport> {
+    ) -> Option<&oi_kit_inference_checkpoint::quantization::WeightMaterializationReport> {
         self.materialization.as_ref()
     }
 }

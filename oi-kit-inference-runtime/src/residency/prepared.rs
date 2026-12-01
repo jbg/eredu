@@ -1,9 +1,9 @@
 //! Cold residency preparation shared by host and device storage realizations.
 
 use super::*;
-use eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
-use eredu_core::residency::parameter_binding::preflight_bindings;
-use eredu_core::residency::{
+use oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
+use oi_kit_inference_core::residency::parameter_binding::preflight_bindings;
+use oi_kit_inference_core::residency::{
     conversion_claim::ConversionRetentionError,
     ParameterConversionRetentionEligibility as Eligibility, ParameterConversionRetentionPolicy,
     ParameterConversionRetentionPolicyReport, ResidencyStorage,
@@ -12,13 +12,13 @@ use eredu_core::residency::{
 /// Immutable source identity is retained per physical unit. Transformed modules
 /// may use the same source key with different geometry or values.
 pub struct ResidencySources {
-    primary: eredu_checkpoint::store::SharedCheckpointSource,
-    units: BTreeMap<OffloadUnitId, eredu_checkpoint::store::SharedCheckpointSource>,
+    primary: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    units: BTreeMap<OffloadUnitId, oi_kit_inference_checkpoint::store::SharedCheckpointSource>,
     row_ranges: Vec<RowResidencyRange>,
 }
 impl ResidencySources {
     /// Returns the primary source retained for diagnostics.
-    pub fn primary(&self) -> &dyn eredu_checkpoint::store::CheckpointSource {
+    pub fn primary(&self) -> &dyn oi_kit_inference_checkpoint::store::CheckpointSource {
         self.primary.as_ref()
     }
 
@@ -35,14 +35,17 @@ impl ResidencySources {
     ) -> impl Iterator<
         Item = (
             &OffloadUnitId,
-            &eredu_checkpoint::store::SharedCheckpointSource,
+            &oi_kit_inference_checkpoint::store::SharedCheckpointSource,
         ),
     > {
         self.units.iter()
     }
 
     /// Returns the exact source for this explicitly or compactly declared unit.
-    pub fn source(&self, unit: &OffloadUnitId) -> &dyn eredu_checkpoint::store::CheckpointSource {
+    pub fn source(
+        &self,
+        unit: &OffloadUnitId,
+    ) -> &dyn oi_kit_inference_checkpoint::store::CheckpointSource {
         if let Some(source) = self.units.get(unit) {
             return source.as_ref();
         }
@@ -80,8 +83,8 @@ impl<B: CheckpointParameterBackend> PreparedResidency<B> {
     /// Validates source roles, alias ownership and backend materialization
     /// support without acquiring a checkpoint lease or allocating native storage.
     pub fn new(
-        primary: eredu_checkpoint::store::SharedCheckpointSource,
-        units: BTreeMap<OffloadUnitId, eredu_checkpoint::store::SharedCheckpointSource>,
+        primary: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+        units: BTreeMap<OffloadUnitId, oi_kit_inference_checkpoint::store::SharedCheckpointSource>,
         plan: OffloadPlan,
         definitions: impl IntoIterator<Item = OffloadUnit>,
         row_ranges: Vec<RowResidencyRange>,

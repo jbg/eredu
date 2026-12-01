@@ -4,7 +4,7 @@ use super::super::{
     target::TargetTensorPartition,
 };
 use super::*;
-use eredu_nn::{GroupedGatedProductSpec, TensorParallelGroupedNeuralBackend};
+use oi_kit_inference_nn::{GroupedGatedProductSpec, TensorParallelGroupedNeuralBackend};
 
 impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
     /// Constructs modules from the exact retained target, vision and state placement.
@@ -13,7 +13,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
         target: TargetTensorPartition,
         ingress: MediaIngress,
         vision: std::sync::Arc<crate::qwen::vision::Declaration>,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
         layout: &LocalModelLayout,
         state: &PartitionState,
         context: &<B::Tensor as Tensor>::Context,
@@ -167,7 +167,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
     }
 }
 
-impl<B, S> eredu_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
     for ConditionalKernel<B>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
@@ -182,8 +182,10 @@ where
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn begin_parallel<'a>(
@@ -407,8 +409,8 @@ where
     fn partition_observation_hooks(
         &self,
         _: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn begin_partition(

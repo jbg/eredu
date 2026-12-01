@@ -1,20 +1,20 @@
 //! Cold exact binding plans for independently leased TTS transformer units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{RecipeDtype, RecipeError},
     store::{SharedCheckpointSource, StoreError},
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     ComponentPreparationError, LocalModelLayout, PreparedComponent, RecipeBindingError,
 };
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
 use super::{
     artifact::{ParameterAdmission, RetainedVoiceChatArtifacts},
@@ -131,7 +131,7 @@ impl PreparedTtsTransformerBindings {
         source: SharedCheckpointSource,
         parameters: &BTreeMap<String, ParameterAdmission>,
     ) -> Result<Self, TtsTransformerPreparationError> {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let formats = declaration
             .spec()
             .logical_parameters()
@@ -169,14 +169,14 @@ impl PreparedTtsTransformerBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundTransformer<B, H::UnitPolicy<TransformerUnit<B>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -190,15 +190,18 @@ impl PreparedTtsTransformerBindings {
         let selected = if let Some(cohort) = &cohort {
             let (manifest, group) = cohort.selection();
             let width = self.config().geometry().hidden_size;
-            let sum = eredu_core::communication::CommunicationOperationRequirement::tensors(
-                eredu_core::communication::CommunicationOperation::AllReduceSum,
-                [eredu_core::checkpoint::TensorDtype::F32],
-                eredu_core::communication::CommunicationTensorLimits::new(1, 3, width, None)
+            let sum =
+                oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+                    oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum,
+                    [oi_kit_inference_core::checkpoint::TensorDtype::F32],
+                    oi_kit_inference_core::communication::CommunicationTensorLimits::new(
+                        1, 3, width, None,
+                    )
                     .map_err(BackendFailure::from_error)?,
-                true,
-            )
-            .map_err(BackendFailure::from_error)?;
-            eredu_runtime::replicated_execution::validate_collective_coordination(
+                    true,
+                )
+                .map_err(BackendFailure::from_error)?;
+            oi_kit_inference_runtime::replicated_execution::validate_collective_coordination(
                 manifest,
                 group,
                 [sum],
@@ -222,9 +225,9 @@ impl PreparedTtsTransformerBindings {
             None => TransformerKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
-        let (units, metadata) = eredu_runtime::BoundLayerwiseComponent::bind(
+        let (units, metadata) = oi_kit_inference_runtime::BoundLayerwiseComponent::bind(
             architecture,
             source,
             invocations,
@@ -242,7 +245,7 @@ impl PreparedTtsTransformerBindings {
     /// those dimensions require an enclosing architecture partition selection.
     fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), TtsTransformerPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -278,7 +281,7 @@ impl PreparedTtsTransformerBindings {
     pub fn into_partition<G>(
         mut self,
         tensor_layout: Option<&LocalModelLayout>,
-        partition: &eredu_runtime::ArchitecturePartition<
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             G,
             super::tts_transformer_layered::TransformerBoundarySchema,
         >,
@@ -324,7 +327,7 @@ impl PreparedTtsTransformerBindings {
     }
 
     /// Semantic definition with the selected rank's complete cache geometry.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
 
@@ -334,7 +337,7 @@ impl PreparedTtsTransformerBindings {
     ) -> (
         TransformerDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {
@@ -350,7 +353,7 @@ impl PreparedTtsTransformerBindings {
 /// A normalization-only stage has no state and owns only its normalization recipe.
 pub struct PreparedTtsTransformerPartitionBindings {
     prepared: PreparedComponent<TransformerDeclaration>,
-    state_layout: Option<eredu_runtime::StateLayout>,
+    state_layout: Option<oi_kit_inference_runtime::StateLayout>,
 }
 impl PreparedTtsTransformerPartitionBindings {
     /// Global scope retained alongside selected stage resources.
@@ -373,16 +376,20 @@ impl PreparedTtsTransformerPartitionBindings {
     /// Canonical addresses and their exact resident/bounded materialization recipes.
     pub fn unit_bindings(
         &self,
-    ) -> impl ExactSizeIterator<Item = (eredu_runtime::ExecutionUnitAddress, &[WeightBinding])>
-    {
+    ) -> impl ExactSizeIterator<
+        Item = (
+            oi_kit_inference_runtime::ExecutionUnitAddress,
+            &[WeightBinding],
+        ),
+    > {
         self.prepared.addressed_unit_bindings()
     }
     /// Selected block cache schedule; absent for a standalone normalization stage.
-    pub fn state_layout(&self) -> Option<&eredu_runtime::StateLayout> {
+    pub fn state_layout(&self) -> Option<&oi_kit_inference_runtime::StateLayout> {
         self.state_layout.as_ref()
     }
     /// Complete definition with selected cache geometry and global unit identities.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
     /// Consumes exact stage authority without rebasing canonical unit addresses.
@@ -391,10 +398,13 @@ impl PreparedTtsTransformerPartitionBindings {
     ) -> (
         TransformerDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
-        Vec<(eredu_runtime::ExecutionUnitAddress, Vec<WeightBinding>)>,
-        Option<eredu_runtime::StateLayout>,
+        Vec<(
+            oi_kit_inference_runtime::ExecutionUnitAddress,
+            Vec<WeightBinding>,
+        )>,
+        Option<oi_kit_inference_runtime::StateLayout>,
     ) {
         let (declaration, local_layout, invocations, source, units) = self
             .prepared

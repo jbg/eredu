@@ -3,7 +3,7 @@ use super::*;
 use crate::nemotron_labs_diffusion::partitioned::{
     PartitionedTextKernel, TextBoundary, TextBoundarySchema,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitecturePartition, LayeredPartitionInput, LayeredPartitionOutput, LocalModelLayout,
     PartitionOwnership, StateLayout,
 };
@@ -95,10 +95,10 @@ pub struct StaticModules<B: DistributedNeuralBackend> {
 /// Selected composite specialization of the ordinary shared family kernel.
 pub type SelectedCompositeKernel<B> = super::CompositeKernel<B, StaticModules<B>>;
 /// Shared runtime adapter retaining exact selected ownership.
-pub type Model<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type Model<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     SelectedCompositeKernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 impl<B: DistributedNeuralBackend> super::CompositeResources<B> for StaticModules<B> {
     const OBSERVED_PARALLEL_READOUT: bool = false;
@@ -121,7 +121,7 @@ impl<B: DistributedNeuralBackend> super::CompositeKernel<B, StaticModules<B>> {
     /// Validates retained ownership before materializing only its physical resources.
     pub fn from_partition(
         config: FamilyConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         partition: &ArchitecturePartition<Geometry, TextBoundarySchema>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Model<B>, Error> {
@@ -133,11 +133,13 @@ impl<B: DistributedNeuralBackend> super::CompositeKernel<B, StaticModules<B>> {
         )?;
         definition.select_partition(partition)?;
         if partition.boundary_schema() != &TextBoundarySchema::new(config.hidden_size()) {
-            return Err(eredu_runtime::ComponentDefinitionError::Invalid {
-                component: definition.id().to_owned(),
-                resource: "partition boundary geometry".into(),
-            }
-            .into());
+            return Err(
+                oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
+                    component: definition.id().to_owned(),
+                    resource: "partition boundary geometry".into(),
+                }
+                .into(),
+            );
         }
         let geometry = partition.local_geometry().clone();
         let vision = partition
@@ -255,13 +257,13 @@ impl<B: DistributedNeuralBackend> super::CompositeKernel<B, StaticModules<B>> {
                 image_embedding,
             },
         };
-        eredu_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
+        oi_kit_inference_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
             definition, kernel, partition,
         )
         .map_err(Error::from)
     }
 }
-impl<B, S> eredu_runtime::composite_execution::CompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::CompositeComponentKernel<B, S>
     for SelectedCompositeKernel<B>
 where
     B: DistributedNeuralBackend,
@@ -297,11 +299,13 @@ where
     }
     fn block_refinement_geometry(
         config: &FamilyConfig,
-    ) -> Option<eredu_runtime::generation::refinement::architecture::BlockRefinementGeometry> {
+    ) -> Option<
+        oi_kit_inference_runtime::generation::refinement::architecture::BlockRefinementGeometry,
+    > {
         <super::Model<B> as CompositeArchitecture<B, S>>::block_refinement_geometry(config)
     }
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: AdmittedCompositeInput<InputPartPlan>,
         _: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Error> {
@@ -320,9 +324,9 @@ where
     }
     fn admit_prepared_input(
         config: &FamilyConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
-    ) -> Result<AdmittedCompositeInput<InputPartPlan>, eredu_core::CapabilityError> {
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
+    ) -> Result<AdmittedCompositeInput<InputPartPlan>, oi_kit_inference_core::CapabilityError> {
         admit_input(config, input, inspector)
     }
     fn prepared_group_invocation(
@@ -409,7 +413,7 @@ where
                     let vocabulary = self.config.vocabulary_size() as usize;
                     let counts = (0..tensor_partitions)
                         .map(|rank| {
-                            eredu_core::balanced_contiguous_range(
+                            oi_kit_inference_core::balanced_contiguous_range(
                                 vocabulary,
                                 tensor_partitions,
                                 rank,
@@ -446,7 +450,7 @@ where
                                     });
                                     if input.attention_invocation().is_some_and(|invocation| {
                                         invocation.adapters
-                                            == eredu_core::decoding::AdapterScope::Draft
+                                            == oi_kit_inference_core::decoding::AdapterScope::Draft
                                     }) {
                                         if let Some(rank) = adapter_rank {
                                             operations.push(CompositeTensorCollective::Sum {
@@ -529,18 +533,19 @@ where
         &self,
         source: usize,
         _: usize,
-        schema: &eredu_runtime::ResolvedBoundaryWireSchema,
+        schema: &oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
         hidden: &B::Tensor,
         _: &Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Option<Vec<eredu_runtime::ArchitectureBoundaryValue<B::Tensor>>>, Error> {
+    ) -> Result<Option<Vec<oi_kit_inference_runtime::ArchitectureBoundaryValue<B::Tensor>>>, Error>
+    {
         encode_image_boundary(source, schema, hidden, context)
     }
     fn accept_partition_boundary(
         &mut self,
         source: usize,
         _: usize,
-        _: &eredu_runtime::ResolvedBoundaryWireSchema,
+        _: &oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
         values: Vec<B::Tensor>,
         _: &mut Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,
@@ -551,12 +556,12 @@ where
         &self,
         source: usize,
         destination: usize,
-        selected: &eredu_runtime::ResolvedBoundaryWireSchema,
+        selected: &oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
         batch: i32,
         sequence: i32,
         _: &[crate::composite_execution::CompositeGroupInvocation],
         continuation: Option<(i32, i32)>,
-    ) -> Result<Option<eredu_runtime::ResolvedBoundaryWireSchema>, Error> {
+    ) -> Result<Option<oi_kit_inference_runtime::ResolvedBoundaryWireSchema>, Error> {
         resolve_group_boundary(
             &self.config,
             source,
@@ -568,7 +573,7 @@ where
         )
     }
 }
-impl<B, S> eredu_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
     for SelectedCompositeKernel<B>
 where
     B: DistributedNeuralBackend,
@@ -576,7 +581,7 @@ where
     S::LayerState: ReadOnlyAttentionCache<B::Tensor>,
 {
 }
-impl<B, S> eredu_runtime::PartitionComponentKernel<B, S> for SelectedCompositeKernel<B>
+impl<B, S> oi_kit_inference_runtime::PartitionComponentKernel<B, S> for SelectedCompositeKernel<B>
 where
     B: DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
@@ -589,33 +594,33 @@ where
     fn partition_observation_hooks(
         &self,
         _: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        <Self as eredu_runtime::ComponentEquations<B, S>>::observation_hooks(self)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        <Self as oi_kit_inference_runtime::ComponentEquations<B, S>>::observation_hooks(self)
     }
     fn begin_partition(
         &mut self,
         input: LayeredPartitionInput<'_, B::Tensor, TextBoundary<B::Tensor>>,
         mask: Option<&B::Tensor>,
         state: &mut S,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error> {
         self.begin_partition_observed(
             input,
             mask,
             state,
             selected,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     fn begin_partition_observed<
         'a,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     >(
         &mut self,
         input: LayeredPartitionInput<'a, B::Tensor, TextBoundary<B::Tensor>>,
         mask: Option<&B::Tensor>,
         state: &mut S,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error> {
         let context = selected.native;
@@ -640,12 +645,12 @@ where
                 "decoder boundary origin differs from retained local ownership",
             ));
         }
-        let result = eredu_runtime::PartitionComponentKernel::begin_partition_observed(
+        let result = oi_kit_inference_runtime::PartitionComponentKernel::begin_partition_observed(
             self.text()?,
             input,
             mask,
             state,
-            eredu_runtime::ComponentPartitionContext {
+            oi_kit_inference_runtime::ComponentPartitionContext {
                 expected: Some(expected),
                 first_state_ordinal: 0,
                 parallel,
@@ -699,11 +704,11 @@ where
             owns_output,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     fn finish_partition_observed<
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     >(
         &mut self,
         hidden: &B::Tensor,
@@ -728,29 +733,30 @@ where
         )
     }
 }
-impl<B, S> eredu_runtime::ParallelRoutedComponentKernel<B, S> for SelectedCompositeKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelRoutedComponentKernel<B, S>
+    for SelectedCompositeKernel<B>
 where
-    B: eredu_nn::GroupedNeuralBackend + DistributedNeuralBackend,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: ReadOnlyAttentionCache<B::Tensor>,
 {
     fn execute_parallel_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _: eredu_runtime::ExpertPass,
+        _: oi_kit_inference_runtime::ExpertPass,
         _: &mut P,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
-        eredu_runtime::ParallelComponentKernel::execute_parallel(
+        oi_kit_inference_runtime::ParallelComponentKernel::execute_parallel(
             self, address, unit, hidden, state, forward, parallel, context,
         )
     }

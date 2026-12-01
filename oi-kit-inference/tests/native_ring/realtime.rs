@@ -1,8 +1,8 @@
 #[path = "realtime_fixtures.rs"]
 mod fixtures;
 
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_runtime::state::KeyValueState;
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_runtime::state::KeyValueState;
 use std::{
     cell::Cell,
     path::Path,
@@ -10,30 +10,30 @@ use std::{
     time::{Duration, Instant},
 };
 
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::DeviceAssignment,
     native::{
         MlxRealtimeCompletion, MlxRealtimeConsensusTransport, MlxRealtimeExecutionContext,
         RandomState,
     },
 };
-use eredu_core::scheduler::{RequestId, SchedulerLimits};
-use eredu_core::{RealtimeInputFrame, RealtimeSampling};
-use eredu_runtime::{GenerationSampler, RealtimeSessionScheduler};
+use oi_kit_inference_core::scheduler::{RequestId, SchedulerLimits};
+use oi_kit_inference_core::{RealtimeInputFrame, RealtimeSampling};
+use oi_kit_inference_runtime::{GenerationSampler, RealtimeSessionScheduler};
 use safemlx::{
     distributed::{self, Backend},
     Array, DeviceType, Stream,
 };
 
-const MODEL_WORKER_RANK: &str = "EREDU_MOSHI_RING_MODEL_WORKER";
-const MODEL_WORKER_FIXTURE: &str = "EREDU_MOSHI_RING_MODEL_FIXTURE";
-const MODEL_WORKER_PROFILE: &str = "EREDU_MOSHI_RING_MODEL_PROFILE";
-const MODEL_WORKER_DISAGREE: &str = "EREDU_MOSHI_RING_MODEL_DISAGREE";
-const NATIVE_FIXTURE: &str = "EREDU_MOSHI_NATIVE_FIXTURE";
-const PERSONAPLEX_FIXTURE: &str = "EREDU_MOSHI_PERSONAPLEX_FIXTURE";
+const MODEL_WORKER_RANK: &str = "OI_KIT_INFERENCE_MOSHI_RING_MODEL_WORKER";
+const MODEL_WORKER_FIXTURE: &str = "OI_KIT_INFERENCE_MOSHI_RING_MODEL_FIXTURE";
+const MODEL_WORKER_PROFILE: &str = "OI_KIT_INFERENCE_MOSHI_RING_MODEL_PROFILE";
+const MODEL_WORKER_DISAGREE: &str = "OI_KIT_INFERENCE_MOSHI_RING_MODEL_DISAGREE";
+const NATIVE_FIXTURE: &str = "OI_KIT_INFERENCE_MOSHI_NATIVE_FIXTURE";
+const PERSONAPLEX_FIXTURE: &str = "OI_KIT_INFERENCE_MOSHI_PERSONAPLEX_FIXTURE";
 
-type PreparedRingRealtime = eredu_architectures::moshi::MoshiRealtimeExecution<
-    eredu_runtime::CategoricalRealtimeExecution<MlxRealtimeExecutionContext>,
+type PreparedRingRealtime = oi_kit_inference_architectures::moshi::MoshiRealtimeExecution<
+    oi_kit_inference_runtime::CategoricalRealtimeExecution<MlxRealtimeExecutionContext>,
 >;
 
 fn push_tokens(serialized: &mut Vec<i32>, values: &[i32]) {
@@ -43,18 +43,18 @@ fn push_tokens(serialized: &mut Vec<i32>, values: &[i32]) {
 
 type NativeScheduler = RealtimeSessionScheduler<
     RealtimeInputFrame,
-    eredu_runtime::RealtimePayloadState<
+    oi_kit_inference_runtime::RealtimePayloadState<
         KeyValueState<MlxCacheBackend>,
-        eredu_backend_mlx::MlxTensor,
+        oi_kit_inference_backend_mlx::MlxTensor,
     >,
-    eredu_core::RealtimeFrameScheduleState,
+    oi_kit_inference_core::RealtimeFrameScheduleState,
     RealtimeSampling,
     GenerationSampler,
     RandomState,
     MlxRealtimeCompletion,
-    eredu_runtime::CategoricalRealtimeFrame<
+    oi_kit_inference_runtime::CategoricalRealtimeFrame<
         MlxRealtimeExecutionContext,
-        eredu_architectures::moshi::MoshiRealtimeOutputProjection,
+        oi_kit_inference_architectures::moshi::MoshiRealtimeOutputProjection,
     >,
 >;
 
@@ -62,19 +62,25 @@ fn submit_frame(
     backend: &MlxRealtimeExecutionContext,
     model: &PreparedRingRealtime,
     frame: &RealtimeInputFrame,
-    branch: &mut eredu_runtime::CategoricalFrameBranch<MlxRealtimeExecutionContext>,
+    branch: &mut oi_kit_inference_runtime::CategoricalFrameBranch<MlxRealtimeExecutionContext>,
 ) -> Result<
-    eredu_runtime::CategoricalRealtimeFrame<
+    oi_kit_inference_runtime::CategoricalRealtimeFrame<
         MlxRealtimeExecutionContext,
-        eredu_architectures::moshi::MoshiRealtimeOutputProjection,
+        oi_kit_inference_architectures::moshi::MoshiRealtimeOutputProjection,
     >,
-    eredu_backend_mlx::backend::error::Error,
+    oi_kit_inference_backend_mlx::backend::error::Error,
 > {
     let plan = model
         .prepare_frame()
-        .map_err(eredu_backend_mlx::backend::error::Error::ArchitectureModel)?;
-    eredu_runtime::submit_categorical_realtime_frame(backend, model.executor(), plan, frame, branch)
-        .map_err(|error| eredu_backend_mlx::backend::error::Error::Other(Box::new(error)))
+        .map_err(oi_kit_inference_backend_mlx::backend::error::Error::ArchitectureModel)?;
+    oi_kit_inference_runtime::submit_categorical_realtime_frame(
+        backend,
+        model.executor(),
+        plan,
+        frame,
+        branch,
+    )
+    .map_err(|error| oi_kit_inference_backend_mlx::backend::error::Error::Other(Box::new(error)))
 }
 
 fn run_forced_and_greedy_sequence(
@@ -88,7 +94,7 @@ fn run_forced_and_greedy_sequence(
     let generated_codebooks = schedule.generated_audio_codebooks();
     let request = RequestId::new(7);
     let mut scheduler = NativeScheduler::new(
-        eredu_runtime::RealtimeModelSessionIdentity::from_selected(model.selected()),
+        oi_kit_inference_runtime::RealtimeModelSessionIdentity::from_selected(model.selected()),
         SchedulerLimits::new(1, 1).unwrap(),
     )
     .unwrap();
@@ -171,7 +177,7 @@ fn assert_schedule_disagreement_submits_nothing(
     let schedule = model.execution_config().frame_schedule().clone();
     let sampling = RealtimeSampling::greedy();
     let mut scheduler = NativeScheduler::new(
-        eredu_runtime::RealtimeModelSessionIdentity::from_selected(model.selected()),
+        oi_kit_inference_runtime::RealtimeModelSessionIdentity::from_selected(model.selected()),
         SchedulerLimits::new(1, 1).unwrap(),
     )
     .unwrap();
@@ -202,7 +208,10 @@ fn assert_schedule_disagreement_submits_nothing(
         Err(error) => error,
     };
     assert!(
-        matches!(error, eredu_core::scheduler::SchedulerError::Consensus(_)),
+        matches!(
+            error,
+            oi_kit_inference_core::scheduler::SchedulerError::Consensus(_)
+        ),
         "rank {rank} returned an unexpected disagreement error: {error}"
     );
     assert_eq!(submissions.get(), 0, "rank {rank} submitted divergent work");
@@ -222,52 +231,61 @@ fn moshi_ring_model_parity_worker() {
     let fixture = std::env::var_os(MODEL_WORKER_FIXTURE).unwrap();
     let expected_profile = std::env::var(MODEL_WORKER_PROFILE).unwrap();
     let device = DeviceAssignment::new(DeviceType::Cpu, 0);
-    let preparation = eredu_architectures::realtime::prepare_realtime_model(
-        &eredu_architectures::realtime::RealtimeArtifactRequest::safetensors(Path::new(&fixture)),
+    let preparation = oi_kit_inference_architectures::realtime::prepare_realtime_model(
+        &oi_kit_inference_architectures::realtime::RealtimeArtifactRequest::safetensors(Path::new(
+            &fixture,
+        )),
     )
     .map(|artifact| match artifact {
-        eredu_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => preparation,
+        oi_kit_inference_architectures::realtime::PreparedRealtimeArtifact::Moshi(preparation) => {
+            preparation
+        }
         _ => panic!("fixture must be a Moshi-family realtime artifact"),
     })
     .unwrap();
-    let replicated_selected = eredu_architectures::moshi::prepare_moshi_realtime_with_support(
-        preparation.clone(),
-        &eredu_runtime::NormalizedLoadRequest::default(),
-        &eredu_backend_mlx::native::MlxRealtimeSupport::new(false),
-    )
-    .unwrap();
-    let topology = eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(2, 1, 1, 1).unwrap(),
+    let replicated_selected =
+        oi_kit_inference_architectures::moshi::prepare_moshi_realtime_with_support(
+            preparation.clone(),
+            &oi_kit_inference_runtime::NormalizedLoadRequest::default(),
+            &oi_kit_inference_backend_mlx::native::MlxRealtimeSupport::new(false),
+        )
+        .unwrap();
+    let topology = oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(2, 1, 1, 1).unwrap(),
         expected_rank,
     )
     .unwrap();
-    let parallel = eredu_runtime::ParallelLoadRequest::new(
+    let parallel = oi_kit_inference_runtime::ParallelLoadRequest::new(
         topology,
-        eredu_runtime::PipelineWireContract::new(
-            eredu_core::communication::PipelineActivationDtype::Float32,
+        oi_kit_inference_runtime::PipelineWireContract::new(
+            oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
         ),
         1,
         4096,
-        eredu_core::communication::CommunicationCompletionPolicy::new(
+        oi_kit_inference_core::communication::CommunicationCompletionPolicy::new(
             std::time::Duration::from_secs(30),
-            eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+            oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
         )
         .unwrap(),
     )
     .unwrap();
-    let normalized = eredu_runtime::NormalizedLoadRequest::default()
+    let normalized = oi_kit_inference_runtime::NormalizedLoadRequest::default()
         .with_parallel_execution(parallel)
         .unwrap();
-    let parallel_options = eredu_core::ModelLoadOptions::new(normalized).with_placement(device);
+    let parallel_options =
+        oi_kit_inference_core::ModelLoadOptions::new(normalized).with_placement(device);
     let request = parallel_options.request();
-    let native_rank =
-        Some(eredu_backend_mlx::backend::MlxRankContext::new(2, expected_rank, device).unwrap());
-    let parallel_selected = eredu_architectures::moshi::prepare_moshi_realtime_with_support(
-        preparation,
-        request,
-        &eredu_backend_mlx::native::MlxRealtimeSupport::new(true),
-    )
-    .unwrap();
+    let native_rank = Some(
+        oi_kit_inference_backend_mlx::backend::MlxRankContext::new(2, expected_rank, device)
+            .unwrap(),
+    );
+    let parallel_selected =
+        oi_kit_inference_architectures::moshi::prepare_moshi_realtime_with_support(
+            preparation,
+            request,
+            &oi_kit_inference_backend_mlx::native::MlxRealtimeSupport::new(true),
+        )
+        .unwrap();
 
     // Exact replicated and TP selection both finish before the worker realizes
     // a native group, device, stream, checkpoint payload, module, or state.
@@ -277,9 +295,12 @@ fn moshi_ring_model_parity_worker() {
     let weights_stream = Stream::new_with_device(&device.device().unwrap());
 
     let replicated_backend = MlxRealtimeExecutionContext::new(&stream, &weights_stream);
-    let mut replicated =
-        eredu_runtime::bind_prepared_realtime(&replicated_backend, replicated_selected, None)
-            .unwrap();
+    let mut replicated = oi_kit_inference_runtime::bind_prepared_realtime(
+        &replicated_backend,
+        replicated_selected,
+        None,
+    )
+    .unwrap();
     assert_eq!(
         replicated
             .execution_config()
@@ -294,7 +315,8 @@ fn moshi_ring_model_parity_worker() {
     let backend =
         MlxRealtimeExecutionContext::new(&stream, &weights_stream).with_native_world(&group);
     let mut parallel =
-        eredu_runtime::bind_prepared_realtime(&backend, parallel_selected, native_rank).unwrap();
+        oi_kit_inference_runtime::bind_prepared_realtime(&backend, parallel_selected, native_rank)
+            .unwrap();
     assert_eq!(
         parallel.execution_config().effective_model_type().as_str(),
         expected_profile
@@ -376,20 +398,20 @@ fn moshi_ring_tp2_schedule_disagreement_publishes_nothing() {
     run_model_parity_path(fixture.path(), "moshi", true);
 }
 
-/// Optional production-model gate. Set `EREDU_MOSHI_NATIVE_FIXTURE`
+/// Optional production-model gate. Set `OI_KIT_INFERENCE_MOSHI_NATIVE_FIXTURE`
 /// to a released native Moshi model directory and select this ignored test
 /// explicitly.
 #[test]
-#[ignore = "requires EREDU_MOSHI_NATIVE_FIXTURE and two local Ring ranks"]
+#[ignore = "requires OI_KIT_INFERENCE_MOSHI_NATIVE_FIXTURE and two local Ring ranks"]
 fn moshi_ring_tp2_native_model_parity() {
     run_model_parity_fixture(NATIVE_FIXTURE, "moshi");
 }
 
 /// Optional production-model gate. Set
-/// `EREDU_MOSHI_PERSONAPLEX_FIXTURE` to a released PersonaPlex model
+/// `OI_KIT_INFERENCE_MOSHI_PERSONAPLEX_FIXTURE` to a released PersonaPlex model
 /// directory and select this ignored test explicitly.
 #[test]
-#[ignore = "requires EREDU_MOSHI_PERSONAPLEX_FIXTURE and two local Ring ranks"]
+#[ignore = "requires OI_KIT_INFERENCE_MOSHI_PERSONAPLEX_FIXTURE and two local Ring ranks"]
 fn moshi_ring_tp2_personaplex_model_parity() {
     run_model_parity_fixture(PERSONAPLEX_FIXTURE, "personaplex");
 }

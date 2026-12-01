@@ -77,7 +77,7 @@ pub struct RealtimeArtifactRequest {
     pub assets: RealtimeAssetDirectories,
     /// Explicit directory and byte budget for file-backed prepared weights.
     pub prepared_checkpoint_cache:
-        Option<eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
 }
 impl RealtimeArtifactRequest {
     /// Prepares assets colocated with a SafeTensors model directory or file.
@@ -173,7 +173,7 @@ pub enum RealtimePreparationError {
     SourceLayout(ModelKind),
     /// Generic model identity or configuration admission failed.
     #[error(transparent)]
-    Configuration(#[from] eredu_core::artifact::ArtifactError),
+    Configuration(#[from] oi_kit_inference_core::artifact::ArtifactError),
     /// Reading a local configuration failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),

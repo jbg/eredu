@@ -8,9 +8,9 @@ use super::{
     tts_transformer::TransformerConfig,
     tts_transformer_layered::{CausalTransformerExecution, TransformerError, TransformerExecution},
 };
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::replicated_execution::ReplicatedCoordinator;
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator;
 
 /// Native or portable realization of architecture-selected causal stages.
 pub trait CausalTransformerPipelineExecution<B: NeuralBackend> {

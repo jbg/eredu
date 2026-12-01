@@ -1,8 +1,8 @@
 use std::convert::Infallible;
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_core::{eager_completion::EagerCompletion, SubmissionBackend};
-use eredu_nn::{
+use oi_kit_inference_core::{eager_completion::EagerCompletion, SubmissionBackend};
+use oi_kit_inference_nn::{
     AttentionMask, EmbeddingSpec, Error, GatedProductPolicy, Index, LinearSpec, NeuralBackend,
     NeuralOperatorCapabilities, NormalizationConstructionSpec, PreparedRotarySpec,
     ProjectionInputObserver, RowParallelProjection, Tensor,
@@ -18,7 +18,7 @@ use crate::{
 pub struct CandleNeuralBackend;
 
 fn l2_normalize(input: &CandleTensor, epsilon: f32, floor: bool) -> Result<CandleTensor, Error> {
-    eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+    oi_kit_inference_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
     let dtype = input.value.dtype();
     CandleTensor::wrap((|| {
         let wide = input.value.to_dtype(DType::F32)?;
@@ -200,7 +200,7 @@ impl NeuralBackend for CandleNeuralBackend {
         epsilon: f32,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
-        let geometry = eredu_nn::operation_geometry::GroupedNormalizationGeometry::new(
+        let geometry = oi_kit_inference_nn::operation_geometry::GroupedNormalizationGeometry::new(
             input.shape(),
             gate.shape(),
             groups,
@@ -230,9 +230,9 @@ impl NeuralBackend for CandleNeuralBackend {
     }
 
     fn selective_state_space_scan(
-        input: eredu_nn::SelectiveStateSpaceScanInput<'_, CandleTensor>,
+        input: oi_kit_inference_nn::SelectiveStateSpaceScanInput<'_, CandleTensor>,
         context: &CandleContext,
-    ) -> Result<eredu_nn::SelectiveStateSpaceScanOutput<CandleTensor>, Error> {
+    ) -> Result<oi_kit_inference_nn::SelectiveStateSpaceScanOutput<CandleTensor>, Error> {
         crate::recurrent::selective_state_space_scan(input, context)
     }
 
@@ -242,11 +242,11 @@ impl NeuralBackend for CandleNeuralBackend {
         weight: &CandleTensor,
         groups: i32,
         epsilon: f32,
-        activation: eredu_nn::OutputGateActivation,
-        arithmetic: eredu_nn::OutputGatedNormArithmetic,
+        activation: oi_kit_inference_nn::OutputGateActivation,
+        arithmetic: oi_kit_inference_nn::OutputGatedNormArithmetic,
         _: &CandleContext,
     ) -> Result<CandleTensor, Error> {
-        let geometry = eredu_nn::operation_geometry::GroupedNormalizationGeometry::new(
+        let geometry = oi_kit_inference_nn::operation_geometry::GroupedNormalizationGeometry::new(
             input.shape(),
             gate.shape(),
             groups,
@@ -263,10 +263,10 @@ impl NeuralBackend for CandleNeuralBackend {
         CandleTensor::wrap((|| {
             let gain = weight.value.to_dtype(DType::F32)?;
             let scaled = match arithmetic {
-                eredu_nn::OutputGatedNormArithmetic::Float32 => {
+                oi_kit_inference_nn::OutputGatedNormArithmetic::Float32 => {
                     normalized.value.broadcast_mul(&gain)?
                 }
-                eredu_nn::OutputGatedNormArithmetic::RoundedNormalization => {
+                oi_kit_inference_nn::OutputGatedNormArithmetic::RoundedNormalization => {
                     let rounded = normalized.value.to_dtype(dtype)?;
                     if weight.value.dtype() == dtype {
                         crate::tensor::rounded_bf16_binary(
@@ -282,17 +282,19 @@ impl NeuralBackend for CandleNeuralBackend {
             };
             let gate = gate.value.to_dtype(DType::F32)?;
             let gate = match activation {
-                eredu_nn::OutputGateActivation::Silu => operators::silu(&gate)?,
-                eredu_nn::OutputGateActivation::Sigmoid => candle_nn::ops::sigmoid(&gate)?,
+                oi_kit_inference_nn::OutputGateActivation::Silu => operators::silu(&gate)?,
+                oi_kit_inference_nn::OutputGateActivation::Sigmoid => {
+                    candle_nn::ops::sigmoid(&gate)?
+                }
             };
             scaled.broadcast_mul(&gate)?.to_dtype(dtype)
         })())
     }
 
     fn gated_delta_scan(
-        input: eredu_nn::GatedDeltaScanInput<'_, CandleTensor>,
+        input: oi_kit_inference_nn::GatedDeltaScanInput<'_, CandleTensor>,
         _: &CandleContext,
-    ) -> Result<eredu_nn::GatedDeltaScanOutput<CandleTensor>, Error> {
+    ) -> Result<oi_kit_inference_nn::GatedDeltaScanOutput<CandleTensor>, Error> {
         crate::recurrent::gated_delta_scan(input)
     }
 
@@ -339,7 +341,7 @@ impl NeuralBackend for CandleNeuralBackend {
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         Self::attention_with_sinks(
-            eredu_nn::AttentionRequest {
+            oi_kit_inference_nn::AttentionRequest {
                 queries,
                 keys,
                 values,
@@ -347,14 +349,14 @@ impl NeuralBackend for CandleNeuralBackend {
                 mask,
                 sinks: None,
                 softcap: None,
-                arithmetic: eredu_nn::AttentionArithmetic::Fused,
+                arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
             },
             context,
         )
     }
 
     fn attention_with_sinks(
-        request: eredu_nn::AttentionRequest<'_, CandleTensor>,
+        request: oi_kit_inference_nn::AttentionRequest<'_, CandleTensor>,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         request.validate()?;
@@ -378,7 +380,7 @@ impl NeuralBackend for CandleNeuralBackend {
     }
 
     fn relative_attention(
-        input: eredu_nn::RelativeAttentionInput<'_, CandleTensor>,
+        input: oi_kit_inference_nn::RelativeAttentionInput<'_, CandleTensor>,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         let values = crate::cache::paged::resident_relative_attention(&input, context)?;
@@ -386,7 +388,7 @@ impl NeuralBackend for CandleNeuralBackend {
     }
 
     fn indexed_attention(
-        input: eredu_nn::IndexedAttentionInput<'_, CandleTensor>,
+        input: oi_kit_inference_nn::IndexedAttentionInput<'_, CandleTensor>,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         crate::attention::resident_indexed_attention(&input, context)
@@ -402,7 +404,7 @@ impl NeuralBackend for CandleNeuralBackend {
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         Self::sliding_window_attention_with_sinks(
-            eredu_nn::AttentionRequest {
+            oi_kit_inference_nn::AttentionRequest {
                 queries,
                 keys,
                 values,
@@ -410,7 +412,7 @@ impl NeuralBackend for CandleNeuralBackend {
                 mask: None,
                 sinks: None,
                 softcap: None,
-                arithmetic: eredu_nn::AttentionArithmetic::Fused,
+                arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
             },
             window,
             position_offset,
@@ -419,13 +421,13 @@ impl NeuralBackend for CandleNeuralBackend {
     }
 
     fn sliding_window_attention_with_sinks(
-        request: eredu_nn::AttentionRequest<'_, CandleTensor>,
+        request: oi_kit_inference_nn::AttentionRequest<'_, CandleTensor>,
         window: i32,
         position_offset: i32,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         request.validate()?;
-        let eredu_nn::AttentionRequest {
+        let oi_kit_inference_nn::AttentionRequest {
             queries,
             keys,
             values,
@@ -441,7 +443,7 @@ impl NeuralBackend for CandleNeuralBackend {
             ));
         };
         let key_len = keys.dim(2);
-        let geometry = eredu_nn::operation_geometry::CausalMaskGeometry::new(
+        let geometry = oi_kit_inference_nn::operation_geometry::CausalMaskGeometry::new(
             query_len,
             position_offset,
             window.checked_sub(1),
@@ -474,7 +476,7 @@ impl NeuralBackend for CandleNeuralBackend {
                     })
                     .transpose()?;
             rows.push(Self::attention_with_sinks(
-                eredu_nn::AttentionRequest {
+                oi_kit_inference_nn::AttentionRequest {
                     queries: queries.index(&query_slice, context)?,
                     keys: keys.index(&key_slice, context)?,
                     values: values.index(&key_slice, context)?,
@@ -493,7 +495,7 @@ impl NeuralBackend for CandleNeuralBackend {
     }
 
     fn segmented_attention(
-        input: eredu_nn::SegmentedAttentionInput<'_, CandleTensor>,
+        input: oi_kit_inference_nn::SegmentedAttentionInput<'_, CandleTensor>,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         input.validate()?;
@@ -601,14 +603,14 @@ impl SubmissionBackend for CandleNeuralBackend {
 }
 
 // Local execution has no inhabitant of its parallel context.
-impl eredu_nn::DistributedNeuralBackend for CandleNeuralBackend {
+impl oi_kit_inference_nn::DistributedNeuralBackend for CandleNeuralBackend {
     fn parallel_rank(context: &Infallible) -> usize {
         match *context {}
     }
 
     fn vocabulary_parallel_embedding(
         _: EmbeddingSpec,
-        _: eredu_nn::VocabularyParallelRange,
+        _: oi_kit_inference_nn::VocabularyParallelRange,
         _: &CandleContext,
     ) -> Result<CandleEmbedding, Error> {
         Err(Error::backend(
@@ -618,7 +620,7 @@ impl eredu_nn::DistributedNeuralBackend for CandleNeuralBackend {
 
     fn vocabulary_parallel_linear(
         _: LinearSpec,
-        _: eredu_nn::VocabularyParallelRange,
+        _: oi_kit_inference_nn::VocabularyParallelRange,
         _: &CandleContext,
     ) -> Result<CandleLinear, Error> {
         Err(Error::backend(
@@ -626,12 +628,14 @@ impl eredu_nn::DistributedNeuralBackend for CandleNeuralBackend {
         ))
     }
 
-    fn vocabulary_linear_range(_: &CandleLinear) -> Option<&eredu_nn::VocabularyParallelRange> {
+    fn vocabulary_linear_range(
+        _: &CandleLinear,
+    ) -> Option<&oi_kit_inference_nn::VocabularyParallelRange> {
         None
     }
     fn vocabulary_embedding_range(
         _: &CandleEmbedding,
-    ) -> Option<&eredu_nn::VocabularyParallelRange> {
+    ) -> Option<&oi_kit_inference_nn::VocabularyParallelRange> {
         None
     }
     fn validate_vocabulary_gather(
@@ -651,21 +655,21 @@ impl eredu_nn::DistributedNeuralBackend for CandleNeuralBackend {
     }
 }
 
-impl eredu_nn::HyperNeuralBackend for CandleNeuralBackend {
-    type HyperConnection = eredu_nn::hyper::PortableHyperConnection<Self>;
-    type HyperHead = eredu_nn::hyper::PortableHyperHead<Self>;
+impl oi_kit_inference_nn::HyperNeuralBackend for CandleNeuralBackend {
+    type HyperConnection = oi_kit_inference_nn::hyper::PortableHyperConnection<Self>;
+    type HyperHead = oi_kit_inference_nn::hyper::PortableHyperHead<Self>;
 
     fn hyper_connection(
-        spec: eredu_nn::HyperConnectionSpec,
+        spec: oi_kit_inference_nn::HyperConnectionSpec,
         context: &CandleContext,
-    ) -> Result<Self::HyperConnection, eredu_nn::Error> {
+    ) -> Result<Self::HyperConnection, oi_kit_inference_nn::Error> {
         Self::HyperConnection::new(spec, context)
     }
 
     fn hyper_head(
-        spec: eredu_nn::HyperHeadSpec,
+        spec: oi_kit_inference_nn::HyperHeadSpec,
         context: &CandleContext,
-    ) -> Result<Self::HyperHead, eredu_nn::Error> {
+    ) -> Result<Self::HyperHead, oi_kit_inference_nn::Error> {
         Self::HyperHead::new(spec, context)
     }
 }

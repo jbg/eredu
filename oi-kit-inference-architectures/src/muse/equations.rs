@@ -1,6 +1,6 @@
 //! Parameterized Muse normalization and residual equations.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, NeuralBackend, NormalizationOperator, Parameter,
     Parameterized, Tensor, TensorElementType,
 };
@@ -78,8 +78,8 @@ impl<B: NeuralBackend> LearnedRmsNorm<B> {
         if !matches!(equation, RmsNormEquation::OutputScaled(_)) {
             B::require_operator_capabilities(
                 "ordered RMS normalization",
-                eredu_nn::NeuralOperatorCapabilities::CASCADED_RMS
-                    .union(eredu_nn::NeuralOperatorCapabilities::CAST_FLOAT),
+                oi_kit_inference_nn::NeuralOperatorCapabilities::CASCADED_RMS
+                    .union(oi_kit_inference_nn::NeuralOperatorCapabilities::CAST_FLOAT),
             )?;
         }
         Ok(Self {
@@ -184,8 +184,8 @@ pub fn weightless_rms_norm<B: NeuralBackend>(
     let dtype = floating_type(input)?;
     B::require_operator_capabilities(
         "ordered RMS normalization",
-        eredu_nn::NeuralOperatorCapabilities::CASCADED_RMS
-            .union(eredu_nn::NeuralOperatorCapabilities::CAST_FLOAT),
+        oi_kit_inference_nn::NeuralOperatorCapabilities::CASCADED_RMS
+            .union(oi_kit_inference_nn::NeuralOperatorCapabilities::CAST_FLOAT),
     )?;
     let dimensions = input
         .shape()
@@ -196,12 +196,12 @@ pub fn weightless_rms_norm<B: NeuralBackend>(
             Error::backend("ordered RMS normalization requires a positive final axis")
         })?;
     let mut norm = B::normalization(
-        eredu_nn::NormalizationConstructionSpec {
+        oi_kit_inference_nn::NormalizationConstructionSpec {
             dimensions,
             epsilon,
             groups: Some(1),
-            reduction: eredu_nn::NormalizationReduction::Cascaded,
-            scale: eredu_nn::NormalizationScale::Unit,
+            reduction: oi_kit_inference_nn::NormalizationReduction::Cascaded,
+            scale: oi_kit_inference_nn::NormalizationScale::Unit,
         },
         context,
     )?;
@@ -353,7 +353,7 @@ impl<B: NeuralBackend> StoredResidualCombination<B> {
         spec.logical_parameters()?;
         B::require_operator_capabilities(
             "FP32 residual coefficients",
-            eredu_nn::NeuralOperatorCapabilities::CAST_FLOAT,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::CAST_FLOAT,
         )?;
         Ok(Self {
             alpha: Parameter::unloaded(spec.alpha, &[spec.dimensions], context)?,
@@ -441,10 +441,10 @@ impl<B: NeuralBackend> LearnedResidualCombination<B> {
         spec.logical_parameters()?;
         B::require_operator_capabilities(
             "learned residual combination",
-            eredu_nn::NeuralOperatorCapabilities::CAST_FLOAT
-                .union(eredu_nn::NeuralOperatorCapabilities::SQRT)
-                .union(eredu_nn::NeuralOperatorCapabilities::SIGMOID)
-                .union(eredu_nn::NeuralOperatorCapabilities::FULL_F32),
+            oi_kit_inference_nn::NeuralOperatorCapabilities::CAST_FLOAT
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::SQRT)
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::SIGMOID)
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::FULL_F32),
         )?;
         Ok(Self {
             gate: Parameter::unloaded(spec.gate, &[spec.dimensions], context)?,

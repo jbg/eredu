@@ -49,7 +49,7 @@ def main():
     repository = Path(__file__).resolve().parents[2]
     if args.output.resolve().is_relative_to(repository):
         parser.error("released weights must be outside tracked source")
-    releases = json.loads((repository / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/releases.json").read_text())
+    releases = json.loads((repository / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/releases.json").read_text())
     assets = {"config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json",
               "chat_template.jinja","processor_config.json","model.safetensors.index.json",
               "modeling_ministral.py","modeling_nemotron_labs_diffusion.py",

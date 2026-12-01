@@ -1,7 +1,7 @@
 # Forecasting from supplied checkpoint metadata
 
 Applications can inspect checkpoint metadata without downloading weight payloads
-or creating a native device. `eredu::api::inspect_model_metadata` accepts an
+or creating a native device. `oi_kit_inference::api::inspect_model_metadata` accepts an
 `ArtifactMetadata` bundle, a `NormalizedLoadRequest`, and the selected
 backend's cold capability provider and host media availability. The shared
 architecture driver validates and selects execution. The resulting
@@ -38,7 +38,7 @@ For GGUF, supply:
 - Shard zero first, with all members named according to the GGUF split convention.
 - Complete header sets for any architecture-required companions, such as a media
   projector, each with its explicit semantic role. Companion encoding and
-  architecture binding are validated by eredu.
+  architecture binding are validated by oi-kit-inference.
 
 The format parsers validate lengths, offsets, shapes, encodings, duplicate names
 and shard membership. Architecture analysis validates the exact tensor contract,
@@ -50,10 +50,10 @@ alone cannot substitute for a complete tensor catalog.
 ## Application integration
 
 This example receives fetched SafeTensors metadata and an explicit memory budget.
-All model interpretation and memory arithmetic remain in eredu:
+All model interpretation and memory arithmetic remain in oi-kit-inference:
 
 ```rust,ignore
-use eredu::api::*;
+use oi_kit_inference::api::*;
 use std::collections::BTreeMap;
 
 let metadata = ArtifactMetadata {
@@ -73,8 +73,8 @@ let load_request = NormalizedLoadRequest::default()
 let inspection = inspect_model_metadata(
     &metadata,
     &load_request,
-    &eredu_backend_mlx::inspection_mechanisms(),
-    eredu_core::MediaFeatureAvailability { image: false, audio: false },
+    &oi_kit_inference_backend_mlx::inspection_mechanisms(),
+    oi_kit_inference_core::MediaFeatureAvailability { image: false, audio: false },
 );
 if !inspection.report().is_compatible() {
     // Present structured issues or exclude this candidate.
@@ -103,8 +103,8 @@ conversion-retention policy are part of the candidate being evaluated.
 Target memory placement, capacity and application reserves remain separate from
 backend capabilities. All types needed to supply hardware facts, configure the
 portable load request, inspect metadata and forecast memory are available through
-`eredu::api`. Backend integrations implement `PreparationMechanismProvider` for
-the lower-level `eredu-architectures` driver; this is not an application input.
+`oi_kit_inference::api`. Backend integrations implement `PreparationMechanismProvider` for
+the lower-level `oi-kit-inference-architectures` driver; this is not an application input.
 
 ## Results and loading
 
@@ -129,7 +129,7 @@ the forecast's bounds and assumptions when ranking candidates.
 
 ## Validation
 
-`cargo test -p eredu --no-default-features --test metadata_forecast` compares
+`cargo test -p oi-kit-inference --no-default-features --test metadata_forecast` compares
 local and supplied-header selection, complete forecast requests and estimates at
 4, 128 and 2,000 positions. SafeTensors coverage includes single and indexed split
 checkpoints with resident, host-layerwise and disk-streamed requests. GGUF
@@ -137,7 +137,7 @@ coverage includes single and split checkpoints with F32, F16, BF16, Q4_0 and Q8_
 weights. The tests delete checkpoint files before supplied-header inspection and
 check that source preparation fails.
 
-`eredu-checkpoint` and `eredu-gguf` tests cover incomplete and contradictory shard
+`oi-kit-inference-checkpoint` and `oi-kit-inference-gguf` tests cover incomplete and contradictory shard
 sets, duplicate members and tensors, invalid lengths and offsets, truncated
 headers and forbidden payload reads. These checks validate metadata planning;
 they do not execute inference or measure native performance.
@@ -152,7 +152,7 @@ estimates at the same three position counts. It reads only the checkpoint header
 Run it against the pinned local artifact with:
 
 ```sh
-EREDU_METADATA_GGUF=/path/to/LFM2.5-1.2B-Instruct-BF16.gguf \
-  cargo test -p eredu --no-default-features --test metadata_forecast \
+OI_KIT_INFERENCE_METADATA_GGUF=/path/to/LFM2.5-1.2B-Instruct-BF16.gguf \
+  cargo test -p oi-kit-inference --no-default-features --test metadata_forecast \
   released_gguf_metadata_forecast_parity -- --ignored
 ```

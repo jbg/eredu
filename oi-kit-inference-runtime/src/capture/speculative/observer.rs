@@ -31,15 +31,22 @@ where
     }
     fn prepare_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
         pass: crate::ExpertPass,
     ) -> Result<(), E> {
         self.observer().prepare_transaction(epoch, pass)
     }
-    fn complete_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch) -> Result<(), E> {
+    fn complete_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+    ) -> Result<(), E> {
         self.observer().complete_transaction(epoch)
     }
-    fn finish_transaction(&mut self, epoch: eredu_core::DistributedCommitEpoch, committed: bool) {
+    fn finish_transaction(
+        &mut self,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
+        committed: bool,
+    ) {
         self.session.finish_transaction(epoch, committed);
     }
     fn observe(&mut self, path: &str, value: &P::Tensor) -> Result<(), E> {
@@ -62,7 +69,7 @@ where
         &mut self,
         path: &str,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, E> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, E> {
         self.observer().routing_control(path, rows)
     }
     fn routing_applied(
@@ -104,8 +111,8 @@ where
 // admission failures from its source chain before returning that original error.
 pub(super) fn retain_sparse<E: std::error::Error + 'static>(
     failure: &RefCell<Option<SpeculativeControlError>>,
-    error: eredu_nn::Error,
-) -> eredu_nn::Error {
+    error: oi_kit_inference_nn::Error,
+) -> oi_kit_inference_nn::Error {
     let mut portable = None;
     let mut current: Option<&(dyn std::error::Error + 'static)> = Some(&error);
     while let Some(cause) = current {
@@ -149,7 +156,7 @@ pub(super) fn retain_sparse<E: std::error::Error + 'static>(
             None => SpeculativeControlError::backend(std::sync::Arc::clone(&shared)),
         });
     }
-    eredu_nn::Error::backend_source(shared)
+    oi_kit_inference_nn::Error::backend_source(shared)
 }
 
 // Transparent error domains can skip inner variants in Error::source. Follow
@@ -170,7 +177,7 @@ impl<P: CaptureBackendProvider, F> RoutedUnitObserver<P::Tensor>
     fn intervene(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, P::Tensor>,
-    ) -> Result<Option<P::Tensor>, eredu_nn::Error> {
+    ) -> Result<Option<P::Tensor>, oi_kit_inference_nn::Error> {
         let mut observer = CaptureObserver::new(&mut self.session, self.provider.backend(), ());
         if let Some(path) = self.routed_path.as_deref() {
             observer = observer.with_routed_path(path);
@@ -181,7 +188,7 @@ impl<P: CaptureBackendProvider, F> RoutedUnitObserver<P::Tensor>
     fn observe(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, P::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let mut observer = CaptureObserver::new(&mut self.session, self.provider.backend(), ());
         if let Some(path) = self.routed_path.as_deref() {
             observer = observer.with_routed_path(path);
@@ -192,7 +199,7 @@ impl<P: CaptureBackendProvider, F> RoutedUnitObserver<P::Tensor>
     fn observe_effective(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, P::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let mut observer = CaptureObserver::new(&mut self.session, self.provider.backend(), ());
         if let Some(path) = self.routed_path.as_deref() {
             observer = observer.with_routed_path(path);
@@ -215,9 +222,9 @@ mod tests {
         };
         let signal = retain_sparse::<std::io::Error>(
             &failure,
-            eredu_nn::Error::backend_source(CaptureExecutionError::<std::io::Error>::Admission(
-                limit.clone(),
-            )),
+            oi_kit_inference_nn::Error::backend_source(
+                CaptureExecutionError::<std::io::Error>::Admission(limit.clone()),
+            ),
         );
         assert!(
             matches!(failure.borrow_mut().take(), Some(SpeculativeControlError::Capture(actual)) if actual == limit)
@@ -239,8 +246,10 @@ mod tests {
                 },
             ),
         ] {
-            let partition =
-                retain_sparse::<std::io::Error>(&failure, eredu_nn::Error::backend_source(error));
+            let partition = retain_sparse::<std::io::Error>(
+                &failure,
+                oi_kit_inference_nn::Error::backend_source(error),
+            );
             assert!(
                 matches!(failure.borrow_mut().take(), Some(SpeculativeControlError::Capture(actual)) if actual == limit)
             );
@@ -249,9 +258,9 @@ mod tests {
         assert!(signal.source().is_some());
         let signal = retain_sparse::<std::io::Error>(
             &failure,
-            eredu_nn::Error::backend_source(CaptureExecutionError::Backend(std::io::Error::other(
-                "native sparse failure",
-            ))),
+            oi_kit_inference_nn::Error::backend_source(CaptureExecutionError::Backend(
+                std::io::Error::other("native sparse failure"),
+            )),
         );
         let Some(SpeculativeControlError::Backend(error)) = failure.borrow_mut().take() else {
             panic!("native source missing");

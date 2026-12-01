@@ -20,7 +20,7 @@ tracked signal work for CPU/GPU dependencies. Global CUDA encoders have process
 lifetime, and compiled wrappers retain upstream weak cache identities.
 
 CPU cascade sums, BF16 row reductions, softmax exponential arithmetic, and equal-key
-partition ordering retain Eredu's numerical contracts. Metal group-size-16 affine
+partition ordering retain oi-kit-inference's numerical contracts. Metal group-size-16 affine
 quantization and mixed-storage GEMM use the pinned operation signatures.
 
 Common MLX build dependencies are vendored from the upstream release inputs:
@@ -40,7 +40,7 @@ Its explicit fused operations make BF16 softmax and sigmoid rounding independent
 host's scalar/vector exponential implementations.
 
 The same pinned SLEEF exponential polynomial and Boost license are retained in
-`eredu-backend-mlx/src/backend/nn/exp_f32.metal` for the native FP32 activation
+`oi-kit-inference-backend-mlx/src/backend/nn/exp_f32.metal` for the native FP32 activation
 mechanism. CPU sigmoid uses the same exponential through `exp_f32.h` supplied by
 the softmax/reduction patch.
 

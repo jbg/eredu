@@ -2,8 +2,8 @@
 
 use std::num::NonZeroUsize;
 
-use eredu_checkpoint::lowering::WeightLoweringDescriptor;
-use eredu_nn::NeuralOperatorCapabilities;
+use oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor;
+use oi_kit_inference_nn::NeuralOperatorCapabilities;
 
 use crate::{
     cache::StateComponentPolicy,

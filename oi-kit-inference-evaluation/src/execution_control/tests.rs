@@ -1,7 +1,7 @@
 use super::*;
-use eredu_core::{intervention::*, *};
+use oi_kit_inference_core::{intervention::*, *};
 #[cfg(feature = "tensor-capture")]
-use eredu_runtime::capture::CaptureSession;
+use oi_kit_inference_runtime::capture::CaptureSession;
 use std::{cell::Cell, collections::VecDeque, io, rc::Rc, sync::Arc};
 
 #[cfg(feature = "tensor-capture")]
@@ -80,7 +80,7 @@ impl BackendProvider for Host {
     }
 }
 
-impl eredu_core::backend::ModelSessionInstaller<Host> for Session {
+impl oi_kit_inference_core::backend::ModelSessionInstaller<Host> for Session {
     type Model = ();
     type Session = Self;
 
@@ -185,7 +185,7 @@ fn sample(
         completion: Done,
     })
 }
-impl eredu_core::TextSessionLifecycle<Host> for Session {
+impl oi_kit_inference_core::TextSessionLifecycle<Host> for Session {
     fn reset_session(&mut self, _: &Host) -> Result<(), BackendFailure> {
         self.native = NativeState::default();
         Ok(())
@@ -195,9 +195,12 @@ impl eredu_core::TextSessionLifecycle<Host> for Session {
     }
 }
 
-impl eredu_core::backend::CausalTextSession<Host, Vec<u32>, Token, Generation> for Session {}
+impl oi_kit_inference_core::backend::CausalTextSession<Host, Vec<u32>, Token, Generation>
+    for Session
+{
+}
 
-impl eredu_core::backend::TextOperationDriver<Host> for Session {
+impl oi_kit_inference_core::backend::TextOperationDriver<Host> for Session {
     type Prompt = Vec<u32>;
     fn prepare_text_prompt(_: &Host, ids: Vec<u32>) -> io::Result<Vec<u32>> {
         Ok(ids)
@@ -230,7 +233,7 @@ impl eredu_core::backend::TextOperationDriver<Host> for Session {
     #[cfg(feature = "tensor-capture")]
     fn capture_declarations(
         &self,
-    ) -> Result<eredu_core::capture::CaptureDeclarations, CaptureError> {
+    ) -> Result<oi_kit_inference_core::capture::CaptureDeclarations, CaptureError> {
         Ok(discovery().declarations())
     }
     #[cfg(feature = "tensor-capture")]
@@ -248,18 +251,18 @@ impl eredu_core::backend::TextOperationDriver<Host> for Session {
         capture: AdmittedCapturePlan,
         intervention: AdmittedInterventionPlan,
     ) -> Result<(), CaptureError> {
-        eredu_runtime::capture::validate_session(
+        oi_kit_inference_runtime::capture::validate_session(
             &capture,
             &self.capture_declarations()?,
             estimate,
         )?;
-        eredu_runtime::intervention::validate_session(
+        oi_kit_inference_runtime::intervention::validate_session(
             &capture,
             &intervention,
             &self.intervention_discovery()?,
             &Records,
         )?;
-        eredu_runtime::intervention::install_session(
+        oi_kit_inference_runtime::intervention::install_session(
             &mut state.capture,
             capture,
             Some((intervention, Arc::new(Records))),
@@ -272,53 +275,59 @@ impl eredu_core::backend::TextOperationDriver<Host> for Session {
 
     fn submit_specialized_text_operation(
         runtime: &mut ModelRuntime<Host, Session>,
-        input: eredu_core::PendingTextInput<
-            <Session as eredu_core::backend::TextOperationDriver<Host>>::Prompt,
+        input: oi_kit_inference_core::PendingTextInput<
+            <Session as oi_kit_inference_core::backend::TextOperationDriver<Host>>::Prompt,
             <Host as TextGenerationBackend>::Token,
         >,
-        decision: Option<&eredu_core::TokenSamplingDecision<'_>>,
-        state: &mut <Self as eredu_core::backend::TextOperationDriver<Host>>::TextGenerationState,
+        decision: Option<&oi_kit_inference_core::TokenSamplingDecision<'_>>,
+        state: &mut <Self as oi_kit_inference_core::backend::TextOperationDriver<Host>>::TextGenerationState,
         _remaining_tokens: Option<usize>,
     ) -> Result<
         Submission<
-            eredu_core::TextOperationOutput<
-                <Session as eredu_core::backend::TextOperationDriver<Host>>::Prompt,
+            oi_kit_inference_core::TextOperationOutput<
+                <Session as oi_kit_inference_core::backend::TextOperationDriver<Host>>::Prompt,
                 <Host as TextGenerationBackend>::Token,
             >,
             <Host as TextGenerationBackend>::TextCompletion,
         >,
-        eredu_core::TextOperationError<<Host as eredu_core::BackendProvider>::Error>,
+        oi_kit_inference_core::TextOperationError<
+            <Host as oi_kit_inference_core::BackendProvider>::Error,
+        >,
     > {
-        let decision = decision.ok_or(eredu_core::TextOperationPolicyError::MissingDecision)?;
+        let decision =
+            decision.ok_or(oi_kit_inference_core::TextOperationPolicyError::MissingDecision)?;
         let filter = decision.filter();
-        if matches!(&input, eredu_core::PendingTextInput::Continue) {
-            return Err(eredu_core::TextOperationPolicyError::UnsupportedContinuation.into());
+        if matches!(&input, oi_kit_inference_core::PendingTextInput::Continue) {
+            return Err(
+                oi_kit_inference_core::TextOperationPolicyError::UnsupportedContinuation.into(),
+            );
         }
         let submission =
-            || -> Result<Submission<<Host as TextGenerationBackend>::Token, <Host as TextGenerationBackend>::TextCompletion>, <Host as eredu_core::BackendProvider>::Error> {
+            || -> Result<Submission<<Host as TextGenerationBackend>::Token, <Host as TextGenerationBackend>::TextCompletion>, <Host as oi_kit_inference_core::BackendProvider>::Error> {
                 match input {
-                    eredu_core::PendingTextInput::Prefill(prompt) => {
+                    oi_kit_inference_core::PendingTextInput::Prefill(prompt) => {
                         let submitted = runtime.prefill(prompt)?;
                         sample(submitted.output, state, filter)
                     }
-                    eredu_core::PendingTextInput::Decode(token) => {
+                    oi_kit_inference_core::PendingTextInput::Decode(token) => {
                         let submitted = runtime.decode(token)?;
                         sample(submitted.output, state, filter)
                     }
-                    eredu_core::PendingTextInput::Continue => {
+                    oi_kit_inference_core::PendingTextInput::Continue => {
                         unreachable!("continuation is rejected before causal submission")
                     }
                 }
             };
-        let submission = submission().map_err(eredu_core::TextOperationError::Backend)?;
+        let submission =
+            submission().map_err(oi_kit_inference_core::TextOperationError::Backend)?;
         Ok(Submission {
-            output: eredu_core::TextOperationOutput::Token(submission.output),
+            output: oi_kit_inference_core::TextOperationOutput::Token(submission.output),
             completion: submission.completion,
         })
     }
 }
 
-impl eredu_core::AutomaticPromptCacheSession<Host> for Session {}
+impl oi_kit_inference_core::AutomaticPromptCacheSession<Host> for Session {}
 
 impl TextGenerationBackend for Host {
     type InputTensor = u32;
@@ -533,8 +542,8 @@ impl TokenFilterController for Controller {
 impl TextSamplingControlBackend<Session> for Host {
     fn sampling_control_facts(
         state: &Generation,
-    ) -> eredu_runtime::execution_control::SamplingStateFacts {
-        eredu_runtime::execution_control::SamplingStateFacts {
+    ) -> oi_kit_inference_runtime::execution_control::SamplingStateFacts {
+        oi_kit_inference_runtime::execution_control::SamplingStateFacts {
             temperature: state.sampling.temperature,
             requires_positive_temperature: true,
             has_rng: true,
@@ -543,7 +552,7 @@ impl TextSamplingControlBackend<Session> for Host {
     fn install_sampling_override(
         runtime: &mut ModelRuntime<Self, Session>,
         state: &mut Generation,
-        request: eredu_runtime::execution_control::ValidatedSamplingOverride,
+        request: oi_kit_inference_runtime::execution_control::ValidatedSamplingOverride,
     ) -> io::Result<()> {
         runtime.backend().copying("reseed")?;
         if let Some(seed) = request.reseed() {
@@ -609,7 +618,7 @@ fn host_continuations_conform_for_all_record_modes() {
             mode,
             TokenChoiceController::new(
                 Controller::default(),
-                eredu_core::sampling::TokenDomain::new(64),
+                oi_kit_inference_core::sampling::TokenDomain::new(64),
             ),
         );
         forced_choice_conformance(

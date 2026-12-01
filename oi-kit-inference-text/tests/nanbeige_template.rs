@@ -1,4 +1,4 @@
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 use serde_json::json;
 
 #[test]

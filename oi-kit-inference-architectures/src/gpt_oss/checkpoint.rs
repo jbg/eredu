@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     expert::{
         canonical_gated_expert_projection_family_recipes, ExpertProjectionFamilyNames,
         GatedExpertProjectionFamilyNames, GatedExpertProjectionFamilyRecipes,
@@ -16,10 +16,10 @@ use eredu_checkpoint::{
     validation::{validate_gguf_plan, validate_matching_gguf_encodings, CheckpointValidation},
     LinearFormat, StoredDtype, WeightQuantization,
 };
-use eredu_gguf::Checkpoint as GgufCheckpoint;
+use oi_kit_inference_gguf::Checkpoint as GgufCheckpoint;
 
 use super::config::ModelArgs;
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
 
 const MXFP4_GROUP_SIZE: usize = 32;
 const MXFP4_BLOCK_BYTES: usize = 16;
@@ -77,7 +77,7 @@ pub fn safetensors_plan(
         })
         .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
     for group in declarations.groups() {
-        if group.role() == eredu_runtime::ParameterRole::ExpertIntermediate {
+        if group.role() == oi_kit_inference_runtime::ParameterRole::ExpertIntermediate {
             continue;
         }
         for parameter in group.members() {
@@ -141,7 +141,7 @@ pub fn gguf_plan(declaration: &super::Declaration) -> Result<GgufCheckpointPlan,
     .map_err(|error| error.to_string())?;
     let mut tensors = Vec::new();
     for group in declarations.groups() {
-        if group.role() == eredu_runtime::ParameterRole::ExpertIntermediate {
+        if group.role() == oi_kit_inference_runtime::ParameterRole::ExpertIntermediate {
             continue;
         }
         for parameter in group.members() {
@@ -235,17 +235,15 @@ pub fn validate_gguf(
     let args = declaration.args();
     let plan = match gguf_plan(declaration) {
         Ok(plan) => plan,
-        Err(error) => {
-            return CheckpointValidation::Invalid(vec![
-                eredu_checkpoint::validation::CheckpointIssue {
-                    kind: eredu_checkpoint::validation::CheckpointIssueKind::InvalidGeometry,
-                    detail: error,
-                    tensor_name: None,
-                    tensor_type_code: None,
-                    metadata_key: None,
-                },
-            ])
-        }
+        Err(error) => return CheckpointValidation::Invalid(vec![
+            oi_kit_inference_checkpoint::validation::CheckpointIssue {
+                kind: oi_kit_inference_checkpoint::validation::CheckpointIssueKind::InvalidGeometry,
+                detail: error,
+                tensor_name: None,
+                tensor_type_code: None,
+                metadata_key: None,
+            },
+        ]),
     };
     let mut issues = match validate_gguf_plan(checkpoint, &plan) {
         CheckpointValidation::Exact => Vec::new(),
@@ -361,7 +359,7 @@ pub fn expert_recipes<C: RecipeCatalog + ?Sized>(
 
 fn expert_recipes_for_bank<C: RecipeCatalog + ?Sized>(
     catalog: &C,
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<GatedExpertProjectionFamilyRecipes, String> {
     let source = bank
         .packed_parameters()
@@ -387,8 +385,14 @@ pub fn rank_local_expert_recipes<C: RecipeCatalog + ?Sized>(
     let outputs = expert_recipes_for_bank(catalog, &declared)?
         .into_outputs()
         .into_outputs();
-    eredu_runtime::select_parameter_bank_recipes(catalog, experts, 0, group_indices, outputs)
-        .map_err(|error| error.to_string())
+    oi_kit_inference_runtime::select_parameter_bank_recipes(
+        catalog,
+        experts,
+        0,
+        group_indices,
+        outputs,
+    )
+    .map_err(|error| error.to_string())
 }
 
 /// Builds the complete architecture-owned schedule for independently resident experts.
@@ -405,8 +409,8 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
             .checked_add(bank.group_count() as usize)
             .ok_or_else(|| "GPT-OSS expert residency catalog size overflowed".to_string())
     })?;
-    let owner_group =
-        eredu_runtime::ExecutionGroupId::new("text_decoder").map_err(|error| error.to_string())?;
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new("text_decoder")
+        .map_err(|error| error.to_string())?;
     let mut units = Vec::with_capacity(capacity);
     for (layer, declared) in banks {
         let unit_path = format!("{}.layers.{layer}", args.parameter_root);
@@ -424,7 +428,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
         let canonical = expert_recipes_for_bank(catalog, &declared)?
             .into_outputs()
             .into_outputs();
-        let bank = eredu_runtime::ParameterBankRecipes::new(catalog, canonical, experts)
+        let bank = oi_kit_inference_runtime::ParameterBankRecipes::new(catalog, canonical, experts)
             .map_err(|error| error.to_string())?;
         for expert in 0..experts {
             let parameters = bank
@@ -451,7 +455,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                 .collect::<Result<Vec<_>, String>>()?;
             units.push(
                 crate::ExpertResidencyUnit::new(
-                    eredu_runtime::ParameterBankKey::new(0, layer, expert),
+                    oi_kit_inference_runtime::ParameterBankKey::new(0, layer, expert),
                     owner_group.clone(),
                     layer,
                     &unit_path,
@@ -468,15 +472,15 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
 }
 
 fn expert_names(
-    source: &eredu_nn::PackedGatedProductParameters<'_>,
+    source: &oi_kit_inference_nn::PackedGatedProductParameters<'_>,
 ) -> Result<GatedExpertProjectionFamilyNames, String> {
     let projection = |weight: String, scales: String, bias: String| ExpertProjectionFamilyNames {
         weight,
         scales,
         bias,
     };
-    let declared = |weight: &eredu_nn::LogicalParameterDeclaration<'_>,
-                    bias: Option<&eredu_nn::LogicalParameterDeclaration<'_>>|
+    let declared = |weight: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+                    bias: Option<&oi_kit_inference_nn::LogicalParameterDeclaration<'_>>|
      -> Result<ExpertProjectionFamilyNames, String> {
         let scale = weight
             .linear_format
@@ -526,7 +530,7 @@ fn expert_names(
 }
 
 fn safetensors_expert_constraints(
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<Vec<SafetensorsTensorConstraint>, String> {
     let source = bank
         .packed_parameters()
@@ -570,7 +574,10 @@ fn safetensors_expert_constraints(
                 scales,
                 StoredDtypeConstraint::Exact(StoredDtype::U8),
             )
-            .linear_companion(&key, eredu_checkpoint::schema::LinearCompanionKind::Scale),
+            .linear_companion(
+                &key,
+                oi_kit_inference_checkpoint::schema::LinearCompanionKind::Scale,
+            ),
         );
         if let Some(bias) = bias {
             tensors.push(floating(bias.parameter.id.as_str(), bias.shape.clone()));

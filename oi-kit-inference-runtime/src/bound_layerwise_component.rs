@@ -1,10 +1,10 @@
 //! Binding for independently leased layered components with caller-owned state.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::BackendFailure;
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 use crate::{
     DenseDiskStreamReport, ExecutionUnitAddressMap, LayerWeightResidency, LayeredArchitecture,
@@ -12,7 +12,7 @@ use crate::{
     LayerwiseRuntime, LayerwiseRuntimeError, ParallelLayeredArchitecture, ParameterUnitMechanisms,
     ResidencyReport, StatelessComponentState, UnitPolicyResidency,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
 
 /// An independently leased component and its optional tensor cohort.
 pub struct BoundLayerwiseComponent<A, B, P, C, S>
@@ -86,7 +86,7 @@ where
     pub fn immutable_parameters_identity(
         &self,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Option<&eredu_core::resources::ResourceIdentity>
+    ) -> Option<&oi_kit_inference_core::resources::ResourceIdentity>
     where
         P: crate::ImmutableParameterPolicy<B>,
     {

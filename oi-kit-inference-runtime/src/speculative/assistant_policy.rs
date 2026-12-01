@@ -1,7 +1,7 @@
 //! Parameter ownership for a complete assistant module or its independent units.
 use crate::{ExecutionUnitAddress, LayerwiseAcquireError, LayerwisePolicy};
-use eredu_core::BackendFailure;
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 /// An assistant retains a unit policy only when it has separately acquired units.
 pub struct AssistantParameterPolicy<P> {

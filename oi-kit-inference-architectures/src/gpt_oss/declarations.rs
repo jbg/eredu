@@ -1,14 +1,15 @@
 //! Retained typed routing and expert declarations, independent of backend allocation.
 use super::ModelArgs;
 use crate::decoder::Config;
-use eredu_nn::{DeclareLogicalParameters, Error};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error};
 
 /// Global provider slots shared by admission, placement and materialization.
 #[derive(Debug, Clone)]
 pub struct Declaration {
     args: ModelArgs,
     common: std::sync::Arc<crate::decoder::DecoderDeclaration>,
-    projections: crate::decoder::ProjectionDeclarations<eredu_nn::RoutedGatedProductSpec>,
+    projections:
+        crate::decoder::ProjectionDeclarations<oi_kit_inference_nn::RoutedGatedProductSpec>,
 }
 impl Declaration {
     /// Validates and retains one typed routing/expert scope per canonical body owner.
@@ -24,7 +25,9 @@ impl Declaration {
     pub(crate) fn from_scopes(
         args: ModelArgs,
         common: std::sync::Arc<crate::decoder::DecoderDeclaration>,
-        projections: crate::decoder::ProjectionDeclarations<eredu_nn::RoutedGatedProductSpec>,
+        projections: crate::decoder::ProjectionDeclarations<
+            oi_kit_inference_nn::RoutedGatedProductSpec,
+        >,
     ) -> Result<Self, Error> {
         common.validate_for(&args)?;
         for layer in 0..args.num_hidden_layers as usize {
@@ -40,8 +43,10 @@ impl Declaration {
             common,
             projections,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         let formats = declaration
             .args
             .quantized_weight_configs
@@ -78,7 +83,7 @@ impl Declaration {
     /// Canonical typed provider slots, independent of selected invocations.
     pub fn projections(
         &self,
-    ) -> &crate::decoder::ProjectionDeclarations<eredu_nn::RoutedGatedProductSpec> {
+    ) -> &crate::decoder::ProjectionDeclarations<oi_kit_inference_nn::RoutedGatedProductSpec> {
         &self.projections
     }
     /// Applies only explicit ordinary-matrix encoding changes to retained slots.
@@ -113,7 +118,9 @@ impl Declaration {
         Self::from_scopes(args, common, projections)
     }
     /// Complete execution contract projected from common and routed scopes.
-    pub fn component_definition(&self) -> Result<eredu_runtime::ComponentDefinition, Error> {
+    pub fn component_definition(
+        &self,
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
         crate::decoder::component_definition(
             &self.args,
             super::parallel::parameter_description(self, crate::decoder::ParameterEncoding::Stored)
@@ -122,13 +129,19 @@ impl Declaration {
         )
     }
     /// One exact packed bank retained for a canonical body owner.
-    pub fn expert_bank(&self, layer: usize) -> Result<&eredu_nn::GroupedGatedProductSpec, Error> {
+    pub fn expert_bank(
+        &self,
+        layer: usize,
+    ) -> Result<&oi_kit_inference_nn::GroupedGatedProductSpec, Error> {
         Ok(&self.projections.parameters(layer)?.experts)
     }
     /// Packed bank scopes projected from the retained routed parameters.
     pub fn expert_banks(
         &self,
-    ) -> Result<std::collections::BTreeMap<usize, eredu_nn::GroupedGatedProductSpec>, Error> {
+    ) -> Result<
+        std::collections::BTreeMap<usize, oi_kit_inference_nn::GroupedGatedProductSpec>,
+        Error,
+    > {
         self.projections
             .owner_layers()
             .map(|layer| Ok((layer, self.projections.parameters(layer)?.experts.clone())))
@@ -136,7 +149,9 @@ impl Declaration {
     }
 }
 impl DeclareLogicalParameters for Declaration {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut slots = self.common.logical_parameters()?;
         slots.extend(self.projections.logical_parameters()?);
         Ok(slots)

@@ -1,6 +1,6 @@
 //! Exact portable frame-policy contracts retained across selection and sessions.
 
-use eredu_core::{RealtimeChannelLayout, RealtimeChannelPayload, RealtimeSpeechConfig};
+use oi_kit_inference_core::{RealtimeChannelLayout, RealtimeChannelPayload, RealtimeSpeechConfig};
 
 use crate::RealtimeIdentity;
 
@@ -155,7 +155,7 @@ fn push_bytes(words: &mut Vec<u32>, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::{
+    use oi_kit_inference_core::{
         RealtimeChannelCadence, RealtimeChannelDeclaration, RealtimeChannelFeedback,
         RealtimeChannelId, RealtimeFrameConvention,
     };

@@ -22,15 +22,19 @@ impl<P> RoutedBankProviders<P> {
     /// Retains exactly one provider per architecture bank identity.
     pub fn new(
         banks: impl IntoIterator<Item = (RoutedBankId, P)>,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let mut result = BTreeMap::new();
         for (id, provider) in banks {
             if result.insert(id, provider).is_some() {
-                return Err(eredu_nn::Error::backend("duplicate routed provider bank"));
+                return Err(oi_kit_inference_nn::Error::backend(
+                    "duplicate routed provider bank",
+                ));
             }
         }
         if result.is_empty() {
-            return Err(eredu_nn::Error::backend("empty routed provider collection"));
+            return Err(oi_kit_inference_nn::Error::backend(
+                "empty routed provider collection",
+            ));
         }
         Ok(Self { banks: result })
     }
@@ -48,7 +52,10 @@ impl<P> RoutedBankProviders<P> {
     }
     /// Moves selected auxiliary banks without cloning providers or residency owners.
     /// Empty requests preserve the collection; invalid requests leave it unchanged.
-    pub fn split_off(&mut self, ids: &[RoutedBankId]) -> Result<Option<Self>, eredu_nn::Error> {
+    pub fn split_off(
+        &mut self,
+        ids: &[RoutedBankId],
+    ) -> Result<Option<Self>, oi_kit_inference_nn::Error> {
         if ids.is_empty() {
             return Ok(None);
         }
@@ -57,7 +64,7 @@ impl<P> RoutedBankProviders<P> {
             || requested.len() >= self.banks.len()
             || requested.iter().any(|id| !self.banks.contains_key(id))
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "auxiliary banks must be unique, present and leave a primary provider",
             ));
         }
@@ -83,7 +90,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>> ParameterProvider<B>
     for RoutedBankProviders<P>
 {
     type Error = RoutedBankProviderError<P::Error>;
-    fn has_row_parameter(&self, parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         self.banks
             .values()
             .any(|provider| provider.has_row_parameter(parameter))
@@ -93,7 +100,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>> ParameterProvider<B>
         spec: &crate::RowLookupSpec,
         rows: &[u64],
         access: crate::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::RowLookupError> {
         let mut matching = self
             .banks
@@ -111,7 +118,8 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>> ParameterProvider<B>
         &mut self,
         bank: RoutedBankId,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Self::Error>
+    {
         self.selected(bank)?
             .routing_control(bank, rows)
             .map_err(RoutedBankProviderError::Provider)
@@ -136,9 +144,9 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>> ParameterProvider<B>
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
             .forward_compact_grouped_uncombined(resident, request, context)
     }
 
@@ -147,9 +155,9 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>> ParameterProvider<B>
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
             .forward_grouped_uncombined(resident, request, context)
     }
 
@@ -203,9 +211,9 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B>>
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         parts: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
             .forward_compact_grouped_uncombined_tensor_parallel(resident, request, parts, context)
     }
 
@@ -215,9 +223,9 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B>>
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         parts: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
             .forward_grouped_uncombined_tensor_parallel(resident, request, parts, context)
     }
 
@@ -260,7 +268,7 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B>>
 // and resource owner. The box retains that provider and its completion state.
 impl<B: GroupedNeuralBackend, P: ParameterProvider<B> + ?Sized> ParameterProvider<B> for Box<P> {
     type Error = P::Error;
-    fn has_row_parameter(&self, parameter: &eredu_nn::ParameterId) -> bool {
+    fn has_row_parameter(&self, parameter: &oi_kit_inference_nn::ParameterId) -> bool {
         self.as_ref().has_row_parameter(parameter)
     }
     fn lookup_rows(
@@ -268,7 +276,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B> + ?Sized> ParameterProvide
         spec: &crate::RowLookupSpec,
         rows: &[u64],
         access: crate::ParameterBankAccess,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, crate::RowLookupError> {
         self.as_mut().lookup_rows(spec, rows, access, context)
     }
@@ -276,7 +284,8 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B> + ?Sized> ParameterProvide
         &mut self,
         bank: RoutedBankId,
         rows: u64,
-    ) -> Result<Option<eredu_nn::routing_intervention::GroupSelectionControl>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_nn::routing_intervention::GroupSelectionControl>, Self::Error>
+    {
         self.as_mut().routing_control(bank, rows)
     }
     fn routing_applied(
@@ -295,7 +304,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B> + ?Sized> ParameterProvide
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.as_mut()
             .forward_compact_grouped_uncombined(resident, request, context)
     }
@@ -305,7 +314,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B> + ?Sized> ParameterProvide
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.as_mut()
             .forward_grouped_uncombined(resident, request, context)
     }
@@ -355,7 +364,7 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B> + ?Sized>
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.as_mut()
             .forward_compact_grouped_uncombined_tensor_parallel(
                 resident, request, partitions, context,
@@ -368,7 +377,7 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B> + ?Sized>
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.as_mut()
             .forward_grouped_uncombined_tensor_parallel(resident, request, partitions, context)
     }

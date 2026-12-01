@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     composite::{
         ArtifactComponentSchema, ArtifactRole, ComponentId, ComponentParameterCatalog,
         CompositeArtifactError, CompositeArtifactSchema, ProjectorCompatibility,
@@ -62,9 +62,9 @@ pub fn resolve_safetensors_config<C>(
     catalog: &C,
 ) -> Result<DecoderConfig, String>
 where
-    C: RecipeCatalog + eredu_checkpoint::validation::SafetensorsCatalog + ?Sized,
+    C: RecipeCatalog + oi_kit_inference_checkpoint::validation::SafetensorsCatalog + ?Sized,
 {
-    let keys = eredu_checkpoint::validation::SafetensorsCatalog::keys(catalog);
+    let keys = oi_kit_inference_checkpoint::validation::SafetensorsCatalog::keys(catalog);
     let canonical = keys
         .iter()
         .map(|key| canonical_safetensors_target(key))
@@ -189,7 +189,7 @@ pub fn load_time_quantization(
     let mut vision = target.vision_config.clone();
     let mut audio = target.audio_config.clone();
     if let Some(vision) = &mut vision {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let declarations = vision.declaration();
         let group = usize::try_from(quantization.group_size())
             .map_err(|_| "negative quantization group size")?;
@@ -381,7 +381,7 @@ impl ArtifactConfig {
 pub(crate) fn source_linear_shapes(
     args: &DecoderConfig,
 ) -> Result<BTreeMap<String, Vec<usize>>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     args.validate().map_err(|error| error.to_string())?;
     let mut shapes = BTreeMap::new();
     let mut insert = |name: String, shape: Vec<usize>| -> Result<(), String> {
@@ -500,7 +500,7 @@ struct ExpertMatrixSource {
     layout: ExpertSourceLayout,
     source: String,
     canonical: String,
-    owner: eredu_nn::ParameterId,
+    owner: oi_kit_inference_nn::ParameterId,
     shape: Vec<usize>,
 }
 fn visit_expert_source_matrices(
@@ -559,7 +559,7 @@ pub(crate) fn normalize_expert_formats(
     if names().next().is_none() {
         return Ok(());
     }
-    let owned = eredu_nn::DeclareLogicalParameters::logical_parameters(args)
+    let owned = oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(args)
         .map_err(|e| e.to_string())?
         .into_iter()
         .map(|p| p.parameter.id.as_str())
@@ -626,7 +626,7 @@ pub(crate) fn normalize_expert_formats(
 
 pub(crate) fn expert_source_formats(
     args: &DecoderConfig,
-) -> Result<Vec<(String, eredu_checkpoint::LinearFormat)>, String> {
+) -> Result<Vec<(String, oi_kit_inference_checkpoint::LinearFormat)>, String> {
     let mut references = Vec::new();
     for layer in args.routed_layers().keys().copied() {
         visit_expert_source_matrices(args, layer, |source| {
@@ -655,7 +655,7 @@ pub fn safetensors_plan(args: &DecoderConfig) -> Result<SafetensorsCheckpointPla
     let layers = dimension(args.num_hidden_layers, "text layer count")?;
     let mut common = Vec::new();
     let mut alternatives = Vec::new();
-    use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+    use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
     let construction = args.pinned();
     for parameter in construction
         .logical_parameters()
@@ -693,7 +693,7 @@ pub fn safetensors_plan(args: &DecoderConfig) -> Result<SafetensorsCheckpointPla
                 parameter.shape,
             ));
         }
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let attention = args
             .attention(layer)
             .map(|spec| &spec.parameters)
@@ -793,7 +793,7 @@ fn direct_safetensors_recipes<C: RecipeCatalog + ?Sized>(
     );
     let mut recipes = BTreeMap::new();
     for tensor in constraints {
-        if tensor.role == eredu_checkpoint::schema::TensorRole::RecipeInput {
+        if tensor.role == oi_kit_inference_checkpoint::schema::TensorRole::RecipeInput {
             continue;
         }
         let source = std::iter::once(tensor.key.clone())
@@ -840,7 +840,7 @@ pub(crate) fn bf16_media_plan(
         add_safetensors_audio(args, &mut tensors)?;
     }
     for tensor in &mut tensors {
-        tensor.dtype = StoredDtypeConstraint::Exact(eredu_checkpoint::StoredDtype::BF16);
+        tensor.dtype = StoredDtypeConstraint::Exact(oi_kit_inference_checkpoint::StoredDtype::BF16);
     }
     SafetensorsCheckpointPlan::new(
         "Muse BF16 media companions",
@@ -1140,9 +1140,9 @@ fn add_moe_layout(
     common: &mut Vec<SafetensorsTensorConstraint>,
     alternatives: &mut Vec<AlternativeLayoutGroup<SafetensorsTensorConstraint>>,
 ) -> Result<(), String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declaration = args.routed(layer).map_err(|error| error.to_string())?;
-    let add_parameter = |parameter: eredu_nn::LogicalParameterDeclaration<'_>,
+    let add_parameter = |parameter: oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
                          matrix: bool,
                          common: &mut Vec<SafetensorsTensorConstraint>|
      -> Result<(), String> {
@@ -1250,7 +1250,7 @@ fn add_moe_layout(
 }
 
 fn add_audio_matrix(
-    format: eredu_checkpoint::LinearFormat,
+    format: oi_kit_inference_checkpoint::LinearFormat,
     output: &mut Vec<SafetensorsTensorConstraint>,
     name: &str,
     shape: Vec<usize>,
@@ -1271,7 +1271,7 @@ struct DeclaredGgufTensor {
 
 fn audio_gguf_layouts(audio: &super::AudioConfig) -> Result<Vec<DeclaredGgufTensor>, String> {
     use super::audio::{specs::UnitSpec, AudioUnitKind};
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declarations = audio.declaration();
     let mut tensors = Vec::new();
     // Storage aliases reference typed construction slots; they do not supply geometry.
@@ -1386,7 +1386,7 @@ fn add_safetensors_audio(
     let Some(audio) = &args.audio_config else {
         return Ok(());
     };
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declarations = audio.declaration();
     for (_, unit) in &declarations.units {
         for parameter in unit
@@ -1412,7 +1412,7 @@ fn add_safetensors_vision(
     let vision = args.vision_config.as_ref().ok_or_else(|| {
         "Muse-Glimmer SafeTensors plan requires a vision configuration".to_string()
     })?;
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declarations = vision.declaration();
     if vision.language_hidden_size as usize != text_hidden {
         return Err("Muse vision projection differs from the decoder width".into());
@@ -1455,14 +1455,14 @@ fn add_text_matrix(
 fn add_packed_expert_matrix(
     output: &mut Vec<SafetensorsTensorConstraint>,
     source: &str,
-    parameter: &eredu_nn::LogicalParameterDeclaration<'_>,
+    parameter: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
 ) -> Result<(), String> {
     let canonical = parameter.parameter.id.as_str();
     let shape = parameter.shape.clone();
     let format = parameter
         .linear_format
         .ok_or("Muse packed matrix has no declared encoding")?;
-    if format.encoding() != eredu_checkpoint::LinearFormat::NvFp4 {
+    if format.encoding() != oi_kit_inference_checkpoint::LinearFormat::NvFp4 {
         output.extend(
             matrix_for_linear_format(
                 source,
@@ -1493,15 +1493,15 @@ fn add_packed_expert_matrix(
     let mut calibration = SafetensorsTensorConstraint::required(
         format!("{source}_input_scale"),
         calibration_shape,
-        StoredDtypeConstraint::Exact(eredu_checkpoint::StoredDtype::F32),
+        StoredDtypeConstraint::Exact(oi_kit_inference_checkpoint::StoredDtype::F32),
     );
-    calibration.role = eredu_checkpoint::schema::TensorRole::RecipeInput;
+    calibration.role = oi_kit_inference_checkpoint::schema::TensorRole::RecipeInput;
     output.push(calibration);
     Ok(())
 }
 
 fn add_vision_matrix(
-    format: eredu_checkpoint::LinearFormat,
+    format: oi_kit_inference_checkpoint::LinearFormat,
     output: &mut Vec<SafetensorsTensorConstraint>,
     name: &str,
     shape: Vec<usize>,
@@ -1517,7 +1517,7 @@ fn attention_gguf_layouts(
     args: &DecoderConfig,
     layer: usize,
 ) -> Result<Vec<DeclaredGgufTensor>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let attention = &args
         .attention(layer)
         .map_err(|error| error.to_string())?
@@ -1562,7 +1562,7 @@ fn dense_gguf_layouts(
     args: &DecoderConfig,
     layer: usize,
 ) -> Result<Vec<DeclaredGgufTensor>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let projections = args.dense(layer).map_err(|error| error.to_string())?;
     let mut tensors = Vec::new();
     for (projection, source) in projections
@@ -1586,7 +1586,7 @@ fn dense_gguf_layouts(
 }
 
 fn static_gguf_layouts(args: &DecoderConfig) -> Result<Vec<DeclaredGgufTensor>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let construction = args.pinned();
     let embedding = construction.embedding_spec();
     let head = construction.head_spec();
@@ -1600,7 +1600,7 @@ fn static_gguf_layouts(args: &DecoderConfig) -> Result<Vec<DeclaredGgufTensor>, 
                 ("token_embd.weight", TensorOperation::Matrix)
             } else if head.filter(|head| head.weight.id.as_str() == id).is_some() {
                 ("output.weight", TensorOperation::Matrix)
-            } else if parameter.role == eredu_nn::LogicalParameterRole::Normalization {
+            } else if parameter.role == oi_kit_inference_nn::LogicalParameterRole::Normalization {
                 ("output_norm.weight", TensorOperation::Vector)
             } else {
                 return Err(format!("unresolved Muse static GGUF slot {id}"));
@@ -1619,7 +1619,7 @@ fn scalar_gguf_layouts(
     layer: usize,
 ) -> Result<Vec<DeclaredGgufTensor>, String> {
     use super::equations::specs::ResidualSpec;
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let scalar = args.scalar(layer).map_err(|error| error.to_string())?;
     let mut tensors = Vec::new();
     let mut bind = |spec: &dyn DeclareLogicalParameters, source: &str| -> Result<(), String> {
@@ -1674,7 +1674,7 @@ fn routed_gguf_layouts(
     args: &DecoderConfig,
     layer: usize,
 ) -> Result<Vec<DeclaredGgufTensor>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declaration = args.routed(layer).map_err(|error| error.to_string())?;
     let mut tensors = Vec::new();
     let mut bind = |spec: &dyn DeclareLogicalParameters,
@@ -1768,8 +1768,8 @@ fn gguf_source_bindings(tensor: DeclaredGgufTensor) -> Result<Vec<(String, Strin
             .ok_or("GGUF matrix has no weight suffix")?;
         let source_format = crate::linear_format::standard_linear_format(
             &tensor.canonical,
-            eredu_checkpoint::LinearFormat::Affine(
-                eredu_checkpoint::AffineQuantization::new(32, 4)
+            oi_kit_inference_checkpoint::LinearFormat::Affine(
+                oi_kit_inference_checkpoint::AffineQuantization::new(32, 4)
                     .map_err(|error| error.to_string())?,
             ),
         )
@@ -1827,7 +1827,7 @@ pub fn gguf_plan(args: &DecoderConfig) -> Result<GgufCheckpointPlan, String> {
 
 // Image-only storage extensions reference the ordinary construction slots.
 fn vision_gguf_layouts(vision: &super::VisionConfig) -> Result<Vec<DeclaredGgufTensor>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declarations = vision.declaration();
     let statics = &declarations.statics;
     if statics.position.vocabulary != 1024 || statics.adapter.up.output != 4096 {
@@ -2074,7 +2074,7 @@ fn dimension(value: i32, name: &str) -> Result<usize, String> {
 }
 
 fn declared_expert_targets(
-    source: &eredu_nn::PackedGatedProductParameters<'_>,
+    source: &oi_kit_inference_nn::PackedGatedProductParameters<'_>,
 ) -> Result<(String, String, String), String> {
     let gate_up = source.gate_up().parameter.id.as_str().to_owned();
     let root = gate_up
@@ -2145,7 +2145,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                 .checked_add(declaration.bank().group_count() as usize)
                 .ok_or_else(|| "Muse-Glimmer expert residency catalog size overflows".to_string())
         })?;
-    let owner_group = eredu_runtime::ExecutionGroupId::new(super::TEXT_EXECUTION_GROUP)
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(super::TEXT_EXECUTION_GROUP)
         .map_err(|error| error.to_string())?;
     let mut units = Vec::with_capacity(capacity);
     for (layer, declaration) in declarations {
@@ -2171,7 +2171,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                 }
             }
         }
-        let members = eredu_runtime::ParameterBankRecipes::new(
+        let members = oi_kit_inference_runtime::ParameterBankRecipes::new(
             catalog,
             materialization
                 .iter()
@@ -2200,7 +2200,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                         .zip(formats)
                         .any(|(parameter, format)| {
                             parameter.parameter.id.as_str() == target.as_str()
-                                && format == eredu_checkpoint::LinearFormat::Dense
+                                && format == oi_kit_inference_checkpoint::LinearFormat::Dense
                         });
                     let role = if quantizable {
                         crate::ExpertParameterRole::quantizable_projection(
@@ -2216,7 +2216,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                 .collect::<Result<Vec<_>, String>>()?;
             units.push(
                 crate::ExpertResidencyUnit::new(
-                    eredu_runtime::ParameterBankKey::new(0, *layer, expert),
+                    oi_kit_inference_runtime::ParameterBankKey::new(0, *layer, expert),
                     owner_group.clone(),
                     *layer,
                     &unit_path,

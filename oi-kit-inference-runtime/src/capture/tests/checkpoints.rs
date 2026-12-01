@@ -232,7 +232,7 @@ fn pending_admission_failure_blocks_restore_even_without_records() {
         .ledger
         .reserve(session.plan().plan().limits.cumulative)
         .unwrap();
-    let epoch = eredu_core::DistributedCommitEpoch::FIRST;
+    let epoch = oi_kit_inference_core::DistributedCommitEpoch::FIRST;
     assert!(session
         .prepare_step_transaction(epoch, crate::ExpertPass::Prefill, 0)
         .is_err());

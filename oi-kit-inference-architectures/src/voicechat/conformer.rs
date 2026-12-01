@@ -4,12 +4,14 @@
 //! outputs. These caches are independent of checkpoint parameters and are
 //! replaced only after the complete layer transition succeeds.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     Error, Index, LayerNorm, LinearOperator, NeuralBackend, PadMode, Parameter, Parameterized,
     Tensor,
 };
@@ -221,8 +223,10 @@ impl<T: Tensor> ConformerState<T> {
                         == [channel.dim(0), dimensions.left_context, dimensions.width]
                     && convolution.shape()
                         == [channel.dim(0), dimensions.conv_kernel - 1, dimensions.width]
-                    && channel.element_type() == Some(eredu_nn::TensorElementType::F32)
-                    && convolution.element_type() == Some(eredu_nn::TensorElementType::F32)
+                    && channel.element_type()
+                        == Some(oi_kit_inference_nn::TensorElementType::F32)
+                    && convolution.element_type()
+                        == Some(oi_kit_inference_nn::TensorElementType::F32)
                     && self.valid_channel == valid =>
             {
                 Ok(())
@@ -247,7 +251,7 @@ pub struct ConformerBlock<B: NeuralBackend> {
     #[parameter(skip)]
     local: ConformerLocalDimensions,
     #[parameter(skip)]
-    feed_forward_policy: [(eredu_nn::UnaryActivation, f32); 2],
+    feed_forward_policy: [(oi_kit_inference_nn::UnaryActivation, f32); 2],
     norm_feed_forward1: LayerNorm<B::Tensor>,
     ff1_up: B::Linear,
     ff1_down: B::Linear,
@@ -757,7 +761,7 @@ fn residual_projection<B: NeuralBackend>(
 fn float_like<T: Tensor>(value: f32, prototype: &T, context: &T::Context) -> Result<T, Error> {
     let tensor = T::full_f32(value, &[], context)?;
     match prototype.element_type() {
-        Some(dtype) if dtype != eredu_nn::TensorElementType::F32 => {
+        Some(dtype) if dtype != oi_kit_inference_nn::TensorElementType::F32 => {
             tensor.cast_float(dtype, context)
         }
         _ => Ok(tensor),

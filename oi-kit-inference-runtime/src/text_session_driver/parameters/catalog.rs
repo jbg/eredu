@@ -1,7 +1,7 @@
 //! Bounded exchange of exact loaded placement and capability facts.
 
 use super::*;
-use eredu_core::capture::{CaptureBudget, CaptureError};
+use oi_kit_inference_core::capture::{CaptureBudget, CaptureError};
 use sha2::{Digest, Sha256};
 
 /// Catalog agreed by all ranks, with the corresponding rank-local native layouts.
@@ -23,7 +23,7 @@ const DISCOVERY_LIMIT: CaptureUsage = CaptureUsage {
 
 fn parameter_outputs(
     task: &crate::ReplicatedTextMaterializationTask,
-) -> impl Iterator<Item = (&str, &[usize], eredu_checkpoint::LinearFormat)> {
+) -> impl Iterator<Item = (&str, &[usize], oi_kit_inference_checkpoint::LinearFormat)> {
     std::iter::once(task.name())
         .chain(task.aliases().iter().map(String::as_str))
         .map(move |name| (name, task.logical_shape(), task.executable()))
@@ -31,7 +31,7 @@ fn parameter_outputs(
             (
                 companion.name(),
                 companion.logical_shape(),
-                eredu_checkpoint::LinearFormat::Dense,
+                oi_kit_inference_checkpoint::LinearFormat::Dense,
             )
         }))
 }
@@ -39,7 +39,7 @@ fn parameter_outputs(
 /// Logical placement and effective storage format of a selected native slot.
 pub struct ParameterSlotLayout {
     /// Effective format, after checkpoint source selection.
-    pub format: eredu_checkpoint::LinearFormat,
+    pub format: oi_kit_inference_checkpoint::LinearFormat,
     /// Effective local tensor shape.
     pub local_shape: Vec<u64>,
     /// Global logical tensor shape.
@@ -110,7 +110,7 @@ where
     })?;
     let artifact = prepared.capture()?.artifact_identity;
     let mut digest = Sha256::new();
-    digest.update(b"eredu-loaded-parameter-catalog-v1\0");
+    digest.update(b"oi-kit-inference-loaded-parameter-catalog-v1\0");
     for value in [&artifact, prepared.execution_identity()] {
         digest.update((value.len() as u64).to_le_bytes());
         digest.update(value.as_bytes());

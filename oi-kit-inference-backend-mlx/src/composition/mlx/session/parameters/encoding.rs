@@ -1,7 +1,7 @@
 //! Native interpretation of architecture-declared effective parameter layouts.
 use super::*;
-use eredu_checkpoint::LinearFormat;
-use eredu_nn::LinearCompanionRole;
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_nn::LinearCompanionRole;
 use safemlx::Stream;
 
 pub(super) fn input_transform(
@@ -11,8 +11,8 @@ pub(super) fn input_transform(
     if matches!(layout.format, LinearFormat::E4M3BlockFp8(_)) && actual_dtype == Dtype::Uint8 {
         ProjectionInputTransform::BlockFp8E4m3 {
             block_width: 128,
-            floor: eredu_core::component::ComponentScalar::new(1.0e-4),
-            magnitude: eredu_core::component::ComponentScalar::new(448.0),
+            floor: oi_kit_inference_core::component::ComponentScalar::new(1.0e-4),
+            magnitude: oi_kit_inference_core::component::ComponentScalar::new(448.0),
         }
     } else {
         ProjectionInputTransform::Identity

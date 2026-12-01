@@ -2,9 +2,9 @@
 
 use super::*;
 use crate::backend::submission_recovery::ResourceOperation;
-use eredu_core::refinement::TextRefinementNative;
+use oi_kit_inference_core::refinement::TextRefinementNative;
 
-impl<Dispatch> eredu_core::input::CommittedTokenTensors for MlxBackend<'_, Dispatch> {
+impl<Dispatch> oi_kit_inference_core::input::CommittedTokenTensors for MlxBackend<'_, Dispatch> {
     type BlockToken = MlxTensor;
     type TokenTensor = Array;
 
@@ -69,8 +69,8 @@ impl<Dispatch> TextRefinementNative for MlxBackend<'_, Dispatch> {
     fn read_refinement_scores(
         backend: &Self,
         scores: &Array,
-        selections: Vec<eredu_core::refinement::RefinementScoreSelection>,
-    ) -> Result<eredu_core::refinement::RefinementScoreRows, Error> {
+        selections: Vec<oi_kit_inference_core::refinement::RefinementScoreSelection>,
+    ) -> Result<oi_kit_inference_core::refinement::RefinementScoreRows, Error> {
         Ok(super::super::score_readout::read_selected(
             scores,
             selections,

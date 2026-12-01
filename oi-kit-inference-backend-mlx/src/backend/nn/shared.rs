@@ -1,7 +1,9 @@
 //! MLX implementation of backend-neutral neural operators.
 
-use eredu_core::checkpoint_mechanisms::{CheckpointParameterBackend, ParameterTransferBackend};
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::checkpoint_mechanisms::{
+    CheckpointParameterBackend, ParameterTransferBackend,
+};
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::{
     cell::RefCell,
@@ -9,9 +11,9 @@ use std::{
     sync::Arc,
 };
 
-use eredu_checkpoint::LinearFormat;
-use eredu_core::{checkpoint::TensorDtype, Completion, Submission};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_core::{checkpoint::TensorDtype, Completion, Submission};
+use oi_kit_inference_nn::{
     AttentionRequest, BlockwiseAttentionBackend, BlockwiseAttentionSpec, EmbeddingLookupPolicy,
     EmbeddingOperator, EmbeddingSpec, Error as ComputeError, GatedDeltaScanInput,
     GatedDeltaScanOutput, GatedProductGroupLayout, GatedProductPolicy, GroupScoring,

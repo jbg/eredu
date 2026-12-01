@@ -6,8 +6,8 @@
 
 use crate::decoder::Config;
 
-use eredu_codec::{ear_decoder::DecoderUnit, ear_encoder::EncoderUnit, prvq::Codebook};
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_codec::{ear_decoder::DecoderUnit, ear_encoder::EncoderUnit, prvq::Codebook};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 use super::{
     artifact::RetainedVoiceChatArtifacts,
@@ -130,16 +130,16 @@ pub enum ConstructionError {
     Channel(#[from] ChannelError),
     /// Codec geometry or mechanism failure.
     #[error(transparent)]
-    Codec(#[from] eredu_codec::Error),
+    Codec(#[from] oi_kit_inference_codec::Error),
     /// Ordinary neural mechanism failure.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
     /// Constructed parameter identities disagree with retained artifact admission.
     #[error(transparent)]
     Parameters(#[from] SpeechParameterError),
     /// A semantic parameter ownership projection is inconsistent.
     #[error(transparent)]
-    ParameterDeclaration(#[from] eredu_runtime::ArchitectureParameterError),
+    ParameterDeclaration(#[from] oi_kit_inference_runtime::ArchitectureParameterError),
     /// Shared embedded transformer declaration failed.
     #[error(transparent)]
     Transformer(#[from] super::tts_transformer_layered::TransformerError),
@@ -218,16 +218,16 @@ impl SpeechConstructionPlan {
     pub fn parameter_description(
         &self,
         id: SpeechUnitId,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, ConstructionError> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, ConstructionError> {
         use super::{
             perception_layered as perception, tts_conditioning_layered as conditioning,
             tts_mog_layered as mog, tts_rvq_layered as rvq,
         };
-        use eredu_codec::{
+        use oi_kit_inference_codec::{
             ear_decoder_layered as decoder, ear_encoder_layered as encoder,
             prvq_layered as quantizer,
         };
-        use eredu_runtime::{ArchitectureParameterDescription, ParameterGroupOwner};
+        use oi_kit_inference_runtime::{ArchitectureParameterDescription, ParameterGroupOwner};
         use SpeechUnitId::*;
         if !self.units.contains(&id) {
             return Err(ConstructionError::Unit(id));
@@ -439,7 +439,9 @@ impl<'a> PreparedSpeechConstruction<'a> {
     ) -> Result<super::assembly::LearnedSpeechComponents<B>, super::assembly::AssemblyError>
     where
         B: NeuralBackend,
-        P: eredu_core::checkpoint_mechanisms::CheckpointParameterBackend<Parameter = B::Tensor>,
+        P: oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend<
+            Parameter = B::Tensor,
+        >,
     {
         use super::assembly::AssemblyError;
         // Missing companion roles fail before construction or any payload read.
@@ -462,7 +464,7 @@ impl<'a> PreparedSpeechConstruction<'a> {
                 .and_then(|selected| selected.bind(module, materialization))
                 .map_err(|error| AssemblyError::Binding {
                     unit: id,
-                    source: eredu_core::BackendFailure::from_error(error),
+                    source: oi_kit_inference_core::BackendFailure::from_error(error),
                 })
         })
     }

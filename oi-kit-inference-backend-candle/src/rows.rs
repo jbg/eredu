@@ -1,8 +1,8 @@
 //! Native decoding of leased row acquisitions.
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_checkpoint::recipe::RecipeDtype;
-use eredu_core::{
+use oi_kit_inference_checkpoint::recipe::RecipeDtype;
+use oi_kit_inference_core::{
     preparation::rows::{
         NativeRowLookupSupport, RowDecode, RowDecodeGeometry, RowDecodeRequest, RowEncoding,
         RowLookupWorkspace,
@@ -10,7 +10,7 @@ use eredu_core::{
     residency::{AddressableStorageCapabilities, NativeBankMechanisms, ParameterLoan},
     BackendFailure,
 };
-use eredu_nn::{Error, TensorElementType};
+use oi_kit_inference_nn::{Error, TensorElementType};
 
 use crate::{
     residency::{CandleParameterLoan, CandleWeightResidency, CandleWeightTransfer},
@@ -91,7 +91,7 @@ impl NativeRowLookupSupport for CandleRowLookupSupport {
             RowEncoding::Dense => bytes == width as u64 * 2 || bytes == width as u64 * 4,
             RowEncoding::ScalarE4M3 { .. } => request.scalar.is_some() && bytes == width as u64,
             RowEncoding::Gguf { encoding, endian } => {
-                eredu_gguf::BlockDecoder::new(encoding, endian)
+                oi_kit_inference_gguf::BlockDecoder::new(encoding, endian)
                     .ok()
                     .and_then(|decoder| decoder.output_len(usize::try_from(bytes).ok()?).ok())
                     == Some(width)
@@ -102,7 +102,7 @@ impl NativeRowLookupSupport for CandleRowLookupSupport {
         }
         let scalar_bytes = if let Some(scalar) = request.scalar {
             let Ok(bytes) =
-                eredu_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
+                oi_kit_inference_core::checkpoint_mechanisms::recipe_execution::conservative_workspace_bytes(
                     scalar.recipe,
                     &scalar,
                 )
@@ -114,9 +114,11 @@ impl NativeRowLookupSupport for CandleRowLookupSupport {
                     .sources
                     .get(key)
                     .map(|entry| entry.encoding.clone())
-                    .ok_or_else(|| eredu_checkpoint::store::StoreError::UnknownTensor {
-                        key: key.into(),
-                    })
+                    .ok_or_else(
+                        || oi_kit_inference_checkpoint::store::StoreError::UnknownTensor {
+                            key: key.into(),
+                        },
+                    )
             })
             .is_err()
             {

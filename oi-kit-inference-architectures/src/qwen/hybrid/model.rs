@@ -1,14 +1,14 @@
 //! Unified layered lifecycle for hybrid target and embedded-MTP execution.
 
-use eredu_core::cache::PromptCacheTopology;
-use eredu_nn::{
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_nn::{
     AttentionCache, EmbeddingLookupPolicy, EmbeddingOperator, Error, GroupedNeuralBackend,
     Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentEquations as _, ParallelComponentKernel as _, PartitionComponentKernel as _,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ExecutionUnitLayout, LayerRuntimeState, LayeredForwardState, LayeredPartitionInput,
     LayeredPartitionOutput, ModelStateIdentity, ParameterProvider, ResidentExpertProvider,
     RuntimeStateComponents, StateLayout,
@@ -27,7 +27,7 @@ use super::{
 /// One target or configured prediction execution unit.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum Unit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum Unit<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Ordinary hybrid decoder block.
     Target(Block<B>),
     /// One embedded prediction depth.
@@ -63,7 +63,7 @@ impl<T> ForwardContext<T> {
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> QwenKernel<B> {
     /// Resumes an already embedded target partition in the canonical layered context.
     pub fn resume_target_partition(
         &self,
@@ -112,16 +112,18 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
 }
 
 /// One neutral layered model for Qwen3-Next and every Qwen3.5 text policy.
-pub type LayeredModel<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type LayeredModel<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     QwenKernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 
 /// Physical pinned resources for full or selected Qwen hybrid execution.
 #[derive(Debug, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct QwenStaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct QwenStaticModules<
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+> {
     /// Input or tied-output embedding on its declared owner.
     pub embeddings: Option<B::Embedding>,
     /// Final normalization on the output owner.
@@ -132,7 +134,9 @@ pub struct QwenStaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeur
     pub prediction: Option<super::PredictionShared<B>>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Clone for QwenStaticModules<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Clone
+    for QwenStaticModules<B>
+{
     fn clone(&self) -> Self {
         Self {
             embeddings: self.embeddings.clone(),
@@ -143,8 +147,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Clone for Qwe
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DecoderStaticResources<B>
-    for QwenStaticModules<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    DecoderStaticResources<B> for QwenStaticModules<B>
 {
     fn decoder_resources(&self) -> crate::decoder::DecoderResources<'_, B> {
         crate::decoder::DecoderResources {
@@ -163,23 +167,24 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DecoderStatic
 }
 
 /// Typed target, prediction and partition equations over the selected resource owners.
-pub struct QwenKernel<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct QwenKernel<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     config: HybridConfig,
     construction: std::collections::BTreeMap<(usize, usize), super::BlockParameters>,
     static_modules: QwenStaticModules<B>,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     target_layers: usize,
     prediction_steps: usize,
     parallel_geometry: Option<std::sync::Arc<LocalGeometry>>,
     owned_target: std::ops::Range<usize>,
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>,
+    expert_realization:
+        Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> QwenKernel<B> {
     /// Builds unloaded pinned modules and the exact configured graph.
     pub fn from_definition(
         config: HybridConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
         crate::operator_requirements::require::<B>(
@@ -192,7 +197,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
     fn materialize(
         config: HybridConfig,
         geometry: Option<LocalGeometry>,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
         let definition = super::select_definition(&config, definition, geometry.as_ref())?;
@@ -236,7 +241,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
             owned_target: 0..target_layers,
             expert_realization: None,
         };
-        eredu_runtime::ComponentAdapter::with_pinned_resources::<B>(definition, kernel)
+        oi_kit_inference_runtime::ComponentAdapter::with_pinned_resources::<B>(definition, kernel)
             .map_err(Error::from)
     }
 
@@ -267,10 +272,10 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
     /// Materializes only the static resources and units owned by a selected target partition.
     pub fn from_partition(
         config: HybridConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
-        partition: &eredu_runtime::ArchitecturePartition<
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             LocalGeometry,
-            eredu_runtime::NoAuxiliaryBoundarySchema,
+            oi_kit_inference_runtime::NoAuxiliaryBoundarySchema,
         >,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
@@ -280,7 +285,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
         )?;
         crate::operator_requirements::require::<B>(
             "Qwen hybrid tensor parallelism",
-            eredu_nn::NeuralOperatorCapabilities::SUM_PARALLEL,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::SUM_PARALLEL,
         )?;
         if config.mtp_num_hidden_layers != 0 {
             return Err(Error::backend(
@@ -290,7 +295,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
         let geometry = partition.local_geometry();
         let definition = super::select_definition(&config, definition, Some(geometry))?;
         if partition.boundary_schema()
-            != &eredu_runtime::NoAuxiliaryBoundarySchema::new(config.hidden_size)
+            != &oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(config.hidden_size)
         {
             return Err(Error::backend(
                 "Qwen partition parameters or boundary differ from its configuration",
@@ -316,7 +321,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
                 geometry.output_range().cloned(),
             )),
             |role| {
-                selection.owns_storage(&eredu_runtime::ParameterStorageId::StaticRole(role.into()))
+                selection.owns_storage(&oi_kit_inference_runtime::ParameterStorageId::StaticRole(
+                    role.into(),
+                ))
             },
             context,
         )?;
@@ -345,7 +352,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
             owned_target: range,
             expert_realization: None,
         };
-        eredu_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
+        oi_kit_inference_runtime::ComponentAdapter::with_partition_resources::<B, _, _>(
             definition, kernel, partition,
         )
         .map_err(Error::from)
@@ -440,7 +447,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
     /// Builds the canonical target/MTP graph with planner-derived local modules.
     pub fn from_parallel_definition(
         config: HybridConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: LocalGeometry,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<LayeredModel<B>, Error> {
@@ -450,7 +457,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
         )?;
         crate::operator_requirements::require::<B>(
             "Qwen hybrid tensor parallelism",
-            eredu_nn::NeuralOperatorCapabilities::SUM_PARALLEL,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::SUM_PARALLEL,
         )?;
         Self::materialize(config, Some(geometry), definition, context)
     }
@@ -466,7 +473,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
     }
 
     /// Borrows the validated graph, parameter ownership and selected state geometry.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 
@@ -580,7 +587,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
 
     pub(crate) fn install_expert_realization(
         &mut self,
-        realization: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        realization: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     ) {
         self.expert_realization = Some(realization);
     }
@@ -615,7 +622,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::ParameterProvider<B>,
+        P: oi_kit_inference_runtime::ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.definition.unit(group, index)?;
@@ -660,7 +667,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> QwenKernel<B>
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.definition.unit(group, index)?;
@@ -739,7 +746,7 @@ pub fn state_identity(
             "Qwen hybrid owns layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         config.variant.model_kind().canonical_name(),
         config.model_type.clone(),
         prompt_cache_architecture_fingerprint(config),
@@ -751,8 +758,8 @@ pub fn state_identity(
     .map_err(Error::backend)
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime::ComponentKernel<B>
-    for QwenKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    oi_kit_inference_runtime::ComponentKernel<B> for QwenKernel<B>
 {
     type Input<'a> = EmbeddedInput<'a, B::Tensor>;
     type Unit = Unit<B>;
@@ -764,7 +771,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
+        state: &oi_kit_inference_runtime::PartitionState,
         topology: PromptCacheTopology,
     ) -> Result<ModelStateIdentity, Self::Error> {
         state_identity(
@@ -776,16 +783,19 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         super::static_recipes(source)
     }
     fn build_unit(
         &self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::Unit, Self::Error> {
         let (group, index) = (address.group(), address.index());
@@ -800,7 +810,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
     fn retained_values<'a>(
         &'a self,
         forward: &'a Self::ForwardContext,
-        _address: eredu_runtime::ExecutionUnitAddress,
+        _address: oi_kit_inference_runtime::ExecutionUnitAddress,
     ) -> Self::RetainedContextValues<'a> {
         RetainedValues::new([
             Some(&forward.tokens),
@@ -825,8 +835,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> eredu_runtime
         ]))
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    eredu_runtime::ComponentPinnedResources<B> for QwenKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    oi_kit_inference_runtime::ComponentPinnedResources<B> for QwenKernel<B>
 {
     type Modules = QwenStaticModules<B>;
     fn pinned_modules(&self) -> &Self::Modules {
@@ -835,7 +845,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
     fn pinned_modules_mut(&mut self) -> &mut Self::Modules {
         &mut self.static_modules
     }
-    fn visit_pinned<V: eredu_runtime::StaticParameterVisitor<B>>(
+    fn visit_pinned<V: oi_kit_inference_runtime::StaticParameterVisitor<B>>(
         &self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
@@ -844,7 +854,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
         }
         self.static_modules.decoder_resources().visit(visitor)
     }
-    fn visit_pinned_mut<V: eredu_runtime::StaticParameterVisitorMut<B>>(
+    fn visit_pinned_mut<V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>>(
         &mut self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
@@ -854,15 +864,15 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
         self.static_modules.decoder_resources_mut().visit(visitor)
     }
 }
-impl<B, S> eredu_runtime::ComponentEquations<B, S> for QwenKernel<B>
+impl<B, S> oi_kit_inference_runtime::ComponentEquations<B, S> for QwenKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
         let target_only = self.prediction_steps == 0;
-        eredu_runtime::inspection::ObservationHookSupport::internal(
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(
             target_only,
             target_only,
             target_only,
@@ -937,7 +947,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let mut forward = self.begin(input, state, context)?;
         if matches!(forward.context.mode, ForwardMode::Target) {
@@ -950,7 +960,7 @@ where
         &mut self,
         _group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         _forward: &mut Self::ForwardContext,
         _context: &<B::Tensor as Tensor>::Context,
@@ -959,7 +969,7 @@ where
     }
     fn execute(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -980,7 +990,7 @@ where
     }
     fn execute_observed<O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -989,16 +999,16 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
-        <Self as eredu_runtime::RoutedComponentKernel<B, S>>::execute_routed_observed(
+        <Self as oi_kit_inference_runtime::RoutedComponentKernel<B, S>>::execute_routed_observed(
             self,
             address,
             unit,
             hidden,
             state,
             forward,
-            eredu_runtime::ExpertPass::Prefill,
+            oi_kit_inference_runtime::ExpertPass::Prefill,
             &mut ResidentExpertProvider,
             context,
             observer,
@@ -1058,10 +1068,10 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         if matches!(forward.mode, ForwardMode::Target) {
-            let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+            let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
             self.finish_readout(
                 hidden,
                 true,
@@ -1074,15 +1084,18 @@ where
         }
     }
 }
-impl<B, S> eredu_runtime::ParallelComponentKernel<B, S> for QwenKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelComponentKernel<B, S> for QwenKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
         let target_only = self.prediction_steps == 0;
-        eredu_runtime::inspection::ObservationHookSupport::internal(
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(
             target_only,
             target_only,
             target_only,
@@ -1097,7 +1110,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let mut forward = self.begin_parallel(input, state, parallel, context)?;
         if matches!(forward.context.mode, ForwardMode::Target) {
@@ -1108,7 +1121,7 @@ where
     }
     fn execute_parallel_observed<O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -1118,11 +1131,11 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        <Self as eredu_runtime::ParallelRoutedComponentKernel<B, S>>::execute_parallel_routed_observed(
+        <Self as oi_kit_inference_runtime::ParallelRoutedComponentKernel<B, S>>::execute_parallel_routed_observed(
             self, address, unit, hidden, state, forward,
-            if hidden.dim(1) == 1 { eredu_runtime::ExpertPass::Decode } else { eredu_runtime::ExpertPass::Prefill },
+            if hidden.dim(1) == 1 { oi_kit_inference_runtime::ExpertPass::Decode } else { oi_kit_inference_runtime::ExpertPass::Prefill },
             &mut ResidentExpertProvider, parallel, context, observer,
         )
     }
@@ -1136,13 +1149,13 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if self.parallel_geometry.is_none() {
             return Err(Error::backend("Qwen hybrid model has no local geometry"));
         }
         if matches!(forward.mode, ForwardMode::Target) {
-            let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+            let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
             self.finish_readout(
                 hidden,
                 true,
@@ -1227,7 +1240,7 @@ where
     }
     fn execute_parallel(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
@@ -1268,9 +1281,9 @@ where
         )
     }
 }
-impl<B, S> eredu_runtime::RoutedComponentKernel<B, S> for QwenKernel<B>
+impl<B, S> oi_kit_inference_runtime::RoutedComponentKernel<B, S> for QwenKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -1282,12 +1295,12 @@ where
     }
     fn execute_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
@@ -1302,12 +1315,12 @@ where
     }
     fn execute_routed_observed<P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
@@ -1315,15 +1328,15 @@ where
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         let path = self.definition.unit(group, index)?.path.clone();
         let lane = state
             .layer(self.state_index(group, index)?)
             .map_err(Error::backend)?;
-        let points = eredu_runtime::RoutedObservationPoints::new(
-            eredu_runtime::RoutedBankId::new(0),
+        let points = oi_kit_inference_runtime::RoutedObservationPoints::new(
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             format!("{path}.mlp"),
             self.config.num_experts,
         );
@@ -1356,9 +1369,10 @@ where
         }
     }
 }
-impl<B, S> eredu_runtime::ParallelRoutedComponentKernel<B, S> for QwenKernel<B>
+impl<B, S> oi_kit_inference_runtime::ParallelRoutedComponentKernel<B, S> for QwenKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -1370,18 +1384,18 @@ where
     }
     fn execute_parallel_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let (group, index) = (address.group(), address.index());
@@ -1391,29 +1405,29 @@ where
     }
     fn execute_parallel_routed_observed<P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Self::Unit,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut Self::ForwardContext,
-        _pass: eredu_runtime::ExpertPass,
+        _pass: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         parallel: &B::ParallelContext,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         let path = self.definition.unit(group, index)?.path.clone();
         let lane = state
             .layer(self.state_index(group, index)?)
             .map_err(Error::backend)?;
-        let points = eredu_runtime::RoutedObservationPoints::new(
-            eredu_runtime::RoutedBankId::new(0),
+        let points = oi_kit_inference_runtime::RoutedObservationPoints::new(
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             format!("{path}.mlp"),
             self.config.num_experts,
         );
@@ -1448,26 +1462,27 @@ where
         }
     }
 }
-impl<B, S> eredu_runtime::PartitionComponentKernel<B, S> for QwenKernel<B>
+impl<B, S> oi_kit_inference_runtime::PartitionComponentKernel<B, S> for QwenKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
     fn partition_observation_hooks(
         &self,
         _tensor_parallel: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
         let target_only = self.prediction_steps == 0;
-        eredu_runtime::inspection::ObservationHookSupport::internal(
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(
             target_only,
             target_only,
             target_only,
         )
     }
-    type Boundary = eredu_runtime::NoAuxiliaryBoundarySchema;
+    type Boundary = oi_kit_inference_runtime::NoAuxiliaryBoundarySchema;
     fn boundary_schema(&self) -> Result<Self::Boundary, Self::Error> {
-        Ok(eredu_runtime::NoAuxiliaryBoundarySchema::new(
+        Ok(oi_kit_inference_runtime::NoAuxiliaryBoundarySchema::new(
             self.config().hidden_size,
         ))
     }
@@ -1476,7 +1491,7 @@ where
         input: LayeredPartitionInput<'a, B::Tensor>,
         mask: Option<&B::Tensor>,
         state: &mut S,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error> {
         let expected = selected.expected.ok_or_else(|| {
             Error::backend("Qwen hybrid partition requires selected state geometry")
@@ -1511,11 +1526,11 @@ where
         input: LayeredPartitionInput<'a, B::Tensor>,
         mask: Option<&B::Tensor>,
         state: &mut S,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let embedded = matches!(&input, LayeredPartitionInput::Tokens(_));
         let mut forward = self.begin_partition(input, mask, state, selected)?;
@@ -1548,7 +1563,7 @@ where
         } else {
             Ok(LayeredPartitionOutput::Boundary {
                 hidden: hidden.clone(),
-                auxiliary: eredu_runtime::NoAuxiliaryBoundary,
+                auxiliary: oi_kit_inference_runtime::NoAuxiliaryBoundary,
             })
         }
     }
@@ -1563,7 +1578,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredPartitionOutput<B::Tensor>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if !owns_output {
             return self.finish_partition(hidden, state, forward, false, parallel, context);
@@ -1596,9 +1611,10 @@ where
         Ok(initial.clone())
     }
 }
-impl<B, S> eredu_runtime::PipelineComponentKernel<B, S> for QwenKernel<B>
+impl<B, S> oi_kit_inference_runtime::PipelineComponentKernel<B, S> for QwenKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
 {
@@ -1609,7 +1625,7 @@ where
     fn input_dimensions(&self, input: &Self::Input<'_>) -> Result<(i32, i32), Self::Error> {
         match input {
             EmbeddedInput::Target { tokens, .. } => Ok((tokens.dim(0), tokens.dim(1))),
-            _ => Err(eredu_nn::Error::backend(
+            _ => Err(oi_kit_inference_nn::Error::backend(
                 "target partition received prediction input",
             )),
         }
@@ -1619,28 +1635,31 @@ where
         input: Self::Input<'a>,
         incoming: Option<(
             B::Tensor,
-            <Self::Boundary as eredu_runtime::ArchitectureBoundary>::Boundary<B::Tensor>,
+            <Self::Boundary as oi_kit_inference_runtime::ArchitectureBoundary>::Boundary<B::Tensor>,
         )>,
         state: &mut S,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
         observer: &mut O,
-    ) -> Result<eredu_runtime::LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
+    ) -> Result<
+        oi_kit_inference_runtime::LayeredForwardState<B::Tensor, Self::ForwardContext>,
+        Self::Error,
+    >
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         let (tokens, mask) = match input {
             EmbeddedInput::Target { tokens, mask } => (tokens, mask),
             _ => {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "target partition received prediction input",
                 ))
             }
         };
         let input = match incoming {
             Some((hidden, auxiliary)) => {
-                eredu_runtime::LayeredPartitionInput::Hidden { hidden, auxiliary }
+                oi_kit_inference_runtime::LayeredPartitionInput::Hidden { hidden, auxiliary }
             }
-            None => eredu_runtime::LayeredPartitionInput::Tokens(tokens),
+            None => oi_kit_inference_runtime::LayeredPartitionInput::Tokens(tokens),
         };
         self.begin_partition_observed(input, mask, state, selected, observer)
     }
@@ -1648,8 +1667,8 @@ where
         self.config.vocab_size
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    eredu_runtime::TextComponentKernel<B> for QwenKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    oi_kit_inference_runtime::TextComponentKernel<B> for QwenKernel<B>
 {
     fn supports_chunked_prefill() -> bool {
         super::CHUNKED_TEXT_PREFILL

@@ -28,7 +28,7 @@ where
             .map_err(CaptureExecutionError::Admission)?;
         let selection = &self.session.plan().plan().selections[index];
         let point = &self.session.plan().points()[index];
-        let eredu_core::ObservationValueType::RoutedUnits {
+        let oi_kit_inference_core::ObservationValueType::RoutedUnits {
             geometry,
             ref routing,
         } = point.value_type
@@ -42,7 +42,7 @@ where
             || placement.routing.len() > 4096
             || &placement.routing != routing
             || placement.effective
-                != (point.position == eredu_core::ObservationPosition::AfterIntervention)
+                != (point.position == oi_kit_inference_core::ObservationPosition::AfterIntervention)
         {
             return Err(CaptureExecutionError::Admission(CaptureError::Invalid(
                 "routed capture placement differs from the admitted invocation or timing".into(),
@@ -154,18 +154,17 @@ where
     fn begin_invocation(
         &mut self,
         invocation: &crate::RoutedUnitInvocation<'_, B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let started = std::time::Instant::now();
         let result = (|| {
             if self.routed_active {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "routed capture invocation already started",
                 ));
             }
-            let path = self
-                .routed_path
-                .as_deref()
-                .ok_or_else(|| eredu_nn::Error::backend("missing routed capture invocation"))?;
+            let path = self.routed_path.as_deref().ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("missing routed capture invocation")
+            })?;
             self.routed_active = true;
             let mut failure = None;
             // Every selected before/after record has prepaid source votes. Settle
@@ -179,10 +178,12 @@ where
                 }
                 let local = (|| {
                     let owned = routed.ownership.as_ref().ok_or_else(|| {
-                        eredu_nn::Error::backend("routed capture reached a nonmember invocation")
+                        oi_kit_inference_nn::Error::backend(
+                            "routed capture reached a nonmember invocation",
+                        )
                     })?;
                     let source = selection.source.take().ok_or_else(|| {
-                        eredu_nn::Error::backend("routed source was already prepared")
+                        oi_kit_inference_nn::Error::backend("routed source was already prepared")
                     })?;
                     self.session
                         .ready_partition_routed_source(
@@ -192,17 +193,16 @@ where
                             invocation,
                             failure.is_none(),
                         )
-                        .map_err(eredu_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     let shape = self
                         .backend
                         .shape(invocation.input)
-                        .map_err(eredu_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
                     let rows = super::super::session::routed_input_rows(&shape)
-                        .map_err(eredu_nn::Error::backend_source)?;
-                    let dtype = self
-                        .backend
-                        .source_dtype(invocation.input)
-                        .ok_or_else(|| eredu_nn::Error::backend("routed source lost its dtype"))?;
+                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    let dtype = self.backend.source_dtype(invocation.input).ok_or_else(|| {
+                        oi_kit_inference_nn::Error::backend("routed source lost its dtype")
+                    })?;
                     self.session
                         .begin_partition_routed_capture(
                             &mut selection.work,
@@ -213,7 +213,7 @@ where
                                 .origins
                                 .map(|origins| origins.capture_coordinates()),
                         )
-                        .map_err(eredu_nn::Error::backend_source)
+                        .map_err(oi_kit_inference_nn::Error::backend_source)
                 })();
                 if let Err(error) = local {
                     self.session.failed_partition_source(&mut selection.work);
@@ -235,7 +235,7 @@ where
                     invocation,
                     failure.is_none(),
                 )
-                .map_err(eredu_nn::Error::backend_source);
+                .map_err(oi_kit_inference_nn::Error::backend_source);
                 if let Err(error) = result {
                     failure.get_or_insert(error);
                 }
@@ -249,28 +249,27 @@ where
     fn observe(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.capture_routed_batch(batch, false)
     }
     fn observe_effective(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.capture_routed_batch(batch, true)
     }
 
     fn intervene(
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
-    ) -> Result<Option<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<Option<B::Tensor>, oi_kit_inference_nn::Error> {
         let started = std::time::Instant::now();
         let result = (|| {
-            let path = self
-                .routed_path
-                .as_deref()
-                .ok_or_else(|| eredu_nn::Error::backend("missing sparse edit invocation"))?;
+            let path = self.routed_path.as_deref().ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("missing sparse edit invocation")
+            })?;
             if !self.routed_active {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "sparse edit invocation is inactive",
                 ));
             }
@@ -281,7 +280,7 @@ where
                 }
                 let mut source = batch
                     .partition_capture_source()
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 source.source.values = effective.as_ref().unwrap_or(batch.units.values);
                 let output = (self
                     .intervention_callbacks
@@ -290,7 +289,7 @@ where
                     .apply_routed)(
                     self.session, work, &mut self.backend, &source
                 )
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
                 if output.is_some() {
                     effective = output;
                 }
@@ -301,13 +300,12 @@ where
         self.routed_result(result)
     }
 
-    fn finish_invocation(&mut self, success: bool) -> Result<(), eredu_nn::Error> {
+    fn finish_invocation(&mut self, success: bool) -> Result<(), oi_kit_inference_nn::Error> {
         let started = std::time::Instant::now();
         let result = (|| {
-            let path = self
-                .routed_path
-                .as_deref()
-                .ok_or_else(|| eredu_nn::Error::backend("missing routed capture invocation"))?;
+            let path = self.routed_path.as_deref().ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("missing routed capture invocation")
+            })?;
             let active = std::mem::take(&mut self.routed_active);
             let mut failure = None;
             // Finish every record and its prepaid group vote before a provider
@@ -322,7 +320,7 @@ where
                 let local = self
                     .session
                     .finish_partition_routed_capture(&mut selection.work, success && active)
-                    .map_err(eredu_nn::Error::backend_source);
+                    .map_err(oi_kit_inference_nn::Error::backend_source);
                 if local.is_err() {
                     self.session.failed_partition_source(&mut selection.work);
                 }
@@ -330,17 +328,17 @@ where
                     Some(hook) => self
                         .session
                         .agree_partition_hook(&mut selection.work, hook, local.is_ok())
-                        .map_err(eredu_nn::Error::backend_source)
+                        .map_err(oi_kit_inference_nn::Error::backend_source)
                         .and_then(|agreed| {
                             if agreed {
                                 Ok(())
                             } else {
-                                Err(eredu_nn::Error::backend_source(
+                                Err(oi_kit_inference_nn::Error::backend_source(
                                     PartitionCaptureObserverError::<B::Error>::HookRejected,
                                 ))
                             }
                         }),
-                    None => Err(eredu_nn::Error::backend(
+                    None => Err(oi_kit_inference_nn::Error::backend(
                         "routed capture invocation already finished",
                     )),
                 };
@@ -359,7 +357,7 @@ where
                     .finish_routed)(
                     self.session, work, success && active && failure.is_none()
                 )
-                .map_err(eredu_nn::Error::backend_source);
+                .map_err(oi_kit_inference_nn::Error::backend_source);
                 if let Err(error) = result {
                     failure.get_or_insert(error);
                 }
@@ -383,18 +381,18 @@ where
         &mut self,
         batch: &crate::RoutedUnitBatch<'_, B::Tensor>,
         effective: bool,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let started = std::time::Instant::now();
         let result = (|| {
             if !self.routed_active {
-                return Err(eredu_nn::Error::backend(
+                return Err(oi_kit_inference_nn::Error::backend(
                     "routed capture has no active provider",
                 ));
             }
             let path = self.routed_path.as_deref().expect("active invocation");
             let source = batch
                 .partition_capture_source()
-                .map_err(eredu_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::backend_source)?;
             for selection in &mut self.selections {
                 let Some(routed) = &selection.routed else {
                     continue;
@@ -404,7 +402,7 @@ where
                 }
                 self.session
                     .observe_partition_routed_units(&mut selection.work, &mut self.backend, &source)
-                    .map_err(eredu_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
             }
             Ok(())
         })();

@@ -1,14 +1,14 @@
 //! Workspace refinement from exact backend projection storage facts.
 
-use eredu_core::checkpoint::TensorDtype;
-use eredu_core::residency::projection::ProjectionStorageFacts;
+use oi_kit_inference_core::checkpoint::TensorDtype;
+use oi_kit_inference_core::residency::projection::ProjectionStorageFacts;
 
 // Verification and final chunks can use fewer rows than the phase maximum.
 // Native split-K storage is not monotone in rows: retain interior maxima.
 fn covered_prefix(
     facts: &ProjectionStorageFacts,
     rows: u64,
-) -> Result<(bool, u64), eredu_core::CapabilityError> {
+) -> Result<(bool, u64), oi_kit_inference_core::CapabilityError> {
     let mut next = 1;
     let mut partials = 0;
     for range in &facts.rows {
@@ -20,7 +20,7 @@ fn covered_prefix(
         }
         let end = range.last.min(rows);
         partials = partials.max(end.checked_mul(range.partial_bytes_per_row).ok_or(
-            eredu_core::CapabilityError::ArithmeticOverflow {
+            oi_kit_inference_core::CapabilityError::ArithmeticOverflow {
                 operation: "projection partial-result envelope",
             },
         )?);
@@ -40,10 +40,10 @@ pub(crate) fn refine(
     topology: &crate::execution_topology::TextExecutionTopology,
     rows: u64,
     output_rows: u64,
-) -> Result<(u64, u64, Vec<String>), eredu_core::CapabilityError> {
+) -> Result<(u64, u64, Vec<String>), oi_kit_inference_core::CapabilityError> {
     use crate::execution_topology::{FeedForwardTopology as F, TokenMixerTopology as T};
     use std::collections::BTreeMap;
-    let invalid = || eredu_core::CapabilityError::ArithmeticOverflow {
+    let invalid = || oi_kit_inference_core::CapabilityError::ArithmeticOverflow {
         operation: "projection mechanism workspace",
     };
     for fact in topology.projection_storage.values() {
@@ -56,11 +56,11 @@ pub(crate) fn refine(
     let mut visit = |p: &crate::execution_topology::ProjectionTopology,
                      m: u64,
                      ordinary: bool|
-     -> Result<(), eredu_core::CapabilityError> {
+     -> Result<(), oi_kit_inference_core::CapabilityError> {
         let fact = topology
             .projection_storage
             .get(&p.parameter)
-            .filter(|_| ordinary && p.format == eredu_checkpoint::LinearFormat::Dense)
+            .filter(|_| ordinary && p.format == oi_kit_inference_checkpoint::LinearFormat::Dense)
             .filter(|_| {
                 topology
                     .projection_input_normalizations
@@ -170,13 +170,13 @@ pub(crate) fn refine(
 mod tests {
     use super::*;
     use crate::execution_topology::*;
-    use eredu_core::residency::projection::ProjectionRowStorage;
+    use oi_kit_inference_core::residency::projection::ProjectionRowStorage;
     fn topology() -> TextExecutionTopology {
         let p = ProjectionTopology {
-            arithmetic: eredu_nn::LinearArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
             input: 128,
             output: 128,
-            format: eredu_checkpoint::LinearFormat::Dense,
+            format: oi_kit_inference_checkpoint::LinearFormat::Dense,
             bias: true,
             parameter: "shared".into(),
         };

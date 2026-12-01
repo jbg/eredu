@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::rotary::RopeValue;
-use eredu_gguf::{Checkpoint, MetadataArray, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataArray, MetadataValue};
 
 use super::{AudioConfig, FamilyConfig, FamilyConfigError, ModelArgs, VisionConfig};
 

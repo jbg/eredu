@@ -1,15 +1,19 @@
 //! Portable selection and startup for a finite Omni turn.
 
-use eredu_core::{input::MediaInputLowering, realtime_mechanisms::RealtimeStartupMechanisms};
+use oi_kit_inference_core::{
+    input::MediaInputLowering, realtime_mechanisms::RealtimeStartupMechanisms,
+};
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::recipe::RecipeDtype;
-use eredu_core::{
+use oi_kit_inference_checkpoint::recipe::RecipeDtype;
+use oi_kit_inference_core::{
     Audio, BackendFailure, Media, TokenizedMultimodalRequest, TokenizedMultimodalSegment,
 };
-use eredu_media::audio::AudioWaveform;
-use eredu_nn::Tensor;
-use eredu_runtime::{LayerWeightResidency, RealtimeGraphMechanisms, RealtimeMechanismSupport};
+use oi_kit_inference_media::audio::AudioWaveform;
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::{
+    LayerWeightResidency, RealtimeGraphMechanisms, RealtimeMechanismSupport,
+};
 
 use super::{ArtifactError, MediaTokens, OmniVideoPrompt, PreparedOmni, ProcessorConfig};
 use crate::{
@@ -58,10 +62,10 @@ pub enum OmniTurnError {
     Speech(#[from] ResidentAudioError),
     /// A vision operation or media placement failed.
     #[error(transparent)]
-    Vision(#[from] eredu_nn::Error),
+    Vision(#[from] oi_kit_inference_nn::Error),
     /// Host audio transformation failed.
     #[error(transparent)]
-    Media(#[from] eredu_media::MediaError),
+    Media(#[from] oi_kit_inference_media::MediaError),
     /// A native startup mechanism failed.
     #[error(transparent)]
     Backend(#[from] BackendFailure),
@@ -178,7 +182,7 @@ impl PreparedOmniTurn {
             max_slots,
             seed,
             output_rate: u32::try_from(artifact.speech().codec.config().sampling_rate)
-                .map_err(eredu_nn::Error::backend_source)?,
+                .map_err(oi_kit_inference_nn::Error::backend_source)?,
         })
     }
 
@@ -226,12 +230,13 @@ impl PreparedOmniTurn {
             let mut vision =
                 vision.bind::<M::Neural, _>(context, vision_residency, graph.components())?;
             let projected = |request: &TokenizedMultimodalRequest| {
-                let (input, identity) = eredu_runtime::processor_binding::prepare_graph_input(
-                    &media_lowering,
-                    &media,
-                    request,
-                    encode_text,
-                )?;
+                let (input, identity) =
+                    oi_kit_inference_runtime::processor_binding::prepare_graph_input(
+                        &media_lowering,
+                        &media,
+                        request,
+                        encode_text,
+                    )?;
                 let input = vision_admission.admit_with_identity(
                     &input,
                     media_lowering.inspector(),
@@ -324,7 +329,9 @@ fn prepare_prompt<T: Tensor>(
         match part {
             TokenizedMultimodalSegment::TokenIds(ids) => {
                 for &id in ids {
-                    tokens.push(i32::try_from(id).map_err(eredu_nn::Error::backend_source)?);
+                    tokens.push(
+                        i32::try_from(id).map_err(oi_kit_inference_nn::Error::backend_source)?,
+                    );
                 }
             }
             TokenizedMultimodalSegment::Media(Media::Audio(audio)) => {

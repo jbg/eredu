@@ -6,7 +6,7 @@ use syn::{
     parse_macro_input, parse_quote, Data, DeriveInput, Fields, LitStr, Type, WherePredicate,
 };
 
-/// Derives `eredu_nn::Parameterized` by recursively visiting every field.
+/// Derives `oi_kit_inference_nn::Parameterized` by recursively visiting every field.
 ///
 /// The container must declare its tensor type with
 /// `#[parameterized(tensor = "B::Tensor")]`. Individual fields may opt out
@@ -29,7 +29,7 @@ fn expand_parameterized(input: DeriveInput) -> syn::Result<proc_macro2::TokenStr
         where_clause.predicates.push(parse_quote!(#tensor: 'static));
         for field in fields {
             let predicate: WherePredicate =
-                parse_quote!(#field: ::eredu_nn::Parameterized<#tensor>);
+                parse_quote!(#field: ::oi_kit_inference_nn::Parameterized<#tensor>);
             where_clause.predicates.push(predicate);
         }
     }
@@ -39,23 +39,23 @@ fn expand_parameterized(input: DeriveInput) -> syn::Result<proc_macro2::TokenStr
     let trainable = traversal(&input.data, Traversal::Trainable)?;
 
     Ok(quote! {
-        impl #impl_generics ::eredu_nn::Parameterized<#tensor> for #name #type_generics
+        impl #impl_generics ::oi_kit_inference_nn::Parameterized<#tensor> for #name #type_generics
         #where_clause
         {
-            fn visit_parameters<'__eredu, __EreduVisitor>(
-                &'__eredu self,
-                visitor: &mut __EreduVisitor,
+            fn visit_parameters<'__oi_kit_inference, __OiKitInferenceVisitor>(
+                &'__oi_kit_inference self,
+                visitor: &mut __OiKitInferenceVisitor,
             ) where
-                __EreduVisitor: ::eredu_nn::ParameterVisitor<'__eredu, #tensor>,
+                __OiKitInferenceVisitor: ::oi_kit_inference_nn::ParameterVisitor<'__oi_kit_inference, #tensor>,
             {
                 #immutable
             }
 
-            fn visit_parameters_mut<'__eredu, __EreduVisitor>(
-                &'__eredu mut self,
-                visitor: &mut __EreduVisitor,
+            fn visit_parameters_mut<'__oi_kit_inference, __OiKitInferenceVisitor>(
+                &'__oi_kit_inference mut self,
+                visitor: &mut __OiKitInferenceVisitor,
             ) where
-                __EreduVisitor: ::eredu_nn::ParameterVisitorMut<'__eredu, #tensor>,
+                __OiKitInferenceVisitor: ::oi_kit_inference_nn::ParameterVisitorMut<'__oi_kit_inference, #tensor>,
             {
                 #mutable
             }
@@ -149,13 +149,13 @@ fn field_call(
 ) -> proc_macro2::TokenStream {
     match traversal {
         Traversal::Immutable => quote! {
-            <#field_type as ::eredu_nn::Parameterized<_>>::visit_parameters(#receiver, visitor);
+            <#field_type as ::oi_kit_inference_nn::Parameterized<_>>::visit_parameters(#receiver, visitor);
         },
         Traversal::Mutable => quote! {
-            <#field_type as ::eredu_nn::Parameterized<_>>::visit_parameters_mut(#receiver, visitor);
+            <#field_type as ::oi_kit_inference_nn::Parameterized<_>>::visit_parameters_mut(#receiver, visitor);
         },
         Traversal::Trainable => quote! {
-            <#field_type as ::eredu_nn::Parameterized<_>>::set_trainable(#receiver, trainable);
+            <#field_type as ::oi_kit_inference_nn::Parameterized<_>>::set_trainable(#receiver, trainable);
         },
     }
 }
@@ -209,7 +209,7 @@ fn enum_variant(
     let mut bindings = Vec::new();
     let mut calls = Vec::new();
     for (index, field) in fields.iter().enumerate() {
-        let binding = format_ident!("__eredu_field_{index}");
+        let binding = format_ident!("__oi_kit_inference_field_{index}");
         let is_skipped = skipped(field)?;
         if !is_skipped {
             calls.push(field_call(&field.ty, quote!(#binding), traversal));

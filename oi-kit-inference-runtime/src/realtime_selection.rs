@@ -2,8 +2,8 @@
 
 use std::{collections::BTreeSet, num::NonZeroUsize};
 
-use eredu_core::{ParallelTopology, SessionCapabilities};
-use eredu_nn::NeuralOperatorCapabilities;
+use oi_kit_inference_core::{ParallelTopology, SessionCapabilities};
+use oi_kit_inference_nn::NeuralOperatorCapabilities;
 
 use crate::{
     ArchitectureParameterDescription, CacheResidencyPolicy, ExecutionGraph, ExecutionResidency,
@@ -12,7 +12,7 @@ use crate::{
     WeightLoweringDescriptor, WeightLoweringKind,
 };
 
-pub use eredu_core::realtime_mechanisms::{RealtimeIdentity, RealtimeMechanism};
+pub use oi_kit_inference_core::realtime_mechanisms::{RealtimeIdentity, RealtimeMechanism};
 
 /// Semantic role of one physical component in an atomic matrix lowering.
 #[derive(Debug, Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -31,8 +31,8 @@ pub struct RealtimeWeightComponentRequirement {
     target: RealtimeIdentity,
     recipe_owner: Option<RealtimeIdentity>,
     recipe_identity: Option<RealtimeIdentity>,
-    recipe: Option<eredu_checkpoint::recipe::DerivedWeightRecipe>,
-    recipe_output: Option<eredu_checkpoint::recipe::RecipeMetadata>,
+    recipe: Option<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    recipe_output: Option<oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
     source_occurrences: Vec<RealtimeIdentity>,
     physical_shape: Vec<usize>,
     role: RealtimeWeightComponentRole,
@@ -45,8 +45,8 @@ impl RealtimeWeightComponentRequirement {
         target: RealtimeIdentity,
         recipe_owner: Option<RealtimeIdentity>,
         recipe_identity: Option<RealtimeIdentity>,
-        recipe: Option<eredu_checkpoint::recipe::DerivedWeightRecipe>,
-        recipe_output: Option<eredu_checkpoint::recipe::RecipeMetadata>,
+        recipe: Option<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+        recipe_output: Option<oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
         source_occurrences: impl IntoIterator<Item = RealtimeIdentity>,
         physical_shape: impl Into<Vec<usize>>,
         role: RealtimeWeightComponentRole,
@@ -109,12 +109,16 @@ impl RealtimeWeightComponentRequirement {
     }
 
     /// Returns the exact selected architecture recipe for a source-backed component.
-    pub const fn recipe(&self) -> Option<&eredu_checkpoint::recipe::DerivedWeightRecipe> {
+    pub const fn recipe(
+        &self,
+    ) -> Option<&oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe> {
         self.recipe.as_ref()
     }
 
     /// Returns exact admission-time output metadata for a source-backed component.
-    pub const fn recipe_output(&self) -> Option<&eredu_checkpoint::recipe::RecipeMetadata> {
+    pub const fn recipe_output(
+        &self,
+    ) -> Option<&oi_kit_inference_checkpoint::recipe::RecipeMetadata> {
         self.recipe_output.as_ref()
     }
 
@@ -292,7 +296,7 @@ impl RealtimeExecutionRequirements {
                     member.target() == lowering.target().as_str()
                         || member
                             .linear_companion_of()
-                            .map(eredu_nn::ParameterId::as_str)
+                            .map(oi_kit_inference_nn::ParameterId::as_str)
                             == Some(lowering.target().as_str())
                 })
                 .map(|member| member.target())
@@ -601,7 +605,7 @@ pub struct RealtimeMechanismCapabilities {
     observation_identities: BTreeSet<RealtimeIdentity>,
     state: StateMechanismCapabilities,
     maximum_tensor_parallel_size: NonZeroUsize,
-    completion: eredu_core::communication::CommunicationCompletionCapabilities,
+    completion: oi_kit_inference_core::communication::CommunicationCompletionCapabilities,
     session: SessionCapabilities,
 }
 
@@ -615,7 +619,7 @@ impl RealtimeMechanismCapabilities {
         weight_lowerings: Vec<WeightLoweringCapability>,
         state: StateMechanismCapabilities,
         maximum_tensor_parallel_size: NonZeroUsize,
-        completion: eredu_core::communication::CommunicationCompletionCapabilities,
+        completion: oi_kit_inference_core::communication::CommunicationCompletionCapabilities,
         session: SessionCapabilities,
     ) -> Self {
         Self {
@@ -683,7 +687,7 @@ impl RealtimeMechanismCapabilities {
     /// Returns supported exact-completion timeout dispositions.
     pub const fn completion(
         &self,
-    ) -> &eredu_core::communication::CommunicationCompletionCapabilities {
+    ) -> &oi_kit_inference_core::communication::CommunicationCompletionCapabilities {
         &self.completion
     }
 
@@ -777,7 +781,7 @@ pub struct RealtimeSelectionRequest {
     residency: LayerWeightResidency,
     state: CacheResidencyPolicy,
     architecture_proof: Option<RealtimeArchitectureProof>,
-    completion: eredu_core::communication::CommunicationCompletionPolicy,
+    completion: oi_kit_inference_core::communication::CommunicationCompletionPolicy,
     observations: RealtimeObservationRequirements,
 }
 
@@ -802,7 +806,7 @@ impl RealtimeSelectionRequest {
         residency: LayerWeightResidency,
         state: CacheResidencyPolicy,
         architecture_proof: Option<RealtimeArchitectureProof>,
-        completion: eredu_core::communication::CommunicationCompletionPolicy,
+        completion: oi_kit_inference_core::communication::CommunicationCompletionPolicy,
         observations: RealtimeObservationRequirements,
     ) -> Self {
         Self {
@@ -833,7 +837,7 @@ impl SelectedRealtimeStateComponentRealization {
     }
 
     /// Returns the exact architecture-declared semantic component.
-    pub const fn component(&self) -> &eredu_core::cache::StateComponentPolicy {
+    pub const fn component(&self) -> &oi_kit_inference_core::cache::StateComponentPolicy {
         self.mechanism.component()
     }
 
@@ -903,7 +907,7 @@ pub struct SelectedRealtimeRealization {
     state: SelectedRealtimeStateRealization,
     topology: ParallelTopology,
     rank: usize,
-    completion: eredu_core::communication::CommunicationCompletionPolicy,
+    completion: oi_kit_inference_core::communication::CommunicationCompletionPolicy,
     observations: RealtimeObservationRequirements,
 }
 
@@ -983,7 +987,9 @@ impl SelectedRealtimeRealization {
     }
 
     /// Returns the one selected bounded-wait and timeout disposition policy.
-    pub const fn completion(&self) -> eredu_core::communication::CommunicationCompletionPolicy {
+    pub const fn completion(
+        &self,
+    ) -> oi_kit_inference_core::communication::CommunicationCompletionPolicy {
         self.completion
     }
 
@@ -1520,9 +1526,9 @@ mod tests {
     use std::{cell::Cell, convert::Infallible, num::NonZeroUsize, rc::Rc, time::Duration};
 
     use crate::{RealtimeIngressContract, RealtimeScheduleDescriptor};
-    use eredu_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
-    use eredu_core::sampling::TokenDomain;
-    use eredu_core::{
+    use oi_kit_inference_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
+    use oi_kit_inference_core::sampling::TokenDomain;
+    use oi_kit_inference_core::{
         cache::LayerCachePolicy, AttentionPolicy, CompletionCancellationMode, LayerSchedule,
         RealtimeFrameConvention, RealtimeSpeechConfig,
     };
@@ -1633,16 +1639,17 @@ mod tests {
         ]
     }
 
-    fn completion_policy() -> eredu_core::communication::CommunicationCompletionPolicy {
-        eredu_core::communication::CommunicationCompletionPolicy::new(
+    fn completion_policy() -> oi_kit_inference_core::communication::CommunicationCompletionPolicy {
+        oi_kit_inference_core::communication::CommunicationCompletionPolicy::new(
             Duration::from_secs(1),
             CompletionCancellationMode::QuarantineUntilComplete,
         )
         .unwrap()
     }
 
-    fn completion_capabilities() -> eredu_core::communication::CommunicationCompletionCapabilities {
-        eredu_core::communication::CommunicationCompletionCapabilities::new([
+    fn completion_capabilities(
+    ) -> oi_kit_inference_core::communication::CommunicationCompletionCapabilities {
+        oi_kit_inference_core::communication::CommunicationCompletionCapabilities::new([
             CompletionCancellationMode::QuarantineUntilComplete,
         ])
         .unwrap()
@@ -1668,21 +1675,23 @@ mod tests {
             identity(target),
             Some(identity("canonical-owner")),
             Some(identity("recipe-v1")),
-            Some(eredu_checkpoint::recipe::DerivedWeightRecipe::Concatenate {
-                axis: 0,
-                inputs: ["source-a", "source-b"]
-                    .into_iter()
-                    .map(|key| {
-                        eredu_checkpoint::recipe::DerivedWeightRecipe::source(
-                            key,
-                            eredu_checkpoint::store::TensorSelection::Full,
-                        )
-                    })
-                    .collect(),
-            }),
-            Some(eredu_checkpoint::recipe::RecipeMetadata {
+            Some(
+                oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Concatenate {
+                    axis: 0,
+                    inputs: ["source-a", "source-b"]
+                        .into_iter()
+                        .map(|key| {
+                            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
+                                key,
+                                oi_kit_inference_checkpoint::store::TensorSelection::Full,
+                            )
+                        })
+                        .collect(),
+                },
+            ),
+            Some(oi_kit_inference_checkpoint::recipe::RecipeMetadata {
                 shape: vec![8, 8],
-                dtype: eredu_checkpoint::recipe::RecipeDtype::F32,
+                dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype::F32,
                 byte_len: 256,
             }),
             [identity("source-a"), identity("source-b")],
@@ -1867,7 +1876,7 @@ mod tests {
 
         fn state_component_placements(
             &self,
-            _component: &eredu_core::cache::StateComponentPolicy,
+            _component: &oi_kit_inference_core::cache::StateComponentPolicy,
         ) -> (
             Option<StateComponentPlacement>,
             Option<StateComponentPlacement>,
@@ -2001,7 +2010,7 @@ mod tests {
     fn identities_and_requirement_sets_are_exact_and_nonempty() {
         assert_eq!(
             RealtimeIdentity::new(" \t"),
-            Err(eredu_core::realtime_mechanisms::EmptyRealtimeIdentity)
+            Err(oi_kit_inference_core::realtime_mechanisms::EmptyRealtimeIdentity)
         );
         let exact = RealtimeIdentity::new("  exact identity  ").unwrap();
         assert_eq!(exact.as_str(), "  exact identity  ");
@@ -2084,23 +2093,26 @@ mod tests {
                 let mut inputs = sources
                     .iter()
                     .map(|key| {
-                        eredu_checkpoint::recipe::DerivedWeightRecipe::source(
+                        oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
                             *key,
-                            eredu_checkpoint::store::TensorSelection::Full,
+                            oi_kit_inference_checkpoint::store::TensorSelection::Full,
                         )
                     })
                     .collect::<Vec<_>>();
                 if inputs.len() == 1 {
                     inputs.pop().expect("one source recipe")
                 } else {
-                    eredu_checkpoint::recipe::DerivedWeightRecipe::Concatenate { axis: 0, inputs }
+                    oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Concatenate {
+                        axis: 0,
+                        inputs,
+                    }
                 }
             });
             let output = retained_recipe.as_ref().map(|_| {
                 let elements = shape.iter().copied().product::<usize>();
-                eredu_checkpoint::recipe::RecipeMetadata {
+                oi_kit_inference_checkpoint::recipe::RecipeMetadata {
                     shape: shape.clone(),
-                    dtype: eredu_checkpoint::recipe::RecipeDtype::F32,
+                    dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype::F32,
                     byte_len: u64::try_from(elements.saturating_mul(4)).unwrap(),
                 }
             });
@@ -2356,7 +2368,7 @@ mod tests {
             Vec::new(),
             StateMechanismCapabilities::new([]),
             NonZeroUsize::new(1).unwrap(),
-            eredu_core::communication::CommunicationCompletionCapabilities::new([
+            oi_kit_inference_core::communication::CommunicationCompletionCapabilities::new([
                 CompletionCancellationMode::NativeCancel,
             ])
             .unwrap(),

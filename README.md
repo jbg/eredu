@@ -1,20 +1,18 @@
-# Eredu
+# oi-kit-inference
 
-> **eredu** *noun, Basque* — “model; pattern.”
-
-Eredu is a Rust runtime for local language models. It loads supported
+oi-kit-inference is a Rust runtime for local language models. It loads supported
 Hugging Face-style SafeTensors repositories and GGUF checkpoints, prepares
 tokenizers and chat templates, and provides one API for text, multimodal, and
 realtime speech models.
 
-The `eredu` crate provides the application-facing operations. Its default
+The `oi-kit-inference` crate provides the application-facing operations. Its default
 backend is built on [MLX](https://github.com/ml-explore/mlx), with Metal support on Apple silicon
 and CPU or CUDA support on x86-64 Linux and Windows. The optional Candle backend
 runs on CPU and supports Metal on macOS through the same application API.
 It is unoptimised and serves primarily to validate the shared backend contract.
 Artifact inspection, planning, scheduling, and generation remain backend-neutral.
 
-Eredu is independent of Apple and is not an official MLX project.
+oi-kit-inference is independent of Apple and is not an official MLX project.
 
 ## What it provides
 
@@ -37,10 +35,18 @@ format, modality, and execution matrix.
 The minimum supported Rust version is 1.89. The default features include the
 MLX backend; the facade can also be built without a concrete backend.
 
+The registry dependency for the initial release is:
+
+```toml
+[dependencies]
+oi-kit-inference = "0.1"
+```
+
+Install the command-line application with `cargo install oi-kit-inference-cli --locked`.
 To run a supported model from this workspace:
 
 ```sh
-cargo run --release -p eredu-cli -- \
+cargo run --release -p oi-kit-inference-cli -- \
   --model /path/to/model \
   "Write a Rust function that adds two integers."
 ```
@@ -51,32 +57,32 @@ The CLI defaults to `gpu:0` when the build includes CUDA or Apple MLX, and to
 
 The CLI accepts local model directories, GGUF files, and model identifiers
 already present in the local Hugging Face cache. It does not download models.
-See the [CLI guide](eredu-cli/README.md) for automatic
+See the [CLI guide](oi-kit-inference-cli/README.md) for automatic
 planning, quantization, residency, speculative generation, and tool calling.
 
 ## Workspace crates
 
-Applications combine facade-owned operations from `eredu` with portable values
-from their owning crates, usually `eredu-core` and `eredu-architectures`.
+Applications combine facade-owned operations from `oi-kit-inference` with portable values
+from their owning crates, usually `oi-kit-inference-core` and `oi-kit-inference-architectures`.
 Implementation crates remain specialized dependencies.
 
 | Crate | Role |
 | --- | --- |
-| [`eredu`](eredu/) | Main model loading, generation, chat, multimodal, realtime, and planning API |
-| [`eredu-recommendation`](eredu-recommendation/) | Revision-pinned discovery, benchmark attribution, catalogue tooling, and memory-aware recommendation policy |
-| [`eredu-cli`](eredu-cli/) | Command-line model runner built on Eredu |
-| [`eredu-core`](eredu-core/) | Backend-neutral contracts, artifact inspection, planning, validation, and portable schemas |
-| [`eredu-media`](eredu-media/) | Optional backend-neutral host audio, image, and video processing |
-| [`eredu-runtime`](eredu-runtime/) | Backend-neutral execution, scheduling, cache I/O, and weight and cache residency orchestration |
-| [`eredu-architectures`](eredu-architectures/) | Model-family configuration, checkpoint schemas, parameter topology, and backend-neutral execution |
-| [`eredu-text`](eredu-text/) | Backend-neutral tokenization and chat-template utilities |
-| [`eredu-gguf`](eredu-gguf/) | Bounded, framework-independent GGUF reading, writing, and tensor conversion |
-| [`eredu-backend-mlx`](eredu-backend-mlx/) | Concrete MLX tensor, execution, checkpoint, composition, and processed-buffer lowering mechanisms |
-| [`safemlx`](safemlx/) | Low-level MLX implementation used by Eredu's default backend |
+| [`oi-kit-inference`](oi-kit-inference/) | Main model loading, generation, chat, multimodal, realtime, and planning API |
+| [`oi-kit-inference-recommendation`](oi-kit-inference-recommendation/) | Revision-pinned discovery, benchmark attribution, catalogue tooling, and memory-aware recommendation policy |
+| [`oi-kit-inference-cli`](oi-kit-inference-cli/) | Command-line model runner built on oi-kit-inference |
+| [`oi-kit-inference-core`](oi-kit-inference-core/) | Backend-neutral contracts, artifact inspection, planning, validation, and portable schemas |
+| [`oi-kit-inference-media`](oi-kit-inference-media/) | Optional backend-neutral host audio, image, and video processing |
+| [`oi-kit-inference-runtime`](oi-kit-inference-runtime/) | Backend-neutral execution, scheduling, cache I/O, and weight and cache residency orchestration |
+| [`oi-kit-inference-architectures`](oi-kit-inference-architectures/) | Model-family configuration, checkpoint schemas, parameter topology, and backend-neutral execution |
+| [`oi-kit-inference-text`](oi-kit-inference-text/) | Backend-neutral tokenization and chat-template utilities |
+| [`oi-kit-inference-gguf`](oi-kit-inference-gguf/) | Bounded, framework-independent GGUF reading, writing, and tensor conversion |
+| [`oi-kit-inference-backend-mlx`](oi-kit-inference-backend-mlx/) | Concrete MLX tensor, execution, checkpoint, composition, and processed-buffer lowering mechanisms |
+| [`safemlx`](safemlx/) | Low-level MLX implementation used by oi-kit-inference's default backend |
 | [`safemlx-sys`](safemlx-sys/) | MLX C bindings and native build integration |
-| [`eredu-nn`](eredu-nn/) | Backend-neutral tensor and neural-operation contracts for shared architectures |
-| [`eredu-codec`](eredu-codec/) | Backend-neutral neural audio codec architectures used by realtime speech models |
-| [`eredu-evaluation`](eredu-evaluation/) | Backend-neutral evidence, parity, quality metrics, performance summaries, and evaluation drivers |
+| [`oi-kit-inference-nn`](oi-kit-inference-nn/) | Backend-neutral tensor and neural-operation contracts for shared architectures |
+| [`oi-kit-inference-codec`](oi-kit-inference-codec/) | Backend-neutral neural audio codec architectures used by realtime speech models |
+| [`oi-kit-inference-evaluation`](oi-kit-inference-evaluation/) | Backend-neutral evidence, parity, quality metrics, performance summaries, and evaluation drivers |
 
 The workspace also contains procedural macros, integration tests, and an iOS
 example application.
@@ -85,6 +91,7 @@ example application.
 
 - [Changelog and Git lineage notices](CHANGELOG.md), including the September 22
   memory-accounting API archive and exact revisions for existing pins.
+- [Migrating from Eredu](doc/migration.md)
 - [Documentation index](doc/README.md)
 - [Model and checkpoint support](doc/model-support.md)
 - [Model loading, quantization, and memory](doc/model-loading.md)
@@ -92,8 +99,8 @@ example application.
 - [Parallel execution](doc/parallel-execution.md)
 - [Native tool calling](doc/tool-calling.md)
 - [Speculative decoding and MTP](doc/speculative-decoding.md)
-- [MLX backend and platform setup](eredu-backend-mlx/doc/README.md)
-- [CLI guide](eredu-cli/README.md)
+- [MLX backend and platform setup](oi-kit-inference-backend-mlx/doc/README.md)
+- [CLI guide](oi-kit-inference-cli/README.md)
 
 All published crates are pre-1.0, so applications should expect API changes
 between minor releases.

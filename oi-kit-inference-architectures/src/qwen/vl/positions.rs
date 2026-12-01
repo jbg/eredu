@@ -1,6 +1,6 @@
 //! Qwen3-VL temporal/height/width position construction and section interleaving.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     multimodal::{
         multi_axis_rotary_embeddings, MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec,
     },

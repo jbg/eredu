@@ -5,7 +5,7 @@ use crate::{
     ArchitectureParameterDescription, OwnedParameterGroupSpec, ParameterMemberSpec,
     ReplicatedTextMaterializationTask, ReplicatedTextOutputCompanion,
 };
-use eredu_core::parameters::ParameterError;
+use oi_kit_inference_core::parameters::ParameterError;
 
 /// Retained lookup over exact selected tasks and a validated canonical declaration.
 /// The index owns immutable metadata, with no tensors, parameter values, loaded
@@ -174,8 +174,8 @@ fn resolve_parameter_member_inner<'a>(
     parameters: &'a crate::ArchitectureParameterDescription,
     parameter: &str,
     index: Option<&'a ParameterMemberIndex>,
-) -> Result<ResolvedParameterMember<'a>, eredu_core::parameters::ParameterError> {
-    use eredu_core::parameters::ParameterError;
+) -> Result<ResolvedParameterMember<'a>, oi_kit_inference_core::parameters::ParameterError> {
+    use oi_kit_inference_core::parameters::ParameterError;
     let (task, companion) = if let Some(index) = index {
         index.output(parameter)?
     } else {

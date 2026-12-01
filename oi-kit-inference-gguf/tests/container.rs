@@ -1,4 +1,4 @@
-use eredu_gguf::{
+use oi_kit_inference_gguf::{
     ConvertedTensor, DenseDtype, Endian, Error, GgmlType, Limits, MetadataArray as A,
     MetadataValue as V, Reader, TensorInput, Writer, WriterOptions,
 };

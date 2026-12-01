@@ -1,8 +1,8 @@
 //! Native realization of packed words and separately bound companions.
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_nn::{Error, LinearFormatSpec, Parameter, Parameterized};
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_nn::{Error, LinearFormatSpec, Parameter, Parameterized};
 
 use crate::{quantized::read_tile, CandleContext, CandleTensor};
 
@@ -175,8 +175,10 @@ impl WordProjection {
                 let scales = read_tile::<u8>(scale)?;
                 for (row, scales) in weights.chunks_exact(words).zip(scales.chunks_exact(groups)) {
                     for column in 0..self.columns {
-                        let code = eredu_gguf::packed_words::unpack_code(row, column, bits) as u8;
-                        values.push(eredu_gguf::packed_words::mxfp4_value(
+                        let code =
+                            oi_kit_inference_gguf::packed_words::unpack_code(row, column, bits)
+                                as u8;
+                        values.push(oi_kit_inference_gguf::packed_words::mxfp4_value(
                             code,
                             scales[column / group],
                         ));
@@ -197,7 +199,8 @@ impl WordProjection {
                     .zip(offsets.chunks_exact(groups))
                 {
                     for column in 0..self.columns {
-                        let code = eredu_gguf::packed_words::unpack_code(row, column, bits);
+                        let code =
+                            oi_kit_inference_gguf::packed_words::unpack_code(row, column, bits);
                         values.push(code as f32 * scales[column / group] + offsets[column / group]);
                     }
                 }

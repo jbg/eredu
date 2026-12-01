@@ -1,8 +1,10 @@
 //! Joint projection alignment while retaining complete grouped-query heads.
 
 use super::topology::{AttentionInputParameters, AttentionParameters};
-use eredu_checkpoint::LinearFormat;
-use eredu_runtime::{MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_runtime::{
+    MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AttentionPartition {
@@ -77,14 +79,14 @@ impl AttentionPartition {
         parts: usize,
         rank: usize,
     ) -> Result<std::ops::Range<usize>, ParallelPlanError> {
-        let logical = eredu_core::balanced_contiguous_range(
+        let logical = oi_kit_inference_core::balanced_contiguous_range(
             self.heads.div_ceil(self.heads_per_chunk),
             parts,
             rank,
             false,
         )
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
-        eredu_runtime::partition_chunk_range(self.heads, self.heads_per_chunk, logical)
+        oi_kit_inference_runtime::partition_chunk_range(self.heads, self.heads_per_chunk, logical)
     }
 
     /// Applies the same head ownership to projections, per-head parameters and
@@ -109,7 +111,7 @@ impl AttentionPartition {
             );
         }
         let members = group.members().to_vec();
-        eredu_runtime::partition_parameter_group_chunks(
+        oi_kit_inference_runtime::partition_parameter_group_chunks(
             group,
             self.heads.div_ceil(self.heads_per_chunk),
             |member| {

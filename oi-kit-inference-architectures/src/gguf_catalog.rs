@@ -1,7 +1,7 @@
 use std::collections::{hash_map::Entry, BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasher;
 
-use eredu_gguf::{Checkpoint, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataValue};
 
 /// Supplies the vocabulary size from the canonical embedding matrix when the
 /// architecture metadata does not declare it.

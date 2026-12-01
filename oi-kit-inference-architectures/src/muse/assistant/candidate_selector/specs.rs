@@ -1,6 +1,6 @@
 //! Selector parameter slots and independently leased construction units.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingSpec, Error, LinearSpec, LogicalParameterDeclaration,
     ParameterSpec,
 };
@@ -30,7 +30,7 @@ impl DeclareLogicalParameters for Construction {
 
 pub(super) fn units(
     geometry: CandidateSelectorGeometry,
-    formats: &std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+    formats: &std::collections::HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
 ) -> Result<[UnitConstruction; 3], Error> {
     let format = |name: &str| {
         crate::linear_format::matrix_linear_format(
@@ -40,7 +40,7 @@ pub(super) fn units(
                 .get(name)
                 .copied()
                 .map(Into::into)
-                .unwrap_or(eredu_checkpoint::LinearFormat::Dense),
+                .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense),
         )
     };
     let table = |name: &str| -> Result<Construction, Error> {

@@ -2,15 +2,15 @@
 
 use super::{AdmittedAudioGguf, AudioGgufError};
 use crate::lfm3::audio::{BindingSource, Declaration, DepthDeclaration};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     gguf_store::{GgufCatalog, GgufWeightStore},
     recipe::{DerivedWeightRecipe, RecipeCatalog},
     schema::GgufCheckpointPlan,
     store::{SharedCheckpointSource, TensorSelection},
 };
-use eredu_codec::liquid::{Declaration as CodecDeclaration, GgufDecoderBindings};
-use eredu_gguf::{Checkpoint, TranslatedTensorLayout};
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterDeclaration};
+use oi_kit_inference_codec::liquid::{Declaration as CodecDeclaration, GgufDecoderBindings};
+use oi_kit_inference_gguf::{Checkpoint, TranslatedTensorLayout};
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterDeclaration};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -149,7 +149,9 @@ impl AudioGgufSpeechBindings {
     pub fn retain(
         self,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<AudioGgufSpeechSources, AudioGgufError> {
         let source = self.open_source(max_cached_readers, prepared_cache)?;
         self.restrict_speech(source)
@@ -160,7 +162,9 @@ impl AudioGgufSpeechBindings {
         self,
         declaration: &CodecDeclaration,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<(AudioGgufSpeechSources, CodecDeclaration, BindingSource), AudioGgufError> {
         let (speech, declaration, codec, _) =
             self.retain_with_projector(declaration, max_cached_readers, prepared_cache)?;
@@ -171,7 +175,9 @@ impl AudioGgufSpeechBindings {
         self,
         declaration: &CodecDeclaration,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<
         (
             AudioGgufSpeechSources,
@@ -197,7 +203,9 @@ impl AudioGgufSpeechBindings {
     fn open_source(
         &self,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<SharedCheckpointSource, AudioGgufError> {
         Ok(Arc::new(
             GgufWeightStore::builder()
@@ -230,7 +238,7 @@ pub(in crate::lfm3) fn select_input_formats(
 ) -> Result<
     (
         Declaration,
-        BTreeMap<String, eredu_checkpoint::LinearFormat>,
+        BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
     ),
     AudioGgufError,
 > {
@@ -280,7 +288,7 @@ fn select_formats(
     checkpoint: &Checkpoint,
     declaration: &impl DeclareLogicalParameters,
     recipe: fn(&LogicalParameterDeclaration<'_>) -> Option<DerivedWeightRecipe>,
-) -> Result<BTreeMap<String, eredu_checkpoint::LinearFormat>, AudioGgufError> {
+) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>, AudioGgufError> {
     let physical = checkpoint
         .shards()
         .iter()
@@ -340,33 +348,36 @@ fn speech_projector_catalog(
             .then(|| descriptor.name.clone())
         })
         .collect::<Vec<_>>();
-    Ok(checkpoint
-        .into_tensor_representation(dense, eredu_gguf::QuantizedTensorRepresentation::DecodedF32)?)
+    Ok(checkpoint.into_tensor_representation(
+        dense,
+        oi_kit_inference_gguf::QuantizedTensorRepresentation::DecodedF32,
+    )?)
 }
 
 fn compile(
     declaration: &impl DeclareLogicalParameters,
     catalog: &(impl RecipeCatalog + ?Sized),
     recipe: fn(&LogicalParameterDeclaration<'_>) -> Option<DerivedWeightRecipe>,
-    formats: &BTreeMap<String, eredu_checkpoint::LinearFormat>,
+    formats: &BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
 ) -> Result<Recipes, AudioGgufError> {
     let mut recipes = BTreeMap::new();
     for parameter in declaration.logical_parameters().map_err(invalid)? {
         let key = parameter.parameter.id.as_str();
         let recipe =
             recipe(&parameter).ok_or_else(|| invalid(format!("no GGUF projection for {key}")))?;
-        let member = eredu_runtime::ParameterMemberSpec::from_logical_declaration(
+        let member = oi_kit_inference_runtime::ParameterMemberSpec::from_logical_declaration(
             &parameter,
-            eredu_runtime::MemberSharding::Replicated,
+            oi_kit_inference_runtime::MemberSharding::Replicated,
         );
         let members = if let Some(format) = parameter.linear_format {
-            eredu_runtime::expand_linear_format_parameter(&member, format).map_err(invalid)?
+            oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
+                .map_err(invalid)?
         } else {
             vec![member]
         };
         let packed = formats
             .get(key)
-            .is_some_and(|&format| format != eredu_checkpoint::LinearFormat::Dense);
+            .is_some_and(|&format| format != oi_kit_inference_checkpoint::LinearFormat::Dense);
         for member in members {
             let mut selected = if let Some(companion) = member.linear_companion() {
                 let DerivedWeightRecipe::Source { key, selection } = &recipe else {
@@ -378,8 +389,8 @@ fn compile(
                     .strip_suffix(".weight")
                     .ok_or_else(|| invalid("invalid GGUF weight key"))?;
                 let suffix = match companion {
-                    eredu_nn::LinearCompanionRole::Scale => "scales",
-                    eredu_nn::LinearCompanionRole::AffineBias => "biases",
+                    oi_kit_inference_nn::LinearCompanionRole::Scale => "scales",
+                    oi_kit_inference_nn::LinearCompanionRole::AffineBias => "biases",
                     _ => return Err(invalid("unsupported GGUF speech companion")),
                 };
                 DerivedWeightRecipe::source(format!("{prefix}.{suffix}"), selection.clone())
@@ -403,7 +414,7 @@ fn compile(
             if inferred.shape != member.global_shape()
                 || (packed
                     && member.linear_companion().is_none()
-                    && inferred.dtype == eredu_checkpoint::recipe::RecipeDtype::F32)
+                    && inferred.dtype == oi_kit_inference_checkpoint::recipe::RecipeDtype::F32)
             {
                 return Err(invalid(format!(
                     "{key}: projected shape {:?}, expected {:?}",

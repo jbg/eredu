@@ -5,12 +5,14 @@
 //! Streaming transitions return unpublished state. The caller commits it only
 //! after its ordinary execution/completion transaction succeeds.
 
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 
 use crate::{
     ear_decoder::{DecoderConfig, DecoderState, NeuralDecoder},

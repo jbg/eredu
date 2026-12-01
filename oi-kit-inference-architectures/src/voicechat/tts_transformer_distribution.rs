@@ -6,11 +6,11 @@ use super::{
     },
     tts_transformer_preparation::PreparedTtsTransformerPartitionBindings,
 };
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::communication::PipelineActivationDtype;
-use eredu_core::{BackendFailure, CollectiveGroupId};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::PipelineActivationDtype;
+use oi_kit_inference_core::{BackendFailure, CollectiveGroupId};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend};
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureGroupKind, ArchitecturePartition,
     ComponentPipelinePreparationError, ComponentRankMechanisms, LayerWeightResidency,
     LayerwiseModelMetadata, PartitionedExecutionPlan,
@@ -18,7 +18,8 @@ use eredu_runtime::{
 
 use super::tts_transformer_stage::{TtsTransformerPipeline, TtsTransformerPipelineArchitecture};
 
-type Pipeline<B> = eredu_runtime::PreparedComponentPipeline<TtsTransformerPipelineArchitecture<B>>;
+type Pipeline<B> =
+    oi_kit_inference_runtime::PreparedComponentPipeline<TtsTransformerPipelineArchitecture<B>>;
 
 /// Exact component sources, stage ownership and transport selection.
 ///
@@ -61,7 +62,7 @@ impl PreparedTtsTransformerPipelineBindings {
                 ));
             }
         }
-        eredu_runtime::validate_component_pipeline(
+        oi_kit_inference_runtime::validate_component_pipeline(
             bindings.definition().parameters(),
             &partition,
             bindings.unit_bindings().map(|(address, _)| address),
@@ -76,7 +77,7 @@ impl PreparedTtsTransformerPipelineBindings {
             bindings.config().geometry().max_position_embeddings,
             |_| {
                 partition.boundary_schema().wire_schema().map_err(|_| {
-                    eredu_runtime::PipelineBindingError::Contract(
+                    oi_kit_inference_runtime::PipelineBindingError::Contract(
                         "invalid component boundary schema",
                     )
                 })
@@ -111,7 +112,9 @@ impl PreparedTtsTransformerPipelineBindings {
         residency: LayerWeightResidency,
         communication: &C,
         mechanisms: &H,
-        allocate_caches: impl FnOnce(&eredu_runtime::StateLayout) -> Result<Vec<Cache>, BackendFailure>,
+        allocate_caches: impl FnOnce(
+            &oi_kit_inference_runtime::StateLayout,
+        ) -> Result<Vec<Cache>, BackendFailure>,
     ) -> Result<
         (
             TtsTransformerPipeline<H::Pipeline<TtsTransformerPipelineArchitecture<B>>, Cache>,
@@ -123,7 +126,9 @@ impl PreparedTtsTransformerPipelineBindings {
     where
         B: DistributedNeuralBackend + 'static,
         B::Tensor: 'static,
-        Cache: eredu_runtime::RuntimeLayerState<B> + eredu_nn::AttentionCache<B::Tensor> + 'static,
+        Cache: oi_kit_inference_runtime::RuntimeLayerState<B>
+            + oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + 'static,
         H: ComponentRankMechanisms<B, OwnedTransformerRuntimeState<B, Cache>, C>,
     {
         let (pipeline, layout, state) =
@@ -139,18 +144,21 @@ impl PreparedTtsTransformerPipelineBindings {
     /// Builds the typed stage from its retained source, ownership and communication plan.
     fn into_pipeline<B: NeuralBackend, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
-        allocate_caches: impl FnOnce(&eredu_runtime::StateLayout) -> Result<Vec<C>, BackendFailure>,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
+        allocate_caches: impl FnOnce(
+            &oi_kit_inference_runtime::StateLayout,
+        ) -> Result<Vec<C>, BackendFailure>,
     ) -> Result<
         (
             Pipeline<B>,
-            Option<eredu_runtime::StateLayout>,
+            Option<oi_kit_inference_runtime::StateLayout>,
             OwnedTransformerRuntimeState<B, C>,
         ),
         BackendFailure,
     >
     where
-        C: eredu_runtime::RuntimeLayerState<B> + eredu_nn::AttentionCache<B::Tensor>,
+        C: oi_kit_inference_runtime::RuntimeLayerState<B>
+            + oi_kit_inference_nn::AttentionCache<B::Tensor>,
     {
         let (declaration, local_layout, invocations, source, units, layout) =
             self.bindings.into_parts();
@@ -168,7 +176,7 @@ impl PreparedTtsTransformerPipelineBindings {
             .unwrap_or_default();
         let state = OwnedTransformerRuntimeState::for_partition(architecture.kernel(), caches)
             .map_err(BackendFailure::from_error)?;
-        let pipeline = eredu_runtime::PreparedComponentPipeline {
+        let pipeline = oi_kit_inference_runtime::PreparedComponentPipeline {
             architecture,
             source,
             invocations,

@@ -1,6 +1,6 @@
 //! Portable ownership of installed realtime components and invocations.
 
-use eredu_core::realtime_mechanisms::{
+use oi_kit_inference_core::realtime_mechanisms::{
     RealtimeCompletionCreationError, RealtimeQueue, RealtimeSubmissionOwner,
 };
 use std::{
@@ -8,15 +8,15 @@ use std::{
     rc::Rc,
 };
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::{BackendFailure, Completion};
-use eredu_nn::{RetainedTensorRoots, Tensor};
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::{BackendFailure, Completion};
+use oi_kit_inference_nn::{RetainedTensorRoots, Tensor};
 
 use crate::{
     GenerationSampler, LayerwiseModelMetadata, PreparedRealtimeFrameExecutor,
     SequentialDecisionDriver, UnitResidencyTelemetry,
 };
-use eredu_core::sampling::SamplingBackend;
+use oi_kit_inference_core::sampling::SamplingBackend;
 
 struct Execution<T, Q> {
     components: RefCell<T>,

@@ -6,8 +6,8 @@ pub mod specs;
 use std::collections::{HashMap, HashSet};
 
 use crate::rotary::RopeValue;
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_nn::{
     multimodal::{
         multi_axis_rotary_embeddings, MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec,
     },
@@ -269,7 +269,7 @@ impl VisionConfig {
         let parameters = self
             .logical_parameters()
             .map_err(vision_declaration_error)?;
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(|e| VisionConfigError::Invalid(e.to_string()))?;
         crate::format_references::validate_matrices(
             parameters,
@@ -336,7 +336,9 @@ impl std::ops::Deref for VisionConfig {
     }
 }
 impl DeclareLogicalParameters for VisionConfig {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.pinned.logical_parameters()?;
         parameters.extend(self.layers.as_slice().logical_parameters()?);
         Ok(parameters)
@@ -360,7 +362,7 @@ pub struct ClipBounds<T: Tensor> {
 /// Media projection with an optional, complete set of learned clipping bounds.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct MediaLinear<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct MediaLinear<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Ordinary general linear operator.
     pub linear: B::Linear,
     /// Learned clipping selected by the artifact's equations.
@@ -369,10 +371,10 @@ pub struct MediaLinear<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     rounded_weight_inputs: bool,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> MediaLinear<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MediaLinear<B> {
     /// Builds a projection and its complete clipping slots from a validated declaration.
     pub fn new(
-        spec: eredu_nn::ClippedLinearSpec,
+        spec: oi_kit_inference_nn::ClippedLinearSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         spec.validate()?;
@@ -382,7 +384,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> MediaLinear<B> {
             bounds: spec
                 .bounds
                 .map(|bounds| {
-                    let shape = eredu_nn::LinearClippingSpec::SHAPE;
+                    let shape = oi_kit_inference_nn::LinearClippingSpec::SHAPE;
                     Ok::<_, Error>(ClipBounds {
                         input_min: Parameter::unloaded(bounds.input_min, shape, context)?,
                         input_max: Parameter::unloaded(bounds.input_max, shape, context)?,
@@ -454,16 +456,16 @@ pub struct VisionInput<'a, T> {
 /// Patch projection plus learned two-axis positions.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct PatchEmbedder<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct PatchEmbedder<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Flattened patch projection.
     pub input_projection: B::Linear,
     /// Learned table shaped `[2, positions, hidden]`.
     pub position_table: Parameter<B::Tensor>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> PatchEmbedder<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> PatchEmbedder<B> {
     fn new(
-        projection: eredu_nn::LinearSpec,
+        projection: oi_kit_inference_nn::LinearSpec,
         position: specs::PositionSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
@@ -533,7 +535,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> PatchEmbedder<B> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct VisionAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct VisionAttention<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     query_heads: i32,
     #[parameter(skip)]
@@ -550,7 +552,7 @@ struct VisionAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     key_norm: B::Normalization,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionAttention<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionAttention<B> {
     fn new(
         spec: specs::AttentionSpec,
         rounded_weight_inputs: bool,
@@ -639,15 +641,15 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionAttention<B> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct VisionMlp<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct VisionMlp<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
     gate: MediaLinear<B>,
     up: MediaLinear<B>,
     down: MediaLinear<B>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionMlp<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionMlp<B> {
     fn new(
         spec: specs::MlpSpec,
         rounded_weight_inputs: bool,
@@ -680,7 +682,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionMlp<B> {
 /// One vision encoder residual block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionLayer<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     attention: VisionAttention<B>,
     mlp: VisionMlp<B>,
     input_norm: B::Normalization,
@@ -689,7 +691,7 @@ pub struct VisionLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     post_feed_forward_norm: B::Normalization,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionLayer<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionLayer<B> {
     /// Builds one unloaded image encoder block.
     pub fn new(
         config: &VisionConfig,
@@ -806,7 +808,9 @@ impl<T: Tensor> VisionState<T> {
     }
 
     /// Executes a leased image layer with the request-local rotary and mask state.
-    pub fn forward_layer<B: NeuralBackend<Tensor = T> + eredu_nn::DistributedNeuralBackend>(
+    pub fn forward_layer<
+        B: NeuralBackend<Tensor = T> + oi_kit_inference_nn::DistributedNeuralBackend,
+    >(
         &self,
         layer: &mut VisionLayer<B>,
         epsilon: f32,
@@ -905,7 +909,7 @@ impl<T: Tensor> VisionState<T> {
 /// Pinned patch, position, pooling, and standardization modules.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionStatic<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     config: VisionConfig,
     patch_embedder: PatchEmbedder<B>,
@@ -913,7 +917,7 @@ pub struct VisionStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     standardization_scale: Option<Parameter<B::Tensor>>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionStatic<B> {
     /// Builds unloaded pinned image modules.
     pub fn new(
         config: VisionConfig,
@@ -1006,14 +1010,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
 /// Resident Gemma 4 vision tower built from the same static phases and streamable blocks.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionTower<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Pinned patch/pooling modules.
     pub static_modules: VisionStatic<B>,
     /// Independently streamable encoder blocks.
     pub layers: Vec<VisionLayer<B>>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionTower<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionTower<B> {
     /// Builds the unloaded image tower.
     pub fn new(
         config: VisionConfig,

@@ -1,5 +1,5 @@
 use super::{model_args_from_config_value, ConfigError, ModelArgs};
-use eredu_gguf::MetadataValue;
+use oi_kit_inference_gguf::MetadataValue;
 use std::collections::HashMap;
 
 /// Resolves the publisher's `k2-horizon` metadata and optional tensor policies.

@@ -1,6 +1,6 @@
 //! Backend-neutral Muse-Glimmer vision tower and language adapter.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     multimodal::{
         multi_axis_rotary_embeddings, MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec,
     },
@@ -166,12 +166,12 @@ impl<T> VisionState<T> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct PatchEmbedder<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct PatchEmbedder<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     projection: B::Linear,
     position_table: B::Embedding,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> PatchEmbedder<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> PatchEmbedder<B> {
     fn new(
         spec: &specs::StaticSpec,
         context: &<B::Tensor as Tensor>::Context,
@@ -228,7 +228,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> PatchEmbedder<B> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct VisionAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct VisionAttention<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     query: B::Linear,
     key: B::Linear,
     value: B::Linear,
@@ -243,7 +243,7 @@ struct VisionAttention<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     arithmetic: VisionArithmetic,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionAttention<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionAttention<B> {
     fn new(
         spec: &specs::BlockSpec,
         context: &<B::Tensor as Tensor>::Context,
@@ -309,7 +309,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionAttention<B> {
                     .expand_dims(0, context)
             };
             let output = B::attention_with_sinks(
-                eredu_nn::AttentionRequest {
+                oi_kit_inference_nn::AttentionRequest {
                     arithmetic: self.arithmetic.attention(),
                     queries: prepare(&query)?,
                     keys: prepare(&key)?,
@@ -341,17 +341,17 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionAttention<B> {
 /// One exact Muse-Glimmer vision transformer block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionBlock<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
-    norm1: eredu_nn::LayerNorm<B::Tensor>,
+pub struct VisionBlock<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
+    norm1: oi_kit_inference_nn::LayerNorm<B::Tensor>,
     attention: VisionAttention<B>,
-    norm2: eredu_nn::LayerNorm<B::Tensor>,
+    norm2: oi_kit_inference_nn::LayerNorm<B::Tensor>,
     #[parameter(skip)]
-    activation: eredu_nn::UnaryActivation,
+    activation: oi_kit_inference_nn::UnaryActivation,
     fc1: B::Linear,
     fc2: B::Linear,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionBlock<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionBlock<B> {
     /// Builds one unloaded vision block.
     pub fn new(
         config: &VisionConfig,
@@ -374,14 +374,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionBlock<B> {
         spec.logical_parameters()?;
         for norm in &spec.norms {
             let requirements = norm.arithmetic.required_operator_capabilities();
-            if requirements != eredu_nn::NeuralOperatorCapabilities::NONE {
+            if requirements != oi_kit_inference_nn::NeuralOperatorCapabilities::NONE {
                 B::require_operator_capabilities("Muse vision normalization", requirements)?;
             }
         }
         Ok(Self {
-            norm1: eredu_nn::LayerNorm::new(spec.norms[0].clone(), context)?,
+            norm1: oi_kit_inference_nn::LayerNorm::new(spec.norms[0].clone(), context)?,
             attention: VisionAttention::new(&spec, context)?,
-            norm2: eredu_nn::LayerNorm::new(spec.norms[1].clone(), context)?,
+            norm2: oi_kit_inference_nn::LayerNorm::new(spec.norms[1].clone(), context)?,
             activation: spec.mlp.activation,
             fc1: B::linear(spec.mlp.up.clone(), context)?,
             fc2: B::linear(spec.mlp.down.clone(), context)?,
@@ -470,9 +470,9 @@ impl VisionStaticSelection {
     /// Resolves native resources from the retained component and admitted canonical bindings.
     pub fn from_parameter_bindings(
         args: &super::DecoderConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: Option<&super::LocalGeometry>,
-        bindings: &[eredu_runtime::OwnedParameterGroupSpec],
+        bindings: &[oi_kit_inference_runtime::OwnedParameterGroupSpec],
     ) -> Result<Self, Error> {
         let definition = super::model::select_definition(args, definition, geometry)?;
         let config = args
@@ -494,7 +494,7 @@ impl VisionStaticSelection {
 }
 
 fn missing_resource(resource: &str) -> Error {
-    eredu_runtime::ComponentDefinitionError::Invalid {
+    oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: "Muse vision".into(),
         resource: format!("unavailable {resource}"),
     }
@@ -504,16 +504,16 @@ fn missing_resource(resource: &str) -> Error {
 /// Pinned patch, position, normalization, merge-adapter, and projection modules.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionStatic<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     patch_input_width: i32,
     patch_embedder: Option<PatchEmbedder<B>>,
-    pre_norm: Option<eredu_nn::LayerNorm<B::Tensor>>,
-    post_norm: Option<eredu_nn::LayerNorm<B::Tensor>>,
+    pre_norm: Option<oi_kit_inference_nn::LayerNorm<B::Tensor>>,
+    post_norm: Option<oi_kit_inference_nn::LayerNorm<B::Tensor>>,
     #[parameter(skip)]
     adapter_input_width: i32,
     #[parameter(skip)]
-    adapter_activations: [eredu_nn::UnaryActivation; 2],
+    adapter_activations: [oi_kit_inference_nn::UnaryActivation; 2],
     adapter_fc1: Option<B::Linear>,
     adapter_fc2: Option<B::Linear>,
     projection: Option<B::Linear>,
@@ -521,7 +521,7 @@ pub struct VisionStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     config: VisionConfig,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionStatic<B> {
     /// Builds unloaded pinned vision modules.
     pub fn new(
         config: VisionConfig,
@@ -544,15 +544,15 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
         {
             B::require_operator_capabilities(
                 "ordered perception RMS normalization",
-                eredu_nn::NeuralOperatorCapabilities::CASCADED_RMS
-                    .union(eredu_nn::NeuralOperatorCapabilities::CAST_FLOAT),
+                oi_kit_inference_nn::NeuralOperatorCapabilities::CASCADED_RMS
+                    .union(oi_kit_inference_nn::NeuralOperatorCapabilities::CAST_FLOAT),
             )?;
         }
         let spec = &config.declaration().statics;
         if resources.contains(&VisionStaticResource::Norms) {
             for norm in &spec.norms {
                 let requirements = norm.arithmetic.required_operator_capabilities();
-                if requirements != eredu_nn::NeuralOperatorCapabilities::NONE {
+                if requirements != oi_kit_inference_nn::NeuralOperatorCapabilities::NONE {
                     B::require_operator_capabilities("Muse vision normalization", requirements)?;
                 }
             }
@@ -565,11 +565,11 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
                 .transpose()?,
             pre_norm: resources
                 .contains(&VisionStaticResource::Norms)
-                .then(|| eredu_nn::LayerNorm::new(spec.norms[0].clone(), context))
+                .then(|| oi_kit_inference_nn::LayerNorm::new(spec.norms[0].clone(), context))
                 .transpose()?,
             post_norm: resources
                 .contains(&VisionStaticResource::Norms)
-                .then(|| eredu_nn::LayerNorm::new(spec.norms[1].clone(), context))
+                .then(|| oi_kit_inference_nn::LayerNorm::new(spec.norms[1].clone(), context))
                 .transpose()?,
             adapter_input_width: spec.adapter.up.input,
             adapter_activations: [spec.adapter.activation, spec.adapter_output_activation],
@@ -811,7 +811,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
 /// Resident neutral vision tower; streamed runtimes reuse its static phases and block units.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionTower<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Pinned media modules.
     pub static_modules: VisionStatic<B>,
     /// Independently streamable encoder blocks.
@@ -820,7 +820,7 @@ pub struct VisionTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     schedule: Vec<VisionAttentionPolicy>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionTower<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionTower<B> {
     /// Builds the complete unloaded native vision tower and language adapter.
     pub fn new(
         config: VisionConfig,
@@ -886,7 +886,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionTower<B> {
     }
 }
 
-fn interpolated_positions<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
+fn interpolated_positions<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
     embedding: &mut B::Embedding,
     grid: &[(i32, i32, i32)],
     height: i32,
@@ -970,7 +970,7 @@ fn apply_rotary<T: Tensor>(
     let value = match arithmetic {
         VisionArithmetic::Native => value,
         VisionArithmetic::Rounded => {
-            wide = value.cast_float(eredu_nn::TensorElementType::F32, context)?;
+            wide = value.cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?;
             &wide
         }
     };

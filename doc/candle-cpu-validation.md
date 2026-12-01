@@ -51,20 +51,20 @@ Fetch the pinned checkpoint and run the independent prefill and cached-decode
 reference. Keep checkpoints and full scores outside the repository.
 
 ```sh
-ACCEPTANCE_ROOT=/private/tmp/eredu-smollm2-acceptance
+ACCEPTANCE_ROOT=/private/tmp/oi-kit-inference-smollm2-acceptance
 PROMPT=1,9690,198,2683,359,253,5356,5646,11173,3365,3511,308,34519,28,7018,411,407,19712,8182,2,198,1,4093,198,1780,314,260,3575,282,4649,47,2,198,1,520,9531,198
-python eredu-evaluation/scripts/download_component_fixture.py "$ACCEPTANCE_ROOT" --model smollm2
-python eredu-evaluation/scripts/prefill_reference.py \
+python oi-kit-inference-evaluation/scripts/download_component_fixture.py "$ACCEPTANCE_ROOT" --model smollm2
+python oi-kit-inference-evaluation/scripts/prefill_reference.py \
   "$ACCEPTANCE_ROOT/provenance.json" "$ACCEPTANCE_ROOT/reference-bf16.json" \
   --dtype bfloat16 --all-prefill-positions --tokens "$PROMPT" --decode 504,3575,282
-python eredu-evaluation/scripts/prefill_reference.py \
+python oi-kit-inference-evaluation/scripts/prefill_reference.py \
   "$ACCEPTANCE_ROOT/provenance.json" "$ACCEPTANCE_ROOT/reference.json" \
   --f32-checkpoint "$ACCEPTANCE_ROOT/f32" --all-prefill-positions \
   --tokens "$PROMPT" --decode 504,3575,282
 ```
 
 Load the original or widened checkpoint as shown in the
-[backend usage example](../eredu-backend-candle/README.md). Supply the prompt IDs
+[backend usage example](../oi-kit-inference-backend-candle/README.md). Supply the prompt IDs
 above and request four greedy tokens. For score comparison, bind the same
 artifact with `prepare_inspected_model` and `ModelLoadFacts`, install it
 into `ModelRuntime` using `PreparedTextDriver`, and observe the completed `prefill` and `decode`
@@ -73,7 +73,7 @@ outputs at `MODEL_LOGITS_OBSERVATION_PATH`. Compare the prefill tensor to
 
 ## Metal placement
 
-Use the [Candle backend example](../eredu-backend-candle/README.md) with
+Use the [Candle backend example](../oi-kit-inference-backend-candle/README.md) with
 the `metal` feature and `metal:0`. MLX uses the same pinned BF16 checkpoint,
 prompt, and independent CPU reference from the SafeTensors case, with an
 MLX `metal:0` execution plan. Compare all 37 prefill rows and three cached
@@ -124,7 +124,7 @@ use the following inputs to reproduce the independent score rows.
 ```sh
 PROMPT=1,9690,198,2683,359,253,5356,5646,11173,3365,3511,308,34519,28,7018,411,407,19712,8182,2,198,1,4093,198,49,33059,553,9318,335,253,6431,5432,1675,216,33,40,38,32,30,533,4339,28,19998,20587,690,260,7739,284,29876,260,8725,13768,30,330,1619,936,1007,2644,3365,21404,2397,351,34099,28,260,33059,40061,30,1963,3163,28,915,990,25232,28,253,20933,1646,39678,32900,30,4781,4077,359,7957,702,5073,28,284,253,24501,4109,11812,288,357,351,2382,6566,3834,253,3589,338,1072,441,1972,335,750,4141,282,260,33059,30,9517,260,6021,282,253,986,6903,563,21404,284,34099,4212,260,3589,30,7734,281,260,3891,282,260,2353,284,2475,260,1977,1355,33748,357,30,2,198,1,520,9531,198
 DECODE=1653,260,1596,4879,851,282,19998,26253,483,28,260,5432,506,47805,33059,9318,2362,25092,28,624,47805,5780,253,21651,288,260,7429,282,655,30,378,2375,14654,282,260,44588,5044,354,41389,1420,335,260,19284,26060,28,284,260,935,894,282,260,10091,19834,6745,288,13689,260,935,894,282,260,33059,2581
-python eredu-evaluation/scripts/prefill_reference.py \
+python oi-kit-inference-evaluation/scripts/prefill_reference.py \
   "$ACCEPTANCE_ROOT/provenance.json" "$ACCEPTANCE_ROOT/reference-bf16-long.json" \
   --dtype bfloat16 --tokens "$PROMPT" --decode "$DECODE"
 ```
@@ -179,7 +179,7 @@ Use the checked-in `validation/gguf_reference.cpp` with the llama.cpp source
 directory from the pinned crates.io package and set `PROMPT` to the IDs above.
 
 ```sh
-GGUF_ROOT=/private/tmp/eredu-candle-gguf
+GGUF_ROOT=/private/tmp/oi-kit-inference-candle-gguf
 mkdir -p "$GGUF_ROOT"
 artifact="$GGUF_ROOT/SmolLM2-135M-Instruct-Q8_0.gguf"
 curl --fail --location -o "$artifact" \
@@ -218,7 +218,7 @@ Ordinary generation and controlled generation that steps once and resumes
 both match llama.cpp. The France prompt yields `[504, 3575, 282, 4649]`,
 and the ocean prompt yields `[504, 5065, 314, 253]`. All 49,152 scores at
 the final prefill position and at each of three cached decode steps match
-exactly on both prompts. All eight rows pass the shared `eredu-parity`
+exactly on both prompts. All eight rows pass the shared `oi-kit-inference-parity`
 profile with relative L2 of 0 against the `0.02` limit.
 
 ### Candle Metal
@@ -309,7 +309,7 @@ three cached inputs.
 | What is the capital of France? | `[760, 6511, 314, 9338]` | 0 | 0 |
 | Write one short sentence about the ocean. | `[760, 17415, 369, 264]` | `5.30e-8` | 0 |
 
-All eight rows pass the shared `eredu-parity` profile with 5/5 top-five
+All eight rows pass the shared `oi-kit-inference-parity` profile with 5/5 top-five
 overlap against the `0.02` relative L2 limit. Validation covers single-device
 resident text generation on this revision's backbone. The measured artifact
 contains no prediction layers or vision projector.
@@ -318,7 +318,7 @@ contains no prediction layers or vision projector.
 
 Use the same llama.cpp build, Candle facade, and score-observation procedure
 as above. Set `ChatTemplateRequest::enable_thinking` to `Some(false)` for both
-prompts. Compare with the shared `eredu-parity` GGUF profile.
+prompts. Compare with the shared `oi-kit-inference-parity` GGUF profile.
 
 ```sh
 artifact="$GGUF_ROOT/Qwen_Qwen3.5-0.8B-Q4_K_M.gguf"
@@ -353,7 +353,7 @@ position and after each of three cached inputs.
 | What is the capital of France? | Template default | `[151667, 198, 32313, 11]` | `7.62e-8` | 0 |
 | Write one short sentence about the ocean. | Disabled | `[785, 17951, 49599, 78737]` | `1.10e-7` | 0 |
 
-All eight rows pass the shared `eredu-parity` profile with 5/5 top-five
+All eight rows pass the shared `oi-kit-inference-parity` profile with 5/5 top-five
 overlap against the `0.02` relative L2 limit. This comparison uses resident
 expert banks on one CPU device.
 With every France prompt position requested from llama.cpp, all 15 prefill
@@ -483,7 +483,7 @@ clang++ -std=c++17 -O2 -I"$mtmd" -I"$llama_dir/include" -I"$llama_dir/ggml/inclu
   "$vision/reference.safetensors" 8
 ```
 
-Enable `image` in `eredu` and `eredu-backend-candle` and disable `eredu`'s
+Enable `image` in `oi-kit-inference` and `oi-kit-inference-backend-candle` and disable `oi-kit-inference`'s
 default features. Inspect the decoder with `ArtifactSource::with_projector`
 and an explicit companion path, then load using `PreparedTextModel::load_on`
 with `ModelLoadFacts` and default load options. Pass the user content
@@ -501,7 +501,7 @@ bind and install it with the same `ModelLoadFacts` and
 `PreparedTextDriver`, and submit the prepared image prompt. Export the last
 vocabulary row from completed `prefill` as `prefill.logits` and the seven
 rows from `decode` with the first seven greedy IDs as `decode.logits`. Compare
-the rows with the standard `eredu-parity` profile. Retain the 23 text IDs in
+the rows with the standard `oi-kit-inference-parity` profile. Retain the 23 text IDs in
 `input.token_ids` and the seven cached inputs in `output.fed_token_ids`.
 
 ## Qwen3-VL-2B-Instruct Q4_K_M video
@@ -567,7 +567,7 @@ cmake -S "$video_llama" -B "$video_llama/build" -DCMAKE_BUILD_TYPE=Release \
   -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_MTMD=ON -DBUILD_SHARED_LIBS=ON
 cmake --build "$video_llama/build" --target mtmd
 lib="$video_llama/build/bin"
-clang++ -std=c++17 -DEREDU_MTMD_VIDEO_API -O2 -I"$video_llama/tools/mtmd" \
+clang++ -std=c++17 -DOI_KIT_INFERENCE_MTMD_VIDEO_API -O2 -I"$video_llama/tools/mtmd" \
   -I"$video_llama/include" -I"$video_llama/ggml/include" \
   validation/gguf_image_reference.cpp -L"$lib" -Wl,-rpath,"$lib" \
   -lmtmd -lllama -lggml -lggml-base -o "$vision/gguf_video_reference"
@@ -585,7 +585,7 @@ generation modes. Export the final prefill row and 15 cached decode rows as
 in the image case. Use the controlled request's ordered prompt IDs with only
 the video placeholders removed for `input.token_ids`, retaining timestamp
 and framing IDs. Compare the exported report with `video-stock.json` using
-the standard `eredu-parity` profile.
+the standard `oi-kit-inference-parity` profile.
 
 ## Gemma 4 E2B audio SafeTensors
 
@@ -638,8 +638,8 @@ python validation/gemma4_audio_reference.py "$audio/safetensors" "$audio/clip.f3
   "$audio/reference.safetensors"
 ```
 
-Enable `audio` and `image` in `eredu` and `eredu-backend-candle` for the
-checkpoint's default multimodal selection. Disable `eredu`'s default
+Enable `audio` and `image` in `oi-kit-inference` and `oi-kit-inference-backend-candle` for the
+checkpoint's default multimodal selection. Disable `oi-kit-inference`'s default
 features. Load the checkpoint directory using `PreparedTextModel::load_on`
 with `ModelLoadFacts`. Use the checkpoint's chat template with one
 audio item followed by the user text and an assistant generation prompt.
@@ -652,7 +652,7 @@ completion. For score comparison, install the tokenizer-bound checkpoint
 through the same `ModelLoadFacts` and `PreparedTextDriver`. Export
 the final prefill vocabulary row and the seven cached decode rows conditioned
 on the reference's emitted tokens. Keep the 19 text IDs, including the audio
-framing IDs, in `input.token_ids`. Compare with the shared `eredu-parity`
+framing IDs, in `input.token_ids`. Compare with the shared `oi-kit-inference-parity`
 profile.
 
 ## Gemma 4 E2B audio GGUF
@@ -691,7 +691,7 @@ placeholder.
 ```sh
 printf '<bos><|turn>user\n<__media__>Describe this sound in one short sentence.<turn|>\n<|turn>model\n' \
   > "$audio/gguf-prompt.txt"
-clang++ -std=c++17 -DEREDU_MTMD_VIDEO_API -DEREDU_MTMD_AUDIO_API -O2 \
+clang++ -std=c++17 -DOI_KIT_INFERENCE_MTMD_VIDEO_API -DOI_KIT_INFERENCE_MTMD_AUDIO_API -O2 \
   -I"$video_llama/tools/mtmd" -I"$video_llama/include" -I"$video_llama/ggml/include" \
   validation/gguf_image_reference.cpp -L"$lib" -Wl,-rpath,"$lib" \
   -lmtmd -lllama -lggml -lggml-base -o "$audio/gguf_audio_reference"
@@ -705,10 +705,10 @@ case. Point `ArtifactSource` at the primary GGUF and select the BF16
 projector with `CompanionSelection::Explicit`. Leave the primary GGUF tensor
 representation at its default so the shared loader selects packed Q8_0 for
 Candle. Compare the score export with `gguf-stock.json` using the shared
-`eredu-parity` profile.
+`oi-kit-inference-parity` profile.
 
 ```sh
-eredu-parity --actual "$audio/gguf-candle.json" --reference "$audio/gguf-stock.json" \
+oi-kit-inference-parity --actual "$audio/gguf-candle.json" --reference "$audio/gguf-stock.json" \
   --output "$audio/gguf-parity.json"
 ```
 
@@ -727,7 +727,7 @@ including the image framing.
 | Seven cached decode rows | 0.0069623 | 0.9999837 | 4/5 |
 
 All 262,144 scores per row are compared on macOS arm64 and pass the
-standard `eredu-parity` profile with the `0.02` relative L2 limit. Ordinary
+standard `oi-kit-inference-parity` profile with the `0.02` relative L2 limit. Ordinary
 and controlled generation with a step, pause, and resume both match the
 eight stock greedy token IDs `[818, 2471, 4065, 496, 5139, 2604, 1695, 607]`.
 The decoded continuation is “The image features a solid red background with”.
@@ -769,7 +769,7 @@ and closing image framing IDs. Feed the seven reference token IDs when
 exporting cached decode scores.
 
 ```sh
-eredu-parity --actual "$audio/gemma-vision-candle.json" \
+oi-kit-inference-parity --actual "$audio/gemma-vision-candle.json" \
   --reference "$audio/gemma-vision-stock.json" --output "$audio/gemma-vision-parity.json"
 ```
 
@@ -806,12 +806,12 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-eredu = { path = "$repo/eredu", default-features = false, features = ["tensor-capture"] }
-eredu-backend-candle = { path = "$repo/eredu-backend-candle" }
-eredu-core = { path = "$repo/eredu-core" }
+oi-kit-inference = { path = "$repo/oi-kit-inference", default-features = false, features = ["tensor-capture"] }
+oi-kit-inference-backend-candle = { path = "$repo/oi-kit-inference-backend-candle" }
+oi-kit-inference-core = { path = "$repo/oi-kit-inference-core" }
 serde_json = "1"
 
-[profile.dev.package.eredu-backend-candle]
+[profile.dev.package.oi-kit-inference-backend-candle]
 opt-level = 3
 
 [profile.dev.package.candle-core]
@@ -821,7 +821,7 @@ cargo run --manifest-path "$probe/Cargo.toml" -- "$BF16_DIR" "$GGUF_FILE"
 ```
 
 For split Candle placement, enable the `metal` feature on
-`eredu-backend-candle` in that manifest. Positions three and four select the
+`oi-kit-inference-backend-candle` in that manifest. Positions three and four select the
 target and explicit draft contexts.
 
 ```sh
@@ -842,9 +842,9 @@ dependencies.
 
 ```toml
 [dependencies]
-eredu = { path = "/path/to/eredu/eredu", default-features = false, features = ["mlx", "metal", "tensor-capture"] }
-eredu-backend-mlx = { path = "/path/to/eredu/eredu-backend-mlx", default-features = false }
-eredu-core = { path = "/path/to/eredu/eredu-core" }
+oi-kit-inference = { path = "/path/to/oi-kit-inference/oi-kit-inference", default-features = false, features = ["mlx", "metal", "tensor-capture"] }
+oi-kit-inference-backend-mlx = { path = "/path/to/oi-kit-inference/oi-kit-inference-backend-mlx", default-features = false }
+oi-kit-inference-core = { path = "/path/to/oi-kit-inference/oi-kit-inference-core" }
 serde_json = "1"
 ```
 
@@ -884,8 +884,8 @@ predictor readout. Both cases check snapshot replay. The embedded case also
 checks cumulative budgets across restore and fork isolation.
 
 Use the external acceptance project above. Add
-`eredu-runtime = { path = "$repo/eredu-runtime" }` to its `[dependencies]`,
-enable the `image` feature on both `eredu` and `eredu-backend-candle`, and
+`oi-kit-inference-runtime = { path = "$repo/oi-kit-inference-runtime" }` to its `[dependencies]`,
+enable the `image` feature on both `oi-kit-inference` and `oi-kit-inference-backend-candle`, and
 replace the `src/main.rs` symlink with the
 [advanced acceptance driver](../validation/candle_advanced_speculation.rs).
 Run with local copies of the pinned artifacts.

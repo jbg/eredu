@@ -1,7 +1,7 @@
 //! Read-only retention subledgers. Pending conversions keep their ordinary
 //! workspace envelope: a retention ceiling never bounds temporary execution.
 use super::*;
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::{
     ParameterConversionRetentionPolicy as Policy, ParameterConversionRetentionReport,
 };
 
@@ -131,7 +131,7 @@ impl ConversionRetentionMemoryPlan {
                 additional_admission_payload: MemoryBytes {
                     lower_bytes: 0,
                     upper_bytes: upper,
-                    kind: eredu_core::ObservationKind::Estimated,
+                    kind: oi_kit_inference_core::ObservationKind::Estimated,
                     detail: "potential persistent subset of pending conversion workspace; bounded by eligible payload and unreserved group capacity, with no predicted admission order".into(),
                 },
                 pending_publication_payload,
@@ -183,10 +183,13 @@ pub(crate) fn credit_topology(
     }
     let mut credited = 0u64;
     for conversion in conversions {
-        if conversion.kind != eredu_core::residency::ParameterConversionKind::Float32Promotion {
+        if conversion.kind
+            != oi_kit_inference_core::residency::ParameterConversionKind::Float32Promotion
+        {
             continue;
         }
-        let eredu_core::resources::ResourceSize::Fixed { extent } = &conversion.allocation.size
+        let oi_kit_inference_core::resources::ResourceSize::Fixed { extent } =
+            &conversion.allocation.size
         else {
             return Err(invalid("conversion payload is not fixed"));
         };
@@ -258,7 +261,8 @@ pub(crate) fn shared_conversion_payload(
             if left.kind != right.kind || left.allocation.size != right.allocation.size {
                 return Err(invalid("shared conversion has conflicting kind or extents"));
             }
-            let eredu_core::resources::ResourceSize::Fixed { extent } = &left.allocation.size
+            let oi_kit_inference_core::resources::ResourceSize::Fixed { extent } =
+                &left.allocation.size
             else {
                 return Err(invalid("shared conversion is not fixed"));
             };
@@ -274,7 +278,7 @@ pub(crate) fn shared_conversion_payload(
 mod tests {
     use super::*;
     use crate::execution_topology::{ProjectionTopology, TextExecutionTopology};
-    use eredu_core::{residency::*, resources::*, Observed};
+    use oi_kit_inference_core::{residency::*, resources::*, Observed};
 
     fn identity(key: &str) -> ResourceIdentity {
         ResourceIdentity {
@@ -310,10 +314,10 @@ mod tests {
             vocabulary_size: 4,
             layers: vec![],
             output: ProjectionTopology {
-                arithmetic: eredu_nn::LinearArithmetic::Native,
+                arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
                 input: 4,
                 output: 4,
-                format: eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_checkpoint::LinearFormat::Dense,
                 bias: false,
                 parameter: "a".into(),
             },
@@ -332,7 +336,7 @@ mod tests {
         bytes: u64,
     ) -> crate::ResidentParameterConversion {
         crate::ResidentParameterConversion {
-            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
+            kind: oi_kit_inference_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: identity("allocation"),
                 uses: vec![ResourceUse {
@@ -431,7 +435,7 @@ mod tests {
             )],
             vec![conversion(r.group.clone(), 50)],
             vec![crate::ResidentParameterConversion {
-                kind: eredu_core::residency::ParameterConversionKind::ProjectionLayout,
+                kind: oi_kit_inference_core::residency::ParameterConversionKind::ProjectionLayout,
                 ..c.clone()
             }],
         ] {

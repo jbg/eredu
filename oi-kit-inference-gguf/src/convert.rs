@@ -1,5 +1,5 @@
 // Conversion layout translated from MLX v0.32.0 `mlx/io/gguf_quants.cpp`
-// (Apple Inc., MIT license) and Eredu's former in-tree MLX patch set. The resulting
+// (Apple Inc., MIT license) and oi-kit-inference's former in-tree MLX patch set. The resulting
 // buffers intentionally match MLX affine quantization byte-for-byte.
 use crate::{Endian, Error, GgmlType, Result, TensorDescriptor};
 use half::f16;

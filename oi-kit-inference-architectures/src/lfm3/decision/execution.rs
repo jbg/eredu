@@ -1,17 +1,17 @@
 //! Architecture-owned decision execution through portable component mechanisms.
 
 use crate::lfm3::{vision::VlDecoder, LayeredModel, Lfm3Input, PartitionedLayeredModel};
-use eredu_core::{
+use oi_kit_inference_core::{
     decision::{
         ChoiceAnswer, ChoiceEvaluation, ChoiceQuestion, DecisionAnswer, DecisionEvaluation,
         DecisionQuestion,
     },
     BackendFailure,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, Tensor, TensorParallelGroupedNeuralBackend,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentRankMechanisms, DecoderPipelineState, LayerWeightResidency, LocalComponentMechanisms,
     RuntimeStateComponents,
 };
@@ -75,7 +75,7 @@ pub enum DecisionExecutionError {
 #[derive(Debug, Clone, Copy)]
 pub struct DecisionDistribution {
     /// Exact rank topology.
-    pub rank: eredu_core::ParallelRankTopology,
+    pub rank: oi_kit_inference_core::ParallelRankTopology,
     /// Maximum positions in one complete packed question row.
     pub maximum_positions: std::num::NonZeroUsize,
     /// Residency of each rank's decoder parameters.
@@ -149,7 +149,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
         input_lowering: I,
     ) -> Result<Self, DecisionExecutionError> {
-        use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+        use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
         let scope = mechanisms.begin_local_preparation()?;
         let prepared = scope.finish(decoder.prepare_local(residency, context))?;
         let decoder = DecisionDecoder::<B, S, M, C>::local(prepared.bind(mechanisms, context)?);

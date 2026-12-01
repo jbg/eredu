@@ -4,10 +4,10 @@
 //! interchangeable with repeated codec-silence tokens: boundary history belongs
 //! to that encoding. Batch expansion reuses the single prepared carrier.
 
-use eredu_codec::{
+use oi_kit_inference_codec::{
     ear::AudioEncoder, ear_encoder_layered::EncoderExecution, prvq_layered::QuantizerExecution,
 };
-use eredu_nn::{Index, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_nn::{Index, NeuralBackend, Tensor, TensorElementType};
 
 use super::{
     channels::{TEXT_EOS_ID, TEXT_PAD_ID},
@@ -236,7 +236,7 @@ pub struct PreparedTtsPrompt<T: Tensor> {
     subword_mask: Vec<bool>,
 }
 
-impl<T: Tensor> eredu_nn::RetainedTensorRoots<T> for PreparedTtsPrompt<T> {
+impl<T: Tensor> oi_kit_inference_nn::RetainedTensorRoots<T> for PreparedTtsPrompt<T> {
     fn visit_retained_tensors<'a>(&'a self, visitor: &mut dyn FnMut(&'a T)) {
         visitor(&self.codes);
     }

@@ -85,7 +85,7 @@ pub(super) struct NormalizedExternalAssistant<A: ExternalAssistantArchitecture> 
     pub(super) selected: SelectedExternalAssistant<A>,
     source_module_config: A::ModuleConfig,
     module_config: A::ModuleConfig,
-    parameter_layout: Option<eredu_runtime::LocalModelLayout>,
+    parameter_layout: Option<oi_kit_inference_runtime::LocalModelLayout>,
 }
 
 impl<A: ExternalAssistantArchitecture> NormalizedExternalAssistant<A> {
@@ -126,7 +126,7 @@ pub(super) fn partition_muse_construction(
     (
         MuseAssistantConstruction,
         MuseAssistantConstruction,
-        eredu_runtime::LocalModelLayout,
+        oi_kit_inference_runtime::LocalModelLayout,
     ),
     ArtifactError,
 > {
@@ -163,8 +163,11 @@ pub(super) fn target_rank(
         ));
     }
     Ok(target.execution().parallel_topology().unwrap_or_else(|| {
-        ParallelRankTopology::new(eredu_core::ParallelTopology::new(1, 1, 1, 1).unwrap(), 0)
-            .unwrap()
+        ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1).unwrap(),
+            0,
+        )
+        .unwrap()
     }))
 }
 
@@ -322,7 +325,7 @@ impl CompatibleExternalAssistantPreparation {
                 ))
             }
         };
-        let index = eredu_runtime::ParameterMemberIndex::new(
+        let index = oi_kit_inference_runtime::ParameterMemberIndex::new(
             execution.text_realization().materialization_tasks(),
             std::sync::Arc::new(parameters.clone()),
         );
@@ -337,7 +340,7 @@ impl CompatibleExternalAssistantPreparation {
             .and_then(|placement| {
                 placement
                     .ok_or_else(|| {
-                        eredu_nn::Error::backend(
+                        oi_kit_inference_nn::Error::backend(
                             "partitioned target omitted static source placement",
                         )
                     })?

@@ -1,7 +1,7 @@
 //! Typed Inkling component and runtime-state graphs.
 
-use eredu_core::LayerSchedule;
-use eredu_runtime::{
+use oi_kit_inference_core::LayerSchedule;
+use oi_kit_inference_runtime::{
     ComponentDomain, ComponentGraph, ComponentGraphError, ComponentKind, ComponentResidencyClass,
     ComponentSpec, StateError, StateLayout, StateSegmentLifetime, StateSegmentSpec,
 };

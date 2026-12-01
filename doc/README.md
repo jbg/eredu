@@ -1,7 +1,7 @@
-# Eredu documentation
+# oi-kit-inference documentation
 
-This directory contains Eredu's user-facing technical documentation. Most
-applications should start with the [`eredu` crate](../eredu/) and follow the
+This directory contains oi-kit-inference's user-facing technical documentation. Most
+applications should start with the [`oi-kit-inference` crate](../oi-kit-inference/) and follow the
 relevant model, execution, or platform guide here.
 
 See the [changelog and Git lineage notices](../CHANGELOG.md) for compatibility
@@ -9,7 +9,7 @@ changes, archived APIs and exact revisions for applications pinned to old `main`
 
 ## Models and applications
 
-- [Model recommendations](../eredu-recommendation/README.md): portable discovery,
+- [Model recommendations](../oi-kit-inference-recommendation/README.md): portable discovery,
   benchmark evidence, offline catalogue assessment and bounded builder workers.
 
 - [Model and checkpoint support](model-support.md): supported families,
@@ -29,8 +29,8 @@ changes, archived APIs and exact revisions for applications pinned to old `main`
 - [Cancellation and bounded execution](cancellation.md): scheduler lifecycle and
   the boundary between cooperative cancellation and submitted backend work.
 - [PersonaPlex quantization
-  evaluation](../eredu-evaluation/doc/personaplex-quantization.md): the audio
-  comparison and blinded-listening tools in `eredu-evaluation`.
+  evaluation](../oi-kit-inference-evaluation/doc/personaplex-quantization.md): the audio
+  comparison and blinded-listening tools in `oi-kit-inference-evaluation`.
 - [Evaluation and observation architecture](evaluation.md): portable evidence,
   backend parity, activation inspection, distribution metrics, and performance
   reporting.
@@ -39,7 +39,7 @@ changes, archived APIs and exact revisions for applications pinned to old `main`
 
 - [Language-model backend architecture](backend-architecture.md): neutral
   contracts, ownership boundaries, and the path for another backend.
-- [MLX backend documentation](../eredu-backend-mlx/doc/README.md): concrete
+- [MLX backend documentation](../oi-kit-inference-backend-mlx/doc/README.md): concrete
   adapter architecture, native platform setup, and low-level implementation
   references.
 

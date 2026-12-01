@@ -1,12 +1,12 @@
 //! Backend-neutral GPT-OSS biased routing and bounded gated-product experts.
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_nn::{
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_nn::{
     Error, GatedProductGroupLayout, GroupScoring, GroupSelectionOperator, GroupedGatedProductSpec,
     GroupedNeuralBackend, ParameterSpec, Parameterized, Tensor, TopKGroupSelectionSpec,
     TopKGroupSelectorSpec,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ExpertPass, ParameterProvider, ResidentExpertProvider, RoutedExpertRequest,
     TensorParallelParameterProvider,
 };
@@ -37,7 +37,7 @@ fn inferred_pass<T: Tensor>(input: &T) -> ExpertPass {
 /// GPT-OSS SelectedSoftmax router and canonical biased MXFP4 expert bank.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct RoutedMlp<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct RoutedMlp<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Global layer identity used by runtime expert providers.
     #[parameter(skip)]
     pub layer: usize,
@@ -47,7 +47,7 @@ pub struct RoutedMlp<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacken
     pub experts: B::GatedProductGroups,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
     crate::decoder::RoutedProjectionOperator<B> for RoutedMlp<B>
 {
     const COMPONENT_OBSERVATIONS: bool = true;
@@ -68,8 +68,10 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    TensorParallelRoutedProjectionOperator<B> for RoutedMlp<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > TensorParallelRoutedProjectionOperator<B> for RoutedMlp<B>
 {
     fn forward_parallel_with_provider<P>(
         &mut self,
@@ -88,7 +90,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> RoutedMlp<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> RoutedMlp<B> {
     /// Builds one unloaded GPT-OSS routed feed-forward operator.
     pub fn new(
         args: &ModelArgs,
@@ -114,7 +116,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> RoutedMlp<B> 
 
     pub(crate) fn from_spec(
         layer: usize,
-        spec: eredu_nn::RoutedGatedProductSpec,
+        spec: oi_kit_inference_nn::RoutedGatedProductSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         spec.validate()?;
@@ -143,7 +145,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> RoutedMlp<B> 
                 &mut self.experts,
                 RoutedExpertRequest {
                     unit_observer: None,
-                    bank: eredu_runtime::RoutedBankId::new(0),
+                    bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                     layer: self.layer,
                     input,
                     routes: &routes,
@@ -173,7 +175,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> RoutedMlp<B> 
                 &mut self.experts,
                 RoutedExpertRequest {
                     unit_observer: None,
-                    bank: eredu_runtime::RoutedBankId::new(0),
+                    bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                     layer: self.layer,
                     input,
                     routes: &routes,
@@ -183,7 +185,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> RoutedMlp<B> 
                 context,
             )
             .map_err(Error::backend_source)?;
-        eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(output, parallel, context)
+        oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
+            output, parallel, context,
+        )
     }
 }
 
@@ -191,7 +195,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> RoutedMlp<B> 
 pub(crate) fn routed_spec(
     args: &ModelArgs,
     layer: usize,
-) -> Result<eredu_nn::RoutedGatedProductSpec, Error> {
+) -> Result<oi_kit_inference_nn::RoutedGatedProductSpec, Error> {
     args.validate().map_err(Error::backend_source)?;
     let layers = usize::try_from(args.num_hidden_layers).map_err(Error::backend)?;
     if layer >= layers {
@@ -235,17 +239,17 @@ pub(crate) fn routed_spec(
                 &gate_up_weight,
                 Some(&gate_up_bias),
                 WeightQuantization::MxFp4.into(),
-                eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
             )?,
             down: standard_expert_projection(
                 &down_weight,
                 Some(&down_bias),
                 WeightQuantization::MxFp4.into(),
-                eredu_nn::LinearRowLayout::Contiguous,
+                oi_kit_inference_nn::LinearRowLayout::Contiguous,
             )?,
         },
     )?;
-    eredu_nn::RoutedGatedProductSpec::new(selector, experts)
+    oi_kit_inference_nn::RoutedGatedProductSpec::new(selector, experts)
 }
 
 /// Derives complete expert authority from normalized configuration and retained placement.
@@ -253,7 +257,7 @@ pub(crate) fn routed_spec(
 pub fn expert_realization_plan(
     declaration: &super::Declaration,
     geometry: Option<&super::LocalGeometry>,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<crate::ExpertRealizationPlan<GroupedGatedProductSpec>, Error> {
     let args = declaration.args();
     args.validate().map_err(Error::backend_source)?;
@@ -269,7 +273,7 @@ pub fn expert_realization_plan(
         .ok_or_else(|| Error::backend("GPT-OSS has no declared expert banks"))?
         .group_count() as usize;
     let local_experts = i32::try_from(
-        eredu_core::balanced_contiguous_range(
+        oi_kit_inference_core::balanced_contiguous_range(
             global_experts,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
@@ -279,9 +283,10 @@ pub fn expert_realization_plan(
         .len(),
     )
     .map_err(Error::backend)?;
-    let owner_group =
-        eredu_runtime::ExecutionGroupId::new(crate::decoder::TEXT_DECODER_EXECUTION_GROUP)
-            .map_err(Error::backend)?;
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(
+        crate::decoder::TEXT_DECODER_EXECUTION_GROUP,
+    )
+    .map_err(Error::backend)?;
     let unit_specs = banks
         .into_iter()
         .map(|(layer, bank)| {
@@ -298,8 +303,8 @@ pub fn expert_realization_plan(
         .map_err(Error::backend)
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DecoderProjectionOperator<B>
-    for RoutedMlp<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    DecoderProjectionOperator<B> for RoutedMlp<B>
 {
     fn residual_observation(&self) -> &'static str {
         "feed_forward.contribution"
@@ -319,8 +324,10 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> DecoderProjec
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    TensorParallelProjectionOperator<B> for RoutedMlp<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > TensorParallelProjectionOperator<B> for RoutedMlp<B>
 {
     fn forward_feed_forward_parallel(
         &mut self,
@@ -341,8 +348,8 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
 /// Declares global routing with the selected local bank geometry.
 pub(crate) fn local_spec(
     local: &ModelArgs,
-    parameters: &eredu_nn::RoutedGatedProductSpec,
-) -> Result<eredu_nn::RoutedGatedProductSpec, Error> {
+    parameters: &oi_kit_inference_nn::RoutedGatedProductSpec,
+) -> Result<oi_kit_inference_nn::RoutedGatedProductSpec, Error> {
     parameters
         .clone()
         .with_group_geometry(local.num_local_experts, local.intermediate_size)

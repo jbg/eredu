@@ -554,7 +554,7 @@ pub trait PrefillWorkspace {
 }
 
 /// Submits backend-native work and retains values through exact completion.
-pub trait SubmissionBackend: eredu_nn::NeuralBackend {
+pub trait SubmissionBackend: oi_kit_inference_nn::NeuralBackend {
     /// Backend executor, queue, stream, or equivalent submission context.
     type Executor: ?Sized;
     /// Owned executor used for an independently schedulable graph lane.
@@ -2527,7 +2527,7 @@ pub trait NativeTextValues: 'static {
     /// Native score handle.
     type Scores;
     /// Tensor used by the installed neural operators and parameter owner.
-    type Tensor: eredu_nn::Tensor<Context = Self::Context>;
+    type Tensor: oi_kit_inference_nn::Tensor<Context = Self::Context>;
     /// Tensor passed to the model's invocation observer.
     type InvocationTensor;
     /// Native mapping between the two tensor representations.
@@ -2568,11 +2568,11 @@ pub trait NativeTextValues: 'static {
     type TensorObserver: crate::observation::ObserverTensorMapping<
         InvocationTensor = Self::Tensor,
         ObserverTensor = Self::InvocationTensor,
-        InvocationError = eredu_nn::Error,
+        InvocationError = oi_kit_inference_nn::Error,
         ObserverError = Self::Error,
     >;
     /// Native neural operators.
-    type Neural: eredu_nn::NeuralBackend<Tensor = Self::Tensor>;
+    type Neural: oi_kit_inference_nn::NeuralBackend<Tensor = Self::Tensor>;
     /// Native tensor and page storage for portable text state.
     type Cache: crate::cache::mechanisms::CacheTensorStorage<
         Value = Self::Tensor,
@@ -2642,7 +2642,7 @@ pub trait TextExecutableTypes: 'static {
     /// Native score handle.
     type Scores;
     /// Tensor used by the installed neural operators and parameter owner.
-    type Tensor: eredu_nn::Tensor;
+    type Tensor: oi_kit_inference_nn::Tensor;
     /// Tensor passed to the model's invocation observer.
     type InvocationTensor;
     /// Native mapping between the two tensor representations.
@@ -2813,7 +2813,7 @@ pub trait TextSessionNative<B: BackendProvider>:
     /// Reports the floating representation retained by soft-feedback ingress.
     fn host_refinement_format(
         _scores: &<Self::TextValues as NativeTextValues>::Scores,
-    ) -> Option<eredu_nn::TensorElementType> {
+    ) -> Option<oi_kit_inference_nn::TensorElementType> {
         None
     }
 
@@ -2822,7 +2822,7 @@ pub trait TextSessionNative<B: BackendProvider>:
     fn host_refinement_feedback(
         _scores: &[f32],
         _shape: &[i32],
-        _element: eredu_nn::TensorElementType,
+        _element: oi_kit_inference_nn::TensorElementType,
         _context: &<Self::TextValues as NativeTextValues>::Context,
     ) -> Result<<Self::TextValues as NativeTextValues>::Tensor, B::Error>
     where
@@ -3743,7 +3743,7 @@ pub trait DistributedModelSession<B: BackendProvider>: BackendSession<B> {
 }
 
 /// Native cache storage and completion operations for local components.
-pub trait LocalComponentStorage: eredu_nn::NeuralBackend {
+pub trait LocalComponentStorage: oi_kit_inference_nn::NeuralBackend {
     /// Native tensors and transfers for the selected component cache.
     type CacheStorage: crate::cache::mechanisms::CacheTensorStorage<Value = Self::Tensor>;
 
@@ -3889,7 +3889,7 @@ mod tests {
         fn resolve_gguf(
             &self,
             architecture: &str,
-            _checkpoint: &eredu_gguf::Checkpoint,
+            _checkpoint: &oi_kit_inference_gguf::Checkpoint,
         ) -> Result<crate::ResolvedModelConfiguration<Self::ArtifactPlan>, ArtifactError> {
             if architecture != "llama" {
                 return Err(ArtifactError::UnsupportedGgufArchitecture(
@@ -3911,7 +3911,7 @@ mod tests {
         fn gguf_companion_requirements(
             &self,
             _architecture: &str,
-            _checkpoint: &eredu_gguf::Checkpoint,
+            _checkpoint: &oi_kit_inference_gguf::Checkpoint,
         ) -> Result<Vec<crate::GgufCompanionRequirement>, ArtifactError> {
             Ok(Vec::new())
         }

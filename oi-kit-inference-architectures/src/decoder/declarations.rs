@@ -1,6 +1,6 @@
 //! Decoder parameter ownership composed from typed neural construction scopes.
 use super::*;
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 
 /// Validated common decoder scopes, with integrated or provider-owned feed-forward slots.
 /// Invocation policy remains supplied by the exact configuration used to declare them.
@@ -69,8 +69,10 @@ impl DecoderDeclaration {
             blocks,
             state,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         config.validate_parameter_formats(&declaration)?;
         Ok(declaration)
     }
@@ -107,14 +109,17 @@ impl DecoderDeclaration {
     pub(crate) fn with_feed_forward_parameters(
         &self,
         config: &impl Config,
-        mut parameters: impl FnMut(usize) -> Result<Option<eredu_nn::GatedProductSpec>, Error>,
+        mut parameters: impl FnMut(
+            usize,
+        )
+            -> Result<Option<oi_kit_inference_nn::GatedProductSpec>, Error>,
     ) -> Result<Self, Error> {
         self.validate_for(config)?;
         let mut projected = self.clone();
         for (layer, block) in projected.blocks.iter_mut().enumerate() {
             block.feed_forward = parameters(layer)?;
         }
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projected)
     }
@@ -139,7 +144,7 @@ impl DecoderDeclaration {
     pub fn execution_topology(
         &self,
         config: &impl Config,
-    ) -> Result<eredu_runtime::execution_topology::TextExecutionTopology, Error> {
+    ) -> Result<oi_kit_inference_runtime::execution_topology::TextExecutionTopology, Error> {
         topology::text_from_declaration(config, self)
     }
 
@@ -164,7 +169,7 @@ impl DecoderDeclaration {
     pub fn local_projection(
         &self,
         config: &impl Config,
-        geometry: &[(eredu_nn::AttentionHeadGeometry, i32)],
+        geometry: &[(oi_kit_inference_nn::AttentionHeadGeometry, i32)],
     ) -> Result<DecoderLocalProjection, Error> {
         self.validate_for(config)?;
         if geometry.len() != self.blocks.len() {
@@ -196,7 +201,7 @@ impl DecoderDeclaration {
             .map_err(Error::backend)?;
         let projection = DecoderLocalProjection { blocks, state };
         // Shared invocations must retain compatible projected parameter geometry.
-        eredu_nn::validate_logical_parameter_scope(&projection.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_scope(&projection.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projection)
     }
@@ -206,7 +211,7 @@ impl DecoderDeclaration {
         &self,
         global: &impl Config,
         selected: &impl Config,
-        geometry: &[(eredu_nn::AttentionHeadGeometry, i32)],
+        geometry: &[(oi_kit_inference_nn::AttentionHeadGeometry, i32)],
     ) -> Result<Self, Error> {
         let local = self.local_projection(global, geometry)?;
         Self::from_blocks(selected, self.statics.clone(), local.blocks)
@@ -216,14 +221,15 @@ impl DecoderDeclaration {
     pub(crate) fn with_formats(&self, config: &impl Config) -> Result<Self, Error> {
         config.validate_config()?;
         let mut projected = self.clone();
-        let format = |slot: &eredu_nn::ParameterSpec, old: &eredu_nn::LinearFormatSpec| {
+        let format = |slot: &oi_kit_inference_nn::ParameterSpec,
+                      old: &oi_kit_inference_nn::LinearFormatSpec| {
             crate::linear_format::project_matrix_format(
                 slot,
                 old,
                 config.linear_format(slot.id.as_str()),
             )
         };
-        let affine = |spec: &mut eredu_nn::LinearSpec| -> Result<(), Error> {
+        let affine = |spec: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             spec.format = format(&spec.weight, &spec.format)?;
             Ok(())
         };
@@ -251,12 +257,12 @@ impl DecoderDeclaration {
             affine(&mut block.attention.output)?;
             if let Some(feed_forward) = &mut block.feed_forward {
                 match feed_forward {
-                    eredu_nn::GatedProductSpec::Split(spec) => {
+                    oi_kit_inference_nn::GatedProductSpec::Split(spec) => {
                         affine(&mut spec.gate)?;
                         affine(&mut spec.up)?;
                         affine(&mut spec.down)?;
                     }
-                    eredu_nn::GatedProductSpec::Fused(spec) => {
+                    oi_kit_inference_nn::GatedProductSpec::Fused(spec) => {
                         affine(&mut spec.gate_up)?;
                         affine(&mut spec.down)?;
                     }
@@ -264,7 +270,7 @@ impl DecoderDeclaration {
             }
         }
         projected.identity = config.architecture_fingerprint();
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         config.validate_parameter_formats(&projected)?;
         Ok(projected)
@@ -289,7 +295,7 @@ impl DecoderDeclaration {
     pub fn component_definition(
         &self,
         config: &impl Config,
-    ) -> Result<eredu_runtime::ComponentDefinition, Error> {
+    ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
         component_definition(
             config,
             self.parameter_description(config, ParameterEncoding::Stored)
@@ -300,7 +306,9 @@ impl DecoderDeclaration {
 }
 
 impl DeclareLogicalParameters for DecoderDeclaration {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.statics.logical_parameters()?;
         parameters.extend(self.blocks[..].logical_parameters()?);
         Ok(parameters)
@@ -321,7 +329,9 @@ impl DecoderLocalProjection {
     }
 }
 impl DeclareLogicalParameters for DecoderLocalProjection {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.blocks[..].logical_parameters()
     }
 }
@@ -333,7 +343,7 @@ pub struct ProjectionDeclarations<S> {
     identity: String,
     owners: std::collections::BTreeMap<usize, S>,
 }
-impl<S: eredu_nn::DeclareLogicalParameters> ProjectionDeclarations<S> {
+impl<S: oi_kit_inference_nn::DeclareLogicalParameters> ProjectionDeclarations<S> {
     /// Declares each shared body owner once, without backend contexts or tensors.
     pub fn new(
         config: &impl Config,
@@ -351,7 +361,7 @@ impl<S: eredu_nn::DeclareLogicalParameters> ProjectionDeclarations<S> {
             identity: config.architecture_fingerprint(),
             owners,
         };
-        eredu_nn::validate_logical_parameter_scope(&declarations.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_scope(&declarations.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(declarations)
     }
@@ -369,11 +379,11 @@ impl<S: eredu_nn::DeclareLogicalParameters> ProjectionDeclarations<S> {
     pub fn validate_against(
         &self,
         config: &impl Config,
-        description: &eredu_runtime::ArchitectureParameterDescription,
+        description: &oi_kit_inference_runtime::ArchitectureParameterDescription,
     ) -> Result<(), Error> {
         self.validate_for(config)?;
         let schedule = DecoderSchedule::new(config)?;
-        let group = eredu_runtime::ExecutionGroupId::new(TEXT_DECODER_EXECUTION_GROUP)
+        let group = oi_kit_inference_runtime::ExecutionGroupId::new(TEXT_DECODER_EXECUTION_GROUP)
             .map_err(Error::backend)?;
         let members = description
             .groups()
@@ -416,10 +426,12 @@ impl<S: eredu_nn::DeclareLogicalParameters> ProjectionDeclarations<S> {
             .ok_or_else(|| Error::backend("undeclared projection owner"))
     }
 }
-impl<S: eredu_nn::DeclareLogicalParameters> eredu_nn::DeclareLogicalParameters
+impl<S: oi_kit_inference_nn::DeclareLogicalParameters> oi_kit_inference_nn::DeclareLogicalParameters
     for ProjectionDeclarations<S>
 {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = Vec::new();
         for owner in self.owners.values() {
             parameters.extend(owner.logical_parameters()?);

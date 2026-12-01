@@ -1,9 +1,9 @@
 //! Native settled-copy primitives shared by speculative state adapters.
-use eredu_core::execution_control::SnapshotEstimate;
+use oi_kit_inference_core::execution_control::SnapshotEstimate;
 use safemlx::{error::Exception, transforms::async_eval_with_event, Array, Stream};
 
 pub(crate) fn estimate_array(array: &Array) -> Option<SnapshotEstimate> {
-    use eredu_core::cache::mechanisms::CacheTensorStorage;
+    use oi_kit_inference_core::cache::mechanisms::CacheTensorStorage;
     let costs = crate::backend::runtime::cache::MlxCacheBackend::snapshot_tensor_costs()?;
     let bytes = costs.bytes(u64::try_from(array.nbytes()).ok()?, array.shape().len())?;
     Some(SnapshotEstimate {

@@ -1,7 +1,7 @@
 use std::iter::once;
 
-use eredu_backend_mlx_macros::PhysicalParameters;
-use eredu_gguf::{Endian as GgufEndian, GgmlType};
+use oi_kit_inference_backend_mlx_macros::PhysicalParameters;
+use oi_kit_inference_gguf::{Endian as GgufEndian, GgmlType};
 use safemlx::{
     error::Exception,
     ops::indexing::TryIndexOp,

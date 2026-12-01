@@ -1,7 +1,7 @@
 //! Typed construction declarations for V3/R1 target and prediction invocations.
 
 use super::V3Args;
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration,
     LowRankProjectionSpec, NormalizationConstructionSpec, ParameterSpec, RotarySpec,
 };
@@ -40,8 +40,8 @@ pub(super) fn declare_normalization_spec(
 pub(super) fn declare_dense_parameters(
     args: &V3Args,
     root: &str,
-) -> Result<eredu_nn::SplitGatedProductSpec, Error> {
-    eredu_nn::SplitGatedProductSpec::new(
+) -> Result<oi_kit_inference_nn::SplitGatedProductSpec, Error> {
+    oi_kit_inference_nn::SplitGatedProductSpec::new(
         declare_linear_spec(
             args,
             &format!("{root}.gate_proj.weight"),
@@ -60,7 +60,7 @@ pub(super) fn declare_dense_parameters(
             args.intermediate_size,
             args.hidden_size,
         )?,
-        eredu_nn::GatedProductPolicy::default(),
+        oi_kit_inference_nn::GatedProductPolicy::default(),
     )
 }
 
@@ -85,7 +85,7 @@ pub(crate) struct AttentionSpec {
     pub kv_norm: NormalizationConstructionSpec,
     pub kv_b: LinearSpec,
     pub output: LinearSpec,
-    pub geometry: eredu_nn::LatentAttentionGeometry,
+    pub geometry: oi_kit_inference_nn::LatentAttentionGeometry,
     pub rotary: RotarySpec,
     pub scale: f32,
 }
@@ -123,14 +123,14 @@ impl DeclareLogicalParameters for AttentionSpec {
         parameters.extend(self.kv_norm.logical_parameters()?);
         parameters.extend(self.kv_b.logical_parameters()?);
         parameters.extend(self.output.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 }
 
 pub(super) fn declare_attention_spec(args: &V3Args, root: &str) -> Result<AttentionSpec, Error> {
-    let geometry = eredu_nn::LatentAttentionGeometry::new(
+    let geometry = oi_kit_inference_nn::LatentAttentionGeometry::new(
         args.num_attention_heads,
         args.qk_nope_head_dim,
         args.qk_rope_head_dim,
@@ -173,14 +173,14 @@ pub(super) fn declare_attention_spec(args: &V3Args, root: &str) -> Result<Attent
         output: linear("o_proj", geometry.value_width(), args.hidden_size)?,
         geometry,
         rotary: RotarySpec {
-            arithmetic: eredu_nn::RotaryArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
             dimensions: geometry.positional_dimensions(),
             base: args.rope_theta,
             traditional: false,
             algorithm: args
                 .rope_scaling
                 .as_ref()
-                .map_or(eredu_nn::RotaryAlgorithm::Default, |yarn| {
+                .map_or(oi_kit_inference_nn::RotaryAlgorithm::Default, |yarn| {
                     yarn.rotary_algorithm()
                 }),
         },
@@ -209,7 +209,7 @@ impl DeclareLogicalParameters for PredictionSpec {
         parameters.extend(self.fusion.logical_parameters()?);
         parameters.extend(self.output_norm.logical_parameters()?);
         parameters.extend(self.output.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -267,7 +267,7 @@ pub(crate) fn attention_spec(args: &V3Args, root: &str) -> Result<AttentionSpec,
 pub(crate) fn dense_parameters(
     args: &V3Args,
     root: &str,
-) -> Result<eredu_nn::SplitGatedProductSpec, Error> {
+) -> Result<oi_kit_inference_nn::SplitGatedProductSpec, Error> {
     args.parameters()
         .block(
             root.strip_suffix(".mlp")

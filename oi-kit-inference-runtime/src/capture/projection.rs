@@ -132,7 +132,7 @@ pub fn project_capture_usage(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_projection(
     plan: &AdmittedCapturePlan,
-    extra: &[(CaptureSelection, eredu_core::ObservationPoint)],
+    extra: &[(CaptureSelection, oi_kit_inference_core::ObservationPoint)],
     mut base: CaptureUsage,
     scheduled: &[(CaptureSchedule, [CaptureUsage; 2])],
     first: u64,

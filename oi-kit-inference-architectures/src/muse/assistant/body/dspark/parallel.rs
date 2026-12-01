@@ -1,9 +1,9 @@
 //! DSpark body parameter ownership and TP-local neural geometry.
 
 use super::DsparkBodyDefinition;
-use eredu_core::ParallelRankTopology;
-use eredu_nn::{DeclareLogicalParameters, Error};
-use eredu_runtime::{
+use oi_kit_inference_core::ParallelRankTopology;
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error};
+use oi_kit_inference_runtime::{
     derive_partitioned_local_layout, ArchitectureParameterDescription, ExecutionGraph,
     ExecutionGroupId, MemberSharding, OwnedParameterGroupSpec, ParameterGroupOwner,
     ParameterGroupSpec, ParameterRole,
@@ -19,16 +19,17 @@ impl DsparkBodyDefinition {
     /// boundaries, including all selected physical encoding companions.
     pub fn parameter_description(&self) -> Result<ArchitectureParameterDescription, Error> {
         let edge = &self.parameters.edge;
-        let replicated = |name, parameters: Vec<eredu_nn::LogicalParameterDeclaration<'_>>| {
-            eredu_runtime::logical_parameter_group(
-                name,
-                ParameterRole::Replicated,
-                None,
-                &parameters,
-                |_| MemberSharding::Replicated,
-            )
-            .map_err(Error::backend_source)
-        };
+        let replicated =
+            |name, parameters: Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>| {
+                oi_kit_inference_runtime::logical_parameter_group(
+                    name,
+                    ParameterRole::Replicated,
+                    None,
+                    &parameters,
+                    |_| MemberSharding::Replicated,
+                )
+                .map_err(Error::backend_source)
+            };
         let mut owned = Vec::new();
         let mut append = |group_id: &str, unit: usize, groups: Vec<ParameterGroupSpec>| {
             let id = ExecutionGroupId::new(group_id).map_err(Error::backend_source)?;

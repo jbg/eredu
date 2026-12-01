@@ -10,7 +10,7 @@ use crate::{
     ModelStateIdentity, ParallelLayeredArchitecture, PartitionState, RuntimeState, StateError,
     StateLayout, StaticParameterVisitor, StaticParameterVisitorMut,
 };
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 use std::{borrow::Borrow, ops::Range};
 
 /// Invalid component declaration or execution address.
@@ -63,7 +63,7 @@ pub enum ComponentDefinitionError {
     },
 }
 
-impl From<ComponentDefinitionError> for eredu_nn::Error {
+impl From<ComponentDefinitionError> for oi_kit_inference_nn::Error {
     fn from(error: ComponentDefinitionError) -> Self {
         Self::backend_source(error)
     }
@@ -322,8 +322,10 @@ impl ComponentDefinition {
                 || state
                     .components(slot)
                     .is_none_or(|components| components.is_empty())
-                || (!matches!(original, Some(eredu_core::cache::LayerCachePolicy::NoState))
-                    && original != selected)
+                || (!matches!(
+                    original,
+                    Some(oi_kit_inference_core::cache::LayerCachePolicy::NoState)
+                ) && original != selected)
             {
                 return Err(ComponentDefinitionError::Invalid {
                     component: self.id,
@@ -815,12 +817,12 @@ pub struct EmptyParameterModule;
 impl<T: 'static> Parameterized<T> for EmptyParameterModule {
     fn visit_parameters<'a, V>(&'a self, _: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, T>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, T>,
     {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, _: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, T>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, T>,
     {
     }
     fn set_trainable(&mut self, _: bool) {}
@@ -840,9 +842,11 @@ impl StatelessComponentState {
     }
     /// Returns the common driver layout for a component without mutable state.
     pub fn state_layout() -> Result<StateLayout, StateError> {
-        let schedule =
-            eredu_core::LayerSchedule::new(1, vec![eredu_core::cache::LayerCachePolicy::NoState])
-                .expect("one stateless entry");
+        let schedule = oi_kit_inference_core::LayerSchedule::new(
+            1,
+            vec![oi_kit_inference_core::cache::LayerCachePolicy::NoState],
+        )
+        .expect("one stateless entry");
         StateLayout::new(schedule)
     }
     /// Borrows the retained neutral metadata.
@@ -850,7 +854,7 @@ impl StatelessComponentState {
         &self.layout
     }
 }
-impl<T> eredu_nn::RetainedTensorRoots<T> for StatelessComponentState {
+impl<T> oi_kit_inference_nn::RetainedTensorRoots<T> for StatelessComponentState {
     fn visit_retained_tensors<'a>(&'a self, _: &mut dyn FnMut(&'a T)) {}
 }
 
@@ -888,9 +892,12 @@ pub trait ComponentKernel<B: NeuralBackend> {
     /// declaration and partition ownership before publishing these recipes.
     fn static_parameter_recipes(
         &self,
-        _source: &dyn eredu_checkpoint::store::CheckpointSource,
+        _source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         Ok(std::collections::BTreeMap::new())
@@ -914,14 +921,14 @@ pub trait ComponentKernel<B: NeuralBackend> {
     fn state_identity(
         &self,
         state: &PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
     ) -> Result<ModelStateIdentity, Self::Error>;
     /// Meaning of this invocation's complete output. Context or feature-only
     /// operations return `None` and bypass the model-score observation seam.
     fn output_score_kind(
         _forward: &Self::ForwardContext,
-    ) -> Option<eredu_core::refinement::PredictionScoreKind> {
-        Some(eredu_core::refinement::PredictionScoreKind::CausalConditional)
+    ) -> Option<oi_kit_inference_core::refinement::PredictionScoreKind> {
+        Some(oi_kit_inference_core::refinement::PredictionScoreKind::CausalConditional)
     }
     /// Borrows the exact target activation retained for an external prediction operation.
     fn prediction_target_capture(_forward: &Self::ForwardContext) -> Option<&B::Tensor> {
@@ -951,8 +958,8 @@ pub trait ComponentKernel<B: NeuralBackend> {
         _mechanisms: &M,
         weights: crate::OrdinaryParameterInputs,
         _invocations: &crate::ExecutionUnitAddressMap,
-        _units: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
-    ) -> Result<crate::OrdinaryParameterInputs, eredu_core::BackendFailure> {
+        _units: &[Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>],
+    ) -> Result<crate::OrdinaryParameterInputs, oi_kit_inference_core::BackendFailure> {
         Ok(weights)
     }
 
@@ -1582,7 +1589,10 @@ impl<D: Borrow<ComponentDefinition>, K, R> ComponentAdapter<D, K, R> {
             || (actual.is_none()
                 && declared.is_some_and(|layout| {
                     layout.layers().iter().all(|policy| {
-                        matches!(policy, eredu_core::cache::LayerCachePolicy::NoState)
+                        matches!(
+                            policy,
+                            oi_kit_inference_core::cache::LayerCachePolicy::NoState
+                        )
                     })
                 }));
         if !actual_matches
@@ -1655,7 +1665,7 @@ where
     fn state_identity(
         &self,
         state: &PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
     ) -> Result<ModelStateIdentity, K::Error> {
         self.kernel.state_identity(state, topology)
     }
@@ -1667,9 +1677,12 @@ where
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         let targets = self
@@ -1714,7 +1727,7 @@ where
 {
     fn output_score_kind(
         forward: &Self::ForwardContext,
-    ) -> Option<eredu_core::refinement::PredictionScoreKind> {
+    ) -> Option<oi_kit_inference_core::refinement::PredictionScoreKind> {
         K::output_score_kind(forward)
     }
     fn observation_hooks(&self) -> crate::inspection::ObservationHookSupport {
@@ -1855,8 +1868,8 @@ where
         mechanisms: &M,
         weights: crate::OrdinaryParameterInputs,
         invocations: &crate::ExecutionUnitAddressMap,
-        units: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
-    ) -> Result<crate::OrdinaryParameterInputs, eredu_core::BackendFailure> {
+        units: &[Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>],
+    ) -> Result<crate::OrdinaryParameterInputs, oi_kit_inference_core::BackendFailure> {
         self.kernel
             .bind_auxiliary_units(mechanisms, weights, invocations, units)
     }

@@ -9,7 +9,7 @@ use crate::{
     resources::ResourceIdentity,
     BackendFailure, SubmissionBackend,
 };
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 
 /// Native recovery for preparation driven by the caller.
 pub trait ComponentPreparationScope: Sized {
@@ -92,7 +92,7 @@ pub trait ParameterStorageBinding<B: NeuralBackend> {
     fn unit_operations(&self) -> Self::UnitOperations;
 }
 
-type UnitContext<B> = <<B as NeuralBackend>::Tensor as eredu_nn::Tensor>::Context;
+type UnitContext<B> = <<B as NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context;
 type UnitTransfer<B, M> =
     <<M as ParameterStorageBinding<B>>::ResidencyMechanisms as ResidencyStorageMechanisms>::Transfer;
 

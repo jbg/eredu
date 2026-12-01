@@ -326,7 +326,7 @@ impl<'a> PackedGatedProductParameters<'a> {
         shape
     }
     /// Exact selected encodings of the two primary projections.
-    pub fn encodings(&self) -> Result<[eredu_checkpoint::LinearFormat; 2], Error> {
+    pub fn encodings(&self) -> Result<[oi_kit_inference_checkpoint::LinearFormat; 2], Error> {
         let encoding = |parameter: &LogicalParameterDeclaration<'_>| {
             parameter
                 .linear_format

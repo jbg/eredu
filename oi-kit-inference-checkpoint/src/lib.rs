@@ -5,7 +5,7 @@
 
 #![warn(missing_docs)]
 
-pub use eredu_gguf::{Endian, GgmlType};
+pub use oi_kit_inference_gguf::{Endian, GgmlType};
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 
 /// Filesystem-backed exact artifact fingerprinting.

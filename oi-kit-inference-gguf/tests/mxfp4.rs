@@ -1,6 +1,8 @@
 use std::{collections::BTreeMap, io::Cursor};
 
-use eredu_gguf::{ConvertedTensor, Endian, GgmlType, Reader, TensorInput, Writer, WriterOptions};
+use oi_kit_inference_gguf::{
+    ConvertedTensor, Endian, GgmlType, Reader, TensorInput, Writer, WriterOptions,
+};
 
 fn fixture(endian: Endian) -> Vec<u8> {
     let mut block = [0u8; 17];

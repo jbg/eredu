@@ -1,13 +1,13 @@
 //! Exact K2 Horizon source names, tensor geometry and packed expert axes.
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     matrix_for_linear_format, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
     GgufTypeConstraint, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
     StoredDtypeConstraint, TensorOperation,
 };
 
 use super::Declaration;
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 
 /// Published source organization for independently routed parameter banks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,13 +26,13 @@ pub struct SourceParameter {
     /// Exact logical source axes before scalar encoding.
     pub shape: Vec<usize>,
     /// Owning logical slot, including packed and fused expert matrices.
-    pub logical: eredu_nn::ParameterId,
+    pub logical: oi_kit_inference_nn::ParameterId,
     /// Meaning inherited from the owning neural slot.
-    pub role: eredu_nn::LogicalParameterRole,
+    pub role: oi_kit_inference_nn::LogicalParameterRole,
 }
 impl SourceParameter {
     fn projected(
-        p: &eredu_nn::LogicalParameterDeclaration<'_>,
+        p: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         name: String,
         shape: Vec<usize>,
     ) -> Self {
@@ -43,7 +43,7 @@ impl SourceParameter {
             role: p.role,
         }
     }
-    fn direct(p: eredu_nn::LogicalParameterDeclaration<'_>) -> Self {
+    fn direct(p: oi_kit_inference_nn::LogicalParameterDeclaration<'_>) -> Self {
         Self {
             name: p.parameter.id.to_string(),
             shape: p.shape,
@@ -198,7 +198,7 @@ pub fn safetensors_plan(declaration: &Declaration) -> Result<SafetensorsCheckpoi
                     args.linear_format_for(&name),
                     if matches!(
                         args.linear_format_for(&name),
-                        eredu_checkpoint::LinearFormat::E4M3BlockFp8(_)
+                        oi_kit_inference_checkpoint::LinearFormat::E4M3BlockFp8(_)
                     ) {
                         let canonical =
                             format!("{}.weight_scale_inv", name.trim_end_matches(".weight"));
@@ -206,7 +206,7 @@ pub fn safetensors_plan(declaration: &Declaration) -> Result<SafetensorsCheckpoi
                             .fp8_metadata()
                             .expect("FP8 format has normalized metadata")
                             .source_scale_name(&name)?;
-                        Some(eredu_checkpoint::schema::MatrixScaleNames {
+                        Some(oi_kit_inference_checkpoint::schema::MatrixScaleNames {
                             key: canonical.clone(),
                             aliases: if source == canonical {
                                 vec![]

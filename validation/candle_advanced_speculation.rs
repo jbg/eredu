@@ -1,14 +1,14 @@
 //! Released Candle acceptance for embedded and conditioned drafting.
 
-use eredu::api::{
+use oi_kit_inference::api::{
     inspect_artifact, ArtifactSource, GenerationControlOptions, GenerationRequest, LoadedModel,
     OutputMode, PreparedChatGenerationSettings, PreparedChatInput, PreparedTextModel,
     SpeculativeActivationPhase, SpeculativeActivationPlan, TextModelOptions,
     SPECULATIVE_ACTIVATION_SCHEMA_VERSION,
 };
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_candle::{CandleBackendFactory, CandleContext};
-use eredu_core::{
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_candle::{CandleBackendFactory, CandleContext};
+use oi_kit_inference_core::{
     capture::{
         CaptureInvocationBounds, CaptureLimitPolicy, CaptureLimits, CapturePlan, CaptureProvenance,
         CaptureSelection, CaptureTransform, CaptureUsage, CAPTURE_SCHEMA_VERSION,
@@ -22,8 +22,8 @@ use eredu_core::{
     DevicePlan, DraftPlacementPlan, DraftingPlan, ExecutionPlan, GenerationConfigOverrides,
     ModelLoadOptions, RealizedDrafting, ResidencyPlan,
 };
-use eredu_runtime::ModelLoadFacts;
-use eredu_runtime::{
+use oi_kit_inference_runtime::ModelLoadFacts;
+use oi_kit_inference_runtime::{
     speculative::autoregressive::{LocalCausalDraft, LocalCausalSession},
     NormalizedLoadRequest,
 };
@@ -128,7 +128,7 @@ fn exercise(target: &mut Target, drafting: &mut Drafting, depth: usize) -> Probe
             caller_stop_sequences: &[],
             cancellation: Default::default(),
             control_handle: None,
-            on_event: |_: eredu_core::SemanticEvent| {},
+            on_event: |_: oi_kit_inference_core::SemanticEvent| {},
         };
         target.reset()?;
         let baseline = target.session().generate(request())?;
@@ -175,7 +175,7 @@ fn exercise(target: &mut Target, drafting: &mut Drafting, depth: usize) -> Probe
                     let mut last_invocation = 0;
                     let mut encoded = 0;
                     let mut finish =
-                        |session: &mut dyn eredu::api::ControlledSpeculativeSession| {
+                        |session: &mut dyn oi_kit_inference::api::ControlledSpeculativeSession| {
                             while let Some(step) = session.step()? {
                                 for activation in step.activations {
                                     assert!(activation.invocation > last_invocation);
@@ -206,7 +206,7 @@ fn exercise(target: &mut Target, drafting: &mut Drafting, depth: usize) -> Probe
                                     }
                                 }
                             }
-                            Ok::<_, eredu::api::SpeculativeControlError>(())
+                            Ok::<_, oi_kit_inference::api::SpeculativeControlError>(())
                         };
                     finish(session)?;
                     let tokens = session.token_ids().to_vec();

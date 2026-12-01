@@ -2,12 +2,12 @@
 
 use std::{marker::PhantomData, sync::Arc};
 
-use eredu_core::cache::PromptCacheTopology;
-use eredu_nn::{
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, BlockwiseAttentionBackend, CompressedAttentionCache,
     CompressedAttentionState, CompressedAttentionView, Error, NeuralBackend, Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel,
     ComponentPinnedResources, ExecutionUnitAddress, KernelParameterModules, LayerRuntimeState,
     LayeredForwardState, ModelStateIdentity, RuntimeLayerState, RuntimeStateComponents, StateError,
@@ -66,7 +66,7 @@ pub(crate) trait FixedReplicatedFamily<B: NeuralBackend>: 'static {
     ) -> Result<B::Tensor, Error>
     where
         C: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let _ = (path, observer);
         Self::forward_unit(unit, hidden, state, forward, context)
@@ -116,7 +116,7 @@ pub(crate) trait CompressedReplicatedFamily<B: BlockwiseAttentionBackend>: 'stat
     ) -> Result<B::Tensor, Error>
     where
         C: CompressedAttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let _ = (path, observer);
         Self::forward_unit(unit, hidden, state, forward, context)
@@ -127,7 +127,7 @@ fn select_definition(
     definition: Arc<ComponentDefinition>,
     expected: ComponentDefinition,
 ) -> Result<Arc<ComponentDefinition>, Error> {
-    let invalid = |resource: &str| eredu_runtime::ComponentDefinitionError::Invalid {
+    let invalid = |resource: &str| oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
         component: definition.id().into(),
         resource: resource.into(),
     };
@@ -157,10 +157,10 @@ fn select_definition(
     )?;
     let mut parameters = expected.parameters().clone();
     if let Some((rank, layout)) = definition.parameters().partition_layout() {
-        let incomplete = |layout: &eredu_runtime::LocalModelLayout| {
+        let incomplete = |layout: &oi_kit_inference_runtime::LocalModelLayout| {
             layout.tensors().find_map(|(target, tensor)| {
-                let complete = |placement: &eredu_runtime::TensorPlacement| {
-                    use eredu_runtime::TensorPlacement;
+                let complete = |placement: &oi_kit_inference_runtime::TensorPlacement| {
+                    use oi_kit_inference_runtime::TensorPlacement;
                     match placement {
                         TensorPlacement::Replicated | TensorPlacement::Local => true,
                         TensorPlacement::Rank { rank: owner } => *owner == rank.global_rank(),
@@ -187,7 +187,7 @@ fn select_definition(
             ))
             .into());
         }
-        let selected = eredu_runtime::derive_partitioned_local_layout(&parameters, rank)
+        let selected = oi_kit_inference_runtime::derive_partitioned_local_layout(&parameters, rank)
             .map_err(Error::backend)?;
         if let Some(target) = incomplete(&selected) {
             return Err(invalid(&format!(
@@ -257,7 +257,7 @@ impl<B: NeuralBackend, C: AttentionCache<B::Tensor> + RuntimeLayerState<B>>
     }
     fn relative_attention<N: NeuralBackend<Tensor = B::Tensor>>(
         &mut self,
-        request: eredu_nn::RelativeAttentionInput<'_, B::Tensor>,
+        request: oi_kit_inference_nn::RelativeAttentionInput<'_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
         self.inner.relative_attention::<N>(request, context)
@@ -272,15 +272,18 @@ impl<B: NeuralBackend, C: AttentionCache<B::Tensor> + RuntimeLayerState<B>>
     }
     fn fixed_component(
         &mut self,
-        role: eredu_core::cache::StateTensorRole,
+        role: oi_kit_inference_core::cache::StateTensorRole,
     ) -> Result<&mut Option<B::Tensor>, StateError> {
         Err(StateError::UnknownComponent { role })
     }
     fn replace_fixed_components(
         &mut self,
-        values: Vec<(eredu_core::cache::StateTensorRole, Option<B::Tensor>)>,
+        values: Vec<(
+            oi_kit_inference_core::cache::StateTensorRole,
+            Option<B::Tensor>,
+        )>,
     ) -> Result<(), StateError> {
-        eredu_runtime::state::replace_fixed_components(std::iter::empty(), values)
+        oi_kit_inference_runtime::state::replace_fixed_components(std::iter::empty(), values)
     }
     fn advance_fixed(&mut self, _tokens: i32) -> Result<(), StateError> {
         Err(StateError::InvalidAdvance(
@@ -314,13 +317,16 @@ impl<B: NeuralBackend, C: RuntimeStateComponents<B>> RuntimeStateComponents<B>
     }
     fn fixed_component(
         &mut self,
-        role: eredu_core::cache::StateTensorRole,
+        role: oi_kit_inference_core::cache::StateTensorRole,
     ) -> Result<&mut Option<B::Tensor>, StateError> {
         self.inner.fixed_component(role)
     }
     fn replace_fixed_components(
         &mut self,
-        values: Vec<(eredu_core::cache::StateTensorRole, Option<B::Tensor>)>,
+        values: Vec<(
+            oi_kit_inference_core::cache::StateTensorRole,
+            Option<B::Tensor>,
+        )>,
     ) -> Result<(), StateError> {
         self.inner.replace_fixed_components(values)
     }
@@ -380,15 +386,18 @@ impl<B: NeuralBackend, C: RuntimeLayerState<B>> RuntimeStateComponents<B>
     }
     fn fixed_component(
         &mut self,
-        role: eredu_core::cache::StateTensorRole,
+        role: oi_kit_inference_core::cache::StateTensorRole,
     ) -> Result<&mut Option<B::Tensor>, StateError> {
         Err(StateError::UnknownComponent { role })
     }
     fn replace_fixed_components(
         &mut self,
-        values: Vec<(eredu_core::cache::StateTensorRole, Option<B::Tensor>)>,
+        values: Vec<(
+            oi_kit_inference_core::cache::StateTensorRole,
+            Option<B::Tensor>,
+        )>,
     ) -> Result<(), StateError> {
-        eredu_runtime::state::replace_fixed_components(std::iter::empty(), values)
+        oi_kit_inference_runtime::state::replace_fixed_components(std::iter::empty(), values)
     }
     fn advance_fixed(&mut self, _tokens: i32) -> Result<(), StateError> {
         Err(StateError::InvalidAdvance(
@@ -453,15 +462,18 @@ impl<B: NeuralBackend, C: CompressedAttentionCache<B::Tensor> + RuntimeLayerStat
     }
     fn fixed_component(
         &mut self,
-        role: eredu_core::cache::StateTensorRole,
+        role: oi_kit_inference_core::cache::StateTensorRole,
     ) -> Result<&mut Option<B::Tensor>, StateError> {
         Err(StateError::UnknownComponent { role })
     }
     fn replace_fixed_components(
         &mut self,
-        values: Vec<(eredu_core::cache::StateTensorRole, Option<B::Tensor>)>,
+        values: Vec<(
+            oi_kit_inference_core::cache::StateTensorRole,
+            Option<B::Tensor>,
+        )>,
     ) -> Result<(), StateError> {
-        eredu_runtime::state::replace_fixed_components(std::iter::empty(), values)
+        oi_kit_inference_runtime::state::replace_fixed_components(std::iter::empty(), values)
     }
     fn advance_fixed(&mut self, _tokens: i32) -> Result<(), StateError> {
         Err(StateError::InvalidAdvance(
@@ -569,7 +581,7 @@ impl<B: NeuralBackend, F: FixedReplicatedFamily<B>, P: 'static> ComponentKernel<
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
+        state: &oi_kit_inference_runtime::PartitionState,
         topology: PromptCacheTopology,
     ) -> Result<ModelStateIdentity, Error> {
         F::state_identity(
@@ -635,7 +647,7 @@ trait FixedExecutionProfile<B: NeuralBackend, S: LayerRuntimeState<B>, F: FixedR
 {
     fn validate(layout: &StateLayout, mask_layer: Option<usize>) -> Result<(), Error>;
     fn position(state: &mut S, layer: usize) -> Result<i32, Error>;
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -686,7 +698,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         crate::decoder::ComponentInstrumentation::apply_embedding(
             self.begin(input, state, context)?,
@@ -702,7 +714,7 @@ where
         forward: &mut Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
-        P::execute::<eredu_runtime::NoopObserver>(
+        P::execute::<oi_kit_inference_runtime::NoopObserver>(
             unit,
             &self.definition.unit(address.group(), address.index())?.path,
             address.index(),
@@ -724,7 +736,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         P::execute(
             unit,
@@ -772,9 +784,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.static_modules.finish_instrumented(
             hidden,
             context,
@@ -855,7 +867,7 @@ impl<B: BlockwiseAttentionBackend, F: CompressedReplicatedFamily<B>, P: 'static>
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
+        state: &oi_kit_inference_runtime::PartitionState,
         topology: PromptCacheTopology,
     ) -> Result<ModelStateIdentity, Error> {
         F::state_identity(
@@ -919,7 +931,7 @@ trait CompressedExecutionProfile<
 {
     fn validate(layout: &StateLayout, mask_layer: Option<usize>) -> Result<(), Error>;
     fn position(state: &mut S, layer: usize) -> Result<i32, Error>;
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -970,7 +982,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         crate::decoder::ComponentInstrumentation::apply_embedding(
             self.begin(input, state, context)?,
@@ -986,7 +998,7 @@ where
         forward: &mut Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
-        P::execute::<eredu_runtime::NoopObserver>(
+        P::execute::<oi_kit_inference_runtime::NoopObserver>(
             unit,
             &self.definition.unit(address.group(), address.index())?.path,
             address.index(),
@@ -1008,7 +1020,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         P::execute(
             unit,
@@ -1043,9 +1055,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.static_modules.finish_instrumented(
             hidden,
             context,
@@ -1087,7 +1099,7 @@ where
             .map(|state| RuntimeStateComponents::position(&*state))
             .map_err(Error::backend)
     }
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -1134,7 +1146,7 @@ where
             .map(|state| AttentionCache::offset(&*state))
             .map_err(Error::backend)
     }
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -1182,7 +1194,7 @@ where
         let _ = (state, layer);
         Err(Error::backend("profile has no attention frontier"))
     }
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -1232,7 +1244,7 @@ where
         let _ = (state, layer);
         Err(Error::backend("profile has no attention frontier"))
     }
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -1277,7 +1289,7 @@ where
             .map(|state| RuntimeStateComponents::position(&*state))
             .map_err(Error::backend)
     }
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -1324,7 +1336,7 @@ where
             .map(|state| CompressedAttentionCache::offset(&*state))
             .map_err(Error::backend)
     }
-    fn execute<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    fn execute<O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
         unit: &mut F::Unit,
         path: &str,
         index: usize,
@@ -1356,9 +1368,9 @@ where
 impl<B, F, P: 'static> FixedReplicatedKernel<B, F, P>
 where
     B: BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     F: FixedReplicatedFamily<B>,
 {
     fn embed_prediction_shared(
@@ -1371,7 +1383,7 @@ where
             Some(parallel) => B::vocabulary_parallel_lookup(
                 &mut self.static_modules.embeddings,
                 tokens,
-                eredu_nn::EmbeddingLookupPolicy::Strict,
+                oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
                 parallel,
                 context,
             ),
@@ -1394,9 +1406,9 @@ impl<B, P: 'static> crate::prediction_extension::NemotronHPredictionTarget<B>
     for FixedReplicatedModel<B, crate::replicated_text::NemotronHReplicated, P>
 where
     B: BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
 {
     fn embed_prediction(
         &mut self,
@@ -1422,9 +1434,9 @@ impl<B, P: 'static> crate::prediction_extension::QwenHybridPredictionTarget<B>
     for FixedReplicatedModel<B, crate::replicated_text::QwenHybridReplicated, P>
 where
     B: BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
 {
     fn embed_prediction(
         &mut self,

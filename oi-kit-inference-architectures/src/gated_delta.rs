@@ -5,16 +5,16 @@ mod state;
 pub use state::GatedDeltaStateGeometry;
 
 use crate::decoder::ComponentInstrumentation;
-use eredu_core::cache::StateTensorRole;
-use eredu_nn::{
+use oi_kit_inference_core::cache::StateTensorRole;
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolution, CausalDepthwiseConvolutionSpec, Error, GatedDeltaHeadGeometry,
     GatedDeltaScanInput, HeadExpansion, LinearOperator, LinearSpec, NeuralBackend,
     OutputGateActivation, Parameter, ParameterSpec, Tensor, TensorElementType,
 };
-use eredu_runtime::RuntimeStateComponents;
+use oi_kit_inference_runtime::RuntimeStateComponents;
 
-const COMMON_OPERATORS: eredu_nn::NeuralOperatorCapabilities = {
-    use eredu_nn::NeuralOperatorCapabilities as C;
+const COMMON_OPERATORS: oi_kit_inference_nn::NeuralOperatorCapabilities = {
+    use oi_kit_inference_nn::NeuralOperatorCapabilities as C;
     C::SIGMOID
         .union(C::SOFTPLUS)
         .union(C::OUTPUT_GATED_GROUP_RMS_NORM)
@@ -24,9 +24,9 @@ const COMMON_OPERATORS: eredu_nn::NeuralOperatorCapabilities = {
 };
 
 /// Optional mechanisms for log-transition arithmetic, including FP32 boundaries.
-pub const REQUIRED_OPERATORS: eredu_nn::NeuralOperatorCapabilities = COMMON_OPERATORS
-    .union(eredu_nn::NeuralOperatorCapabilities::EXP)
-    .union(eredu_nn::NeuralOperatorCapabilities::L2_NORMALIZE);
+pub const REQUIRED_OPERATORS: oi_kit_inference_nn::NeuralOperatorCapabilities = COMMON_OPERATORS
+    .union(oi_kit_inference_nn::NeuralOperatorCapabilities::EXP)
+    .union(oi_kit_inference_nn::NeuralOperatorCapabilities::L2_NORMALIZE);
 
 /// Parameter and activation conventions for one gated-delta mixer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +39,11 @@ pub enum GatedDeltaArithmetic {
 
 impl GatedDeltaArithmetic {
     /// Forward operators needed by this arithmetic convention.
-    pub const fn required_operators(self) -> eredu_nn::NeuralOperatorCapabilities {
+    pub const fn required_operators(self) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
         match self {
             Self::LogTransition => REQUIRED_OPERATORS,
             Self::NegativeTransition => {
-                COMMON_OPERATORS.union(eredu_nn::NeuralOperatorCapabilities::SQRT)
+                COMMON_OPERATORS.union(oi_kit_inference_nn::NeuralOperatorCapabilities::SQRT)
             }
         }
     }
@@ -81,12 +81,14 @@ pub struct GatedDeltaMixerSpec {
     /// Gate activation applied after output normalization.
     pub output_gate: OutputGateActivation,
     /// Rounding boundary between normalization and learned scaling.
-    pub output_arithmetic: eredu_nn::OutputGatedNormArithmetic,
+    pub output_arithmetic: oi_kit_inference_nn::OutputGatedNormArithmetic,
 }
 
-impl eredu_nn::DeclareLogicalParameters for GatedDeltaMixerSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
-        use eredu_nn::{LogicalParameterDeclaration as D, LogicalParameterRole as R};
+impl oi_kit_inference_nn::DeclareLogicalParameters for GatedDeltaMixerSpec {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
+        use oi_kit_inference_nn::{LogicalParameterDeclaration as D, LogicalParameterRole as R};
         self.validate_geometry()?;
         let mut declarations = Vec::new();
         for projection in [
@@ -116,7 +118,7 @@ impl eredu_nn::DeclareLogicalParameters for GatedDeltaMixerSpec {
                 R::Normalization,
             )?,
         ]);
-        eredu_nn::validate_logical_parameter_topology(&declarations)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
             .map_err(Error::backend_source)?;
         Ok(declarations)
     }
@@ -124,7 +126,7 @@ impl eredu_nn::DeclareLogicalParameters for GatedDeltaMixerSpec {
 
 impl GatedDeltaMixerSpec {
     /// Declares exactly the rank-local mutable components consumed by this mixer.
-    pub fn state_policy(&self) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
+    pub fn state_policy(&self) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
         self.validate()?;
         GatedDeltaStateGeometry {
             heads: self.geometry,
@@ -136,7 +138,7 @@ impl GatedDeltaMixerSpec {
 
     /// Validates the full construction before backend parameter allocation.
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::DeclareLogicalParameters::logical_parameters(self).map(|_| ())
+        oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(self).map(|_| ())
     }
 
     fn validate_geometry(&self) -> Result<(), Error> {
@@ -176,7 +178,7 @@ impl GatedDeltaMixerSpec {
 }
 
 /// One recurrent gated-delta attention operator.
-#[derive(Debug, Clone, eredu_nn::Parameterized)]
+#[derive(Debug, Clone, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct GatedDeltaMixer<B: NeuralBackend> {
     #[parameter(skip)]
@@ -188,7 +190,7 @@ pub struct GatedDeltaMixer<B: NeuralBackend> {
     #[parameter(skip)]
     output_gate: OutputGateActivation,
     #[parameter(skip)]
-    output_arithmetic: eredu_nn::OutputGatedNormArithmetic,
+    output_arithmetic: oi_kit_inference_nn::OutputGatedNormArithmetic,
     #[parameter(skip)]
     key_heads: i32,
     #[parameter(skip)]
@@ -333,9 +335,9 @@ impl<B: NeuralBackend> GatedDeltaMixer<B> {
         let query = projected
             .index(
                 &[
-                    eredu_nn::Index::Full,
-                    eredu_nn::Index::Full,
-                    eredu_nn::Index::Range(0, self.key_width),
+                    oi_kit_inference_nn::Index::Full,
+                    oi_kit_inference_nn::Index::Full,
+                    oi_kit_inference_nn::Index::Range(0, self.key_width),
                 ],
                 context,
             )?
@@ -347,9 +349,9 @@ impl<B: NeuralBackend> GatedDeltaMixer<B> {
         let key = projected
             .index(
                 &[
-                    eredu_nn::Index::Full,
-                    eredu_nn::Index::Full,
-                    eredu_nn::Index::Range(self.key_width, 2 * self.key_width),
+                    oi_kit_inference_nn::Index::Full,
+                    oi_kit_inference_nn::Index::Full,
+                    oi_kit_inference_nn::Index::Range(self.key_width, 2 * self.key_width),
                 ],
                 context,
             )?
@@ -361,9 +363,9 @@ impl<B: NeuralBackend> GatedDeltaMixer<B> {
         let value = projected
             .index(
                 &[
-                    eredu_nn::Index::Full,
-                    eredu_nn::Index::Full,
-                    eredu_nn::Index::Range(
+                    oi_kit_inference_nn::Index::Full,
+                    oi_kit_inference_nn::Index::Full,
+                    oi_kit_inference_nn::Index::Range(
                         2 * self.key_width,
                         2 * self.key_width + self.value_width,
                     ),
@@ -480,7 +482,7 @@ impl<B: NeuralBackend> GatedDeltaMixer<B> {
     }
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> GatedDeltaMixer<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> GatedDeltaMixer<B> {
     /// Executes the same recurrence with one row-parallel output reduction.
     pub fn forward_parallel<S>(
         &mut self,

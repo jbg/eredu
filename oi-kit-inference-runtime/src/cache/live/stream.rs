@@ -1,7 +1,7 @@
 //! Shared append, truncation, and tail sealing for key/value, latent, and record streams.
 
 use super::*;
-use eredu_core::cache::mechanisms::LiveCacheAppendBackend;
+use oi_kit_inference_core::cache::mechanisms::LiveCacheAppendBackend;
 use std::ops::Range;
 
 /// Address and visibility policy for one mutable stream in a live cache.
@@ -259,7 +259,7 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
         queue: &Queue<M>,
     ) -> Result<[M::Tensor; 2], CacheResidencyError>
     where
-        M: eredu_core::cache::mechanisms::LiveCacheReadSubmissionBackend<Event: 'static>,
+        M: oi_kit_inference_core::cache::mechanisms::LiveCacheReadSubmissionBackend<Event: 'static>,
     {
         let [first, second] = input.arrays();
         let start = LiveCacheStream::history_start(state.offset, Some(window));
@@ -287,9 +287,9 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
         queue: &Queue<M>,
     ) -> Result<[M::Tensor; 2], CacheResidencyError>
     where
-        M: eredu_core::cache::mechanisms::LiveCacheReadSubmissionBackend<Event: 'static>,
+        M: oi_kit_inference_core::cache::mechanisms::LiveCacheReadSubmissionBackend<Event: 'static>,
     {
-        use eredu_core::cache::mechanisms::CacheReadSubmission;
+        use oi_kit_inference_core::cache::mechanisms::CacheReadSubmission;
 
         let tail = state.tail.as_ref().map(|_| state.tail_start..state.offset);
         let read = self.plan_stream_read(stream, tail, requested.clone())?;
@@ -810,7 +810,7 @@ fn sequence_axis(
 
 impl<M> CacheResidencyManager<M>
 where
-    M: eredu_core::cache::mechanisms::LiveCacheSelectedReadBackend<Event: 'static>,
+    M: oi_kit_inference_core::cache::mechanisms::LiveCacheSelectedReadBackend<Event: 'static>,
 {
     /// Reads precisely the selected positions. Each page is copied and retired
     /// separately so the next page can reuse its device budget.
@@ -914,12 +914,12 @@ impl<M: LiveCacheBackend<Event: 'static>> CacheResidencyManager<M> {
         transient: Option<[&M::Tensor; 2]>,
         window: Option<i64>,
         queue: &Queue<M>,
-        mut accumulator: impl eredu_core::cache::mechanisms::CacheAttentionAccumulator<
+        mut accumulator: impl oi_kit_inference_core::cache::mechanisms::CacheAttentionAccumulator<
             M::Tensor,
             Queue<M>,
         >,
     ) -> Result<M::Tensor, CacheResidencyError> {
-        use eredu_core::cache::mechanisms::CacheAttentionInput;
+        use oi_kit_inference_core::cache::mechanisms::CacheAttentionInput;
 
         let mut scanned_blocks = 0u64;
         let mut scanned_bytes = 0u64;
@@ -985,21 +985,23 @@ impl<M: LiveCacheBackend<Event: 'static>> CacheResidencyManager<M> {
 
 impl<M> CacheResidencyManager<M>
 where
-    M: eredu_core::cache::mechanisms::LiveCacheReadSubmissionBackend<Event: 'static>,
+    M: oi_kit_inference_core::cache::mechanisms::LiveCacheReadSubmissionBackend<Event: 'static>,
 {
     /// Supplies compressed history to the portable reconstruction operator.
     /// Each source page remains leased until the reconstructed block settles.
-    pub fn scan_compressed_history<T: eredu_nn::Tensor>(
+    pub fn scan_compressed_history<T: oi_kit_inference_nn::Tensor>(
         &self,
         stream: &LiveCacheStream,
         state: &CacheStreamState<M::Tensor>,
         query_tokens: i32,
         queue: &Queue<M>,
         tensor: impl Fn(M::Tensor) -> T,
-        mut visit: impl FnMut(eredu_nn::CompressedAttentionBlock<T>) -> Result<u64, eredu_nn::Error>,
-    ) -> Result<eredu_nn::CompressedAttentionScan, eredu_nn::Error> {
-        use eredu_core::cache::mechanisms::CacheReadSubmission;
-        use eredu_nn::{
+        mut visit: impl FnMut(
+            oi_kit_inference_nn::CompressedAttentionBlock<T>,
+        ) -> Result<u64, oi_kit_inference_nn::Error>,
+    ) -> Result<oi_kit_inference_nn::CompressedAttentionScan, oi_kit_inference_nn::Error> {
+        use oi_kit_inference_core::cache::mechanisms::CacheReadSubmission;
+        use oi_kit_inference_nn::{
             CompressedAttentionBlock, CompressedAttentionScan, CompressedAttentionState, Error,
         };
 

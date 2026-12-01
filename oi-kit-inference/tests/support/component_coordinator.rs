@@ -1,14 +1,16 @@
 //! Explicit bounded tensor and failure authority for compact component fixtures.
-use eredu_backend_mlx::backend::distributed::MlxDistributedSession;
-use eredu_runtime::replicated_execution::OpaqueReplicatedCoordinator;
+use oi_kit_inference_backend_mlx::backend::distributed::MlxDistributedSession;
+use oi_kit_inference_runtime::replicated_execution::OpaqueReplicatedCoordinator;
 
 type Coordinator = OpaqueReplicatedCoordinator<MlxDistributedSession>;
-use eredu_core::communication::CommunicationOperation;
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::CommunicationOperation;
+use oi_kit_inference_core::communication::{
     CommunicationCompletionPolicy, CommunicationGroupDescriptor, CommunicationGroupRequirements,
     CommunicationManifest, CommunicationOperationRequirement, CommunicationTensorLimits,
 };
-use eredu_core::{checkpoint::TensorDtype, CollectiveGroupId, CompletionCancellationMode};
+use oi_kit_inference_core::{
+    checkpoint::TensorDtype, CollectiveGroupId, CompletionCancellationMode,
+};
 
 #[allow(dead_code)] // Shared fixture; individual integration targets use different constructors.
 pub fn coordinator(world: &safemlx::distributed::Group, stream: &safemlx::Stream) -> Coordinator {
@@ -78,9 +80,11 @@ fn with_gather(
             )
             .unwrap(),
         );
-    let transport = eredu_backend_mlx::native::NativeWorldManifestTransport::new(world, stream);
+    let transport =
+        oi_kit_inference_backend_mlx::native::NativeWorldManifestTransport::new(world, stream);
     let prepared =
-        eredu_runtime::communication::prepare_world_communication(transport, &manifest).unwrap();
+        oi_kit_inference_runtime::communication::prepare_world_communication(transport, &manifest)
+            .unwrap();
     let rank = MlxDistributedSession::from_prepared(prepared).unwrap();
     Coordinator::bind(rank, manifest, id, world.size() - 1).unwrap()
 }

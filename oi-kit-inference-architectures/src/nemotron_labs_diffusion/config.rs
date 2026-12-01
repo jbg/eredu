@@ -1,8 +1,8 @@
 use std::{collections::HashMap, num::NonZeroU32};
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_nn::{Error, RotarySpec};
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_nn::{Error, RotarySpec};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -352,9 +352,10 @@ impl FamilyConfig {
             .get("quantization_config")
             .is_some_and(|v| v["quant_algo"] == "FP8_W8A16");
         if tensor_fp8 {
-            let policy =
-                eredu_checkpoint::fp8::TensorFp8Metadata::parse(&source["quantization_config"])
-                    .map_err(ConfigError::Invalid)?;
+            let policy = oi_kit_inference_checkpoint::fp8::TensorFp8Metadata::parse(
+                &source["quantization_config"],
+            )
+            .map_err(ConfigError::Invalid)?;
             let actual: std::collections::BTreeSet<_> =
                 policy.excluded().iter().map(String::as_str).collect();
             let expected = std::collections::BTreeSet::from([
@@ -494,7 +495,7 @@ impl FamilyPolicy {
         &self,
         declaration: &crate::decoder::DecoderDeclaration,
     ) -> Result<(), ConfigError> {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let declared = declaration
             .logical_parameters()
             .map_err(|e| ConfigError::Invalid(e.to_string()))?;
@@ -511,7 +512,7 @@ impl FamilyPolicy {
                 .ok_or_else(|| {
                     ConfigError::Invalid(format!("{name} is not a declared shared text matrix"))
                 })?;
-            eredu_checkpoint::schema::matrix_for_linear_format(
+            oi_kit_inference_checkpoint::schema::matrix_for_linear_format(
                 name,
                 std::iter::empty::<String>(),
                 slot.shape.clone(),
@@ -527,7 +528,7 @@ impl FamilyPolicy {
     }
     /// Stable geometry identity shared by causal and transient block invocations.
     pub fn architecture_fingerprint(&self) -> String {
-        eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+        oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
             "nemotron_labs_diffusion",
             [
                 (
@@ -571,10 +572,10 @@ macro_rules! impl_family_config {
             }
             fn extend_common_parameters(
                 &self,
-                common: eredu_runtime::ArchitectureParameterDescription,
+                common: oi_kit_inference_runtime::ArchitectureParameterDescription,
             ) -> Result<
-                eredu_runtime::ArchitectureParameterDescription,
-                eredu_runtime::ParallelPlanError,
+                oi_kit_inference_runtime::ArchitectureParameterDescription,
+                oi_kit_inference_runtime::ParallelPlanError,
             > {
                 super::parallel::with_draft_parameters(
                     common,
@@ -623,12 +624,12 @@ macro_rules! impl_family_config {
             fn rotary_spec(&self, dimensions: i32) -> RotarySpec {
                 let mut spec = self.text.rotary_spec(dimensions);
                 // Published tables include YaRN amplitude before conversion to the query dtype.
-                spec.arithmetic = eredu_nn::RotaryArithmetic::InputProducts;
+                spec.arithmetic = oi_kit_inference_nn::RotaryArithmetic::InputProducts;
                 spec
             }
-            fn attention_arithmetic(&self) -> eredu_nn::AttentionArithmetic {
+            fn attention_arithmetic(&self) -> oi_kit_inference_nn::AttentionArithmetic {
                 // The published eager equation rounds scores and probabilities at input precision.
-                eredu_nn::AttentionArithmetic::InputScores
+                oi_kit_inference_nn::AttentionArithmetic::InputScores
             }
             fn query_position_scaling(&self) -> Option<PositionQueryScaling> {
                 Some(self.query_scaling)
@@ -659,8 +660,10 @@ impl PartitionedConfig for FamilyConfig {
     }
     fn partition_parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, eredu_runtime::ParallelPlanError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::ArchitectureParameterDescription,
+        oi_kit_inference_runtime::ParallelPlanError,
+    > {
         super::parallel::parameter_description(self)
     }
     fn set_local_geometry(
@@ -690,7 +693,7 @@ impl PartitionedConfig for FamilyConfig {
             .map(|layer| {
                 let source = self.declaration.block_parameters(layer).attention.geometry;
                 Ok((
-                    eredu_nn::AttentionHeadGeometry::new(
+                    oi_kit_inference_nn::AttentionHeadGeometry::new(
                         query_heads,
                         key_value_heads,
                         source.key_dimensions(),

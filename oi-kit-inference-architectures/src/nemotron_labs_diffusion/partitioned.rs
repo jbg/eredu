@@ -4,9 +4,9 @@ use super::{
     FamilyConfig,
 };
 use crate::decoder::{self, ComponentInstrumentation, Config, PartitionStaticModules};
-use eredu_core::decoding::AttentionInvocation;
-use eredu_nn::{AttentionCache, DistributedNeuralBackend, Error, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::decoding::AttentionInvocation;
+use oi_kit_inference_nn::{AttentionCache, DistributedNeuralBackend, Error, Tensor};
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentPartitionContext, KernelParameterModules, LayerRuntimeState,
     LayeredForwardState, LayeredPartitionInput, LayeredPartitionOutput, NoAuxiliaryBoundary,
     PartitionComponentKernel, PipelineComponentKernel, StateLayout,
@@ -28,36 +28,38 @@ impl TextBoundarySchema {
         Self { hidden }
     }
 }
-impl eredu_runtime::ArchitectureBoundary for TextBoundarySchema {
+impl oi_kit_inference_runtime::ArchitectureBoundary for TextBoundarySchema {
     type Boundary<T> = TextBoundary<T>;
     const IDENTITY: &'static str = "nemotron_labs_diffusion.shared_text";
-    fn primary_tensor_spec(&self) -> eredu_runtime::BoundaryTensorSpec {
-        eredu_runtime::BoundaryTensorSpec::primary_activation(self.hidden)
+    fn primary_tensor_spec(&self) -> oi_kit_inference_runtime::BoundaryTensorSpec {
+        oi_kit_inference_runtime::BoundaryTensorSpec::primary_activation(self.hidden)
     }
-    fn auxiliary_tensor_specs(&self) -> Vec<eredu_runtime::BoundaryTensorSpec> {
-        vec![eredu_runtime::BoundaryTensorSpec::new(
+    fn auxiliary_tensor_specs(&self) -> Vec<oi_kit_inference_runtime::BoundaryTensorSpec> {
+        vec![oi_kit_inference_runtime::BoundaryTensorSpec::new(
             "invocation",
-            [eredu_runtime::BoundaryTensorDimension::Fixed(3)],
-            eredu_core::communication::BoundaryTensorDtype::Int32,
+            [oi_kit_inference_runtime::BoundaryTensorDimension::Fixed(3)],
+            oi_kit_inference_core::communication::BoundaryTensorDtype::Int32,
         )]
     }
     fn encode<T>(
         &self,
         boundary: TextBoundary<T>,
     ) -> Result<
-        Vec<eredu_runtime::ArchitectureBoundaryValue<T>>,
-        eredu_runtime::ArchitectureBoundaryError,
+        Vec<oi_kit_inference_runtime::ArchitectureBoundaryValue<T>>,
+        oi_kit_inference_runtime::ArchitectureBoundaryError,
     > {
-        Ok(vec![eredu_runtime::ArchitectureBoundaryValue::new(
-            "invocation",
-            boundary.invocation,
-        )?])
+        Ok(vec![
+            oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                "invocation",
+                boundary.invocation,
+            )?,
+        ])
     }
     fn decode<T>(
         &self,
         tensors: Vec<T>,
-    ) -> Result<TextBoundary<T>, eredu_runtime::ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+    ) -> Result<TextBoundary<T>, oi_kit_inference_runtime::ArchitectureBoundaryError> {
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         Ok(TextBoundary {
             invocation: tensors
                 .into_iter()
@@ -77,9 +79,16 @@ fn mode_code(invocation: AttentionInvocation) -> Result<i32, Error> {
 fn decode<T: Tensor>(
     boundary: TextBoundary<T>,
     context: &T::Context,
-) -> Result<(AttentionInvocation, i32, eredu_nn::TensorElementType), Error> {
+) -> Result<
+    (
+        AttentionInvocation,
+        i32,
+        oi_kit_inference_nn::TensorElementType,
+    ),
+    Error,
+> {
     if boundary.invocation.shape() != [3]
-        || boundary.invocation.element_type() != Some(eredu_nn::TensorElementType::I32)
+        || boundary.invocation.element_type() != Some(oi_kit_inference_nn::TensorElementType::I32)
     {
         return Err(Error::backend("invalid shared text invocation wire"));
     }
@@ -98,19 +107,21 @@ fn decode<T: Tensor>(
 
 pub(crate) fn precision_code<T: Tensor>(tensor: &T) -> Result<i32, Error> {
     match tensor.element_type() {
-        Some(eredu_nn::TensorElementType::F32) => Ok(0),
-        Some(eredu_nn::TensorElementType::F16) => Ok(1),
-        Some(eredu_nn::TensorElementType::Bf16) => Ok(2),
+        Some(oi_kit_inference_nn::TensorElementType::F32) => Ok(0),
+        Some(oi_kit_inference_nn::TensorElementType::F16) => Ok(1),
+        Some(oi_kit_inference_nn::TensorElementType::Bf16) => Ok(2),
         _ => Err(Error::backend(
             "unsupported shared-backbone activation precision",
         )),
     }
 }
-pub(crate) fn precision_from_code(code: i32) -> Result<eredu_nn::TensorElementType, Error> {
+pub(crate) fn precision_from_code(
+    code: i32,
+) -> Result<oi_kit_inference_nn::TensorElementType, Error> {
     match code {
-        0 => Ok(eredu_nn::TensorElementType::F32),
-        1 => Ok(eredu_nn::TensorElementType::F16),
-        2 => Ok(eredu_nn::TensorElementType::Bf16),
+        0 => Ok(oi_kit_inference_nn::TensorElementType::F32),
+        1 => Ok(oi_kit_inference_nn::TensorElementType::F16),
+        2 => Ok(oi_kit_inference_nn::TensorElementType::Bf16),
         _ => Err(Error::backend(
             "invalid shared-backbone activation precision",
         )),
@@ -128,7 +139,7 @@ pub type PartitionedTextKernel<B> =
     TextKernel<B, PartitionStaticModules<B>, decoder::PartitionLocalGeometry<FamilyConfig>>;
 /// Text partition using the same validated adapter and equations as complete execution.
 pub type PartitionedTextModel<B> = ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     PartitionedTextKernel<B>,
     KernelParameterModules,
 >;
@@ -139,8 +150,8 @@ impl<B: DistributedNeuralBackend>
     /// Materializes only resources authorized by the selected declaration.
     pub fn from_partition(
         config: FamilyConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
-        partition: &eredu_runtime::ArchitecturePartition<
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             decoder::PartitionLocalGeometry<FamilyConfig>,
             TextBoundarySchema,
         >,
@@ -148,11 +159,13 @@ impl<B: DistributedNeuralBackend>
     ) -> Result<PartitionedTextModel<B>, Error> {
         super::definition::validate_text_identity(&definition)?;
         if partition.boundary_schema() != &TextBoundarySchema::new(config.hidden_size()) {
-            return Err(eredu_runtime::ComponentDefinitionError::Invalid {
-                component: definition.id().to_owned(),
-                resource: "partition boundary geometry".into(),
-            }
-            .into());
+            return Err(
+                oi_kit_inference_runtime::ComponentDefinitionError::Invalid {
+                    component: definition.id().to_owned(),
+                    resource: "partition boundary geometry".into(),
+                }
+                .into(),
+            );
         }
         let scopes = std::sync::Arc::clone(config.text_declaration());
         let (definition, base, _) = decoder::DecoderKernel::from_partition(
@@ -184,8 +197,8 @@ impl<B: DistributedNeuralBackend>
     ) -> Result<LayeredForwardState<B::Tensor, ForwardContext<B::Tensor>>, Error>
     where
         S: LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let frontier = state.layer(0).map_err(Error::backend)?.offset();
         let (input, invocation, position, length) = match input {
@@ -241,7 +254,7 @@ impl<B: DistributedNeuralBackend>
     ) -> Result<PreparedPartitionInvocation<B::Tensor>, Error>
     where
         S: LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+        S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     {
         let expected = state.layout().clone();
         let forward = self.begin_input(
@@ -251,7 +264,7 @@ impl<B: DistributedNeuralBackend>
             &expected,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )?;
         let boundary = TextBoundary {
             invocation: B::Tensor::from_i32_slice(
@@ -284,8 +297,8 @@ impl<B: DistributedNeuralBackend>
     ) -> Result<LayeredForwardState<B::Tensor, ForwardContext<B::Tensor>>, Error>
     where
         S: LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         mode_code(input.invocation)?;
         if input.feedback.is_some()
@@ -368,14 +381,14 @@ impl<B, S> PartitionComponentKernel<B, S> for PartitionedTextKernel<B>
 where
     B: DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
 {
     type Boundary = TextBoundarySchema;
     fn partition_observation_hooks(
         &self,
         _: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        <Self as eredu_runtime::ComponentEquations<B, S>>::observation_hooks(self)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        <Self as oi_kit_inference_runtime::ComponentEquations<B, S>>::observation_hooks(self)
     }
     fn boundary_schema(&self) -> Result<Self::Boundary, Error> {
         Ok(TextBoundarySchema::new(self.config().hidden_size()))
@@ -392,7 +405,7 @@ where
             mask,
             state,
             selected,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     fn begin_partition_observed<O>(
@@ -404,7 +417,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.resume_partition(
             input,
@@ -435,7 +448,7 @@ where
             owns_output,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     fn finish_partition_observed<O>(
@@ -449,7 +462,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredPartitionOutput<B::Tensor, TextBoundary<B::Tensor>>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if !owns_output {
             return Ok(LayeredPartitionOutput::Boundary {
@@ -467,7 +480,7 @@ where
                 },
             });
         }
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         Ok(LayeredPartitionOutput::Final {
             output: self.base.finish_local_instrumented(
                 hidden,
@@ -483,7 +496,7 @@ impl<B, S> PipelineComponentKernel<B, S> for PartitionedTextKernel<B>
 where
     B: DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
 {
     fn tensor_vocabulary_sharded(&self) -> bool {
         true
@@ -506,7 +519,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.begin_input(
             input,

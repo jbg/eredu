@@ -4,7 +4,7 @@
 //! transforms, and accelerator/runtime facilities. It intentionally does not
 //! define neural-network layers, models, optimizers, checkpoint policy, or
 //! other framework abstractions; those belong to consumers such as
-//! `eredu-backend-mlx`.
+//! `oi-kit-inference-backend-mlx`.
 //!
 //! Operations are lazy and are scheduled on an explicit [`Stream`]. Call
 //! [`Array::evaluated`] (or a function in [`transforms`]) to submit work before

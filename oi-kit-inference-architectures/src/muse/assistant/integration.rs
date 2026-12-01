@@ -12,11 +12,11 @@ use super::{
     DFlash, DFlashConfig, DFlashContext, ProposalLayout,
 };
 use crate::muse::{DecoderConfig, MuseIdentity};
-use eredu_checkpoint::{schema::SafetensorsCheckpointPlan, WeightQuantization};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::{schema::SafetensorsCheckpointPlan, WeightQuantization};
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, Error, GroupedNeuralBackend, Index, Parameterized, Tensor,
 };
-use eredu_runtime::{LayerwisePolicy, ResidentUnitWindow};
+use oi_kit_inference_runtime::{LayerwisePolicy, ResidentUnitWindow};
 use std::collections::HashMap;
 
 /// Released identity and physical encoding retained by the common Muse assistant path.
@@ -251,7 +251,7 @@ impl MuseAssistantParameterDefinition {
         &self,
         format: WeightQuantization,
     ) -> Result<MuseAssistantConfig, String> {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let formats = self
             .parameters
             .logical_parameters()
@@ -282,7 +282,7 @@ impl MuseAssistantParameterDefinition {
                 .copied()
                 .or(uniform)
                 .map(Into::into)
-                .unwrap_or(eredu_checkpoint::LinearFormat::Dense)
+                .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense)
         };
         let project = || -> Result<ParameterScopes, Error> {
             Ok(match &self.scopes {
@@ -358,7 +358,9 @@ impl MuseAssistantParameterDefinition {
     }
 
     /// Projects the released GGUF geometry and naming extensions without rebuilding parameters.
-    pub fn gguf_plan(&self) -> Result<eredu_checkpoint::schema::GgufCheckpointPlan, String> {
+    pub fn gguf_plan(
+        &self,
+    ) -> Result<oi_kit_inference_checkpoint::schema::GgufCheckpointPlan, String> {
         super::checkpoint::gguf_plan(&self.parameters, &self.config)
     }
 
@@ -473,7 +475,7 @@ pub struct MuseAssistantRow<T> {
 impl MuseAssistantConstruction {
     pub(crate) fn with_materialization_precisions(
         mut self,
-        tasks: &[eredu_runtime::ReplicatedTextMaterializationTask],
+        tasks: &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
     ) -> Self {
         self.definition.compute_precisions =
             crate::linear_format::floating_compute_precisions(tasks);
@@ -493,8 +495,14 @@ impl MuseAssistantConstruction {
     }
     pub(crate) fn partition_tensor_parallel(
         &self,
-        rank: eredu_core::ParallelRankTopology,
-    ) -> Result<(Self, eredu_runtime::ArchitectureParameterDescription), Error> {
+        rank: oi_kit_inference_core::ParallelRankTopology,
+    ) -> Result<
+        (
+            Self,
+            oi_kit_inference_runtime::ArchitectureParameterDescription,
+        ),
+        Error,
+    > {
         let (definition, parameters) = self.definition.partition_tensor_parallel(rank)?;
         Ok((Self { definition }, parameters))
     }

@@ -1,10 +1,10 @@
 //! Typed waveform construction, parameter ownership, and encoding projections.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolutionSpec, ConvolutionActivation, DeclareLogicalParameters, Error,
     LinearSpec, LogicalParameterDeclaration, NormalizationConstructionSpec, ParameterSpec,
 };
-use eredu_runtime::{MemberSharding, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_runtime::{MemberSharding, ParameterGroupSpec, ParameterRole};
 
 use super::{AudioPolicy, AudioUnitKind};
 
@@ -20,7 +20,7 @@ pub(crate) struct PatchSpec {
 pub(crate) struct ConvSpec {
     pub convolution: CausalDepthwiseConvolutionSpec,
     pub norm: NormalizationConstructionSpec,
-    pub network: eredu_nn::UnaryFeedForwardSpec,
+    pub network: oi_kit_inference_nn::UnaryFeedForwardSpec,
 }
 #[derive(Debug, Clone)]
 pub(crate) struct ProjectionSpec {
@@ -48,7 +48,7 @@ impl DeclareLogicalParameters for ConvSpec {
         if self.norm.dimensions != width
             || self.network.up.input != width
             || self.network.down.output != width
-            || self.network.activation != eredu_nn::UnaryActivation::Gelu
+            || self.network.activation != oi_kit_inference_nn::UnaryActivation::Gelu
             || self.network.up.bias.is_none()
             || self.network.down.bias.is_none()
             || self.convolution.bias.is_none()
@@ -90,7 +90,7 @@ fn linear(
     name: &str,
     input: i32,
     output: i32,
-    arithmetic: eredu_nn::LinearArithmetic,
+    arithmetic: oi_kit_inference_nn::LinearArithmetic,
 ) -> Result<LinearSpec, Error> {
     let weight = format!("{name}.weight");
     Ok(LinearSpec {
@@ -119,7 +119,7 @@ fn norm(
 }
 impl UnitSpec {
     fn new(config: &AudioPolicy, kind: AudioUnitKind) -> Result<Self, Error> {
-        use eredu_nn::LinearArithmetic::{ChannelMajorAffine, RowMajorAffine};
+        use oi_kit_inference_nn::LinearArithmetic::{ChannelMajorAffine, RowMajorAffine};
         let root = kind.path();
         Ok(match kind {
             AudioUnitKind::Patch { stage } => {
@@ -154,7 +154,8 @@ impl UnitSpec {
                 let intermediate = config.intermediate_size(stage)?;
                 Self::Convolution(ConvSpec {
                     convolution: CausalDepthwiseConvolutionSpec {
-                        arithmetic: eredu_nn::ConvolutionArithmetic::FourLaneFloat32Affine,
+                        arithmetic:
+                            oi_kit_inference_nn::ConvolutionArithmetic::FourLaneFloat32Affine,
                         dilation: 1,
                         channels: width,
                         kernel_size: config.conv_kernel_size,
@@ -173,12 +174,12 @@ impl UnitSpec {
                             .map_err(Error::backend)?,
                     )
                     .with_reduction(
-                        eredu_nn::NormalizationReduction::ChannelMajor {
+                        oi_kit_inference_nn::NormalizationReduction::ChannelMajor {
                             grouped_channels: false,
                         },
                     )?,
                     // Four ordered FP32 dot sums precede product rounding and bias.
-                    network: eredu_nn::UnaryFeedForwardSpec {
+                    network: oi_kit_inference_nn::UnaryFeedForwardSpec {
                         up: linear(
                             config,
                             &format!("{root}.mlp.fc1"),
@@ -193,7 +194,7 @@ impl UnitSpec {
                             width,
                             RowMajorAffine,
                         )?,
-                        activation: eredu_nn::UnaryActivation::Gelu,
+                        activation: oi_kit_inference_nn::UnaryActivation::Gelu,
                     },
                 })
             }
@@ -225,7 +226,7 @@ impl UnitSpec {
         }
     }
     pub fn parameter_groups(&self, kind: AudioUnitKind) -> Result<Vec<ParameterGroupSpec>, Error> {
-        Ok(vec![eredu_runtime::logical_parameter_group(
+        Ok(vec![oi_kit_inference_runtime::logical_parameter_group(
             kind.path(),
             ParameterRole::Replicated,
             None,
@@ -257,8 +258,10 @@ impl Declarations {
             .map(|kind| Ok((kind, UnitSpec::new(config, kind)?)))
             .collect::<Result<Vec<_>, Error>>()?;
         let declarations = Self { units };
-        eredu_nn::validate_logical_parameter_topology(&declarations.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declarations.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         declarations.validate_format_references(config)?;
         Ok(declarations)
     }
@@ -288,7 +291,7 @@ impl Declarations {
                 spec.format = format;
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         self.validate_format_references(policy)
     }

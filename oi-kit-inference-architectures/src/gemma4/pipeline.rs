@@ -2,8 +2,8 @@
 
 use std::{collections::HashMap, ops::Range};
 
-use eredu_core::{cache::LayerCachePolicy, AttentionPolicy, LayerSchedule};
-use eredu_runtime::{StateError, StateLayout};
+use oi_kit_inference_core::{cache::LayerCachePolicy, AttentionPolicy, LayerSchedule};
+use oi_kit_inference_runtime::{StateError, StateLayout};
 
 use super::ModelArgs;
 
@@ -11,8 +11,8 @@ use super::ModelArgs;
 pub(crate) fn media_transport(
     args: &super::FamilyConfig,
     group: usize,
-) -> eredu_runtime::ArchitectureGroupTransport {
-    use eredu_runtime::*;
+) -> oi_kit_inference_runtime::ArchitectureGroupTransport {
+    use oi_kit_inference_runtime::*;
     let (kind, first, last) = match group {
         0 => (
             ArchitectureGroupKind::VisionEncoder,
@@ -59,7 +59,7 @@ pub(crate) fn receiver_caches(args: &ModelArgs, units: Range<usize>) -> Vec<(usi
     for (layer, policy) in args.layer_schedule.iter().enumerate() {
         if policy.key_value.publishes_state() {
             publishers.insert(policy.attention, layer);
-        } else if policy.key_value == eredu_nn::AttentionStateSource::Shared
+        } else if policy.key_value == oi_kit_inference_nn::AttentionStateSource::Shared
             && units.contains(&layer)
         {
             let publisher = publishers[&policy.attention];
@@ -82,7 +82,7 @@ pub(crate) fn attention_cache_owner(
         return None;
     }
     let policy = args.layer_policy(layer)?;
-    if policy.key_value != eredu_nn::AttentionStateSource::Shared {
+    if policy.key_value != oi_kit_inference_nn::AttentionStateSource::Shared {
         return Some(layer);
     }
     let publisher = (0..layer).rev().find(|&candidate| {
@@ -95,7 +95,7 @@ pub(crate) fn attention_cache_owner(
     (units.start..=layer).find(|&candidate| {
         let consumer = args.layer_policy(candidate).expect("local layer");
         consumer.attention == policy.attention
-            && consumer.key_value == eredu_nn::AttentionStateSource::Shared
+            && consumer.key_value == oi_kit_inference_nn::AttentionStateSource::Shared
     })
 }
 

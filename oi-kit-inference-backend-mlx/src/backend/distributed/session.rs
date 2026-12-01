@@ -9,11 +9,11 @@ use std::sync::Arc;
 /// backend session.
 #[derive(Debug, Clone)]
 pub struct MlxDistributedSession {
-    manifest: Arc<eredu_core::communication::CommunicationManifest>,
+    manifest: Arc<oi_kit_inference_core::communication::CommunicationManifest>,
     communicators: ParallelCommunicators,
     stream: Stream,
     world: NativeGroup,
-    pub(super) authority: eredu_core::communication::CommunicationAuthority,
+    pub(super) authority: oi_kit_inference_core::communication::CommunicationAuthority,
 }
 
 impl MlxDistributedSession {
@@ -25,11 +25,12 @@ impl MlxDistributedSession {
         &self,
         tensor: &MlxTensor,
         stream: &Stream,
-        wait: eredu_core::BoundedCompletionWait,
-    ) -> Result<eredu_core::BoundedCompletionOutcome, Error> {
-        use eredu_core::BoundedCompletion;
+        wait: oi_kit_inference_core::BoundedCompletionWait,
+    ) -> Result<oi_kit_inference_core::BoundedCompletionOutcome, Error> {
+        use oi_kit_inference_core::BoundedCompletion;
         self.ensure_active()?;
-        let operation = eredu_core::communication::CommunicationOperation::FailureAgreement;
+        let operation =
+            oi_kit_inference_core::communication::CommunicationOperation::FailureAgreement;
         let completion = MlxCommunicationCompletion::submit(
             [tensor.as_array()],
             vec![tensor.as_array().clone()],
@@ -47,7 +48,7 @@ impl MlxDistributedSession {
 
     /// Realizes the groups and routes of one agreed world binding.
     pub fn from_prepared(
-        prepared: eredu_core::communication::WorldCommunicationBinding<
+        prepared: oi_kit_inference_core::communication::WorldCommunicationBinding<
             crate::native::NativeWorldManifestTransport<'_>,
         >,
     ) -> Result<Self, Error> {
@@ -72,7 +73,9 @@ impl MlxDistributedSession {
     }
 
     /// Common setup identity retained alongside the actual communication owner.
-    pub fn session_identity(&self) -> eredu_core::communication::CommunicationSessionIdentity {
+    pub fn session_identity(
+        &self,
+    ) -> oi_kit_inference_core::communication::CommunicationSessionIdentity {
         self.communicators.session_identity()
     }
 
@@ -88,14 +91,14 @@ impl MlxDistributedSession {
     /// Reports the exact manifest retained by the native realization.
     pub(crate) fn communication_manifest(
         &self,
-    ) -> &eredu_core::communication::CommunicationManifest {
+    ) -> &oi_kit_inference_core::communication::CommunicationManifest {
         &self.manifest
     }
 
     /// Validates the retained native realization without creating communication resources.
     pub(crate) fn validate_selected_manifest(
         &self,
-        manifest: &eredu_core::communication::CommunicationManifest,
+        manifest: &oi_kit_inference_core::communication::CommunicationManifest,
     ) -> Result<(), Error> {
         if self.manifest.as_ref() != manifest {
             return Err(Error::Parallel(
@@ -106,7 +109,9 @@ impl MlxDistributedSession {
     }
 
     /// Returns the shared authority for the selected rank communication.
-    pub(crate) const fn authority(&self) -> &eredu_core::communication::CommunicationAuthority {
+    pub(crate) const fn authority(
+        &self,
+    ) -> &oi_kit_inference_core::communication::CommunicationAuthority {
         &self.authority
     }
 
@@ -148,7 +153,8 @@ impl MlxDistributedSession {
     pub(crate) fn text_preparation_admission(
         &self,
         words: usize,
-    ) -> Result<Option<eredu_core::run_preparation::TextPreparationAdmission>, Error> {
+    ) -> Result<Option<oi_kit_inference_core::run_preparation::TextPreparationAdmission>, Error>
+    {
         let Some(policy) = self.manifest.completion_policy() else {
             return Ok(None);
         };
@@ -156,9 +162,9 @@ impl MlxDistributedSession {
             control_gather_storage(self.manifest.world_size(), words)
                 .ok_or_else(|| Error::Parallel("text preparation native bound overflow".into()))?;
         Ok(Some(
-            eredu_core::run_preparation::TextPreparationAdmission {
+            oi_kit_inference_core::run_preparation::TextPreparationAdmission {
                 identity: self.session_identity(),
-                native_usage: eredu_core::run_preparation::TextPreparationUsage {
+                native_usage: oi_kit_inference_core::run_preparation::TextPreparationUsage {
                     attempts: 0,
                     retained_bytes,
                     host_bytes,
@@ -171,7 +177,7 @@ impl MlxDistributedSession {
     fn submission_error(
         &self,
         error: impl std::error::Error + Send + Sync + 'static,
-        operation: eredu_core::communication::CommunicationOperation,
+        operation: oi_kit_inference_core::communication::CommunicationOperation,
     ) -> Error {
         Error::Other(Box::new(
             self.authority.submission_failure(error, operation, None),
@@ -184,7 +190,7 @@ impl MlxDistributedSession {
         retained: Vec<Array>,
         count_buffers: Vec<Vec<usize>>,
         group: Group,
-        operation: eredu_core::communication::CommunicationOperation,
+        operation: oi_kit_inference_core::communication::CommunicationOperation,
     ) -> Result<Submission<MlxTensor, DistributedCompletion<MlxTensor>>, Error> {
         let value = MlxTensor::from_array(output.clone());
         let completion = DistributedCompletion::submit_authorized(
@@ -271,7 +277,7 @@ impl DistributedSession for MlxDistributedSession {
             distributed::all_sum(input.as_array(), &group, &self.stream).map_err(|error| {
                 self.submission_error(
                     error,
-                    eredu_core::communication::CommunicationOperation::AllReduceSum,
+                    oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum,
                 )
             })?;
         self.selected_submission(
@@ -279,7 +285,7 @@ impl DistributedSession for MlxDistributedSession {
             vec![input.as_array().clone(), output],
             Vec::new(),
             group,
-            eredu_core::communication::CommunicationOperation::AllReduceSum,
+            oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum,
         )
     }
 
@@ -294,7 +300,7 @@ impl DistributedSession for MlxDistributedSession {
             distributed::all_gather(input.as_array(), &group, &self.stream).map_err(|error| {
                 self.submission_error(
                     error,
-                    eredu_core::communication::CommunicationOperation::AllGatherEven,
+                    oi_kit_inference_core::communication::CommunicationOperation::AllGatherEven,
                 )
             })?;
         self.selected_submission(
@@ -302,7 +308,7 @@ impl DistributedSession for MlxDistributedSession {
             vec![input.as_array().clone(), output],
             Vec::new(),
             group,
-            eredu_core::communication::CommunicationOperation::AllGatherEven,
+            oi_kit_inference_core::communication::CommunicationOperation::AllGatherEven,
         )
     }
 
@@ -325,7 +331,7 @@ impl DistributedSession for MlxDistributedSession {
         .map_err(|error| {
             self.submission_error(
                 error,
-                eredu_core::communication::CommunicationOperation::VariableAllToAll,
+                oi_kit_inference_core::communication::CommunicationOperation::VariableAllToAll,
             )
         })?;
         self.selected_submission(
@@ -333,7 +339,7 @@ impl DistributedSession for MlxDistributedSession {
             vec![input.as_array().clone(), output],
             vec![send_counts.to_vec(), receive_counts.to_vec()],
             group,
-            eredu_core::communication::CommunicationOperation::VariableAllToAll,
+            oi_kit_inference_core::communication::CommunicationOperation::VariableAllToAll,
         )
     }
 
@@ -349,7 +355,7 @@ impl DistributedSession for MlxDistributedSession {
             distributed::send(input.as_array(), peer, &group, &self.stream).map_err(|error| {
                 self.submission_error(
                     error,
-                    eredu_core::communication::CommunicationOperation::SendReceive,
+                    oi_kit_inference_core::communication::CommunicationOperation::SendReceive,
                 )
             })?;
         self.selected_submission(
@@ -357,7 +363,7 @@ impl DistributedSession for MlxDistributedSession {
             vec![input.as_array().clone(), output],
             Vec::new(),
             group,
-            eredu_core::communication::CommunicationOperation::SendReceive,
+            oi_kit_inference_core::communication::CommunicationOperation::SendReceive,
         )
     }
 
@@ -380,7 +386,7 @@ impl DistributedSession for MlxDistributedSession {
         .map_err(|error| {
             self.submission_error(
                 error,
-                eredu_core::communication::CommunicationOperation::SendReceive,
+                oi_kit_inference_core::communication::CommunicationOperation::SendReceive,
             )
         })?;
         self.selected_submission(
@@ -388,23 +394,23 @@ impl DistributedSession for MlxDistributedSession {
             vec![output],
             Vec::new(),
             group,
-            eredu_core::communication::CommunicationOperation::SendReceive,
+            oi_kit_inference_core::communication::CommunicationOperation::SendReceive,
         )
     }
 
     fn all_gather_words(&self, local: &[u32]) -> Result<Vec<u32>, Error> {
         let output =
-            <Self as eredu_core::consensus::BoundedConsensusTransport>::submit_all_gather_words(
+            <Self as oi_kit_inference_core::consensus::BoundedConsensusTransport>::submit_all_gather_words(
                 self, local,
             )?
             .wait()?;
-        <Self as eredu_core::consensus::BoundedConsensusTransport>::resolve_all_gather_words(
+        <Self as oi_kit_inference_core::consensus::BoundedConsensusTransport>::resolve_all_gather_words(
             self, output,
         )
     }
 }
 
-impl eredu_core::consensus::ConsensusTransport for MlxDistributedSession {
+impl oi_kit_inference_core::consensus::ConsensusTransport for MlxDistributedSession {
     type Error = Error;
 
     fn participant_count(&self) -> usize {
@@ -416,7 +422,7 @@ impl eredu_core::consensus::ConsensusTransport for MlxDistributedSession {
     }
 }
 
-impl eredu_core::consensus::BoundedConsensusTransport for MlxDistributedSession {
+impl oi_kit_inference_core::consensus::BoundedConsensusTransport for MlxDistributedSession {
     type Completion = MlxCommunicationCompletion;
     type GatherOutput = MlxTensor;
 
@@ -429,7 +435,7 @@ impl eredu_core::consensus::BoundedConsensusTransport for MlxDistributedSession 
             .map_err(|_| Error::Parallel("distributed metadata exceeds i32".into()))?;
         let local = Array::from_slice(local, &[length]);
         let group = self.communicators.control_world().clone();
-        let operation = eredu_core::communication::CommunicationOperation::AllGatherEven;
+        let operation = oi_kit_inference_core::communication::CommunicationOperation::AllGatherEven;
         let gathered = distributed::all_gather(&local, &group, &self.stream)
             .map_err(|error| self.submission_error(error, operation))?;
         let completion = MlxCommunicationCompletion::submit(
@@ -456,27 +462,30 @@ impl eredu_core::consensus::BoundedConsensusTransport for MlxDistributedSession 
     }
 }
 
-impl eredu_core::capture::PartitionCaptureTransport for MlxDistributedSession {
+impl oi_kit_inference_core::capture::PartitionCaptureTransport for MlxDistributedSession {
     fn capture_rank(&self) -> usize {
         self.manifest.rank()
     }
 
-    fn capture_wait(&self) -> Option<eredu_core::BoundedCompletionWait> {
+    fn capture_wait(&self) -> Option<oi_kit_inference_core::BoundedCompletionWait> {
         self.authority
             .completion_policy()
             .map(|policy| policy.bounded_wait())
     }
 
-    fn ensure_capture_active(&self) -> Result<(), eredu_core::BackendFailure> {
+    fn ensure_capture_active(&self) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.ensure_active()
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn estimate_capture_gather(
         &self,
         local_words: usize,
-    ) -> Result<eredu_core::capture::CaptureUsage, eredu_core::capture::CaptureError> {
-        use eredu_core::capture::{CaptureError, CaptureUsage};
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureUsage,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
+        use oi_kit_inference_core::capture::{CaptureError, CaptureUsage};
         let (retained_bytes, host_bytes) =
             control_gather_storage(self.manifest.world_size(), local_words)
                 .ok_or(CaptureError::Overflow)?;
@@ -489,28 +498,33 @@ impl eredu_core::capture::PartitionCaptureTransport for MlxDistributedSession {
 
     fn fence_capture_exchange(&self) {
         self.authority.fence(
-            eredu_core::communication::CommunicationOperation::AllGatherEven,
+            oi_kit_inference_core::communication::CommunicationOperation::AllGatherEven,
             None,
         );
     }
 }
 
 // Native input/output, conservative staging, and exact completion metadata.
-impl eredu_core::parameters::ParameterOperationTransport for MlxDistributedSession {
+impl oi_kit_inference_core::parameters::ParameterOperationTransport for MlxDistributedSession {
     fn parameter_rank(&self) -> usize {
         self.manifest.rank()
     }
-    fn parameter_setup(&self) -> eredu_core::communication::CommunicationSessionIdentity {
+    fn parameter_setup(
+        &self,
+    ) -> oi_kit_inference_core::communication::CommunicationSessionIdentity {
         self.session_identity()
     }
     fn parameter_wait(
         &self,
-    ) -> Result<eredu_core::BoundedCompletionWait, eredu_core::parameters::ParameterError> {
+    ) -> Result<
+        oi_kit_inference_core::BoundedCompletionWait,
+        oi_kit_inference_core::parameters::ParameterError,
+    > {
         self.authority
             .completion_policy()
             .map(|policy| policy.bounded_wait())
             .ok_or_else(|| {
-                eredu_core::parameters::ParameterError::Unsupported(
+                oi_kit_inference_core::parameters::ParameterError::Unsupported(
                     "parameter control needs bounded completion".into(),
                 )
             })
@@ -518,26 +532,29 @@ impl eredu_core::parameters::ParameterOperationTransport for MlxDistributedSessi
     fn estimate_parameter_gather(
         &self,
         words: usize,
-    ) -> Result<eredu_core::capture::CaptureUsage, eredu_core::parameters::ParameterError> {
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureUsage,
+        oi_kit_inference_core::parameters::ParameterError,
+    > {
         let (retained_bytes, host_bytes) =
             control_gather_storage(self.manifest.world_size(), words)
-                .ok_or(eredu_core::parameters::ParameterError::Overflow)?;
-        Ok(eredu_core::capture::CaptureUsage {
+                .ok_or(oi_kit_inference_core::parameters::ParameterError::Overflow)?;
+        Ok(oi_kit_inference_core::capture::CaptureUsage {
             retained_bytes,
             host_bytes,
             ..Default::default()
         })
     }
-    fn ensure_parameter_active(&self) -> Result<(), eredu_core::BackendFailure> {
+    fn ensure_parameter_active(&self) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.ensure_active()
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
     fn fail_parameter_operation(
         &self,
-        _error: &eredu_core::parameters::ParameterCoordinationError,
+        _error: &oi_kit_inference_core::parameters::ParameterCoordinationError,
     ) {
         self.authority.fence(
-            eredu_core::communication::CommunicationOperation::AllGatherEven,
+            oi_kit_inference_core::communication::CommunicationOperation::AllGatherEven,
             None,
         );
     }
@@ -559,17 +576,17 @@ fn control_gather_storage(participants: usize, local_words: usize) -> Option<(u6
     ))
 }
 
-impl eredu_core::run_preparation::TextPreparationTransport for MlxDistributedSession {
+impl oi_kit_inference_core::run_preparation::TextPreparationTransport for MlxDistributedSession {
     fn preparation_rank(&self) -> usize {
         self.manifest.rank()
     }
-    fn ensure_preparation_active(&self) -> Result<(), eredu_core::BackendFailure> {
+    fn ensure_preparation_active(&self) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.ensure_active()
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
     fn fence_preparation(&self) {
         self.authority.fence(
-            eredu_core::communication::CommunicationOperation::AllGatherEven,
+            oi_kit_inference_core::communication::CommunicationOperation::AllGatherEven,
             None,
         );
     }
@@ -580,10 +597,10 @@ impl MlxDistributedSession {
         &self,
         members: &[usize],
     ) -> Result<
-        &eredu_core::communication::CommunicationGroupDescriptor,
-        eredu_core::capture::CaptureError,
+        &oi_kit_inference_core::communication::CommunicationGroupDescriptor,
+        oi_kit_inference_core::capture::CaptureError,
     > {
-        use eredu_core::capture::CaptureError;
+        use oi_kit_inference_core::capture::CaptureError;
 
         let descriptor = self
             .communicators
@@ -593,12 +610,12 @@ impl MlxDistributedSession {
                 group.members() == members
                     && group.requirements().operations().iter().any(|operation| {
                         operation.operation()
-                            == eredu_core::communication::CommunicationOperation::FailureAgreement
+                            == oi_kit_inference_core::communication::CommunicationOperation::FailureAgreement
                             && operation.exact_completion()
                     })
             })
             .ok_or_else(|| {
-                eredu_core::capture::CaptureError::Unsupported(
+                oi_kit_inference_core::capture::CaptureError::Unsupported(
                     "capture hook group has no selected exact failure agreement".into(),
                 )
             })?;
@@ -627,14 +644,17 @@ impl MlxDistributedSession {
     }
 }
 
-impl eredu_core::capture::PartitionCaptureHookTransport for MlxDistributedSession {
+impl oi_kit_inference_core::capture::PartitionCaptureHookTransport for MlxDistributedSession {
     type HookOutput = crate::backend::runtime::distributed::completion::MlxFailureAgreement;
 
     fn estimate_capture_hook(
         &self,
         members: &[usize],
-    ) -> Result<eredu_core::capture::CaptureUsage, eredu_core::capture::CaptureError> {
-        use eredu_core::capture::{add, mul, CaptureUsage};
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureUsage,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
+        use oi_kit_inference_core::capture::{add, mul, CaptureUsage};
         self.capture_hook_descriptor(members)?;
         // Scalar input/output, conservative logical reduction temporaries and
         // exact event/host-status storage. Private allocator workspace is excluded.
@@ -650,7 +670,7 @@ impl eredu_core::capture::PartitionCaptureHookTransport for MlxDistributedSessio
         members: &[usize],
         success: bool,
     ) -> Result<Submission<Self::HookOutput, MlxCommunicationCompletion>, Error> {
-        use eredu_core::communication::FailureAgreementBackend;
+        use oi_kit_inference_core::communication::FailureAgreementBackend;
         self.ensure_active()?;
         let descriptor = self
             .capture_hook_descriptor(members)
@@ -661,7 +681,8 @@ impl eredu_core::capture::PartitionCaptureHookTransport for MlxDistributedSessio
             .ok_or_else(|| {
                 Error::Parallel("capture hook invoked outside its selected group".into())
             })?;
-        let operation = eredu_core::communication::CommunicationOperation::FailureAgreement;
+        let operation =
+            oi_kit_inference_core::communication::CommunicationOperation::FailureAgreement;
         let submission = crate::backend::nn::shared::MlxNeuralBackend::agree_success(
             success,
             None,
@@ -678,13 +699,13 @@ impl eredu_core::capture::PartitionCaptureHookTransport for MlxDistributedSessio
     }
 
     fn resolve_capture_hook(&self, output: Self::HookOutput) -> Result<bool, Error> {
-        use eredu_core::communication::FailureAgreementBackend;
+        use oi_kit_inference_core::communication::FailureAgreementBackend;
         crate::backend::nn::shared::MlxNeuralBackend::resolve_failure_agreement(output)
             .map_err(Into::into)
     }
 }
 
-impl eredu_core::communication::RankCommunication for MlxDistributedSession {
+impl oi_kit_inference_core::communication::RankCommunication for MlxDistributedSession {
     type Backend = crate::backend::nn::shared::MlxNeuralBackend;
     type Group = Group;
     type Parallel = Group;
@@ -717,7 +738,7 @@ impl eredu_core::communication::RankCommunication for MlxDistributedSession {
                 .iter()
                 .any(|requirement| {
                     requirement.operation()
-                        == eredu_core::communication::CommunicationOperation::FailureAgreement
+                        == oi_kit_inference_core::communication::CommunicationOperation::FailureAgreement
                         && requirement.exact_completion()
                 })
         {
@@ -729,9 +750,9 @@ impl eredu_core::communication::RankCommunication for MlxDistributedSession {
 
     fn into_rank_resources(
         self,
-        manifest: &eredu_core::communication::CommunicationManifest,
+        manifest: &oi_kit_inference_core::communication::CommunicationManifest,
     ) -> Result<
-        eredu_core::communication::RankCommunicationResources<
+        oi_kit_inference_core::communication::RankCommunicationResources<
             crate::backend::nn::shared::MlxNeuralBackend,
             Group,
             Self::Route,
@@ -741,12 +762,14 @@ impl eredu_core::communication::RankCommunication for MlxDistributedSession {
     > {
         self.validate_selected_manifest(manifest)?;
         let (groups, routes) = self.communicators.into_partition_resources(manifest)?;
-        Ok(eredu_core::communication::RankCommunicationResources {
-            groups,
-            routes,
-            metadata: crate::backend::nn::shared::MlxCommunicationTensorMetadata,
-            authority: self.authority,
-            executor: self.stream,
-        })
+        Ok(
+            oi_kit_inference_core::communication::RankCommunicationResources {
+                groups,
+                routes,
+                metadata: crate::backend::nn::shared::MlxCommunicationTensorMetadata,
+                authority: self.authority,
+                executor: self.stream,
+            },
+        )
     }
 }

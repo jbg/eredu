@@ -18,10 +18,10 @@ pub fn finish_prediction_state_operation<T, E>(
     recovery: Result<(), E>,
 ) -> Result<T, E>
 where
-    E: std::error::Error + Send + Sync + 'static + From<eredu_core::BackendFailure>,
+    E: std::error::Error + Send + Sync + 'static + From<oi_kit_inference_core::BackendFailure>,
 {
     match (operation, recovery) {
-        (Err(operation), Err(recovery)) => Err(eredu_core::BackendFailure::from_error(
+        (Err(operation), Err(recovery)) => Err(oi_kit_inference_core::BackendFailure::from_error(
             PredictionStateRecoveryFailure {
                 operation,
                 recovery,
@@ -56,7 +56,7 @@ where
         map_error: impl Fn(ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>) -> E,
     ) -> Result<T, E>
     where
-        E: std::error::Error + Send + Sync + 'static + From<eredu_core::BackendFailure>,
+        E: std::error::Error + Send + Sync + 'static + From<oi_kit_inference_core::BackendFailure>,
     {
         self.exchange_prediction_target_state(lane, context)
             .map_err(&map_error)?;

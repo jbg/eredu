@@ -7,21 +7,25 @@ use std::{borrow::Borrow, ops::Range, sync::Arc};
 /// and retain the complete decoder ingress between bounded decoder invocations.
 #[derive(Clone)]
 pub struct DecoderPrefillRequest<T, P> {
-    input: Arc<(eredu_core::PreparedModelInput<T>, AdmittedCompositeInput<P>)>,
+    input: Arc<(
+        oi_kit_inference_core::PreparedModelInput<T>,
+        AdmittedCompositeInput<P>,
+    )>,
     tokens: usize,
 }
 
 impl<T, P> DecoderPrefillRequest<T, P> {
     /// Retains exact prepared tensors and their architecture admission.
     pub fn new(
-        prepared: eredu_core::PreparedModelInput<T>,
+        prepared: oi_kit_inference_core::PreparedModelInput<T>,
         admitted: AdmittedCompositeInput<P>,
-    ) -> Result<Self, eredu_nn::Error> {
-        PreparedCompositeInput::new(&prepared, &admitted).map_err(eredu_nn::Error::backend)?;
-        let tokens =
-            i32::try_from(admitted.decoder_positions()).map_err(eredu_nn::Error::backend)? as usize;
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
+        PreparedCompositeInput::new(&prepared, &admitted)
+            .map_err(oi_kit_inference_nn::Error::backend)?;
+        let tokens = i32::try_from(admitted.decoder_positions())
+            .map_err(oi_kit_inference_nn::Error::backend)? as usize;
         if tokens == 0 {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "composite prefill request is empty",
             ));
         }
@@ -40,7 +44,7 @@ where
     R: ComponentResourceAccess<B, K> + 'static,
     S: RuntimeState<B>,
     K: CompositeComponentKernel<B, S>,
-    K::Error: From<eredu_nn::Error>,
+    K::Error: From<oi_kit_inference_nn::Error>,
 {
     // Progress is committed on every rank. Only decoder-ingress owners retain
     // the assembled input; downstream/encoder-only stages receive activations.
@@ -59,7 +63,7 @@ where
     ) -> Result<O, K::Error> {
         let input = PreparedCompositeInput::new(&self.input.0, &self.input.1)
             .and_then(|input| input.with_decoder_chunk(range, continuation))
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         Ok(operation(
             <K as CompositeComponentKernel<B, S>>::prepared_input(input),
         ))
@@ -85,19 +89,23 @@ where
 /// payloads; observation and state-copy budgets remain with the session.
 #[derive(Clone)]
 pub struct SingleCompositePrefillRequest<T, P> {
-    input: std::sync::Arc<(eredu_core::PreparedModelInput<T>, AdmittedCompositeInput<P>)>,
+    input: std::sync::Arc<(
+        oi_kit_inference_core::PreparedModelInput<T>,
+        AdmittedCompositeInput<P>,
+    )>,
     tokens: usize,
 }
 
 impl<T, P> SingleCompositePrefillRequest<T, P> {
     /// Couples owned prepared tensors to their exact admission.
     pub fn new(
-        prepared: eredu_core::PreparedModelInput<T>,
+        prepared: oi_kit_inference_core::PreparedModelInput<T>,
         admitted: AdmittedCompositeInput<P>,
-    ) -> Result<Self, eredu_nn::Error> {
-        PreparedCompositeInput::new(&prepared, &admitted).map_err(eredu_nn::Error::backend)?;
-        let tokens =
-            usize::try_from(admitted.decoder_positions()).map_err(eredu_nn::Error::backend)?;
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
+        PreparedCompositeInput::new(&prepared, &admitted)
+            .map_err(oi_kit_inference_nn::Error::backend)?;
+        let tokens = usize::try_from(admitted.decoder_positions())
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         Ok(Self {
             input: std::sync::Arc::new((prepared, admitted)),
             tokens,
@@ -113,7 +121,7 @@ where
     R: ComponentResourceAccess<B, K> + 'static,
     S: RuntimeState<B>,
     K: CompositeComponentKernel<B, S>,
-    K::Error: From<eredu_nn::Error>,
+    K::Error: From<oi_kit_inference_nn::Error>,
 {
     type Continuation = ();
     fn token_count(&self) -> usize {
@@ -129,13 +137,13 @@ where
         operation: impl for<'a> FnOnce(K::Input<'a>) -> O,
     ) -> Result<O, K::Error> {
         if range != (0..self.tokens) {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "composite request has no partial invocation contract",
             )
             .into());
         }
         let paired = PreparedCompositeInput::new(&self.input.0, &self.input.1)
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         Ok(operation(
             <K as CompositeComponentKernel<B, S>>::prepared_input(paired),
         ))

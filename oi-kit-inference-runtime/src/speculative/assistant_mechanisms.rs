@@ -1,20 +1,22 @@
 //! Execution types and native mechanisms for conditioned prediction.
 
-use eredu_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding;
-use eredu_core::speculative::assistant::{ExternalAssistantBinder, ExternalAssistantOperators};
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding;
+use oi_kit_inference_core::speculative::assistant::{
+    ExternalAssistantBinder, ExternalAssistantOperators,
+};
 
 use crate::capture::SpeculativeCaptureMechanisms as _;
 
 use super::ExternalAssistantCache;
-use eredu_core::residency::parameter_binding::preflight_bindings;
-use eredu_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::residency::parameter_binding::preflight_bindings;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
 
-use eredu_checkpoint::store::CheckpointSource;
-use eredu_core::{
+use oi_kit_inference_checkpoint::store::CheckpointSource;
+use oi_kit_inference_core::{
     capability::ParameterMemoryFacts, residency::ParameterConversionRetentionEligibility,
     BackendFailure,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     memory_estimation::MemoryBytes,
@@ -31,20 +33,26 @@ pub trait ExternalAssistantModel: Sized + 'static {
     type Config: Clone + std::fmt::Debug;
 
     /// One true independently constructed parameter unit.
-    type Unit<B>: eredu_nn::Parameterized<B::Tensor> + 'static
+    type Unit<B>: oi_kit_inference_nn::Parameterized<B::Tensor> + 'static
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
 
     /// Execution container specialized to the selected ordinary parameter policy.
     /// It need not implement parameter traversal or cloning.
     type Execution<B, P>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
 
     /// Extra device parameter bytes retained after first use.
     fn retained_derived_parameter_bytes<B, P>(_: &Self::Execution<B, P>) -> u64
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone,
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone,
     {
         0
     }
@@ -52,7 +60,9 @@ pub trait ExternalAssistantModel: Sized + 'static {
     /// Borrows the selected policy when the runtime owns independently acquired units.
     fn parameter_policy<B, P>(execution: &Self::Execution<B, P>) -> Option<&P>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
 }
 
 /// Unloaded module construction supplied by the portable model implementation.
@@ -61,9 +71,11 @@ pub trait ExternalAssistantConstruction: ExternalAssistantModel {
     type Geometry: Clone;
 
     /// Unloaded assistant module with exact parameter traversal.
-    type Module<B>: Clone + eredu_nn::Parameterized<B::Tensor>
+    type Module<B>: Clone + oi_kit_inference_nn::Parameterized<B::Tensor>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
 
     /// Maximum derived device parameter bytes retained outside acquired units.
     fn derived_parameter_bytes(_: &Self::Geometry) -> Option<u64> {
@@ -73,35 +85,41 @@ pub trait ExternalAssistantConstruction: ExternalAssistantModel {
     /// Constructs the unloaded module from prepared geometry.
     fn module<B>(
         geometry: Self::Geometry,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Module<B>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Module<B>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
 
     /// Constructs exactly one independently bound unit.
     fn build_execution_unit<B>(
         geometry: &Self::Geometry,
         ordinal: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Unit<B>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Unit<B>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
 
     /// Converts the module to execution form under the selected parameter policy.
     fn into_execution<B, P>(
         module: Self::Module<B>,
         policy: impl FnOnce(Vec<Self::Unit<B>>) -> P,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Self::Execution<B, P>, eredu_nn::Error>
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Self::Execution<B, P>, oi_kit_inference_nn::Error>
     where
-        B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + Clone;
+        B: oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + Clone;
 }
 
 /// Exact binding inputs for an already selected assistant. The source is restricted
 /// to the admitted parameter tasks and identifies the original encodings.
 pub struct PreparedAssistantBinding<A: ExternalAssistantConstruction> {
     /// Restricted checkpoint source for the admitted tasks.
-    pub source: eredu_checkpoint::store::SharedCheckpointSource,
+    pub source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     /// Unpartitioned module geometry used for parameter transforms.
     pub source_geometry: A::Geometry,
     /// Selected module geometry for this execution.
@@ -119,7 +137,8 @@ pub struct PreparedAssistantBinding<A: ExternalAssistantConstruction> {
     /// Selected parameter transform and sharding layout, when applicable.
     pub parameter_layout: Option<crate::LocalModelLayout>,
     /// Admitted retention policy for optional parameter conversions.
-    pub conversion_retention: Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+    pub conversion_retention:
+        Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     /// Portable memory equations for conditioned prediction, when available.
     pub memory_topology: Option<crate::memory_forecast::ConditionedPredictionTopology>,
 }
@@ -199,7 +218,7 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
         &self,
         memory: ParameterMemoryFacts,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeParameterMemoryObservation>,
+        Option<oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation>,
         BackendFailure,
     > {
         let Some(policy) = self.unit_policy() else {
@@ -216,7 +235,7 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
             )
             .map_err(BackendFailure::from_error)?;
         let derived = A::retained_derived_parameter_bytes::<B::Backend, _>(&self.module);
-        if let eredu_core::Observed::Available { value, .. } =
+        if let oi_kit_inference_core::Observed::Available { value, .. } =
             &mut parameters.current_device_resident_bytes
         {
             *value = value
@@ -224,7 +243,7 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
                 .ok_or_else(|| contract("assistant device parameter bytes overflow"))?;
         }
         Ok(Some(
-            eredu_core::speculative::SpeculativeParameterMemoryObservation {
+            oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation {
                 parameters,
                 parameter_conversions,
                 available: memory.available,
@@ -237,7 +256,9 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
     pub fn parameter_conversion_retention(
         &self,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
         BackendFailure,
     > {
         match self.unit_policy() {
@@ -245,7 +266,7 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
                 .offload()
                 .parameter_conversion_retention()
                 .clone()),
-            None => Ok(eredu_core::Observed::unsupported(
+            None => Ok(oi_kit_inference_core::Observed::unsupported(
                 "resident module construction has no conversion-retention ledger",
             )),
         }
@@ -255,12 +276,12 @@ impl<B: ExternalAssistantBinder, A: ExternalAssistantModel> InstalledExternalAss
     pub fn trim_parameter_conversions(
         &self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         let policy = self
             .unit_policy()
-            .ok_or(eredu_core::residency::ParameterConversionTrimError::Unsupported)?;
+            .ok_or(oi_kit_inference_core::residency::ParameterConversionTrimError::Unsupported)?;
         crate::LocalParameterRetention::trim_local_conversions(policy)
     }
 }
@@ -273,11 +294,11 @@ pub fn trim_external_assistant_conversions<
     target: &mut ExternalAssistantTarget<M>,
     assistant: &mut InstalledAssistantFor<M, A>,
 ) -> Result<
-    eredu_core::residency::ExecutionConversionRetentionTrimReport,
-    eredu_core::residency::ParameterConversionTrimError,
+    oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport,
+    oi_kit_inference_core::residency::ParameterConversionTrimError,
 > {
     Ok(
-        eredu_core::residency::ExecutionConversionRetentionTrimReport {
+        oi_kit_inference_core::residency::ExecutionConversionRetentionTrimReport {
             target: target.trim_parameter_conversions()?,
             external_drafter: Some(assistant.trim_parameter_conversions()?),
         },
@@ -291,9 +312,12 @@ pub fn external_assistant_conversion_retention<
 >(
     target: &ExternalAssistantTarget<M>,
     assistant: &InstalledAssistantFor<M, A>,
-) -> Result<Option<eredu_core::residency::ExecutionConversionRetentionReport>, BackendFailure> {
+) -> Result<
+    Option<oi_kit_inference_core::residency::ExecutionConversionRetentionReport>,
+    BackendFailure,
+> {
     Ok(Some(
-        eredu_core::residency::ExecutionConversionRetentionReport {
+        oi_kit_inference_core::residency::ExecutionConversionRetentionReport {
             target: target.parameter_conversion_retention()?,
             external_drafter: Some(assistant.parameter_conversion_retention()?),
         },
@@ -475,7 +499,7 @@ where
 }
 
 fn contract(error: &str) -> BackendFailure {
-    BackendFailure::from_error(eredu_nn::Error::backend(error.to_owned()))
+    BackendFailure::from_error(oi_kit_inference_nn::Error::backend(error.to_owned()))
 }
 
 /// Combines metadata-only native allocation bounds according to the selected residency.
@@ -508,7 +532,10 @@ fn assistant_parameter_memory<M: ExternalAssistantBinder>(
     let mut capacities = Vec::new();
     if independent_units || unknown.is_none() {
         for bindings in units {
-            let device = eredu_core::residency::parameter_binding::physical_binding_bytes(bindings)
+            let device =
+                oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes(
+                    bindings,
+                )
                 .map_err(BackendFailure::from_error)?;
             let host = mechanisms.unit_host_capacity(bindings)?;
             if independent_units {
@@ -603,8 +630,8 @@ pub trait SelectedAssistantExecutionVisitor<B: ExternalAssistantBinder> {
 /// Types shared by conditioned assistants at the final execution boundary.
 pub struct AssistantExecutorTypes<M>(std::marker::PhantomData<fn() -> M>);
 
-impl<M: ExternalAssistantExecutionMechanisms> eredu_core::speculative::GenerationExecutorTypes
-    for AssistantExecutorTypes<M>
+impl<M: ExternalAssistantExecutionMechanisms>
+    oi_kit_inference_core::speculative::GenerationExecutorTypes for AssistantExecutorTypes<M>
 {
     type Binding = crate::SelectedSpeculativeRealization;
     type Logits = M::Logits;
@@ -631,7 +658,7 @@ pub trait ExternalAssistantExecutorVisitor<
     fn execute<'run, E>(self, executor: &'run mut E) -> Self::Output
     where
         Self: 'run,
-        E: eredu_core::speculative::SpeculativeCacheFactory<
+        E: oi_kit_inference_core::speculative::SpeculativeCacheFactory<
                 crate::SelectedSpeculativeRealization,
                 Input = ExternalAssistantPrompt<M>,
                 Cache = ExternalAssistantCache<M::NativeCache>,
@@ -640,8 +667,9 @@ pub trait ExternalAssistantExecutorVisitor<
                 Completion = M::Completion,
                 Telemetry = (),
                 Error = M::Error,
-            > + eredu_core::speculative::GenerationExecutorCacheFactory<AssistantExecutorTypes<M>>
-            + 'run,
+            > + oi_kit_inference_core::speculative::GenerationExecutorCacheFactory<
+                AssistantExecutorTypes<M>,
+            > + 'run,
         E::Cache: 'static,
         E::TargetState: 'static,
         E::DraftState: 'static,
@@ -669,7 +697,7 @@ pub enum ExternalAssistantTransfer {
 
 /// Prompt carried by the portable assistant invocation.
 pub type ExternalAssistantPrompt<M> = crate::text_session_driver::PreparedTextPrompt<
-    <<M as ExternalAssistantExecutionMechanisms>::TargetTypes as eredu_core::backend::TextExecutableTypes>::InputTensor,
+    <<M as ExternalAssistantExecutionMechanisms>::TargetTypes as oi_kit_inference_core::backend::TextExecutableTypes>::InputTensor,
 >;
 
 /// Reads the prepared cache identity required by an external assistant.
@@ -699,39 +727,47 @@ pub type ExternalAssistantTarget<M> =
 pub trait ExternalAssistantExecutionMechanisms: 'static {
     /// Resolves cancellation and completion across the retained target session.
     fn coordinate_speculative_step(
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: Self::Context<'_>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure> {
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Self::Capture::coordinate_speculative_step(&context, local)
     }
 
     /// Agrees host preparation before any participant enters the next phase.
     fn agree_text_preparation(
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: Self::Context<'_>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
-    {
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Self::Capture::agree_text_preparation(&context, stage, status)
     }
 
     /// Agrees explicit commands without executing model work or restoring credits.
     fn coordinate_decoding_control(
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: Self::Context<'_>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Self::Capture::coordinate_decoding_control(&context, local)
     }
 
     /// Full score-row backing allowance for settled decoding handoffs.
     fn control_logits_estimate(
         _logits: &Self::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         None
     }
     /// Neutral neural backend used by the materialized assistant module.
-    type NeuralBackend: eredu_nn::GroupedNeuralBackend<Tensor = Self::Tensor>
-        + eredu_nn::DistributedNeuralBackend
+    type NeuralBackend: oi_kit_inference_nn::GroupedNeuralBackend<Tensor = Self::Tensor>
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + Clone;
     /// Native tensor and parameter binding for the portable assistant owner.
     type Binder: ExternalAssistantBinder<
@@ -740,9 +776,9 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
         ObservationError = Self::Error,
     >;
     /// Attention cache used by sequential assistant layers.
-    type AttentionCache: eredu_nn::AttentionCache<Self::Tensor>;
+    type AttentionCache: oi_kit_inference_nn::AttentionCache<Self::Tensor>;
     /// Physical values carried by the installed ordinary target.
-    type TargetTypes: eredu_core::backend::TextExecutableTypes<
+    type TargetTypes: oi_kit_inference_core::backend::TextExecutableTypes<
         Tensor = Self::Tensor,
         PredictionState = Self::NativeCache,
     >;
@@ -751,7 +787,7 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
     /// Opaque native target-cache checkpoint storage.
     type NativeCacheCheckpoint: 'static;
     /// Retained native tensor.
-    type Tensor: eredu_nn::Tensor + Clone;
+    type Tensor: oi_kit_inference_nn::Tensor + Clone;
     /// Native logits consumed by sampling.
     type Logits: Clone;
     /// Selected target/draft execution assignment.
@@ -767,7 +803,7 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
             Error = Self::Error,
         > + 'static;
     /// Exact verification completion.
-    type Completion: eredu_core::BoundedCompletion<Error = Self::Error>;
+    type Completion: oi_kit_inference_core::BoundedCompletion<Error = Self::Error>;
     /// Native mechanism failure.
     type Error: std::error::Error + Send + Sync + 'static;
 
@@ -782,17 +818,17 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
 
     /// Translates the original failure from the installed target.
     fn target_error(
-        error: <Self::TargetTypes as eredu_core::backend::TextExecutableTypes>::Error,
+        error: <Self::TargetTypes as oi_kit_inference_core::backend::TextExecutableTypes>::Error,
     ) -> Self::Error;
 
     /// Materializes an input part over the already produced native tokens.
     fn target_token_part(
         tokens: &Self::Tensor,
     ) -> Result<
-        eredu_core::PreparedInputPart<
-            <Self::TargetTypes as eredu_core::backend::TextExecutableTypes>::InputTensor,
+        oi_kit_inference_core::PreparedInputPart<
+            <Self::TargetTypes as oi_kit_inference_core::backend::TextExecutableTypes>::InputTensor,
         >,
-        <Self::TargetTypes as eredu_core::backend::TextExecutableTypes>::Error,
+        <Self::TargetTypes as oi_kit_inference_core::backend::TextExecutableTypes>::Error,
     >;
 
     /// Reads the installed target frontier, native capacity and parameter owners.
@@ -801,8 +837,8 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
         cache: &Self::NativeCache,
         additional: u64,
     ) -> Result<
-        Option<eredu_core::speculative::SpeculativeModelMemoryObservation>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation>,
+        oi_kit_inference_core::BackendFailure,
     > {
         target
             .continuation_memory_observation(cache, additional)
@@ -818,14 +854,14 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
     /// Unknown or foreign backing stays unknown; observation never evaluates work.
     fn tensor_backing_bytes(
         _tensors: &[&Self::Tensor],
-    ) -> Result<Option<u64>, eredu_core::BackendFailure> {
+    ) -> Result<Option<u64>, oi_kit_inference_core::BackendFailure> {
         Ok(None)
     }
 
     /// Known bound for an isolated reusable target-cache checkpoint.
     fn control_cache_estimate(
         _cache: &Self::NativeCache,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         None
     }
     /// Complete conservative logical tensor-copy bound.
@@ -864,7 +900,7 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
     /// Replicated execution requires no tensor communicator.
     fn assistant_parallel_context<'a>(
         context: Self::Context<'a>,
-        requirements: &eredu_core::communication::CommunicationGroupRequirements,
+        requirements: &oi_kit_inference_core::communication::CommunicationGroupRequirements,
     ) -> Result<Option<&'a <Self::NeuralBackend as NeuralBackend>::ParallelContext>, Self::Error>
     {
         let Some(binding) = Self::Capture::partition_binding(&context) else {
@@ -881,14 +917,14 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
     /// Borrows the native group for the exact admitted manifest and group ID.
     fn bound_assistant_group<'a>(
         transport: &'a <Self::Capture as crate::capture::SpeculativeCaptureMechanisms>::Transport,
-        group: eredu_core::CollectiveGroupId,
-        manifest: &eredu_core::communication::CommunicationManifest,
+        group: oi_kit_inference_core::CollectiveGroupId,
+        manifest: &oi_kit_inference_core::communication::CommunicationManifest,
     ) -> Result<&'a <Self::NeuralBackend as NeuralBackend>::ParallelContext, Self::Error>;
     /// Projects a portable transport failure to the invocation's error type.
     fn transport_error(error: BackendFailure) -> Self::Error;
 
     /// Maps a portable neural error into the backend failure type.
-    fn neural_error(error: eredu_nn::Error) -> Self::Error;
+    fn neural_error(error: oi_kit_inference_nn::Error) -> Self::Error;
     /// Constructs a stable architecture lifecycle failure.
     fn error(message: String) -> Self::Error;
     /// Returns the exact logical shape of one retained target-capture tensor.
@@ -1008,7 +1044,7 @@ pub trait ExternalAssistantExecutionMechanisms: 'static {
     fn neural_context<'a>(
         context: Self::Context<'a>,
         placement: ExternalAssistantTensorPlacement,
-    ) -> &'a <Self::Tensor as eredu_nn::Tensor>::Context;
+    ) -> &'a <Self::Tensor as oi_kit_inference_nn::Tensor>::Context;
     /// Submits all retained tensors needed to complete verification.
     fn submit_completion<'a>(
         values: impl IntoIterator<Item = &'a Self::Tensor>,
@@ -1029,7 +1065,7 @@ where
         Context<'a> = crate::capture::SpeculativeContextFor<'a, N::Capture>,
         Queue = <N::Tensor as Tensor>::Context,
         Provider: crate::capture::CaptureBackendProvider<Tensor = N::Tensor>,
-        Transport = <N::Capture as eredu_core::capture::SpeculativeCapturePrimitives>::Transport,
+        Transport = <N::Capture as oi_kit_inference_core::capture::SpeculativeCapturePrimitives>::Transport,
         Error = N::Error,
     >,
 {
@@ -1038,7 +1074,7 @@ where
     type AttentionCache = crate::cache::ResidentKeyValueCache<N::Cache>;
     type TargetTypes = crate::executable_binding::PortableTextTypes<N::Text>;
     type NativeCache =
-        <Self::TargetTypes as eredu_core::backend::TextExecutableTypes>::PredictionState;
+        <Self::TargetTypes as oi_kit_inference_core::backend::TextExecutableTypes>::PredictionState;
     type NativeCacheCheckpoint = Self::NativeCache;
     type Tensor = N::Tensor;
     type Logits = N::Logits;
@@ -1058,25 +1094,25 @@ where
 
     fn control_logits_estimate(
         logits: &N::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         N::control_logits_estimate(logits)
     }
 
-    fn target_error(error: <N::Text as eredu_core::backend::NativeTextValues>::Error) -> N::Error {
+    fn target_error(error: <N::Text as oi_kit_inference_core::backend::NativeTextValues>::Error) -> N::Error {
         N::failure(error)
     }
 
     fn target_token_part(
         tokens: &N::Tensor,
     ) -> Result<
-        eredu_core::PreparedInputPart<
-            <N::Text as eredu_core::backend::NativeTextValues>::InputTensor,
+        oi_kit_inference_core::PreparedInputPart<
+            <N::Text as oi_kit_inference_core::backend::NativeTextValues>::InputTensor,
         >,
-        <N::Text as eredu_core::backend::NativeTextValues>::Error,
+        <N::Text as oi_kit_inference_core::backend::NativeTextValues>::Error,
     > {
-        eredu_core::PreparedInputPart::new_with_extents(
-            eredu_core::InputModality::Text,
-            eredu_core::PreparedInputPayload::TokenIds(N::target_input(tokens)),
+        oi_kit_inference_core::PreparedInputPart::new_with_extents(
+            oi_kit_inference_core::InputModality::Text,
+            oi_kit_inference_core::PreparedInputPayload::TokenIds(N::target_input(tokens)),
             [],
             [],
         )
@@ -1089,7 +1125,7 @@ where
 
     fn control_cache_estimate(
         cache: &Self::NativeCache,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         cache.control_estimate()
     }
 
@@ -1124,8 +1160,8 @@ where
 
     fn bound_assistant_group<'a>(
         transport: &'a <N::Capture as crate::capture::SpeculativeCaptureMechanisms>::Transport,
-        group: eredu_core::CollectiveGroupId,
-        manifest: &eredu_core::communication::CommunicationManifest,
+        group: oi_kit_inference_core::CollectiveGroupId,
+        manifest: &oi_kit_inference_core::communication::CommunicationManifest,
     ) -> Result<&'a <N::NeuralBackend as NeuralBackend>::ParallelContext, N::Error> {
         N::bound_assistant_group(transport, group, manifest)
     }
@@ -1134,7 +1170,7 @@ where
         N::failure(error)
     }
 
-    fn neural_error(error: eredu_nn::Error) -> N::Error {
+    fn neural_error(error: oi_kit_inference_nn::Error) -> N::Error {
         N::invalid(error.to_string())
     }
 

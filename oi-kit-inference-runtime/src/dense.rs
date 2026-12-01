@@ -1,6 +1,6 @@
 //! Backend-neutral dense-stream scheduling and residency telemetry.
 
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::{
     BackgroundPrefetchReport, MemoryTier, OffloadReport, OffloadUnitId, ResidencyPolicy,
     TransferDirection, UnitResidencyReport,
 };
@@ -10,7 +10,7 @@ use std::{
 };
 
 use crate::ResidencyReport;
-use eredu_checkpoint::quantization::WeightMaterializationReport;
+use oi_kit_inference_checkpoint::quantization::WeightMaterializationReport;
 
 mod stream;
 pub(crate) use stream::{
@@ -855,7 +855,7 @@ pub enum DenseStreamTelemetryError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::residency::OffloadTelemetry;
+    use oi_kit_inference_core::residency::OffloadTelemetry;
 
     #[test]
     fn pass_accumulation_preserves_maximum_peaks() {

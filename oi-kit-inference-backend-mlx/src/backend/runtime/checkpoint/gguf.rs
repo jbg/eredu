@@ -1,20 +1,20 @@
-use eredu_gguf::{DenseTensorSpan, Endian, GgmlType, MetadataValue, TensorSelection};
+use oi_kit_inference_gguf::{DenseTensorSpan, Endian, GgmlType, MetadataValue, TensorSelection};
 use safemlx::{error::IoError, Array};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-fn gguf_error(error: eredu_gguf::Error) -> IoError {
+fn gguf_error(error: oi_kit_inference_gguf::Error) -> IoError {
     IoError::InvalidFormat(error.to_string())
 }
 
 /// A validated GGUF checkpoint that materializes one physical tensor at a time.
 #[derive(Debug, Clone)]
 pub struct GgufCheckpoint {
-    inner: eredu_gguf::Checkpoint,
+    inner: oi_kit_inference_gguf::Checkpoint,
 }
 
 impl std::ops::Deref for GgufCheckpoint {
-    type Target = eredu_gguf::Checkpoint;
+    type Target = oi_kit_inference_gguf::Checkpoint;
 
     fn deref(&self) -> &Self::Target {
         &self.inner
@@ -181,7 +181,7 @@ pub enum GgufTensor {
 impl GgufTensor {
     /// Converts a backend-neutral portable GGUF group into owned host-backed MLX arrays.
     pub fn from_portable_host(
-        tensor: eredu_gguf::ConvertedCheckpointTensor,
+        tensor: oi_kit_inference_gguf::ConvertedCheckpointTensor,
     ) -> Result<Self, IoError> {
         convert_tensor(tensor, true)
     }
@@ -217,28 +217,28 @@ impl GgufTensor {
 
 /// Fallible iterator over materialized MLX tensor groups.
 pub struct GgufTensorIter<'a> {
-    inner: eredu_gguf::ConvertedTensorIter<'a>,
+    inner: oi_kit_inference_gguf::ConvertedTensorIter<'a>,
 }
 
 /// Indexed named-tensor materializer that reuses the current shard reader.
 pub struct GgufMaterializer {
-    inner: eredu_gguf::TensorMaterializer,
+    inner: oi_kit_inference_gguf::TensorMaterializer,
 }
 
 /// One physical GGUF tensor retained in its checkpoint-native byte encoding.
 #[derive(Debug)]
 pub struct GgufRawTensor {
-    inner: eredu_gguf::RawCheckpointTensor,
+    inner: oi_kit_inference_gguf::RawCheckpointTensor,
 }
 
 impl GgufRawTensor {
     /// Endianness declared by the containing GGUF shard.
-    pub fn endian(&self) -> eredu_gguf::Endian {
+    pub fn endian(&self) -> oi_kit_inference_gguf::Endian {
         self.inner.endian()
     }
 
     /// Physical tensor descriptor.
-    pub fn descriptor(&self) -> &eredu_gguf::TensorDescriptor {
+    pub fn descriptor(&self) -> &oi_kit_inference_gguf::TensorDescriptor {
         self.inner.descriptor()
     }
 
@@ -285,7 +285,7 @@ impl GgufCheckpoint {
     /// Wrap a checkpoint already inspected by a backend-neutral planner.
     ///
     /// No header is reopened and no tensor payload is read.
-    pub fn from_portable(inner: eredu_gguf::Checkpoint) -> Self {
+    pub fn from_portable(inner: oi_kit_inference_gguf::Checkpoint) -> Self {
         Self { inner }
     }
 
@@ -305,7 +305,7 @@ impl GgufCheckpoint {
             return Err(IoError::UnsupportedFormat);
         }
         Ok(Self {
-            inner: eredu_gguf::Checkpoint::open(path).map_err(gguf_error)?,
+            inner: oi_kit_inference_gguf::Checkpoint::open(path).map_err(gguf_error)?,
         })
     }
 
@@ -315,7 +315,7 @@ impl GgufCheckpoint {
     }
 
     /// Validated header-only checkpoint description.
-    pub fn catalog(&self) -> &eredu_gguf::Checkpoint {
+    pub fn catalog(&self) -> &oi_kit_inference_gguf::Checkpoint {
         &self.inner
     }
 
@@ -445,55 +445,55 @@ impl GgufMaterializer {
 }
 
 fn convert_tensor(
-    tensor: eredu_gguf::ConvertedCheckpointTensor,
+    tensor: oi_kit_inference_gguf::ConvertedCheckpointTensor,
     host_owned: bool,
 ) -> Result<GgufTensor, IoError> {
     let (descriptor, output_names, converted) = tensor.into_parts();
     match converted {
-        eredu_gguf::ConvertedTensor::Dense(dense) => {
+        oi_kit_inference_gguf::ConvertedTensor::Dense(dense) => {
             let [name] = converted_output_names(&descriptor.name, output_names)?;
             let shape = mlx_shape_i32(&descriptor.name, &dense.shape)?;
             let array = match dense.dtype {
-                eredu_gguf::DenseDtype::F32 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::F32 => array_from_owned_data(
                     decode_native(dense.data, f32::from_ne_bytes)?,
                     &shape,
                     host_owned,
                 )?,
-                eredu_gguf::DenseDtype::F16 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::F16 => array_from_owned_data(
                     decode_native(dense.data, |bytes| {
                         half::f16::from_bits(u16::from_ne_bytes(bytes))
                     })?,
                     &shape,
                     host_owned,
                 )?,
-                eredu_gguf::DenseDtype::Bf16 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::Bf16 => array_from_owned_data(
                     decode_native(dense.data, |bytes| {
                         half::bf16::from_bits(u16::from_ne_bytes(bytes))
                     })?,
                     &shape,
                     host_owned,
                 )?,
-                eredu_gguf::DenseDtype::I8 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::I8 => array_from_owned_data(
                     dense.data.into_iter().map(|value| value as i8).collect(),
                     &shape,
                     host_owned,
                 )?,
-                eredu_gguf::DenseDtype::I16 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::I16 => array_from_owned_data(
                     decode_native(dense.data, i16::from_ne_bytes)?,
                     &shape,
                     host_owned,
                 )?,
-                eredu_gguf::DenseDtype::I32 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::I32 => array_from_owned_data(
                     decode_native(dense.data, i32::from_ne_bytes)?,
                     &shape,
                     host_owned,
                 )?,
-                eredu_gguf::DenseDtype::I64 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::I64 => array_from_owned_data(
                     decode_native(dense.data, i64::from_ne_bytes)?,
                     &shape,
                     host_owned,
                 )?,
-                eredu_gguf::DenseDtype::F64 => array_from_owned_data(
+                oi_kit_inference_gguf::DenseDtype::F64 => array_from_owned_data(
                     decode_native(dense.data, f64::from_ne_bytes)?,
                     &shape,
                     host_owned,
@@ -501,7 +501,7 @@ fn convert_tensor(
             };
             Ok(GgufTensor::Dense(GgufArray { name, array }))
         }
-        eredu_gguf::ConvertedTensor::IQuant(iquant) => {
+        oi_kit_inference_gguf::ConvertedTensor::IQuant(iquant) => {
             let [name] = converted_output_names(&descriptor.name, output_names)?;
             let packed_shape = mlx_shape_i32(
                 &descriptor.name,
@@ -517,7 +517,7 @@ fn convert_tensor(
                 packed: GgufArray { name, array },
             }))
         }
-        eredu_gguf::ConvertedTensor::Affine(affine) => {
+        oi_kit_inference_gguf::ConvertedTensor::Affine(affine) => {
             let [weight_name, scales_name, biases_name] =
                 converted_output_names(&descriptor.name, output_names)?;
             let weight_shape = mlx_shape_i32(&descriptor.name, &affine.weight_shape)?;
@@ -559,7 +559,7 @@ fn convert_tensor(
                 },
             }))
         }
-        eredu_gguf::ConvertedTensor::MxFp4(mxfp4) => {
+        oi_kit_inference_gguf::ConvertedTensor::MxFp4(mxfp4) => {
             let [weight_name, scales_name] =
                 converted_output_names(&descriptor.name, output_names)?;
             let weight_shape = mlx_shape_i32(&descriptor.name, &mxfp4.weight_shape)?;

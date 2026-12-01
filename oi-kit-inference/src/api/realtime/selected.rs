@@ -1,7 +1,7 @@
 //! Backend-selected binding of a retained realtime plan.
 
-use eredu_core::DevicePlan;
-use eredu_runtime::RealtimeBackendFactory;
+use oi_kit_inference_core::DevicePlan;
+use oi_kit_inference_runtime::RealtimeBackendFactory;
 
 use super::{
     categorical_binding::bind_categorical, prepare_realtime_selection, CategoricalRealtimeModel,
@@ -27,7 +27,9 @@ impl<F> PreparedRealtime<'_, F> {
     /// Admitted speech parameter pools for a PCM conversation.
     pub fn speech_residency_report(
         &self,
-    ) -> Option<eredu_architectures::voicechat::component_residency::VoiceChatResidencyReport> {
+    ) -> Option<
+        oi_kit_inference_architectures::voicechat::component_residency::VoiceChatResidencyReport,
+    > {
         self.selected.speech_residency_report()
     }
 }

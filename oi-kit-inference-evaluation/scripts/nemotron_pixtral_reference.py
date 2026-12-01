@@ -20,7 +20,7 @@ from nemotron_reference_provenance import verify_release, verify_compressed
 def decode_vlm_gguf(directory, configuration, release, preserve_source_precision=False):
     import gguf
     from nemotron_vlm_gguf_ancestry import source_name
-    pin = json.loads((Path(__file__).resolve().parents[2] / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/vlm-gguf-conversion.json").read_text())
+    pin = json.loads((Path(__file__).resolve().parents[2] / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/vlm-gguf-conversion.json").read_text())
     assert pin["base_repository"] == release["repo"] and pin["base_revision"] == release["revision"]
     assert hashlib.sha256((Path(gguf.__file__).resolve().parent / "quants.py").read_bytes()).hexdigest() == pin["reference_quants_sha256"]
     weights = {}

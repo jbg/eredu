@@ -1,6 +1,6 @@
 //! Prepaid bounded receipt transport with a final all-rank delivery decision.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     BackendFailure, BoundedCompletion, BoundedCompletionWait, BoundedSubmissionOutcome, Completion,
     CompletionCancellationMode,
 };

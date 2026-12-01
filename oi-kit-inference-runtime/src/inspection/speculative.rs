@@ -1,6 +1,6 @@
 //! Explicit phases for internal speculative observations, separate from sampling.
 use super::ActivationObserver;
-use eredu_core::speculative::{SpeculativeActivationOrigin, SpeculativeActivationPhase};
+use oi_kit_inference_core::speculative::{SpeculativeActivationOrigin, SpeculativeActivationPhase};
 
 /// Host-known physical geometry before any activation transaction begins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,7 +8,7 @@ pub struct SpeculativeActivationGeometry {
     /// Decoder rows in this physical invocation.
     pub sequence: usize,
     /// Independent packed tower and projected row counts.
-    pub media: Option<eredu_core::capture::CaptureMediaShape>,
+    pub media: Option<oi_kit_inference_core::capture::CaptureMediaShape>,
 }
 impl From<usize> for SpeculativeActivationGeometry {
     fn from(sequence: usize) -> Self {
@@ -32,10 +32,10 @@ pub trait SpeculativeActivationObserver<T, E>: ActivationObserver<T, E> {
         &self,
     ) -> Result<
         crate::capture::SpeculativeActivationCheckpoint,
-        eredu_core::speculative::SpeculativeControlError,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
     > {
         Err(
-            eredu_core::speculative::SpeculativeControlError::Unsupported(
+            oi_kit_inference_core::speculative::SpeculativeControlError::Unsupported(
                 "internal observer has no authority checkpoint",
             ),
         )
@@ -46,10 +46,10 @@ pub trait SpeculativeActivationObserver<T, E>: ActivationObserver<T, E> {
         _saved: &crate::capture::SpeculativeActivationCheckpoint,
     ) -> Result<
         Box<dyn crate::capture::PreparedSpeculativeActivationRestore + 'a>,
-        eredu_core::speculative::SpeculativeControlError,
+        oi_kit_inference_core::speculative::SpeculativeControlError,
     > {
         Err(
-            eredu_core::speculative::SpeculativeControlError::Unsupported(
+            oi_kit_inference_core::speculative::SpeculativeControlError::Unsupported(
                 "internal observer has no authority restore",
             ),
         )
@@ -58,10 +58,10 @@ pub trait SpeculativeActivationObserver<T, E>: ActivationObserver<T, E> {
     /// The enclosing loaded controller validates exact discovery before this call.
     fn readmit_activation_interventions(
         &mut self,
-        _plan: eredu_core::speculative::AdmittedSpeculativeActivations,
-    ) -> Result<(), eredu_core::speculative::SpeculativeControlError> {
+        _plan: oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
+    ) -> Result<(), oi_kit_inference_core::speculative::SpeculativeControlError> {
         Err(
-            eredu_core::speculative::SpeculativeControlError::Unsupported(
+            oi_kit_inference_core::speculative::SpeculativeControlError::Unsupported(
                 "internal observer cannot replace interventions",
             ),
         )
@@ -75,14 +75,14 @@ pub trait SpeculativeActivationObserver<T, E>: ActivationObserver<T, E> {
     /// neither commits tentative output nor refunds any cumulative allowance.
     fn take_activation_capture(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeActivationCapture> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeActivationCapture> {
         None
     }
 
     /// Drains the original typed admission failure across a native error domain.
     fn take_activation_error(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeControlError> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
         None
     }
 

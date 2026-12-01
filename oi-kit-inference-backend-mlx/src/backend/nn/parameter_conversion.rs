@@ -6,13 +6,13 @@
 //! Native conversion/evaluation runs outside all these locks; publication is
 //! serialized with invalidation by the native entry lock.
 
-use eredu_core::residency::conversion_claim::{
+use oi_kit_inference_core::residency::conversion_claim::{
     conversion_retention_payload_bytes, ConversionRetentionAdmission, ConversionRetentionBudget,
     ConversionRetentionClaim, ConversionRetentionError, ConversionRetentionParameter,
     ConversionRetentionRegistry,
 };
-use eredu_core::residency::ParameterConversionKind as Kind;
-use eredu_core::resources::ResourceIdentity;
+use oi_kit_inference_core::residency::ParameterConversionKind as Kind;
+use oi_kit_inference_core::resources::ResourceIdentity;
 use safemlx::{error::Exception, Array, Dtype, Stream};
 use std::{
     collections::BTreeMap,
@@ -199,8 +199,10 @@ impl Drop for ResidentParameterConversions {
 /// The session authority must be settled before entering this operation.
 pub(crate) fn trim_budget(
     budget: &ConversionRetentionBudget,
-) -> Result<eredu_core::residency::ParameterConversionRetentionTrimReport, ConversionRetentionError>
-{
+) -> Result<
+    oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport,
+    ConversionRetentionError,
+> {
     let registry = registry().lock().unwrap_or_else(|error| error.into_inner());
     let entries: Vec<_> = registry.values().filter_map(Weak::upgrade).collect();
     let states: Vec<_> = entries

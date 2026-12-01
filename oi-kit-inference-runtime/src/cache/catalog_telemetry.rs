@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     mechanisms::{CacheIoOperationKey, CacheIoOperationKind},
     CacheBlockId, CacheRepresentation, CacheTier,
 };

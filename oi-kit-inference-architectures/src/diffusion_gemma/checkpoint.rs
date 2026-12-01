@@ -1,4 +1,4 @@
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     CatalogPolicy, SafetensorsCheckpointPlan, SafetensorsTensorConstraint, StoredDtypeConstraint,
 };
 
@@ -6,11 +6,11 @@ use super::FamilyConfig;
 
 /// Resolves admitted physical or canonical routed tensors into the shared bank's
 /// logical projections. No parameter replication is introduced by invocation.
-pub fn expert_recipes<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub fn expert_recipes<C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized>(
     catalog: &C,
     config: &FamilyConfig,
     layer: usize,
-) -> Result<eredu_checkpoint::expert::GatedProductExpertRecipes, String> {
+) -> Result<oi_kit_inference_checkpoint::expert::GatedProductExpertRecipes, String> {
     let declaration = config
         .routed(layer)
         .map_err(|e| e.to_string())?
@@ -18,11 +18,13 @@ pub fn expert_recipes<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
     expert_recipes_for_declaration(catalog, config, declaration)
 }
 
-fn expert_recipes_for_declaration<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+fn expert_recipes_for_declaration<
+    C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+>(
     catalog: &C,
     config: &FamilyConfig,
     declaration: &crate::gemma4::text::routed::Declaration,
-) -> Result<eredu_checkpoint::expert::GatedProductExpertRecipes, String> {
+) -> Result<oi_kit_inference_checkpoint::expert::GatedProductExpertRecipes, String> {
     let source = declaration
         .routed
         .experts
@@ -82,7 +84,7 @@ fn expert_recipes_for_declaration<C: eredu_checkpoint::recipe::RecipeCatalog + ?
         }
         physical
     };
-    let names = eredu_checkpoint::expert::GatedProductExpertLayoutNames {
+    let names = oi_kit_inference_checkpoint::expert::GatedProductExpertLayoutNames {
         target_gate_up: gate_up.parameter.id.as_str().to_owned(),
         target_down: down.parameter.id.as_str().to_owned(),
         packed_gate_up: source("gate_up_proj"),
@@ -92,17 +94,19 @@ fn expert_recipes_for_declaration<C: eredu_checkpoint::recipe::RecipeCatalog + ?
         separate_down: source("down_proj"),
         independent: Vec::new(),
     };
-    eredu_checkpoint::expert::resolve_gated_product_expert_recipes(catalog, &names)
+    oi_kit_inference_checkpoint::expert::resolve_gated_product_expert_recipes(catalog, &names)
         .map_err(|error| error.to_string())
 }
 
 /// Derived checkpoint projections for one shared layer residency unit.
-pub fn unit_recipes<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub fn unit_recipes<C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized>(
     catalog: &C,
     config: &FamilyConfig,
     ordinal: usize,
-) -> Result<std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String>
-{
+) -> Result<
+    std::collections::BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    String,
+> {
     let policy = config
         .text
         .layer_policy(ordinal)
@@ -111,11 +115,11 @@ pub fn unit_recipes<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
         return Ok(Default::default());
     }
     let expert = expert_recipes(catalog, config, ordinal)?;
-    eredu_checkpoint::expert::gated_product_materialization_recipes(catalog, &expert)
+    oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(catalog, &expert)
 }
 
 /// Exact independently addressable expert storage for the shared stack.
-pub fn expert_residency_catalog<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+pub fn expert_residency_catalog<C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized>(
     catalog: &C,
     config: &FamilyConfig,
 ) -> Result<crate::ExpertResidencyCatalog, String> {
@@ -127,7 +131,7 @@ pub fn expert_residency_catalog<C: eredu_checkpoint::recipe::RecipeCatalog + ?Si
         .routed
         .experts
         .group_count() as usize;
-    let group = eredu_runtime::ExecutionGroupId::new(super::model::TEXT_EXECUTION_GROUP)
+    let group = oi_kit_inference_runtime::ExecutionGroupId::new(super::model::TEXT_EXECUTION_GROUP)
         .map_err(|error| error.to_string())?;
     let banks = config.routed_layers().map(|(index, declaration)| {
         expert_recipes_for_declaration(catalog, config, declaration)
@@ -208,7 +212,7 @@ pub fn safetensors_plan(config: &FamilyConfig) -> Result<SafetensorsCheckpointPl
         SafetensorsTensorConstraint::required(key, shape, StoredDtypeConstraint::Floating)
     };
     for layer in 0..config.text.num_hidden_layers() {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let spec = config.encoder_scalar(layer).map_err(|e| e.to_string())?;
         for parameter in spec.logical_parameters().map_err(|e| e.to_string())? {
             plan.common_tensors.push(scalar(
@@ -217,7 +221,7 @@ pub fn safetensors_plan(config: &FamilyConfig) -> Result<SafetensorsCheckpointPl
             ));
         }
     }
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     for parameter in declaration
         .logical_parameters()
         .map_err(|e| e.to_string())?
@@ -225,7 +229,7 @@ pub fn safetensors_plan(config: &FamilyConfig) -> Result<SafetensorsCheckpointPl
         let id = parameter.parameter.id.as_str();
         if let Some(format) = parameter.linear_format {
             plan.common_tensors.extend(
-                eredu_checkpoint::schema::matrix_for_linear_format(
+                oi_kit_inference_checkpoint::schema::matrix_for_linear_format(
                     id,
                     std::iter::empty::<String>(),
                     parameter.shape,
@@ -251,8 +255,8 @@ pub fn safetensors_plan(config: &FamilyConfig) -> Result<SafetensorsCheckpointPl
 /// Exact published GGUF text geometry, including independent invocation scales.
 pub fn gguf_plan(
     config: &FamilyConfig,
-) -> Result<eredu_checkpoint::schema::GgufCheckpointPlan, String> {
-    use eredu_checkpoint::schema::{
+) -> Result<oi_kit_inference_checkpoint::schema::GgufCheckpointPlan, String> {
+    use oi_kit_inference_checkpoint::schema::{
         GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint, TensorOperation,
         TensorRequirement,
     };
@@ -273,7 +277,7 @@ pub fn gguf_plan(
         )
     };
     for layer in 0..config.text.num_hidden_layers() {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let spec = config.encoder_scalar(layer).map_err(|e| e.to_string())?;
         for parameter in spec.logical_parameters().map_err(|e| e.to_string())? {
             shared
@@ -286,7 +290,7 @@ pub fn gguf_plan(
             source,
             parameter.shape,
             GgufTypeConstraint::OperationClass(
-                if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+                if parameter.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
                     TensorOperation::Matrix
                 } else {
                     TensorOperation::Vector
@@ -303,7 +307,7 @@ pub fn gguf_plan(
         .ok_or("empty diffusion rotary schedule")?;
     let mut frequencies = vector("rope_freqs.weight".into(), vec![full_head / 2]);
     frequencies.requirement = TensorRequirement::Optional;
-    frequencies.role = eredu_checkpoint::schema::TensorRole::ArtifactMetadata;
+    frequencies.role = oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata;
     shared.common_tensors.push(frequencies);
     GgufCheckpointPlan::new(
         "DiffusionGemma GGUF",
@@ -320,8 +324,14 @@ fn encoder_gguf_key(layer: usize) -> String {
 
 fn conditioning_gguf_slots(
     spec: &super::conditioning::Declaration,
-) -> Result<Vec<(eredu_nn::LogicalParameterDeclaration<'_>, &'static str)>, String> {
-    use eredu_nn::DeclareLogicalParameters;
+) -> Result<
+    Vec<(
+        oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+        &'static str,
+    )>,
+    String,
+> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let mut slots = spec
         .pre_norm
         .logical_parameters()
@@ -335,7 +345,7 @@ fn conditioning_gguf_slots(
         "self_cond_down.weight",
     ]) {
         for parameter in projection.logical_parameters().map_err(|e| e.to_string())? {
-            if parameter.role != eredu_nn::LogicalParameterRole::LinearWeight {
+            if parameter.role != oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
                 return Err(
                     "diffusion feedback GGUF extension does not cover projection bias slots".into(),
                 );
@@ -366,7 +376,7 @@ impl GgufNames {
         for (parameter, source) in conditioning_gguf_slots(spec)? {
             let target = parameter.parameter.id.as_str();
             insert(source.into(), target.into())?;
-            if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+            if parameter.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
                 let source = source
                     .strip_suffix(".weight")
                     .ok_or("feedback matrix has no source weight suffix")?;

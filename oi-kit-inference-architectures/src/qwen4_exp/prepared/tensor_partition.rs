@@ -38,7 +38,7 @@ impl PreparedTarget {
             owner
                 .clone()
                 .map_recipes("qwen4_exp prepared owner", |name, recipe, source| {
-                    eredu_runtime::select_parameter_recipe(
+                    oi_kit_inference_runtime::select_parameter_recipe(
                         source,
                         name,
                         recipe,
@@ -59,7 +59,7 @@ impl PreparedTarget {
             .map(|(root, bank)| {
                 let bank = bank.map_recipes(self.artifact.as_ref(), |name, recipe| {
                     let canonical = format!("{root}.{name}");
-                    eredu_runtime::select_parameter_recipe(
+                    oi_kit_inference_runtime::select_parameter_recipe(
                         self.artifact.as_ref(),
                         &canonical,
                         recipe,
@@ -140,7 +140,7 @@ impl PreparedTensorTarget {
         &self,
         limits: RowLookupLimits,
         policy: ResidencyPolicy,
-    ) -> Result<eredu_runtime::PreparedRowLookups, PreparationError> {
+    ) -> Result<oi_kit_inference_runtime::PreparedRowLookups, PreparationError> {
         self.source.row_lookups(limits, policy)
     }
     /// Retains one original table and its scalar companion without payload acquisition.

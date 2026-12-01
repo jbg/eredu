@@ -1,6 +1,6 @@
 //! Kimi Linear no-positional multi-head latent attention.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionMask, BlockwiseAttentionBackend, BlockwiseAttentionSpec, CompressedAttentionCache,
     CompressedAttentionState, Error, Index, LinearOperator, LowRankProjection,
     NormalizationOperator, Parameterized, Tensor,
@@ -79,7 +79,7 @@ impl<B: BlockwiseAttentionBackend> KimiLatentAttention<B> {
         spec: super::specs::MlaSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         spec.logical_parameters()?;
         let geometry = spec.geometry;
         let query = match spec.query {

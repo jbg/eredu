@@ -3,8 +3,8 @@
 /// Exact geometry and native support for row decoding.
 pub mod rows;
 
-use eredu_checkpoint::lowering::WeightLoweringDescriptor;
-use eredu_nn::{GroupedOperationRequirement, NeuralOperatorCapabilities};
+use oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor;
+use oi_kit_inference_nn::{GroupedOperationRequirement, NeuralOperatorCapabilities};
 
 use crate::{
     cache::{StateTensorDimension, StateTensorDtype},
@@ -75,8 +75,8 @@ impl StateStorageDtype {
     }
 
     /// Exact neutral tensor scalar representation used by typed state bindings.
-    pub const fn element_type(self) -> eredu_nn::TensorElementType {
-        use eredu_nn::TensorElementType as Element;
+    pub const fn element_type(self) -> oi_kit_inference_nn::TensorElementType {
+        use oi_kit_inference_nn::TensorElementType as Element;
         match self {
             Self::F16 => Element::F16,
             Self::Bf16 => Element::Bf16,
@@ -353,9 +353,11 @@ pub trait NativePreparation {
 
     /// Conservative live buffers for one physical recipe, including native
     /// copies and index buffers. This must inspect metadata only.
-    fn recipe_materialization_workspace<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+    fn recipe_materialization_workspace<
+        C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+    >(
         &self,
-        _recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
+        _recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
         _source: &C,
     ) -> Result<u64, String> {
         Err("backend did not report native recipe workspace".into())

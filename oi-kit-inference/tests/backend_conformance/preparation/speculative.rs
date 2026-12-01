@@ -1,6 +1,6 @@
 use super::*;
-use eredu::api::{GenerationControlOptions, SpeculativeControlError};
-use eredu_core::generation::SpeculativeRequestStatus as RequestStatus;
+use oi_kit_inference::api::{GenerationControlOptions, SpeculativeControlError};
+use oi_kit_inference_core::generation::SpeculativeRequestStatus as RequestStatus;
 
 fn schedule_fault(fault: ScheduleFault) {
     PROBE.with(|slot| slot.borrow_mut().as_mut().unwrap().schedule_fault = fault);
@@ -17,22 +17,24 @@ fn draft_sampling_failure_agrees_before_the_next_collective_forward() {
             let request = (
                 SpeculativeDraft::Embedded,
                 GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Semantic,
+                    output_mode: oi_kit_inference::api::OutputMode::Semantic,
                     control_handle: None,
                     input: PreparedChatInput::prepared_input(
                         &chat,
                         vec![CONTROL_REJECTION_PROMPT_TOKEN],
                     ),
 
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                max_draft_tokens: NonZeroUsize::new(3).unwrap(),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    max_draft_tokens: NonZeroUsize::new(3).unwrap(),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: &[],
@@ -43,7 +45,7 @@ fn draft_sampling_failure_agrees_before_the_next_collective_forward() {
             let error: Box<dyn std::error::Error> = if controlled {
                 {
                     let (drafting, mut request) = request;
-                    request.output_mode = eredu::api::OutputMode::Text;
+                    request.output_mode = oi_kit_inference::api::OutputMode::Text;
                     model.drafting_session(drafting, None).with_controlled(
                         request,
                         Default::default(),
@@ -59,7 +61,7 @@ fn draft_sampling_failure_agrees_before_the_next_collective_forward() {
             } else {
                 {
                     let (drafting, mut request) = request;
-                    request.output_mode = eredu::api::OutputMode::Text;
+                    request.output_mode = oi_kit_inference::api::OutputMode::Text;
                     model.drafting_session(drafting, None).generate(request)
                 }
                 .unwrap_err()
@@ -67,7 +69,7 @@ fn draft_sampling_failure_agrees_before_the_next_collective_forward() {
             };
             if peer {
                 assert!(
-                    has_source::<eredu_core::run_preparation::TextPreparationRejected>(
+                    has_source::<oi_kit_inference_core::run_preparation::TextPreparationRejected>(
                         error.as_ref()
                     ),
                     "{error}"
@@ -182,22 +184,24 @@ fn peer_cancellation_is_per_lane_and_other_batch_lanes_finish() {
     });
     let batch = model
         .generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-            output_mode: eredu::api::OutputMode::Text,
+            output_mode: oi_kit_inference::api::OutputMode::Text,
             drafting: SpeculativeDraft::Embedded,
             lanes: (0..2)
                 .map(|_| PreparedChatSpeculativeBatchLane {
                     control_handle: None,
                     input: PreparedChatInput::token_ids(&chat, vec![3, 4]),
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                max_draft_tokens: NonZeroUsize::new(1).unwrap(),
-                                scheduler: Default::default(),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    max_draft_tokens: NonZeroUsize::new(1).unwrap(),
+                                    scheduler: Default::default(),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: &[],
@@ -221,14 +225,16 @@ fn peer_publication_cancellation_matches_local_callback_cancellation() {
         let request = (
             SpeculativeDraft::Embedded,
             GenerationRequest {
-                output_mode: eredu::api::OutputMode::Semantic,
+                output_mode: oi_kit_inference::api::OutputMode::Semantic,
                 control_handle: None,
                 input: PreparedChatInput::token_ids(&chat, vec![3, 4]),
 
-                settings: eredu::api::PreparedChatGenerationSettings {
-                    decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                        Default::default(),
-                    )),
+                settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                    decoding_mode: Some(
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            Default::default(),
+                        ),
+                    ),
                     ..settings
                 },
                 caller_stop_sequences: &[],
@@ -247,7 +253,7 @@ fn peer_publication_cancellation_matches_local_callback_cancellation() {
         let output = if controlled {
             {
                 let (drafting, mut request) = request;
-                request.output_mode = eredu::api::OutputMode::Text;
+                request.output_mode = oi_kit_inference::api::OutputMode::Text;
                 model.drafting_session(drafting, None).with_controlled(
                     request,
                     Default::default(),
@@ -262,7 +268,7 @@ fn peer_publication_cancellation_matches_local_callback_cancellation() {
         } else {
             {
                 let (drafting, mut request) = request;
-                request.output_mode = eredu::api::OutputMode::Text;
+                request.output_mode = oi_kit_inference::api::OutputMode::Text;
                 model.drafting_session(drafting, None).generate(request)
             }
             .unwrap()
@@ -290,14 +296,16 @@ fn controlled_record_budget_and_caller_error_agree_before_more_model_work() {
             .drafting_session(SpeculativeDraft::Embedded, None)
             .with_controlled(
                 GenerationRequest {
-                    output_mode: eredu::api::OutputMode::Text,
+                    output_mode: oi_kit_inference::api::OutputMode::Text,
                     control_handle: None,
                     input: PreparedChatInput::token_ids(&chat, vec![3, 4]),
 
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            Default::default(),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                Default::default(),
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: &[],

@@ -1,7 +1,7 @@
 //! Completed isolated state copies with non-rewindable logical reservations.
 
 use super::{SnapshotBudget, SnapshotReservation};
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::{ExecutionControlError, SnapshotEstimate, SnapshotResourceKind},
     BackendFailure,
 };
@@ -60,7 +60,7 @@ pub trait IsolatedStateFork: IsolatedStateCopy {
 /// The enclosing transaction admits any increase against its existing fork
 /// reservation before committing this candidate. Estimation performs no copying,
 /// native submission, random draw, or canonical-state mutation.
-pub trait ForkStateEstimate: eredu_core::scheduler::SemanticStateTransaction {
+pub trait ForkStateEstimate: oi_kit_inference_core::scheduler::SemanticStateTransaction {
     /// Conservative logical retained bytes of every successor component, using
     /// the same storage accounting as isolated snapshot/fork admission.
     fn estimate_fork_branch(branch: &Self::Branch) -> Result<u64, BackendFailure>;
@@ -136,7 +136,7 @@ impl<S: IsolatedStateCopy> IsolatedStateSnapshot<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::execution_control::SnapshotLimits;
+    use oi_kit_inference_core::execution_control::SnapshotLimits;
     use std::{
         cell::{Cell, RefCell},
         error::Error,

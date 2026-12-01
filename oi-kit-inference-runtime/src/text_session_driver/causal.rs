@@ -2,10 +2,10 @@
 
 use crate::text_session_driver::TextSessionResourcesFor;
 
-use eredu_core::{backend::TextTransactionMechanisms, sampling::SamplingBackend};
+use oi_kit_inference_core::{backend::TextTransactionMechanisms, sampling::SamplingBackend};
 use std::ops::DerefMut;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{CausalTextSession, NativeTextValues, TextSamplingNative},
     capture::{
         CaptureError, CapturePhase, CapturePrefillSpan, CaptureTensorOperations, CaptureTokenDomain,
@@ -28,10 +28,10 @@ use crate::{
 /// Native input and collector bindings for the portable causal text driver.
 pub trait CausalTextMechanisms<B: super::specialized::TextModeBinding>:
     TextSessionMechanisms<B>
-    + eredu_core::backend::DeviceTextSampling<
+    + oi_kit_inference_core::backend::DeviceTextSampling<
         B,
         Sampling: SamplingBackend<
-            RandomState = <B::Refinement as eredu_core::refinement::RefinementBackend>::RandomState,
+            RandomState = <B::Refinement as oi_kit_inference_core::refinement::RefinementBackend>::RandomState,
         >,
     > + TextCaptureMechanisms<
         Self::Retained,
@@ -53,10 +53,10 @@ impl<B, N> CausalTextMechanisms<B> for N
 where
     B: super::specialized::TextModeBinding,
     N: TextSessionMechanisms<B>
-        + eredu_core::backend::DeviceTextSampling<
+        + oi_kit_inference_core::backend::DeviceTextSampling<
             B,
             Sampling: SamplingBackend<
-                RandomState = <B::Refinement as eredu_core::refinement::RefinementBackend>::RandomState,
+                RandomState = <B::Refinement as oi_kit_inference_core::refinement::RefinementBackend>::RandomState,
             >,
         >
         + TextCaptureMechanisms<
@@ -73,10 +73,10 @@ where
 }
 
 /// Samples the exact final score row with the portable token filter and history policy.
-pub fn sample_text_row<S: eredu_core::sampling::SamplingBackend>(
+pub fn sample_text_row<S: oi_kit_inference_core::sampling::SamplingBackend>(
     sampler: &mut crate::generation::TextSampler,
     scores: &S::Logits,
-    filter: &eredu_core::TokenFilter,
+    filter: &oi_kit_inference_core::TokenFilter,
     temperature: f32,
     random: Option<&mut S::RandomState>,
     context: &S::Context,
@@ -89,18 +89,22 @@ pub(super) fn sample_causal_scores<B, N>(
     model: &N::Model,
     backend: &B,
     submission: Submission<N::Output, N::Completion>,
-    filter: &eredu_core::TokenFilter,
+    filter: &oi_kit_inference_core::TokenFilter,
     sampler: &mut crate::generation::TextSampler,
-    random: Option<&mut <N::Sampling as eredu_core::sampling::SamplingBackend>::RandomState>,
+    random: Option<
+        &mut <N::Sampling as oi_kit_inference_core::sampling::SamplingBackend>::RandomState,
+    >,
     temperature: f32,
 ) -> Result<Submission<N::Token, N::SamplingCompletion>, B::Error>
 where
-    B: eredu_core::TextGenerationBackend,
-    N: TextSessionMechanisms<B> + eredu_core::backend::DeviceTextSampling<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    N: TextSessionMechanisms<B> + oi_kit_inference_core::backend::DeviceTextSampling<B>,
 {
     sample_causal_with::<B, N>(model, backend, submission, |scores, context| {
         sample_text_row::<N::Sampling>(sampler, &scores, filter, temperature, random, context)
-            .map_err(|error| N::preparation_error(eredu_core::BackendFailure::from_error(error)))
+            .map_err(|error| {
+                N::preparation_error(oi_kit_inference_core::BackendFailure::from_error(error))
+            })
     })
 }
 
@@ -114,7 +118,7 @@ pub(super) fn sample_causal_with<B, N>(
     ) -> Result<N::Sample, B::Error>,
 ) -> Result<Submission<N::Token, N::SamplingCompletion>, B::Error>
 where
-    B: eredu_core::TextGenerationBackend,
+    B: oi_kit_inference_core::TextGenerationBackend,
     N: TextSessionMechanisms<B> + TextSamplingNative<B>,
 {
     use crate::executable_binding::ErasedTextExecutable as _;
@@ -123,7 +127,7 @@ where
     let scope = N::begin_sampling(&submission.completion)?;
     let sample = || {
         let scores = N::last_score_row(&submission.output, context)?.ok_or_else(|| {
-            N::preparation_error(eredu_core::BackendFailure::from_error(
+            N::preparation_error(oi_kit_inference_core::BackendFailure::from_error(
                 std::io::Error::other("sampling rank requires its submitted text scores"),
             ))
         })?;
@@ -132,12 +136,12 @@ where
     let token = match model.as_ref().partition_sampling_context() {
         Some((group, authority, exchange_context, rank)) => (|| {
             authority.ensure_active().map_err(|error| {
-                N::preparation_error(eredu_core::BackendFailure::from_error(error))
+                N::preparation_error(oi_kit_inference_core::BackendFailure::from_error(error))
             })?;
             let (local, count) = N::sampling_group_coordinates(group);
             if rank >= count {
                 return Err(N::preparation_error(
-                    eredu_core::BackendFailure::from_error(std::io::Error::other(
+                    oi_kit_inference_core::BackendFailure::from_error(std::io::Error::other(
                         "sampling rank is outside its realized collective",
                     )),
                 ));
@@ -206,8 +210,8 @@ pub(super) fn causal_state<B: super::specialized::TextModeBinding>(
 type Prefill<B, N> = <N as TextSessionMechanisms<B>>::Prefill;
 type CausalSubmission<B, N> = Result<
     Submission<
-        <N as eredu_core::backend::TextSessionNative<B>>::Output,
-        <N as eredu_core::backend::TextSessionNative<B>>::Completion,
+        <N as oi_kit_inference_core::backend::TextSessionNative<B>>::Output,
+        <N as oi_kit_inference_core::backend::TextSessionNative<B>>::Completion,
     >,
     TextOperationError<<B as BackendProvider>::Error>,
 >;
@@ -216,14 +220,14 @@ impl<B, R, N> CausalTextSession<B, Prefill<B, N>, N::Token, super::TextRequestFo
 where
     B: super::specialized::TextModeBinding<Error: From<BackendError>>,
     N: CausalTextMechanisms<B, Resources = R,
-        TextValues: eredu_core::backend::NativeTextValues<Scores = <B::Shared as crate::speculative::autoregressive::AutoregressiveMechanisms>::Logits>,
+        TextValues: oi_kit_inference_core::backend::NativeTextValues<Scores = <B::Shared as crate::speculative::autoregressive::AutoregressiveMechanisms>::Logits>,
         Executable: TextExecutable<crate::text_session_driver::SessionTextTypes<B, N>, Scores = <B::Shared as crate::speculative::autoregressive::AutoregressiveMechanisms>::Logits>,
     >
         + TextCaptureMechanisms<
             N::Retained,
             Transport: PartitionCaptureHookTransport<
                 Error: Send + Sync + 'static,
-                Completion: eredu_core::Completion<Error: Send + Sync + 'static>,
+                Completion: oi_kit_inference_core::Completion<Error: Send + Sync + 'static>,
             >,
         > + TextTransactionMechanisms<Error = B::Error>,
     R: DerefMut<Target = TextSessionResourcesFor<B, N>>
@@ -254,12 +258,12 @@ where
         {
             if let Some(span) =
                 retained_prefill_span(cursor)
-                    .map_err(|error| TextOperationError::Backend(N::preparation_error(eredu_core::BackendFailure::from(error))))?
+                    .map_err(|error| TextOperationError::Backend(N::preparation_error(oi_kit_inference_core::BackendFailure::from(error))))?
             {
                 capture
                     .set_prefill_span(span)
                     .map_err(|error| N::preparation_error(
-                                eredu_core::BackendFailure::from_error(error).with_model_state_preserved(true),
+                                oi_kit_inference_core::BackendFailure::from_error(error).with_model_state_preserved(true),
                             ))
                     .map_err(TextOperationError::Backend)?;
             }
@@ -345,7 +349,7 @@ where
 
 /// Installed-session execution of non-sampling prefill.
 pub(super) trait CausalPrefillDriver<B: super::specialized::TextModeBinding>:
-    eredu_core::BackendSession<B> + Sized
+    oi_kit_inference_core::BackendSession<B> + Sized
 {
     fn prefill_prefix(
         runtime: &mut ModelRuntime<B, Self>,
@@ -363,10 +367,10 @@ where
             N::Retained,
             Transport: PartitionCaptureHookTransport<
                 Error: Send + Sync + 'static,
-                Completion: eredu_core::Completion<Error: Send + Sync + 'static>,
+                Completion: oi_kit_inference_core::Completion<Error: Send + Sync + 'static>,
             >,
         > + TextTransactionMechanisms<Error = B::Error>,
-    Self: eredu_core::BackendSession<B, PrefillInput = Prefill<B, N>>,
+    Self: oi_kit_inference_core::BackendSession<B, PrefillInput = Prefill<B, N>>,
     Prefill<B, N>: PlainTextPrefill<B>,
     R: DerefMut<Target = TextSessionResourcesFor<B, N>> + 'static,
 {
@@ -416,7 +420,7 @@ where
                             })
                             .map_err(|error| {
                                 N::preparation_error(
-                                    eredu_core::BackendFailure::from_error(error)
+                                    oi_kit_inference_core::BackendFailure::from_error(error)
                                         .with_model_state_preserved(true),
                                 )
                             })?;

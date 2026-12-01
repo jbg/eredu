@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use eredu_checkpoint::{LinearFormat, WeightQuantization};
-use eredu_nn::Error;
+use oi_kit_inference_checkpoint::{LinearFormat, WeightQuantization};
+use oi_kit_inference_nn::Error;
 
 /// Normalization, residual and attention arithmetic of a DFlash decoder.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -21,13 +21,14 @@ impl DFlashDecoderEquation {
         self,
         dimensions: i32,
         epsilon: f32,
-        weight: eredu_nn::ParameterSpec,
-    ) -> eredu_nn::NormalizationConstructionSpec {
-        let mut spec =
-            eredu_nn::NormalizationConstructionSpec::learned(dimensions, epsilon, weight);
+        weight: oi_kit_inference_nn::ParameterSpec,
+    ) -> oi_kit_inference_nn::NormalizationConstructionSpec {
+        let mut spec = oi_kit_inference_nn::NormalizationConstructionSpec::learned(
+            dimensions, epsilon, weight,
+        );
         if self == Self::Float32ResidualNorm {
             spec.groups = Some(1);
-            spec.reduction = eredu_nn::NormalizationReduction::Cascaded;
+            spec.reduction = oi_kit_inference_nn::NormalizationReduction::Cascaded;
         }
         spec
     }

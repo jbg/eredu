@@ -1,10 +1,10 @@
 //! Physical admission for the released LFM3 Audio GGUF backbone and projector.
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::{CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint},
     validation::{resolve_gguf_plan, CheckpointValidation, ResolvedCheckpointPlan},
 };
-use eredu_gguf::{Checkpoint, GgmlType, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, GgmlType, MetadataValue};
 use std::{path::Path, sync::Arc};
 
 use super::{AudioTokens, BindingSource, TextAssets};
@@ -67,10 +67,10 @@ impl AudioGgufEncoding {
 pub enum AudioGgufError {
     /// Container structure or storage failed validation.
     #[error(transparent)]
-    Container(#[from] eredu_gguf::Error),
+    Container(#[from] oi_kit_inference_gguf::Error),
     /// The retained source cannot realize its admitted tensor catalog.
     #[error(transparent)]
-    Source(#[from] eredu_checkpoint::store::StoreError),
+    Source(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// Required role, geometry or encoding metadata differs.
     #[error("invalid LFM3 Audio GGUF metadata {0}")]
     Metadata(&'static str),
@@ -218,11 +218,11 @@ impl AdmittedAudioGguf {
             .get("tokenizer.ggml.tokens")
             .and_then(MetadataValue::as_strings)
             .ok_or(AudioGgufError::Metadata("tokenizer.ggml.tokens"))?;
-        let tokenizer = eredu_text::tokenizer::Tokenizer::from_bytes(&assets.tokenizer)
+        let tokenizer = oi_kit_inference_text::tokenizer::Tokenizer::from_bytes(&assets.tokenizer)
             .map_err(|error| AudioGgufError::Declaration(error.to_string()))?;
         let size = tokenizer.get_vocab_size(true);
         let token_types = match metadata.get("tokenizer.ggml.token_type") {
-            Some(MetadataValue::Array(eredu_gguf::MetadataArray::Int32(types)))
+            Some(MetadataValue::Array(oi_kit_inference_gguf::MetadataArray::Int32(types)))
                 if types.len() == vocabulary.len() =>
             {
                 types

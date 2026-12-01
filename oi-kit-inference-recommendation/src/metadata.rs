@@ -1,10 +1,10 @@
 use crate::{transport::Hub, ModelVariant};
 use anyhow::{ensure, Result};
-use eredu::api::{
+use oi_kit_inference::api::{
     ArtifactMetadata, CheckpointMetadata, GgufCompanionMetadata, GgufHeader, MetadataProvenance,
     SafetensorsHeader,
 };
-use eredu_core::artifact::ArtifactCompanionRole;
+use oi_kit_inference_core::artifact::ArtifactCompanionRole;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 const HEADER_LIMIT: usize = 16 * 1024 * 1024;
@@ -27,11 +27,12 @@ pub(crate) async fn fetch_metadata(
     let checkpoint = if variant.format == "safetensors" {
         let config = hub.file(repo, revision, "config.json").await?;
         let json = serde_json::from_slice(&config)?;
-        if let Err(eredu_core::artifact::ArtifactError::UnsupportedModelType(model_type)) =
-            eredu_architectures::configuration::resolve_model_identity(&json)
+        if let Err(oi_kit_inference_core::artifact::ArtifactError::UnsupportedModelType(
+            model_type,
+        )) = oi_kit_inference_architectures::configuration::resolve_model_identity(&json)
         {
             return Ok(Err(vec![format!(
-                "Architecture {model_type} is unsupported by eredu."
+                "Architecture {model_type} is unsupported by oi-kit-inference."
             )]));
         }
         let index = if names.contains("model.safetensors.index.json") {
@@ -120,11 +121,13 @@ pub(crate) async fn fetch_metadata(
             let prefix = hub.range(repo, revision, &member, 0, 65535).await?;
             if headers.is_empty() {
                 if let Some(architecture) = crate::gguf::prefix_architecture(&prefix.0)? {
-                    if eredu_architectures::configuration::GgufArchitecture::resolve(&architecture)
-                        .is_err()
+                    if oi_kit_inference_architectures::configuration::GgufArchitecture::resolve(
+                        &architecture,
+                    )
+                    .is_err()
                     {
                         return Ok(Err(vec![format!(
-                            "GGUF architecture {architecture} is unsupported by eredu."
+                            "GGUF architecture {architecture} is unsupported by oi-kit-inference."
                         )]));
                     }
                 }
@@ -132,11 +135,13 @@ pub(crate) async fn fetch_metadata(
             let header = gguf_header_from_prefix(hub, repo, revision, &member, prefix).await?;
             if headers.is_empty() {
                 if let Some(architecture) = crate::gguf::header_architecture(&header.bytes)? {
-                    if eredu_architectures::configuration::GgufArchitecture::resolve(&architecture)
-                        .is_err()
+                    if oi_kit_inference_architectures::configuration::GgufArchitecture::resolve(
+                        &architecture,
+                    )
+                    .is_err()
                     {
                         return Ok(Err(vec![format!(
-                            "GGUF architecture {architecture} is unsupported by eredu."
+                            "GGUF architecture {architecture} is unsupported by oi-kit-inference."
                         )]));
                     }
                 }

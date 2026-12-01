@@ -10,7 +10,7 @@ use std::{
     time::Instant,
 };
 
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::{
     BackgroundPrefetchReport, OffloadUnitId, PrefetchAdmission, PrefetchDemandResolution,
     PrefetchExecutionState,
 };
@@ -280,7 +280,7 @@ pub enum BackgroundPrefetchWorkerError {
     },
     /// Backend-neutral lifecycle misuse.
     #[error(transparent)]
-    State(#[from] eredu_core::residency::PrefetchStateError),
+    State(#[from] oi_kit_inference_core::residency::PrefetchStateError),
     /// Worker creation failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),

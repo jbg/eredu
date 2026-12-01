@@ -65,8 +65,9 @@ fn forbidden_tool_candidates_match_ordinary_and_controlled_domains_before_forcin
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     config.as_object_mut().unwrap().remove("eos_token_id");
     std::fs::write(path, serde_json::to_vec(&config).unwrap()).unwrap();
-    let execution =
-        ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0").unwrap());
+    let execution = ExecutionPlan::fully_resident(
+        oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
+    );
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &root.0, &execution, None)
             .unwrap()
@@ -89,10 +90,10 @@ fn forbidden_tool_candidates_match_ordinary_and_controlled_domains_before_forcin
     };
     let capture = CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: vec![CaptureSelection {
             id: "candidates".into(),
-            path: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+            path: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
             schedule: Default::default(),
             slices: vec![],
             transform: CaptureTransform::TopCandidates { count: 64 },
@@ -133,7 +134,7 @@ fn forbidden_tool_candidates_match_ordinary_and_controlled_domains_before_forcin
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     model.reset().unwrap();
@@ -147,7 +148,7 @@ fn forbidden_tool_candidates_match_ordinary_and_controlled_domains_before_forcin
                 ordinary.push(record);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(
@@ -164,7 +165,7 @@ fn forbidden_tool_candidates_match_ordinary_and_controlled_domains_before_forcin
                 &[],
                 Default::default(),
                 collect(&mut records),
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         run.run(collect(&mut records)).unwrap();
@@ -205,7 +206,7 @@ fn forbidden_tool_candidates_match_ordinary_and_controlled_domains_before_forcin
             &[],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     for token in [1, 2] {

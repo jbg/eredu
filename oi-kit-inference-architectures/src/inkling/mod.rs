@@ -45,40 +45,42 @@ pub use vision::{VisionLayer, VisionStatic, VisionTower};
 #[derive(Debug, Clone)]
 pub struct ExpertBankRealization {
     /// Selectable experts partitioned over the expert axis.
-    pub routed: eredu_nn::GroupedGatedProductSpec,
+    pub routed: oi_kit_inference_nn::GroupedGatedProductSpec,
     /// Always-on shared experts replicated over the expert axis.
-    pub shared: eredu_nn::GroupedGatedProductSpec,
+    pub shared: oi_kit_inference_nn::GroupedGatedProductSpec,
 }
 
 /// Derives complete routed-expert ownership and both rank-local bank geometries.
 pub fn expert_realization_plan(
     args: &ModelArgs,
     geometry: Option<&LocalGeometry>,
-    topology: eredu_core::ParallelRankTopology,
-) -> Result<Option<crate::ExpertRealizationPlan<ExpertBankRealization>>, eredu_nn::Error> {
-    args.validate().map_err(eredu_nn::Error::backend_source)?;
+    topology: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<Option<crate::ExpertRealizationPlan<ExpertBankRealization>>, oi_kit_inference_nn::Error>
+{
+    args.validate()
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(args)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
     }
     let Some((_, first)) = args.sparse_layers().next() else {
         return Ok(None);
     };
     let global_experts = first.routed.group_count() as usize;
     let local_experts = i32::try_from(
-        eredu_core::balanced_contiguous_range(
+        oi_kit_inference_core::balanced_contiguous_range(
             global_experts,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
             false,
         )
-        .map_err(eredu_nn::Error::backend)?
+        .map_err(oi_kit_inference_nn::Error::backend)?
         .len(),
     )
-    .map_err(eredu_nn::Error::backend)?;
-    let owner_group = eredu_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
-        .map_err(eredu_nn::Error::backend)?;
+    .map_err(oi_kit_inference_nn::Error::backend)?;
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     let mut unit_specs = std::collections::BTreeMap::new();
     for (layer, parameters) in args.sparse_layers() {
         let width = geometry
@@ -102,7 +104,7 @@ pub fn expert_realization_plan(
     }
     crate::ExpertRealizationPlan::balanced(global_experts, topology, unit_specs)
         .map(Some)
-        .map_err(eredu_nn::Error::backend)
+        .map_err(oi_kit_inference_nn::Error::backend)
 }
 
 /// Projects routed and shared cache-layer identities for replicated expert residency.
@@ -110,22 +112,24 @@ pub(crate) fn replicated_expert_realization_plan(
     args: &ModelArgs,
 ) -> Result<
     (
-        crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
         std::collections::BTreeMap<usize, usize>,
     ),
-    eredu_nn::Error,
+    oi_kit_inference_nn::Error,
 > {
     let global_experts = args
         .sparse_layers()
         .next()
         .ok_or_else(|| {
-            eredu_nn::Error::backend("Inkling expert realization requires a sparse invocation")
+            oi_kit_inference_nn::Error::backend(
+                "Inkling expert realization requires a sparse invocation",
+            )
         })?
         .1
         .routed
         .group_count() as usize;
-    let owner_group = eredu_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
-        .map_err(eredu_nn::Error::backend)?;
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     let mut specs = std::collections::BTreeMap::new();
     let mut routes = std::collections::BTreeMap::new();
     for (layer, parameters) in args.sparse_layers() {
@@ -141,12 +145,13 @@ pub(crate) fn replicated_expert_realization_plan(
             parameters.shared.clone(),
         );
     }
-    let topology = eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(eredu_nn::Error::backend)?,
+    let topology = oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
+            .map_err(oi_kit_inference_nn::Error::backend)?,
         0,
     )
-    .map_err(eredu_nn::Error::backend)?;
+    .map_err(oi_kit_inference_nn::Error::backend)?;
     crate::ExpertRealizationPlan::balanced(global_experts, topology, specs)
         .map(|plan| (plan, routes))
-        .map_err(eredu_nn::Error::backend)
+        .map_err(oi_kit_inference_nn::Error::backend)
 }

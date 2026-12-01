@@ -4,16 +4,16 @@
 //! codec blocks can be bound independently. This contract does not select a
 //! residency schedule or construct a realtime executable.
 
-use eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
+use oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype, RecipeError},
     store::{SharedCheckpointSource, StoreError},
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_nn::Parameterized;
-use eredu_runtime::{
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_nn::Parameterized;
+use oi_kit_inference_runtime::{
     bind_materialized_unit, materialize_selected_bindings, select_bindings,
     ArchitectureParameterDescription, ComponentPreparationError, ParameterMemberSpec,
     ParameterOrchestrationError, PreparedComponent, RecipeBindingError, SelectedBindingPlan,
@@ -167,7 +167,7 @@ pub(super) fn is_mxfp4_scale(
     parameters: &BTreeMap<String, ParameterAdmission>,
     member: &ParameterMemberSpec,
 ) -> bool {
-    if member.linear_companion() != Some(eredu_nn::LinearCompanionRole::Scale) {
+    if member.linear_companion() != Some(oi_kit_inference_nn::LinearCompanionRole::Scale) {
         return false;
     }
     let Some(primary_id) = member.linear_companion_of() else {
@@ -182,7 +182,7 @@ pub(super) fn is_mxfp4_scale(
     primary.name == primary_id.as_str()
         && companion.name == member.target()
         && primary.component == companion.component
-        && primary.linear_format == eredu_checkpoint::LinearFormat::MxFp4
+        && primary.linear_format == oi_kit_inference_checkpoint::LinearFormat::MxFp4
 }
 
 pub(super) fn execution_parameter(

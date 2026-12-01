@@ -9,7 +9,7 @@ use std::sync::Mutex;
 /// publishing them. No payload-sized intermediate allocation is made here.
 pub struct RetainedCacheShard {
     path: PathBuf,
-    file: Mutex<Box<dyn eredu_core::cache::PromptCacheReader>>,
+    file: Mutex<Box<dyn oi_kit_inference_core::cache::PromptCacheReader>>,
     metadata: safetensors::tensor::Metadata,
     data_start: u64,
     expected_digest: Option<String>,
@@ -142,13 +142,15 @@ mod tests {
 }
 
 /// Reads a bounded live spill into exactly two backend-allocated host buffers.
-pub(crate) fn read_live_cache_block<N: eredu_core::cache::mechanisms::CacheHostBuffer>(
+pub(crate) fn read_live_cache_block<
+    N: oi_kit_inference_core::cache::mechanisms::CacheHostBuffer,
+>(
     path: &Path,
     payload_bytes: u64,
-    destinations: [(&str, &[usize], eredu_checkpoint::StoredDtype); 2],
-) -> Result<[N::Buffer; 2], eredu_core::BackendFailure> {
-    use eredu_checkpoint::store::stored_dtype_from_safetensors;
-    use eredu_core::BackendFailure;
+    destinations: [(&str, &[usize], oi_kit_inference_checkpoint::StoredDtype); 2],
+) -> Result<[N::Buffer; 2], oi_kit_inference_core::BackendFailure> {
+    use oi_kit_inference_checkpoint::store::stored_dtype_from_safetensors;
+    use oi_kit_inference_core::BackendFailure;
 
     let source =
         RetainedCacheShard::open(path, payload_bytes).map_err(BackendFailure::from_error)?;
@@ -216,7 +218,7 @@ impl RetainedCacheShard {
     /// Admits the same bounded shard format from any immutable store reader.
     pub fn from_reader(
         name: &Path,
-        mut reader: Box<dyn eredu_core::cache::PromptCacheReader>,
+        mut reader: Box<dyn oi_kit_inference_core::cache::PromptCacheReader>,
         payload_bytes: u64,
     ) -> Result<Self, PromptCachePersistenceError> {
         let (metadata, length, data_start) = read_shard_metadata_from_file(name, &mut *reader)?;
@@ -239,7 +241,7 @@ impl RetainedCacheShard {
     /// Validates block declarations against the exact reader retained for payload reads.
     pub fn from_block_reader(
         name: &Path,
-        reader: Box<dyn eredu_core::cache::PromptCacheReader>,
+        reader: Box<dyn oi_kit_inference_core::cache::PromptCacheReader>,
         block: &PromptCacheBlock,
     ) -> Result<Self, PromptCachePersistenceError> {
         let mut source = Self::from_reader(name, reader, block.logical_bytes)?;
@@ -256,7 +258,7 @@ impl RetainedCacheShard {
     /// Validates fixed-state declarations against the reader used for payload reads.
     pub fn from_state_reader(
         name: &Path,
-        reader: Box<dyn eredu_core::cache::PromptCacheReader>,
+        reader: Box<dyn oi_kit_inference_core::cache::PromptCacheReader>,
         state: &PromptCacheStateTensor,
     ) -> Result<Self, PromptCachePersistenceError> {
         let mut source = Self::from_reader(name, reader, state.logical_bytes)?;
@@ -367,12 +369,12 @@ impl std::fmt::Debug for RetainedCacheShard {
     }
 }
 
-impl eredu_core::cache::mechanisms::PromptCacheShardPayload for RetainedCacheShard {
+impl oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload for RetainedCacheShard {
     fn read_into(
         &self,
         destinations: &mut [(&str, &mut [u8])],
-    ) -> Result<(), eredu_core::BackendFailure> {
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.read_into(destinations, self.expected_digest.as_deref())
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 }

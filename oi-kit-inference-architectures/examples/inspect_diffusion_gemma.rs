@@ -1,6 +1,6 @@
 //! Header-only admission of released DiffusionGemma SafeTensors or GGUF.
-use eredu_architectures::diffusion_gemma::{safetensors_plan, FamilyConfig};
-use eredu_checkpoint::{
+use oi_kit_inference_architectures::diffusion_gemma::{safetensors_plan, FamilyConfig};
+use oi_kit_inference_checkpoint::{
     safetensors::SafetensorsMetadataCatalog,
     validation::{resolve_safetensors_plan, CheckpointValidation, SafetensorsCatalog},
 };
@@ -12,14 +12,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             .nth(1)
             .ok_or("usage: inspect_diffusion_gemma CHECKPOINT_DIRECTORY")?,
     );
-    let inspection = eredu_architectures::configuration::inspect_artifact(&path)?;
+    let inspection = oi_kit_inference_architectures::configuration::inspect_artifact(&path)?;
     let execution =
-        eredu_architectures::replicated_text::replicated_text_execution_class(&inspection)?;
+        oi_kit_inference_architectures::replicated_text::replicated_text_execution_class(
+            &inspection,
+        )?;
     let text = match &execution {
-        eredu_architectures::replicated_text::ReplicatedTextExecutionClass::Replicated(text) => {
+        oi_kit_inference_architectures::replicated_text::ReplicatedTextExecutionClass::Replicated(text) => {
             text
         }
-        eredu_architectures::replicated_text::ReplicatedTextExecutionClass::Routed(routed) => {
+        oi_kit_inference_architectures::replicated_text::ReplicatedTextExecutionClass::Routed(routed) => {
             routed.text()
         }
         _ => return Err("released artifact selected an unexpected execution class".into()),
@@ -35,16 +37,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         text.parameters().len()
     );
     if path.is_file() {
-        let checkpoint = eredu_gguf::Checkpoint::open(&path)?;
+        let checkpoint = oi_kit_inference_gguf::Checkpoint::open(&path)?;
         let metadata = checkpoint
             .metadata()
             .iter()
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
         let config = FamilyConfig::from_gguf_metadata(&checkpoint, &metadata)?;
-        let plan = eredu_architectures::diffusion_gemma::gguf_plan(&config)
+        let plan = oi_kit_inference_architectures::diffusion_gemma::gguf_plan(&config)
             .map_err(std::io::Error::other)?;
-        if let Err(validation) = eredu_checkpoint::validation::resolve_gguf_plan(&checkpoint, &plan)
+        if let Err(validation) =
+            oi_kit_inference_checkpoint::validation::resolve_gguf_plan(&checkpoint, &plan)
         {
             if let CheckpointValidation::Invalid(issues) = &validation {
                 eprintln!("{} admission issues", issues.len());
@@ -88,15 +91,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         config.canvas_length,
         config.input_modalities()
     );
-    let residency =
-        eredu_architectures::diffusion_gemma::expert_residency_catalog(&catalog, &config)
-            .map_err(std::io::Error::other)?;
+    let residency = oi_kit_inference_architectures::diffusion_gemma::expert_residency_catalog(
+        &catalog, &config,
+    )
+    .map_err(std::io::Error::other)?;
     let admitted: u64 = residency
         .units()
         .iter()
         .map(|unit| unit.byte_len().expect("inferred expert bytes"))
         .sum();
-    use eredu_checkpoint::recipe::RecipeCatalog;
+    use oi_kit_inference_checkpoint::recipe::RecipeCatalog;
     let mut physical = 0u64;
     for index in 0..config.text.num_hidden_layers() {
         for field in ["gate_up_proj", "down_proj"] {

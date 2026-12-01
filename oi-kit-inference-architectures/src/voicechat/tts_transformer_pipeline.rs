@@ -1,8 +1,9 @@
 //! Supplied embeddings and typed transformer boundaries in the shared distributed driver.
 use super::*;
-use eredu_runtime::{ArchitectureBoundary, LayeredPartitionInput};
+use oi_kit_inference_runtime::{ArchitectureBoundary, LayeredPartitionInput};
 
-impl<B, C, D> eredu_runtime::PipelineComponentKernel<B, TransformerRuntimeState<'_, B, C, D>>
+impl<B, C, D>
+    oi_kit_inference_runtime::PipelineComponentKernel<B, TransformerRuntimeState<'_, B, C, D>>
     for TransformerKernel<B>
 where
     B: NeuralBackend,
@@ -26,11 +27,11 @@ where
             <Self::Boundary as ArchitectureBoundary>::Boundary<B::Tensor>,
         )>,
         state: &mut TransformerRuntimeState<'_, B, C, D>,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
         _observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Self::Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Self::Error> + ?Sized,
     {
         if selected.first_state_ordinal != 0 {
             return Err(TransformerError::Configuration(

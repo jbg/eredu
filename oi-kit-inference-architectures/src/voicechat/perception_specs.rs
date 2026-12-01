@@ -6,7 +6,7 @@ use super::{
     perception::{PerceptionDimensions, PerceptionError},
     subsampling::{SubsamplingDimensions, SubsamplingError},
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration, LogicalParameterRole,
     ParameterSpec,
 };
@@ -94,12 +94,12 @@ impl SubsamplingSpec {
                 output: dimensions.width,
                 weight: parameter("weight")?,
                 bias: Some(parameter("bias")?),
-                format: eredu_nn::LinearFormatSpec::unscaled(
-                    eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+                    oi_kit_inference_checkpoint::LinearFormat::Dense,
                 )?,
             },
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -124,7 +124,7 @@ impl PinnedSpec {
             subsampling: SubsamplingSpec::new(d.subsampling)?,
             projection: projection_spec(d)?,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -150,8 +150,10 @@ impl Declaration {
                 .map(|index| ConformerSpec::at(d.block, index))
                 .collect::<Result<_, _>>()?,
         };
-        eredu_nn::validate_logical_parameter_topology(&declaration.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(
+            &declaration.logical_parameters()?,
+        )
+        .map_err(Error::backend_source)?;
         Ok(declaration)
     }
 }
@@ -171,20 +173,22 @@ fn projection_spec(dimensions: PerceptionDimensions) -> Result<LinearSpec, Perce
     }
     let parameter = |name: &str| {
         let mut spec = ParameterSpec::trainable(format!("stt_model.perception.proj.{name}"))
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         spec.group = Some(super::perception_layered::PROJECTION.into());
-        Ok::<_, eredu_nn::Error>(spec)
+        Ok::<_, oi_kit_inference_nn::Error>(spec)
     };
     let spec = LinearSpec {
         input: dimensions.block.width,
         output: dimensions.output_width,
         weight: parameter("weight")?,
         bias: Some(parameter("bias")?),
-        format: eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?,
+        format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
+        )?,
     };
-    use eredu_nn::DeclareLogicalParameters;
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-        .map_err(eredu_nn::Error::backend_source)?;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     Ok(spec)
 }
 
@@ -194,7 +198,7 @@ fn projection_spec(dimensions: PerceptionDimensions) -> Result<LinearSpec, Perce
 pub struct PerceptionDeclaration {
     dimensions: PerceptionDimensions,
     spec: Declaration,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
     precision: super::precision::SpeechPrecision,
 }
 impl PerceptionDeclaration {
@@ -214,7 +218,7 @@ impl PerceptionDeclaration {
         self.dimensions
     }
     /// Validated parameter ownership, independent leases and mutable-state boundaries.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
     /// Selected storage and arithmetic policy; histories and sensitive reductions stay F32.
@@ -235,7 +239,7 @@ impl PerceptionDeclaration {
     /// Resolves coherent complete-head and feed-forward domains using retained slots.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<Vec<super::conformer::ConformerLocalDimensions>, PerceptionError> {
         super::perception_layered::declared_local_dimensions(self.dimensions, layout, &self.spec)
     }
@@ -247,14 +251,14 @@ impl PerceptionDeclaration {
     ) -> (
         PerceptionDimensions,
         Declaration,
-        eredu_runtime::ComponentDefinition,
+        oi_kit_inference_runtime::ComponentDefinition,
         super::precision::SpeechPrecision,
     ) {
         (self.dimensions, self.spec, self.definition, self.precision)
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for PerceptionDeclaration {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for PerceptionDeclaration {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }

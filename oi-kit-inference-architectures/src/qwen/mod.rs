@@ -34,9 +34,9 @@ pub use crate::decoder::{
     StaticModules,
 };
 
-use eredu_core::cache::PromptCacheTopology;
-use eredu_nn::{Error, GroupedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{ModelStateIdentity, StateLayout};
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_nn::{Error, GroupedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{ModelStateIdentity, StateLayout};
 
 /// Dense Qwen decoder block.
 pub type TransformerBlock<B> = crate::decoder::TransformerBlock<B>;
@@ -77,12 +77,12 @@ where
         Ok(())
     }
 
-    type Parameters = eredu_nn::GatedProductSpec;
+    type Parameters = oi_kit_inference_nn::GatedProductSpec;
     fn prepare_parameters(
         _global: &ModelArgs,
         local: &ModelArgs,
         _layer: usize,
-        dense: Option<&eredu_nn::GatedProductSpec>,
+        dense: Option<&oi_kit_inference_nn::GatedProductSpec>,
         retained: Option<&Self::Parameters>,
     ) -> Result<Self::Parameters, Error> {
         if let Some(parameters) = retained {
@@ -125,14 +125,14 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
         query_heads: i32,
         key_value_heads: i32,
         intermediate: i32,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         if self.is_moe() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "local dense Qwen geometry does not accept routed MoE configuration",
             ));
         }
         if query_heads <= 0 || key_value_heads <= 0 || intermediate <= 0 {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "local dense Qwen geometry must be positive",
             ));
         }
@@ -145,23 +145,27 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
     fn local_block_config(
         &self,
         layer: usize,
-        layout: &eredu_runtime::LocalModelLayout,
-    ) -> Result<Self, eredu_nn::Error> {
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         if self.is_moe() {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "local dense Qwen geometry does not accept routed MoE configuration",
             ));
         }
-        parallel::local_block_args(self, None, layer, layout).map_err(eredu_nn::Error::backend)
+        parallel::local_block_args(self, None, layer, layout)
+            .map_err(oi_kit_inference_nn::Error::backend)
     }
 
     fn partition_parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, eredu_runtime::ParallelPlanError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::ArchitectureParameterDescription,
+        oi_kit_inference_runtime::ParallelPlanError,
+    > {
         parallel::parameter_description(
-            &Declaration::new(self.clone())
-                .map_err(|e| eredu_runtime::ParallelPlanError::InvalidGroup(e.to_string()))?,
+            &Declaration::new(self.clone()).map_err(|e| {
+                oi_kit_inference_runtime::ParallelPlanError::InvalidGroup(e.to_string())
+            })?,
             crate::decoder::ParameterEncoding::Stored,
         )
     }
@@ -188,7 +192,7 @@ where
         global: &ModelArgs,
         local: &ModelArgs,
         layer: usize,
-        dense: Option<&eredu_nn::GatedProductSpec>,
+        dense: Option<&oi_kit_inference_nn::GatedProductSpec>,
         retained: Option<&Self::Parameters>,
     ) -> Result<Self::Parameters, Error> {
         FeedForwardParameters::prepare(global, local, layer, dense, retained)
@@ -197,7 +201,7 @@ where
         config: &ModelArgs,
         common: &crate::decoder::DecoderDeclaration,
         projections: Option<&crate::decoder::ProjectionDeclarations<Self::Parameters>>,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, Error> {
+    ) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, Error> {
         parallel::parameter_description(
             &Declaration::from_scopes(
                 config.clone(),

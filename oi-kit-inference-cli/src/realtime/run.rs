@@ -3,7 +3,7 @@
 use std::{collections::BTreeMap, io::Write, time::Duration};
 
 use anyhow::{bail, ensure, Context, Result};
-use eredu::api::realtime::{
+use oi_kit_inference::api::realtime::{
     FinalPcmFrame, PcmFinishPolicy, SpeechRealtimeSession, VoiceChatAdvance, VoiceChatBlocked,
     VoiceChatConversationError, VoiceChatConversationOutput, VoiceChatInitialReminder,
     VoiceChatInputError, VoiceChatInputStatus, VoiceChatPublicationError,
@@ -11,8 +11,8 @@ use eredu::api::realtime::{
     VoiceChatSessionStatus, VoiceChatToolError, VoiceChatToolTicket, VoiceChatToolWaitMessages,
     VoiceChatToolWaitPolicy, VoiceChatTurnEvent,
 };
-use eredu_core::RealtimeDecisionDiagnostics;
-use eredu_media::audio::streaming::AudioStreamError;
+use oi_kit_inference_core::RealtimeDecisionDiagnostics;
+use oi_kit_inference_media::audio::streaming::AudioStreamError;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -272,7 +272,7 @@ fn drive_with_io<S: Session + ?Sized, H: AudioIo>(
                 if source_finished
                     && !tool_work
                     && output.frame.step
-                        == eredu_architectures::voicechat::schedule::Step::LiveAudio
+                        == oi_kit_inference_architectures::voicechat::schedule::Step::LiveAudio
                     && output.frame.before.audio_frames
                         >= source_samples.div_ceil(INPUT_FRAME_SAMPLES as u64)
                 {
@@ -638,7 +638,7 @@ fn publish<D>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_architectures::voicechat::{
+    use oi_kit_inference_architectures::voicechat::{
         observation::{OwnedHostOutput, OwnedSpeechChunk},
         schedule::{AudioSource, Progress, Step},
     };
@@ -663,7 +663,7 @@ mod tests {
         delivered: Option<VoiceChatConversationOutput<()>>,
         polled: bool,
         times: Vec<(Step, Duration)>,
-        batch: Option<eredu::api::realtime::VoiceChatToolBatch>,
+        batch: Option<oi_kit_inference::api::realtime::VoiceChatToolBatch>,
         interrupt: bool,
         stale_ticket: Option<VoiceChatToolTicket>,
         waits: Vec<(VoiceChatToolTicket, Duration)>,
@@ -1058,12 +1058,12 @@ mod tests {
 
     // Mint the opaque ticket through public text/tool admission rather than
     // fabricating an identity that the production session cannot construct.
-    fn tool_batch() -> eredu::api::realtime::VoiceChatToolBatch {
-        use eredu::api::realtime::{
+    fn tool_batch() -> oi_kit_inference::api::realtime::VoiceChatToolBatch {
+        use oi_kit_inference::api::realtime::{
             RequestId, VoiceChatTextLimits, VoiceChatTextPreparation, VoiceChatToolChannel,
             VoiceChatToolLimits,
         };
-        use eredu_architectures::voicechat::{
+        use oi_kit_inference_architectures::voicechat::{
             host::{PreparedHostConditioning, TextControls},
             tts_conditioning::{CharacterFlags, CharacterMapping},
             tts_feedback::FeedbackControls,
@@ -1082,8 +1082,9 @@ mod tests {
             .unk_token("[UNK]".to_owned())
             .build()
             .unwrap();
-        let tokenizer =
-            eredu_text::tokenizer::Tokenizer::from_tokenizer(tokenizers::Tokenizer::new(model));
+        let tokenizer = oi_kit_inference_text::tokenizer::Tokenizer::from_tokenizer(
+            tokenizers::Tokenizer::new(model),
+        );
         let host = PreparedHostConditioning {
             tokenizer,
             characters: CharacterMapping::new(

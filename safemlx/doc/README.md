@@ -3,7 +3,7 @@
 These guides document low-level MLX bindings exposed by `safemlx`. Framework
 abstractions—including neural-network layers, quantized modules, mutable
 execution contexts, checkpoint materialization, and model composition—live in
-`eredu-backend-mlx` or a backend-neutral owning crate. Eredu applications
+`oi-kit-inference-backend-mlx` or a backend-neutral owning crate. oi-kit-inference applications
 normally use the facade and do not need these APIs directly.
 
 - [Completion events](completion-events.md): graph submission, host
@@ -14,4 +14,4 @@ normally use the facade and do not need these APIs directly.
   ownership, and asynchronous copy rules.
 
 Backend integration and native build instructions live with
-[`eredu-backend-mlx`](../../eredu-backend-mlx/doc/README.md).
+[`oi-kit-inference-backend-mlx`](../../oi-kit-inference-backend-mlx/doc/README.md).

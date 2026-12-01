@@ -2,18 +2,18 @@
 
 use std::{borrow::Borrow, collections::BTreeMap};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{AtomicRecipeSet, DerivedWeightRecipe, RecipeDtype, RecipeMetadata},
     store::{SharedCheckpointSource, TensorMetadata, TensorSourceProvenance},
     LinearFormat, SourceTensorEncoding, StoredDtype, WeightQuantization,
 };
-use eredu_core::communication::CommunicationCompletionPolicy;
-use eredu_core::{
+use oi_kit_inference_core::communication::CommunicationCompletionPolicy;
+use oi_kit_inference_core::{
     artifact::{ArtifactIdentity, DeferredArtifactIdentity},
     ParallelRankTopology, QuantizationRequest, RealtimeSampling, RealtimeSpeechConfig,
 };
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     observe_and_intervene, observe_model_logits, select_realtime_realization, ActivationObserver,
     CacheResidencyPolicy, CompositeLayeredTraversalHook, ExecutionResidency, GenerationSampler,
     LayerWeightResidency, LayeredTraversalHook, NormalizedLoadRequest,
@@ -35,9 +35,9 @@ use super::{
 /// Derives portable input validation from normalized Moshi architecture policy.
 fn realtime_ingress_contract(
     config: &MoshiConfig,
-) -> Result<eredu_runtime::RealtimeIngressContract, String> {
+) -> Result<oi_kit_inference_runtime::RealtimeIngressContract, String> {
     let boundary = DecisionBoundary::new(config).map_err(|error| error.to_string())?;
-    eredu_runtime::RealtimeIngressContract::new(
+    oi_kit_inference_runtime::RealtimeIngressContract::new(
         config.frame_schedule().clone(),
         boundary.text_token_domain(),
         boundary.audio_token_domain(),
@@ -49,9 +49,9 @@ fn realtime_ingress_contract(
 /// and session admission, independent of the backend realization.
 pub fn realtime_frame_contract(
     config: &MoshiConfig,
-) -> Result<eredu_runtime::RealtimeFrameContract, String> {
+) -> Result<oi_kit_inference_runtime::RealtimeFrameContract, String> {
     let ingress = realtime_ingress_contract(config)?;
-    eredu_runtime::RealtimeFrameContract::new(
+    oi_kit_inference_runtime::RealtimeFrameContract::new(
         RealtimeIdentity::new(format!(
             "moshi.schedule:{}",
             config.architecture_fingerprint()
@@ -96,8 +96,8 @@ fn realtime_generation_samplers(
 /// decision ordering or count from backend resources.
 fn realtime_generation_contract(
     schedule: &RealtimeSpeechConfig,
-) -> eredu_runtime::RealtimeGenerationContract<RealtimeSpeechConfig> {
-    eredu_runtime::RealtimeGenerationContract::new(
+) -> oi_kit_inference_runtime::RealtimeGenerationContract<RealtimeSpeechConfig> {
+    oi_kit_inference_runtime::RealtimeGenerationContract::new(
         schedule.clone(),
         schedule.depth_audio_codebooks() + 1,
     )
@@ -125,20 +125,20 @@ pub enum MoshiRealtimeSamplingError {
 /// Typed Moshi layered architecture admitted to the realtime decision slice.
 pub(super) trait MoshiRealtimeExecutionArchitecture<B, S>:
     'static
-    + for<'a> eredu_runtime::LayeredArchitecture<
+    + for<'a> oi_kit_inference_runtime::LayeredArchitecture<
         B,
         S,
         Input<'a> = super::Input<'a, B::Tensor>,
         ForwardContext = super::ForwardContext<B::Tensor>,
-        Error = eredu_nn::Error,
+        Error = oi_kit_inference_nn::Error,
     >
-    + eredu_runtime::ParallelLayeredArchitecture<B, S>
+    + oi_kit_inference_runtime::ParallelLayeredArchitecture<B, S>
 where
     B: NeuralBackend,
     S: RuntimeState<B>,
 {
     /// Constructs the architecture-owned boundary for one decision traversal.
-    fn realtime_decision_boundary(&self) -> Result<DecisionBoundary, eredu_nn::Error>;
+    fn realtime_decision_boundary(&self) -> Result<DecisionBoundary, oi_kit_inference_nn::Error>;
 
     /// Returns canonical text-plus-audio temporal input cardinality.
     fn realtime_temporal_cardinality(&self) -> usize;
@@ -147,10 +147,10 @@ where
 impl<B, S> MoshiRealtimeExecutionArchitecture<B, S> for super::LayeredModel<B>
 where
     B: NeuralBackend + DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>,
 {
-    fn realtime_decision_boundary(&self) -> Result<DecisionBoundary, eredu_nn::Error> {
+    fn realtime_decision_boundary(&self) -> Result<DecisionBoundary, oi_kit_inference_nn::Error> {
         DecisionBoundary::new(self.kernel().config())
     }
 
@@ -169,31 +169,32 @@ where
 /// Schedule advancement, delayed history, and output publication remain outside
 /// this architecture execution slice.
 pub(super) fn execute_detached_replicated_moshi_realtime<A, B, M, SB, S>(
-    constructed: &mut eredu_runtime::ConstructedRealtimeExecution<A, B, M>,
+    constructed: &mut oi_kit_inference_runtime::ConstructedRealtimeExecution<A, B, M>,
     state: &mut M::State,
     temporal: &[B::Tensor],
-    driver: &mut eredu_runtime::SequentialDecisionDriver<SB, S>,
+    driver: &mut oi_kit_inference_runtime::SequentialDecisionDriver<SB, S>,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<
     (B::Tensor, super::ForwardContext<B::Tensor>),
     MoshiRealtimeExecutionError<M::PolicyError>,
 >
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + DistributedNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+        > + DistributedNeuralBackend,
     A: MoshiRealtimeExecutionArchitecture<B, M::State> + 'static,
-    M: eredu_runtime::RealtimeModelConstructionMechanisms<A, B>,
-    M::State: eredu_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
-    <M::State as eredu_runtime::LayerRuntimeState<B>>::LayerState:
-        eredu_nn::AttentionCache<B::Tensor>,
+    M: oi_kit_inference_runtime::RealtimeModelConstructionMechanisms<A, B>,
+    M::State: oi_kit_inference_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
+    <M::State as oi_kit_inference_runtime::LayerRuntimeState<B>>::LayerState:
+        oi_kit_inference_nn::AttentionCache<B::Tensor>,
     M::PolicyError: std::fmt::Display,
-    SB: eredu_core::sampling::SamplingBackend<
+    SB: oi_kit_inference_core::sampling::SamplingBackend<
         Logits = B::Tensor,
         Token = B::Tensor,
         Context = <B::Tensor as Tensor>::Context,
     >,
     SB::Error: std::fmt::Display,
-    S: eredu_runtime::Sampler<SB>,
+    S: oi_kit_inference_runtime::Sampler<SB>,
 {
     execute_detached_replicated_moshi_realtime_with_observer(
         constructed,
@@ -201,7 +202,7 @@ where
         temporal,
         driver,
         context,
-        &mut eredu_runtime::NoopObserver,
+        &mut oi_kit_inference_runtime::NoopObserver,
     )
 }
 
@@ -212,10 +213,10 @@ where
 /// completion consumes it. The caller retains publication authority over the
 /// model-state branch if observation fails.
 fn execute_detached_replicated_moshi_realtime_with_observer<A, B, M, SB, S, O>(
-    constructed: &mut eredu_runtime::ConstructedRealtimeExecution<A, B, M>,
+    constructed: &mut oi_kit_inference_runtime::ConstructedRealtimeExecution<A, B, M>,
     state: &mut M::State,
     temporal: &[B::Tensor],
-    driver: &mut eredu_runtime::SequentialDecisionDriver<SB, S>,
+    driver: &mut oi_kit_inference_runtime::SequentialDecisionDriver<SB, S>,
     context: &<B::Tensor as Tensor>::Context,
     observer: &mut O,
 ) -> Result<
@@ -223,28 +224,29 @@ fn execute_detached_replicated_moshi_realtime_with_observer<A, B, M, SB, S, O>(
     MoshiRealtimeExecutionError<M::PolicyError>,
 >
 where
-    B: eredu_core::SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + DistributedNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+        > + DistributedNeuralBackend,
     A: MoshiRealtimeExecutionArchitecture<B, M::State> + 'static,
-    M: eredu_runtime::RealtimeModelConstructionMechanisms<A, B>,
-    M::State: eredu_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
-    <M::State as eredu_runtime::LayerRuntimeState<B>>::LayerState:
-        eredu_nn::AttentionCache<B::Tensor>,
+    M: oi_kit_inference_runtime::RealtimeModelConstructionMechanisms<A, B>,
+    M::State: oi_kit_inference_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
+    <M::State as oi_kit_inference_runtime::LayerRuntimeState<B>>::LayerState:
+        oi_kit_inference_nn::AttentionCache<B::Tensor>,
     M::PolicyError: std::fmt::Display,
-    SB: eredu_core::sampling::SamplingBackend<
+    SB: oi_kit_inference_core::sampling::SamplingBackend<
         Logits = B::Tensor,
         Token = B::Tensor,
         Context = <B::Tensor as Tensor>::Context,
     >,
     SB::Error: std::fmt::Display,
-    S: eredu_runtime::Sampler<SB>,
-    O: ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+    S: oi_kit_inference_runtime::Sampler<SB>,
+    O: ActivationObserver<B::Tensor, oi_kit_inference_nn::Error> + ?Sized,
 {
     let expected = match constructed.execution() {
-        eredu_runtime::RealtimeLayerwiseRuntime::Resident(runtime) => {
+        oi_kit_inference_runtime::RealtimeLayerwiseRuntime::Resident(runtime) => {
             runtime.architecture().realtime_temporal_cardinality()
         }
-        eredu_runtime::RealtimeLayerwiseRuntime::Bounded(runtime) => {
+        oi_kit_inference_runtime::RealtimeLayerwiseRuntime::Bounded(runtime) => {
             runtime.architecture().realtime_temporal_cardinality()
         }
     };
@@ -264,25 +266,27 @@ where
         mask: None,
     };
     let (output, mut forward) = match constructed.execution_mut() {
-        eredu_runtime::RealtimeLayerwiseRuntime::Resident(runtime) => {
+        oi_kit_inference_runtime::RealtimeLayerwiseRuntime::Resident(runtime) => {
             let mut boundary = runtime
                 .architecture()
                 .realtime_decision_boundary()
                 .map_err(MoshiRealtimeExecutionError::DecisionBoundary)?;
             let observations = MoshiRealtimeObservationTraversal { observer };
-            let decisions = eredu_runtime::SequentialDecisionTraversal::new(driver, &mut boundary);
+            let decisions =
+                oi_kit_inference_runtime::SequentialDecisionTraversal::new(driver, &mut boundary);
             let mut traversal = CompositeLayeredTraversalHook::new(observations, decisions);
             runtime
                 .forward_with_traversal_hook(input, state, context, &mut traversal)
                 .map_err(MoshiRealtimeExecutionError::Execution)
         }
-        eredu_runtime::RealtimeLayerwiseRuntime::Bounded(runtime) => {
+        oi_kit_inference_runtime::RealtimeLayerwiseRuntime::Bounded(runtime) => {
             let mut boundary = runtime
                 .architecture()
                 .realtime_decision_boundary()
                 .map_err(MoshiRealtimeExecutionError::DecisionBoundary)?;
             let observations = MoshiRealtimeObservationTraversal { observer };
-            let decisions = eredu_runtime::SequentialDecisionTraversal::new(driver, &mut boundary);
+            let decisions =
+                oi_kit_inference_runtime::SequentialDecisionTraversal::new(driver, &mut boundary);
             let mut traversal = CompositeLayeredTraversalHook::new(observations, decisions);
             runtime
                 .forward_with_traversal_hook(input, state, context, &mut traversal)
@@ -290,9 +294,9 @@ where
         }
     }?;
     let output = observe_model_logits(observer, &output).map_err(|error| {
-        MoshiRealtimeExecutionError::Execution(eredu_runtime::LayerwiseRuntimeError::Architecture(
-            error,
-        ))
+        MoshiRealtimeExecutionError::Execution(
+            oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error),
+        )
     })?;
     forward.replace_text_logits(output.clone());
     Ok((output, forward))
@@ -302,11 +306,11 @@ struct MoshiRealtimeObservationTraversal<'a, O: ?Sized> {
     observer: &'a mut O,
 }
 
-impl<B, O> LayeredTraversalHook<B, super::ForwardContext<B::Tensor>, eredu_nn::Error>
+impl<B, O> LayeredTraversalHook<B, super::ForwardContext<B::Tensor>, oi_kit_inference_nn::Error>
     for MoshiRealtimeObservationTraversal<'_, O>
 where
     B: NeuralBackend,
-    O: ActivationObserver<B::Tensor, eredu_nn::Error> + ?Sized,
+    O: ActivationObserver<B::Tensor, oi_kit_inference_nn::Error> + ?Sized,
 {
     fn after_group_begin(
         &mut self,
@@ -314,7 +318,7 @@ where
         value: &mut B::Tensor,
         _forward: &mut super::ForwardContext<B::Tensor>,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         if group == 0 {
             *value = observe_and_intervene(
                 self.observer,
@@ -332,7 +336,7 @@ where
         value: &mut B::Tensor,
         _forward: &mut super::ForwardContext<B::Tensor>,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let point = match group {
             0 => super::ObservationPoint::TemporalLayer { layer: index },
             1 => super::ObservationPoint::DepthSliceLogits { slice: index },
@@ -348,11 +352,11 @@ where
         _value: &mut B::Tensor,
         forward: &mut super::ForwardContext<B::Tensor>,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         if group == 0 {
-            let logits = forward
-                .text_logits()
-                .ok_or_else(|| eredu_nn::Error::backend("Moshi text logits are unavailable"))?;
+            let logits = forward.text_logits().ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("Moshi text logits are unavailable")
+            })?;
             let logits = observe_and_intervene(
                 self.observer,
                 &super::ObservationPoint::TextLogits.path(),
@@ -381,14 +385,14 @@ pub(super) fn execute_detached_partitioned_moshi_realtime<
     SB,
     S,
 >(
-    runtime: &mut eredu_runtime::LayerwiseTraversalRuntime<
-        eredu_runtime::LayerwiseRuntime<A, B, State, Policy>,
+    runtime: &mut oi_kit_inference_runtime::LayerwiseTraversalRuntime<
+        oi_kit_inference_runtime::LayerwiseRuntime<A, B, State, Policy>,
         Box<
-            eredu_runtime::PartitionedTextRuntime<
+            oi_kit_inference_runtime::PartitionedTextRuntime<
                 A,
                 B,
                 State,
-                eredu_runtime::LayerwiseTraversalPartitionExecutor<A, B, State, Policy>,
+                oi_kit_inference_runtime::LayerwiseTraversalPartitionExecutor<A, B, State, Policy>,
                 G,
                 R,
                 I,
@@ -400,33 +404,33 @@ pub(super) fn execute_detached_partitioned_moshi_realtime<
     >,
     state: &mut State,
     temporal: &[B::Tensor],
-    driver: &mut eredu_runtime::SequentialDecisionDriver<SB, S>,
+    driver: &mut oi_kit_inference_runtime::SequentialDecisionDriver<SB, S>,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<(B::Tensor, super::ForwardContext<B::Tensor>), MoshiRealtimeExecutionError<Policy::Error>>
 where
-    B: eredu_core::communication::CommunicationBackend<
+    B: oi_kit_inference_core::communication::CommunicationBackend<
             Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
         > + DistributedNeuralBackend,
-    State: eredu_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
-    State::LayerState: eredu_nn::AttentionCache<B::Tensor>,
+    State: oi_kit_inference_runtime::LayerRuntimeState<B> + ResettableRuntimeState<B>,
+    State::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>,
     A: MoshiRealtimeExecutionArchitecture<B, State>
-        + eredu_runtime::ParallelLayeredArchitecture<B, State>,
-    Policy: eredu_runtime::LayerwisePolicy<B, A::Unit>,
+        + oi_kit_inference_runtime::ParallelLayeredArchitecture<B, State>,
+    Policy: oi_kit_inference_runtime::LayerwisePolicy<B, A::Unit>,
     Policy::Error: std::fmt::Display,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
-    I: eredu_core::communication::CommunicationTensorMetadata<B>,
-    T: eredu_runtime::PartitionBoundaryTransport<B, G, R, I>,
-    U: eredu_runtime::PartitionOutputPublisher<B, G, R, I>,
-    V: eredu_runtime::PartitionCommitAgreement<B, G, R, I>,
+    I: oi_kit_inference_core::communication::CommunicationTensorMetadata<B>,
+    T: oi_kit_inference_runtime::PartitionBoundaryTransport<B, G, R, I>,
+    U: oi_kit_inference_runtime::PartitionOutputPublisher<B, G, R, I>,
+    V: oi_kit_inference_runtime::PartitionCommitAgreement<B, G, R, I>,
     B::ParallelContext: Sized,
-    SB: eredu_core::sampling::SamplingBackend<
+    SB: oi_kit_inference_core::sampling::SamplingBackend<
         Logits = B::Tensor,
         Token = B::Tensor,
         Context = <B::Tensor as Tensor>::Context,
     >,
     SB::Error: std::fmt::Display,
-    S: eredu_runtime::Sampler<SB>,
+    S: oi_kit_inference_runtime::Sampler<SB>,
 {
     let expected = runtime.architecture().realtime_temporal_cardinality();
     if temporal.len() != expected {
@@ -448,14 +452,15 @@ where
         .architecture()
         .realtime_decision_boundary()
         .map_err(MoshiRealtimeExecutionError::DecisionBoundary)?;
-    let mut traversal = eredu_runtime::SequentialDecisionTraversal::new(driver, &mut boundary);
+    let mut traversal =
+        oi_kit_inference_runtime::SequentialDecisionTraversal::new(driver, &mut boundary);
     runtime
         .forward_with_traversal_hook(input, state, context, &mut traversal)
         .map_err(|error| match error {
-            eredu_runtime::PartitionedTraversalError::Contract(message) => {
+            oi_kit_inference_runtime::PartitionedTraversalError::Contract(message) => {
                 MoshiRealtimeExecutionError::PartitionedContract(message)
             }
-            eredu_runtime::PartitionedTraversalError::Execution(error) => {
+            oi_kit_inference_runtime::PartitionedTraversalError::Execution(error) => {
                 MoshiRealtimeExecutionError::Execution(error)
             }
         })
@@ -474,13 +479,13 @@ pub(super) enum MoshiRealtimeExecutionError<P: std::fmt::Display> {
     },
     /// Architecture decision domains could not be constructed.
     #[error("Moshi decision boundary failed: {0}")]
-    DecisionBoundary(eredu_nn::Error),
+    DecisionBoundary(oi_kit_inference_nn::Error),
     /// The selected rank-local traversal no longer matches its communication plan.
     #[error("Moshi partitioned traversal contract failed: {0}")]
     PartitionedContract(String),
     /// Layered resident or bounded execution failed.
     #[error(transparent)]
-    Execution(eredu_runtime::LayerwiseRuntimeError<eredu_nn::Error, P>),
+    Execution(oi_kit_inference_runtime::LayerwiseRuntimeError<oi_kit_inference_nn::Error, P>),
 }
 
 /// Complete architecture-owned request made before realtime construction.
@@ -515,7 +520,7 @@ impl MoshiRealtimeRequest {
     pub fn rank(&self) -> ParallelRankTopology {
         self.normalized.parallel_topology().unwrap_or_else(|| {
             ParallelRankTopology::new(
-                eredu_core::ParallelTopology::new(1, 1, 1, 1)
+                oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
                     .expect("replicated topology is valid"),
                 0,
             )
@@ -553,8 +558,8 @@ pub fn moshi_realtime_request_from_normalized(
     }
     if !matches!(
         request.drafting(),
-        eredu_runtime::DraftingLoadRequest::ArchitectureDefault
-            | eredu_runtime::DraftingLoadRequest::Disabled
+        oi_kit_inference_runtime::DraftingLoadRequest::ArchitectureDefault
+            | oi_kit_inference_runtime::DraftingLoadRequest::Disabled
     ) {
         return Err(MoshiRealtimeSelectionError::UnsupportedRequest(
             "speculative drafting",
@@ -576,7 +581,7 @@ pub fn moshi_realtime_request_from_normalized(
 #[derive(Debug)]
 pub struct PreparedMoshiRealtime {
     prepared_checkpoint_cache:
-        Option<eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     preparation: MoshiPreparationPlan,
     execution_config: MoshiConfig,
     source_parameters: MoshiParameterContract,
@@ -614,7 +619,8 @@ impl PreparedMoshiRealtimeSource {
     /// Content-exact identity under the architecture-selected Moshi domain.
     pub fn artifact_identity(
         &self,
-    ) -> Result<ArtifactIdentity, std::sync::Arc<eredu_core::artifact::ArtifactError>> {
+    ) -> Result<ArtifactIdentity, std::sync::Arc<oi_kit_inference_core::artifact::ArtifactError>>
+    {
         self.artifact_identity.resolve()
     }
 }
@@ -627,10 +633,10 @@ pub enum MoshiRealtimeSourceError {
     MissingAdmittedShards,
     /// Exact content identity could not be produced.
     #[error(transparent)]
-    Artifact(#[from] eredu_core::artifact::ArtifactError),
+    Artifact(#[from] oi_kit_inference_core::artifact::ArtifactError),
     /// The retained source catalog or resolution changed before handoff.
     #[error(transparent)]
-    Store(#[from] eredu_checkpoint::store::StoreError),
+    Store(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// Selected lowerings disagree or omit required executable formats.
     #[error("invalid selected Moshi lowering summary: {0}")]
     Lowering(String),
@@ -671,9 +677,9 @@ impl MoshiRealtimeExecutionDescriptor {
 }
 
 /// Initial categorical generation for one selected Moshi execution.
-pub type MoshiRealtimeGeneration<S, T, R, C> = eredu_runtime::RealtimeGenerationState<
-    eredu_runtime::RealtimePayloadState<S, T>,
-    eredu_core::RealtimeFrameScheduleState,
+pub type MoshiRealtimeGeneration<S, T, R, C> = oi_kit_inference_runtime::RealtimeGenerationState<
+    oi_kit_inference_runtime::RealtimePayloadState<S, T>,
+    oi_kit_inference_core::RealtimeFrameScheduleState,
     RealtimeSampling,
     GenerationSampler,
     R,
@@ -694,10 +700,10 @@ pub enum MoshiRealtimeStartupError {
     StateResidency,
     /// Selected native state or RNG could not be realized.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
     /// The ordinary generation transaction rejected its initial state.
     #[error(transparent)]
-    Generation(#[from] eredu_runtime::RealtimeGenerationTransactionError),
+    Generation(#[from] oi_kit_inference_runtime::RealtimeGenerationTransactionError),
 }
 
 impl<E> MoshiRealtimeExecution<E> {
@@ -719,11 +725,13 @@ impl<E> MoshiRealtimeExecution<E> {
     /// Prepares the portable frame contract, decision controls and host projection.
     pub fn prepare_frame(
         &self,
-    ) -> Result<eredu_runtime::RealtimeFramePlan<super::MoshiRealtimeOutputProjection>, String>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::RealtimeFramePlan<super::MoshiRealtimeOutputProjection>,
+        String,
+    > {
         let ingress = realtime_ingress_contract(&self.execution_config)?;
         let projection = super::MoshiRealtimeOutputProjection::new(&ingress);
-        Ok(eredu_runtime::RealtimeFramePlan::new(
+        Ok(oi_kit_inference_runtime::RealtimeFramePlan::new(
             ingress,
             realtime_decision_execution(),
             projection,
@@ -737,11 +745,11 @@ impl<E> MoshiRealtimeExecution<E> {
         sampling: RealtimeSampling,
     ) -> Result<MoshiRealtimeGeneration<S, T, M::Random, M::Completion>, MoshiRealtimeStartupError>
     where
-        S: eredu_runtime::CategoricalRealtimeState
-            + eredu_core::scheduler::SemanticStateTransaction,
+        S: oi_kit_inference_runtime::CategoricalRealtimeState
+            + oi_kit_inference_core::scheduler::SemanticStateTransaction,
         S::Error: Send + Sync + 'static,
         T: Clone,
-        M: eredu_core::realtime_mechanisms::RealtimeStartupMechanisms,
+        M: oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms,
     {
         let schedule = self.execution_config.frame_schedule();
         let samplers = realtime_generation_samplers(schedule, sampling)?;
@@ -758,10 +766,10 @@ impl<E> MoshiRealtimeExecution<E> {
             .is_stochastic()
             .then(|| mechanisms.realize_random(sampling.seed()))
             .transpose()?;
-        Ok(eredu_runtime::RealtimeGenerationState::new(
-            eredu_runtime::RealtimePayloadState::fresh(model, channels),
+        Ok(oi_kit_inference_runtime::RealtimeGenerationState::new(
+            oi_kit_inference_runtime::RealtimePayloadState::fresh(model, channels),
             realtime_generation_contract(schedule),
-            eredu_core::RealtimeFrameScheduleState::new(schedule.clone()),
+            oi_kit_inference_core::RealtimeFrameScheduleState::new(schedule.clone()),
             sampling,
             samplers,
             random,
@@ -812,7 +820,7 @@ pub enum MoshiRealtimeDispatchError<E> {
     Mechanism(E),
     /// The realized rank could not bind the selected tensor transport.
     #[error("realtime communication binding failed: {0}")]
-    Communication(#[from] eredu_core::BackendFailure),
+    Communication(#[from] oi_kit_inference_core::BackendFailure),
 }
 
 impl PreparedMoshiRealtime {
@@ -836,19 +844,23 @@ impl PreparedMoshiRealtime {
     }
 
     /// Returns the strict source checkpoint schema retained by inspection.
-    pub fn checkpoint_plan(&self) -> &eredu_checkpoint::schema::SafetensorsCheckpointPlan {
+    pub fn checkpoint_plan(
+        &self,
+    ) -> &oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan {
         self.preparation.checkpoint_plan()
     }
 
     /// Returns the exact checkpoint resolution admitted during inspection.
     pub fn resolved_checkpoint_plan(
         &self,
-    ) -> &eredu_checkpoint::validation::ResolvedCheckpointPlan {
+    ) -> &oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan {
         self.preparation.resolved_checkpoint_plan()
     }
 
     /// Returns the exact canonical shard set admitted during path inspection.
-    pub fn admitted_shards(&self) -> Option<&eredu_checkpoint::safetensors::SafetensorsShards> {
+    pub fn admitted_shards(
+        &self,
+    ) -> Option<&oi_kit_inference_checkpoint::safetensors::SafetensorsShards> {
         self.preparation.admitted_shards()
     }
 
@@ -994,15 +1006,17 @@ pub fn select_inspected_moshi_realtime(
 pub fn select_moshi_realtime_with_support(
     preparation: MoshiPreparationPlan,
     request: &NormalizedLoadRequest,
-    support: &impl eredu_runtime::RealtimeMechanismSupport,
+    support: &impl oi_kit_inference_runtime::RealtimeMechanismSupport,
 ) -> Result<PreparedMoshiRealtime, MoshiRealtimeSelectionError> {
     let request = moshi_realtime_request_from_normalized(
         request,
         RealtimeObservationRequirements::new(true, []),
     )?;
     let inspected = inspect_moshi_realtime(preparation, request)?;
-    let capabilities =
-        eredu_runtime::synthesize_realtime_capabilities(inspected.requirements(), support);
+    let capabilities = oi_kit_inference_runtime::synthesize_realtime_capabilities(
+        inspected.requirements(),
+        support,
+    );
     select_inspected_moshi_realtime(inspected, &capabilities)
 }
 
@@ -1021,7 +1035,7 @@ pub enum MoshiRealtimePreparationError {
 pub fn prepare_moshi_realtime_with_support(
     preparation: MoshiPreparationPlan,
     request: &NormalizedLoadRequest,
-    support: &impl eredu_runtime::RealtimeMechanismSupport,
+    support: &impl oi_kit_inference_runtime::RealtimeMechanismSupport,
 ) -> Result<PreparedMoshiRealtimeSource, MoshiRealtimePreparationError> {
     let selected = select_moshi_realtime_with_support(preparation, request, support)?;
     Ok(prepare_selected_moshi_realtime_source(selected)?)
@@ -1042,7 +1056,7 @@ fn prepare_selected_moshi_realtime_source(
         selected.source_config().effective_model_type().as_str(),
         &shards,
     )?;
-    let source = eredu_checkpoint::store::open_validated_safetensors_source(
+    let source = oi_kit_inference_checkpoint::store::open_validated_safetensors_source(
         shards,
         selected.source_metadata().clone(),
         selected.checkpoint_plan(),
@@ -1111,42 +1125,46 @@ fn selected_moshi_lowering_summary(
 
 /// Constructs the selected Moshi-family executor from the retained source.
 /// Store validation inspects metadata before transport and materialization.
-impl<B, C, M> eredu_runtime::PreparedRealtimeBinding<B, eredu_runtime::state::KeyValueState<C>, M>
-    for PreparedMoshiRealtimeSource
+impl<B, C, M>
+    oi_kit_inference_runtime::PreparedRealtimeBinding<
+        B,
+        oi_kit_inference_runtime::state::KeyValueState<C>,
+        M,
+    > for PreparedMoshiRealtimeSource
 where
-    B: eredu_core::communication::CommunicationBackend<
+    B: oi_kit_inference_core::communication::CommunicationBackend<
             Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
         > + DistributedNeuralBackend
-        + eredu_core::checkpoint_mechanisms::CheckpointParameterBackend,
+        + oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend,
     B::ParallelContext: Sized,
     B::Tensor: 'static,
-    B: eredu_core::backend::LocalComponentStorage<CacheStorage = C>,
-    C: eredu_core::cache::mechanisms::ResidentKeyValueStorage<Value = B::Tensor>
-        + eredu_core::cache::mechanisms::PagedKeyValueStorage
+    B: oi_kit_inference_core::backend::LocalComponentStorage<CacheStorage = C>,
+    C: oi_kit_inference_core::cache::mechanisms::ResidentKeyValueStorage<Value = B::Tensor>
+        + oi_kit_inference_core::cache::mechanisms::PagedKeyValueStorage
         + 'static,
-    M: eredu_core::realtime_mechanisms::RealtimeBindingMechanisms<
+    M: oi_kit_inference_core::realtime_mechanisms::RealtimeBindingMechanisms<
         B,
-        Materializer: eredu_runtime::ParameterUnitMechanisms<
+        Materializer: oi_kit_inference_runtime::ParameterUnitMechanisms<
             B,
             UnitError = M::Error,
-            Parameters: eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<B>,
+            Parameters: oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<B>,
         > + 'static,
-        Sampling: eredu_core::sampling::SamplingBackend<
+        Sampling: oi_kit_inference_core::sampling::SamplingBackend<
             Logits = B::Tensor,
             Token = B::Tensor,
             Context = B::Executor,
         > + 'static,
     >,
-    M::Error: From<eredu_core::BackendFailure>,
-    <M::Sampling as eredu_core::sampling::SamplingBackend>::Error: std::fmt::Display,
+    M::Error: From<oi_kit_inference_core::BackendFailure>,
+    <M::Sampling as oi_kit_inference_core::sampling::SamplingBackend>::Error: std::fmt::Display,
     M::Group: 'static,
     M::Route: 'static,
     M::TensorMetadata: 'static,
 {
     type Execution = MoshiRealtimeExecution<
-        eredu_runtime::InstalledRealtimeExecution<
+        oi_kit_inference_runtime::InstalledRealtimeExecution<
             M::Sampling,
-            eredu_runtime::state::KeyValueState<C>,
+            oi_kit_inference_runtime::state::KeyValueState<C>,
             M::Queue,
         >,
     >;
@@ -1202,29 +1220,30 @@ where
                 let transport = mechanisms
                     .open_communication_setup()
                     .map_err(MoshiRealtimeDispatchError::Mechanism)?;
-                let prepared = eredu_runtime::communication::prepare_world_communication(
-                    transport,
-                    plan.communication(),
-                )
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                let prepared =
+                    oi_kit_inference_runtime::communication::prepare_world_communication(
+                        transport,
+                        plan.communication(),
+                    )
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 let rank = mechanisms
                     .realize_rank(prepared)
                     .map_err(MoshiRealtimeDispatchError::Mechanism)?;
                 let group = plan.tensor_group();
                 let (communication, parallel, executor) =
-                    eredu_runtime::PartitionCommunication::bind_rank(
+                    oi_kit_inference_runtime::PartitionCommunication::bind_rank(
                         rank,
                         plan.communication().clone(),
                         Some(group),
                     )?;
                 let parallel = parallel.ok_or_else(|| {
-                    eredu_core::BackendFailure::from_error(
-                        eredu_runtime::PartitionExecutionError::UnknownGroup(group),
+                    oi_kit_inference_core::BackendFailure::from_error(
+                        oi_kit_inference_runtime::PartitionExecutionError::UnknownGroup(group),
                     )
                 })?;
                 Ok((
                     plan,
-                    eredu_runtime::RealtimeTensorResources {
+                    oi_kit_inference_runtime::RealtimeTensorResources {
                         communication,
                         parallel,
                         executor,
@@ -1276,7 +1295,7 @@ where
         metadata.set_effective_model_type(model_type);
         metadata.set_quantization(lowering.target);
         Ok(
-            descriptor.bind(eredu_runtime::InstalledRealtimeExecution::bind(
+            descriptor.bind(oi_kit_inference_runtime::InstalledRealtimeExecution::bind(
                 executor,
                 metadata,
                 store,
@@ -1288,7 +1307,7 @@ where
 
 fn validate_store_metadata(
     prepared: &PreparedMoshiRealtime,
-    store: &dyn eredu_checkpoint::store::CheckpointSource,
+    store: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
 ) -> Result<(), String> {
     let expected = prepared.source_metadata();
     let actual_keys = store.source_keys();
@@ -1410,7 +1429,7 @@ fn materialization_tasks(
 #[derive(Debug)]
 struct Candidate {
     prepared_checkpoint_cache:
-        Option<eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     preparation: MoshiPreparationPlan,
     execution_config: MoshiConfig,
     source_parameters: MoshiParameterContract,
@@ -1543,7 +1562,7 @@ fn build_candidate(
             lowerings,
         )
         .map_err(|error| MoshiRealtimeSelectionError::InvalidArchitecture(error.to_string()))?],
-        eredu_nn::NeuralOperatorCapabilities::NONE,
+        oi_kit_inference_nn::NeuralOperatorCapabilities::NONE,
         frame_contract,
         state_identity.clone(),
         state,
@@ -1621,8 +1640,11 @@ fn requested_quantization(
             let group_size = i32::try_from(group_size).map_err(|_| {
                 MoshiRealtimeSelectionError::InvalidRequest("affine group size exceeds i32".into())
             })?;
-            let affine = eredu_checkpoint::AffineQuantization::new(group_size, i32::from(bits))
-                .map_err(|error| MoshiRealtimeSelectionError::InvalidRequest(error.to_string()))?;
+            let affine = oi_kit_inference_checkpoint::AffineQuantization::new(
+                group_size,
+                i32::from(bits),
+            )
+            .map_err(|error| MoshiRealtimeSelectionError::InvalidRequest(error.to_string()))?;
             Ok(WeightQuantization::Affine(affine))
         }
         QuantizationRequest::MxFp4 => Ok(WeightQuantization::MxFp4),
@@ -1679,10 +1701,10 @@ fn matrix_lowering(
     target: &str,
     source_matrix: &super::MoshiMatrixContract,
     target_matrix: &super::MoshiMatrixContract,
-    source_member: &eredu_runtime::ParameterMemberSpec,
-    target_member: &eredu_runtime::ParameterMemberSpec,
-    source_members: &BTreeMap<&str, &eredu_runtime::ParameterMemberSpec>,
-    target_members: &BTreeMap<&str, &eredu_runtime::ParameterMemberSpec>,
+    source_member: &oi_kit_inference_runtime::ParameterMemberSpec,
+    target_member: &oi_kit_inference_runtime::ParameterMemberSpec,
+    source_members: &BTreeMap<&str, &oi_kit_inference_runtime::ParameterMemberSpec>,
+    target_members: &BTreeMap<&str, &oi_kit_inference_runtime::ParameterMemberSpec>,
 ) -> Result<RealtimeWeightLoweringRequirement, MoshiRealtimeSelectionError> {
     if source_matrix.logical_shape() != target_matrix.logical_shape()
         || source_member.global_shape() != source_matrix.physical_shape()
@@ -1755,8 +1777,8 @@ fn append_matrix_companion(
     primary: &str,
     source_target: Option<&str>,
     execution_target: Option<&str>,
-    source_members: &BTreeMap<&str, &eredu_runtime::ParameterMemberSpec>,
-    execution_members: &BTreeMap<&str, &eredu_runtime::ParameterMemberSpec>,
+    source_members: &BTreeMap<&str, &oi_kit_inference_runtime::ParameterMemberSpec>,
+    execution_members: &BTreeMap<&str, &oi_kit_inference_runtime::ParameterMemberSpec>,
     role: RealtimeWeightComponentRole,
     components: &mut Vec<RealtimeWeightComponentRequirement>,
 ) -> Result<(), MoshiRealtimeSelectionError> {
@@ -1774,8 +1796,10 @@ fn append_matrix_companion(
         ))
     })?;
     let member_role = match role {
-        RealtimeWeightComponentRole::Scale => eredu_nn::LinearCompanionRole::Scale,
-        RealtimeWeightComponentRole::AffineBias => eredu_nn::LinearCompanionRole::AffineBias,
+        RealtimeWeightComponentRole::Scale => oi_kit_inference_nn::LinearCompanionRole::Scale,
+        RealtimeWeightComponentRole::AffineBias => {
+            oi_kit_inference_nn::LinearCompanionRole::AffineBias
+        }
         RealtimeWeightComponentRole::Primary => {
             return Err(invalid_architecture(
                 "a primary matrix component cannot be appended as a companion",
@@ -1784,7 +1808,7 @@ fn append_matrix_companion(
     };
     if execution_member
         .linear_companion_of()
-        .map(eredu_nn::ParameterId::as_str)
+        .map(oi_kit_inference_nn::ParameterId::as_str)
         != Some(primary)
         || execution_member.linear_companion() != Some(member_role)
     {
@@ -1806,7 +1830,7 @@ fn append_matrix_companion(
         if source_member.global_shape() != execution_member.global_shape()
             || source_member
                 .linear_companion_of()
-                .map(eredu_nn::ParameterId::as_str)
+                .map(oi_kit_inference_nn::ParameterId::as_str)
                 != Some(primary)
             || source_member.linear_companion() != Some(member_role)
         {
@@ -1842,8 +1866,8 @@ fn append_matrix_companion(
 fn non_matrix_lowering(
     preparation: &MoshiPreparationPlan,
     target: &str,
-    source_member: &eredu_runtime::ParameterMemberSpec,
-    target_member: &eredu_runtime::ParameterMemberSpec,
+    source_member: &oi_kit_inference_runtime::ParameterMemberSpec,
+    target_member: &oi_kit_inference_runtime::ParameterMemberSpec,
 ) -> Result<RealtimeWeightLoweringRequirement, MoshiRealtimeSelectionError> {
     let primary = recipe_component(
         preparation,
@@ -1921,7 +1945,7 @@ fn recipe_component(
         recipe,
         DerivedWeightRecipe::Source {
             key,
-            selection: eredu_checkpoint::store::TensorSelection::Full,
+            selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
         } if sources.as_slice() == [key.as_str()] && owner == recipe_target
     );
     let requirement = RealtimeWeightComponentRequirement::new(

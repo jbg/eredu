@@ -64,7 +64,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--vision-only", action="store_true")
     args = parser.parse_args()
-    pin = json.loads((Path(__file__).resolve().parents[2] / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/vlm-gguf-conversion.json").read_text())
+    pin = json.loads((Path(__file__).resolve().parents[2] / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/vlm-gguf-conversion.json").read_text())
     release = verify_release(args.checkpoint)
     assert release["repo"] == pin["base_repository"] and release["revision"] == pin["base_revision"]
     assert hashlib.sha256((Path(gguf.__file__).resolve().parent / "quants.py").read_bytes()).hexdigest() == pin["reference_quants_sha256"]

@@ -21,7 +21,7 @@ pub mod variants;
 #[cfg(feature = "builder")]
 pub mod worker;
 
-use eredu::api::{GenerationMemoryEstimate, MemoryFit};
+use oi_kit_inference::api::{GenerationMemoryEstimate, MemoryFit};
 use serde::{Deserialize, Serialize};
 
 /// A logical checkpoint, including every shard and explicitly selected companion.

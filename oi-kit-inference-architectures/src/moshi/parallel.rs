@@ -1,17 +1,17 @@
 //! Semantic tensor-parallel parameter plans and rank-local Moshi geometry.
 
-use eredu_core::communication::{CommunicationOperation, PipelineActivationDtype};
+use oi_kit_inference_core::communication::{CommunicationOperation, PipelineActivationDtype};
 use std::{collections::BTreeMap, ops::Range};
 
 use crate::decoder;
-use eredu_checkpoint::LinearFormat;
-use eredu_core::communication::{
+use oi_kit_inference_checkpoint::LinearFormat;
+use oi_kit_inference_core::communication::{
     CommunicationCompletionPolicy, CommunicationGroupRequirements, CommunicationManifest,
     CommunicationOperationRequirement, CommunicationTensorLimits,
 };
-use eredu_core::{checkpoint::TensorDtype, CollectiveGroupId, ParallelRankTopology};
-use eredu_nn::{DeclareLogicalParameters, NeuralBackend};
-use eredu_runtime::{
+use oi_kit_inference_core::{checkpoint::TensorDtype, CollectiveGroupId, ParallelRankTopology};
+use oi_kit_inference_nn::{DeclareLogicalParameters, NeuralBackend};
+use oi_kit_inference_runtime::{
     aligned_partition_units, ArchitectureParameterDescription, ArchitecturePartition,
     ExecutionGraph, ExecutionUnitLayout, LayerRuntimeState, LayeredPartitionDriver,
     LocalModelLayout, MemberSharding, NoAuxiliaryBoundarySchema, OwnedParameterGroupSpec,
@@ -90,7 +90,7 @@ impl MoshiMatrixContract {
 #[derive(Debug, Clone)]
 pub struct MoshiParameterContract {
     config: MoshiConfig,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     matrices: BTreeMap<String, MoshiMatrixContract>,
 }
 
@@ -102,12 +102,14 @@ impl MoshiParameterContract {
     pub fn configuration(&self) -> &MoshiConfig {
         &self.config
     }
-    pub(super) fn retained_definition(&self) -> std::sync::Arc<eredu_runtime::ComponentDefinition> {
+    pub(super) fn retained_definition(
+        &self,
+    ) -> std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition> {
         self.definition.clone()
     }
     pub(super) fn with_quantization(
         &self,
-        quantization: Option<eredu_checkpoint::WeightQuantization>,
+        quantization: Option<oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self, ParallelPlanError> {
         if quantization == self.config.native_quantization() {
             return Ok(self.clone());
@@ -125,12 +127,12 @@ impl MoshiParameterContract {
     }
 
     /// Validated invocation, parameter, state and transport contract.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 
     /// Transfers the retained source-free definition to component construction.
-    pub fn into_definition(self) -> std::sync::Arc<eredu_runtime::ComponentDefinition> {
+    pub fn into_definition(self) -> std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition> {
         self.definition
     }
 
@@ -152,8 +154,8 @@ impl MoshiParameterContract {
 /// semantic parallel axis while constructing the local model.
 #[derive(Debug, Clone)]
 pub struct MoshiParallelSelection {
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
-    topology: eredu_core::ParallelTopology,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
+    topology: oi_kit_inference_core::ParallelTopology,
     layout: LocalModelLayout,
     geometry: LocalGeometry,
     communication: CommunicationManifest,
@@ -164,16 +166,18 @@ pub struct MoshiParallelSelection {
 
 impl MoshiParallelSelection {
     /// Validated contract with exact selected local state geometry.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 
-    pub(super) fn retained_definition(&self) -> std::sync::Arc<eredu_runtime::ComponentDefinition> {
+    pub(super) fn retained_definition(
+        &self,
+    ) -> std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition> {
         self.definition.clone()
     }
 
     /// Selected pure tensor-parallel topology.
-    pub const fn topology(&self) -> eredu_core::ParallelTopology {
+    pub const fn topology(&self) -> oi_kit_inference_core::ParallelTopology {
         self.topology
     }
 
@@ -275,7 +279,7 @@ pub fn select_parallel_execution<'a>(
                 "Moshi maximum tensor-parallel sequence length must be positive".into(),
             )
         })?;
-    let layout = eredu_runtime::derive_partitioned_local_layout(parameters, rank)
+    let layout = oi_kit_inference_runtime::derive_partitioned_local_layout(parameters, rank)
         .map_err(ParallelPlanError::InvalidTensor)?;
     if layout.is_empty() {
         return Err(ParallelPlanError::InvalidTensor(
@@ -366,8 +370,9 @@ pub fn select_parallel_execution<'a>(
         .ok_or_else(|| {
             ParallelPlanError::InvalidGroup("Moshi tensor group projection is missing".into())
         })?;
-    let communication = eredu_runtime::project_communication_manifest(topology, rank, &plan)
-        .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
+    let communication =
+        oi_kit_inference_runtime::project_communication_manifest(topology, rank, &plan)
+            .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     let temporal_units = definition
         .unit_count(0)
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
@@ -600,16 +605,16 @@ pub fn parameter_contract(
         matrices,
     })
 }
-fn nn_invalid(error: eredu_nn::Error) -> ParallelPlanError {
+fn nn_invalid(error: oi_kit_inference_nn::Error) -> ParallelPlanError {
     ParallelPlanError::InvalidGroup(error.to_string())
 }
 fn declared_group(
     name: impl Into<String>,
     role: ParameterRole,
-    spec: &impl eredu_nn::DeclareLogicalParameters,
+    spec: &impl oi_kit_inference_nn::DeclareLogicalParameters,
     sharding: MemberSharding,
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
-    eredu_runtime::logical_parameter_group(name, role, None, spec, |_| sharding.clone())
+    oi_kit_inference_runtime::logical_parameter_group(name, role, None, spec, |_| sharding.clone())
 }
 fn declared_block_groups(
     spec: &super::declarations::BlockConstruction,
@@ -631,7 +636,7 @@ fn declared_block_groups(
         alignment,
     )?;
     Ok(vec![
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{root}.self_attn.projections"),
             ParameterRole::AttentionHeads,
             Some(attention_units),
@@ -659,7 +664,7 @@ fn declared_block_groups(
             &spec.norms[1],
             MemberSharding::Replicated,
         )?,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{root}.gating.projections"),
             ParameterRole::FeedForwardIntermediate,
             Some(gating_units),
@@ -880,19 +885,19 @@ impl LocalGeometry {
 
     /// Builds one rank-local execution unit using the canonical Moshi unit
     /// types and shared decoder block implementation.
-    pub fn build_unit<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
+    pub fn build_unit<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
         &self,
         parameters: &MoshiParameterContract,
         group: usize,
         index: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<Unit<B>, eredu_nn::Error> {
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<Unit<B>, oi_kit_inference_nn::Error> {
         let config = parameters.configuration();
         match group {
             0 => {
                 let local = self
                     .temporal_config(config.temporal(), index)
-                    .map_err(eredu_nn::Error::backend)?;
+                    .map_err(oi_kit_inference_nn::Error::backend)?;
                 super::block::build(
                     &local,
                     index,
@@ -901,14 +906,14 @@ impl LocalGeometry {
                         .temporal
                         .get(index)
                         .ok_or_else(|| {
-                            eredu_nn::Error::backend("missing temporal parameter owner")
+                            oi_kit_inference_nn::Error::backend("missing temporal parameter owner")
                         })?,
                     context,
                 )
                 .map(Unit::Temporal)
             }
             1 => super::DepthSlice::new_parallel(parameters, index, self, context).map(Unit::Depth),
-            _ => Err(eredu_nn::Error::backend(format!(
+            _ => Err(oi_kit_inference_nn::Error::backend(format!(
                 "Moshi execution group {group} is outside 0..2"
             ))),
         }
@@ -941,12 +946,12 @@ pub fn forward_temporal_block_parallel<B, S>(
     state: &mut S,
     forward: &mut super::ForwardContext<B::Tensor>,
     parallel: &B::ParallelContext,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
-) -> Result<B::Tensor, eredu_nn::Error>
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+) -> Result<B::Tensor, oi_kit_inference_nn::Error>
 where
-    B: NeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>,
 {
     super::block::forward_parallel(
         block,
@@ -968,7 +973,7 @@ where
 pub fn local_geometry<'a>(
     config: &MoshiConfig,
     contract: &MoshiParameterContract,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
     aliases: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Result<LocalGeometry, ParallelPlanError> {
     if config.architecture_fingerprint() != contract.configuration().architecture_fingerprint() {
@@ -1015,7 +1020,8 @@ pub fn local_geometry<'a>(
                 ))
             })?;
         let rows = matrix.logical_shape()[0];
-        let range = eredu_runtime::balanced_parameter_group_range(group, layout, 0, rows)?;
+        let range =
+            oi_kit_inference_runtime::balanced_parameter_group_range(group, layout, 0, rows)?;
         vocabulary_ranges.insert(matrix.target().to_owned(), range);
     }
 
@@ -1053,7 +1059,9 @@ fn vocabulary_global_rows(
 ) -> Result<BTreeMap<String, usize>, ParallelPlanError> {
     let construction = &declarations.statics;
     let mut rows = BTreeMap::new();
-    let mut add = |weight: &eredu_nn::ParameterSpec, vocabulary| -> Result<(), ParallelPlanError> {
+    let mut add = |weight: &oi_kit_inference_nn::ParameterSpec,
+                   vocabulary|
+     -> Result<(), ParallelPlanError> {
         let vocabulary = usize::try_from(vocabulary).map_err(|_| {
             ParallelPlanError::InvalidGroup("Moshi vocabulary exceeds usize".into())
         })?;
@@ -1081,7 +1089,7 @@ fn vocabulary_global_rows(
 fn local_block_geometry(
     config: &MoshiTransformerConfig,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
     contract: &MoshiParameterContract,
 ) -> Result<LocalTransformerGeometry, ParallelPlanError> {
     if layer >= config.num_hidden_layers() as usize {
@@ -1110,8 +1118,8 @@ fn local_block_geometry(
             ParallelPlanError::InvalidGroup(format!("Moshi parameter owner {root} is missing"))
         })?;
     let root = &spec.root;
-    let logical_axis = |projection: &eredu_nn::LinearSpec,
-                        tensor: &eredu_runtime::LocalTensorLayout,
+    let logical_axis = |projection: &oi_kit_inference_nn::LinearSpec,
+                        tensor: &oi_kit_inference_runtime::LocalTensorLayout,
                         axis: usize,
                         label|
      -> Result<usize, ParallelPlanError> {
@@ -1205,16 +1213,16 @@ fn local_block_geometry(
     })
 }
 fn required_tensor<'a>(
-    layout: &'a eredu_runtime::LocalModelLayout,
+    layout: &'a oi_kit_inference_runtime::LocalModelLayout,
     target: &str,
-) -> Result<&'a eredu_runtime::LocalTensorLayout, ParallelPlanError> {
+) -> Result<&'a oi_kit_inference_runtime::LocalTensorLayout, ParallelPlanError> {
     layout.tensor(target).ok_or_else(|| {
         ParallelPlanError::InvalidTensor(format!("missing rank-local Moshi layout for {target}"))
     })
 }
 
 fn local_axis(
-    tensor: &eredu_runtime::LocalTensorLayout,
+    tensor: &oi_kit_inference_runtime::LocalTensorLayout,
     axis: usize,
     label: &str,
 ) -> Result<usize, ParallelPlanError> {
@@ -1227,8 +1235,8 @@ fn local_axis(
 }
 
 fn validate_companion_group(
-    layout: &eredu_runtime::LocalModelLayout,
-    representative: &eredu_runtime::LocalTensorLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
+    representative: &oi_kit_inference_runtime::LocalTensorLayout,
 ) -> Result<(), ParallelPlanError> {
     let expected = representative.logical_range();
     for (target, member) in layout
@@ -1245,7 +1253,7 @@ fn validate_companion_group(
 }
 
 fn validate_alias_layouts<'a>(
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
     aliases: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Result<(), ParallelPlanError> {
     for (alias, owner) in aliases {
@@ -1310,7 +1318,7 @@ fn local_state_layout(
         .cloned()
         .chain(depth.iter().cloned())
         .collect::<Vec<_>>();
-    let schedule = eredu_core::LayerSchedule::new(policies.len(), policies)
+    let schedule = oi_kit_inference_core::LayerSchedule::new(policies.len(), policies)
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     StateLayout::segmented(
         schedule,

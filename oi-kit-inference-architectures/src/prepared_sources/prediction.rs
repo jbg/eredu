@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     artifact::{ArtifactError, ArtifactFile},
     checkpoint::TensorCatalog,
     ArtifactFormat, ArtifactInspection, GgufCompanionRequirement, ModelConfiguration,
@@ -24,7 +24,8 @@ pub(crate) struct InspectedPredictionSource {
 
 impl InspectedPredictionSource {
     pub(crate) fn inspect(path: &Path) -> Result<Self, ArtifactError> {
-        let inspection = eredu_core::artifact::inspect_artifact(path, &PredictionResolver)?;
+        let inspection =
+            oi_kit_inference_core::artifact::inspect_artifact(path, &PredictionResolver)?;
         let PredictionPlan::Admitted(header) = inspection.architecture_plan() else {
             return Err(invalid("prediction companion header was not admitted"));
         };
@@ -60,7 +61,7 @@ impl InspectedPredictionSource {
             .ok_or_else(|| invalid("prediction companion has no retained SafeTensors shards"))?;
         Ok(
             crate::artifact_preparation::PhysicalArtifactPreparation::Safetensors {
-                catalog: eredu_core::artifact::prepared_safetensors_metadata(
+                catalog: oi_kit_inference_core::artifact::prepared_safetensors_metadata(
                     self.inspection.tensors(),
                 )?,
                 shards: shards.clone(),
@@ -109,7 +110,7 @@ impl ModelConfigurationResolver for PredictionResolver {
     fn resolve_gguf(
         &self,
         _architecture: &str,
-        _checkpoint: &eredu_gguf::Checkpoint,
+        _checkpoint: &oi_kit_inference_gguf::Checkpoint,
     ) -> Result<ResolvedModelConfiguration<Self::ArtifactPlan>, ArtifactError> {
         Err(invalid("separate prediction weights must use SafeTensors"))
     }
@@ -117,7 +118,7 @@ impl ModelConfigurationResolver for PredictionResolver {
     fn gguf_companion_requirements(
         &self,
         _architecture: &str,
-        _checkpoint: &eredu_gguf::Checkpoint,
+        _checkpoint: &oi_kit_inference_gguf::Checkpoint,
     ) -> Result<Vec<GgufCompanionRequirement>, ArtifactError> {
         Err(invalid("separate prediction weights must use SafeTensors"))
     }
@@ -149,12 +150,12 @@ impl ModelConfigurationResolver for PredictionResolver {
                 })?;
                 let dtype = crate::replicated_text::stored_dtype(&tensor.dtype)
                     .map_err(|error| invalid(error.to_string()))?;
-                let source = eredu_runtime::ReplicatedTextPhysicalSource::new(
+                let source = oi_kit_inference_runtime::ReplicatedTextPhysicalSource::new(
                     &tensor.name,
                     &tensor.name,
                     std::path::PathBuf::from(&storage.member),
                     &tensor.name,
-                    eredu_checkpoint::SourceTensorEncoding::Safetensors(dtype),
+                    oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(dtype),
                     storage.length,
                 )
                 .map_err(|error| invalid(error.to_string()))?;

@@ -26,10 +26,10 @@ pub trait CompositeComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
     /// Exact request-local attention equations over prepared token rows.
     fn supports_attention_invocation(
         config: &Self::AdmissionConfig,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> bool {
-        invocation == eredu_core::decoding::AttentionInvocation::CAUSAL
-            || (invocation == eredu_core::decoding::AttentionInvocation::DIFFUSION
+        invocation == oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL
+            || (invocation == oi_kit_inference_core::decoding::AttentionInvocation::DIFFUSION
                 && Self::block_refinement_geometry(config).is_some())
     }
     /// Prepared requests implement partial invocations with retained continuations.
@@ -87,7 +87,7 @@ pub trait CompositeComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
     /// Creates the architecture-selected request cursor input from exact admitted
     /// tensors. Families with shared encoders prepare their request products once.
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: AdmittedCompositeInput<Self::InputPartPlan>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Self::Error>;
@@ -105,9 +105,9 @@ pub trait CompositeComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
     /// Admits exact prepared tensor identity and derives ordered ingress plans.
     fn admit_prepared_input(
         config: &Self::AdmissionConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
-    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, eredu_core::CapabilityError>;
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
+    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, oi_kit_inference_core::CapabilityError>;
 
     /// Reconstructs the target's exact semantic token sequence for a prediction
     /// lane, including architecture-declared media placeholders. The default
@@ -116,7 +116,7 @@ pub trait CompositeComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
     fn prepared_prediction_token_ids(
         input: PreparedCompositeInput<'_, B::Tensor, Self::InputPartPlan>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         B::Tensor::concatenate(&prepared_token_parts(input, context, |_| None)?, 1, context)
     }
 
@@ -220,7 +220,7 @@ pub trait CompositeComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
         _schema: &crate::ResolvedBoundaryWireSchema,
         _hidden: &B::Tensor,
         _forward: &Self::ForwardContext,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>>, Self::Error> {
         Ok(None)
     }
@@ -233,7 +233,7 @@ pub trait CompositeComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
         _schema: &crate::ResolvedBoundaryWireSchema,
         _values: Vec<B::Tensor>,
         _forward: &mut Self::ForwardContext,
-        _context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        _context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<B::Tensor>, Self::Error> {
         Ok(None)
     }
@@ -337,7 +337,7 @@ where
 
     fn supports_attention_invocation(
         config: &Self::AdmissionConfig,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> bool {
         <K as CompositeComponentKernel<B, S>>::supports_attention_invocation(config, invocation)
     }
@@ -375,7 +375,7 @@ where
     }
 
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: AdmittedCompositeInput<Self::InputPartPlan>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Self::Error> {
@@ -392,16 +392,17 @@ where
 
     fn admit_prepared_input(
         config: &Self::AdmissionConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
-    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, eredu_core::CapabilityError> {
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
+    ) -> Result<AdmittedCompositeInput<Self::InputPartPlan>, oi_kit_inference_core::CapabilityError>
+    {
         <K as CompositeComponentKernel<B, S>>::admit_prepared_input(config, input, inspector)
     }
 
     fn prepared_prediction_token_ids(
         input: PreparedCompositeInput<'_, B::Tensor, Self::InputPartPlan>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         <K as CompositeComponentKernel<B, S>>::prepared_prediction_token_ids(input, context)
     }
 
@@ -492,7 +493,7 @@ where
         schema: &crate::ResolvedBoundaryWireSchema,
         hidden: &B::Tensor,
         forward: &Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<Vec<crate::ArchitectureBoundaryValue<B::Tensor>>>, Self::Error> {
         <K as CompositeComponentKernel<B, S>>::partition_boundary_values(
             self.kernel(),
@@ -512,7 +513,7 @@ where
         schema: &crate::ResolvedBoundaryWireSchema,
         values: Vec<B::Tensor>,
         forward: &mut Self::ForwardContext,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Option<B::Tensor>, Self::Error> {
         <K as CompositeComponentKernel<B, S>>::accept_partition_boundary(
             self.kernel_mut(),

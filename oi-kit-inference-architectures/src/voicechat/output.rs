@@ -4,11 +4,13 @@
 //! exact completion and host validation, then publishes state and output together.
 //! Token decoding, tool parsing and conversational events remain facade policy.
 
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_core::{RealtimeChannelId, RealtimeChannelLayout, RealtimeSlotCoordinate};
-use eredu_nn::{Tensor, TensorElementType};
-use eredu_runtime::{CompletedRealtimeFrame, RealtimeFrameChannel, RealtimeHostChannelValues};
+use oi_kit_inference_core::{RealtimeChannelId, RealtimeChannelLayout, RealtimeSlotCoordinate};
+use oi_kit_inference_nn::{Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
+    CompletedRealtimeFrame, RealtimeFrameChannel, RealtimeHostChannelValues,
+};
 
 use super::{
     channel_decision::{ChannelDecision, FeedbackTokens},
@@ -261,7 +263,7 @@ impl OutputProjection {
         &self,
         frame: &'a CompletedRealtimeFrame<RealtimeHostChannelValues, D>,
     ) -> Result<HostOutput<'a>, OutputError> {
-        eredu_runtime::validate_completed_realtime_host_frame(frame)?;
+        oi_kit_inference_runtime::validate_completed_realtime_host_frame(frame)?;
         let expected = self.expected_channels();
         let ordered = if self.decisions.is_some() {
             &[AGENT_CHANNEL, FUNCTION_CHANNEL][..]
@@ -363,11 +365,11 @@ pub enum OutputError {
     Payload(&'static str),
     /// Native normalization failed, preserving the underlying source.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
     /// Shared channel envelope admission failed.
     #[error(transparent)]
-    Envelope(#[from] eredu_runtime::RealtimeCompletedFrameError),
+    Envelope(#[from] oi_kit_inference_runtime::RealtimeCompletedFrameError),
     /// Observed host values have invalid geometry, domains or finiteness.
     #[error(transparent)]
-    Host(#[from] eredu_runtime::RealtimeChannelIngressError),
+    Host(#[from] oi_kit_inference_runtime::RealtimeChannelIngressError),
 }

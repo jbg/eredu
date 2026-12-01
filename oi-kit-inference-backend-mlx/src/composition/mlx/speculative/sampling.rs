@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::speculative::sampling::SpeculativeSamplingPrimitives;
+use oi_kit_inference_core::speculative::sampling::SpeculativeSamplingPrimitives;
 
 #[derive(Clone)]
 pub struct MlxSpeculativeSamplingPrimitives;
@@ -51,7 +51,7 @@ impl SpeculativeSamplingPrimitives for MlxSpeculativeSamplingPrimitives {
 
     fn score_capture<'a>(
         stream: &'a Stream,
-        domain: Option<eredu_core::capture::CaptureTokenDomain<'a>>,
+        domain: Option<oi_kit_inference_core::capture::CaptureTokenDomain<'a>>,
     ) -> Self::Capture<'a> {
         crate::composition::mlx::session::bounded_capture::NativeCapture {
             partition: None,
@@ -61,7 +61,7 @@ impl SpeculativeSamplingPrimitives for MlxSpeculativeSamplingPrimitives {
     }
 
     fn intervention_estimator(
-    ) -> std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator> {
+    ) -> std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator> {
         std::sync::Arc::new(
             crate::composition::mlx::session::intervention::NativeInterventionEstimator,
         )

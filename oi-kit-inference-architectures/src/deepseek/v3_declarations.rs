@@ -4,7 +4,7 @@ use super::{
     v3_specs::{self, AttentionSpec, PredictionSpec, QuerySpec},
     LayerPolicy, V3Args,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, NormalizationConstructionSpec as Norm,
     NormalizationScale,
 };
@@ -14,7 +14,7 @@ pub(crate) struct Block {
     root: String,
     pub norms: [Norm; 2],
     pub attention: AttentionSpec,
-    pub dense: Option<eredu_nn::SplitGatedProductSpec>,
+    pub dense: Option<oi_kit_inference_nn::SplitGatedProductSpec>,
     pub routed: Option<RoutedSpec>,
     prediction: Option<PredictionSpec>,
 }
@@ -70,7 +70,7 @@ impl Parameters {
             blocks,
             target_count,
         };
-        eredu_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(p)
     }
@@ -165,7 +165,7 @@ impl Parameters {
                     .linear_formats
                     .get(selector.weight().id.as_str())
                     .copied()
-                    .unwrap_or(eredu_checkpoint::LinearFormat::Dense);
+                    .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense);
                 r.parameters.selector =
                     selector
                         .clone()
@@ -187,7 +187,7 @@ impl Parameters {
                 project(&mut d.output)?;
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(p)
     }
@@ -196,7 +196,7 @@ impl Parameters {
         for b in &mut p.blocks {
             let a = &mut b.attention;
             let old = a.geometry;
-            let geometry = eredu_nn::LatentAttentionGeometry::new(
+            let geometry = oi_kit_inference_nn::LatentAttentionGeometry::new(
                 heads,
                 old.non_positional_dimensions(),
                 old.positional_dimensions(),
@@ -230,13 +230,15 @@ impl Parameters {
                 r.shared.down.input = shared;
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(p)
     }
 }
 impl DeclareLogicalParameters for Parameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut p = self.statics.logical_parameters()?;
         for b in &self.blocks {
             p.extend(b.norms.as_slice().logical_parameters()?);
@@ -255,7 +257,9 @@ impl DeclareLogicalParameters for Parameters {
     }
 }
 impl DeclareLogicalParameters for V3Args {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.parameters().logical_parameters()
     }
 }

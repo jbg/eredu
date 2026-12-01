@@ -1,6 +1,6 @@
 //! Automatic reuse and publication for local plain-text generation.
 use super::{LoadedModel, PreparedChatError};
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         prompt_cache_token_fingerprint, PromptCacheDescriptor, PromptCacheModelIdentity,
         PromptCacheOptions, PromptCacheRead, PromptCacheStore, PromptCacheStoreError,
@@ -35,7 +35,7 @@ pub(super) struct AttachedPromptCache<B: TextGenerationBackend, S: TextExecution
         &dyn PromptCacheRead,
         &PromptCacheDescriptor,
         &[u32],
-    ) -> Result<eredu_core::cache::PromptCacheManifest, BackendFailure>,
+    ) -> Result<oi_kit_inference_core::cache::PromptCacheManifest, BackendFailure>,
     estimate: fn(&ModelRuntime<B, S>) -> Result<Option<u64>, BackendFailure>,
     save: fn(
         &mut ModelRuntime<B, S>,
@@ -43,7 +43,7 @@ pub(super) struct AttachedPromptCache<B: TextGenerationBackend, S: TextExecution
         PromptCacheDescriptor,
         &[u32],
         &PromptCacheOptions,
-    ) -> Result<eredu_core::cache::PromptCacheManifest, BackendFailure>,
+    ) -> Result<oi_kit_inference_core::cache::PromptCacheManifest, BackendFailure>,
 }
 
 pub(super) struct PromptCacheRun<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> {
@@ -75,7 +75,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> PromptCacheRun<'_, B,
         let started = Instant::now();
         self.stats.capture_estimate_bytes = (self.attached.estimate)(runtime)
             .map_err(PreparedChatError::Backend)?
-            .and_then(eredu_runtime::prompt_cache_export_allowance);
+            .and_then(oi_kit_inference_runtime::prompt_cache_export_allowance);
         let identity = (self.attached.identity)(runtime).map_err(PreparedChatError::Backend)?;
         let descriptor = self.attached.descriptor(runtime, identity, &prefix)?;
         let options = PromptCacheOptions::new(None, true)
@@ -107,7 +107,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> AttachedPromptCache<B
                 config
                     .decoding_mode()
                     .unwrap_or_else(|| runtime.session().default_decoding_mode()),
-                eredu_core::decoding::DecodingMode::Autoregressive
+                oi_kit_inference_core::decoding::DecodingMode::Autoregressive
             )
             && config.sampling().max_new_tokens != Some(0)
             && config.refinement_canvas().is_none()
@@ -209,7 +209,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> AttachedPromptCache<B
 }
 
 fn backend(error: impl std::error::Error + Send + Sync + 'static) -> PreparedChatError {
-    PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error))
+    PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
 }
 impl<B: TextGenerationBackend, S: TextExecutionSession<B> + AutomaticPromptCacheSession<B>>
     LoadedModel<B, S>
@@ -227,8 +227,8 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B> + AutomaticPromptCache
     ) -> Result<(), PreparedChatError> {
         let checkpoint = checkpoint_fingerprint.into();
         if checkpoint.trim().is_empty() {
-            return Err(eredu_core::cache::PromptCacheStoreError::Cache(
-                eredu_core::cache::PromptCacheError::Malformed(
+            return Err(oi_kit_inference_core::cache::PromptCacheStoreError::Cache(
+                oi_kit_inference_core::cache::PromptCacheError::Malformed(
                     "empty checkpoint fingerprint".into(),
                 ),
             )

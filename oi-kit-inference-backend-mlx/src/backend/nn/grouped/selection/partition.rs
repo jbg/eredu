@@ -158,7 +158,7 @@ pub(super) fn unranked(scores: &Array, count: i32, stream: &Stream) -> Result<Ar
         for (index, id) in ids.iter_mut().enumerate() {
             *id = index;
         }
-        eredu_nn::routing_selection::partition_ids(row, &mut ids, count as usize - 1);
+        oi_kit_inference_nn::routing_selection::partition_ids(row, &mut ids, count as usize - 1);
         output.extend(ids[..count as usize].iter().map(|&id| id as i32));
     }
     Array::from_slice(&output, &[scores.dim(0), count]).copy(stream)

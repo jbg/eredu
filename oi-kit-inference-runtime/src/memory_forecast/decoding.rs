@@ -5,7 +5,7 @@ use super::*;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DecodingContinuationMemoryPlan {
     /// Queued commands remain visible until their settled handoff.
-    pub state: eredu_core::decoding::DecodingState,
+    pub state: oi_kit_inference_core::decoding::DecodingState,
     /// Committed inputs appended by the admitted pending handoff, even without further output.
     #[serde(default)]
     pub settlement_input_tokens: u64,
@@ -57,7 +57,7 @@ pub fn estimate_decoding_continuation_memory(
     if decoding.settlement_input_tokens > 0
         && matches!(
             decoding.state.active,
-            eredu_core::decoding::DecodingMode::Diffusion { .. }
+            oi_kit_inference_core::decoding::DecodingMode::Diffusion { .. }
         )
     {
         refinement_request.forecast_output_tokens =

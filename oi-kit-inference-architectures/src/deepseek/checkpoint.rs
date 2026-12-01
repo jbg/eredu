@@ -2,20 +2,20 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     matrix_for_linear_format, AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan,
     GgufTensorConstraint, GgufTypeConstraint, LayoutVariant, MatrixScaleNames,
     SafetensorsCheckpointPlan, SafetensorsTensorConstraint, StoredDtypeConstraint, TensorOperation,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     expert::{resolve_gated_product_expert_recipes, GatedProductExpertRecipes},
     recipe::RecipeCatalog,
 };
-use eredu_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
-use eredu_checkpoint::{LinearFormat, StoredDtype, WeightQuantization};
+use oi_kit_inference_checkpoint::{recipe::DerivedWeightRecipe, store::TensorSelection};
+use oi_kit_inference_checkpoint::{LinearFormat, StoredDtype, WeightQuantization};
 
 use super::config::{LayerPolicy, V3Args, V4Args};
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
 
 mod expert_sources;
 
@@ -102,7 +102,9 @@ const V3_GGUF_PARAMETERS: [(&str, &str); 20] = [
     ("rope_freqs", "rope_freqs"),
 ];
 
-fn v3_gguf_parameter_name(parameter: &eredu_nn::ParameterSpec) -> Result<String, String> {
+fn v3_gguf_parameter_name(
+    parameter: &oi_kit_inference_nn::ParameterSpec,
+) -> Result<String, String> {
     let canonical = parameter.id.as_str();
     for (source, target) in V3_GGUF_ROOTS {
         if canonical == target || canonical.starts_with(&format!("{target}.")) {
@@ -274,7 +276,8 @@ pub fn v4_load_time_quantization(
         .map_err(|e| e.to_string())?
         .values()
     {
-        let eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } = bank.layout() else {
+        let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } = bank.layout()
+        else {
             return Err("V4 requires packed experts".into());
         };
         for p in [gate_up, down] {
@@ -307,7 +310,9 @@ pub fn v4_with_checkpoint_formats(
         .map_err(|e| e.to_string())
 }
 
-pub(super) fn validate_v3_format_references(args: &V3Args) -> Result<(), eredu_nn::Error> {
+pub(super) fn validate_v3_format_references(
+    args: &V3Args,
+) -> Result<(), oi_kit_inference_nn::Error> {
     crate::format_references::validate(
         args.parameters(),
         args.linear_formats
@@ -325,7 +330,9 @@ pub(super) fn validate_v3_format_references(args: &V3Args) -> Result<(), eredu_n
     )
 }
 
-pub(super) fn validate_v4_format_references(args: &V4Args) -> Result<(), eredu_nn::Error> {
+pub(super) fn validate_v4_format_references(
+    args: &V4Args,
+) -> Result<(), oi_kit_inference_nn::Error> {
     crate::format_references::validate(
         args.parameters(),
         args.linear_formats
@@ -556,7 +563,7 @@ pub fn v3_gguf_kv_b_recipe(
 
 /// Applies the split storage axes to the construction-owned fused matrix.
 fn v3_split_kv_b_recipe(
-    spec: &eredu_nn::LinearSpec,
+    spec: &oi_kit_inference_nn::LinearSpec,
     key: String,
     value: String,
 ) -> Result<(String, DerivedWeightRecipe), String> {
@@ -640,7 +647,9 @@ pub fn v3_unit_recipes<C: RecipeCatalog + ?Sized>(
     {
         let expert = v3_expert_recipes(catalog, args, layer)?;
         recipes.extend(
-            eredu_checkpoint::expert::gated_product_materialization_recipes(catalog, &expert)?,
+            oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(
+                catalog, &expert,
+            )?,
         );
     }
     Ok(recipes)
@@ -721,14 +730,14 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
             .checked_add(1)
             .ok_or_else(|| "DeepSeek expert index overflowed".to_string())?,
     };
-    let mut gate_up = eredu_runtime::select_parameter_recipe(
+    let mut gate_up = oi_kit_inference_runtime::select_parameter_recipe(
         catalog,
         &bank.target_gate_up,
         &bank.gate_up,
         Some(std::slice::from_ref(&expert_selection)),
     )
     .map_err(|error| error.to_string())?;
-    let mut down = eredu_runtime::select_parameter_recipe(
+    let mut down = oi_kit_inference_runtime::select_parameter_recipe(
         catalog,
         &bank.target_down,
         &bank.down,
@@ -750,7 +759,7 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
             ));
         }
         let width = fused / 2;
-        gate_up = eredu_runtime::select_parameter_recipe(
+        gate_up = oi_kit_inference_runtime::select_parameter_recipe(
             catalog,
             &bank.target_gate_up,
             &gate_up,
@@ -768,7 +777,7 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
             ]),
         )
         .map_err(|error| error.to_string())?;
-        down = eredu_runtime::select_parameter_recipe(
+        down = oi_kit_inference_runtime::select_parameter_recipe(
             catalog,
             &bank.target_down,
             &down,
@@ -878,7 +887,7 @@ fn append_expert_residency_units<C: RecipeCatalog + ?Sized>(
     units: &mut Vec<crate::ExpertResidencyUnit>,
     catalog: &C,
     identity_layer: usize,
-    owner_group: &eredu_runtime::ExecutionGroupId,
+    owner_group: &oi_kit_inference_runtime::ExecutionGroupId,
     owner_unit: usize,
     unit_path: &str,
     experts: usize,
@@ -886,7 +895,8 @@ fn append_expert_residency_units<C: RecipeCatalog + ?Sized>(
     intermediate: Option<Range<usize>>,
     formats: [LinearFormat; 2],
 ) -> Result<(), String> {
-    let outputs = eredu_checkpoint::expert::gated_product_materialization_recipes(catalog, bank)?;
+    let outputs =
+        oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(catalog, bank)?;
     let selected_outputs = outputs
         .into_iter()
         .filter(|(target, _)| {
@@ -899,8 +909,9 @@ fn append_expert_residency_units<C: RecipeCatalog + ?Sized>(
                 })
         })
         .collect();
-    let outputs = eredu_runtime::ParameterBankRecipes::new(catalog, selected_outputs, experts)
-        .map_err(|error| error.to_string())?;
+    let outputs =
+        oi_kit_inference_runtime::ParameterBankRecipes::new(catalog, selected_outputs, experts)
+            .map_err(|error| error.to_string())?;
     for expert in 0..experts {
         let parameters = super::encoded_expert_residency::unit_parameters(
             catalog,
@@ -912,7 +923,7 @@ fn append_expert_residency_units<C: RecipeCatalog + ?Sized>(
         )?;
         units.push(
             crate::ExpertResidencyUnit::new(
-                eredu_runtime::ParameterBankKey::new(0, identity_layer, expert),
+                oi_kit_inference_runtime::ParameterBankKey::new(0, identity_layer, expert),
                 owner_group.clone(),
                 owner_unit,
                 unit_path,
@@ -1111,7 +1122,7 @@ pub(crate) fn v3_source_linear_shapes(
 }
 
 fn visit_v3_expert_sources(
-    source: &eredu_nn::PackedGatedProductParameters<'_>,
+    source: &oi_kit_inference_nn::PackedGatedProductParameters<'_>,
     root: &str,
     mut visit: impl FnMut(&str, &str, Vec<&str>, Vec<usize>) -> Result<(), String>,
 ) -> Result<(), String> {

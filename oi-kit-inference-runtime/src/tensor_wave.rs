@@ -1,5 +1,5 @@
 //! Architecture-authored shapes for inactive participants in routed pipeline waves.
-use eredu_nn::TensorElementType;
+use oi_kit_inference_nn::TensorElementType;
 
 /// One axis of a tensor collective, resolved from the current invocation.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -49,8 +49,9 @@ impl RoutedTensorReduction {
         batch: i32,
         sequence: i32,
         hidden_width: usize,
-    ) -> Result<(Vec<i32>, Option<TensorElementType>), eredu_nn::Error> {
-        let invalid = || eredu_nn::Error::backend("invalid routed tensor collective geometry");
+    ) -> Result<(Vec<i32>, Option<TensorElementType>), oi_kit_inference_nn::Error> {
+        let invalid =
+            || oi_kit_inference_nn::Error::backend("invalid routed tensor collective geometry");
         if batch <= 0 || sequence <= 0 {
             return Err(invalid());
         }

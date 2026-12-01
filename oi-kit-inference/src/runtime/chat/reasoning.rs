@@ -5,7 +5,7 @@ use super::dialect::{
 };
 use super::{ParallelToolCallPolicy, ToolChoice};
 use crate::runtime::generation::streaming::{ProtocolParser, SemanticEventSink};
-use eredu_core::SemanticEvent;
+use oi_kit_inference_core::SemanticEvent;
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy)]

@@ -4,12 +4,12 @@ use super::{
     tts_rvq::RvqDimensions,
     tts_rvq_layered::RvqLocalDimensions,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearSpec, LogicalParameterDeclaration, LogicalParameterRole,
     ParameterSpec,
 };
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
         .map_err(Error::backend_source)
 }
 /// The frozen, stacked codebooks used for both feedback and nearest-code refinement.
@@ -121,7 +121,7 @@ impl DeclareLogicalParameters for Declaration {
 #[derive(Debug, Clone)]
 pub struct RvqDeclaration {
     spec: Declaration,
-    definition: eredu_runtime::ComponentDefinition,
+    definition: oi_kit_inference_runtime::ComponentDefinition,
 }
 impl RvqDeclaration {
     /// Declares the bank and its single shared projection without native allocation.
@@ -135,25 +135,25 @@ impl RvqDeclaration {
         self.spec.bank.dimensions
     }
     /// Parameter ownership, placement semantics and independently leased boundaries.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
     /// Resolves a coherent latent slice using this declaration's canonical parameters.
     pub fn local_dimensions(
         &self,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<RvqLocalDimensions, TtsError> {
         super::tts_rvq_layered::declared_local_dimensions(&self.spec, layout)
     }
     pub(crate) fn spec(&self) -> &Declaration {
         &self.spec
     }
-    pub(crate) fn into_parts(self) -> (Declaration, eredu_runtime::ComponentDefinition) {
+    pub(crate) fn into_parts(self) -> (Declaration, oi_kit_inference_runtime::ComponentDefinition) {
         (self.spec, self.definition)
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for RvqDeclaration {
-    fn parameters(&self) -> &eredu_runtime::ArchitectureParameterDescription {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for RvqDeclaration {
+    fn parameters(&self) -> &oi_kit_inference_runtime::ArchitectureParameterDescription {
         self.definition.parameters()
     }
 }
@@ -170,5 +170,5 @@ pub(crate) fn released_declaration() -> Result<&'static RvqDeclaration, TtsError
             RvqDeclaration::new(dimensions).map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|reason| eredu_nn::Error::backend(reason.clone()).into())
+        .map_err(|reason| oi_kit_inference_nn::Error::backend(reason.clone()).into())
 }

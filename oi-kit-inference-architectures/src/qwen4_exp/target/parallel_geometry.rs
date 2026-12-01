@@ -1,8 +1,10 @@
 //! Rank-local target geometry and exact physical parameter selections.
 use super::*;
-use eredu_checkpoint::store::TensorSelection;
-use eredu_nn::{GatedProductGroupLayout, GroupedProjectionSpec, LogicalParameterDeclaration};
-use eredu_runtime::{MemberSharding, ParameterRole};
+use oi_kit_inference_checkpoint::store::TensorSelection;
+use oi_kit_inference_nn::{
+    GatedProductGroupLayout, GroupedProjectionSpec, LogicalParameterDeclaration,
+};
+use oi_kit_inference_runtime::{MemberSharding, ParameterRole};
 use std::ops::Range;
 
 #[path = "parallel_layout.rs"]
@@ -94,7 +96,9 @@ impl Selections {
             .linear_format
             .ok_or_else(|| invalid(format!("projection {} has no declared encoding", weight.id)))?;
         let row_axis = shape.len() - 2;
-        if let eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } = format.encoding() {
+        if let oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } =
+            format.encoding()
+        {
             if axis == shape.len() - 1 {
                 let (values, _) = ggml_type.block_and_bytes().map_err(invalid)?;
                 let values = values as usize;
@@ -111,7 +115,7 @@ impl Selections {
         }
         // Retained declarations supply geometry, sharing and exact encoding companions.
         // Family semantics still decide the independently split source segments.
-        let group = eredu_runtime::logical_parameter_group(
+        let group = oi_kit_inference_runtime::logical_parameter_group(
             weight.id.as_str(),
             ParameterRole::Segmented,
             None,
@@ -210,7 +214,7 @@ impl Selections {
                         ranks,
                     )?;
                 }
-                r.geometry = eredu_nn::GatedDeltaHeadGeometry::new(
+                r.geometry = oi_kit_inference_nn::GatedDeltaHeadGeometry::new(
                     divide(r.geometry.key_heads(), ranks)?,
                     divide(r.geometry.value_heads(), ranks)?,
                     r.geometry.key_dimensions(),
@@ -255,7 +259,7 @@ impl Selections {
                     ranks,
                 )?;
                 let geometry = s.parameters.projection.geometry;
-                s.parameters.projection.geometry = eredu_nn::AttentionHeadGeometry::new(
+                s.parameters.projection.geometry = oi_kit_inference_nn::AttentionHeadGeometry::new(
                     divide(geometry.query_heads(), ranks)?,
                     divide(geometry.key_value_heads(), kv_ranks)?,
                     geometry.key_dimensions(),
@@ -398,15 +402,16 @@ impl BoundTargetSpec {
             return Err(invalid("partition belongs to another target geometry"));
         }
         let mut local = Self::new(partition.local.clone(), self.hashes.clone())?;
-        local.state_fingerprint = eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
-            "qwen4_exp.target.tensor_partition.v1",
-            [
-                ("source", self.state_fingerprint.clone()),
-                ("local", local.state_fingerprint.clone()),
-                ("rank", partition.rank.to_string()),
-                ("ranks", partition.ranks.to_string()),
-            ],
-        );
+        local.state_fingerprint =
+            oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
+                "qwen4_exp.target.tensor_partition.v1",
+                [
+                    ("source", self.state_fingerprint.clone()),
+                    ("local", local.state_fingerprint.clone()),
+                    ("rank", partition.rank.to_string()),
+                    ("ranks", partition.ranks.to_string()),
+                ],
+            );
         Ok(local)
     }
 }
@@ -446,18 +451,19 @@ impl TargetSpec {
     /// to owner-local expert slots and performs the existing exchange.
     pub fn expert_realization(
         &self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<crate::ExpertRealizationPlan<GroupedGatedProductSpec>, Error> {
         let global = usize::try_from(self.config.experts.count).map_err(invalid)?;
-        let groups = eredu_core::balanced_contiguous_range(
+        let groups = oi_kit_inference_core::balanced_contiguous_range(
             global,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
             false,
         )
         .map_err(invalid)?;
-        let owner = eredu_runtime::ExecutionGroupId::new(crate::decoder::TARGET_EXECUTION_GROUP)
-            .map_err(invalid)?;
+        let owner =
+            oi_kit_inference_runtime::ExecutionGroupId::new(crate::decoder::TARGET_EXECUTION_GROUP)
+                .map_err(invalid)?;
         let units = self
             .units
             .iter()
@@ -494,7 +500,7 @@ impl TargetSpec {
         realization: &crate::ExpertRealizationPlan<GroupedGatedProductSpec>,
     ) -> Result<Self, Error> {
         let global = usize::try_from(self.config.experts.count).map_err(invalid)?;
-        let groups = eredu_core::balanced_contiguous_range(
+        let groups = oi_kit_inference_core::balanced_contiguous_range(
             global,
             realization.expert_parallel_size(),
             realization.expert_parallel_rank(),

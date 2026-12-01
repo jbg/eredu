@@ -5,19 +5,19 @@
 //! partition schedule, mechanical wire validation, exact completion, publication,
 //! and the execution strategy installed in [`crate::ReplicatedTextSession`].
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 mod direct;
 pub use direct::{direct_execution_plan, DirectPartitionExecutor, DirectResidentPartitionPass};
 
 use std::{borrow::Borrow, marker::PhantomData};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint::TensorDtype, communication::PipelineActivationDtype, BoundedSubmissionOutcome,
     CollectiveGroupId, CompletionCancellationMode, DistributedCommitEpoch,
     DistributedCommitOutcome, DistributedCommitPhase,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     ActivationObserver, ArchitectureGroupKind, ExecutionGraph, ExecutionResidency, ExpertPass,
@@ -27,17 +27,17 @@ use crate::{
     ReplicatedTextExecutionStrategy, ReplicatedTextSessionError, ResolvedBoundaryTensorSpec,
     ResolvedBoundaryWireSchema, RuntimeState,
 };
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     BarrierBackend, BroadcastBackend, CommunicationAuthority, CommunicationBackend,
     CommunicationError, CommunicationPeerCounts, CommunicationPoisoned, EvenGatherBackend,
     FailureAgreementBackend, PointToPointBackend, SumReductionBackend, UnevenGatherBackend,
     VariableAllToAllBackend,
 };
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     CommunicationGroupDescriptor, CommunicationManifest, CommunicationOperationRequirement,
     CommunicationRouteDescriptor, CommunicationRouteId,
 };
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     CommunicationOperation, CommunicationTensorMetadata, RealizedCommunicationGroup,
     RealizedCommunicationRoute,
 };
@@ -67,16 +67,16 @@ where
         rank: C,
         manifest: CommunicationManifest,
         tensor_group: Option<CollectiveGroupId>,
-    ) -> Result<(Self, Option<C::Parallel>, B::OwnedExecutor), eredu_core::BackendFailure>
+    ) -> Result<(Self, Option<C::Parallel>, B::OwnedExecutor), oi_kit_inference_core::BackendFailure>
     where
-        C: eredu_core::communication::RankCommunication<
+        C: oi_kit_inference_core::communication::RankCommunication<
             Backend = B,
             Group = G,
             Route = R,
             Metadata = I,
         >,
     {
-        use eredu_core::BackendFailure;
+        use oi_kit_inference_core::BackendFailure;
         let parallel = tensor_group
             .map(|id| {
                 rank.tensor_context(id)
@@ -188,7 +188,7 @@ where
             phase,
             route,
             error: error.to_string(),
-            source: Some(eredu_core::BackendFailure::from_error(error)),
+            source: Some(oi_kit_inference_core::BackendFailure::from_error(error)),
         }
     }
 
@@ -285,7 +285,7 @@ where
 
     fn wait<T>(
         &self,
-        submission: eredu_core::Submission<T, B::CommunicationCompletion>,
+        submission: oi_kit_inference_core::Submission<T, B::CommunicationCompletion>,
         operation: CommunicationOperation,
         phase: DistributedExecutionPhase,
         route: Option<CommunicationRouteId>,
@@ -784,7 +784,7 @@ where
             )
         })?;
         self.wait(
-            eredu_core::Submission {
+            oi_kit_inference_core::Submission {
                 output: (),
                 completion,
             },
@@ -798,7 +798,7 @@ where
     // Source-completion checks defer fencing until their peers have agreed.
     fn wait_for_agreement<T>(
         &self,
-        submission: eredu_core::Submission<T, B::CommunicationCompletion>,
+        submission: oi_kit_inference_core::Submission<T, B::CommunicationCompletion>,
         operation: CommunicationOperation,
         phase: DistributedExecutionPhase,
         route: Option<CommunicationRouteId>,
@@ -822,7 +822,7 @@ where
                 phase,
                 route,
                 error: error.to_string(),
-                source: Some(eredu_core::BackendFailure::from_error(error)),
+                source: Some(oi_kit_inference_core::BackendFailure::from_error(error)),
             }
         })?;
         match outcome {
@@ -870,7 +870,7 @@ where
                 phase,
                 route: None,
                 error: error.to_string(),
-                source: Some(eredu_core::BackendFailure::from_error(error)),
+                source: Some(oi_kit_inference_core::BackendFailure::from_error(error)),
             }
         })
     }
@@ -919,7 +919,7 @@ where
                     phase,
                     route: None,
                     error: error.to_string(),
-                    source: Some(eredu_core::BackendFailure::from_error(error)),
+                    source: Some(oi_kit_inference_core::BackendFailure::from_error(error)),
                 }
             })?;
         let output = self.wait_for_agreement(
@@ -937,7 +937,7 @@ where
                 phase,
                 route: None,
                 error: error.to_string(),
-                source: Some(eredu_core::BackendFailure::from_error(error)),
+                source: Some(oi_kit_inference_core::BackendFailure::from_error(error)),
             }
         })
     }
@@ -971,7 +971,7 @@ where
                     phase,
                     route: Some(route),
                     error: error.to_string(),
-                    source: Some(eredu_core::BackendFailure::from_error(error)),
+                    source: Some(oi_kit_inference_core::BackendFailure::from_error(error)),
                 }
             } else {
                 self.submission_error(
@@ -1086,7 +1086,7 @@ fn partition_communication_error(
             cancellation,
         },
         error => PartitionExecutionError::OutputPreparationFailed(
-            eredu_core::BackendFailure::from_error(error),
+            oi_kit_inference_core::BackendFailure::from_error(error),
         ),
     }
 }
@@ -1970,7 +1970,7 @@ where
         match communication.agree_success(
             true,
             Some([
-                u64::from_le_bytes(*b"EREDUCMT"),
+                u64::from_le_bytes(*b"OIKITCMT"),
                 1,
                 epoch.value(),
                 0,
@@ -2458,7 +2458,7 @@ where
 
     fn visit_loaded_parameters(
         runtime: &mut Self::Runtime,
-        visitor: &mut dyn eredu_nn::ParameterSlotVisitor<B::Tensor>,
+        visitor: &mut dyn oi_kit_inference_nn::ParameterSlotVisitor<B::Tensor>,
     ) -> bool {
         runtime.executor.visit_loaded_parameters(visitor)
     }
@@ -3088,7 +3088,7 @@ where
             output.cast_float(element, context).map_err(|error| {
                 ReplicatedTextSessionError::Partition(
                     PartitionExecutionError::OutputPreparationFailed(
-                        eredu_core::BackendFailure::from_error(error),
+                        oi_kit_inference_core::BackendFailure::from_error(error),
                     ),
                 )
             })?
@@ -3130,7 +3130,10 @@ where
             if rank != publication.owner_rank {
                 if local_output {
                     observer
-                        .observe_replica(eredu_core::MODEL_LOGITS_OBSERVATION_PATH, output)
+                        .observe_replica(
+                            oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
+                            output,
+                        )
                         .map_err(ReplicatedTextSessionError::Architecture)?;
                 }
                 return Ok(output.clone());
@@ -3241,7 +3244,7 @@ where
         })();
         publication.map_err(|error| {
             ReplicatedTextSessionError::Partition(PartitionExecutionError::OutputPreparationFailed(
-                eredu_core::BackendFailure::from_error(error),
+                oi_kit_inference_core::BackendFailure::from_error(error),
             ))
         })
     }
@@ -3592,7 +3595,8 @@ fn resolved_tagged_boundary_roles<T>(
     values: &[crate::ArchitectureBoundaryValue<T>],
     schema: &ResolvedBoundaryWireSchema,
     wire: PipelineWireContract,
-) -> Result<Vec<eredu_core::communication::BoundaryRoleContract>, PartitionExecutionError> {
+) -> Result<Vec<oi_kit_inference_core::communication::BoundaryRoleContract>, PartitionExecutionError>
+{
     values
         .iter()
         .zip(schema.tensors())
@@ -3608,8 +3612,12 @@ fn resolved_tagged_boundary_roles<T>(
                         "resolved boundary shape is not representable".into(),
                     )
                 })?;
-            eredu_core::communication::BoundaryRoleContract::new(value.role(), dtype, shape)
-                .map_err(|error| PartitionExecutionError::BoundaryFraming(error.to_string()))
+            oi_kit_inference_core::communication::BoundaryRoleContract::new(
+                value.role(),
+                dtype,
+                shape,
+            )
+            .map_err(|error| PartitionExecutionError::BoundaryFraming(error.to_string()))
         })
         .collect()
 }
@@ -3670,7 +3678,7 @@ impl<E> From<LayeredPipelineScheduleError> for PartitionScheduleSetupError<E> {
 pub enum PartitionExecutionError {
     /// Neural output preparation or publication failed through the retained authority.
     #[error("distributed output preparation failed: {0}")]
-    OutputPreparationFailed(#[source] eredu_core::BackendFailure),
+    OutputPreparationFailed(#[source] oi_kit_inference_core::BackendFailure),
     /// A partition communication object omitted the selected bounded-wait contract.
     #[error("partition communication manifest has no bounded completion policy")]
     MissingBoundedCompletionPolicy,
@@ -3694,7 +3702,7 @@ pub enum PartitionExecutionError {
         route: Option<CommunicationRouteId>,
         error: String,
         #[source]
-        source: Option<eredu_core::BackendFailure>,
+        source: Option<oi_kit_inference_core::BackendFailure>,
     },
     /// Native submission failed after entering one communication operation.
     #[error(
@@ -3706,7 +3714,7 @@ pub enum PartitionExecutionError {
         route: Option<CommunicationRouteId>,
         error: String,
         #[source]
-        source: Option<eredu_core::BackendFailure>,
+        source: Option<oi_kit_inference_core::BackendFailure>,
     },
     /// A prior timed-out or failed operation left this communicator unsafe for reuse.
     #[error(
@@ -3859,8 +3867,10 @@ pub enum PartitionExecutionError {
 #[cfg(test)]
 mod plan_tests {
     use super::*;
-    use eredu_core::communication::PipelineActivationDtype;
-    use eredu_core::communication::{CommunicationGroupRequirements, CommunicationTensorLimits};
+    use oi_kit_inference_core::communication::PipelineActivationDtype;
+    use oi_kit_inference_core::communication::{
+        CommunicationGroupRequirements, CommunicationTensorLimits,
+    };
 
     #[test]
     fn publication_authority_preserves_selected_owner_and_group_local_rank() {
@@ -3952,7 +3962,8 @@ mod plan_tests {
         let requirement = CommunicationOperationRequirement::tensors(
             CommunicationOperation::SendReceive,
             [TensorDtype::F32],
-            eredu_core::communication::CommunicationTensorLimits::new(1, 3, 8, None).unwrap(),
+            oi_kit_inference_core::communication::CommunicationTensorLimits::new(1, 3, 8, None)
+                .unwrap(),
             true,
         )
         .unwrap();
@@ -4112,14 +4123,20 @@ where
         self.communication.manifest().rank()
     }
 
-    fn agree(&mut self, ready: bool, descriptor: [u64; 8]) -> Result<bool, eredu_nn::Error> {
+    fn agree(
+        &mut self,
+        ready: bool,
+        descriptor: [u64; 8],
+    ) -> Result<bool, oi_kit_inference_nn::Error> {
         if !V::PHASE_FAILURE_AGREEMENT || !V::DESCRIPTOR_AGREEMENT {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "prediction transport requires bounded descriptor and failure agreement",
             ));
         }
         let group = self.agreement_group.ok_or_else(|| {
-            eredu_nn::Error::backend("prediction transport has no retained session agreement group")
+            oi_kit_inference_nn::Error::backend(
+                "prediction transport has no retained session agreement group",
+            )
         })?;
         self.agreement
             .agree_descriptor(
@@ -4130,12 +4147,16 @@ where
                 descriptor,
                 self.executor,
             )
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
-    fn publish(&mut self, value: B::Tensor, owner: usize) -> Result<B::Tensor, eredu_nn::Error> {
+    fn publish(
+        &mut self,
+        value: B::Tensor,
+        owner: usize,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         let publication = self.publication.ok_or_else(|| {
-            eredu_nn::Error::backend(
+            oi_kit_inference_nn::Error::backend(
                 "prediction transport has no retained session publication group",
             )
         })?;
@@ -4150,12 +4171,12 @@ where
                 self.phase,
                 self.executor,
             )
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
-    fn complete(&mut self, value: &B::Tensor) -> Result<(), eredu_nn::Error> {
+    fn complete(&mut self, value: &B::Tensor) -> Result<(), oi_kit_inference_nn::Error> {
         self.communication
             .complete_execution_dependencies([value], self.executor)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }

@@ -3,7 +3,7 @@ use safemlx::memory::{self, CacheLimitSource as Source};
 
 #[test]
 fn native_cache_policy_preserves_explicit_ownership() {
-    let Ok(scenario) = std::env::var("EREDU_CACHE_POLICY_TEST_SCENARIO") else {
+    let Ok(scenario) = std::env::var("OI_KIT_INFERENCE_CACHE_POLICY_TEST_SCENARIO") else {
         for scenario in ["automatic", "preserve", "explicit", "race", "smaller"] {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
@@ -11,7 +11,7 @@ fn native_cache_policy_preserves_explicit_ownership() {
                     "native_cache_policy_preserves_explicit_ownership",
                     "--nocapture",
                 ])
-                .env("EREDU_CACHE_POLICY_TEST_SCENARIO", scenario)
+                .env("OI_KIT_INFERENCE_CACHE_POLICY_TEST_SCENARIO", scenario)
                 .output()
                 .unwrap();
             assert!(

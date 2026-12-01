@@ -1,7 +1,9 @@
 //! Cold selected resource coverage for the retained target and optional prediction.
 use super::SelectedTargetExecution;
-use eredu_core::resources::{ResourceCoverage, ResourceDescription, ResourceDescriptionError};
-use eredu_runtime::execution_resources::{
+use oi_kit_inference_core::resources::{
+    ResourceCoverage, ResourceDescription, ResourceDescriptionError,
+};
+use oi_kit_inference_runtime::execution_resources::{
     describe_prepared_resources, PreparedResourceQuery, PreparedStateResource,
 };
 
@@ -13,17 +15,17 @@ pub struct TargetResourceReport {
     pub resources: ResourceDescription,
     /// Resident stream payload plus all lane-local scratch/catalog allowances.
     /// Paged payload is excluded: its shared cache pool is selected separately.
-    pub stream_allowances: eredu_runtime::AppendStreamAllowances,
+    pub stream_allowances: oi_kit_inference_runtime::AppendStreamAllowances,
     /// Actual selected row workspace and companion requirements, if present.
-    pub rows: Option<eredu_runtime::SelectedRowLookupRequirements>,
+    pub rows: Option<oi_kit_inference_runtime::SelectedRowLookupRequirements>,
     /// Selected maximum-acquisition decoder contracts, with explicit unknowns.
     /// Physical invocation/pool/lifetime binding uses the shared runtime producers.
     pub row_decoders: std::collections::BTreeMap<
-        eredu_nn::ParameterId,
-        eredu_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::ParameterId,
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
     >,
     /// The retained shared row cache and scratch policy, never a whole-table load.
-    pub row_policy: Option<eredu_runtime::ParameterBankLoadOptions>,
+    pub row_policy: Option<oi_kit_inference_runtime::ParameterBankLoadOptions>,
 }
 impl SelectedTargetExecution {
     /// Reports recipe/conversion workspace from the retained selected tasks and
@@ -32,7 +34,7 @@ impl SelectedTargetExecution {
     pub fn parameter_materialization_workspace(
         &self,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         crate::SelectedExecution::routed(self.selected.clone())
             .parameter_materialization_workspace(self.plan.target.artifact.as_ref(), mechanisms)
     }

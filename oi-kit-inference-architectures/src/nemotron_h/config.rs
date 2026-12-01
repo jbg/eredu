@@ -6,13 +6,13 @@ use std::{
     num::NonZeroU32,
 };
 
-use eredu_checkpoint::{AffineQuantization, WeightQuantization};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{AffineQuantization, WeightQuantization};
+use oi_kit_inference_core::{
     cache::{derive_prompt_cache_architecture_fingerprint, LayerCachePolicy},
     AttentionPolicy, LayerSchedule,
 };
-use eredu_gguf::MetadataValue;
-use eredu_runtime::{StateLayout, StateSegmentLifetime, StateSegmentSpec};
+use oi_kit_inference_gguf::MetadataValue;
+use oi_kit_inference_runtime::{StateLayout, StateSegmentLifetime, StateSegmentSpec};
 use serde::Deserialize;
 use serde_json::Value;
 

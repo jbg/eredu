@@ -1,9 +1,9 @@
 //! Attention storage and lifecycle shared by heterogeneous model states.
 
-use eredu_core::cache::mechanisms::{
+use oi_kit_inference_core::cache::mechanisms::{
     CompressedCacheStorage, PagedKeyValueStorage, ResidentKeyValueStorage,
 };
-use eredu_nn::AttentionCache;
+use oi_kit_inference_nn::AttentionCache;
 
 use super::key_value::{invalid_state, KeyValueLayerState, KeyValueStateError};
 use crate::cache::{live::CacheResidencyManager, CompressedLatentCache};

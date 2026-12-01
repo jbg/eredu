@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     expert_residency::ExpertBankInvocations, ActivationObserver, ArchitecturePartition,
     ComponentPartitionContext, LayeredPartitionInput, LayeredPartitionOutput,
     ParallelComponentKernel, ParallelRoutedComponentKernel, PartitionBoundaryRoute,
@@ -17,7 +17,7 @@ use super::{
     TextComponent, TextKernel,
 };
 use crate::inkling2_loop::{Inkling2PipelineBoundary, Inkling2PipelineBoundarySchema};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, GroupedGatedProductOperator, TensorParallelGroupedNeuralBackend,
 };
 
@@ -40,19 +40,21 @@ pub struct PreparedInkling2PipelineStage<T: Tensor> {
 }
 
 pub(crate) fn prepare_selected_partition<B: GroupedNeuralBackend>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: &crate::partitioned_execution::SelectedPartitionedAdmission<
         crate::SelectedRoutedTextRealization,
         crate::RoutedTextRequirements,
     >,
     local_experts: usize,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<
     (
         TextComponent<B::Tensor>,
         ArchitecturePartition<(), Inkling2PipelineBoundarySchema>,
-        eredu_runtime::ArchitectureParameterDescription,
+        oi_kit_inference_runtime::ArchitectureParameterDescription,
     ),
     String,
 > {
@@ -86,7 +88,8 @@ pub(crate) fn prepare_selected_partition<B: GroupedNeuralBackend>(
     let definition = definition
         .select_state_layout(&state)
         .map_err(|error| error.to_string())?;
-    let local = eredu_runtime::derive_partitioned_local_layout(definition.parameters(), rank)?;
+    let local =
+        oi_kit_inference_runtime::derive_partitioned_local_layout(definition.parameters(), rank)?;
     let partition = requirements
         .construct_partition(
             definition.parameters(),
@@ -102,7 +105,7 @@ pub(crate) fn prepare_selected_partition<B: GroupedNeuralBackend>(
         .map_err(|error| error.to_string())?;
     let independent = matches!(
         selected.base().bank_residency(),
-        eredu_runtime::ParameterBankResidency::IndependentCache(_)
+        oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(_)
     );
     let global_rank = rank.global_rank();
     let stage = Stage {
@@ -303,7 +306,8 @@ impl<B, S> ParallelComponentKernel<B, S> for TextKernel<B::Tensor>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     fn begin_parallel<'a>(
         &mut self,
@@ -334,7 +338,7 @@ where
             forward,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 
@@ -389,7 +393,7 @@ where
                     context,
                     None,
                 )?;
-                let output = eredu_runtime::reduce_tensor_parallel_expert_output::<B>(
+                let output = oi_kit_inference_runtime::reduce_tensor_parallel_expert_output::<B>(
                     output, parallel, context,
                 )?;
                 bank.combine_outputs(&output, routes, context)
@@ -411,7 +415,7 @@ where
             forward,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 
@@ -438,7 +442,8 @@ impl<B, S> ParallelRoutedComponentKernel<B, S> for TextKernel<B::Tensor>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     fn parallel_routed_unit_observations(&self) -> bool {
         true
@@ -470,7 +475,7 @@ where
             provider,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 
@@ -513,8 +518,8 @@ where
             },
             |value, width| B::gather_parallel_features(value, width, parallel, context),
             |step, bank, rows, routes| {
-                let request = eredu_runtime::RoutedExpertRequest {
-                    bank: eredu_runtime::RoutedBankId::new(0),
+                let request = oi_kit_inference_runtime::RoutedExpertRequest {
+                    bank: oi_kit_inference_runtime::RoutedBankId::new(0),
                     layer: step.parameter_owner,
                     input: rows,
                     routes,
@@ -531,7 +536,7 @@ where
                     self.tensor_size,
                     context,
                 )?;
-                let output = eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(
+                let output = oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
                     output, parallel, context,
                 )?;
                 bank.combine_outputs(&output, routes, context)
@@ -544,15 +549,16 @@ impl<B, S> PartitionComponentKernel<B, S> for TextKernel<B::Tensor>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     type Boundary = Inkling2PipelineBoundarySchema;
 
     fn partition_publication_dtype(
         &self,
-        _: eredu_core::communication::PipelineActivationDtype,
-    ) -> eredu_core::communication::PipelineActivationDtype {
-        eredu_core::communication::PipelineActivationDtype::Float32
+        _: oi_kit_inference_core::communication::PipelineActivationDtype,
+    ) -> oi_kit_inference_core::communication::PipelineActivationDtype {
+        oi_kit_inference_core::communication::PipelineActivationDtype::Float32
     }
 
     fn boundary_schema(&self) -> Result<Self::Boundary, Error> {
@@ -605,8 +611,8 @@ where
     fn partition_observation_hooks(
         &self,
         _: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(false, true, true)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(false, true, true)
     }
 
     fn finish_partition(
@@ -625,7 +631,7 @@ where
             owns_output,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 
@@ -668,7 +674,8 @@ impl<B, S> PipelineComponentKernel<B, S> for TextKernel<B::Tensor>
 where
     B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     fn input_dimensions(&self, input: &Self::Input<'_>) -> Result<(i32, i32), Error> {
         match input {
@@ -753,9 +760,11 @@ where
         &self,
         address: ExecutionUnitAddress,
         routed: bool,
-    ) -> Result<eredu_runtime::RoutedTensorReductions, Error> {
-        use eredu_nn::TensorElementType;
-        use eredu_runtime::{RoutedTensorDimension as Axis, RoutedTensorReduction as Collective};
+    ) -> Result<oi_kit_inference_runtime::RoutedTensorReductions, Error> {
+        use oi_kit_inference_nn::TensorElementType;
+        use oi_kit_inference_runtime::{
+            RoutedTensorDimension as Axis, RoutedTensorReduction as Collective,
+        };
 
         let visit = self
             .text
@@ -782,7 +791,7 @@ where
                 dtype: TensorElementType::F32,
             });
         }
-        Ok(eredu_runtime::RoutedTensorReductions {
+        Ok(oi_kit_inference_runtime::RoutedTensorReductions {
             before: vec![Collective::FeatureGather { width, dtype }],
             after,
         })

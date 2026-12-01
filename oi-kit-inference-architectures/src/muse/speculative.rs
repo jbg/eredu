@@ -1,6 +1,6 @@
 //! Muse family bindings for the shared external-assistant executor.
 
-use eredu_runtime::speculative::{
+use oi_kit_inference_runtime::speculative::{
     ConditionedAssistant, ExternalAssistantCacheCheckpoint, ExternalAssistantExecutionMechanisms,
     ExternalAssistantTarget, ExternalAssistantTensorPlacement, ExternalAssistantTransfer,
     ExternalPredictionTargetCapture, InstalledAssistantFor,
@@ -232,13 +232,16 @@ impl<M: ExternalAssistantExecutionMechanisms> ConditionedAssistant<M>
 
     fn committed_context(
         state: &Self::TargetState,
-    ) -> Option<eredu_runtime::speculative::ConditionedContextObservation<'_, M::Tensor>> {
-        Some(eredu_runtime::speculative::ConditionedContextObservation {
-            positions: u64::try_from(state.cache_len).ok()?,
-            projected: state.projected_context_tensors(),
-            pending: state.pending_context.iter().collect(),
-            metadata_bytes: state.tensor_bytes(|_| Some(0)),
-        })
+    ) -> Option<oi_kit_inference_runtime::speculative::ConditionedContextObservation<'_, M::Tensor>>
+    {
+        Some(
+            oi_kit_inference_runtime::speculative::ConditionedContextObservation {
+                positions: u64::try_from(state.cache_len).ok()?,
+                projected: state.projected_context_tensors(),
+                pending: state.pending_context.iter().collect(),
+                metadata_bytes: state.tensor_bytes(|_| Some(0)),
+            },
+        )
     }
 }
 

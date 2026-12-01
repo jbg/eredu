@@ -1,6 +1,6 @@
 //! Recognition from rendered IFM protocol behavior and tokenizer properties.
 
-use eredu_text::tokenizer::{ModelChatTemplate, Tokenizer};
+use oi_kit_inference_text::tokenizer::{ModelChatTemplate, Tokenizer};
 use serde_json::{json, Map, Value};
 
 use super::{ChatCapabilityRejection, ChatRequestError, ChatTemplateRequest, TextModelError};
@@ -23,7 +23,7 @@ pub(super) fn recognize(
     {
         return Ok(None);
     }
-    let user = json!({"role": "user", "content": "__eredu_ifm_probe__"});
+    let user = json!({"role": "user", "content": "__oi_kit_inference_ifm_probe__"});
     // Establish the protocol independently of model names or source text.
     for &(effort, prefix, _) in &ifm::REASONING {
         let kwargs = Map::from_iter([("reasoning_effort".into(), json!(effort))]);
@@ -39,7 +39,7 @@ pub(super) fn recognize(
             .ok()
             .and_then(|v| v.into_iter().next())
             .is_some_and(|text| {
-                text.contains("<|ifm|im_start|>user\n__eredu_ifm_probe__<|ifm|im_end|>")
+                text.contains("<|ifm|im_start|>user\n__oi_kit_inference_ifm_probe__<|ifm|im_end|>")
                     && text.ends_with(&format!("<|ifm|im_start|>assistant\n{prefix}"))
             })
         {
@@ -113,16 +113,16 @@ pub(super) fn recognize(
     );
 
     let tools = vec![json!({"type": "function", "function": {
-        "name": "eredu_ifm_probe", "description": "Probe", "parameters": {
+        "name": "oi_kit_inference_ifm_probe", "description": "Probe", "parameters": {
             "type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"]
         }
     }})];
     let messages = vec![
         user,
-        json!({"role": "assistant", "think": "__eredu_think_probe__", "content": "", "tool_calls": [{
-            "type": "function", "id": "probe", "function": {"name": "eredu_ifm_probe", "arguments": {"value": "__eredu_value_probe__"}}
+        json!({"role": "assistant", "think": "__oi_kit_inference_think_probe__", "content": "", "tool_calls": [{
+            "type": "function", "id": "probe", "function": {"name": "oi_kit_inference_ifm_probe", "arguments": {"value": "__oi_kit_inference_value_probe__"}}
         }]}),
-        json!({"role": "tool", "tool_call_id": "probe", "content": "__eredu_result_probe__"}),
+        json!({"role": "tool", "tool_call_id": "probe", "content": "__oi_kit_inference_result_probe__"}),
     ];
     let rendered = tokenizer
         .apply_chat_template_json(
@@ -136,15 +136,16 @@ pub(super) fn recognize(
         .ok()
         .and_then(|rendered| rendered.into_iter().next());
     let expected_call = match format {
-        "json" => "<ifm|tool_call>{\"name\": \"eredu_ifm_probe\", \"arguments\": {\"value\": \"__eredu_value_probe__\"}}</ifm|tool_call>",
-        "xml" => "<ifm|tool_call>eredu_ifm_probe\n<ifm|arg_key>value</ifm|arg_key>\n<ifm|arg_value>__eredu_value_probe__</ifm|arg_value>\n</ifm|tool_call>",
-        "xml_typed" => "<ifm|tool_call>eredu_ifm_probe\n<ifm|arg_key>value</ifm|arg_key>\n<ifm|arg_type>string</ifm|arg_type>\n<ifm|arg_value>__eredu_value_probe__</ifm|arg_value>\n</ifm|tool_call>",
+        "json" => "<ifm|tool_call>{\"name\": \"oi_kit_inference_ifm_probe\", \"arguments\": {\"value\": \"__oi_kit_inference_value_probe__\"}}</ifm|tool_call>",
+        "xml" => "<ifm|tool_call>oi_kit_inference_ifm_probe\n<ifm|arg_key>value</ifm|arg_key>\n<ifm|arg_value>__oi_kit_inference_value_probe__</ifm|arg_value>\n</ifm|tool_call>",
+        "xml_typed" => "<ifm|tool_call>oi_kit_inference_ifm_probe\n<ifm|arg_key>value</ifm|arg_key>\n<ifm|arg_type>string</ifm|arg_type>\n<ifm|arg_value>__oi_kit_inference_value_probe__</ifm|arg_value>\n</ifm|tool_call>",
         _ => unreachable!(),
     };
     let tool_rendering = rendered.as_deref().is_some_and(|text| {
         text.contains(expected_call)
-            && text.contains("<|ifm|im_start|>tool\n__eredu_result_probe__<|ifm|im_end|>")
-            && text.contains("<ifm|think>\n__eredu_think_probe__")
+            && text
+                .contains("<|ifm|im_start|>tool\n__oi_kit_inference_result_probe__<|ifm|im_end|>")
+            && text.contains("<ifm|think>\n__oi_kit_inference_think_probe__")
             && text.contains("</ifm|think>")
             && text.contains("<ifm|tool_calls>\n")
             && text.contains("\n</ifm|tool_calls>")

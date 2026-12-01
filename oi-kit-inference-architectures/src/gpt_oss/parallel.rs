@@ -1,6 +1,6 @@
 //! Semantic TP/PP/EP placement for neutral GPT-OSS blocks.
 
-use eredu_runtime::ParallelPlanError;
+use oi_kit_inference_runtime::ParallelPlanError;
 
 use super::config::ModelArgs;
 
@@ -8,7 +8,7 @@ use super::config::ModelArgs;
 pub fn parameter_description(
     declaration: &super::Declaration,
     encoding: crate::decoder::ParameterEncoding,
-) -> Result<eredu_runtime::ArchitectureParameterDescription, ParallelPlanError> {
+) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, ParallelPlanError> {
     let args = declaration.args();
     crate::decoder::routed_parameter_description(args, encoding, declaration.common(), |layer| {
         let root = format!("{}.layers.{layer}.mlp", args.parameter_root);
@@ -24,9 +24,9 @@ pub fn parameter_description(
 /// Derives TP-local attention and expert geometry from semantic placement.
 pub fn local_block_args(
     args: &ModelArgs,
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<ModelArgs, ParallelPlanError> {
     let prefix = format!("{}.layers.{layer}", args.parameter_root);
     let tensor = |identity: &str| {
@@ -91,7 +91,7 @@ pub type LocalGeometry = crate::decoder::LocalGeometry<ModelArgs>;
 /// Derives GPT-OSS unit, vocabulary, and state geometry from one typed plan.
 pub fn local_geometry(
     declaration: &super::Declaration,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<LocalGeometry, ParallelPlanError> {
     crate::decoder::local_geometry(
         declaration.args(),
@@ -113,10 +113,10 @@ pub fn local_geometry(
 /// Derives exact PP×TP×EP-local GPT-OSS geometry from the selected realization.
 pub fn partition_local_routed_geometry(
     declaration: &super::Declaration,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
     owned_units: std::ops::Range<usize>,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<crate::decoder::PartitionLocalGeometry<ModelArgs>, ParallelPlanError> {
     let args = declaration.args();
     validate_routed_realization(declaration, layout, topology, realization)?;
@@ -134,9 +134,9 @@ pub fn partition_local_routed_geometry(
                 layer,
                 layout,
             )
-            .map_err(|error| eredu_nn::Error::backend(error.to_string()))?;
+            .map_err(|error| oi_kit_inference_nn::Error::backend(error.to_string()))?;
             let local_experts = i32::try_from(realization.local_global_group_indices().len())
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
             local.num_local_experts = local_experts;
             Ok(local)
         },
@@ -145,9 +145,9 @@ pub fn partition_local_routed_geometry(
 
 fn validate_routed_realization(
     declaration: &super::Declaration,
-    layout: &eredu_runtime::LocalModelLayout,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<(), ParallelPlanError> {
     let banks = declaration
         .expert_banks()
@@ -159,7 +159,7 @@ fn validate_routed_realization(
             ParallelPlanError::InvalidGroup("GPT-OSS has no declared expert banks".into())
         })?
         .group_count() as usize;
-    let expected_local = eredu_core::balanced_contiguous_range(
+    let expected_local = oi_kit_inference_core::balanced_contiguous_range(
         global_experts,
         topology.expert_parallel_size(),
         topology.expert_parallel_rank(),

@@ -1,16 +1,16 @@
 //! Portable mechanism selection and admission from native preparation observations.
 
-use eredu_core::preparation::NativePreparation;
-pub use eredu_core::preparation::{BackendInspection, PlanMechanismFacts};
+use oi_kit_inference_core::preparation::NativePreparation;
+pub use oi_kit_inference_core::preparation::{BackendInspection, PlanMechanismFacts};
 
-use eredu_core::PreparationMechanismCapabilities;
+use oi_kit_inference_core::PreparationMechanismCapabilities;
 
 use crate::{
     BackendMechanismCapabilities, GroupedOperationRequirement, MediaPrimitiveCapabilities,
     NormalizedLoadRequest, ReplicatedTextRequirements, ReplicatedTextSelectionRequest,
     SpeculativeMechanismCapabilities,
 };
-use eredu_core::communication::CommunicationCapabilities;
+use oi_kit_inference_core::communication::CommunicationCapabilities;
 
 /// Preparation queries used by portable selectors and retained inspection.
 ///
@@ -21,7 +21,7 @@ pub trait PreparationMechanismProvider {
     /// declared embedding dtype. This is an immutable native mechanism fact.
     fn floating_state_dtype(
         &self,
-        _source: &eredu_core::checkpoint::TensorDtype,
+        _source: &oi_kit_inference_core::checkpoint::TensorDtype,
     ) -> Option<crate::StateStorageDtype> {
         None
     }
@@ -43,7 +43,8 @@ pub trait PreparationMechanismProvider {
     fn row_lookup_decode_memory(
         &self,
         descriptor: &crate::RowLookupDescriptor,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, crate::RowLookupError> {
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, crate::RowLookupError>
+    {
         descriptor.decode_memory()
     }
 
@@ -57,21 +58,23 @@ pub trait PreparationMechanismProvider {
 
     /// Conservative live buffers for one physical recipe, including native
     /// copies and index buffers. This must inspect metadata only.
-    fn recipe_materialization_workspace<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+    fn recipe_materialization_workspace<
+        C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+    >(
         &self,
-        _recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
+        _recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
         _source: &C,
     ) -> Result<u64, String> {
         Err("backend did not report native recipe workspace".into())
     }
 
     /// Host observation collector facts, independent of model family and devices.
-    fn observation_mechanisms(&self) -> eredu_core::ObservationMechanisms {
-        eredu_core::ObservationMechanisms::default()
+    fn observation_mechanisms(&self) -> oi_kit_inference_core::ObservationMechanisms {
+        oi_kit_inference_core::ObservationMechanisms::default()
     }
 
     /// Bounded native transformations, without allocating or selecting a device.
-    fn capture_capabilities(&self) -> eredu_core::capture::CaptureCapabilities {
+    fn capture_capabilities(&self) -> oi_kit_inference_core::capture::CaptureCapabilities {
         Default::default()
     }
 
@@ -97,7 +100,7 @@ pub trait PreparationMechanismProvider {
                 crate::synthesize_replicated_text_capabilities(requirements, request, support)
             }
             None => BackendMechanismCapabilities::new(
-                eredu_nn::NeuralOperatorCapabilities::NONE,
+                oi_kit_inference_nn::NeuralOperatorCapabilities::NONE,
                 Vec::new(),
                 Vec::new(),
                 crate::StateMechanismCapabilities::new([]),
@@ -130,7 +133,7 @@ pub trait PreparationMechanismProvider {
 impl<N: NativePreparation> PreparationMechanismProvider for N {
     fn floating_state_dtype(
         &self,
-        source: &eredu_core::checkpoint::TensorDtype,
+        source: &oi_kit_inference_core::checkpoint::TensorDtype,
     ) -> Option<crate::StateStorageDtype> {
         NativePreparation::floating_state_dtype(self, source)
     }
@@ -152,7 +155,8 @@ impl<N: NativePreparation> PreparationMechanismProvider for N {
     fn row_lookup_decode_memory(
         &self,
         descriptor: &crate::RowLookupDescriptor,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, crate::RowLookupError> {
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, crate::RowLookupError>
+    {
         match self.row_lookup_support() {
             Some(support) => crate::RowLookupMechanismSupport::decode_memory(support, descriptor),
             None => descriptor.decode_memory(),
@@ -161,23 +165,25 @@ impl<N: NativePreparation> PreparationMechanismProvider for N {
 
     fn input_score_attention_workspace(
         &self,
-    ) -> Option<eredu_core::attention::InputScoreAttentionMechanism> {
+    ) -> Option<oi_kit_inference_core::attention::InputScoreAttentionMechanism> {
         NativePreparation::input_score_attention_workspace(self)
     }
 
-    fn recipe_materialization_workspace<C: eredu_checkpoint::recipe::RecipeCatalog + ?Sized>(
+    fn recipe_materialization_workspace<
+        C: oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized,
+    >(
         &self,
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
         source: &C,
     ) -> Result<u64, String> {
         NativePreparation::recipe_materialization_workspace(self, recipe, source)
     }
 
-    fn observation_mechanisms(&self) -> eredu_core::ObservationMechanisms {
+    fn observation_mechanisms(&self) -> oi_kit_inference_core::ObservationMechanisms {
         NativePreparation::observation_mechanisms(self)
     }
 
-    fn capture_capabilities(&self) -> eredu_core::capture::CaptureCapabilities {
+    fn capture_capabilities(&self) -> oi_kit_inference_core::capture::CaptureCapabilities {
         NativePreparation::capture_capabilities(self)
     }
 
@@ -218,10 +224,10 @@ pub struct ModelLoadFacts<M> {
 /// or the native integer dot prefers original blocks under automatic selection.
 pub fn select_packed_gguf_tensors(
     mechanisms: &impl PreparationMechanismProvider,
-    checkpoint: &eredu_gguf::Checkpoint,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
     allow_native_preference: bool,
 ) -> Vec<String> {
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         lowering::WeightLoweringDescriptor, AffineQuantization, LinearFormat, SourceTensorEncoding,
     };
 
@@ -281,14 +287,16 @@ pub struct AutomaticModelFacts<M> {
     /// Side-effect-free support for the exact required mechanisms.
     pub mechanisms: M,
     /// Host ingress paths compiled into the selected backend.
-    pub media: eredu_core::MediaFeatureAvailability,
+    pub media: oi_kit_inference_core::MediaFeatureAvailability,
 }
 
-impl<M> eredu_core::backend::DirectLoadFacts for ModelLoadFacts<M> {
+impl<M> oi_kit_inference_core::backend::DirectLoadFacts for ModelLoadFacts<M> {
     type Request = NormalizedLoadRequest;
     type Mechanisms = M;
 
-    fn rank(request: &NormalizedLoadRequest) -> Option<eredu_core::ParallelRankTopology> {
+    fn rank(
+        request: &NormalizedLoadRequest,
+    ) -> Option<oi_kit_inference_core::ParallelRankTopology> {
         request.parallel_topology()
     }
 
@@ -300,18 +308,18 @@ impl<M> eredu_core::backend::DirectLoadFacts for ModelLoadFacts<M> {
     }
 }
 
-impl<M> eredu_core::backend::AdmissionFacts for ExternalDraftFacts<M> {
+impl<M> oi_kit_inference_core::backend::AdmissionFacts for ExternalDraftFacts<M> {
     type Inputs = M;
     fn from_inputs(mechanisms: Self::Inputs) -> Self {
         Self { mechanisms }
     }
 }
 
-impl<M> eredu_core::backend::AdmissionFacts for AutomaticModelFacts<M> {
+impl<M> oi_kit_inference_core::backend::AdmissionFacts for AutomaticModelFacts<M> {
     type Inputs = (
         crate::execution_plan::ExecutionPlanPreparation,
         M,
-        eredu_core::MediaFeatureAvailability,
+        oi_kit_inference_core::MediaFeatureAvailability,
     );
     fn from_inputs((preparation, mechanisms, media): Self::Inputs) -> Self {
         Self {

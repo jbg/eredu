@@ -85,7 +85,7 @@ impl InterventionEstimator for Facts {
 }
 pub(super) fn discovery(plan: &AdmittedInterventionPlan) -> InterventionDiscovery {
     InterventionDiscovery {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         artifact_identity: plan.artifact_identity().into(),
         session_identity: Some("backend-session".into()),
         points: plan.points().to_vec(),
@@ -118,7 +118,7 @@ fn routed(evidence: bool) -> (AdmittedCapturePlan, AdmittedInterventionPlan) {
             expert_count: 4,
             top_k: 2,
             scoring: RoutingScoring::Softmax,
-            selection_order: eredu_core::intervention::RoutingSelectionOrder::Partition,
+            selection_order: oi_kit_inference_core::intervention::RoutingSelectionOrder::Partition,
             normalize_selected: true,
             normalization_epsilon: 0.,
             coefficient_scale: 1.,
@@ -129,13 +129,13 @@ fn routed(evidence: bool) -> (AdmittedCapturePlan, AdmittedInterventionPlan) {
         }),
     };
     let catalog = InterventionDiscovery {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         artifact_identity: "source".into(),
         session_identity: Some("backend-session".into()),
         points: vec![point],
     };
     let plan = InterventionPlan {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         operations: vec![InterventionOperation {
             id: "routes".into(),
             target: "router".into(),
@@ -227,10 +227,14 @@ fn original_estimates_are_used_at_admission_and_reserved_before_routing() {
         {
             session.begin_step(phase, prediction).unwrap();
             let control = session.routing_control("router", rows).unwrap().unwrap();
-            let actual =
-                eredu_nn::TopKGroupSelectionSpec::new(4, 2, eredu_nn::GroupScoring::Softmax, true)
-                    .unwrap()
-                    .with_order(eredu_nn::GroupSelectionOrder::Partition);
+            let actual = oi_kit_inference_nn::TopKGroupSelectionSpec::new(
+                4,
+                2,
+                oi_kit_inference_nn::GroupScoring::Softmax,
+                true,
+            )
+            .unwrap()
+            .with_order(oi_kit_inference_nn::GroupSelectionOrder::Partition);
             control
                 .validate(actual, false, rows)
                 .expect("portable admission preserves the realized coefficient reduction order");
@@ -373,7 +377,7 @@ fn observer_step_admission_uses_actual_forward_phase_and_defers_all_work() {
     }
     assert_eq!(session.cumulative_usage(), CaptureUsage::default());
     assert!(session.take_step().is_none());
-    let mut epoch = eredu_core::DistributedCommitEpoch::FIRST;
+    let mut epoch = oi_kit_inference_core::DistributedCommitEpoch::FIRST;
     for (pass, phase, prediction, input) in [
         (
             crate::ExpertPass::Prefill,
@@ -416,7 +420,7 @@ fn failed_step_admission_retains_epoch_and_cannot_complete() {
     // Exhaust cumulative capacity, so begin_step's envelope reservation fails.
     let capacity = session.plan().plan().limits.cumulative;
     session.ledger.reserve(capacity).unwrap();
-    let epoch = eredu_core::DistributedCommitEpoch::FIRST;
+    let epoch = oi_kit_inference_core::DistributedCommitEpoch::FIRST;
     let mut observer =
         CaptureObserver::for_step(&mut session, Backend::default(), 0, |error| error);
     assert!(matches!(

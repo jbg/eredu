@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{checkpoint::TensorDtype, *};
+use oi_kit_inference_core::{checkpoint::TensorDtype, *};
 use std::{cell::Cell, convert::Infallible};
 
 mod checkpoints;
@@ -69,8 +69,8 @@ fn fixture(
         encoded_bytes: 1_000_000,
     };
     let plan = CapturePlan {
-        schema_version: eredu_core::capture::CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        schema_version: oi_kit_inference_core::capture::CAPTURE_SCHEMA_VERSION,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: vec![CaptureSelection {
             id: "preview".into(),
             path: "block.output".into(),
@@ -767,7 +767,7 @@ fn transaction_records_wait_for_commit_and_restore_does_not_refund_epochs_or_usa
     };
     let mut session = CaptureSession::new(admitted);
     let saved = session.checkpoint(&discovery).unwrap();
-    let epoch = eredu_core::DistributedCommitEpoch::FIRST;
+    let epoch = oi_kit_inference_core::DistributedCommitEpoch::FIRST;
     let mut backend = ProbeBackend {
         copies: Cell::new(0),
     };

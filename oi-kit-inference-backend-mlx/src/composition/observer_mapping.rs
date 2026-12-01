@@ -1,7 +1,7 @@
 //! Transparent MLX tensor handle conversions for activation observation.
 
 use crate::{backend::error::Error, MlxTensor};
-use eredu_core::observation::ObserverTensorMapping;
+use oi_kit_inference_core::observation::ObserverTensorMapping;
 use ref_cast::RefCast;
 use safemlx::Array;
 
@@ -45,7 +45,7 @@ pub struct TensorToArray;
 impl ObserverTensorMapping for TensorToArray {
     type InvocationTensor = MlxTensor;
     type ObserverTensor = Array;
-    type InvocationError = eredu_nn::Error;
+    type InvocationError = oi_kit_inference_nn::Error;
     type ObserverError = Error;
 
     fn borrow_tensor(value: &MlxTensor) -> &Array {
@@ -64,11 +64,11 @@ impl ObserverTensorMapping for TensorToArray {
         MlxTensor::from_array(value)
     }
 
-    fn invocation_error(error: Error) -> eredu_nn::Error {
-        eredu_nn::Error::backend_source(error)
+    fn invocation_error(error: Error) -> oi_kit_inference_nn::Error {
+        oi_kit_inference_nn::Error::backend_source(error)
     }
 
-    fn observer_error(error: eredu_nn::Error) -> Error {
+    fn observer_error(error: oi_kit_inference_nn::Error) -> Error {
         error.into()
     }
 }

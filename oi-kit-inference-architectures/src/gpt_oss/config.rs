@@ -3,14 +3,14 @@
 use std::{collections::HashMap, io::Read};
 
 use crate::rotary::RopeValue;
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::{
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::{
     cache::{derive_prompt_cache_architecture_fingerprint, PromptCacheTopology},
     AttentionPolicy, LayerSchedule,
 };
-use eredu_gguf::MetadataValue;
-use eredu_nn::{GatedProductActivation, GatedProductPolicy, RotarySpec};
-use eredu_runtime::{ModelStateIdentity, StateLayout};
+use oi_kit_inference_gguf::MetadataValue;
+use oi_kit_inference_nn::{GatedProductActivation, GatedProductPolicy, RotarySpec};
+use oi_kit_inference_runtime::{ModelStateIdentity, StateLayout};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -146,9 +146,9 @@ impl ModelArgs {
         &self,
         unit_path: &str,
         _layer: usize,
-    ) -> eredu_runtime::RoutedObservationPoints {
-        eredu_runtime::RoutedObservationPoints::new(
-            eredu_runtime::RoutedBankId::new(0),
+    ) -> oi_kit_inference_runtime::RoutedObservationPoints {
+        oi_kit_inference_runtime::RoutedObservationPoints::new(
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             format!("{unit_path}.mlp"),
             self.num_local_experts,
         )
@@ -194,12 +194,12 @@ impl Config for ModelArgs {
         &self,
         unit_path: &str,
         layer: usize,
-    ) -> Option<eredu_runtime::RoutedObservationPoints> {
+    ) -> Option<oi_kit_inference_runtime::RoutedObservationPoints> {
         Some(ModelArgs::routed_observation_points(self, unit_path, layer))
     }
 
-    fn validate_config(&self) -> Result<(), eredu_nn::Error> {
-        self.validate().map_err(eredu_nn::Error::backend)
+    fn validate_config(&self) -> Result<(), oi_kit_inference_nn::Error> {
+        self.validate().map_err(oi_kit_inference_nn::Error::backend)
     }
 
     fn hidden_size(&self) -> i32 {
@@ -264,7 +264,7 @@ impl Config for ModelArgs {
 
     fn rotary_spec(&self, dimensions: i32) -> RotarySpec {
         RotarySpec {
-            arithmetic: eredu_nn::RotaryArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
             dimensions,
             base: self.rope_theta,
             traditional: false,
@@ -414,7 +414,7 @@ pub fn state_identity(
             "GPT-OSS owns layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         "gpt_oss",
         args.model_type.clone(),
         prompt_cache_architecture_fingerprint(args),
@@ -765,7 +765,7 @@ fn validate_normalized_rope_scaling(
         return Err(invalid("normalized GPT-OSS YaRN truncate must be boolean"));
     }
     match crate::rotary::normalize_algorithm(Some(scaling)).map_err(invalid)? {
-        eredu_nn::RotaryAlgorithm::Yarn { .. } => Ok(()),
+        oi_kit_inference_nn::RotaryAlgorithm::Yarn { .. } => Ok(()),
         _ => Err(invalid("normalized GPT-OSS RoPE scaling must be YaRN")),
     }
 }

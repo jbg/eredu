@@ -1,10 +1,10 @@
 //! Backend-neutral execution and observation of realtime traces.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     ObservationSet, ObservationValue, RealtimeInputFrame, RealtimeOutputFrame, RealtimeSampling,
     RealtimeSpeechConfig, TensorObservation, TensorObservationData,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 use std::error::Error;
 
 use crate::{observe_i32_tensor, EvidenceError};
@@ -318,13 +318,13 @@ pub enum RealtimeTraceError {
     },
     /// Portable observation construction failed.
     #[error(transparent)]
-    Observation(#[from] eredu_core::ObservationError),
+    Observation(#[from] oi_kit_inference_core::ObservationError),
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::RealtimeFrameConvention;
+    use oi_kit_inference_core::RealtimeFrameConvention;
 
     #[derive(Debug)]
     struct RecordingDriver {

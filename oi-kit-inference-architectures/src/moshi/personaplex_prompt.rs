@@ -228,7 +228,7 @@ pub fn materialize_prompt_frames(
     voice_frames: usize,
     text_tokens: &[i32],
     text_frames: usize,
-) -> Result<Vec<eredu_core::RealtimeInputFrame>, PromptPlanError> {
+) -> Result<Vec<oi_kit_inference_core::RealtimeInputFrame>, PromptPlanError> {
     let expected_voice = plan
         .batch
         .saturating_mul(AUDIO_TOKENS_PER_STREAM)
@@ -284,7 +284,8 @@ pub fn materialize_prompt_frames(
                     }
                 });
             }
-            let mut portable = eredu_core::RealtimeInputFrame::new(plan.batch, input_audio);
+            let mut portable =
+                oi_kit_inference_core::RealtimeInputFrame::new(plan.batch, input_audio);
             if frame.force_generated_audio {
                 portable = match frame.forced_generated_audio_codebooks {
                     Some(mask) => portable.with_partially_forced_generated_audio(

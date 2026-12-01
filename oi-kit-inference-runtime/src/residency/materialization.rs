@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::{
         parameter_binding::WeightBinding, MemoryTier, RealizedResidency, ResidencyCopyRequest,
         ResidencyCopyScope, ResidencyStorage, TransferDirection,
@@ -112,7 +112,7 @@ pub(super) fn realize<M: ResidencyStorage>(
 fn add_aliases<V: Clone, E: From<BackendFailure>>(
     request: &ResidencyCopyRequest<'_>,
     values: &mut BTreeMap<String, V>,
-    mut external: impl FnMut(&eredu_core::residency::ResidentBindingAlias) -> Result<V, E>,
+    mut external: impl FnMut(&oi_kit_inference_core::residency::ResidentBindingAlias) -> Result<V, E>,
 ) -> Result<(), E> {
     for alias in &request.aliases {
         let value = if &alias.owner == request.id {
@@ -131,11 +131,12 @@ fn add_aliases<V: Clone, E: From<BackendFailure>>(
 }
 
 type DirectOwner<'a, R> = (
-    &'a eredu_core::residency::OffloadUnitId,
+    &'a oi_kit_inference_core::residency::OffloadUnitId,
     &'a WeightBinding,
     R,
 );
-type DirectValues<V> = BTreeMap<eredu_core::residency::OffloadUnitId, BTreeMap<String, V>>;
+type DirectValues<V> =
+    BTreeMap<oi_kit_inference_core::residency::OffloadUnitId, BTreeMap<String, V>>;
 
 fn stage_direct<S: ResidencyCopyScope>(
     scope: &mut S,

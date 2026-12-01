@@ -13,7 +13,7 @@ impl<'a> Request<'a> {
         plan: &'a ImageProcessor,
         request: &'a TokenizedMultimodalRequest,
         budget: Option<ProcessorRequestBudget>,
-    ) -> Result<Self, ProcessorExecutionError<E, eredu_media::MediaError>> {
+    ) -> Result<Self, ProcessorExecutionError<E, oi_kit_inference_media::MediaError>> {
         let overflow = || ProcessorResourceError::Overflow;
         let add = |a: u64, b: u64| a.checked_add(b).ok_or_else(overflow);
         let mul = |a: u64, b: u64| a.checked_mul(b).ok_or_else(overflow);
@@ -74,8 +74,10 @@ impl<'a> Request<'a> {
     pub fn execute<E: std::fmt::Display>(
         self,
         mechanisms: &mut HostProcessorMechanisms,
-    ) -> Result<PreparedModelInput<HostTensor>, ProcessorExecutionError<E, eredu_media::MediaError>>
-    {
+    ) -> Result<
+        PreparedModelInput<HostTensor>,
+        ProcessorExecutionError<E, oi_kit_inference_media::MediaError>,
+    > {
         let mut parts = Vec::with_capacity(self.request.segments().len());
         for segment in self.request.segments() {
             match segment {
@@ -86,7 +88,7 @@ impl<'a> Request<'a> {
                     let image = self
                         .plan
                         .prepare(
-                            eredu_media::image::RgbImageView::packed(
+                            oi_kit_inference_media::image::RgbImageView::packed(
                                 image.pixels(),
                                 image.width(),
                                 image.height(),

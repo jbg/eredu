@@ -8,8 +8,8 @@
 use super::rnnt::{
     RnntDimensions, RnntError, RnntExecution, RnntFrame, RnntLimits, RnntPredictionState, RnntState,
 };
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::replicated_execution::ReplicatedCoordinator;
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator;
 
 const PROTOCOL: u64 = 0x524e4e5400010000;
 

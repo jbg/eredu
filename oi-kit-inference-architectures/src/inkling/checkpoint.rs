@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog},
     schema::{
         AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
@@ -70,7 +70,8 @@ pub fn normalize_gguf_weight_formats(
             ("experts", &parameters.routed),
             ("shared_experts", &parameters.shared),
         ] {
-            let eredu_nn::GatedProductGroupLayout::Packed { gate_up, .. } = declaration.layout()
+            let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
+                declaration.layout()
             else {
                 return Err("Inkling format extension requires a declared packed bank".into());
             };
@@ -102,7 +103,7 @@ fn visit_text_pinned_parameters(
     mut visit: impl FnMut(
         &str,
         &str,
-        &eredu_nn::LogicalParameterDeclaration<'_>,
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         TensorOperation,
     ) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -112,7 +113,7 @@ fn visit_text_pinned_parameters(
     let slots: [(
         &str,
         &str,
-        &dyn eredu_nn::DeclareLogicalParameters,
+        &dyn oi_kit_inference_nn::DeclareLogicalParameters,
         TensorOperation,
     ); 4] = [
         (
@@ -155,7 +156,7 @@ pub(crate) fn source_linear_shapes(
     let text = &args.text_config;
     let mut shapes = BTreeMap::new();
     visit_text_pinned_parameters(args, |_, _, parameter, _| {
-        if parameter.role == eredu_nn::LogicalParameterRole::LinearWeight {
+        if parameter.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
             insert_source_matrix(&mut shapes, parameter)?;
         }
         Ok(())
@@ -214,7 +215,7 @@ fn insert_source_geometry(
 
 fn insert_source_matrix(
     shapes: &mut BTreeMap<String, Vec<usize>>,
-    parameter: &eredu_nn::LogicalParameterDeclaration<'_>,
+    parameter: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
 ) -> Result<(), String> {
     if parameter.linear_format.is_some() && parameter.shape.len() == 2 {
         insert_source_geometry(shapes, parameter.parameter.id.as_str(), &parameter.shape)?;
@@ -224,7 +225,7 @@ fn insert_source_matrix(
 
 fn project_declared_source_matrices(
     shapes: &mut BTreeMap<String, Vec<usize>>,
-    spec: &impl eredu_nn::DeclareLogicalParameters,
+    spec: &impl oi_kit_inference_nn::DeclareLogicalParameters,
 ) -> Result<(), String> {
     for parameter in spec
         .logical_parameters()
@@ -369,13 +370,13 @@ pub fn gguf_plan(args: &ModelArgs) -> Result<GgufCheckpointPlan, String> {
                 );
             }
             FeedForwardPolicy::SparseMoe => {
-                use eredu_nn::DeclareLogicalParameters;
+                use oi_kit_inference_nn::DeclareLogicalParameters;
                 let parameters = args.sparse(layer).map_err(|error| error.to_string())?;
                 let router = parameters
                     .router
                     .logical_parameters()
                     .map_err(|error| error.to_string())?;
-                let shape = |slot: &eredu_nn::ParameterSpec| {
+                let shape = |slot: &oi_kit_inference_nn::ParameterSpec| {
                     router
                         .iter()
                         .find(|parameter| parameter.parameter.id == slot.id)
@@ -480,7 +481,7 @@ fn visit_block_parameters(
     mut visit: impl FnMut(
         &str,
         &str,
-        &eredu_nn::LogicalParameterDeclaration<'_>,
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         BlockTensorLayout,
     ) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -489,7 +490,7 @@ fn visit_block_parameters(
     let slots: [(
         &str,
         &str,
-        &dyn eredu_nn::DeclareLogicalParameters,
+        &dyn oi_kit_inference_nn::DeclareLogicalParameters,
         BlockTensorLayout,
     ); 14] = [
         (
@@ -587,7 +588,7 @@ struct SparseBankSource<'a> {
     gate_up: &'static str,
     down: &'static str,
     gguf: &'static str,
-    bank: &'a eredu_nn::GroupedGatedProductSpec,
+    bank: &'a oi_kit_inference_nn::GroupedGatedProductSpec,
 }
 fn sparse_banks(parameters: &super::text::SparseParameters) -> [SparseBankSource<'_>; 2] {
     [
@@ -606,7 +607,7 @@ fn sparse_banks(parameters: &super::text::SparseParameters) -> [SparseBankSource
     ]
 }
 fn router_aliases(
-    parameters: &eredu_nn::JointGroupSelectorSpec,
+    parameters: &oi_kit_inference_nn::JointGroupSelectorSpec,
     released: &str,
 ) -> [ParameterAlias; 3] {
     [
@@ -657,8 +658,8 @@ fn dense_aliases(parameters: &super::text::DenseParameters, released: &str) -> [
 }
 
 struct DenseInputSources<'a> {
-    gate: eredu_nn::LogicalParameterDeclaration<'a>,
-    up: eredu_nn::LogicalParameterDeclaration<'a>,
+    gate: oi_kit_inference_nn::LogicalParameterDeclaration<'a>,
+    up: oi_kit_inference_nn::LogicalParameterDeclaration<'a>,
     interleaved: String,
     shape: Vec<usize>,
 }
@@ -712,9 +713,8 @@ fn add_dense_layout(
             },
             LayoutVariant {
                 id: "released interleaved".into(),
-                tensors: vec![
-                    safe(&packed, shape).with_linear_format(eredu_checkpoint::LinearFormat::Dense)
-                ],
+                tensors: vec![safe(&packed, shape)
+                    .with_linear_format(oi_kit_inference_checkpoint::LinearFormat::Dense)],
                 discriminator_keys: vec![packed],
             },
         ],
@@ -740,7 +740,7 @@ fn add_feed_forward_layout(
             add_dense_layout(&parameters, released, canonical, common, groups)?;
         }
         super::text::FeedForwardParameters::Sparse(parameters) => {
-            use eredu_nn::DeclareLogicalParameters;
+            use oi_kit_inference_nn::DeclareLogicalParameters;
             let router = parameters
                 .router
                 .logical_parameters()
@@ -783,8 +783,8 @@ fn add_feed_forward_layout(
 }
 
 fn declared_parameter(
-    spec: &dyn eredu_nn::DeclareLogicalParameters,
-) -> Result<eredu_nn::LogicalParameterDeclaration<'_>, String> {
+    spec: &dyn oi_kit_inference_nn::DeclareLogicalParameters,
+) -> Result<oi_kit_inference_nn::LogicalParameterDeclaration<'_>, String> {
     let mut parameters = spec
         .logical_parameters()
         .map_err(|error| error.to_string())?;
@@ -802,14 +802,15 @@ fn visit_media_parameters(
     mut visit: impl FnMut(
         &str,
         &str,
-        &eredu_nn::LogicalParameterDeclaration<'_>,
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
         TensorOperation,
     ) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut add =
-        |safe: &str, gguf: &str, spec: &dyn eredu_nn::DeclareLogicalParameters, operation| {
-            visit(safe, gguf, &declared_parameter(spec)?, operation)
-        };
+        |safe: &str,
+         gguf: &str,
+         spec: &dyn oi_kit_inference_nn::DeclareLogicalParameters,
+         operation| { visit(safe, gguf, &declared_parameter(spec)?, operation) };
     if let Some(config) = &args.audio_config {
         let spec = config.parameters();
         add(
@@ -875,7 +876,7 @@ fn add_safetensors_mtp(
     output: &mut Vec<SafetensorsTensorConstraint>,
     groups: &mut Vec<AlternativeLayoutGroup<SafetensorsTensorConstraint>>,
 ) -> Result<(), String> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let parameters = args.prediction();
     for (index, depth) in parameters.depths.iter().enumerate() {
         for parameter in depth
@@ -938,7 +939,7 @@ pub fn safetensors_aliases(args: &ModelArgs) -> Result<Vec<ParameterAlias>, Stri
     })?;
     let prediction = args.prediction();
     for (depth, parameters) in prediction.depths.iter().enumerate() {
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         for parameter in parameters
             .fusion
             .logical_parameters()
@@ -1132,7 +1133,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
     catalog: &C,
 ) -> Result<crate::ExpertResidencyCatalog, String> {
     let recipes = safetensors_recipes(args, catalog)?;
-    let owner_group = eredu_runtime::ExecutionGroupId::new(super::TEXT_EXECUTION_GROUP)
+    let owner_group = oi_kit_inference_runtime::ExecutionGroupId::new(super::TEXT_EXECUTION_GROUP)
         .map_err(|error| error.to_string())?;
     let mut units = Vec::new();
     for (layer, parameters) in args.sparse_layers() {
@@ -1173,8 +1174,8 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                 .find(|group| {
                     matches!(
                         group.role(),
-                        eredu_runtime::ParameterRole::ExpertIntermediate
-                            | eredu_runtime::ParameterRole::SharedExpertIntermediate
+                        oi_kit_inference_runtime::ParameterRole::ExpertIntermediate
+                            | oi_kit_inference_runtime::ParameterRole::SharedExpertIntermediate
                     ) && group.logical_name() == logical_group
                 })
                 .ok_or_else(|| {
@@ -1185,7 +1186,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
             if count == 0 {
                 continue;
             }
-            let bank = eredu_runtime::ParameterBankRecipes::new(
+            let bank = oi_kit_inference_runtime::ParameterBankRecipes::new(
                 catalog,
                 group
                     .members()
@@ -1243,7 +1244,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
                     .collect::<Result<Vec<_>, String>>()?;
                 units.push(
                     crate::ExpertResidencyUnit::new(
-                        eredu_runtime::ParameterBankKey::new(0, cache_layer, expert),
+                        oi_kit_inference_runtime::ParameterBankKey::new(0, cache_layer, expert),
                         owner_group.clone(),
                         layer,
                         &unit_path,
@@ -1401,8 +1402,8 @@ fn alias(source: impl Into<String>, target: impl Into<String>) -> ParameterAlias
 
 /// Projects the released interleaved matrix from both declared dense projections.
 fn dense_interleaved_shape(
-    gate: &eredu_nn::LogicalParameterDeclaration<'_>,
-    up: &eredu_nn::LogicalParameterDeclaration<'_>,
+    gate: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+    up: &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
 ) -> Result<Vec<usize>, String> {
     if gate.shape.len() != 2 || gate.shape != up.shape {
         return Err("Inkling dense gate/up declarations have incompatible geometry".into());

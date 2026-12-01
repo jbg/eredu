@@ -4,7 +4,7 @@
 //! original admission; enclosing execution must still bind invocation ownership,
 //! agree all-rank intent, and publish outcomes only after shared completion.
 use super::*;
-use eredu_core::component::ComponentCoordinateMap;
+use oi_kit_inference_core::component::ComponentCoordinateMap;
 use sha2::{Digest, Sha256};
 
 /// One actual invocation member, including nonexporting replicas and empty shards.
@@ -267,7 +267,7 @@ impl<'a> PartitionActivationProjection<'a> {
     /// sized permutations cannot substitute for the retained placement.
     pub fn geometry_identity(&self) -> [u8; 32] {
         let mut digest = Sha256::new();
-        digest.update(b"eredu-partition-activation-geometry-v2\0");
+        digest.update(b"oi-kit-inference-partition-activation-geometry-v2\0");
         digest.update(self.plan.intent_identity().as_bytes());
         digest.update((self.operation as u64).to_le_bytes());
         digest.update([u8::from(self.local_columns)]);

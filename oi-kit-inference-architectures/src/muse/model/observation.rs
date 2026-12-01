@@ -2,7 +2,7 @@
 use super::*;
 use crate::decoder::ComponentInstrumentation;
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MuseKernel<B> {
     fn observed_text_entry<O>(
         &self,
         index: usize,
@@ -10,14 +10,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
         observer: &mut O,
     ) -> Result<Option<B::Tensor>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if index != 0 {
             return Ok(None);
         }
         // The first text unit consumes the completed text/media assembly. Later
         // pipeline stages must not report their received residual as an embedding.
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         ComponentInstrumentation::new("readout", &mut borrowed)
             .apply("embedding", hidden.clone())
             .map(Some)
@@ -31,14 +31,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if parallel.is_some() && self.parallel_geometry.is_none() {
             return Err(Error::backend(
                 "Muse-Glimmer model was not built with rank-local geometry",
             ));
         }
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.static_modules.text.logits_instrumented(
             hidden,
             parallel,
@@ -50,7 +50,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     #[allow(clippy::too_many_arguments)]
     pub(super) fn forward_text_observed<S, P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -65,11 +65,11 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         if group != 1 {
-            return <Self as eredu_runtime::ComponentEquations<B, S>>::execute(
+            return <Self as oi_kit_inference_runtime::ComponentEquations<B, S>>::execute(
                 self, address, unit, hidden, state, forward, context,
             );
         }
@@ -79,7 +79,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
         let entry = self.observed_text_entry(index, hidden, observer)?;
         let hidden = entry.as_ref().unwrap_or(hidden);
         let path = &self.definition.unit(group, index)?.path;
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_with_provider_observed(
             hidden,
             forward.mask.as_ref(),
@@ -96,13 +96,15 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    MuseKernel<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > MuseKernel<B>
 {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn forward_text_parallel_observed<S, P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -116,13 +118,13 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let (group, index) = (address.group(), address.index());
         if group != 1 {
-            return <Self as eredu_runtime::ParallelComponentKernel<B, S>>::execute_parallel(
+            return <Self as oi_kit_inference_runtime::ParallelComponentKernel<B, S>>::execute_parallel(
                 self, address, unit, hidden, state, forward, parallel, context,
             );
         }
@@ -132,7 +134,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
         let entry = self.observed_text_entry(index, hidden, observer)?;
         let hidden = entry.as_ref().unwrap_or(hidden);
         let path = &self.definition.unit(group, index)?.path;
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         unit.forward_parallel_with_provider_observed(
             hidden,
             forward.mask.as_ref(),

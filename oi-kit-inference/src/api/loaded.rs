@@ -1,15 +1,15 @@
 //! Loaded-model facade and prepared generation entry points.
 
 use crate::runtime::speculative::SpeculativeBatchBackend;
-use eredu_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
+use oi_kit_inference_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
 use std::{num::NonZeroUsize, path::Path};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     generation::{resolve_generation_config, FinishReason, SemanticEvent},
     SpeculativeCapability, SpeculativeGenerationBatchOutput, SpeculativeGenerationLane,
     SpeculativeGenerationOutput,
 };
-use eredu_text::{
+use oi_kit_inference_text::{
     gguf::GgufTokenizer,
     tokenizer::{
         chat_template_kwargs as inspect_chat_template_kwargs, ChatTemplateIdentity,
@@ -54,7 +54,7 @@ use crate::{
 pub enum LoadedModelLoadError {
     /// Portable artifact inspection or preparation planning failed.
     #[error(transparent)]
-    Artifact(#[from] eredu_core::artifact::ArtifactError),
+    Artifact(#[from] oi_kit_inference_core::artifact::ArtifactError),
     /// Portable cold selection failed.
     #[error("failed to select model preparation: {0}")]
     Selection(#[source] Box<dyn std::error::Error + Send + Sync>),
@@ -63,10 +63,10 @@ pub enum LoadedModelLoadError {
     SourcePreparation(#[source] Box<dyn std::error::Error + Send + Sync>),
     /// Backend materialization or session creation failed.
     #[error("selected backend failed to load the model: {0}")]
-    Backend(#[source] eredu_core::BackendFailure),
+    Backend(#[source] oi_kit_inference_core::BackendFailure),
     /// The inspected model/session route lacks a required capability.
     #[error(transparent)]
-    SessionCapability(#[from] eredu_core::SessionCapabilityError),
+    SessionCapability(#[from] oi_kit_inference_core::SessionCapabilityError),
     /// Portable tokenizer, chat-template, or generation sidecar loading failed.
     #[error(transparent)]
     Metadata(#[from] TextMetadataError),
@@ -80,7 +80,7 @@ pub enum LoadedModelLoadError {
 pub enum PlannedModelLoadError {
     /// Portable planning or backend/device realization failed.
     #[error(transparent)]
-    Planning(#[from] eredu_core::AutomaticPlanningError),
+    Planning(#[from] oi_kit_inference_core::AutomaticPlanningError),
     /// Artifact, metadata, materialization, or session creation failed.
     #[error(transparent)]
     Loading(#[from] LoadedModelLoadError),
@@ -93,7 +93,7 @@ fn map_speculative_batch_error<E: std::error::Error + Send + Sync + 'static>(
     match error {
         SpeculativeBatchExecutionError::Generation(error) => PreparedChatError::Generation(error),
         SpeculativeBatchExecutionError::Backend(error) => {
-            PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error))
+            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
         }
     }
 }
@@ -106,22 +106,22 @@ pub(super) fn map_prepared_chat_setup_error(error: PreparedChatSetupError) -> Pr
 }
 
 pub(super) fn map_controlled_generation_error<E>(
-    error: eredu_core::ControlledTextGenerationError<E, crate::api::ConstraintError>,
+    error: oi_kit_inference_core::ControlledTextGenerationError<E, crate::api::ConstraintError>,
 ) -> PreparedChatError
 where
     E: std::error::Error + Send + Sync + 'static,
 {
     match error {
-        eredu_core::ControlledTextGenerationError::Backend(error) => {
-            PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error))
+        oi_kit_inference_core::ControlledTextGenerationError::Backend(error) => {
+            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
         }
-        eredu_core::ControlledTextGenerationError::Controller(error) => {
+        oi_kit_inference_core::ControlledTextGenerationError::Controller(error) => {
             PreparedChatError::Constraint(error)
         }
-        eredu_core::ControlledTextGenerationError::Preparation(error) => {
+        oi_kit_inference_core::ControlledTextGenerationError::Preparation(error) => {
             PreparedChatError::Backend(error)
         }
-        eredu_core::ControlledTextGenerationError::Operation(error) => {
+        oi_kit_inference_core::ControlledTextGenerationError::Operation(error) => {
             PreparedChatError::Operation(error)
         }
     }
@@ -144,24 +144,24 @@ fn map_committed_generation_error(
     }
 }
 
-impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
-    LoadedModel<B, S>
+impl<
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B>,
+    > LoadedModel<B, S>
 {
     pub(super) fn validate_refinement_canvas(
         &self,
-        canvas: Option<&eredu_core::refinement::RefinementCanvas>,
-    ) -> Result<(), eredu_core::generation::GenerationError> {
+        canvas: Option<&oi_kit_inference_core::refinement::RefinementCanvas>,
+    ) -> Result<(), oi_kit_inference_core::generation::GenerationError> {
         if let Some(canvas) = canvas {
-            let length = self
-                .runtime
-                .session()
-                .refinement_canvas_length()
-                .ok_or(eredu_core::generation::GenerationError::RefinementUnavailable)?;
-            let vocabulary = self
-                .runtime
-                .session()
-                .refinement_vocabulary_size()
-                .ok_or(eredu_core::generation::GenerationError::RefinementUnavailable)?;
+            let length =
+                self.runtime.session().refinement_canvas_length().ok_or(
+                    oi_kit_inference_core::generation::GenerationError::RefinementUnavailable,
+                )?;
+            let vocabulary =
+                self.runtime.session().refinement_vocabulary_size().ok_or(
+                    oi_kit_inference_core::generation::GenerationError::RefinementUnavailable,
+                )?;
             canvas.validate(length.get(), vocabulary.get() as usize)?;
             if canvas
                 .seed_tokens
@@ -169,7 +169,9 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                 .flatten()
                 .any(|id| !self.token_validity.allows(*id))
             {
-                return Err(eredu_core::refinement::RefinementPolicyError::Canvas.into());
+                return Err(
+                    oi_kit_inference_core::refinement::RefinementPolicyError::Canvas.into(),
+                );
             }
         }
         Ok(())
@@ -191,27 +193,31 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
     pub(super) fn resolve_text_generation_settings(
         &self,
         settings: PreparedChatGenerationSettings,
-        positions: impl FnOnce() -> Result<u64, eredu_core::CapabilityError>,
+        positions: impl FnOnce() -> Result<u64, oi_kit_inference_core::CapabilityError>,
     ) -> Result<
-        (eredu_core::TextGenerationConfig, NonZeroUsize),
-        eredu_core::generation::GenerationError,
+        (oi_kit_inference_core::TextGenerationConfig, NonZeroUsize),
+        oi_kit_inference_core::generation::GenerationError,
     > {
         let mode = settings
             .decoding_mode
             .unwrap_or_else(|| self.runtime.session().default_decoding_mode());
-        if matches!(mode, eredu_core::decoding::DecodingMode::Diffusion { .. })
-            && ((!self
-                .runtime
-                .session()
-                .decoding_capabilities()
-                .autoregressive
-                && settings.overrides.has_sampling_overrides())
-                || !matches!(
-                    settings.strategy,
-                    eredu_core::TextSamplingStrategy::Standard
-                ))
+        if matches!(
+            mode,
+            oi_kit_inference_core::decoding::DecodingMode::Diffusion { .. }
+        ) && ((!self
+            .runtime
+            .session()
+            .decoding_capabilities()
+            .autoregressive
+            && settings.overrides.has_sampling_overrides())
+            || !matches!(
+                settings.strategy,
+                oi_kit_inference_core::TextSamplingStrategy::Standard
+            ))
         {
-            return Err(eredu_core::generation::GenerationError::RequiresCausalConditionalScores);
+            return Err(
+                oi_kit_inference_core::generation::GenerationError::RequiresCausalConditionalScores,
+            );
         }
         let mut resolved = resolve_generation_config(
             self.checkpoint_generation_config.as_ref(),
@@ -219,12 +225,12 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         )?;
         let max_tokens = match (resolved.max_new_tokens, mode) {
             (Some(limit), _) => limit,
-            (None, eredu_core::decoding::DecodingMode::Diffusion { .. }) => 256,
+            (None, oi_kit_inference_core::decoding::DecodingMode::Diffusion { .. }) => 256,
             (None, _) => match self.runtime.session().effective_context_positions() {
                 Some(context) => {
                     let positions = positions()?;
                     if positions >= context {
-                        return Err(eredu_core::GenerationError::NoOutputPositions {
+                        return Err(oi_kit_inference_core::GenerationError::NoOutputPositions {
                             positions,
                             context,
                         });
@@ -234,17 +240,17 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                 None => 256,
             },
         };
-        let max_tokens =
-            NonZeroUsize::new(max_tokens).ok_or(eredu_core::GenerationError::ZeroTokenBudget)?;
+        let max_tokens = NonZeroUsize::new(max_tokens)
+            .ok_or(oi_kit_inference_core::GenerationError::ZeroTokenBudget)?;
         resolved.max_new_tokens = Some(max_tokens.get());
-        let config = eredu_core::TextGenerationConfig::new(resolved)
+        let config = oi_kit_inference_core::TextGenerationConfig::new(resolved)
             .with_seed(settings.seed)
             .with_prefill_chunk_policy(settings.prefill)
             .with_decoding_mode(settings.decoding_mode)
             .with_draft_events(settings.draft_events);
         let config = match settings.strategy {
-            eredu_core::TextSamplingStrategy::Standard => config,
-            eredu_core::TextSamplingStrategy::MirostatV2 { tau, eta } => {
+            oi_kit_inference_core::TextSamplingStrategy::Standard => config,
+            oi_kit_inference_core::TextSamplingStrategy::MirostatV2 { tau, eta } => {
                 config.with_mirostat_v2(tau, eta)?
             }
         };
@@ -255,7 +261,10 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         &self,
         settings: PreparedChatGenerationSettings,
         input: &PreparedChatInput<'_, S::Prompt>,
-    ) -> Result<(eredu_core::TextGenerationConfig, NonZeroUsize), eredu_core::GenerationError> {
+    ) -> Result<
+        (oi_kit_inference_core::TextGenerationConfig, NonZeroUsize),
+        oi_kit_inference_core::GenerationError,
+    > {
         self.resolve_text_generation_settings(settings, || match input {
             PreparedChatInput::SessionBound { payload, .. } => Ok(payload.count().model_positions),
             PreparedChatInput::TokenIds { token_ids, .. } => Ok(token_ids.len() as u64),
@@ -264,14 +273,16 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                 .session()
                 .prepared_prompt_positions(prompt)
                 .ok_or_else(|| {
-                    eredu_core::CapabilityError::Observation(
+                    oi_kit_inference_core::CapabilityError::Observation(
                         "prepared prompt position count is unavailable".into(),
                     )
                 }),
             PreparedChatInput::RenderedPrompt(chat) => self
                 .encode(chat.rendered_prompt(), false)
                 .map(|ids| ids.len() as u64)
-                .map_err(|error| eredu_core::CapabilityError::Observation(error.to_string())),
+                .map_err(|error| {
+                    oi_kit_inference_core::CapabilityError::Observation(error.to_string())
+                }),
         })
     }
 
@@ -293,7 +304,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         delivery: Option<GenerationStepDelivery<'a>>,
         generation_started: std::time::Instant,
         mode: OutputMode,
-        canvas: Option<std::sync::Arc<eredu_core::refinement::RefinementCanvas>>,
+        canvas: Option<std::sync::Arc<oi_kit_inference_core::refinement::RefinementCanvas>>,
     ) -> Result<GenerationOutput, PreparedChatError>
     where
         F: FnMut(SemanticEvent),
@@ -307,7 +318,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             control_handle,
             mut on_event,
         } = request;
-        use eredu_core::run_preparation::TextPreparationStage as Stage;
+        use oi_kit_inference_core::run_preparation::TextPreparationStage as Stage;
         let prepared_chat = input.prepared_chat();
         let local = (|| {
             if cancellation.is_cancelled() {
@@ -344,7 +355,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             return Ok(GenerationOutput::new(
                 Vec::new(),
                 FinishReason::Cancelled,
-                eredu_core::GenerationTiming::default(),
+                oi_kit_inference_core::GenerationTiming::default(),
                 super::GenerationStats::default(),
             ));
         };
@@ -375,7 +386,9 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                 PreparedChatInput::TokenIds { mut token_ids, .. } => {
                     token_ids.drain(..reused);
                     S::prepare_text_prompt(self.runtime.backend(), token_ids).map_err(|error| {
-                        PreparedChatError::Backend(eredu_core::BackendFailure::from_error(error))
+                        PreparedChatError::Backend(
+                            oi_kit_inference_core::BackendFailure::from_error(error),
+                        )
                     })
                 }
                 PreparedChatInput::PreparedInput { prompt, .. } => Ok(prompt),
@@ -391,7 +404,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                 prompt,
                 PreparedChatError::Backend,
             )?;
-            let mut generator = eredu_core::ControlledTextGeneration::from_prompt(
+            let mut generator = oi_kit_inference_core::ControlledTextGeneration::from_prompt(
                 &mut self.runtime,
                 prompt,
                 config,
@@ -402,7 +415,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             if let Some(handle) = control_handle {
                 generator
                     .bind_control_handle(handle)
-                    .map_err(eredu_core::TextOperationPolicyError::DecodingMode)?;
+                    .map_err(oi_kit_inference_core::TextOperationPolicyError::DecodingMode)?;
             }
             #[cfg(feature = "tensor-capture")]
             let instrumented = delivery.is_some();
@@ -465,7 +478,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             Ok(GenerationOutput::new(
                 token_ids,
                 finish_reason,
-                eredu_core::GenerationTiming::new(source.time_to_first_token),
+                oi_kit_inference_core::GenerationTiming::new(source.time_to_first_token),
                 stats,
             ))
         })();
@@ -484,8 +497,10 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
     }
 }
 
-impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
-    LoadedModel<B, S>
+impl<
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B>,
+    > LoadedModel<B, S>
 {
     pub(super) fn generate_speculative_request<'a, F>(
         &mut self,
@@ -496,7 +511,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         F: FnMut(SemanticEvent),
     {
         let mode = request.request.output_mode;
-        let driver = eredu_runtime::RunSpeculativeGeneration::new_at(
+        let driver = oi_kit_inference_runtime::RunSpeculativeGeneration::new_at(
             source_request_scheduler(&request),
             request.started,
         )
@@ -513,10 +528,10 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
     where
         B: SpeculativeBatchBackend<S>,
         F: FnMut(SemanticEvent),
-        V: eredu_core::SpeculativeGenerationVisitor,
+        V: oi_kit_inference_core::SpeculativeGenerationVisitor,
     {
         if self.prompt_cache_store.is_some() {
-            return Err(PreparedChatError::Backend(eredu_core::BackendFailure::from_error(
+            return Err(PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(
                 std::io::Error::new(std::io::ErrorKind::Unsupported,
                     "automatic prompt-cache publication is not admitted by speculative execution; remove the store first"))));
         }
@@ -547,10 +562,12 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             }],
             scheduler,
             limits,
-            matches!(drafting, eredu_core::SpeculativeDraft::SharedBackbone)
-                || matches!(drafting, eredu_core::SpeculativeDraft::Target)
-                    && self.runtime.session().decoding_capabilities().speculation,
-            matches!(drafting, eredu_core::SpeculativeDraft::Target),
+            matches!(
+                drafting,
+                oi_kit_inference_core::SpeculativeDraft::SharedBackbone
+            ) || matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Target)
+                && self.runtime.session().decoding_capabilities().speculation,
+            matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Target),
             mode,
         )?;
         let output = crate::runtime::speculative::execute_speculative_batch(
@@ -589,19 +606,21 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             .first()
             .map(|lane| source_scheduler(lane.settings))
             .unwrap_or_default();
-        let driver = eredu_runtime::RunSpeculativeGeneration::new(scheduler);
+        let driver = oi_kit_inference_runtime::RunSpeculativeGeneration::new(scheduler);
         let PreparedChatSpeculativeBatchRequest {
             drafting, lanes, ..
         } = request;
-        let shared = matches!(drafting, eredu_core::SpeculativeDraft::SharedBackbone)
-            || matches!(drafting, eredu_core::SpeculativeDraft::Target)
-                && self.runtime.session().decoding_capabilities().speculation;
+        let shared = matches!(
+            drafting,
+            oi_kit_inference_core::SpeculativeDraft::SharedBackbone
+        ) || matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Target)
+            && self.runtime.session().decoding_capabilities().speculation;
         let prepared_lanes = self.prepare_speculative_lanes(
             lanes,
             scheduler,
             None,
             shared,
-            matches!(drafting, eredu_core::SpeculativeDraft::Target),
+            matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Target),
             mode,
         )?;
         crate::runtime::speculative::execute_speculative_batch(
@@ -616,7 +635,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
     fn prepare_speculative_lanes<'a>(
         &self,
         lanes: Vec<PreparedChatSpeculativeBatchLane<'a, S::Prompt>>,
-        scheduler: eredu_core::SpeculativeSchedulerOptions,
+        scheduler: oi_kit_inference_core::SpeculativeSchedulerOptions,
         limits: Option<super::SpeculationOptions>,
         shared_backbone: bool,
         target_only: bool,
@@ -625,16 +644,16 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         Vec<SpeculativeGenerationLane<'a, S::Prompt, PreparedChatSpeculativeConstraint>>,
         PreparedChatError,
     > {
-        use eredu_core::run_preparation::TextPreparationStage as Stage;
+        use oi_kit_inference_core::run_preparation::TextPreparationStage as Stage;
         // One vote for the entire batch: a failure in a later lane must not leave
         // peers waiting for a per-lane vote or executing an earlier lane.
         let host = (|| {
             if !target_only
                 && self.runtime.session().generation_score_kind()
-                    != eredu_core::refinement::PredictionScoreKind::CausalConditional
+                    != oi_kit_inference_core::refinement::PredictionScoreKind::CausalConditional
             {
                 return Err(PreparedChatError::Generation(
-                    eredu_core::generation::GenerationError::RequiresCausalConditionalScores,
+                    oi_kit_inference_core::generation::GenerationError::RequiresCausalConditionalScores,
                 ));
             }
             scheduler.validate()?;
@@ -642,19 +661,19 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                 .into_iter()
                 .map(|lane| {
                     let mut settings = lane.settings;
-                    let requested = settings.decoding_mode.unwrap_or(eredu_core::decoding::DecodingMode::Autoregressive);
-                    if target_only && !shared_backbone && matches!(requested, eredu_core::decoding::DecodingMode::SelfSpeculation(_)) {
-                        return Err(eredu_core::GenerationError::NoBackendDraftCapacity.into());
+                    let requested = settings.decoding_mode.unwrap_or(oi_kit_inference_core::decoding::DecodingMode::Autoregressive);
+                    if target_only && !shared_backbone && matches!(requested, oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(_)) {
+                        return Err(oi_kit_inference_core::GenerationError::NoBackendDraftCapacity.into());
                     }
-                    if let (Some(limits), eredu_core::decoding::DecodingMode::SelfSpeculation(options)) = (limits, requested) {
-                        eredu_core::decoding::SpeculationLimits::from(limits).validate(options)?;
+                    if let (Some(limits), oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(options)) = (limits, requested) {
+                        oi_kit_inference_core::decoding::SpeculationLimits::from(limits).validate(options)?;
                     }
                     if limits.is_none() && source_scheduler(settings) != scheduler {
-                        return Err(eredu_core::decoding::DecodingModeError::Unsupported("source-backed lane schedulers disagree").into());
+                        return Err(oi_kit_inference_core::decoding::DecodingModeError::Unsupported("source-backed lane schedulers disagree").into());
                     }
-                    if let eredu_core::decoding::DecodingMode::SelfSpeculation(options) = requested {
+                    if let oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(options) = requested {
                         if !shared_backbone && (options.request().draft_adapter || options.request().refinement.is_some()) {
-                            return Err(eredu_core::decoding::DecodingModeError::Unsupported("masked refinement and draft adapters require a shared-backbone source").into());
+                            return Err(oi_kit_inference_core::decoding::DecodingModeError::Unsupported("masked refinement and draft adapters require a shared-backbone source").into());
                         }
                     }
                     settings.decoding_mode = Some(requested);
@@ -687,7 +706,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                             S::prepare_text_prompt(self.runtime.backend(), token_ids).map_err(
                                 |error| {
                                     PreparedChatError::Backend(
-                                        eredu_core::BackendFailure::from_error(error),
+                                        oi_kit_inference_core::BackendFailure::from_error(error),
                                     )
                                 },
                             )?
@@ -727,10 +746,10 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
     ) -> Result<
         (
             PreparedChatInput<'a, S::Prompt>,
-            eredu_core::TextGenerationConfig,
-            eredu_core::generation::GenerationRequestConfig,
+            oi_kit_inference_core::TextGenerationConfig,
+            oi_kit_inference_core::generation::GenerationRequestConfig,
             PreparedChatSpeculativeConstraint,
-            Box<dyn eredu_core::SpeculativeSemanticState>,
+            Box<dyn oi_kit_inference_core::SpeculativeSemanticState>,
         ),
         PreparedChatError,
     > {
@@ -765,7 +784,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         Ok((
             input,
             generation,
-            eredu_core::generation::GenerationRequestConfig {
+            oi_kit_inference_core::generation::GenerationRequestConfig {
                 max_tokens: max_tokens.get(),
                 decoding_mode,
                 temperature,
@@ -777,8 +796,10 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
     }
 }
 
-impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
-    LoadedModel<B, S>
+impl<
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B>,
+    > LoadedModel<B, S>
 {
     /// Returns the stable identity of the template selected for `tools`.
     pub fn selected_chat_template_identity(
@@ -843,7 +864,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
 
 impl<B> LoadedModel<B, B::Installed>
 where
-    B: eredu_core::ModelLoadingBackend + super::TextSessionComposition,
+    B: oi_kit_inference_core::ModelLoadingBackend + super::TextSessionComposition,
 {
     /// Realizes a complete portable execution plan through the selected factory.
     ///
@@ -855,24 +876,24 @@ where
     pub fn load_execution_plan<F>(
         factory: &F,
         artifact: impl AsRef<Path>,
-        plan: &eredu_core::ExecutionPlan,
+        plan: &oi_kit_inference_core::ExecutionPlan,
         parallel: F::TargetOptions,
     ) -> Result<
-        PlannedModel<B, B::Installed, eredu_core::RealizedDrafting<F::Drafter>>,
+        PlannedModel<B, B::Installed, oi_kit_inference_core::RealizedDrafting<F::Drafter>>,
         PlannedModelLoadError,
     >
     where
-        F: eredu_core::ExecutionPlanBackendFactory<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        F: oi_kit_inference_core::ExecutionPlanBackendFactory<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             Backend = B,
-            SourcePreparation: eredu_core::ModelSourcePreparation<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+            SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
             >,
-            DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::Backend,
-                Inspection = eredu_architectures::ExternalDraftPreparation,
+                Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
             >,
         >,
     {
@@ -892,25 +913,25 @@ where
     pub fn load_execution_plan_with_text_options<F>(
         factory: &F,
         artifact: impl AsRef<Path>,
-        plan: &eredu_core::ExecutionPlan,
+        plan: &oi_kit_inference_core::ExecutionPlan,
         parallel: F::TargetOptions,
         text_options: TextModelOptions,
     ) -> Result<
-        PlannedModel<B, B::Installed, eredu_core::RealizedDrafting<F::Drafter>>,
+        PlannedModel<B, B::Installed, oi_kit_inference_core::RealizedDrafting<F::Drafter>>,
         PlannedModelLoadError,
     >
     where
-        F: eredu_core::ExecutionPlanBackendFactory<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        F: oi_kit_inference_core::ExecutionPlanBackendFactory<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             Backend = B,
-            SourcePreparation: eredu_core::ModelSourcePreparation<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+            SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
             >,
-            DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::Backend,
-                Inspection = eredu_architectures::ExternalDraftPreparation,
+                Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
             >,
         >,
     {
@@ -931,27 +952,27 @@ where
     /// the checkpoint chat template.
     pub fn load_inspected_execution_plan<F>(
         factory: &F,
-        inspection: eredu_core::ArtifactInspection<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        inspection: oi_kit_inference_core::ArtifactInspection<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         >,
-        plan: &eredu_core::ExecutionPlan,
+        plan: &oi_kit_inference_core::ExecutionPlan,
         parallel: F::TargetOptions,
     ) -> Result<
-        PlannedModel<B, B::Installed, eredu_core::RealizedDrafting<F::Drafter>>,
+        PlannedModel<B, B::Installed, oi_kit_inference_core::RealizedDrafting<F::Drafter>>,
         PlannedModelLoadError,
     >
     where
-        F: eredu_core::ExecutionPlanBackendFactory<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        F: oi_kit_inference_core::ExecutionPlanBackendFactory<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             Backend = B,
-            SourcePreparation: eredu_core::ModelSourcePreparation<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+            SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
             >,
-            DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::Backend,
-                Inspection = eredu_architectures::ExternalDraftPreparation,
+                Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
             >,
         >,
     {
@@ -967,28 +988,28 @@ where
     /// Realizes a retained artifact inspection with facade-owned text overrides.
     pub fn load_inspected_execution_plan_with_text_options<F>(
         factory: &F,
-        inspection: eredu_core::ArtifactInspection<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        inspection: oi_kit_inference_core::ArtifactInspection<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         >,
-        plan: &eredu_core::ExecutionPlan,
+        plan: &oi_kit_inference_core::ExecutionPlan,
         parallel: F::TargetOptions,
         text_options: TextModelOptions,
     ) -> Result<
-        PlannedModel<B, B::Installed, eredu_core::RealizedDrafting<F::Drafter>>,
+        PlannedModel<B, B::Installed, oi_kit_inference_core::RealizedDrafting<F::Drafter>>,
         PlannedModelLoadError,
     >
     where
-        F: eredu_core::ExecutionPlanBackendFactory<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        F: oi_kit_inference_core::ExecutionPlanBackendFactory<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             Backend = B,
-            SourcePreparation: eredu_core::ModelSourcePreparation<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+            SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
             >,
-            DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::Backend,
-                Inspection = eredu_architectures::ExternalDraftPreparation,
+                Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
             >,
         >,
     {
@@ -1006,32 +1027,32 @@ where
     #[allow(clippy::type_complexity)]
     pub fn plan_and_load<F>(
         factory: &F,
-        planner: &eredu_core::AutomaticPlanner,
-        request: &eredu_core::AutomaticPlanRequest,
+        planner: &oi_kit_inference_core::AutomaticPlanner,
+        request: &oi_kit_inference_core::AutomaticPlanRequest,
     ) -> Result<
         (
-            PlannedModel<B, B::Installed, eredu_core::RealizedDrafting<F::Drafter>>,
-            eredu_core::ExecutionPlanReport,
+            PlannedModel<B, B::Installed, oi_kit_inference_core::RealizedDrafting<F::Drafter>>,
+            oi_kit_inference_core::ExecutionPlanReport,
         ),
         PlannedModelLoadError,
     >
     where
-        F: eredu_core::ExecutionPlanBackendFactory<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        F: oi_kit_inference_core::ExecutionPlanBackendFactory<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 Backend = B,
-                SourcePreparation: eredu_core::ModelSourcePreparation<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                    Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+                SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                    Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
                 >,
-                DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+                DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                     F::Backend,
-                    Inspection = eredu_architectures::ExternalDraftPreparation,
+                    Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
                 >,
-            > + eredu_core::AutomaticPlanningBackend<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                Inspection = eredu_core::ArtifactInspection<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            > + oi_kit_inference_core::AutomaticPlanningBackend<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                Inspection = oi_kit_inference_core::ArtifactInspection<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 >,
             >,
     {
@@ -1050,33 +1071,33 @@ where
     #[allow(clippy::type_complexity)]
     pub fn plan_and_load_with_text_options<F>(
         factory: &F,
-        planner: &eredu_core::AutomaticPlanner,
-        request: &eredu_core::AutomaticPlanRequest,
+        planner: &oi_kit_inference_core::AutomaticPlanner,
+        request: &oi_kit_inference_core::AutomaticPlanRequest,
         text_options: TextModelOptions,
     ) -> Result<
         (
-            PlannedModel<B, B::Installed, eredu_core::RealizedDrafting<F::Drafter>>,
-            eredu_core::ExecutionPlanReport,
+            PlannedModel<B, B::Installed, oi_kit_inference_core::RealizedDrafting<F::Drafter>>,
+            oi_kit_inference_core::ExecutionPlanReport,
         ),
         PlannedModelLoadError,
     >
     where
-        F: eredu_core::ExecutionPlanBackendFactory<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        F: oi_kit_inference_core::ExecutionPlanBackendFactory<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 Backend = B,
-                SourcePreparation: eredu_core::ModelSourcePreparation<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                    Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+                SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                    Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
                 >,
-                DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+                DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                     F::Backend,
-                    Inspection = eredu_architectures::ExternalDraftPreparation,
+                    Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
                 >,
-            > + eredu_core::AutomaticPlanningBackend<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                Inspection = eredu_core::ArtifactInspection<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            > + oi_kit_inference_core::AutomaticPlanningBackend<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                Inspection = oi_kit_inference_core::ArtifactInspection<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 >,
             >,
     {
@@ -1097,15 +1118,15 @@ where
     pub fn load<A>(
         backend: B,
         artifact: impl AsRef<Path>,
-        options: eredu_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
+        options: oi_kit_inference_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
     ) -> Result<Self, LoadedModelLoadError>
     where
-        A: eredu_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
-            + eredu_core::ModelLoadAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                SourcePreparation: eredu_core::ModelSourcePreparation<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                    Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+        A: oi_kit_inference_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
+            + oi_kit_inference_core::ModelLoadAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                    Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
                 >,
             >,
     {
@@ -1116,16 +1137,16 @@ where
     pub fn load_with_text_options<A>(
         backend: B,
         artifact: impl AsRef<Path>,
-        options: eredu_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
+        options: oi_kit_inference_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
         text_options: TextModelOptions,
     ) -> Result<Self, LoadedModelLoadError>
     where
-        A: eredu_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
-            + eredu_core::ModelLoadAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                SourcePreparation: eredu_core::ModelSourcePreparation<
-                    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                    Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+        A: oi_kit_inference_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
+            + oi_kit_inference_core::ModelLoadAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                    Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
                 >,
             >,
     {
@@ -1138,7 +1159,7 @@ where
 
 pub(super) fn source_request_scheduler<P, D, F>(
     request: &SourceRequest<'_, P, D, F>,
-) -> eredu_core::SpeculativeSchedulerOptions {
+) -> oi_kit_inference_core::SpeculativeSchedulerOptions {
     request
         .limits
         .map(|options| options.request().scheduler)
@@ -1147,33 +1168,33 @@ pub(super) fn source_request_scheduler<P, D, F>(
 
 pub(super) fn source_scheduler(
     settings: PreparedChatGenerationSettings,
-) -> eredu_core::SpeculativeSchedulerOptions {
+) -> oi_kit_inference_core::SpeculativeSchedulerOptions {
     match settings.decoding_mode {
-        Some(eredu_core::decoding::DecodingMode::SelfSpeculation(options)) => {
+        Some(oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(options)) => {
             options.request().scheduler
         }
-        _ => eredu_core::SpeculativeSchedulerOptions::default(),
+        _ => oi_kit_inference_core::SpeculativeSchedulerOptions::default(),
     }
 }
 
 pub(super) fn loaded_text_artifact(
-    inspection: &eredu_core::ArtifactInspection<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >,
     text_options: TextModelOptions,
 ) -> Result<(ChatTokenizer, LoadedTextModelConfig), TextMetadataError> {
     let path = inspection.path();
     let configuration = inspection.configuration();
     let kind = inspection.architecture_plan().model_kind();
-    if kind.loading_protocol() == eredu_core::LoadingProtocol::Realtime {
+    if kind.loading_protocol() == oi_kit_inference_core::LoadingProtocol::Realtime {
         return Err(TextMetadataError::UnsupportedArchitecture(
             "Moshi-family models use a realtime speech-to-speech token contract; use the realtime backend contract instead of LoadedModel".into(),
         ));
     }
 
     let sidecar_dir = match inspection.format() {
-        eredu_core::ArtifactFormat::SafeTensors => path,
-        eredu_core::ArtifactFormat::Gguf => gguf_sidecar_dir(path),
+        oi_kit_inference_core::ArtifactFormat::SafeTensors => path,
+        oi_kit_inference_core::ArtifactFormat::Gguf => gguf_sidecar_dir(path),
         _ => {
             return Err(TextMetadataError::UnsupportedArchitecture(
                 "unsupported artifact format for text metadata".into(),
@@ -1184,7 +1205,7 @@ pub(super) fn loaded_text_artifact(
     let sidecar_eos_token_ids = eos_token_ids_from_sidecar_dir(sidecar_dir)?;
 
     let (mut tokenizer, chat_template, eos_token_ids, model_id) = match inspection.format() {
-        eredu_core::ArtifactFormat::SafeTensors => {
+        oi_kit_inference_core::ArtifactFormat::SafeTensors => {
             let tokenizer = load_tokenizer_for_kind(kind, path)?;
             (
                 ChatTokenizer::from_tokenizer(tokenizer),
@@ -1193,7 +1214,7 @@ pub(super) fn loaded_text_artifact(
                 configuration.effective_model_type().to_owned(),
             )
         }
-        eredu_core::ArtifactFormat::Gguf => {
+        oi_kit_inference_core::ArtifactFormat::Gguf => {
             let metadata = inspection
                 .gguf_checkpoint()
                 .expect("GGUF inspection owns a portable checkpoint")
@@ -1221,7 +1242,7 @@ pub(super) fn loaded_text_artifact(
             ));
         }
     };
-    if inspection.format() == eredu_core::ArtifactFormat::SafeTensors {
+    if inspection.format() == oi_kit_inference_core::ArtifactFormat::SafeTensors {
         tokenizer.set_template_kwargs(load_tokenizer_template_kwargs(path)?);
     }
 
@@ -1240,9 +1261,9 @@ pub(super) fn loaded_text_artifact(
 
 pub(super) struct GenerationStepDelivery<'a> {
     #[cfg(feature = "tensor-capture")]
-    pub plan: eredu_core::capture::AdmittedCapturePlan,
+    pub plan: oi_kit_inference_core::capture::AdmittedCapturePlan,
     #[cfg(feature = "tensor-capture")]
-    pub intervention: Option<eredu_core::intervention::AdmittedInterventionPlan>,
+    pub intervention: Option<oi_kit_inference_core::intervention::AdmittedInterventionPlan>,
     pub on_step: &'a mut super::request::GenerationStepCallback<'a>,
-    pub failure: &'a dyn Fn() -> Option<eredu_core::capture::CaptureError>,
+    pub failure: &'a dyn Fn() -> Option<oi_kit_inference_core::capture::CaptureError>,
 }

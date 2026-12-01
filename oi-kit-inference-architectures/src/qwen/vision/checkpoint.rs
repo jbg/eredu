@@ -1,13 +1,13 @@
 //! Pure SafeTensors contract for the shared Qwen vision encoder.
 
-use eredu_checkpoint::schema::{
+use oi_kit_inference_checkpoint::schema::{
     matrix_for_linear_format, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
     GgufTypeConstraint, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
     StoredDtypeConstraint, TensorOperation,
 };
 
 use super::VisionConfig;
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
 
 /// Source matrix geometry from the same typed tower declarations as construction
 /// and checkpoint admission. Patch kernels and position tables keep their roles.
@@ -45,12 +45,12 @@ pub fn safetensors_plan(
                         Vec::<String>::new(),
                         declaration.shape,
                         format.encoding(),
-                        format
-                            .scale()
-                            .map(|scale| eredu_checkpoint::schema::MatrixScaleNames {
+                        format.scale().map(|scale| {
+                            oi_kit_inference_checkpoint::schema::MatrixScaleNames {
                                 key: scale.id.to_string(),
                                 aliases: Vec::new(),
-                            }),
+                            }
+                        }),
                     )
                     .map_err(|error| error.to_string())?,
                 );
@@ -234,9 +234,9 @@ fn gguf_parameter_name(name: &str, config: &VisionConfig) -> Result<String, Stri
 /// Reassembles the published two temporal Conv2D slices as one Conv3D kernel.
 /// Callers retain exact source identity, encoding and dtype in the input recipes.
 pub(crate) fn temporal_patch_recipe(
-    inputs: [eredu_checkpoint::recipe::DerivedWeightRecipe; 2],
-) -> eredu_checkpoint::recipe::DerivedWeightRecipe {
-    eredu_checkpoint::recipe::DerivedWeightRecipe::Stack {
+    inputs: [oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe; 2],
+) -> oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe {
+    oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Stack {
         axis: 2,
         inputs: inputs.into(),
     }

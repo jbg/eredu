@@ -1,8 +1,8 @@
 //! Matrix products with a fixed FP32 reduction for BF16 operands.
 
 use candle_core::{CpuStorage, DType, Result, Storage, Tensor};
-use eredu_nn::arithmetic::{bf16_row_block_ends, Bf16DotGeometry};
 use half::bf16;
+use oi_kit_inference_nn::arithmetic::{bf16_row_block_ends, Bf16DotGeometry};
 use rayon::prelude::*;
 
 pub(crate) fn project(input: &Tensor, weights: &Tensor) -> Result<Tensor> {
@@ -306,7 +306,7 @@ pub(crate) fn ordered_bf16_affine(
             let input = &left[row * width..][..width];
             let weight = &right[column * width..][..width];
             let sum = if channel_major {
-                eredu_nn::arithmetic::bf16_channel_dot(width, |k| input[k] * weight[k])
+                oi_kit_inference_nn::arithmetic::bf16_channel_dot(width, |k| input[k] * weight[k])
             } else {
                 row_dot(input, weight)
             };

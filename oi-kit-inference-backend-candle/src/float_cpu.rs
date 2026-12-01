@@ -7,14 +7,16 @@ pub(crate) fn applies(input: &Tensor) -> bool {
     cfg!(target_arch = "aarch64") && input.dtype() == DType::F32 && input.device().is_cpu()
 }
 
-use eredu_nn::arithmetic::ordered_f32::{attention_value_lanes, dot, sum4, unpacked_dot};
+use oi_kit_inference_nn::arithmetic::ordered_f32::{
+    attention_value_lanes, dot, sum4, unpacked_dot,
+};
 
 pub(crate) fn silu(input: &Tensor) -> Result<Tensor> {
-    map_rows(input, eredu_nn::arithmetic::ordered_f32::silu)
+    map_rows(input, oi_kit_inference_nn::arithmetic::ordered_f32::silu)
 }
 
 pub(crate) fn softmax(input: &Tensor) -> Result<Tensor> {
-    map_rows(input, eredu_nn::arithmetic::ordered_f32::softmax)
+    map_rows(input, oi_kit_inference_nn::arithmetic::ordered_f32::softmax)
 }
 
 pub(crate) fn binary16_projection(input: &Tensor, weight: &Tensor) -> Result<Tensor> {
@@ -47,7 +49,7 @@ pub(crate) fn binary16_projection(input: &Tensor, weight: &Tensor) -> Result<Ten
             let mut lanes = [0.; 8];
             for (left, right) in left.chunks(8).zip(right.chunks(8)) {
                 for ((sum, &x), &y) in lanes.iter_mut().zip(left).zip(right) {
-                    *sum = eredu_nn::arithmetic::binary16_mul_add(x, y, *sum);
+                    *sum = oi_kit_inference_nn::arithmetic::binary16_mul_add(x, y, *sum);
                 }
             }
             *output = sum4(std::array::from_fn(|i| lanes[i] + lanes[i + 4]));
@@ -78,7 +80,7 @@ pub(crate) fn map_rows(input: &Tensor, op: impl Fn(&mut [f32]) + Sync + Send) ->
 
 pub(crate) fn layer_norm(input: &Tensor, epsilon: f32) -> Result<Tensor> {
     map_rows(input, |row| {
-        eredu_nn::arithmetic::normalize_blocked_f32(row, epsilon)
+        oi_kit_inference_nn::arithmetic::normalize_blocked_f32(row, epsilon)
     })
 }
 
@@ -90,8 +92,9 @@ pub(crate) fn rotary(
     offset: i32,
 ) -> Result<Tensor> {
     let (_, _, sequence, width) = input.dims4()?;
-    let tables =
-        eredu_nn::arithmetic::recurrent_rotary_tables(sequence, width, base, scale, offset);
+    let tables = oi_kit_inference_nn::arithmetic::recurrent_rotary_tables(
+        sequence, width, base, scale, offset,
+    );
     let mut data = input.flatten_all()?.to_vec1::<f32>()?;
     data.par_chunks_mut(width)
         .enumerate()
@@ -116,7 +119,7 @@ pub(crate) fn rotary(
 /// Uses the same F32 angle progression as the contiguous CPU rotary kernel.
 pub(crate) fn round_robin_rotary_tables(
     positions: &[i32],
-    spec: &eredu_nn::multimodal::MultiAxisRotarySpec,
+    spec: &oi_kit_inference_nn::multimodal::MultiAxisRotarySpec,
     width: usize,
 ) -> Result<(Vec<f32>, Vec<f32>)> {
     let axes = spec.axes.len();
@@ -153,7 +156,7 @@ pub(crate) fn round_robin_rotary_tables(
 
 pub(crate) fn split_rotary_tables(
     positions: &[i32],
-    spec: &eredu_nn::multimodal::MultiAxisRotarySpec,
+    spec: &oi_kit_inference_nn::multimodal::MultiAxisRotarySpec,
     width: usize,
 ) -> (Vec<f32>, Vec<f32>) {
     let axes = spec.axes.len();
@@ -312,7 +315,7 @@ pub(crate) fn explicit_rotary(
     sine: &Tensor,
     dimensions: usize,
     adjacent: bool,
-    arithmetic: eredu_nn::RotaryArithmetic,
+    arithmetic: oi_kit_inference_nn::RotaryArithmetic,
 ) -> Result<Tensor> {
     let (batch, heads, tokens, width) = input.dims4()?;
     if dimensions == 0 || dimensions % 2 != 0 || dimensions > width {
@@ -330,13 +333,13 @@ pub(crate) fn explicit_rotary(
         _ => |value| value,
     };
     let product = |x: f32, rx: f32, cosine: f32, sine: f32| match arithmetic {
-        eredu_nn::RotaryArithmetic::InputProducts => {
+        oi_kit_inference_nn::RotaryArithmetic::InputProducts => {
             round(x * round(cosine)) + round(rx * round(sine))
         }
-        eredu_nn::RotaryArithmetic::InputTableFloat32Products => {
+        oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products => {
             x * round(cosine) + rx * round(sine)
         }
-        eredu_nn::RotaryArithmetic::Float32Products => x * cosine + rx * sine,
+        oi_kit_inference_nn::RotaryArithmetic::Float32Products => x * cosine + rx * sine,
         _ => x.mul_add(cosine, rx * sine),
     };
     let cosine = broadcast(cosine)?;
@@ -358,7 +361,7 @@ pub(crate) fn explicit_rotary(
                 };
                 let (x, y) = (data[a], data[b]);
                 data[a] = product(x, -y, cosine[begin + a], sine[begin + a]);
-                data[b] = if arithmetic != eredu_nn::RotaryArithmetic::Native {
+                data[b] = if arithmetic != oi_kit_inference_nn::RotaryArithmetic::Native {
                     product(y, x, cosine[begin + b], sine[begin + b])
                 } else {
                     x.mul_add(sine[begin + b], y * cosine[begin + b])

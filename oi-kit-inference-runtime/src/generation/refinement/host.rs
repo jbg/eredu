@@ -1,12 +1,12 @@
 //! Immutable host storage for the shared refinement policies.
 
-use eredu_core::sampling::{
+use oi_kit_inference_core::sampling::{
     host::{HostSampling, HostScores},
     host_random::HostRandomState,
 };
 use std::{num::NonZeroU32, sync::Arc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     refinement::{
         PositionScoreClass, RefinementBackend, RefinementFinalizationBackend, RefinementScoreRows,
         RefinementScoreSelection, RefinementSelectedScore,
@@ -34,7 +34,7 @@ pub(crate) fn add_retained_value(
 pub(crate) struct ScoreMatrix {
     values: Arc<[f32]>,
     shape: [usize; 2],
-    pub(crate) element: Option<eredu_nn::TensorElementType>,
+    pub(crate) element: Option<oi_kit_inference_nn::TensorElementType>,
 }
 
 impl ScoreMatrix {

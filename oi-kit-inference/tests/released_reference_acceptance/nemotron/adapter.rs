@@ -2,14 +2,15 @@ use super::*;
 #[test]
 #[ignore = "requires a pinned released text checkpoint and independent adapter reference"]
 fn normal_loader_released_adapter_matches_independent_causal_and_draft_rows() {
-    use eredu_core::decoding::AttentionInvocation;
+    use oi_kit_inference_core::decoding::AttentionInvocation;
     use safemlx::Dtype;
     let root = std::path::PathBuf::from(
-        std::env::var_os("EREDU_NEMOTRON_RELEASE_ROOT").expect("pinned released checkpoint root"),
+        std::env::var_os("OI_KIT_INFERENCE_NEMOTRON_RELEASE_ROOT")
+            .expect("pinned released checkpoint root"),
     );
     let (stream, weights) = execution_streams();
-    let backend = eredu_backend_mlx::native::backend(&stream, &weights);
-    let source = eredu_core::DraftAdapterSource::new(
+    let backend = oi_kit_inference_backend_mlx::native::backend(&stream, &weights);
+    let source = oi_kit_inference_core::DraftAdapterSource::new(
         root.join("linear_spec_lora"),
         match root.file_name().and_then(|name| name.to_str()).unwrap() {
             "3B" => "nvidia/Nemotron-Labs-Diffusion-3B",
@@ -18,21 +19,23 @@ fn normal_loader_released_adapter_matches_independent_causal_and_draft_rows() {
             _ => panic!("select a pinned official text geometry"),
         },
     );
-    let policy = match std::env::var("EREDU_NEMOTRON_RELEASE_RESIDENCY").as_deref() {
-        Ok("resident") => eredu_runtime::WeightResidency::fully_resident(),
-        Ok("disk") => eredu_runtime::WeightResidency::dense_disk_stream(Default::default()),
-        _ => eredu_runtime::WeightResidency::layerwise_host(Default::default()),
+    let policy = match std::env::var("OI_KIT_INFERENCE_NEMOTRON_RELEASE_RESIDENCY").as_deref() {
+        Ok("resident") => oi_kit_inference_runtime::WeightResidency::fully_resident(),
+        Ok("disk") => {
+            oi_kit_inference_runtime::WeightResidency::dense_disk_stream(Default::default())
+        }
+        _ => oi_kit_inference_runtime::WeightResidency::layerwise_host(Default::default()),
     };
-    let model = eredu_core::load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+    let model = oi_kit_inference_core::load_model::<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         &root,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
-        eredu_core::ModelLoadOptions::new(
-            eredu_runtime::NormalizedLoadRequest::default()
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
+        oi_kit_inference_core::ModelLoadOptions::new(
+            oi_kit_inference_runtime::NormalizedLoadRequest::default()
                 .with_draft_adapter(source)
                 .with_weight_residency(policy),
         ),
@@ -51,7 +54,7 @@ fn normal_loader_released_adapter_matches_independent_causal_and_draft_rows() {
         stream: &'a safemlx::Stream,
         values: std::collections::HashMap<String, Array>,
     }
-    impl eredu_runtime::ActivationObserver<Array, Error> for Precision<'_> {
+    impl oi_kit_inference_runtime::ActivationObserver<Array, Error> for Precision<'_> {
         fn observe(&mut self, path: &str, value: &Array) -> Result<(), Error> {
             let suffix = path.strip_prefix("model.layers.");
             let key = suffix.and_then(|suffix| {
@@ -123,10 +126,10 @@ pub(super) fn compare_bfloat_scores(
     label: &str,
     value: &Array,
     expected: &Array,
-    invocation: eredu_core::decoding::AttentionInvocation,
+    invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     stream: &Stream,
 ) -> Result<bool, Error> {
-    use eredu_core::decoding::AttentionInvocation;
+    use oi_kit_inference_core::decoding::AttentionInvocation;
     use safemlx::Dtype;
     let dtype = value.dtype();
     let actual = value

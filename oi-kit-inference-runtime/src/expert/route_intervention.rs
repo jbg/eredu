@@ -1,7 +1,9 @@
 //! Selection remains in the architecture-configured selector. These adapters
 //! only connect portable control/evidence hooks before provider execution.
 use super::ParameterProvider;
-use eredu_nn::{Error, GroupSelection, GroupSelectionOperator, GroupedNeuralBackend, Tensor};
+use oi_kit_inference_nn::{
+    Error, GroupSelection, GroupSelectionOperator, GroupedNeuralBackend, Tensor,
+};
 
 fn token_rows<T: Tensor>(input: &T) -> Result<u64, Error> {
     let shape = input.shape();

@@ -1,23 +1,25 @@
 //! Image ingress for the shared routed composite session.
 
-use eredu_core::{CapabilityError, InputModality, InputPayloadKind, PreparedInputPayload};
-use eredu_nn::{
+use oi_kit_inference_core::{
+    CapabilityError, InputModality, InputPayloadKind, PreparedInputPayload,
+};
+use oi_kit_inference_nn::{
     Error, GroupedNeuralBackend, LayerNormalizationArithmetic, Tensor, TensorElementType,
 };
-use eredu_runtime::composite_execution::{
+use oi_kit_inference_runtime::composite_execution::{
     admit_composite_input, prepared_token_parts, CompositeComponentKernel,
     CompositeGroupInvocation, CompositeGroupUse, CompositeModelInput, CompositePartPlan,
     PreparedCompositeInput, SingleCompositePrefillRequest,
 };
-use eredu_runtime::executable_binding::{
+use oi_kit_inference_runtime::executable_binding::{
     input_admission::{inspect_part, text_only_input_part},
     retained_session::{MediaShapePlan, PreparedInputPartPlan},
 };
-use eredu_runtime::speculative::{
+use oi_kit_inference_runtime::speculative::{
     ExternalPredictionCaptureRequest, ExternalPredictionTargetCapture,
     ExternalPredictionTargetOperation,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     LayerRuntimeState, ModalityProcessorRequirements, ProcessorExecutionRequirements,
 };
 
@@ -59,7 +61,7 @@ impl ImageConfig {
         if !blocked && !packed {
             return text_identity;
         }
-        eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+        oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
             "inkling2_loop",
             [
                 ("text", text_identity),
@@ -110,18 +112,19 @@ impl From<ImagePart> for PreparedInputPartPlan {
     }
 }
 
-pub(crate) const MODALITIES: eredu_core::InputModalities = eredu_core::InputModalities {
-    text: true,
-    image: true,
-    audio: false,
-    video: false,
-};
+pub(crate) const MODALITIES: oi_kit_inference_core::InputModalities =
+    oi_kit_inference_core::InputModalities {
+        text: true,
+        image: true,
+        audio: false,
+        video: false,
+    };
 
 pub(in crate::inkling2_loop) fn vision_normalization(
-    inspection: &eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
 ) -> LayerNormalizationArithmetic {
-    use eredu_core::checkpoint::TensorDtype;
-    use eredu_gguf::GgmlType;
+    use oi_kit_inference_core::checkpoint::TensorDtype;
+    use oi_kit_inference_gguf::GgmlType;
     if let Some(patch) = inspection
         .tensors()
         .get("model.visual.backbone.embeddings.patch_embedding.weight")
@@ -140,7 +143,9 @@ pub(in crate::inkling2_loop) fn vision_normalization(
     }
     let Some(patch) = inspection
         .validated_gguf()
-        .and_then(|gguf| gguf.companion(&eredu_core::ArtifactCompanionRole::MediaProjector))
+        .and_then(|gguf| {
+            gguf.companion(&oi_kit_inference_core::ArtifactCompanionRole::MediaProjector)
+        })
         .and_then(|projector| {
             projector
                 .checkpoint()
@@ -166,7 +171,7 @@ pub(in crate::inkling2_loop) fn vision_normalization(
 }
 
 pub(in crate::inkling2_loop) fn image_config(
-    inspection: &eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
 ) -> Result<Option<ImageConfig>, String> {
     let plan = inspection.architecture_plan();
     if let Some(SafetensorsModelConfig::Inkling2Loop(config)) =
@@ -184,10 +189,9 @@ pub(in crate::inkling2_loop) fn image_config(
     let Some((text, DecoderLayout::Gguf)) = plan.inkling2_decoder_geometry() else {
         return Ok(None);
     };
-    let Some(projector) = inspection
-        .validated_gguf()
-        .and_then(|gguf| gguf.companion(&eredu_core::ArtifactCompanionRole::MediaProjector))
-    else {
+    let Some(projector) = inspection.validated_gguf().and_then(|gguf| {
+        gguf.companion(&oi_kit_inference_core::ArtifactCompanionRole::MediaProjector)
+    }) else {
         return Ok(None);
     };
     let (_, vision) = projector_declaration(projector.checkpoint().metadata(), text.hidden_size)
@@ -206,7 +210,7 @@ pub(in crate::inkling2_loop) fn image_config(
 }
 
 pub(crate) fn composite_requirements(
-    inspection: &eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
 ) -> Result<CompositeTextRequirements, Failure> {
     let invalid = |error: &dyn std::fmt::Display| Failure::InvalidArchitecture(error.to_string());
     let image = image_config(inspection).map_err(Failure::InvalidArchitecture)?;
@@ -216,7 +220,7 @@ pub(crate) fn composite_requirements(
         .ok_or(crate::replicated_text::ReplicatedTextIneligibility::Unrelated)?;
     let routed = super::super::routed_requirements(inspection, image.is_some())
         .map_err(|error| invalid(&error))?;
-    use eredu_runtime::ProcessorPrimitive as Primitive;
+    use oi_kit_inference_runtime::ProcessorPrimitive as Primitive;
     let limit = i32::MAX as u64;
     let token = ModalityProcessorRequirements::new(
         InputModality::Text,
@@ -241,7 +245,7 @@ pub(crate) fn composite_requirements(
     let modalities = if image.is_some() {
         MODALITIES
     } else {
-        eredu_core::InputModalities::TEXT
+        oi_kit_inference_core::InputModalities::TEXT
     };
     let identity = image.as_ref().map_or_else(
         || prompt_cache_fingerprint(text),
@@ -259,9 +263,9 @@ pub(crate) fn composite_requirements(
 }
 
 pub(crate) fn prepare_composite<B: GroupedNeuralBackend>(
-    inspection: &eredu_core::ArtifactInspection<ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     selected: &crate::SelectedRoutedTextRealization,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<
     (
@@ -279,7 +283,7 @@ pub(crate) fn prepare_composite<B: GroupedNeuralBackend>(
     let definition = crate::replicated_text::executable_component(selected.text())?;
     let independent = matches!(
         selected.bank_residency(),
-        eredu_runtime::ParameterBankResidency::IndependentCache(_)
+        oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(_)
     );
     let weights = super::super::component::prepare_decoder_component(definition.clone(), source)
         .map_err(|error| error.to_string())?;
@@ -299,7 +303,7 @@ pub(crate) fn prepare_composite<B: GroupedNeuralBackend>(
     let modalities = if image.is_some() {
         MODALITIES
     } else {
-        eredu_core::InputModalities::TEXT
+        oi_kit_inference_core::InputModalities::TEXT
     };
     kernel.image = image;
     let component = ComponentAdapter::with_pinned_resources::<B>(definition, kernel)
@@ -356,7 +360,8 @@ impl<B, S> CompositeComponentKernel<B, S> for TextKernel<B::Tensor>
 where
     B: GroupedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     type InputPartPlan = ImagePart;
     type PrefillRequest = SingleCompositePrefillRequest<B::Tensor, ImagePart>;
@@ -378,7 +383,7 @@ where
     }
 
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: AdmittedCompositeInput<ImagePart>,
         _: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Error> {
@@ -510,8 +515,8 @@ where
 
     fn admit_prepared_input(
         config: &Self::AdmissionConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
     ) -> Result<AdmittedCompositeInput<ImagePart>, CapabilityError> {
         admit_composite_input(input, inspector, |part| {
             if part.modality() == InputModality::Text {
@@ -529,9 +534,9 @@ where
                 || !part.metadata().is_empty()
                 || !matches!(
                     input.descriptor.payload().dtype(),
-                    eredu_core::checkpoint::TensorDtype::F32
-                        | eredu_core::checkpoint::TensorDtype::F16
-                        | eredu_core::checkpoint::TensorDtype::Bf16
+                    oi_kit_inference_core::checkpoint::TensorDtype::F32
+                        | oi_kit_inference_core::checkpoint::TensorDtype::F16
+                        | oi_kit_inference_core::checkpoint::TensorDtype::Bf16
                 )
             {
                 return Err(invalid());
@@ -671,17 +676,22 @@ impl<T: Tensor> TextKernel<T> {
     pub(super) fn bind_image_encoder<B, M>(
         &mut self,
         mechanisms: &M,
-        mut ordinary: eredu_runtime::OrdinaryParameterInputs,
-        decoder: &eredu_runtime::ExecutionUnitAddressMap,
-        decoder_bindings: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
-    ) -> Result<eredu_runtime::OrdinaryParameterInputs, eredu_core::BackendFailure>
+        mut ordinary: oi_kit_inference_runtime::OrdinaryParameterInputs,
+        decoder: &oi_kit_inference_runtime::ExecutionUnitAddressMap,
+        decoder_bindings: &[Vec<
+            oi_kit_inference_core::residency::parameter_binding::WeightBinding,
+        >],
+    ) -> Result<
+        oi_kit_inference_runtime::OrdinaryParameterInputs,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         B: GroupedNeuralBackend<Tensor = T>,
-        M: eredu_runtime::ParameterUnitMechanisms<B>,
+        M: oi_kit_inference_runtime::ParameterUnitMechanisms<B>,
     {
-        use eredu_checkpoint::store::RestrictedCheckpointSource;
-        use eredu_core::BackendFailure;
-        use eredu_runtime::{
+        use oi_kit_inference_checkpoint::store::RestrictedCheckpointSource;
+        use oi_kit_inference_core::BackendFailure;
+        use oi_kit_inference_runtime::{
             bind_parameter_units, component_parameter_budget, split_parameter_budgets,
             vision_traversal::VisionTraversal, ExecutionGraph, ExecutionGroupSpec,
             ExecutionUnitAddressMap, ExecutionUnitLayout,

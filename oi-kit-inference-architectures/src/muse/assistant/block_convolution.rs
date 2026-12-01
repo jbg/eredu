@@ -1,6 +1,6 @@
 //! Dynamic input/output kernels whose history is confined to one proposal block.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, Index, LinearOperator, LinearSpec,
     LogicalParameterDeclaration, LogicalParameterRole, NeuralBackend, PadMode, Parameter,
     ParameterSpec, Parameterized, Tensor,
@@ -54,11 +54,11 @@ impl BlockConvolutionSpec {
     }
     pub(super) fn project_formats(
         &self,
-        format: &impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: &impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let mut projected = self.clone();
         super::body::project_linear_encoding(&mut projected.kernel_projection, format)?;
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projected)
     }
@@ -66,7 +66,7 @@ impl BlockConvolutionSpec {
     pub fn new(
         geometry: BlockConvolutionGeometry,
         prefix: impl Into<String>,
-        format: eredu_checkpoint::LinearFormat,
+        format: oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let output = geometry.projection_width()?;
         let owner = prefix.into();
@@ -90,7 +90,7 @@ impl BlockConvolutionSpec {
                 format: crate::linear_format::standard_linear_format(&name, format)?,
             },
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -140,7 +140,7 @@ impl<B: NeuralBackend> BlockConvolution<B> {
     ) -> Result<Self, Error> {
         B::require_operator_capabilities(
             "DFlash block convolution",
-            eredu_nn::NeuralOperatorCapabilities::ZEROS_LIKE,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::ZEROS_LIKE,
         )?;
         Ok(Self {
             base_kernel: Parameter::unloaded(spec.base_kernel, &spec.base_shape, context)?,

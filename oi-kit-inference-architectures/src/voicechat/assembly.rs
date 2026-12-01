@@ -9,20 +9,20 @@ use super::tts_mog_layered::MogExecution;
 use super::tts_rvq::RvqRefinement;
 use super::tts_rvq_layered::RvqExecution;
 use super::tts_transformer_layered::TransformerExecution;
-use eredu_codec::ear_decoder_layered::DecoderExecution;
-use eredu_codec::prvq_layered::QuantizerExecution;
+use oi_kit_inference_codec::ear_decoder_layered::DecoderExecution;
+use oi_kit_inference_codec::prvq_layered::QuantizerExecution;
 use std::collections::BTreeMap;
 
-use eredu_codec::{
+use oi_kit_inference_codec::{
     ear::{AudioDecoder, AudioEncoder},
     ear_decoder::NeuralDecoder,
     ear_encoder::NeuralEncoder,
     ear_encoder_layered::EncoderExecution,
     prvq::ResidualQuantizer,
 };
-use eredu_core::sampling::TokenDomain;
-use eredu_core::BackendFailure;
-use eredu_nn::{
+use oi_kit_inference_core::sampling::TokenDomain;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, GroupedNeuralBackend, NeuralBackend, Parameterized, Tensor,
 };
 
@@ -69,7 +69,7 @@ pub enum AssemblyError {
     Speech(#[from] TtsError),
     /// Codec unit order or geometry disagrees.
     #[error(transparent)]
-    Codec(#[from] eredu_codec::Error),
+    Codec(#[from] oi_kit_inference_codec::Error),
     /// A selected provider does not implement the admitted component geometry.
     #[error("VoiceChat provider {0:?} disagrees with the admitted configuration")]
     ProviderGeometry(SpeechProviderKind),
@@ -181,7 +181,7 @@ impl<
     pub fn prepare_silence(
         &mut self,
         prepared: &super::silence::PreparedSilenceConditioning,
-        output_dtype: eredu_nn::TensorElementType,
+        output_dtype: oi_kit_inference_nn::TensorElementType,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, super::silence::SilenceConditioningError> {
         self.input.prepare_silence(prepared, output_dtype, context)
@@ -255,9 +255,12 @@ impl SpeechConstructionPlan {
         let decoder = waveform_decoder_config(&self.config().codec)?;
         B::require_operator_capabilities(
             "VoiceChat speech assembly",
-            decoder.spectral.required_capabilities().union(
-                eredu_codec::spectral::PeriodicHannStft::<B::Tensor>::required_capabilities(),
-            ),
+            decoder
+                .spectral
+                .required_capabilities()
+                .union(oi_kit_inference_codec::spectral::PeriodicHannStft::<
+                B::Tensor,
+            >::required_capabilities()),
         )?;
         Ok(())
     }

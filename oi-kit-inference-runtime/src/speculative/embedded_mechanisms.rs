@@ -2,7 +2,7 @@
 
 use crate::capture::SpeculativeCaptureMechanisms as _;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     speculative::{GenerationExecutorTypes, SpeculativeControlError},
     BoundedCompletion,
 };
@@ -15,14 +15,17 @@ pub trait SpeculativeTensorMechanisms: 'static {
     /// Complete immutable score-row backing allowance for settled handoffs.
     fn control_logits_estimate(
         _logits: &Self::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         None
     }
     /// Source-free mode agreement through the retained request transport.
     fn coordinate_decoding_control<'a>(
-        local: eredu_core::decoding::DecodingCoordination,
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
         context: Self::Context<'a>,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::decoding::DecodingCoordination,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Self::Capture::coordinate_decoding_control(&context, local)
     }
     /// Native retained tensor value.
@@ -38,19 +41,24 @@ pub trait SpeculativeTensorMechanisms: 'static {
 
     /// Coordinates host scheduler facts without executing a model equation.
     fn coordinate_speculative_step<'a>(
-        local: Vec<eredu_core::SpeculativeScheduleState>,
+        local: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
         context: Self::Context<'a>,
-    ) -> Result<Vec<eredu_core::SpeculativeScheduleState>, eredu_core::BackendFailure> {
+    ) -> Result<
+        Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Self::Capture::coordinate_speculative_step(&context, local)
     }
 
     /// Agrees host readiness through retained native session transport.
     fn agree_text_preparation<'a>(
-        stage: eredu_core::run_preparation::TextPreparationStage,
-        status: eredu_core::run_preparation::TextPreparationStatus,
+        stage: oi_kit_inference_core::run_preparation::TextPreparationStage,
+        status: oi_kit_inference_core::run_preparation::TextPreparationStatus,
         context: Self::Context<'a>,
-    ) -> Result<eredu_core::run_preparation::TextPreparationOutcome, eredu_core::BackendFailure>
-    {
+    ) -> Result<
+        oi_kit_inference_core::run_preparation::TextPreparationOutcome,
+        oi_kit_inference_core::BackendFailure,
+    > {
         Self::Capture::agree_text_preparation(&context, stage, status)
     }
 
@@ -60,7 +68,7 @@ pub trait SpeculativeTensorMechanisms: 'static {
     /// Complete bound for a durable copy of one captured seed tensor.
     fn control_tensor_estimate(
         _value: &Self::Tensor,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         None
     }
     /// Copies a seed tensor after reservation and settles native work before
@@ -203,7 +211,7 @@ impl<T> EmbeddedPredictionOutput<T> {
 /// extension state, proposal ordering, replay, and commit policy.
 pub trait ReplicatedPredictionInput<A, B, S, E>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     A: crate::LayeredArchitecture<B, S>,
 {
@@ -218,7 +226,7 @@ where
         &mut self,
         input: Self::Input,
         maximum_chunk_tokens: usize,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         operation: impl for<'a> FnMut(
             A::Input<'a>,
             B::Tensor,
@@ -230,7 +238,7 @@ where
     fn with_decode<R>(
         &mut self,
         tokens: &B::Tensor,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         operation: impl for<'a> FnOnce(A::Input<'a>) -> Result<R, E>,
     ) -> Result<R, E>;
 }
@@ -241,7 +249,7 @@ where
 /// equation, replay rule, or cache-membership policy.
 pub trait ReplicatedPredictionNative<B, S, M>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
     S: crate::RuntimeState<B>,
     M: SpeculativeTensorMechanisms<Tensor = B::Tensor>,
 {
@@ -254,13 +262,18 @@ where
         Error = M::Error,
     >;
     /// Returns the ordinary target tensor context selected by composition.
-    fn target_context<'a>(context: M::Context<'a>) -> &'a <B::Tensor as eredu_nn::Tensor>::Context;
+    fn target_context<'a>(
+        context: M::Context<'a>,
+    ) -> &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context;
     /// Portable state lifecycle paired with the selected target.
-    type TargetState: super::PredictionTargetLifecycle<S, <B::Tensor as eredu_nn::Tensor>::Context>;
+    type TargetState: super::PredictionTargetLifecycle<
+        S,
+        <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    >;
     /// Constructs a one-token tensor for an architecture prediction operation.
     fn token(
         token: u32,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, M::Error>;
     /// Returns the physical shape used to close the selected capture contract.
     fn shape(tensor: &B::Tensor) -> &[i32];
@@ -269,11 +282,11 @@ where
     /// Maps a neutral-session failure into the backend error domain.
     fn session_error(error: impl std::fmt::Display) -> M::Error;
     /// Preserves an owned native/session cause across the prediction error domain.
-    fn session_failure(error: eredu_core::BackendFailure) -> M::Error;
+    fn session_failure(error: oi_kit_inference_core::BackendFailure) -> M::Error;
 }
 
-use eredu_core::speculative::embedded::EmbeddedPredictionOperators;
-use eredu_nn::Tensor as _;
+use oi_kit_inference_core::speculative::embedded::EmbeddedPredictionOperators;
+use oi_kit_inference_nn::Tensor as _;
 
 /// Portable erasure profile derived from the exact embedded tensor operations.
 pub struct PortableEmbeddedExecutor<M>(std::marker::PhantomData<fn() -> M>);
@@ -311,7 +324,7 @@ where
 
     fn control_logits_estimate(
         logits: &M::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         M::logits_estimate(logits)
     }
 
@@ -321,7 +334,7 @@ where
 
     fn control_tensor_estimate(
         value: &M::Tensor,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         M::tensor_estimate(value)
     }
 
@@ -366,8 +379,8 @@ where
     }
 
     fn sequence_len(value: &M::Tensor) -> Result<usize, M::Error> {
-        eredu_nn::sequence::length(value)
-            .map_err(|error| M::failure(eredu_core::BackendFailure::from_error(error)))
+        oi_kit_inference_nn::sequence::length(value)
+            .map_err(|error| M::failure(oi_kit_inference_core::BackendFailure::from_error(error)))
     }
 
     fn logits_row<'a>(
@@ -383,8 +396,8 @@ where
         row: usize,
         context: Self::Context<'a>,
     ) -> Result<M::Tensor, M::Error> {
-        eredu_nn::sequence::row(value, row, true, context.target())
-            .map_err(|error| M::failure(eredu_core::BackendFailure::from_error(error)))
+        oi_kit_inference_nn::sequence::row(value, row, true, context.target())
+            .map_err(|error| M::failure(oi_kit_inference_core::BackendFailure::from_error(error)))
     }
 
     fn tensor_prefix<'a>(
@@ -401,8 +414,8 @@ where
         end: usize,
         context: Self::Context<'a>,
     ) -> Result<M::Tensor, M::Error> {
-        eredu_nn::sequence::span(value, start..end, context.target())
-            .map_err(|error| M::failure(eredu_core::BackendFailure::from_error(error)))
+        oi_kit_inference_nn::sequence::span(value, start..end, context.target())
+            .map_err(|error| M::failure(oi_kit_inference_core::BackendFailure::from_error(error)))
     }
 
     fn token_prefix<'a>(
@@ -439,7 +452,7 @@ where
 
 impl<B, S, M, N> ReplicatedPredictionNative<B, S, M> for N
 where
-    B: eredu_nn::NeuralBackend<Tensor: Clone>,
+    B: oi_kit_inference_nn::NeuralBackend<Tensor: Clone>,
     M: EmbeddedPredictionOperators<Tensor = B::Tensor>
         + for<'a> SpeculativeTensorMechanisms<
             Tensor = B::Tensor,
@@ -451,9 +464,9 @@ where
             Error = <M as EmbeddedPredictionOperators>::Error,
             Completion = <M as EmbeddedPredictionOperators>::Completion,
         >,
-    N: eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>,
-    N::ModelCacheStorage: eredu_core::cache::mechanisms::CacheTensorStorage<
-        Queue = <B::Tensor as eredu_nn::Tensor>::Context,
+    N: oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>,
+    N::ModelCacheStorage: oi_kit_inference_core::cache::mechanisms::CacheTensorStorage<
+        Queue = <B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     >,
     S: crate::state::PortableTextState<B, N::ModelCacheStorage>,
 {
@@ -462,13 +475,13 @@ where
 
     fn target_context<'a>(
         context: <M as SpeculativeTensorMechanisms>::Context<'a>,
-    ) -> &'a <B::Tensor as eredu_nn::Tensor>::Context {
+    ) -> &'a <B::Tensor as oi_kit_inference_nn::Tensor>::Context {
         context.target()
     }
 
     fn token(
         token: u32,
-        queue: &<B::Tensor as eredu_nn::Tensor>::Context,
+        queue: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<B::Tensor, <M as SpeculativeTensorMechanisms>::Error> {
         M::token(token, queue)
     }
@@ -488,7 +501,7 @@ where
     }
 
     fn session_failure(
-        error: eredu_core::BackendFailure,
+        error: oi_kit_inference_core::BackendFailure,
     ) -> <M as SpeculativeTensorMechanisms>::Error {
         M::failure(error)
     }

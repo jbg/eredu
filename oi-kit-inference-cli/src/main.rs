@@ -1,5 +1,5 @@
 #[cfg(not(any(feature = "candle", feature = "mlx")))]
-compile_error!("the eredu CLI requires an mlx or candle backend feature");
+compile_error!("the oi-kit-inference CLI requires an mlx or candle backend feature");
 
 #[cfg(feature = "realtime")]
 mod audio;
@@ -41,7 +41,8 @@ use std::{
 
 use anyhow::{bail, Context, Result};
 use clap::{parser::ValueSource, ArgMatches, CommandFactory, FromArgMatches, Parser, ValueEnum};
-use eredu::{
+use hf_cache_reader::{resolve_cache_dir, scan_repo, CachedRevision, RepoType};
+use oi_kit_inference::{
     api::{
         inspect_execution, BackendInspection, GenerationRequest, LoadedModel,
         PreparedChatGenerationSettings, PreparedChatInput, TextDecoder, TextModelError,
@@ -51,12 +52,12 @@ use eredu::{
     },
 };
 #[cfg(feature = "vision")]
-use eredu_core::MultimodalPreparationSession as TextInputSession;
+use oi_kit_inference_core::MultimodalPreparationSession as TextInputSession;
 #[cfg(test)]
-use eredu_core::QuantizationRequest;
+use oi_kit_inference_core::QuantizationRequest;
 #[cfg(not(feature = "vision"))]
-use eredu_core::TextExecutionSession as TextInputSession;
-use eredu_core::{
+use oi_kit_inference_core::TextExecutionSession as TextInputSession;
+use oi_kit_inference_core::{
     residency::CacheEvictionPolicy, speculative::SpeculativeStats, speculative_decoding_telemetry,
     AutomaticPlanRequest, AutomaticPlanner, AutomaticPlannerPolicy, AutomaticPlanningBackend,
     BackendHardware, DeviceCapabilities, DevicePlan, DraftPlacementPlan, DraftingPlan,
@@ -67,8 +68,7 @@ use eredu_core::{
     ResidencyPlan, SemanticEvent, SessionCapabilities, TextGenerationConfig, TimingTelemetry,
     WeightTransformationPlan, EXECUTION_PLAN_SCHEMA_VERSION,
 };
-use eredu_runtime::DenseDiskStreamLoadOptions;
-use hf_cache_reader::{resolve_cache_dir, scan_repo, CachedRevision, RepoType};
+use oi_kit_inference_runtime::DenseDiskStreamLoadOptions;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, ValueEnum)]
@@ -244,7 +244,7 @@ impl From<CacheEvictionPolicy> for ExpertCacheEviction {
     }
 }
 
-/// Generate text with a model supported by eredu.
+/// Generate text with a model supported by oi-kit-inference.
 #[derive(Debug, Clone, Parser)]
 #[command(version, about, long_about = None,
     group(clap::ArgGroup::new("text_model").args(["model"]).required(true)))]
@@ -499,8 +499,8 @@ struct Cli {
 }
 
 impl Cli {
-    fn media_companions(&self) -> eredu_core::MediaCompanionSources {
-        let mut sources = eredu_core::MediaCompanionSources::default();
+    fn media_companions(&self) -> oi_kit_inference_core::MediaCompanionSources {
+        let mut sources = oi_kit_inference_core::MediaCompanionSources::default();
         if let Some(path) = &self.vision_companion {
             sources = sources.with_vision(path);
         }
@@ -1151,7 +1151,7 @@ fn automatic_cache_key(
         })
         .and_then(|device| observed_u64(&device.total_memory_bytes));
     Ok(AutoPlanCacheKey {
-        planner_schema_version: eredu_core::AUTOMATIC_SCHEMA_VERSION,
+        planner_schema_version: oi_kit_inference_core::AUTOMATIC_SCHEMA_VERSION,
         model_path: fs::canonicalize(model_path).unwrap_or_else(|_| model_path.to_path_buf()),
         model_architecture: report.resources.architecture.clone(),
         stored_tensor_bytes: observed_u64(&report.resources.stored_tensor_bytes),
@@ -1352,8 +1352,9 @@ fn cached_plan_resource_admitted(observations: &ExecutionPlanReport, plan: &Exec
     }
 }
 
-type TextArtifactInspection =
-    eredu_core::ArtifactInspection<eredu_architectures::processor_plan::ArtifactArchitecturePlan>;
+type TextArtifactInspection = oi_kit_inference_core::ArtifactInspection<
+    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+>;
 
 fn candidate_is_loadable(
     factory: &impl BackendInspection,
@@ -1478,7 +1479,7 @@ fn automatic_observations(
         .into_report()
         .resources;
     Ok(ExecutionPlanReport {
-        schema_version: eredu_core::AUTOMATIC_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::AUTOMATIC_SCHEMA_VERSION,
         hardware,
         resources,
         plan,
@@ -1518,7 +1519,7 @@ fn read_automatic_feedback(paths: &[PathBuf]) -> Result<Vec<ExecutionTelemetry>>
 
 fn automatic_plan(
     factory: &impl AutomaticPlanningBackend<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >,
     model_path: &Path,
     device: &DevicePlan,
@@ -1533,7 +1534,7 @@ fn automatic_plan(
 
 fn automatic_plan_with_overrides(
     factory: &impl AutomaticPlanningBackend<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         Inspection = TextArtifactInspection,
     >,
     model_path: &Path,
@@ -1550,7 +1551,9 @@ fn automatic_plan_with_overrides(
         .plan_retained_with_overrides(factory, &request, |plan, resources| {
             overrides
                 .apply_to_plan(plan, args, draft_model_path, resources, devices)
-                .map_err(|error| eredu_core::AutomaticPlanningError::Invalid(error.to_string()))
+                .map_err(|error| {
+                    oi_kit_inference_core::AutomaticPlanningError::Invalid(error.to_string())
+                })
         })
         .map(|retained| retained.into_parts())
         .map_err(Into::into)
@@ -1626,7 +1629,7 @@ fn automatic_benchmark_candidates(
 
 fn temporary_trial_path(label: &str, candidate: usize, run: usize) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "eredu-auto-{label}-{}-{candidate}-{run}.json",
+        "oi-kit-inference-auto-{label}-{}-{candidate}-{run}.json",
         std::process::id()
     ))
 }
@@ -1992,7 +1995,7 @@ fn apply_automatic_plan(args: &mut Cli, plan: &ExecutionPlan) -> Result<()> {
 fn automatic_report_with_cache(
     factory: &(impl BackendInspection
           + AutomaticPlanningBackend<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         Inspection = TextArtifactInspection,
     >),
     model_path: &Path,
@@ -2115,7 +2118,7 @@ fn main() -> Result<()> {
     match args.backend.unwrap_or_else(CliBackend::default_available) {
         #[cfg(feature = "mlx")]
         CliBackend::Mlx => {
-            let factory = eredu::backends::MlxBackendFactory::default()
+            let factory = oi_kit_inference::backends::MlxBackendFactory::default()
                 .with_residency_diagnostics(args.verbose, args.verbose);
             run_text(&factory, args, overrides, total_started, trial_plan)
         }
@@ -2127,7 +2130,7 @@ fn main() -> Result<()> {
                 (Some(plan), None) => plan.device().clone(),
                 (_, request) => candle_device(request)?,
             };
-            let factory = eredu::backends::CandleBackendFactory::for_device(&device)?
+            let factory = oi_kit_inference::backends::CandleBackendFactory::for_device(&device)?
                 .with_residency_diagnostics(args.verbose, args.verbose);
             run_text(&factory, args, overrides, total_started, trial_plan)
         }
@@ -2167,26 +2170,26 @@ fn run_text<F>(
 where
     F: BackendInspection
         + AutomaticPlanningBackend<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             Inspection = TextArtifactInspection,
-        > + eredu::api::decision::DecisionBackendFactory<
-            DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        > + oi_kit_inference::api::decision::DecisionBackendFactory<
+            DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::Backend,
-                Inspection = eredu_architectures::ExternalDraftPreparation,
+                Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
             >,
         >,
-    <F::Backend as eredu::api::TextSessionComposition>::Installed:
-        eredu_core::AutomaticPromptCacheSession<F::Backend>
+    <F::Backend as oi_kit_inference::api::TextSessionComposition>::Installed:
+        oi_kit_inference_core::AutomaticPromptCacheSession<F::Backend>
             + TextInputSession<F::Backend>
-            + eredu::api::SpeculativeForecastSession<F::Backend, F::Drafter>,
-    F::Backend: eredu::runtime::speculative::SpeculativeBatchBackend<
-            <F::Backend as eredu::api::TextSessionComposition>::Installed,
+            + oi_kit_inference::api::SpeculativeForecastSession<F::Backend, F::Drafter>,
+    F::Backend: oi_kit_inference::runtime::speculative::SpeculativeBatchBackend<
+            <F::Backend as oi_kit_inference::api::TextSessionComposition>::Installed,
             Drafter = F::Drafter,
-        > + eredu::api::TextSessionComposition<
-            Model = eredu_core::backend::LoadedModelFor<
+        > + oi_kit_inference::api::TextSessionComposition<
+            Model = oi_kit_inference_core::backend::LoadedModelFor<
                 F::Backend,
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
                 F::SourcePreparation,
             >,
         >,
@@ -2237,7 +2240,7 @@ where
             eprintln!("load_seconds={:.3}", load_started.elapsed().as_secs_f64());
             decision_started = Some(Instant::now());
         };
-        let result = eredu::api::decision::evaluate_decisions(
+        let result = oi_kit_inference::api::decision::evaluate_decisions(
             factory,
             &model_path,
             assets.as_deref(),
@@ -2414,7 +2417,7 @@ where
     {
         let inspection = match retained_automatic_inspection.take() {
             Some(inspection) => inspection,
-            None => eredu_architectures::configuration::inspect_artifact(&model_path)?,
+            None => oi_kit_inference_architectures::configuration::inspect_artifact(&model_path)?,
         };
         let available = inspection
             .architecture_plan()
@@ -2452,7 +2455,7 @@ where
 
     args.common.apply_allocator_cache_limit(factory)?;
     if args.verbose {
-        eprintln!("--- Eredu diagnostics (stderr) ---");
+        eprintln!("--- oi-kit-inference diagnostics (stderr) ---");
         eprintln!("model: {}", model_path.display());
         eprintln!("device: {}", execution_plan.device().device());
         if let Some(bytes) = args.common.allocator_cache_limit_bytes {
@@ -2490,8 +2493,8 @@ where
     let load_started = Instant::now();
     let planned = match retained_automatic_inspection {
         Some(inspection) => {
-            eredu::api::PreparedTextModel::from_artifact(inspection, Default::default())
-                .map_err(eredu::api::PlannedModelLoadError::from)
+            oi_kit_inference::api::PreparedTextModel::from_artifact(inspection, Default::default())
+                .map_err(oi_kit_inference::api::PlannedModelLoadError::from)
                 .and_then(|prepared| {
                     prepared.select_execution_plan(factory, &execution_plan, Default::default())
                 })
@@ -2530,7 +2533,7 @@ where
         let source = if model.checkpoint_generation_config().is_some() {
             "checkpoint plus CLI overrides"
         } else {
-            "Eredu defaults plus CLI overrides"
+            "oi-kit-inference defaults plus CLI overrides"
         };
         eprintln!(
             "generation_config: do_sample={}, temperature={temperature}, top_k={top_k}, top_p={top_p}, min_p={min_p}, repetition_penalty={}, repeat_last_n={}, frequency_penalty={}, presence_penalty={}, max_tokens={max_tokens} ({source})",
@@ -2584,7 +2587,7 @@ where
         #[cfg(feature = "vision")]
         let media_chat = args.media.prepare(model, &request, &prompt)?;
         #[cfg(not(feature = "vision"))]
-        let media_chat: Option<eredu::api::PreparedChatRequest<_>> = None;
+        let media_chat: Option<oi_kit_inference::api::PreparedChatRequest<_>> = None;
         let prepared = if let Some(prepared) = media_chat {
             let (chat, payload) = prepared.into_parts();
             media_input = Some(payload);
@@ -2653,12 +2656,12 @@ where
         },
         seed: args.common.seed.unwrap_or(0),
         strategy: if args.mirostat_v2 {
-            eredu::api::TextSamplingStrategy::MirostatV2 {
+            oi_kit_inference::api::TextSamplingStrategy::MirostatV2 {
                 tau: args.mirostat_tau,
                 eta: args.mirostat_eta,
             }
         } else {
-            eredu::api::TextSamplingStrategy::Standard
+            oi_kit_inference::api::TextSamplingStrategy::Standard
         },
         ..Default::default()
     };
@@ -2698,9 +2701,9 @@ where
                 None => PreparedChatInput::rendered_prompt(prepared),
             },
             output_mode: if semantic {
-                eredu::api::OutputMode::Semantic
+                oi_kit_inference::api::OutputMode::Semantic
             } else {
-                eredu::api::OutputMode::Text
+                oi_kit_inference::api::OutputMode::Text
             },
             settings,
             caller_stop_sequences: &args.stop_sequences,
@@ -2807,7 +2810,7 @@ where
     stdout.flush()?;
 
     if args.verbose {
-        eprintln!("--- Eredu diagnostics (stderr) ---");
+        eprintln!("--- oi-kit-inference diagnostics (stderr) ---");
     }
     if tools_requested || should_report_stop_reason(stop_reason, args.verbose) {
         eprintln!("stop_reason: {}", stop_reason.label());
@@ -2815,12 +2818,11 @@ where
 
     let allocator_telemetry = if args.verbose || args.telemetry_json.is_some() {
         model.synchronize()?;
-        let mut telemetry = factory
-            .allocator_observation()?
-            .map_or_else(eredu_core::AllocatorTelemetry::default, |observation| {
-                observation.telemetry
-            });
-        telemetry.process_rss_bytes = eredu_core::host_memory::process_rss_bytes();
+        let mut telemetry = factory.allocator_observation()?.map_or_else(
+            oi_kit_inference_core::AllocatorTelemetry::default,
+            |observation| observation.telemetry,
+        );
+        telemetry.process_rss_bytes = oi_kit_inference_core::host_memory::process_rss_bytes();
         Some(telemetry)
     } else {
         None
@@ -2968,7 +2970,7 @@ where
             |report| report.explanation.clone(),
         );
         let telemetry = ExecutionTelemetry {
-            schema_version: eredu_core::AUTOMATIC_SCHEMA_VERSION,
+            schema_version: oi_kit_inference_core::AUTOMATIC_SCHEMA_VERSION,
             effective_model_type: model.effective_model_type().into(),
             plan: Some(plan),
             plan_explanation: Some(plan_explanation),
@@ -3146,7 +3148,7 @@ fn cli_execution_plan(
     ));
     let plan = ExecutionPlan::fully_resident(device.clone())
         .with_topology(
-            eredu_core::topology::ParallelTopology::new(1, 1, 1, 1)
+            oi_kit_inference_core::topology::ParallelTopology::new(1, 1, 1, 1)
                 .expect("the singleton topology is valid"),
         )
         .with_residency(residency)
@@ -3801,8 +3803,11 @@ fn select_revision<'a>(
         .context("the cached repository contains no snapshots")
 }
 
-fn prefill_chunk_policy(size: Option<usize>, reserve_bytes: u64) -> eredu::api::PrefillChunkPolicy {
-    use eredu::api::PrefillChunkPolicy;
+fn prefill_chunk_policy(
+    size: Option<usize>,
+    reserve_bytes: u64,
+) -> oi_kit_inference::api::PrefillChunkPolicy {
+    use oi_kit_inference::api::PrefillChunkPolicy;
     match size {
         None => PrefillChunkPolicy::AutomaticWithReserve { reserve_bytes },
         Some(size) => std::num::NonZeroUsize::new(size)
@@ -3812,12 +3817,19 @@ fn prefill_chunk_policy(size: Option<usize>, reserve_bytes: u64) -> eredu::api::
 
 #[cfg(test)]
 mod tests {
-    use eredu_core::BackendHardware;
+    use oi_kit_inference_core::BackendHardware;
     #[cfg(feature = "realtime")]
     #[test]
     fn root_cli_keeps_text_options_and_separates_realtime_options() {
         let matches = super::cli_command()
-            .try_get_matches_from(["eredu", "--model", "test-model", "--quantize", "8", "hello"])
+            .try_get_matches_from([
+                "oi-kit-inference",
+                "--model",
+                "test-model",
+                "--quantize",
+                "8",
+                "hello",
+            ])
             .unwrap();
         assert!(matches.subcommand().is_none());
         let text = super::Cli::from_arg_matches(&matches).unwrap();
@@ -3850,10 +3862,14 @@ mod tests {
             "1.2",
         ];
         let text_matches = super::cli_command()
-            .try_get_matches_from(["eredu"].into_iter().chain(controls))
+            .try_get_matches_from(["oi-kit-inference"].into_iter().chain(controls))
             .unwrap();
         let audio_matches = super::cli_command()
-            .try_get_matches_from(["eredu", "audio", "realtime"].into_iter().chain(controls))
+            .try_get_matches_from(
+                ["oi-kit-inference", "audio", "realtime"]
+                    .into_iter()
+                    .chain(controls),
+            )
             .unwrap();
         let text_common = super::common::CommonOptions::from_arg_matches(&text_matches).unwrap();
         let audio_common = super::common::CommonOptions::from_arg_matches(
@@ -3870,7 +3886,12 @@ mod tests {
             audio_common.weight_transformation().unwrap()
         );
         let audio = super::cli_command()
-            .try_get_matches_from(["eredu", "audio", "realtime", "--list-audio-devices"])
+            .try_get_matches_from([
+                "oi-kit-inference",
+                "audio",
+                "realtime",
+                "--list-audio-devices",
+            ])
             .unwrap();
         assert_eq!(
             audio.subcommand_matches("audio").unwrap().subcommand_name(),
@@ -3879,7 +3900,7 @@ mod tests {
         assert!(<super::CliCommand as clap::FromArgMatches>::from_arg_matches(&audio).is_ok());
         let audio = super::cli_command()
             .try_get_matches_from([
-                "eredu",
+                "oi-kit-inference",
                 "audio",
                 "realtime",
                 "--config",
@@ -3897,11 +3918,11 @@ mod tests {
             Some("realtime")
         );
         assert!(super::cli_command()
-            .try_get_matches_from(["eredu", "audio", "realtime", "--offline"])
+            .try_get_matches_from(["oi-kit-inference", "audio", "realtime", "--offline"])
             .is_err());
         assert!(super::cli_command()
             .try_get_matches_from([
-                "eredu",
+                "oi-kit-inference",
                 "audio",
                 "realtime",
                 "--config",
@@ -3911,7 +3932,7 @@ mod tests {
             .is_err());
         assert!(super::cli_command()
             .try_get_matches_from([
-                "eredu",
+                "oi-kit-inference",
                 "audio",
                 "realtime",
                 "--config",
@@ -3930,7 +3951,7 @@ mod tests {
             ])
             .is_ok());
         assert!(super::cli_command()
-            .try_get_matches_from(["eredu", "hello"])
+            .try_get_matches_from(["oi-kit-inference", "hello"])
             .is_err());
     }
 
@@ -3966,7 +3987,7 @@ mod tests {
             backend: cpu_plan().backend().clone(),
             available: true,
             detail: None,
-            devices: vec![eredu_core::HardwareDeviceProfile {
+            devices: vec![oi_kit_inference_core::HardwareDeviceProfile {
                 id: "cpu:0".into(),
                 family: "test-host".into(),
                 kind: super::HardwareDeviceKind::Cpu,
@@ -4006,19 +4027,28 @@ mod tests {
 
     #[test]
     fn parses_auto_modes_without_requiring_a_prompt() {
-        let default = Cli::try_parse_from(["eredu", "--model", "model-id", "prompt"]).unwrap();
+        let default =
+            Cli::try_parse_from(["oi-kit-inference", "--model", "model-id", "prompt"]).unwrap();
         assert_eq!(default.auto, Some(AutoMode::Quick));
 
-        let plan = Cli::try_parse_from(["eredu", "--model", "model-id", "--auto", "plan"]).unwrap();
+        let plan =
+            Cli::try_parse_from(["oi-kit-inference", "--model", "model-id", "--auto", "plan"])
+                .unwrap();
         assert_eq!(plan.auto, Some(AutoMode::Plan));
 
-        let quick =
-            Cli::try_parse_from(["eredu", "--model", "model-id", "--auto", "quick", "prompt"])
-                .unwrap();
+        let quick = Cli::try_parse_from([
+            "oi-kit-inference",
+            "--model",
+            "model-id",
+            "--auto",
+            "quick",
+            "prompt",
+        ])
+        .unwrap();
         assert_eq!(quick.auto, Some(AutoMode::Quick));
 
         let benchmark = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--auto",
@@ -4037,8 +4067,14 @@ mod tests {
         assert_eq!(benchmark.auto_benchmark_timeout_seconds, 300);
         assert_eq!(benchmark.auto_feedback, [PathBuf::from("previous.json")]);
 
-        let disabled =
-            Cli::try_parse_from(["eredu", "--model", "model-id", "--no-auto", "prompt"]).unwrap();
+        let disabled = Cli::try_parse_from([
+            "oi-kit-inference",
+            "--model",
+            "model-id",
+            "--no-auto",
+            "prompt",
+        ])
+        .unwrap();
         assert!(disabled.no_auto);
     }
 
@@ -4075,9 +4111,9 @@ mod tests {
             vec![test_devices()],
         );
         let resources = ModelResourceProfile {
-            schema_version: eredu_core::AUTOMATIC_SCHEMA_VERSION,
+            schema_version: oi_kit_inference_core::AUTOMATIC_SCHEMA_VERSION,
             path: model_path.clone(),
-            artifact_format: eredu_core::ArtifactFormat::Gguf,
+            artifact_format: oi_kit_inference_core::ArtifactFormat::Gguf,
             model_family: None,
             architecture: Some("fixture".into()),
             tensor_count: Some(1),
@@ -4094,7 +4130,7 @@ mod tests {
             selected_rank: Observed::unavailable("fixture"),
         };
         let report = ExecutionPlanReport {
-            schema_version: eredu_core::AUTOMATIC_SCHEMA_VERSION,
+            schema_version: oi_kit_inference_core::AUTOMATIC_SCHEMA_VERSION,
             hardware,
             resources,
             plan: ExecutionPlan::fully_resident(device.clone()),
@@ -4104,7 +4140,7 @@ mod tests {
             },
         };
         let key = AutoPlanCacheKey {
-            planner_schema_version: eredu_core::AUTOMATIC_SCHEMA_VERSION,
+            planner_schema_version: oi_kit_inference_core::AUTOMATIC_SCHEMA_VERSION,
             model_path,
             model_architecture: Some("fixture".into()),
             stored_tensor_bytes: Some(7),
@@ -4135,7 +4171,7 @@ mod tests {
     fn automatic_override_merge_covers_drafting_transformation_and_residency() {
         let mut resources = ModelResourceProfile::unmeasured(
             "model".into(),
-            eredu_core::ArtifactFormat::SafeTensors,
+            oi_kit_inference_core::ArtifactFormat::SafeTensors,
         );
         resources.embedded_draft_layers = Observed::exact(1, "fixture");
         resources.embedded_draft_capacity = Observed::exact(1, "fixture");
@@ -4206,7 +4242,7 @@ mod tests {
         for (index, flags) in cases.iter().enumerate() {
             let matches = Cli::command()
                 .try_get_matches_from(
-                    ["eredu", "--model", "model-id", "--device", "cpu"]
+                    ["oi-kit-inference", "--model", "model-id", "--device", "cpu"]
                         .into_iter()
                         .chain(flags.iter().copied()),
                 )
@@ -4301,7 +4337,7 @@ mod tests {
     #[test]
     fn independent_media_companions_survive_plan_overrides_and_replay() {
         let original = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "text-model",
             "--no-auto",
@@ -4324,7 +4360,8 @@ mod tests {
         let json = serde_json::to_vec(&selected).unwrap();
         let selected: ExecutionPlan = serde_json::from_slice(&json).unwrap();
         let mut replay =
-            Cli::try_parse_from(["eredu", "--model", "text-model", "--no-auto"]).unwrap();
+            Cli::try_parse_from(["oi-kit-inference", "--model", "text-model", "--no-auto"])
+                .unwrap();
         apply_automatic_plan(&mut replay, &selected).unwrap();
         assert_eq!(
             cli_execution_plan(&replay, &cpu_plan(), &test_devices(), None, false).unwrap(),
@@ -4332,7 +4369,7 @@ mod tests {
         );
         let resources = ModelResourceProfile::unmeasured(
             "text-model".into(),
-            eredu_core::ArtifactFormat::SafeTensors,
+            oi_kit_inference_core::ArtifactFormat::SafeTensors,
         );
         for (flag, replacement, expected_vision, expected_audio) in [
             (
@@ -4349,7 +4386,13 @@ mod tests {
             ),
         ] {
             let matches = Cli::command()
-                .try_get_matches_from(["eredu", "--model", "text-model", flag, replacement])
+                .try_get_matches_from([
+                    "oi-kit-inference",
+                    "--model",
+                    "text-model",
+                    flag,
+                    replacement,
+                ])
                 .unwrap();
             let args = Cli::from_arg_matches(&matches).unwrap();
             let plan = AutomaticCliOverrides::from_matches(&matches)
@@ -4370,7 +4413,7 @@ mod tests {
     fn automatic_overrides_preserve_external_parameter_policy() {
         let matches = Cli::command()
             .try_get_matches_from([
-                "eredu",
+                "oi-kit-inference",
                 "--model",
                 "target",
                 "--auto",
@@ -4413,7 +4456,7 @@ mod tests {
         );
         let resources = ModelResourceProfile::unmeasured(
             "target".into(),
-            eredu_core::ArtifactFormat::SafeTensors,
+            oi_kit_inference_core::ArtifactFormat::SafeTensors,
         );
         let selected = AutomaticCliOverrides::from_matches(&matches)
             .apply_to_plan(
@@ -4459,9 +4502,15 @@ mod tests {
 
     #[test]
     fn applying_automatic_plan_sets_residency_expert_cache_and_embedded_mtp() {
-        let mut args =
-            Cli::try_parse_from(["eredu", "--model", "model-id", "--auto", "quick", "prompt"])
-                .unwrap();
+        let mut args = Cli::try_parse_from([
+            "oi-kit-inference",
+            "--model",
+            "model-id",
+            "--auto",
+            "quick",
+            "prompt",
+        ])
+        .unwrap();
         let device = cpu_plan();
         let plan = base_automatic_candidates(device, 1 << 30, 2 << 30)[1]
             .clone()
@@ -4494,9 +4543,15 @@ mod tests {
 
     #[test]
     fn applying_exact_plan_replays_weight_transformation() {
-        let mut args =
-            Cli::try_parse_from(["eredu", "--model", "model-id", "--auto", "quick", "prompt"])
-                .unwrap();
+        let mut args = Cli::try_parse_from([
+            "oi-kit-inference",
+            "--model",
+            "model-id",
+            "--auto",
+            "quick",
+            "prompt",
+        ])
+        .unwrap();
         let mut plan = ExecutionPlan::fully_resident(cpu_plan()).with_weight_transformation(
             WeightTransformationPlan::Affine {
                 bits: 4,
@@ -4530,7 +4585,7 @@ mod tests {
     #[test]
     fn parses_json_telemetry_path_and_records_concrete_plan() {
         let args = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--device",
@@ -4585,7 +4640,7 @@ mod tests {
     #[test]
     fn rejects_raw_thinking_modes() {
         let raw = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--raw",
@@ -4600,7 +4655,7 @@ mod tests {
             .contains("raw prompts bypass the chat template"));
 
         let raw_effort = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--raw",
@@ -4618,7 +4673,7 @@ mod tests {
     #[test]
     fn parses_native_tool_options_and_keeps_raw_generation_explicit() {
         let tools = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--tools",
@@ -4638,7 +4693,7 @@ mod tests {
         validate_args(&tools).unwrap();
 
         let raw_tools = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--raw",
@@ -4652,7 +4707,9 @@ mod tests {
             .to_string()
             .contains("--tools cannot be used with --raw"));
 
-        let raw = Cli::try_parse_from(["eredu", "--model", "model-id", "--raw", "prompt"]).unwrap();
+        let raw =
+            Cli::try_parse_from(["oi-kit-inference", "--model", "model-id", "--raw", "prompt"])
+                .unwrap();
         assert!(
             validate_args(&raw).is_ok(),
             "raw unconstrained generation remains intentionally supported"
@@ -4662,7 +4719,7 @@ mod tests {
     #[test]
     fn rejects_external_drafting_for_raw_generation() {
         let raw = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--draft-model",
@@ -4694,7 +4751,7 @@ mod tests {
         .unwrap());
 
         let unsupported = NativeToolSupport::Unsupported {
-            rejection: eredu::runtime::chat::NativeToolRejection::UnrecognizedProtocol {
+            rejection: oi_kit_inference::runtime::chat::NativeToolRejection::UnrecognizedProtocol {
                 reason: "unregistered template".into(),
             },
         };
@@ -4788,7 +4845,7 @@ mod tests {
     #[test]
     fn reasoning_output_follows_stdout_terminal_and_colors_only_terminal_stderr() {
         let args = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--verbose",
@@ -4883,7 +4940,7 @@ mod tests {
 
     #[test]
     fn generation_arguments_override_only_explicit_checkpoint_settings() {
-        use eredu_core::{CheckpointGenerationConfig, ResolvedGenerationConfig};
+        use oi_kit_inference_core::{CheckpointGenerationConfig, ResolvedGenerationConfig};
 
         let checkpoint: CheckpointGenerationConfig = serde_json::from_value(serde_json::json!({
             "do_sample": true, "temperature": 1.2, "top_k": 23, "top_p": 0.85,
@@ -4972,14 +5029,14 @@ mod tests {
         ];
         for raw in [false, true] {
             for (flag, expected) in cases {
-                let mut command = vec!["eredu", "--model", "model-id", "prompt"];
+                let mut command = vec!["oi-kit-inference", "--model", "model-id", "prompt"];
                 if raw {
                     command.push("--raw");
                 }
                 command.extend(flag);
                 let args = Cli::try_parse_from(command).unwrap();
                 validate_args(&args).unwrap();
-                let resolved = eredu_core::resolve_generation_config(
+                let resolved = oi_kit_inference_core::resolve_generation_config(
                     Some(&checkpoint),
                     args.generation_overrides(),
                 )
@@ -5002,21 +5059,33 @@ mod tests {
 
     #[test]
     fn validates_load_time_quantization_arguments() {
-        let valid =
-            Cli::try_parse_from(["eredu", "--model", "model-id", "--quantize", "4", "prompt"])
-                .unwrap();
+        let valid = Cli::try_parse_from([
+            "oi-kit-inference",
+            "--model",
+            "model-id",
+            "--quantize",
+            "4",
+            "prompt",
+        ])
+        .unwrap();
         validate_args(&valid).unwrap();
 
-        let invalid =
-            Cli::try_parse_from(["eredu", "--model", "model-id", "--quantize", "7", "prompt"])
-                .unwrap();
+        let invalid = Cli::try_parse_from([
+            "oi-kit-inference",
+            "--model",
+            "model-id",
+            "--quantize",
+            "7",
+            "prompt",
+        ])
+        .unwrap();
         assert!(validate_args(&invalid)
             .unwrap_err()
             .to_string()
             .contains("bits must be one of"));
 
         let mxfp4 = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--quantize",
@@ -5043,7 +5112,7 @@ mod tests {
     #[test]
     fn validates_mirostat_v2_arguments() {
         let valid = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--mirostat-v2",
@@ -5055,7 +5124,7 @@ mod tests {
         validate_args(&valid).unwrap();
 
         let zero_temperature = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--mirostat-v2",
@@ -5070,7 +5139,7 @@ mod tests {
             .contains("--temperature greater than zero"));
 
         let speculative = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--draft-model",
@@ -5106,7 +5175,8 @@ mod tests {
             SpeculativeDraftDevice::Device(CliDevice::Gpu(3))
         );
 
-        let defaults = Cli::try_parse_from(["eredu", "--model", "model-id", "prompt"]).unwrap();
+        let defaults =
+            Cli::try_parse_from(["oi-kit-inference", "--model", "model-id", "prompt"]).unwrap();
         assert!(defaults.common.device.is_none());
         assert_eq!(
             super::resolve_device(&test_devices(), None).unwrap(),
@@ -5136,9 +5206,15 @@ mod tests {
             SpeculativeDraftDevice::Target
         );
 
-        let cpu_target =
-            Cli::try_parse_from(["eredu", "--model", "model-id", "--device", "cpu", "prompt"])
-                .unwrap();
+        let cpu_target = Cli::try_parse_from([
+            "oi-kit-inference",
+            "--model",
+            "model-id",
+            "--device",
+            "cpu",
+            "prompt",
+        ])
+        .unwrap();
         assert_eq!(cpu_target.common.device, Some(CliDevice::Cpu));
         validate_args(&cpu_target).unwrap();
     }
@@ -5147,7 +5223,7 @@ mod tests {
     fn explicit_speculative_draft_devices_require_external_drafter() {
         for device in ["cpu", "gpu:0", "gpu:3"] {
             let without_drafter = Cli::try_parse_from([
-                "eredu",
+                "oi-kit-inference",
                 "--model",
                 "model-id",
                 "--speculative-draft-device",
@@ -5161,7 +5237,7 @@ mod tests {
                 .contains("requires an external --draft-model"));
 
             let with_drafter = Cli::try_parse_from([
-                "eredu",
+                "oi-kit-inference",
                 "--model",
                 "model-id",
                 "--draft-model",
@@ -5178,7 +5254,7 @@ mod tests {
     #[test]
     fn parses_and_validates_expert_cache_prefill_bank_target() {
         let args = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--expert-cache",
@@ -5203,7 +5279,7 @@ mod tests {
     #[test]
     fn validates_dense_stream_residency_conflicts() {
         let args = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--dense-disk-stream",
@@ -5214,7 +5290,7 @@ mod tests {
         assert!(validate_args(&args).is_err());
         for residency in ["--dense-disk-stream", "--layerwise-host"] {
             let args = Cli::try_parse_from([
-                "eredu",
+                "oi-kit-inference",
                 "--model",
                 "model-id",
                 residency,
@@ -5239,7 +5315,7 @@ mod tests {
     #[test]
     fn accepts_load_time_quantization_with_a_resident_expert_cache() {
         let arguments = Cli::try_parse_from([
-            "eredu",
+            "oi-kit-inference",
             "--model",
             "model-id",
             "--expert-cache",

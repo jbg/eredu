@@ -1,6 +1,6 @@
 //! Immutable internal authority and atomic selection over one cumulative ledger.
 use super::*;
-use eredu_core::speculative::AdmittedSpeculativeActivations;
+use oi_kit_inference_core::speculative::AdmittedSpeculativeActivations;
 use std::sync::Arc;
 
 /// Host-only saved authority. Native state and snapshot reservations remain with

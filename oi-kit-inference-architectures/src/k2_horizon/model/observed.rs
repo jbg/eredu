@@ -1,10 +1,10 @@
 //! Actual routed and shared FFN values inside the shared decoder observer.
 use super::*;
 use crate::decoder::ComponentInstrumentation;
-use eredu_nn::GroupSelection;
+use oi_kit_inference_nn::GroupSelection;
 
 fn completed<B: GroupedNeuralBackend>(
-    point: &eredu_runtime::expert::RoutedObservationPoint,
+    point: &oi_kit_inference_runtime::expert::RoutedObservationPoint,
     routes: &GroupSelection<B::Tensor>,
     routed: B::Tensor,
     shared: Option<B::Tensor>,
@@ -27,7 +27,7 @@ fn completed<B: GroupedNeuralBackend>(
         None => routed.clone(),
     };
     let combined = if let Some(observer) = instrumentation.observer() {
-        observer.observe_routing(eredu_runtime::RoutingObservation {
+        observer.observe_routing(oi_kit_inference_runtime::RoutingObservation {
             path: point.path(),
             selected_experts: routes.group_indices(),
             selected_scores: routes.selected_scores(),
@@ -39,7 +39,7 @@ fn completed<B: GroupedNeuralBackend>(
             combined_output: shared.as_ref().map(|_| &combined),
             expert_count: point.expert_count(),
         })?;
-        eredu_runtime::observe_and_intervene(
+        oi_kit_inference_runtime::observe_and_intervene(
             observer,
             &format!("{}.output", point.path()),
             &combined,
@@ -77,14 +77,14 @@ impl<B: GroupedNeuralBackend> Projections<B> {
             .ok_or_else(|| Error::backend("value input is scalar"))?;
         let flat = input.reshape(&[-1, hidden], context)?;
         let routes = match instrumentation.observer() {
-            Some(observer) => eredu_runtime::select_routes_with_observer(
+            Some(observer) => oi_kit_inference_runtime::select_routes_with_observer(
                 &mut values.router,
                 &flat,
                 context,
                 point.path(),
                 observer,
             )?,
-            None => eredu_runtime::select_routes_with_provider::<B, P>(
+            None => oi_kit_inference_runtime::select_routes_with_provider::<B, P>(
                 &mut values.router,
                 &flat,
                 context,
@@ -158,14 +158,14 @@ impl<B: GroupedNeuralBackend> Projections<B> {
             context,
         )?;
         let routes = match instrumentation.observer() {
-            Some(observer) => eredu_runtime::select_routes_with_observer(
+            Some(observer) => oi_kit_inference_runtime::select_routes_with_observer(
                 router,
                 &flat,
                 context,
                 point.path(),
                 observer,
             )?,
-            None => eredu_runtime::select_routes_with_provider::<B, P>(
+            None => oi_kit_inference_runtime::select_routes_with_provider::<B, P>(
                 router,
                 &flat,
                 context,
@@ -182,13 +182,13 @@ impl<B: GroupedNeuralBackend> Projections<B> {
             pass,
         };
         let routed = match instrumentation.observer() {
-            Some(observer) => eredu_runtime::with_routed_unit_observer(
+            Some(observer) => oi_kit_inference_runtime::with_routed_unit_observer(
                 observer,
                 point.path(),
                 request,
                 |request| provider.forward_grouped(experts, request, context),
             )
-            .map_err(eredu_runtime::ObservedExpertProviderError::into_neural_error)?,
+            .map_err(oi_kit_inference_runtime::ObservedExpertProviderError::into_neural_error)?,
             None => provider
                 .forward_grouped(experts, request, context)
                 .map_err(Error::backend_source)?,
@@ -220,8 +220,10 @@ impl<B: GroupedNeuralBackend> Projections<B> {
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    Projections<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > Projections<B>
 {
     pub(super) fn feed_forward_parallel_instrumented<P>(
         &mut self,
@@ -268,14 +270,14 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
             context,
         )?;
         let routes = match instrumentation.observer() {
-            Some(observer) => eredu_runtime::select_routes_with_observer(
+            Some(observer) => oi_kit_inference_runtime::select_routes_with_observer(
                 router,
                 &flat,
                 context,
                 point.path(),
                 observer,
             )?,
-            None => eredu_runtime::select_routes_with_provider::<B, P>(
+            None => oi_kit_inference_runtime::select_routes_with_provider::<B, P>(
                 router,
                 &flat,
                 context,
@@ -292,7 +294,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
             pass,
         };
         let routed = match instrumentation.observer() {
-            Some(observer) => eredu_runtime::with_routed_unit_observer(
+            Some(observer) => oi_kit_inference_runtime::with_routed_unit_observer(
                 observer,
                 point.path(),
                 request,
@@ -305,7 +307,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
                     )
                 },
             )
-            .map_err(eredu_runtime::ObservedExpertProviderError::into_neural_error)?,
+            .map_err(oi_kit_inference_runtime::ObservedExpertProviderError::into_neural_error)?,
             None => provider
                 .forward_grouped_tensor_parallel(
                     experts,
@@ -315,8 +317,9 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
                 )
                 .map_err(Error::backend_source)?,
         };
-        let routed =
-            eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(routed, parallel, context)?;
+        let routed = oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
+            routed, parallel, context,
+        )?;
         let shared = shared
             .as_mut()
             .map(|shared| {

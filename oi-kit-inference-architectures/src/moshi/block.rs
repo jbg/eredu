@@ -1,8 +1,8 @@
 //! Shared decoder-block construction and state-aware execution.
 
 use crate::decoder::{AttentionInput, TransformerBlock};
-use eredu_nn::{AttentionCache, Error, NeuralBackend, Tensor};
-use eredu_runtime::LayerRuntimeState;
+use oi_kit_inference_nn::{AttentionCache, Error, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::LayerRuntimeState;
 
 use super::MoshiTransformerConfig;
 
@@ -10,7 +10,7 @@ use super::MoshiTransformerConfig;
 pub type Block<B> = TransformerBlock<B>;
 
 /// Builds one unloaded shared decoder block.
-pub(super) fn build<B: NeuralBackend + eredu_nn::DistributedNeuralBackend>(
+pub(super) fn build<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
     config: &MoshiTransformerConfig,
     layer: usize,
     declared: &super::declarations::BlockConstruction,
@@ -30,7 +30,7 @@ pub fn forward<B, S>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<B::Tensor, Error>
 where
-    B: NeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
@@ -62,7 +62,7 @@ pub fn forward_parallel<B, S>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<B::Tensor, Error>
 where
-    B: NeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {

@@ -1,6 +1,6 @@
 //! Neutral Inkling folded hMLP image tower.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearOperator, LinearSpec, LogicalParameterDeclaration,
     NeuralBackend, NormalizationConstructionSpec, NormalizationOperator, ParameterSpec,
     Parameterized, Tensor,
@@ -64,7 +64,7 @@ impl LayerSpec {
             temporal_fold,
             spatial_fold,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -116,7 +116,7 @@ impl Parameters {
                 .collect::<Result<_, _>>()?,
             final_norm: final_norm_spec(config)?,
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         parameters.validate_formats(config)?;
         Ok(parameters)
@@ -163,7 +163,7 @@ impl Parameters {
             }
             spec.format = format;
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         self.validate_formats(config)
     }
@@ -181,7 +181,7 @@ impl DeclareLogicalParameters for Parameters {
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 /// One folded projection stage in the fixed hMLP image tower.
-pub struct VisionLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionLayer<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     projection: B::Linear,
     norm: Option<B::Normalization>,
     #[parameter(skip)]
@@ -190,7 +190,7 @@ pub struct VisionLayer<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     spatial_fold: i32,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionLayer<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionLayer<B> {
     /// Builds one unloaded folded projection unit.
     pub fn new(
         config: &VisionConfig,
@@ -227,13 +227,13 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionLayer<B> {
 /// Pinned final normalization for the hMLP tower.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionStatic<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionStatic<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     final_norm: B::Normalization,
     #[parameter(skip)]
     hidden_size: i32,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionStatic<B> {
     /// Builds the unloaded pinned image normalization.
     pub fn new(
         config: &VisionConfig,
@@ -259,14 +259,14 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionStatic<B> {
 /// Fixed four-layer Inkling hMLP image tower.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct VisionTower<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct VisionTower<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Pinned final normalization.
     pub static_modules: VisionStatic<B>,
     /// Independently streamable folded projection stages.
     pub layers: Vec<VisionLayer<B>>,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> VisionTower<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionTower<B> {
     /// Builds the released folded hMLP tower.
     pub fn new(
         config: &VisionConfig,

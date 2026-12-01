@@ -6,7 +6,7 @@ use crate::{
     },
     Error,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error as ComputeError, LayerNormalizationArithmetic,
     LayerNormalizationConstructionSpec, LinearFormatSpec, LinearSpec, LogicalParameterDeclaration,
     LogicalParameterRole, PadMode, Parameter, ParameterSpec, Tensor,
@@ -18,7 +18,7 @@ fn parameter(root: &str, field: &str) -> Result<ParameterSpec, Error> {
     Ok(p)
 }
 fn validate(s: &impl DeclareLogicalParameters) -> Result<(), Error> {
-    eredu_nn::validate_logical_parameter_topology(&s.logical_parameters()?)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&s.logical_parameters()?)
         .map_err(ComputeError::backend_source)?;
     Ok(())
 }
@@ -28,7 +28,7 @@ fn linear(root: &str, input: i32, output: i32) -> Result<LinearSpec, Error> {
         output,
         weight: parameter(root, "weight")?,
         bias: None,
-        format: LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?,
+        format: LinearFormatSpec::unscaled(oi_kit_inference_checkpoint::LinearFormat::Dense)?,
     })
 }
 fn norm(root: &str, width: i32) -> Result<LayerNormalizationConstructionSpec, Error> {

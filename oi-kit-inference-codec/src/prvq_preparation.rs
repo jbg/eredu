@@ -1,14 +1,14 @@
 //! Cold exact binding plans for independently leased PRVQ codebook units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
-use eredu_checkpoint::{recipe::RecipeDtype, store::SharedCheckpointSource};
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_runtime::{
+use oi_kit_inference_checkpoint::{recipe::RecipeDtype, store::SharedCheckpointSource};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_runtime::{
     ComponentPreparationError, ComponentRecipeConversion, LocalModelLayout, PreparedComponent,
 };
 
@@ -25,10 +25,12 @@ pub enum QuantizerPreparationError {
     Preparation(#[from] ComponentPreparationError),
     /// A retained communicator lacks required membership, completion or operations.
     #[error(transparent)]
-    Coordination(#[from] eredu_runtime::replicated_execution::CollectiveCoordinationError),
+    Coordination(
+        #[from] oi_kit_inference_runtime::replicated_execution::CollectiveCoordinationError,
+    ),
     /// A communication requirement is malformed.
     #[error(transparent)]
-    Communication(#[from] eredu_core::communication::CommunicationManifestError),
+    Communication(#[from] oi_kit_inference_core::communication::CommunicationManifestError),
 
     /// Quantizer geometry cannot be constructed.
     #[error(transparent)]
@@ -58,7 +60,10 @@ impl PreparedQuantizerBindings {
     pub fn from_recipes<'a>(
         declaration: crate::declarations::QuantizerDeclaration,
         source: SharedCheckpointSource,
-        parameters: impl FnMut(&str) -> Option<&'a eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        parameters: impl FnMut(
+            &str,
+        )
+            -> Option<&'a oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
     ) -> Result<Self, QuantizerPreparationError> {
         let prepared = PreparedComponent::prepare_physical_recipes(
             "prvq/codebooks/leased-units",
@@ -77,14 +82,14 @@ impl PreparedQuantizerBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundQuantizer<B, H::UnitPolicy<Codebook<B::Tensor>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -117,9 +122,9 @@ impl PreparedQuantizerBindings {
             None => QuantizerKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
-        let (units, metadata) = eredu_runtime::BoundStatelessComponent::bind(
+        let (units, metadata) = oi_kit_inference_runtime::BoundStatelessComponent::bind(
             architecture,
             source,
             invocations,
@@ -136,7 +141,7 @@ impl PreparedQuantizerBindings {
     /// applying its recipes a second time. Source authority remains unchanged.
     fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), QuantizerPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -178,7 +183,7 @@ impl PreparedQuantizerBindings {
     ) -> (
         crate::declarations::QuantizerDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {
@@ -195,13 +200,15 @@ impl PreparedQuantizerBindings {
 /// validates every requested batch/frame extent before each actual collective.
 pub fn validate_parallel_communication(
     geometry: Geometry,
-    manifest: &eredu_core::communication::CommunicationManifest,
-    group: eredu_core::CollectiveGroupId,
+    manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+    group: oi_kit_inference_core::CollectiveGroupId,
 ) -> Result<(), QuantizerPreparationError> {
-    use eredu_core::checkpoint::TensorDtype;
-    use eredu_core::communication::CommunicationOperation;
-    use eredu_core::communication::{CommunicationOperationRequirement, CommunicationTensorLimits};
-    use eredu_runtime::replicated_execution::validate_collective_coordination;
+    use oi_kit_inference_core::checkpoint::TensorDtype;
+    use oi_kit_inference_core::communication::CommunicationOperation;
+    use oi_kit_inference_core::communication::{
+        CommunicationOperationRequirement, CommunicationTensorLimits,
+    };
+    use oi_kit_inference_runtime::replicated_execution::validate_collective_coordination;
     geometry.validate()?;
     let selected = validate_collective_coordination(
         manifest,

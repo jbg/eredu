@@ -2,20 +2,20 @@
 
 use std::{error::Error, sync::Arc};
 
-use eredu_architectures::lfm3::audio::{
+use oi_kit_inference_architectures::lfm3::audio::{
     AudioAdvance, AudioIngressRequest, AudioMode, AudioPlacement, AudioRequest, AudioTurn,
     BoundAudioTask, LocalAudioTask, PreparedResidentAudio,
 };
-use eredu_core::DevicePlan;
-use eredu_text::tokenizer::{ModelChatTemplate, Tokenizer};
+use oi_kit_inference_core::DevicePlan;
+use oi_kit_inference_text::tokenizer::{ModelChatTemplate, Tokenizer};
 
 use super::{realtime::PreparedRealtimeArtifact, TextDecoder};
 
-pub use eredu_architectures::{
+pub use oi_kit_inference_architectures::{
     lfm3::audio::{AudioParameterResidency, AudioTaskError},
     processor_execution::MediaGraphMechanisms,
 };
-use eredu_runtime::RealtimeBackendFactory;
+use oi_kit_inference_runtime::RealtimeBackendFactory;
 
 #[cfg(feature = "image")]
 mod multimodal;

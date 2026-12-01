@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use eredu_checkpoint::{quantization::WeightMaterializationReport, WeightQuantization};
-use eredu_core::residency::MemoryTier;
+use oi_kit_inference_checkpoint::{quantization::WeightMaterializationReport, WeightQuantization};
+use oi_kit_inference_core::residency::MemoryTier;
 
 use super::BankPassStatistics;
 use crate::{ParameterBankKey, ResidencyReport};

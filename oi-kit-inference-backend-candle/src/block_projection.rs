@@ -3,10 +3,10 @@
 use std::ops::Range;
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     fp8, nvfp4::NvFp4MatrixFormat, BlockFp8Format, BlockFp8ScaleEncoding, GgmlType, LinearFormat,
 };
-use eredu_nn::{Error, LinearFormatSpec, Parameter, Parameterized, Tensor};
+use oi_kit_inference_nn::{Error, LinearFormatSpec, Parameter, Parameterized, Tensor};
 
 use crate::{
     quantized::{self, read_tile},
@@ -84,16 +84,17 @@ impl BlockProjection {
             }
             _ => return Ok(None),
         };
-        let slot = |parameter: &eredu_nn::ParameterSpec, mut shape: Vec<usize>, dtype| {
-            if let Some(groups) = groups {
-                shape.insert(0, groups as usize);
-            }
-            CandleTensor::wrap(
-                NativeTensor::zeros((), dtype, &context.device)
-                    .and_then(|value| value.broadcast_as(shape.as_slice())),
-            )
-            .map(|value| Parameter::new(parameter.clone(), value))
-        };
+        let slot =
+            |parameter: &oi_kit_inference_nn::ParameterSpec, mut shape: Vec<usize>, dtype| {
+                if let Some(groups) = groups {
+                    shape.insert(0, groups as usize);
+                }
+                CandleTensor::wrap(
+                    NativeTensor::zeros((), dtype, &context.device)
+                        .and_then(|value| value.broadcast_as(shape.as_slice())),
+                )
+                .map(|value| Parameter::new(parameter.clone(), value))
+            };
         let scales = scale
             .map(|(shape, dtype)| {
                 let spec = spec
@@ -137,7 +138,7 @@ impl BlockProjection {
             ));
         }
         let mut values = input.to_f32_vec(context)?;
-        eredu_nn::block_fp8::round_activation_rows(
+        oi_kit_inference_nn::block_fp8::round_activation_rows(
             &mut values,
             self.columns,
             format.block_columns as usize,

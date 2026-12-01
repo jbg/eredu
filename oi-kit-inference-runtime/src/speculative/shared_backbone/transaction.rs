@@ -1,6 +1,6 @@
 //! Incremental target matching at the ordinary driver's commitment boundaries.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     BoundedCompletionOutcome, BoundedCompletionWait, CompletionCancellationMode,
     SpeculativeProposalStep,
 };
@@ -28,7 +28,7 @@ pub enum SharedBackboneTransactionError<E: std::error::Error + 'static> {
     },
     /// Neutral verification ordering or frozen-choice validation failed.
     #[error(transparent)]
-    Policy(#[from] eredu_core::GenerationError),
+    Policy(#[from] oi_kit_inference_core::GenerationError),
 }
 
 /// Immutable native evidence and a request-local accepted-prefix cursor.
@@ -39,7 +39,7 @@ pub struct SharedBackboneTransaction<M: SharedBackboneMechanisms> {
     proposal: SharedBackboneProposal<SharedBackboneDraftOptions, M::ProposalRandomness>,
     verification: CausalVerification<M::Output>,
     tokens: Vec<u32>,
-    cursor: eredu_core::generation::VerificationCursor,
+    cursor: oi_kit_inference_core::generation::VerificationCursor,
     capacity: std::num::NonZeroUsize,
 }
 
@@ -122,7 +122,7 @@ impl<M: SharedBackboneMechanisms> SharedBackboneTransaction<M> {
                     .take()
                     .expect("completed verification is retained"),
                 tokens,
-                cursor: eredu_core::generation::VerificationCursor::new(capacity.get())?,
+                cursor: oi_kit_inference_core::generation::VerificationCursor::new(capacity.get())?,
                 capacity,
             })
         })();
@@ -193,7 +193,7 @@ impl<M: SharedBackboneMechanisms> SharedBackboneTransaction<M> {
         &mut self,
         token: u32,
     ) -> Result<(), SharedBackboneTransactionError<M::Error>> {
-        use eredu_core::generation::VerificationDecision;
+        use oi_kit_inference_core::generation::VerificationDecision;
         let index = self.cursor.position()?;
         let decision = match self.tokens.get(index + 1) {
             Some(proposal) if *proposal == token => VerificationDecision::Accept(token),

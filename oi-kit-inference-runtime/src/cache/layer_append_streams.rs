@@ -2,7 +2,7 @@
 
 use super::{live::CacheResidencyManager, PagedAppendStream};
 use crate::ResidentAppendStream;
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         append_stream::{
             AppendOnlyStream, AppendStreamBacking, AppendStreamBinding, AppendStreamError,

@@ -2,14 +2,16 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use eredu_checkpoint::store::TensorSelection;
-use eredu_core::{cache::PromptCacheTopology, residency::parameter_binding::WeightBinding};
-use eredu_nn::{
+use oi_kit_inference_checkpoint::store::TensorSelection;
+use oi_kit_inference_core::{
+    cache::PromptCacheTopology, residency::parameter_binding::WeightBinding,
+};
+use oi_kit_inference_nn::{
     publish_parameter_replacements, Error, GroupSelection, GroupSelectionOperator,
     GroupedGatedProductOperator, GroupedNeuralBackend, Index, LinearSpec, NeuralBackend, Parameter,
     ParameterMetadata, ParameterSpec, ParameterVisitor, ParameterVisitorMut, Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel,
     ComponentPinnedResources, ExecutionUnitAddress, ExpertPass, KernelParameterModules,
     LayerRuntimeState, LayeredForwardState, LocalComponentPolicy, ModelStateIdentity,
@@ -68,7 +70,7 @@ pub struct Pinned<T: 'static> {
 pub struct DecoderOperators<B: GroupedNeuralBackend> {
     attention: super::DecoderAttention<B>,
     router: B::Selector,
-    routing: eredu_runtime::FixedShapeRegion<B::Tensor>,
+    routing: oi_kit_inference_runtime::FixedShapeRegion<B::Tensor>,
     resident_bank: Option<B::GatedProductGroups>,
 }
 
@@ -76,7 +78,7 @@ struct Slot {
     key: String,
     shape: Vec<i32>,
     packed: Option<LinearSpec>,
-    storage_layout: eredu_nn::ParameterStorageLayout,
+    storage_layout: oi_kit_inference_nn::ParameterStorageLayout,
 }
 
 /// One separately leased set of immutable decoder parameters.
@@ -312,7 +314,8 @@ impl<T: Tensor> TextKernel<T> {
                 let mut slots = slots(bindings, &members, component.local_layout())?;
                 for slot in &mut slots {
                     if slot.packed.is_none() && projection_rows.contains(&slot.key) {
-                        slot.storage_layout = eredu_nn::ParameterStorageLayout::ProjectionRows;
+                        slot.storage_layout =
+                            oi_kit_inference_nn::ParameterStorageLayout::ProjectionRows;
                     }
                 }
                 Ok((address.index(), slots))
@@ -345,15 +348,18 @@ impl<T: Tensor> TextKernel<T> {
 }
 
 pub(crate) fn prepare_routed_text<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: crate::SelectedRoutedTextRealization,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<crate::routed_text::PreparedRoutedTextArchitecture<TextComponent<B::Tensor>>, String>
 where
     B: GroupedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     let (text, layout) = inspection
         .architecture_plan()
@@ -361,16 +367,16 @@ where
         .ok_or("missing admitted Inkling 2 decoder geometry")?;
     let expected =
         crate::routed_text_requirements(inspection).map_err(|error| error.to_string())?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         source.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|error| error.to_string())?;
     let definition = crate::replicated_text::executable_component(selected.text())?;
     let independent = matches!(
         selected.bank_residency(),
-        eredu_runtime::ParameterBankResidency::IndependentCache(_)
+        oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(_)
     );
     let component = super::component::prepare_decoder_component(definition, source)
         .map_err(|error| error.to_string())?;
@@ -404,7 +410,7 @@ where
 fn slots(
     bindings: &[WeightBinding],
     members: &BTreeMap<&str, &ParameterMemberSpec>,
-    local: Option<&eredu_runtime::LocalModelLayout>,
+    local: Option<&oi_kit_inference_runtime::LocalModelLayout>,
 ) -> Result<Vec<Slot>, Error> {
     bindings
         .iter()
@@ -428,10 +434,10 @@ fn slots(
                 .logical_linear_format()
                 .map(|format| {
                     let (block, bytes) = match format.encoding() {
-                        eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
-                            ggml_type.block_and_bytes().map_err(Error::backend_source)?
-                        }
-                        eredu_checkpoint::LinearFormat::NvFp4 => {
+                        oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
+                            ggml_type, ..
+                        } => ggml_type.block_and_bytes().map_err(Error::backend_source)?,
+                        oi_kit_inference_checkpoint::LinearFormat::NvFp4 => {
                             return Ok(LinearSpec {
                                 input: 16,
                                 output: format.row_layout().partitions() as i32,
@@ -470,7 +476,7 @@ fn slots(
                 key: key.to_owned(),
                 shape,
                 packed,
-                storage_layout: eredu_nn::ParameterStorageLayout::Canonical,
+                storage_layout: oi_kit_inference_nn::ParameterStorageLayout::Canonical,
             })
         })
         .collect()
@@ -513,13 +519,16 @@ impl<B: GroupedNeuralBackend> ComponentKernel<B> for TextKernel<B::Tensor> {
         BoundParameters::new::<B>(slots, self.layout, context).map(PreparedParameterUnit::new)
     }
 
-    fn bind_auxiliary_units<M: eredu_runtime::ParameterUnitMechanisms<B>>(
+    fn bind_auxiliary_units<M: oi_kit_inference_runtime::ParameterUnitMechanisms<B>>(
         &mut self,
         mechanisms: &M,
-        weights: eredu_runtime::OrdinaryParameterInputs,
-        invocations: &eredu_runtime::ExecutionUnitAddressMap,
+        weights: oi_kit_inference_runtime::OrdinaryParameterInputs,
+        invocations: &oi_kit_inference_runtime::ExecutionUnitAddressMap,
         units: &[Vec<WeightBinding>],
-    ) -> Result<eredu_runtime::OrdinaryParameterInputs, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_runtime::OrdinaryParameterInputs,
+        oi_kit_inference_core::BackendFailure,
+    > {
         self.bind_image_encoder::<B, M>(mechanisms, weights, invocations, units)
     }
 
@@ -595,7 +604,8 @@ impl<B, S> ComponentEquations<B, S> for TextKernel<B::Tensor>
 where
     B: GroupedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     fn begin<'a>(
         &mut self,
@@ -637,7 +647,7 @@ where
             state,
             forward,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 
@@ -652,7 +662,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if self.independent_experts {
             return Err(Error::backend(
@@ -684,7 +694,7 @@ where
             state,
             forward,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 
@@ -711,7 +721,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         forward.scores_observed::<B>(&mut self.readout::<B>(context)?, false, context, |hidden| {
             observer.observe(super::assistant::FINAL_NORMALIZED_CAPTURE, hidden)
@@ -833,7 +843,7 @@ impl<T: Tensor> TextKernel<T> {
         Ok(DecoderOperators {
             attention,
             router,
-            routing: eredu_runtime::FixedShapeRegion::Unrecorded,
+            routing: oi_kit_inference_runtime::FixedShapeRegion::Unrecorded,
             resident_bank,
         })
     }
@@ -858,7 +868,8 @@ impl<T: Tensor> TextKernel<T> {
     where
         B: GroupedNeuralBackend<Tensor = T>,
         S: LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<T> + eredu_runtime::RuntimeStateComponents<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<T>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         let step = forward
             .next_step()
@@ -906,7 +917,9 @@ impl<T: Tensor> TextKernel<T> {
                         {
                             router.select_independent_rows(&rows, context)?
                         } else {
-                            eredu_runtime::select_with_replay(routing, router, &rows, context)?
+                            oi_kit_inference_runtime::select_with_replay(
+                                routing, router, &rows, context,
+                            )?
                         };
                         let mut transient;
                         let bank = if let Some(bank) = resident_bank {
@@ -919,13 +932,13 @@ impl<T: Tensor> TextKernel<T> {
                             if self
                                 .text
                                 .expert_linear_format(self.layout, step.physical, "w13")?
-                                == eredu_checkpoint::LinearFormat::Dense
+                                == oi_kit_inference_checkpoint::LinearFormat::Dense
                                 && self.text.uses_q8_input(
                                     self.layout,
                                     &self.text.expert_projection_name(step.physical, "w13"),
                                 )?
                             {
-                                eredu_nn::arithmetic::gguf_q8_dot_input(&rows, context)?
+                                oi_kit_inference_nn::arithmetic::gguf_q8_dot_input(&rows, context)?
                             } else {
                                 rows
                             };
@@ -949,7 +962,8 @@ impl<B, S> RoutedComponentKernel<B, S> for TextKernel<B::Tensor>
 where
     B: GroupedNeuralBackend,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     fn execute_routed<P>(
         &mut self,
@@ -975,7 +989,7 @@ where
             pass,
             provider,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 
@@ -994,7 +1008,7 @@ where
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.run_grouped_block::<B, S>(
             address,

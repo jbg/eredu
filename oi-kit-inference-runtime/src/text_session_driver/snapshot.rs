@@ -1,7 +1,7 @@
 //! Snapshot orchestration over the installed executable and native copy primitives.
 
 use crate::text_session_driver::TextSessionResourcesFor;
-use eredu_core::refinement::RefinementBackend;
+use oi_kit_inference_core::refinement::RefinementBackend;
 
 use super::{
     InstalledTextState, TextExecutable, TextPrefillInput, TextSamplingState, TextSessionDriver,
@@ -13,7 +13,7 @@ use crate::{
     execution_control::TextSnapshotBackend,
     generation::refinement::{architecture::BlockRefinementGeometry, RefinementValue},
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::TextTransactionMechanisms,
     decoding::DecodingMode,
     execution_control::{
@@ -22,7 +22,7 @@ use eredu_core::{
     ModelRuntime, PendingTextInput,
 };
 #[cfg(feature = "tensor-capture")]
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{CaptureError, CaptureSelection, CaptureUsage, ResolvedCaptureSlice},
     intervention::InterventionEstimator,
 };
@@ -55,7 +55,7 @@ pub struct SnapshotRefinementFacts {
 pub trait TextSnapshotMechanisms:
     super::specialized::TextModeBinding<
         Shared: crate::speculative::shared_backbone::SharedBackboneMechanisms<Output: Clone>,
-        Error: From<eredu_core::BackendFailure>,
+        Error: From<oi_kit_inference_core::BackendFailure>,
     > + TextModeSnapshotNative<
         CausalScores = ScoresFor<Self>,
         RefinementTokens = <<Self as super::specialized::TextModeBinding>::Refinement as RefinementBackend>::Token,
@@ -69,7 +69,7 @@ impl<B> TextSnapshotMechanisms for B
 where
     B: super::specialized::TextModeBinding<
         Shared: crate::speculative::shared_backbone::SharedBackboneMechanisms<Output: Clone>,
-        Error: From<eredu_core::BackendFailure>,
+        Error: From<oi_kit_inference_core::BackendFailure>,
     > + TextModeSnapshotNative<
         CausalScores = ScoresFor<B>,
         RefinementTokens = <<B as super::specialized::TextModeBinding>::Refinement as RefinementBackend>::Token,
@@ -79,7 +79,7 @@ where
 {
 }
 
-type RandomFor<B> = <<B as super::specialized::TextModeBinding>::Refinement as eredu_core::refinement::RefinementBackend>::RandomState;
+type RandomFor<B> = <<B as super::specialized::TextModeBinding>::Refinement as oi_kit_inference_core::refinement::RefinementBackend>::RandomState;
 type ScoresFor<B> = <<B as super::specialized::TextModeBinding>::Shared as crate::speculative::autoregressive::AutoregressiveMechanisms>::Logits;
 type SnapshotSamplingFor<B> = super::TextSamplingFor<B>;
 
@@ -89,7 +89,8 @@ fn refinement_facts<B: TextSnapshotMechanisms>(
     let block = sampling.decoding.refinement.as_ref()?;
     Some(SnapshotRefinementFacts {
         pending_positions: block.pending_context_output()?,
-        context_tokens: (block.phase() == eredu_core::refinement::GenerationPhase::Context)
+        context_tokens: (block.phase()
+            == oi_kit_inference_core::refinement::GenerationPhase::Context)
             .then(|| block.authoritative_tokens().len() as u64),
     })
 }
@@ -233,7 +234,7 @@ fn estimate_sampling_growth<B: TextSnapshotMechanisms>(
 pub(super) fn plain_tokens<B: TextSnapshotNative>(
     prompt: &crate::text_session_driver::TextPromptFor<B>,
 ) -> Option<(&B::InputTensor, u64)> {
-    use eredu_core::checkpoint::TensorDtype;
+    use oi_kit_inference_core::checkpoint::TensorDtype;
     let tensor = prompt.plain_token_tensor()?;
     let identity = B::prompt_tensor_identity(tensor)?;
     let [1, count] = identity.shape() else {
@@ -275,7 +276,7 @@ pub(super) fn estimate_pending_input<B: TextSnapshotNative>(
     input: Option<PendingTextInput<&crate::text_session_driver::TextPromptFor<B>, &B::Token>>,
 ) -> Result<Option<SnapshotEstimate>, B::Error>
 where
-    B::Error: From<eredu_core::BackendFailure>,
+    B::Error: From<oi_kit_inference_core::BackendFailure>,
 {
     let cursor_bytes = match input.as_ref() {
         Some(PendingTextInput::Prefill(prompt)) => prompt
@@ -283,7 +284,7 @@ where
             .map(|cursor| {
                 cursor
                     .retained_bytes()
-                    .map_err(eredu_core::BackendFailure::from_error)
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)
             })
             .transpose()?,
         _ => None,
@@ -333,9 +334,9 @@ pub(super) fn copy_pending_input<B: TextSnapshotNative>(
     B::Error,
 >
 where
-    B::Error: From<eredu_core::BackendFailure>,
+    B::Error: From<oi_kit_inference_core::BackendFailure>,
 {
-    use eredu_core::{BackendFailure, InputModality};
+    use oi_kit_inference_core::{BackendFailure, InputModality};
     if estimate_pending_input::<B>(input.as_ref().map(|input| match input {
         PendingTextInput::Prefill(prompt) => PendingTextInput::Prefill(*prompt),
         PendingTextInput::Decode(token) => PendingTextInput::Decode(*token),
@@ -358,9 +359,9 @@ where
             let copied = if prompt.prefill_cursor().is_some() {
                 prompt.clone()
             } else if let Some((tokens, _)) = plain_tokens::<B>(prompt) {
-                let parts = [eredu_core::PreparedInputPart::new(
+                let parts = [oi_kit_inference_core::PreparedInputPart::new(
                     InputModality::Text,
-                    eredu_core::PreparedInputPayload::TokenIds(B::copy_prompt_tensor(
+                    oi_kit_inference_core::PreparedInputPayload::TokenIds(B::copy_prompt_tensor(
                         backend, tokens,
                     )?),
                     [],
@@ -390,12 +391,14 @@ where
             B,
             Resources = R,
             Prefill = crate::text_session_driver::TextPromptFor<B>,
-            TextValues: eredu_core::backend::NativeTextValues<InputTensor = B::InputTensor>,
+            TextValues: oi_kit_inference_core::backend::NativeTextValues<
+                InputTensor = B::InputTensor,
+            >,
         > + TextTransactionMechanisms<Error = B::Error>,
     R: std::ops::DerefMut<Target = TextSessionResourcesFor<B, N>> + 'static,
     <N as TextSessionMechanisms<B>>::Model: InstalledTextState,
     TextSessionDriver<R, N>: NativeTextStateSession<B>
-        + eredu_core::backend::TextOperationDriver<
+        + oi_kit_inference_core::backend::TextOperationDriver<
             B,
             Prompt = crate::text_session_driver::TextPromptFor<B>,
             TextGenerationState = super::TextRequestFor<B>,
@@ -627,7 +630,7 @@ where
     B: TextSnapshotMechanisms,
     N: TextSessionMechanisms<B, Resources = R> + TextTransactionMechanisms<Error = B::Error>,
     R: std::ops::DerefMut<Target = TextSessionResourcesFor<B, N>> + 'static,
-    TextSessionDriver<R, N>: eredu_core::backend::TextOperationDriver<
+    TextSessionDriver<R, N>: oi_kit_inference_core::backend::TextOperationDriver<
         B,
         Prompt = crate::text_session_driver::TextPromptFor<B>,
         TextGenerationState = super::TextRequestFor<B>,
@@ -636,8 +639,8 @@ where
     fn sampling_score_kind(
         _: &ModelRuntime<B, TextSessionDriver<R, N>>,
         state: &super::TextRequestFor<B>,
-    ) -> eredu_core::refinement::PredictionScoreKind {
-        use eredu_core::refinement::PredictionScoreKind;
+    ) -> oi_kit_inference_core::refinement::PredictionScoreKind {
+        use oi_kit_inference_core::refinement::PredictionScoreKind;
         if matches!(state.sampling.decoding.mode, DecodingMode::Diffusion { .. }) {
             PredictionScoreKind::ConstrainedFinalization
         } else {

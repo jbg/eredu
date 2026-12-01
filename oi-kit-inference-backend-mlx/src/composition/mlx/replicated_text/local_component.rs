@@ -1,8 +1,8 @@
 //! MLX storage and completion mechanisms for local layerwise components.
 
 use crate::backend::runtime::cache::MlxCacheBackend;
-use eredu_core::backend::LocalComponentStorage;
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::backend::LocalComponentStorage;
+use oi_kit_inference_core::BackendFailure;
 
 use crate::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
 

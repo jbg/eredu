@@ -7,7 +7,7 @@
 
 use std::fmt::{self, Write};
 
-use eredu_text::tokenizer::write_python_json;
+use oi_kit_inference_text::tokenizer::write_python_json;
 use serde_json::Value;
 
 use crate::runtime::chat::tool_schema::parse_tools;

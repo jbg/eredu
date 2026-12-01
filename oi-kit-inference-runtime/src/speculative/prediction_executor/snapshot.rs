@@ -1,4 +1,4 @@
-use eredu_core::{execution_control::SnapshotEstimate, BackendFailure};
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, BackendFailure};
 
 pub(super) fn sequence_estimate<T>(
     states: &[T],
@@ -31,9 +31,13 @@ pub(super) fn sequence_copy<T>(
 /// Composes ordinary state membership; native producers own capacity facts.
 pub(super) fn sequence_memory<T>(
     states: &[T],
-    observe: impl Fn(&T) -> Option<eredu_core::speculative::SpeculativePredictionMemoryObservation>,
-) -> Option<eredu_core::speculative::SpeculativePredictionMemoryObservation> {
-    let mut result = eredu_core::speculative::SpeculativePredictionMemoryObservation {
+    observe: impl Fn(
+        &T,
+    ) -> Option<
+        oi_kit_inference_core::speculative::SpeculativePredictionMemoryObservation,
+    >,
+) -> Option<oi_kit_inference_core::speculative::SpeculativePredictionMemoryObservation> {
+    let mut result = oi_kit_inference_core::speculative::SpeculativePredictionMemoryObservation {
         layer_positions: Vec::new(),
         current_state_bytes: Some(0),
         peak_state_bytes: Some(0),

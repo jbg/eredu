@@ -1,7 +1,7 @@
 //! Inspect neutral Cartesian rank topology construction for MLX execution.
 
-use eredu_backend_mlx::native::DeviceAssignment;
-use eredu_core::{ParallelAxis, ParallelRankTopology, ParallelTopology};
+use oi_kit_inference_backend_mlx::native::DeviceAssignment;
+use oi_kit_inference_core::{ParallelAxis, ParallelRankTopology, ParallelTopology};
 use safemlx::{
     distributed::{self, Backend},
     DeviceType,

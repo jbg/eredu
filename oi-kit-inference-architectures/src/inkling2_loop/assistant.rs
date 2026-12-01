@@ -2,12 +2,12 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_nn::{
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, Error, GroupedNeuralBackend, ParameterVisitor, ParameterVisitorMut,
     Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     speculative::{
         ConditionedAssistant, ExternalAssistantCacheCheckpoint, ExternalAssistantConstruction,
         ExternalAssistantExecutionMechanisms, ExternalAssistantModel, ExternalAssistantTarget,
@@ -182,7 +182,7 @@ impl DsparkAssistantGeometry {
         })
     }
 
-    pub(super) fn build<B: eredu_nn::NeuralBackend>(
+    pub(super) fn build<B: oi_kit_inference_nn::NeuralBackend>(
         &self,
         ordinal: Option<usize>,
         context: &<B::Tensor as Tensor>::Context,
@@ -351,8 +351,11 @@ impl ExternalAssistantArchitecture for Inkling2DsparkAssistant {
 
     fn memory_topology(
         config: &Self::ModuleConfig,
-    ) -> Result<Option<eredu_runtime::memory_forecast::ConditionedPredictionTopology>, Error> {
-        use eredu_runtime::memory_forecast::{
+    ) -> Result<
+        Option<oi_kit_inference_runtime::memory_forecast::ConditionedPredictionTopology>,
+        Error,
+    > {
+        use oi_kit_inference_runtime::memory_forecast::{
             ConditionedContextStorage, ConditionedPredictionBody, ConditionedPredictionScoring,
             ConditionedPredictionTopology,
         };
@@ -401,7 +404,7 @@ impl ExternalAssistantArchitecture for Inkling2DsparkAssistant {
 
     fn execution_unit_layout(
         config: &Self::ModuleConfig,
-    ) -> Result<Option<eredu_runtime::ExecutionUnitLayout>, Error> {
+    ) -> Result<Option<oi_kit_inference_runtime::ExecutionUnitLayout>, Error> {
         Ok(Some(config.layout.clone()))
     }
 
@@ -440,7 +443,7 @@ impl ExternalAssistantArchitecture for Inkling2DsparkAssistant {
     }
 
     fn parameter_definition(config: &Self::Config) -> Result<Self::ParameterDefinition, String> {
-        use eredu_nn::LogicalParameterRole;
+        use oi_kit_inference_nn::LogicalParameterRole;
         let mut definition = AssistantParameterDeclarations::new();
         for slot in config.shapes.iter() {
             let key = &slot.key;
@@ -604,7 +607,7 @@ impl<M: ExternalAssistantExecutionMechanisms> ConditionedAssistant<M> for Inklin
                 .iter()
                 .map(|tap| {
                     M::transfer(tap, ExternalAssistantTransfer::TargetToDraft, context)?
-                        .cast_float(eredu_nn::TensorElementType::Bf16, neural)
+                        .cast_float(oi_kit_inference_nn::TensorElementType::Bf16, neural)
                         .map_err(M::neural_error)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -647,7 +650,7 @@ impl<M: ExternalAssistantExecutionMechanisms> ConditionedAssistant<M> for Inklin
             )?;
             let neural = M::neural_context(context, ExternalAssistantTensorPlacement::Draft);
             let embedding = embedding
-                .cast_float(eredu_nn::TensorElementType::Bf16, neural)
+                .cast_float(oi_kit_inference_nn::TensorElementType::Bf16, neural)
                 .map_err(M::neural_error)?;
             Some(
                 assistant
@@ -691,13 +694,16 @@ impl<M: ExternalAssistantExecutionMechanisms> ConditionedAssistant<M> for Inklin
 
     fn committed_context(
         state: &Self::TargetState,
-    ) -> Option<eredu_runtime::speculative::ConditionedContextObservation<'_, M::Tensor>> {
-        Some(eredu_runtime::speculative::ConditionedContextObservation {
-            positions: u64::try_from(state.committed.end()).ok()?,
-            projected: state.committed.tensors().collect(),
-            pending: Vec::new(),
-            metadata_bytes: Some(std::mem::size_of::<Self::TargetState>() as u64),
-        })
+    ) -> Option<oi_kit_inference_runtime::speculative::ConditionedContextObservation<'_, M::Tensor>>
+    {
+        Some(
+            oi_kit_inference_runtime::speculative::ConditionedContextObservation {
+                positions: u64::try_from(state.committed.end()).ok()?,
+                projected: state.committed.tensors().collect(),
+                pending: Vec::new(),
+                metadata_bytes: Some(std::mem::size_of::<Self::TargetState>() as u64),
+            },
+        )
     }
 
     fn snapshot_bytes(state: &Self::TargetState) -> Option<u64> {

@@ -43,13 +43,15 @@ pub use positions::{
 pub fn expert_realization_plan(
     declaration: &Declaration,
     geometry: Option<&LocalGeometry>,
-    topology: eredu_core::ParallelRankTopology,
-) -> Result<Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>, eredu_nn::Error>
-{
+    topology: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<
+    Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
+    oi_kit_inference_nn::Error,
+> {
     if let Some(geometry) = geometry {
         geometry
             .validate_for(declaration)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
     }
     super::expert_realization_plan(
         declaration.text_declaration(),

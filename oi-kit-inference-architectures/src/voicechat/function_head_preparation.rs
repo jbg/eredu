@@ -1,20 +1,20 @@
 //! Cold exact binding plans for independently leased function head units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use std::collections::BTreeMap;
 
 use super::function_head_layered::BoundFunctionHead;
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{RecipeDtype, RecipeError},
     store::{SharedCheckpointSource, StoreError},
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_runtime::{ComponentPreparationError, LocalModelLayout, PreparedComponent};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_runtime::{ComponentPreparationError, LocalModelLayout, PreparedComponent};
 
 use super::{
     artifact::{ParameterAdmission, RetainedVoiceChatArtifacts},
@@ -49,10 +49,12 @@ pub enum FunctionHeadPreparationError {
     Parallel(String),
     /// Selected communication cannot supply bounded failure agreement or gathering.
     #[error(transparent)]
-    Coordination(#[from] eredu_runtime::replicated_execution::CollectiveCoordinationError),
+    Coordination(
+        #[from] oi_kit_inference_runtime::replicated_execution::CollectiveCoordinationError,
+    ),
     /// An exact tensor communication requirement is malformed.
     #[error(transparent)]
-    Manifest(#[from] eredu_core::communication::CommunicationManifestError),
+    Manifest(#[from] oi_kit_inference_core::communication::CommunicationManifestError),
     /// An admitted parameter disagrees with architecture or recipe geometry.
     #[error("VoiceChat function head parameter {0} has inconsistent geometry")]
     Geometry(String),
@@ -116,10 +118,11 @@ impl PreparedFunctionHeadBindings {
                 // Floating parameters use F32 arithmetic; packed matrix storage
                 // retains its admitted encoding and ordinary companion bindings.
                 if matches!(parameter.output.dtype, RecipeDtype::F16 | RecipeDtype::BF16) {
-                    parameter.recipe = eredu_checkpoint::recipe::DerivedWeightRecipe::Cast {
-                        input: Box::new(parameter.recipe),
-                        dtype: RecipeDtype::F32,
-                    };
+                    parameter.recipe =
+                        oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Cast {
+                            input: Box::new(parameter.recipe),
+                            dtype: RecipeDtype::F32,
+                        };
                     parameter.output = parameter.recipe.infer(source.as_ref())?;
                 }
                 parameter.materialization_peak_bytes = parameter
@@ -151,14 +154,14 @@ impl PreparedFunctionHeadBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundFunctionHead<B, H::UnitPolicy<FunctionHead<B>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -191,7 +194,7 @@ impl PreparedFunctionHeadBindings {
             None => FunctionHeadKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
         BoundFunctionHead::bind(
             architecture,
@@ -209,7 +212,7 @@ impl PreparedFunctionHeadBindings {
     /// or validates an already retained selection against the exact topology.
     pub fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), FunctionHeadPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -276,7 +279,7 @@ impl PreparedFunctionHeadBindings {
     }
 
     /// Complete semantic declaration retained through precision and placement selection.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         self.prepared.declaration().definition()
     }
 
@@ -286,7 +289,7 @@ impl PreparedFunctionHeadBindings {
     ) -> (
         FunctionHeadDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {
@@ -302,13 +305,15 @@ impl PreparedFunctionHeadBindings {
 /// Actual batch/sequence extents remain bounded by the retained communication authority.
 pub fn validate_parallel_communication(
     dimensions: FunctionHeadDimensions,
-    manifest: &eredu_core::communication::CommunicationManifest,
-    group: eredu_core::CollectiveGroupId,
+    manifest: &oi_kit_inference_core::communication::CommunicationManifest,
+    group: oi_kit_inference_core::CollectiveGroupId,
 ) -> Result<(), FunctionHeadPreparationError> {
-    use eredu_core::checkpoint::TensorDtype;
-    use eredu_core::communication::CommunicationOperation;
-    use eredu_core::communication::{CommunicationOperationRequirement, CommunicationTensorLimits};
-    use eredu_runtime::replicated_execution::validate_collective_coordination;
+    use oi_kit_inference_core::checkpoint::TensorDtype;
+    use oi_kit_inference_core::communication::CommunicationOperation;
+    use oi_kit_inference_core::communication::{
+        CommunicationOperationRequirement, CommunicationTensorLimits,
+    };
+    use oi_kit_inference_runtime::replicated_execution::validate_collective_coordination;
     dimensions.validate()?;
     let selected = validate_collective_coordination(manifest, group, [])?;
     let vocabulary = dimensions.vocabulary as usize;

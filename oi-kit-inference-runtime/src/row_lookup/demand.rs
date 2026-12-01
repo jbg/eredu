@@ -1,7 +1,7 @@
 //! Exact row-resource addressing projected from the retained cold descriptor.
 use super::RowLookupDescriptor;
 use crate::{AddressableBankDemandError, ParameterBankKey};
-use eredu_core::residency::OffloadUnitId;
+use oi_kit_inference_core::residency::OffloadUnitId;
 use std::collections::BTreeSet;
 
 /// Admitted row demand and exact source-backed residency IDs in request order.

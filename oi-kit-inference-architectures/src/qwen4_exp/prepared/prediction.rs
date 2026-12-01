@@ -26,9 +26,11 @@ impl PreparedTarget {
         if self.spec.config.prediction.is_none() {
             return Err(PreparationError::MissingPrediction);
         }
-        let bank = eredu_runtime::RoutedBankId::new(u32::try_from(self.tables.len() + 1).map_err(
-            |_| PreparationError::Contract("prediction bank identity exceeds u32".into()),
-        )?);
+        let bank = oi_kit_inference_runtime::RoutedBankId::new(
+            u32::try_from(self.tables.len() + 1).map_err(|_| {
+                PreparationError::Contract("prediction bank identity exceeds u32".into())
+            })?,
+        );
         let parameters = self
             .prediction_parameters
             .as_ref()

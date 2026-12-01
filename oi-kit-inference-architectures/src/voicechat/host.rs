@@ -5,7 +5,7 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use eredu_text::tokenizer::{token_id_vocabulary, Tokenizer};
+use oi_kit_inference_text::tokenizer::{token_id_vocabulary, Tokenizer};
 
 use super::{
     artifact::RetainedVoiceChatArtifacts,

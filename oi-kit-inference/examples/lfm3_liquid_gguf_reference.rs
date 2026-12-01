@@ -1,17 +1,19 @@
 //! Compares released Audio GGUF synthesis with the pinned llama.cpp PCM runner.
-use eredu_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext;
+use oi_kit_inference_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext;
 
-use eredu_architectures::lfm3::audio::{AdmittedAudioGguf, Declaration, DepthDeclaration};
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_backend_mlx::{
+use oi_kit_inference_architectures::lfm3::audio::{
+    AdmittedAudioGguf, Declaration, DepthDeclaration,
+};
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_backend_mlx::{
     backend::{nn::shared::MlxNeuralBackend, ExecutionContext},
     MlxTensor,
 };
-use eredu_checkpoint::recipe::{DerivedWeightRecipe, RecipeDtype};
-use eredu_codec::liquid::{Config, Declaration as CodecDeclaration, NeuralDecoder};
-use eredu_gguf::{Checkpoint, CheckpointHeader, Limits};
-use eredu_nn::Tensor;
-use eredu_runtime::state::HybridState;
+use oi_kit_inference_checkpoint::recipe::{DerivedWeightRecipe, RecipeDtype};
+use oi_kit_inference_codec::liquid::{Config, Declaration as CodecDeclaration, NeuralDecoder};
+use oi_kit_inference_gguf::{Checkpoint, CheckpointHeader, Limits};
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::state::HybridState;
 use safemlx::{Device, DeviceType};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -85,30 +87,32 @@ fn main() -> Result<(), Box<dyn Error>> {
             dtype: RecipeDtype::F32,
         };
     }
-    let bindings = eredu_runtime::bind_module_recipe_subset(
+    let bindings = oi_kit_inference_runtime::bind_module_recipe_subset(
         &model,
         decoder.source().as_ref(),
         &mut recipes,
         std::collections::BTreeSet::new(),
         |_| false,
-        <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<
+        <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
             MlxNeuralBackend,
         >>::parameter_target,
     )?;
-    let arrays = eredu_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
+    let arrays = oi_kit_inference_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
         decoder.source().as_ref(),
         &bindings,
         |owners| {
-            eredu_runtime::materialize_parameter_owners(
+            oi_kit_inference_runtime::materialize_parameter_owners(
                 decoder.source().as_ref(),
                 owners.iter().copied(),
                 &mut MlxParameterMaterializationContext::new(stream, stream),
             )
         },
     )?;
-    eredu_runtime::bind_materialized_unit(
+    oi_kit_inference_runtime::bind_materialized_unit(
         &mut model,
-        eredu_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(arrays)?,
+        oi_kit_inference_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(
+            arrays,
+        )?,
     )?;
 
     let neural = HybridState::<MlxCacheBackend>::device(codec.decoder_state_layout().clone(), &[])?;

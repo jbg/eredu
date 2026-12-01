@@ -1,6 +1,6 @@
 //! MLX routed-expert mechanisms shared by distributed composition.
 
-use eredu_nn::tensor_movement::ExpertRouteTensorMovement;
+use oi_kit_inference_nn::tensor_movement::ExpertRouteTensorMovement;
 use safemlx::{ops::zeros_dtype, Array, Stream};
 
 use crate::{backend::error::Error, MlxTensor};
@@ -105,7 +105,7 @@ impl ExpertRouteTensorMovement<MlxTensor> for MlxExpertRouteTensorMovement {
         value: MlxTensor,
         destination_rows: &[usize],
         output_rows: usize,
-        reduction: eredu_nn::GroupReduction,
+        reduction: oi_kit_inference_nn::GroupReduction,
     ) -> Result<MlxTensor, Self::Error> {
         if value.as_array().ndim() != 2
             || usize::try_from(value.as_array().dim(0)).ok() != Some(destination_rows.len())
@@ -123,7 +123,7 @@ impl ExpertRouteTensorMovement<MlxTensor> for MlxExpertRouteTensorMovement {
             value.as_array().dtype(),
             &self.stream,
         )?;
-        if reduction == eredu_nn::GroupReduction::SequentialGroupOrder {
+        if reduction == oi_kit_inference_nn::GroupReduction::SequentialGroupOrder {
             // Each wave has at most one contribution per destination. Keeping
             // additions in separate operations preserves rounding after every
             // contribution without serializing unrelated source rows.

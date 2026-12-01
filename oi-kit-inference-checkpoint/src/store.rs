@@ -152,7 +152,7 @@ pub trait EncodedTensorLease: Send + Sync + 'static {
     fn encoded_bytes(&self) -> Option<&[u8]>;
 }
 
-/// Type-erased neutral lease covering the checkpoint formats supported by Eredu.
+/// Type-erased neutral lease covering the checkpoint formats supported by oi-kit-inference.
 #[derive(Debug, Clone)]
 pub enum CheckpointLease {
     /// Buffered SafeTensors bytes.

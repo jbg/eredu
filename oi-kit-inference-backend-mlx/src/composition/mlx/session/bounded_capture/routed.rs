@@ -41,8 +41,11 @@ impl RoutedReadout<MlxTensor> for NativeRoutedReadout<'_> {
         columns: &[u64],
     ) -> Result<TensorObservation, Error> {
         if columns.is_empty() {
-            return TensorObservation::new(vec![0], eredu_core::TensorObservationData::F32(vec![]))
-                .map_err(Error::observation);
+            return TensorObservation::new(
+                vec![0],
+                oi_kit_inference_core::TensorObservationData::F32(vec![]),
+            )
+            .map_err(Error::observation);
         }
         let row = i32::try_from(row).map_err(|_| CaptureError::Overflow)?;
         let values = tensor

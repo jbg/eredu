@@ -1,13 +1,13 @@
 //! Speech embedding replacement through the shared LFM3 decoder traversal.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::AudioTokens;
 use crate::lfm3::{LayeredModel, Lfm3Input};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, Error, GroupedNeuralBackend, Index, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     LayerRuntimeState, LayerwisePolicy, LayerwiseRuntime, LayerwiseRuntimeError, ResidentRuntime,
     RuntimeStateComponents,
 };
@@ -151,7 +151,7 @@ impl<'a, T: Tensor> AudioPrompt<'a, T> {
         context: &T::Context,
     ) -> Result<T, LayerwiseRuntimeError<Error, P::Error>>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend<Tensor = T>
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend<Tensor = T>
             + DistributedNeuralBackend
             + SubmissionBackend<Executor = T::Context>,
         S: LayerRuntimeState<B>,
@@ -185,7 +185,7 @@ impl<'a, T: Tensor> AudioPrompt<'a, T> {
         }
         for tensor in [self.input, self.output].into_iter().flatten() {
             for value in tensor
-                .cast_float(eredu_nn::TensorElementType::F32, context)?
+                .cast_float(oi_kit_inference_nn::TensorElementType::F32, context)?
                 .to_f32_vec(context)?
             {
                 digest.update(value.to_bits().to_le_bytes());

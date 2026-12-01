@@ -2,7 +2,7 @@
 
 use super::{ChunkedPrefillRequest, PrefillCursor, PrefillStep, RetainedPrefillCursor};
 use crate::{composite_execution::CompositeArchitecture, RuntimeState};
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::{any::Any, ops::Range};
 
 /// Progress or retention information unavailable for an erased prefill cursor.
@@ -19,13 +19,13 @@ pub enum PrefillCursorError {
     Progress(Box<dyn std::error::Error + Send + Sync>),
     /// The cursor's retained roots could not be measured.
     #[error(transparent)]
-    Storage(#[from] eredu_nn::Error),
+    Storage(#[from] oi_kit_inference_nn::Error),
     /// An exact metadata size or tensor size was unavailable or overflowed.
     #[error("retained prefill cursor storage is unavailable")]
     RetentionUnavailable,
 }
 
-impl From<PrefillCursorError> for eredu_core::BackendFailure {
+impl From<PrefillCursorError> for oi_kit_inference_core::BackendFailure {
     fn from(error: PrefillCursorError) -> Self {
         match error {
             PrefillCursorError::NotFinal | PrefillCursorError::Foreign => {
@@ -95,7 +95,7 @@ impl ErasedPrefillCursor {
                 values
                     .into_iter()
                     .try_fold(std::mem::size_of_val(cursor), |bytes, value| {
-                        let logical = eredu_nn::tensor_storage::logical_bytes(
+                        let logical = oi_kit_inference_nn::tensor_storage::logical_bytes(
                             value.shape(),
                             value.element_type(),
                         )?;

@@ -5,26 +5,26 @@ use std::{
     marker::PhantomData,
 };
 
-use eredu_nn::tensor_movement::IndexedMovement;
-use eredu_nn::{
+use oi_kit_inference_nn::tensor_movement::IndexedMovement;
+use oi_kit_inference_nn::{
     GroupSelection, GroupedGatedProductOperator, GroupedLinearOperator, GroupedNeuralBackend,
     GroupedRelu2Operator, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     AddressableGroupedBank, ParameterBankAcquisition, ParameterBankKey, ParameterProvider,
     RoutedBankId, RoutedExpertRequest,
 };
 
 use crate::{ExpertRealizationPlan, ExpertResidencyCatalog};
 
-pub use eredu_runtime::expert_residency::{RoutedGroupedPlan, RoutedGroupedSpec};
+pub use oi_kit_inference_runtime::expert_residency::{RoutedGroupedPlan, RoutedGroupedSpec};
 
 mod banks;
 pub use banks::{PlannedAddressableBank, PlannedResidentBank};
 
 /// Checked text modules with the exact selected routed bank plans.
 pub type PreparedRoutedTextArchitecture<A> =
-    eredu_runtime::executable_binding::routed_session::PreparedRoutedTextArchitecture<
+    oi_kit_inference_runtime::executable_binding::routed_session::PreparedRoutedTextArchitecture<
         A,
         SelectedRoutedBank,
     >;
@@ -38,13 +38,13 @@ pub enum RoutedTextPreparationError {
     Ineligible,
     /// Primary and independently materialized companion identities overlap.
     #[error(transparent)]
-    Materialization(#[from] eredu_runtime::MaterializationTaskIndexError),
+    Materialization(#[from] oi_kit_inference_runtime::MaterializationTaskIndexError),
     /// Exact generated output geometry or ownership disagrees.
     #[error(transparent)]
-    MaterializationContract(#[from] eredu_runtime::ReplicatedTextContractError),
+    MaterializationContract(#[from] oi_kit_inference_runtime::ReplicatedTextContractError),
     /// Selected member geometry or payload accounting disagrees.
     #[error(transparent)]
-    BankGeometry(#[from] eredu_runtime::AddressableBankMemberError),
+    BankGeometry(#[from] oi_kit_inference_runtime::AddressableBankMemberError),
     /// Requirements, artifact provenance, selected formats, or modules disagreed.
     #[error("invalid replicated routed text preparation: {0}")]
     Invalid(String),
@@ -52,10 +52,10 @@ pub enum RoutedTextPreparationError {
 
 fn selected_member_geometry(
     unit: &crate::ExpertResidencyUnit,
-    tasks: &eredu_runtime::MaterializationTaskIndex<'_>,
-) -> Result<eredu_runtime::AddressableBankFootprint, RoutedTextPreparationError> {
+    tasks: &oi_kit_inference_runtime::MaterializationTaskIndex<'_>,
+) -> Result<oi_kit_inference_runtime::AddressableBankFootprint, RoutedTextPreparationError> {
     let invalid = RoutedTextPreparationError::Invalid;
-    let footprint = eredu_runtime::AddressableBankFootprint::try_from_parameters(
+    let footprint = oi_kit_inference_runtime::AddressableBankFootprint::try_from_parameters(
         unit.identity(),
         unit.parameters().iter().map(|parameter| {
             let metadata = parameter.metadata().ok_or_else(|| {
@@ -71,7 +71,7 @@ fn selected_member_geometry(
                 ))
             })?;
             let parameter_bytes = if task.lowering().transforms_payload() {
-                if metadata.dtype() != &eredu_checkpoint::recipe::RecipeDtype::F4
+                if metadata.dtype() != &oi_kit_inference_checkpoint::recipe::RecipeDtype::F4
                     && !matches!(
                         parameter.role(),
                         crate::ExpertParameterRole::QuantizableProjection { .. }
@@ -90,13 +90,13 @@ fn selected_member_geometry(
                 })?;
                 if matches!(
                     quantization,
-                    eredu_checkpoint::WeightQuantization::GgufIQuant { .. }
+                    oi_kit_inference_checkpoint::WeightQuantization::GgufIQuant { .. }
                 ) {
                     return Err(invalid(
                         "load-time addressable transformation cannot select GGUF IQuant".into(),
                     ));
                 }
-                eredu_runtime::selected_addressable_parameter_bytes(task, metadata)?
+                oi_kit_inference_runtime::selected_addressable_parameter_bytes(task, metadata)?
             } else {
                 metadata.byte_len()
             };
@@ -114,9 +114,9 @@ fn selected_member_geometry(
 
 pub(crate) fn project_addressable_members(
     catalog: &ExpertResidencyCatalog,
-    selected: &eredu_runtime::SelectedReplicatedTextRealization,
-) -> Result<Vec<eredu_runtime::AddressableBankMember>, RoutedTextPreparationError> {
-    let mut tasks = eredu_runtime::replicated_text_materialization_tasks(selected)
+    selected: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+) -> Result<Vec<oi_kit_inference_runtime::AddressableBankMember>, RoutedTextPreparationError> {
+    let mut tasks = oi_kit_inference_runtime::replicated_text_materialization_tasks(selected)
         .map_err(|error| RoutedTextPreparationError::Invalid(error.to_string()))?;
     tasks.extend_from_slice(selected.auxiliary_materialization_tasks());
     project_addressable_members_with_tasks(catalog, selected, &tasks)
@@ -124,35 +124,35 @@ pub(crate) fn project_addressable_members(
 
 pub(crate) fn project_addressable_members_with_tasks(
     catalog: &ExpertResidencyCatalog,
-    selected: &eredu_runtime::SelectedReplicatedTextRealization,
-    tasks: &[eredu_runtime::ReplicatedTextMaterializationTask],
-) -> Result<Vec<eredu_runtime::AddressableBankMember>, RoutedTextPreparationError> {
+    selected: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    tasks: &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
+) -> Result<Vec<oi_kit_inference_runtime::AddressableBankMember>, RoutedTextPreparationError> {
     project_bank_members_with_tasks(catalog, selected, tasks, false)
 }
 
 /// Composite providers invoke both routed and separately replicated shared banks.
 pub(crate) fn project_composite_bank_members_with_tasks(
     catalog: &ExpertResidencyCatalog,
-    selected: &eredu_runtime::SelectedReplicatedTextRealization,
-    tasks: &[eredu_runtime::ReplicatedTextMaterializationTask],
-) -> Result<Vec<eredu_runtime::AddressableBankMember>, RoutedTextPreparationError> {
+    selected: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    tasks: &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
+) -> Result<Vec<oi_kit_inference_runtime::AddressableBankMember>, RoutedTextPreparationError> {
     project_bank_members_with_tasks(catalog, selected, tasks, true)
 }
 
 fn project_bank_members_with_tasks(
     catalog: &ExpertResidencyCatalog,
-    selected: &eredu_runtime::SelectedReplicatedTextRealization,
-    tasks: &[eredu_runtime::ReplicatedTextMaterializationTask],
+    selected: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    tasks: &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
     include_replicated: bool,
-) -> Result<Vec<eredu_runtime::AddressableBankMember>, RoutedTextPreparationError> {
-    let selected_tasks = eredu_runtime::MaterializationTaskIndex::new(
+) -> Result<Vec<oi_kit_inference_runtime::AddressableBankMember>, RoutedTextPreparationError> {
+    let selected_tasks = oi_kit_inference_runtime::MaterializationTaskIndex::new(
         selected
             .materialization_tasks()
             .iter()
             .chain(selected.auxiliary_materialization_tasks()),
     )?;
-    let exact_tasks = eredu_runtime::MaterializationTaskIndex::new(tasks)?;
-    let mut shared_tasks = eredu_runtime::AddressableBankTaskCache::new(&exact_tasks);
+    let exact_tasks = oi_kit_inference_runtime::MaterializationTaskIndex::new(tasks)?;
+    let mut shared_tasks = oi_kit_inference_runtime::AddressableBankTaskCache::new(&exact_tasks);
     let mut members = Vec::with_capacity(catalog.units().len());
     for unit in catalog.units() {
         if !include_replicated
@@ -192,13 +192,13 @@ fn project_bank_members_with_tasks(
             })?;
             let transforms = task.lowering().transforms_payload();
             let selected_bytes = if transforms {
-                eredu_runtime::selected_addressable_parameter_bytes(task, metadata)
+                oi_kit_inference_runtime::selected_addressable_parameter_bytes(task, metadata)
                     .map_err(|error| RoutedTextPreparationError::Invalid(error.to_string()))?
             } else {
                 metadata.byte_len()
             };
             let companions = if transforms
-                && metadata.dtype() != &eredu_checkpoint::recipe::RecipeDtype::F4
+                && metadata.dtype() != &oi_kit_inference_checkpoint::recipe::RecipeDtype::F4
             {
                 match parameter.role() {
                     crate::ExpertParameterRole::QuantizableProjection {
@@ -213,7 +213,7 @@ fn project_bank_members_with_tasks(
                                 ))
                             })?;
                         Some(
-                                eredu_core::residency::parameter_binding::QuantizationCompanionBindings::new(
+                                oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings::new(
                                     scales_binding,
                                     quantization.has_biases().then(|| biases_binding.clone()),
                                 )
@@ -254,7 +254,7 @@ fn project_bank_members_with_tasks(
                 },
             )?;
             parameters.push(
-                eredu_runtime::AddressableBankParameter::from_shared_task(
+                oi_kit_inference_runtime::AddressableBankParameter::from_shared_task(
                     parameter.binding_name(),
                     shared_task,
                     parameter.recipe().clone(),
@@ -267,10 +267,10 @@ fn project_bank_members_with_tasks(
         }
         let distribution = match unit.distribution() {
             crate::ExpertResidencyDistribution::Replicated => {
-                eredu_runtime::AddressableBankDistribution::Replicated
+                oi_kit_inference_runtime::AddressableBankDistribution::Replicated
             }
             crate::ExpertResidencyDistribution::ExpertParallel => {
-                eredu_runtime::AddressableBankDistribution::ExpertParallel
+                oi_kit_inference_runtime::AddressableBankDistribution::ExpertParallel
             }
             _ => {
                 return Err(RoutedTextPreparationError::Invalid(
@@ -278,16 +278,19 @@ fn project_bank_members_with_tasks(
                 ))
             }
         };
-        let placement = eredu_runtime::AddressableBankMemberPlacement::new(
+        let placement = oi_kit_inference_runtime::AddressableBankMemberPlacement::new(
             unit.owner_group().clone(),
             unit.owner_unit(),
             unit.unit_path(),
             distribution,
         )
         .map_err(|error| RoutedTextPreparationError::Invalid(error.to_string()))?;
-        let member =
-            eredu_runtime::AddressableBankMember::new(unit.identity(), placement, parameters)
-                .map_err(|error| RoutedTextPreparationError::Invalid(error.to_string()))?;
+        let member = oi_kit_inference_runtime::AddressableBankMember::new(
+            unit.identity(),
+            placement,
+            parameters,
+        )
+        .map_err(|error| RoutedTextPreparationError::Invalid(error.to_string()))?;
         if member.source_bytes() != source_bytes {
             return Err(RoutedTextPreparationError::Invalid(format!(
                 "addressable member {:?} source bytes differ from its exact tasks",
@@ -334,7 +337,7 @@ pub(crate) fn validate_selected_routed_handoff(
 }
 
 fn addressable_parameter_targets<O>(
-    residency: eredu_runtime::ParameterBankResidency,
+    residency: oi_kit_inference_runtime::ParameterBankResidency,
     _plan: &ExpertRealizationPlan<O::Spec>,
     catalog: &ExpertResidencyCatalog,
 ) -> std::collections::BTreeSet<String>
@@ -343,7 +346,7 @@ where
 {
     if matches!(
         residency,
-        eredu_runtime::ParameterBankResidency::IndependentCache(_)
+        oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(_)
     ) {
         catalog
             .units()
@@ -360,7 +363,9 @@ where
 }
 
 fn k2_horizon_args(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
 ) -> Option<&crate::k2_horizon::ModelArgs> {
     match (
         inspection.architecture_plan().safetensors_architecture(),
@@ -379,7 +384,9 @@ fn k2_horizon_args(
 }
 
 pub(crate) fn diffusion_args(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
 ) -> Option<&crate::diffusion_gemma::FamilyConfig> {
     match (
         inspection.architecture_plan().safetensors_architecture(),
@@ -398,15 +405,17 @@ pub(crate) fn diffusion_args(
 }
 
 fn prepare_diffusion_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<PreparedRoutedTextArchitecture<crate::diffusion_gemma::model::TextModel<B>>, String>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::ReadOnlyAttentionCache<B::Tensor>,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
 {
     let crate::replicated_text::ReplicatedTextExecutionClass::Routed(expected) =
         crate::replicated_text::replicated_text_execution_class(inspection)
@@ -415,10 +424,10 @@ where
         return Err("iterative routed construction requires grouped-bank selection".into());
     };
     validate_selected_routed_handoff(&expected, &selected).map_err(|error| error.to_string())?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|error| error.to_string())?;
     let config = diffusion_args(inspection).ok_or("missing admitted diffusion geometry")?;
@@ -451,7 +460,7 @@ where
     )
     .map_err(|error| error.to_string())?;
     if expected.text().block_refinement()
-        != eredu_runtime::ReplicatedTextArchitecture::<B, S>::block_refinement_geometry(
+        != oi_kit_inference_runtime::ReplicatedTextArchitecture::<B, S>::block_refinement_geometry(
             &architecture,
         )
     {
@@ -471,22 +480,24 @@ where
 }
 
 fn prepare_k2_horizon_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<PreparedRoutedTextArchitecture<crate::k2_horizon::LayeredModel<B>>, String>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| error.to_string())?;
     validate_selected_routed_handoff(&expected, &selected).map_err(|error| error.to_string())?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|error| error.to_string())?;
     let args = k2_horizon_args(inspection).ok_or("expected K2 Horizon configuration")?;
@@ -550,28 +561,30 @@ fn qwen_routed_args(
 }
 
 fn prepare_qwen_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<
     PreparedRoutedTextArchitecture<crate::qwen::RoutedLayeredModel<B>>,
     RoutedTextPreparationError,
 >
 where
-    B: eredu_nn::GroupedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = qwen_routed_args(inspection.architecture_plan())
@@ -645,28 +658,30 @@ where
 }
 
 fn prepare_gpt_oss_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<
     PreparedRoutedTextArchitecture<crate::gpt_oss::LayeredModel<B>>,
     RoutedTextPreparationError,
 >
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = match (
@@ -748,25 +763,28 @@ where
 }
 
 fn prepare_lfm2_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<PreparedRoutedTextArchitecture<crate::lfm2::LayeredModel<B>>, RoutedTextPreparationError>
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = match (
@@ -809,7 +827,7 @@ where
             let declaration = inspection
                 .architecture_plan()
                 .lfm2_declaration(args)
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
             let definition =
                 retained.project_parameters(declaration.definition().parameters().clone())?;
             crate::lfm2::CompleteLfm2Kernel::<B>::from_selected_declaration(
@@ -869,31 +887,33 @@ where
 }
 
 fn prepare_kimi_linear_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<
     PreparedRoutedTextArchitecture<crate::kimi_linear::LayeredModel<B>>,
     RoutedTextPreparationError,
 >
 where
-    B: eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState:
-        eredu_runtime::RuntimeStateComponents<B> + eredu_nn::CompressedAttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = match (
@@ -940,7 +960,7 @@ where
             let declaration = inspection
                 .architecture_plan()
                 .kimi_declaration(args)
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
             let definition =
                 retained.project_parameters(declaration.definition().parameters().clone())?;
             crate::kimi_linear::CompleteKimiKernel::<B>::from_selected_declaration(
@@ -1000,28 +1020,31 @@ where
 }
 
 fn prepare_qwen_hybrid_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<
     PreparedRoutedTextArchitecture<crate::qwen::hybrid::LayeredModel<B>>,
     RoutedTextPreparationError,
 >
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = match (
@@ -1109,27 +1132,29 @@ where
 }
 
 fn prepare_deepseek_v3_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<PreparedRoutedTextArchitecture<crate::deepseek::v3::Model<B>>, RoutedTextPreparationError>
 where
-    B: eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::CompressedAttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = match (
@@ -1213,27 +1238,29 @@ where
 }
 
 fn prepare_deepseek_v4_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<PreparedRoutedTextArchitecture<crate::deepseek::v4::Model<B>>, RoutedTextPreparationError>
 where
-    B: eredu_nn::HyperNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    B: oi_kit_inference_nn::HyperNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = match (
@@ -1317,28 +1344,31 @@ where
 }
 
 fn prepare_nemotron_h_routed_text_architecture<B, S>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<
     PreparedRoutedTextArchitecture<crate::nemotron_h::LayeredModel<B>>,
     RoutedTextPreparationError,
 >
 where
-    B: eredu_nn::GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     let expected = routed_text_requirements(inspection).map_err(|error| match error {
         RoutedTextRequirementsError::Ineligible => RoutedTextPreparationError::Ineligible,
         RoutedTextRequirementsError::Invalid(detail) => RoutedTextPreparationError::Invalid(detail),
     })?;
     validate_selected_routed_handoff(&expected, &selected)?;
-    eredu_runtime::validate_checkpoint_handoff(
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
         expected.text(),
         store.as_ref(),
-        eredu_runtime::SourceHandoffScope::Primary,
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
     )
     .map_err(|handoff| RoutedTextPreparationError::Invalid(handoff.to_string()))?;
     let args = match (
@@ -1385,7 +1415,7 @@ where
             let declaration = inspection
                 .architecture_plan()
                 .nemotron_declaration(args)
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
             let definition =
                 retained.project_parameters(declaration.definition().parameters().clone())?;
             crate::nemotron_h::CompleteNemotronKernel::<B>::from_selected_declaration(
@@ -1445,19 +1475,19 @@ where
 
 /// Constructs an admitted ReLU-squared routed family and invokes a generic visitor.
 pub fn visit_relu2_routed_text_architecture<B, S, V>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     V: RoutedTextArchitectureVisitor<B, S, SelectedRoutedBank>,
 {
     let prepared = prepare_nemotron_h_routed_text_architecture::<B, S>(
@@ -1470,15 +1500,15 @@ where
     bind_selected_routed_text(prepared, store, visitor)
 }
 
-pub use eredu_runtime::executable_binding::routed_session::{
+pub use oi_kit_inference_runtime::executable_binding::routed_session::{
     RoutedPredictionProfileDispatcher, RoutedPredictionTargetVisitor,
     RoutedTextArchitectureVisitor, RoutedTextDispatchError,
 };
 
 fn routed_session_error<E: std::fmt::Display>(
-    error: eredu_runtime::executable_binding::PreparedExecutionError<E>,
+    error: oi_kit_inference_runtime::executable_binding::PreparedExecutionError<E>,
 ) -> RoutedTextDispatchError<E> {
-    use eredu_runtime::executable_binding::PreparedExecutionError;
+    use oi_kit_inference_runtime::executable_binding::PreparedExecutionError;
     match error {
         PreparedExecutionError::Backend(error) => RoutedTextDispatchError::Backend(error),
         PreparedExecutionError::Architecture(error) => RoutedTextDispatchError::Architecture(error),
@@ -1488,23 +1518,23 @@ fn routed_session_error<E: std::fmt::Display>(
 
 pub(crate) fn bind_selected_routed_text<B, S, A, V>(
     prepared: PreparedRoutedTextArchitecture<A>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     visitor: V,
 ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::GroupedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    A: eredu_runtime::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
-        + eredu_runtime::RoutedLayeredArchitecture<B, S>
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::GroupedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    A: oi_kit_inference_runtime::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>
         + 'static,
     A::StaticModules: Clone,
     V: RoutedTextArchitectureVisitor<B, S, SelectedRoutedBank>,
 {
     let mechanisms = visitor.session_mechanisms(store.clone());
     let (session, facts) =
-        eredu_runtime::executable_binding::routed_session::construct_selected_routed_session(
+        oi_kit_inference_runtime::executable_binding::routed_session::construct_selected_routed_session(
             &visitor,
             prepared,
             mechanisms,
@@ -1513,44 +1543,44 @@ where
             &[],
         )
         .map_err(routed_session_error)?;
-    let executable = eredu_runtime::executable_binding::routed_session::bind_routed_text(
+    let executable = oi_kit_inference_runtime::executable_binding::routed_session::bind_routed_text(
         &visitor,
         session,
         facts,
         (),
     );
-    Ok(eredu_runtime::executable_binding::install_text_route::<
-        V::BoundRouted<A>,
-        _,
-        _,
-    >(executable))
+    Ok(
+        oi_kit_inference_runtime::executable_binding::install_text_route::<V::BoundRouted<A>, _, _>(
+            executable,
+        ),
+    )
 }
 
 /// Selects, constructs, and pairs an admitted routed prediction target
 /// without requiring backend family inspection.
 pub fn dispatch_routed_prediction_target_architecture<B, M, D>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
     selected: SelectedRoutedTextRealization,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     dispatcher: D,
 ) -> Result<D::Output, RoutedTextDispatchError<D::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
     D: RoutedPredictionProfileDispatcher<B, M, SelectedRoutedBank>,
-    <D::GatedState as eredu_runtime::LayerRuntimeState<B>>::LayerState:
-        eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_nn::CompressedAttentionCache<B::Tensor>,
-    <D::PoolingState as eredu_runtime::LayerRuntimeState<B>>::LayerState:
-        eredu_nn::PoolingAttentionCache<B::Tensor>,
+    <D::GatedState as oi_kit_inference_runtime::LayerRuntimeState<B>>::LayerState:
+        oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
+    <D::PoolingState as oi_kit_inference_runtime::LayerRuntimeState<B>>::LayerState:
+        oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
 {
     let models = (
         inspection
@@ -1617,24 +1647,24 @@ where
 
 /// Constructs the admitted DeepSeek-V3 target, pairs its extension, and invokes generic mechanisms.
 pub fn visit_gated_routed_prediction_target_architecture<B, S, M, V>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
     selected: SelectedRoutedTextRealization,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
     V: RoutedPredictionTargetVisitor<B, S, M, SelectedRoutedBank>,
 {
@@ -1650,22 +1680,22 @@ where
 
 /// Constructs the admitted DeepSeek-V4 target, pairs its extension, and invokes generic mechanisms.
 pub fn visit_pooling_routed_prediction_target_architecture<B, S, M, V>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
     selected: SelectedRoutedTextRealization,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
     V: RoutedPredictionTargetVisitor<B, S, M, SelectedRoutedBank>,
 {
@@ -1683,20 +1713,20 @@ where
 pub fn visit_routed_prediction_target_architecture<B, S, M, A, V>(
     prepared: PreparedRoutedTextArchitecture<A>,
     extension: crate::prediction_extension::MaterializedPredictionExtension<B, M>,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     visitor: V,
 ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     M: crate::prediction_extension::PredictionExtensionMaterializer<B>,
-    A: eredu_runtime::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
-        + eredu_runtime::RoutedLayeredArchitecture<B, S>
+    A: oi_kit_inference_runtime::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>
         + crate::prediction_extension::MaterializedPredictionTarget<B>
         + 'static,
     A::StaticModules: Clone,
@@ -1710,7 +1740,7 @@ where
         .prediction_weight_options::<A>(&mut extension)
         .map_err(RoutedTextDispatchError::Backend)?;
     let (session, facts) =
-        eredu_runtime::executable_binding::routed_session::construct_selected_routed_session(
+        oi_kit_inference_runtime::executable_binding::routed_session::construct_selected_routed_session(
             &visitor,
             prepared,
             mechanisms,
@@ -1719,7 +1749,7 @@ where
             &[],
         )
         .map_err(routed_session_error)?;
-    use eredu_runtime::executable_binding::routed_session::{
+    use oi_kit_inference_runtime::executable_binding::routed_session::{
         bind_routed_text, install_routed_prediction,
     };
     let executable = bind_routed_text(&visitor, session, facts, ());
@@ -1729,29 +1759,31 @@ where
         visitor.into_prediction_binding(),
     )
     .map_err(|error| RoutedTextDispatchError::Backend(error.into()))?;
-    Ok(eredu_runtime::executable_binding::install_text_route::<
-        V::BoundRoutedPrediction<A>,
-        _,
-        _,
-    >(executable))
+    Ok(
+        oi_kit_inference_runtime::executable_binding::install_text_route::<
+            V::BoundRoutedPrediction<A>,
+            _,
+            _,
+        >(executable),
+    )
 }
 
 /// Constructs an admitted pooling-attention routed family and invokes generic mechanisms.
 pub fn visit_pooling_routed_text_architecture<B, S, V>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::HyperNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::HyperNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
     V: RoutedTextArchitectureVisitor<B, S, SelectedRoutedBank>,
 {
     let prepared = prepare_deepseek_v4_routed_text_architecture::<B, S>(
@@ -1766,23 +1798,23 @@ where
 
 /// Constructs the exact admitted gated routed family and invokes a generic mechanism visitor.
 pub fn visit_routed_text_architecture<B, S, V>(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
     selected: SelectedRoutedTextRealization,
-    store: eredu_checkpoint::store::SharedCheckpointSource,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     visitor: V,
 ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_nn::ReadOnlyAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>,
     V: RoutedTextArchitectureVisitor<B, S, SelectedRoutedBank>,
 {
     if inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop {
@@ -2021,7 +2053,7 @@ where
 /// Requirements of one independently identified routed bank.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoutedBankRequirements {
-    owner_group: eredu_runtime::ExecutionGroupId,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
     plan: RoutedGroupedPlan,
     catalog: ExpertResidencyCatalog,
     routes_per_token: usize,
@@ -2030,7 +2062,7 @@ pub struct RoutedBankRequirements {
 
 impl RoutedBankRequirements {
     /// Execution group owning the bank's logical invocations.
-    pub const fn owner_group(&self) -> &eredu_runtime::ExecutionGroupId {
+    pub const fn owner_group(&self) -> &oi_kit_inference_runtime::ExecutionGroupId {
         &self.owner_group
     }
     /// Equation, ownership, and rank-local geometry.
@@ -2057,14 +2089,14 @@ impl RoutedBankRequirements {
 /// Exact architecture and artifact requirements for replicated routed text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoutedTextRequirements {
-    text: eredu_runtime::ReplicatedTextRequirements,
+    text: oi_kit_inference_runtime::ReplicatedTextRequirements,
     banks: BTreeMap<RoutedBankId, RoutedBankRequirements>,
-    rows: Option<eredu_runtime::SelectedRowLookupPlans>,
+    rows: Option<oi_kit_inference_runtime::SelectedRowLookupPlans>,
 }
 
 impl RoutedTextRequirements {
     /// Exact row mechanisms selected before architecture/session construction.
-    pub fn row_lookups(&self) -> Option<&eredu_runtime::SelectedRowLookupPlans> {
+    pub fn row_lookups(&self) -> Option<&oi_kit_inference_runtime::SelectedRowLookupPlans> {
         self.rows.as_ref()
     }
 
@@ -2072,7 +2104,7 @@ impl RoutedTextRequirements {
     /// Descriptors, owners and budgets are validated before text realization selection.
     pub fn with_row_lookups(
         mut self,
-        rows: eredu_runtime::SelectedRowLookupPlans,
+        rows: oi_kit_inference_runtime::SelectedRowLookupPlans,
     ) -> Result<Self, RoutedTextRequirementsError> {
         rows.descriptors()
             .validate_other_banks(self.banks.keys().map(|id| id.value() as usize))
@@ -2096,16 +2128,16 @@ impl RoutedTextRequirements {
     }
     pub(crate) fn with_state_layout(
         mut self,
-        layout: eredu_runtime::StateLayout,
-    ) -> Result<Self, eredu_runtime::ReplicatedTextContractError> {
+        layout: oi_kit_inference_runtime::StateLayout,
+    ) -> Result<Self, oi_kit_inference_runtime::ReplicatedTextContractError> {
         self.text = self.text.with_state_layout(layout)?;
         Ok(self)
     }
 
     pub(crate) fn with_pipeline_boundaries(
         mut self,
-        boundaries: eredu_runtime::PipelineBoundaries,
-    ) -> Result<Self, eredu_runtime::ReplicatedTextContractError> {
+        boundaries: oi_kit_inference_runtime::PipelineBoundaries,
+    ) -> Result<Self, oi_kit_inference_runtime::ReplicatedTextContractError> {
         self.text = self.text.with_pipeline_boundaries(boundaries)?;
         Ok(self)
     }
@@ -2113,16 +2145,16 @@ impl RoutedTextRequirements {
     pub(crate) fn with_inkling2_pipeline_boundaries(
         mut self,
         architecture: &crate::processor_plan::ArtifactArchitecturePlan,
-        activation: eredu_core::communication::PipelineActivationDtype,
+        activation: oi_kit_inference_core::communication::PipelineActivationDtype,
         stages: usize,
-    ) -> Result<Self, eredu_nn::Error> {
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         self.text =
             architecture.retain_inkling2_pipeline_boundaries(self.text, activation, stages)?;
         Ok(self)
     }
 
     /// Shared text and state requirements.
-    pub const fn text(&self) -> &eredu_runtime::ReplicatedTextRequirements {
+    pub const fn text(&self) -> &oi_kit_inference_runtime::ReplicatedTextRequirements {
         &self.text
     }
     /// All independently identified bank requirements.
@@ -2187,12 +2219,12 @@ where
 }
 
 pub(crate) fn gated_routed_text_requirements(
-    text: eredu_runtime::ReplicatedTextRequirements,
-    owner_group: eredu_runtime::ExecutionGroupId,
-    plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    text: oi_kit_inference_runtime::ReplicatedTextRequirements,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+    plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     catalog: ExpertResidencyCatalog,
     routes_per_token: usize,
-    recipe_source: &(impl eredu_checkpoint::recipe::RecipeCatalog + ?Sized),
+    recipe_source: &(impl oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized),
 ) -> Result<RoutedTextRequirements, RoutedTextRequirementsError> {
     let routes_by_unit = uniform_routes_by_unit(&plan, routes_per_token);
     gated_routed_text_requirements_with_routes(
@@ -2206,21 +2238,21 @@ pub(crate) fn gated_routed_text_requirements(
 }
 
 pub(crate) fn gated_routed_text_requirements_with_routes(
-    text: eredu_runtime::ReplicatedTextRequirements,
-    owner_group: eredu_runtime::ExecutionGroupId,
-    plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    text: oi_kit_inference_runtime::ReplicatedTextRequirements,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+    plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     catalog: ExpertResidencyCatalog,
     routes_by_unit: BTreeMap<usize, usize>,
-    recipe_source: &(impl eredu_checkpoint::recipe::RecipeCatalog + ?Sized),
+    recipe_source: &(impl oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized),
 ) -> Result<RoutedTextRequirements, RoutedTextRequirementsError> {
     let bank = RoutedBankRequirements::new(owner_group, plan.into(), catalog, routes_by_unit)?;
     RoutedTextRequirements::new(text, [(RoutedBankId::new(0), bank)], recipe_source)
 }
 
 fn bind_row_sources(
-    selected: Option<eredu_runtime::SelectedRowLookupPlans>,
-    sources: Option<eredu_runtime::PreparedRowLookups>,
-) -> Result<Option<eredu_runtime::SelectedRowLookups>, String> {
+    selected: Option<oi_kit_inference_runtime::SelectedRowLookupPlans>,
+    sources: Option<oi_kit_inference_runtime::PreparedRowLookups>,
+) -> Result<Option<oi_kit_inference_runtime::SelectedRowLookups>, String> {
     match (selected, sources) {
         (None, None) => Ok(None),
         (Some(plan), Some(sources)) => plan.bind(sources).map(Some).map_err(|e| e.to_string()),
@@ -2235,17 +2267,17 @@ pub fn prepare_routed_architecture_handoff<B, S, A>(
     source_architecture: Option<A>,
     expected: RoutedTextRequirements,
     selected: SelectedRoutedTextRealization,
-    row_sources: Option<eredu_runtime::PreparedRowLookups>,
+    row_sources: Option<oi_kit_inference_runtime::PreparedRowLookups>,
     capability_estimate: crate::capability::CapabilityEstimate,
     effective_model_type: String,
     prompt_cache_architecture_identity: String,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<PreparedRoutedTextArchitecture<A>, String>
 where
-    B: eredu_nn::GroupedNeuralBackend,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    A: eredu_runtime::LayeredArchitecture<B, S, Error = eredu_nn::Error>
-        + eredu_runtime::RoutedLayeredArchitecture<B, S>,
+    B: oi_kit_inference_nn::GroupedNeuralBackend,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    A: oi_kit_inference_runtime::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>
+        + oi_kit_inference_runtime::RoutedLayeredArchitecture<B, S>,
     A::StaticModules: Clone,
 {
     validate_selected_routed_handoff(&expected, &selected).map_err(|error| error.to_string())?;
@@ -2253,7 +2285,7 @@ where
     let rows = bind_row_sources(rows, row_sources)?;
     let targets = if matches!(
         bank_residency,
-        eredu_runtime::ParameterBankResidency::IndependentCache(_)
+        oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(_)
     ) {
         // Auxiliary owners share bank selection but have separate module contracts.
         // Their parameters must not enter the primary architecture's task catalog.
@@ -2297,15 +2329,15 @@ where
 /// Caller policy for one replicated routed text session.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct RoutedTextSelectionRequest {
-    text: eredu_runtime::ReplicatedTextSelectionRequest,
-    weights: eredu_runtime::WeightResidency,
+    text: oi_kit_inference_runtime::ReplicatedTextSelectionRequest,
+    weights: oi_kit_inference_runtime::WeightResidency,
 }
 
 impl RoutedTextSelectionRequest {
     /// Pairs shared text-session policy with ordinary and banked weight placement.
     pub fn new(
-        text: eredu_runtime::ReplicatedTextSelectionRequest,
-        weights: eredu_runtime::WeightResidency,
+        text: oi_kit_inference_runtime::ReplicatedTextSelectionRequest,
+        weights: oi_kit_inference_runtime::WeightResidency,
     ) -> Result<Self, RoutedTextSelectionError> {
         if text.residency() != weights.layers() {
             return Err(RoutedTextSelectionError {
@@ -2325,12 +2357,12 @@ impl RoutedTextSelectionRequest {
     }
 
     /// Returns shared state, transform, session, topology, and completion policy.
-    pub const fn text(&self) -> &eredu_runtime::ReplicatedTextSelectionRequest {
+    pub const fn text(&self) -> &oi_kit_inference_runtime::ReplicatedTextSelectionRequest {
         &self.text
     }
 
     /// Returns ordinary and independently addressable weight placement.
-    pub const fn weights(&self) -> eredu_runtime::WeightResidency {
+    pub const fn weights(&self) -> oi_kit_inference_runtime::WeightResidency {
         self.weights
     }
 }
@@ -2338,15 +2370,15 @@ impl RoutedTextSelectionRequest {
 /// Selected geometry and source tasks for one routed bank.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectedRoutedBank {
-    owner_group: eredu_runtime::ExecutionGroupId,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
     plan: RoutedGroupedPlan,
     catalog: ExpertResidencyCatalog,
-    invocations: eredu_runtime::expert_residency::ExpertBankInvocations,
-    addressable_members: Vec<eredu_runtime::AddressableBankMember>,
+    invocations: oi_kit_inference_runtime::expert_residency::ExpertBankInvocations,
+    addressable_members: Vec<oi_kit_inference_runtime::AddressableBankMember>,
     routes_per_token: usize,
     routes_by_unit: BTreeMap<usize, usize>,
     partition_unit_coordinates:
-        BTreeMap<usize, eredu_core::component::RoutedComponentCoordinateMap>,
+        BTreeMap<usize, oi_kit_inference_core::component::RoutedComponentCoordinateMap>,
 }
 
 impl SelectedRoutedBank {
@@ -2354,8 +2386,8 @@ impl SelectedRoutedBank {
         &self,
         plan: RoutedGroupedPlan,
         catalog: ExpertResidencyCatalog,
-        addressable_members: Vec<eredu_runtime::AddressableBankMember>,
-        layout: &eredu_runtime::LocalModelLayout,
+        addressable_members: Vec<oi_kit_inference_runtime::AddressableBankMember>,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
     ) -> Result<Self, crate::component_partition::ComponentPartitionError> {
         let plan = plan
             .with_catalog_distribution(&self.catalog)
@@ -2375,7 +2407,7 @@ impl SelectedRoutedBank {
         })
     }
     /// Execution group owning this bank.
-    pub const fn owner_group(&self) -> &eredu_runtime::ExecutionGroupId {
+    pub const fn owner_group(&self) -> &oi_kit_inference_runtime::ExecutionGroupId {
         &self.owner_group
     }
     /// Selected equation and ownership map.
@@ -2387,11 +2419,13 @@ impl SelectedRoutedBank {
         &self.catalog
     }
     /// Physical cache units selected for each logical visit of its owner group.
-    pub const fn invocations(&self) -> &eredu_runtime::expert_residency::ExpertBankInvocations {
+    pub const fn invocations(
+        &self,
+    ) -> &oi_kit_inference_runtime::expert_residency::ExpertBankInvocations {
         &self.invocations
     }
     /// Exact selected materialization tasks for this bank's storage.
-    pub fn addressable_members(&self) -> &[eredu_runtime::AddressableBankMember] {
+    pub fn addressable_members(&self) -> &[oi_kit_inference_runtime::AddressableBankMember] {
         &self.addressable_members
     }
     /// Maximum selected members for one row.
@@ -2406,7 +2440,7 @@ impl SelectedRoutedBank {
     /// describe bank storage; execution-group ownership still decides invocation.
     pub fn partition_unit_coordinates(
         &self,
-    ) -> &BTreeMap<usize, eredu_core::component::RoutedComponentCoordinateMap> {
+    ) -> &BTreeMap<usize, oi_kit_inference_core::component::RoutedComponentCoordinateMap> {
         &self.partition_unit_coordinates
     }
 }
@@ -2414,24 +2448,24 @@ impl SelectedRoutedBank {
 /// Authoritative routed realization selected before architecture construction.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectedRoutedTextRealization {
-    pub(crate) text: eredu_runtime::SelectedReplicatedTextRealization,
-    bank_residency: eredu_runtime::ParameterBankResidency,
+    pub(crate) text: oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    bank_residency: oi_kit_inference_runtime::ParameterBankResidency,
     banks: BTreeMap<RoutedBankId, SelectedRoutedBank>,
-    rows: Option<eredu_runtime::SelectedRowLookupPlans>,
+    rows: Option<oi_kit_inference_runtime::SelectedRowLookupPlans>,
 }
 
 impl SelectedRoutedTextRealization {
     /// Exact row mechanisms selected before architecture/session construction.
-    pub fn row_lookups(&self) -> Option<&eredu_runtime::SelectedRowLookupPlans> {
+    pub fn row_lookups(&self) -> Option<&oi_kit_inference_runtime::SelectedRowLookupPlans> {
         self.rows.as_ref()
     }
 
     /// Selected shared text-session realization.
-    pub const fn text(&self) -> &eredu_runtime::SelectedReplicatedTextRealization {
+    pub const fn text(&self) -> &oi_kit_inference_runtime::SelectedReplicatedTextRealization {
         &self.text
     }
     /// Placement policy applied independently to each bank.
-    pub const fn bank_residency(&self) -> eredu_runtime::ParameterBankResidency {
+    pub const fn bank_residency(&self) -> oi_kit_inference_runtime::ParameterBankResidency {
         self.bank_residency
     }
     /// All selected banks, preserving their independent identities.
@@ -2454,10 +2488,10 @@ impl SelectedRoutedTextRealization {
     pub fn into_parts(
         self,
     ) -> (
-        eredu_runtime::SelectedReplicatedTextRealization,
-        eredu_runtime::ParameterBankResidency,
+        oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+        oi_kit_inference_runtime::ParameterBankResidency,
         BTreeMap<RoutedBankId, SelectedRoutedBank>,
-        Option<eredu_runtime::SelectedRowLookupPlans>,
+        Option<oi_kit_inference_runtime::SelectedRowLookupPlans>,
     ) {
         (self.text, self.bank_residency, self.banks, self.rows)
     }
@@ -2479,9 +2513,9 @@ impl RoutedTextSelectionError {
 
 fn maximum_selected_compact_bytes(
     requirements: &RoutedBankRequirements,
-    selected: &eredu_runtime::SelectedReplicatedTextRealization,
+    selected: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
 ) -> Result<u64, String> {
-    let tasks = eredu_runtime::MaterializationTaskIndex::new(
+    let tasks = oi_kit_inference_runtime::MaterializationTaskIndex::new(
         selected
             .materialization_tasks()
             .iter()
@@ -2531,9 +2565,9 @@ fn maximum_selected_compact_bytes(
 pub fn select_routed_text_realization(
     requirements: &RoutedTextRequirements,
     request: &RoutedTextSelectionRequest,
-    capabilities: &eredu_runtime::BackendMechanismCapabilities,
+    capabilities: &oi_kit_inference_runtime::BackendMechanismCapabilities,
 ) -> Result<SelectedRoutedTextRealization, RoutedTextSelectionError> {
-    let text = eredu_runtime::select_replicated_text_realization(
+    let text = oi_kit_inference_runtime::select_replicated_text_realization(
         requirements.text(),
         request.text(),
         capabilities,
@@ -2545,8 +2579,10 @@ pub fn select_routed_text_realization(
         .map(|error| error.issues().to_vec())
         .unwrap_or_default();
     let rows = requirements.rows.clone();
-    if let (Some(rows), eredu_runtime::ParameterBankResidency::IndependentCache(options)) =
-        (&rows, bank_residency)
+    if let (
+        Some(rows),
+        oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(options),
+    ) = (&rows, bank_residency)
     {
         if rows.options() != options {
             issues.push(
@@ -2554,7 +2590,9 @@ pub fn select_routed_text_realization(
             );
         }
     }
-    if let eredu_runtime::ParameterBankResidency::IndependentCache(options) = bank_residency {
+    if let oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(options) =
+        bank_residency
+    {
         if !capabilities.indexed_movement() {
             issues.push("indexed selection and movement".into());
         }
@@ -2610,20 +2648,21 @@ pub fn select_routed_text_realization(
             .banks
             .iter()
             .map(|(id, bank)| {
-                let invocations = eredu_runtime::expert_residency::ExpertBankInvocations::new(
-                    &bank.owner_group,
-                    requirements
-                        .text()
-                        .component_definition()
-                        .map(|definition| definition.parameters().invocations()),
-                    bank.catalog
-                        .units()
-                        .iter()
-                        .map(|unit| (unit.owner_unit(), unit.identity().unit())),
-                )
-                .map_err(|issue| RoutedTextSelectionError {
-                    issues: vec![format!("bank {id:?}: {issue}")],
-                })?;
+                let invocations =
+                    oi_kit_inference_runtime::expert_residency::ExpertBankInvocations::new(
+                        &bank.owner_group,
+                        requirements
+                            .text()
+                            .component_definition()
+                            .map(|definition| definition.parameters().invocations()),
+                        bank.catalog
+                            .units()
+                            .iter()
+                            .map(|unit| (unit.owner_unit(), unit.identity().unit())),
+                    )
+                    .map_err(|issue| RoutedTextSelectionError {
+                        issues: vec![format!("bank {id:?}: {issue}")],
+                    })?;
                 let plan = select_grouped_formats(bank.plan.clone(), &text).map_err(|issue| {
                     RoutedTextSelectionError {
                         issues: vec![format!("bank {id:?}: {issue}")],
@@ -2658,7 +2697,7 @@ pub fn select_routed_text_realization(
 
 fn select_grouped_formats(
     plan: RoutedGroupedPlan,
-    text: &eredu_runtime::SelectedReplicatedTextRealization,
+    text: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
 ) -> Result<RoutedGroupedPlan, String> {
     match plan {
         RoutedGroupedPlan::Linear(plan) => plan
@@ -2666,9 +2705,9 @@ fn select_grouped_formats(
                 let projection = select_projection_format(
                     spec.projection(),
                     text,
-                    eredu_nn::LinearRowLayout::Contiguous,
+                    oi_kit_inference_nn::LinearRowLayout::Contiguous,
                 )?;
-                eredu_nn::GroupedLinearSpec::new(
+                oi_kit_inference_nn::GroupedLinearSpec::new(
                     spec.group_count(),
                     spec.input_dimensions(),
                     spec.global_output_dimensions(),
@@ -2690,10 +2729,10 @@ fn select_grouped_formats(
 }
 
 fn select_projection_format(
-    projection: &eredu_nn::GroupedProjectionSpec,
-    text: &eredu_runtime::SelectedReplicatedTextRealization,
-    row_layout: eredu_nn::LinearRowLayout,
-) -> Result<eredu_nn::GroupedProjectionSpec, String> {
+    projection: &oi_kit_inference_nn::GroupedProjectionSpec,
+    text: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    row_layout: oi_kit_inference_nn::LinearRowLayout,
+) -> Result<oi_kit_inference_nn::GroupedProjectionSpec, String> {
     let weight = projection.weight().id.as_str();
     let task = text
         .materialization_tasks()
@@ -2706,7 +2745,7 @@ fn select_projection_format(
     if task.executable() == projection.format().encoding() {
         return Ok(projection.clone());
     }
-    eredu_nn::GroupedProjectionSpec::new(
+    oi_kit_inference_nn::GroupedProjectionSpec::new(
         projection.weight().clone(),
         projection.bias().cloned(),
         crate::linear_format::selected_linear_format(projection.weight(), task, row_layout)
@@ -2716,41 +2755,45 @@ fn select_projection_format(
 }
 
 fn select_gated_formats(
-    spec: eredu_nn::GroupedGatedProductSpec,
-    text: &eredu_runtime::SelectedReplicatedTextRealization,
-) -> Result<eredu_nn::GroupedGatedProductSpec, String> {
+    spec: oi_kit_inference_nn::GroupedGatedProductSpec,
+    text: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+) -> Result<oi_kit_inference_nn::GroupedGatedProductSpec, String> {
     let layout = match spec.layout() {
-        eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } => {
-            eredu_nn::GatedProductGroupLayout::Packed {
+        oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } => {
+            oi_kit_inference_nn::GatedProductGroupLayout::Packed {
                 gate_up: select_projection_format(
                     gate_up,
                     text,
-                    eredu_nn::LinearRowLayout::equal_partitions(2)
+                    oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)
                         .map_err(|error| error.to_string())?,
                 )?,
-                down: select_projection_format(down, text, eredu_nn::LinearRowLayout::Contiguous)?,
+                down: select_projection_format(
+                    down,
+                    text,
+                    oi_kit_inference_nn::LinearRowLayout::Contiguous,
+                )?,
             }
         }
-        eredu_nn::GatedProductGroupLayout::Independent(groups) => {
-            eredu_nn::GatedProductGroupLayout::Independent(
+        oi_kit_inference_nn::GatedProductGroupLayout::Independent(groups) => {
+            oi_kit_inference_nn::GatedProductGroupLayout::Independent(
                 groups
                     .iter()
                     .map(|group| {
-                        Ok(eredu_nn::GatedProductGroupParameters::new(
+                        Ok(oi_kit_inference_nn::GatedProductGroupParameters::new(
                             select_projection_format(
                                 group.gate(),
                                 text,
-                                eredu_nn::LinearRowLayout::Contiguous,
+                                oi_kit_inference_nn::LinearRowLayout::Contiguous,
                             )?,
                             select_projection_format(
                                 group.up(),
                                 text,
-                                eredu_nn::LinearRowLayout::Contiguous,
+                                oi_kit_inference_nn::LinearRowLayout::Contiguous,
                             )?,
                             select_projection_format(
                                 group.down(),
                                 text,
-                                eredu_nn::LinearRowLayout::Contiguous,
+                                oi_kit_inference_nn::LinearRowLayout::Contiguous,
                             )?,
                         ))
                     })
@@ -2759,7 +2802,7 @@ fn select_gated_formats(
         }
         _ => return Err("unsupported grouped gated-product layout".into()),
     };
-    eredu_nn::GroupedGatedProductSpec::new(
+    oi_kit_inference_nn::GroupedGatedProductSpec::new(
         spec.group_count(),
         spec.input_dimensions(),
         spec.intermediate_dimensions(),
@@ -2772,15 +2815,23 @@ fn select_gated_formats(
 }
 
 fn select_relu2_formats(
-    spec: eredu_nn::GroupedRelu2Spec,
-    text: &eredu_runtime::SelectedReplicatedTextRealization,
-) -> Result<eredu_nn::GroupedRelu2Spec, String> {
-    eredu_nn::GroupedRelu2Spec::new(
+    spec: oi_kit_inference_nn::GroupedRelu2Spec,
+    text: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+) -> Result<oi_kit_inference_nn::GroupedRelu2Spec, String> {
+    oi_kit_inference_nn::GroupedRelu2Spec::new(
         spec.group_count(),
         spec.hidden_dimensions(),
         spec.intermediate_dimensions(),
-        select_projection_format(spec.up(), text, eredu_nn::LinearRowLayout::Contiguous)?,
-        select_projection_format(spec.down(), text, eredu_nn::LinearRowLayout::Contiguous)?,
+        select_projection_format(
+            spec.up(),
+            text,
+            oi_kit_inference_nn::LinearRowLayout::Contiguous,
+        )?,
+        select_projection_format(
+            spec.down(),
+            text,
+            oi_kit_inference_nn::LinearRowLayout::Contiguous,
+        )?,
     )
     .map_err(|error| error.to_string())
 }
@@ -2801,7 +2852,9 @@ pub enum RoutedTextRequirementsError {
 ///
 /// Backend support and caller residency policy do not participate in this step.
 pub fn routed_text_requirements(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
 ) -> Result<RoutedTextRequirements, RoutedTextRequirementsError> {
     inspection
         .architecture_plan()
@@ -2812,7 +2865,9 @@ pub fn routed_text_requirements(
 }
 
 fn derive_routed_text_requirements(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
 ) -> Result<RoutedTextRequirements, RoutedTextRequirementsError> {
     if diffusion_args(inspection).is_some() {
         return match crate::replicated_text::diffusion_execution_requirements(inspection)
@@ -2841,8 +2896,9 @@ fn derive_routed_text_requirements(
                 .map_err(|e| invalid(e.to_string()))?;
         let source = crate::replicated_text::artifact::target_catalog(inspection)
             .map_err(|e| invalid(e.to_string()))?;
-        let rank = eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(|e| invalid(e.to_string()))?,
+        let rank = oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
+                .map_err(|e| invalid(e.to_string()))?,
             0,
         )
         .map_err(|e| invalid(e.to_string()))?;
@@ -2852,9 +2908,10 @@ fn derive_routed_text_requirements(
             .map_err(invalid)?;
         let plans = crate::k2_horizon::expert_realization_plans(&declaration, rank, None)
             .map_err(|e| invalid(e.to_string()))?;
-        let owner =
-            eredu_runtime::ExecutionGroupId::new(crate::decoder::TEXT_DECODER_EXECUTION_GROUP)
-                .map_err(|e| invalid(e.to_string()))?;
+        let owner = oi_kit_inference_runtime::ExecutionGroupId::new(
+            crate::decoder::TEXT_DECODER_EXECUTION_GROUP,
+        )
+        .map_err(|e| invalid(e.to_string()))?;
         let mut banks = Vec::new();
         for bank in [
             crate::k2_horizon::ExpertBank::FeedForward,
@@ -3015,12 +3072,12 @@ fn derive_routed_text_requirements(
             .architecture_plan()
             .lfm2_declaration(args)
             .map(|declaration| declaration.expert_banks().into_keys().collect::<Vec<_>>())
-            .map_err(eredu_nn::Error::backend),
+            .map_err(oi_kit_inference_nn::Error::backend),
         Family::KimiLinear(args) => inspection
             .architecture_plan()
             .kimi_declaration(args)
             .map(|declaration| declaration.expert_banks().into_keys().collect::<Vec<_>>())
-            .map_err(eredu_nn::Error::backend),
+            .map_err(oi_kit_inference_nn::Error::backend),
         Family::QwenHybrid(args) => crate::qwen::hybrid::block::expert_bank_specs(args)
             .map(|banks| banks.into_keys().collect::<Vec<_>>()),
         Family::DeepSeekV3(args) => crate::deepseek::v3::expert_bank_specs(args)
@@ -3031,8 +3088,8 @@ fn derive_routed_text_requirements(
     .map_err(|error| RoutedTextRequirementsError::Invalid(error.to_string()))?;
     let recipe_source = crate::replicated_text::artifact::target_catalog(inspection)
         .map_err(|error| RoutedTextRequirementsError::Invalid(error.to_string()))?;
-    let replicated_rank = eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(1, 1, 1, 1)
+    let replicated_rank = oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
             .map_err(|error| RoutedTextRequirementsError::Invalid(error.to_string()))?,
         0,
     )
@@ -3041,7 +3098,9 @@ fn derive_routed_text_requirements(
         let text =
             crate::replicated_text::nemotron_h_replicated_text_requirements(inspection, args)
                 .map_err(|error| RoutedTextRequirementsError::Invalid(error.to_string()))?
-                .with_grouped_operations([eredu_runtime::GroupedOperationRequirement::Relu2]);
+                .with_grouped_operations([
+                    oi_kit_inference_runtime::GroupedOperationRequirement::Relu2,
+                ]);
         let declaration = inspection
             .architecture_plan()
             .nemotron_declaration(args)
@@ -3209,7 +3268,9 @@ fn derive_routed_text_requirements(
     };
     let text = text
         .map_err(|error| RoutedTextRequirementsError::Invalid(error.to_string()))?
-        .with_grouped_operations([eredu_runtime::GroupedOperationRequirement::GatedProduct]);
+        .with_grouped_operations([
+            oi_kit_inference_runtime::GroupedOperationRequirement::GatedProduct,
+        ]);
     let plan = plan?;
     let catalog = catalog?;
     let (owner_group, expected_routed_units) =
@@ -3240,11 +3301,11 @@ fn derive_routed_text_requirements(
 
 /// Projects bank membership into the retained execution addresses and operation paths.
 fn declared_routed_schedule(
-    text: &eredu_runtime::ReplicatedTextRequirements,
+    text: &oi_kit_inference_runtime::ReplicatedTextRequirements,
     ordinals: &[usize],
 ) -> Result<
     (
-        eredu_runtime::ExecutionGroupId,
+        oi_kit_inference_runtime::ExecutionGroupId,
         BTreeMap<(String, usize), String>,
     ),
     RoutedTextRequirementsError,
@@ -3285,7 +3346,7 @@ fn declared_routed_schedule(
             "routed bank spans multiple execution groups".into(),
         ));
     }
-    let owner = eredu_runtime::ExecutionGroupId::new(group.clone())
+    let owner = oi_kit_inference_runtime::ExecutionGroupId::new(group.clone())
         .map_err(|error| invalid(error.to_string()))?;
     Ok((owner, expected))
 }
@@ -3332,10 +3393,10 @@ fn validate_expected_routed_schedule<S>(
 }
 
 fn validate_catalog_parameter_topology<O: RoutedGroupedOperationValidation>(
-    text: &eredu_runtime::ReplicatedTextRequirements,
+    text: &oi_kit_inference_runtime::ReplicatedTextRequirements,
     plan: &ExpertRealizationPlan<O::Spec>,
     catalog: &ExpertResidencyCatalog,
-    recipe_source: &(impl eredu_checkpoint::recipe::RecipeCatalog + ?Sized),
+    recipe_source: &(impl oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized),
 ) -> Result<(), RoutedTextRequirementsError> {
     let requirements = text
         .parameters()
@@ -3409,7 +3470,7 @@ fn validate_catalog_parameter_topology<O: RoutedGroupedOperationValidation>(
                 // Member recipes select that output, not the on-disk tensor shape.
                 if matches!(
                     requirement.source_encoding(),
-                    Some(eredu_checkpoint::SourceTensorEncoding::Gguf { .. })
+                    Some(oi_kit_inference_checkpoint::SourceTensorEncoding::Gguf { .. })
                 ) {
                     let [source] = requirement.sources() else {
                         return Err(RoutedTextRequirementsError::Invalid(format!(
@@ -3458,7 +3519,7 @@ fn validate_catalog_parameter_topology<O: RoutedGroupedOperationValidation>(
                 }
             }
             match requirement.owner() {
-                eredu_runtime::ReplicatedTextParameterOwner::ExecutionUnit {
+                oi_kit_inference_runtime::ReplicatedTextParameterOwner::ExecutionUnit {
                     group,
                     unit: owner,
                 } if group == unit.owner_group().as_str() && *owner == unit.owner_unit() => {}
@@ -3473,9 +3534,9 @@ fn validate_catalog_parameter_topology<O: RoutedGroupedOperationValidation>(
             }
             if !matches!(
                 requirement.role(),
-                eredu_runtime::ReplicatedTextParameterRole::LinearWeight
-                    | eredu_runtime::ReplicatedTextParameterRole::LinearBias
-                    | eredu_runtime::ReplicatedTextParameterRole::FormatCompanion
+                oi_kit_inference_runtime::ReplicatedTextParameterRole::LinearWeight
+                    | oi_kit_inference_runtime::ReplicatedTextParameterRole::LinearBias
+                    | oi_kit_inference_runtime::ReplicatedTextParameterRole::FormatCompanion
             ) {
                 return Err(RoutedTextRequirementsError::Invalid(format!(
                     "bank target {:?} has non-linear topology role {:?}",
@@ -3518,7 +3579,7 @@ fn validate_catalog_parameter_topology<O: RoutedGroupedOperationValidation>(
                 )));
             }
             let member = unit.identity().member();
-            let member_selection = eredu_checkpoint::store::TensorSelection::Range {
+            let member_selection = oi_kit_inference_checkpoint::store::TensorSelection::Range {
                 axis: 0,
                 start: member,
                 end: member + 1,
@@ -3557,10 +3618,11 @@ fn validate_catalog_parameter_topology<O: RoutedGroupedOperationValidation>(
                     .iter()
                     .chain(requirement.aliases())
                     .filter_map(|source| {
-                        let complete = eredu_checkpoint::recipe::DerivedWeightRecipe::source(
-                            source,
-                            eredu_checkpoint::store::TensorSelection::Full,
-                        );
+                        let complete =
+                            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
+                                source,
+                                oi_kit_inference_checkpoint::store::TensorSelection::Full,
+                            );
                         if &complete == parameter.recipe() {
                             return Some(true);
                         }
@@ -3582,7 +3644,7 @@ fn validate_catalog_parameter_topology<O: RoutedGroupedOperationValidation>(
     Ok(())
 }
 
-pub use eredu_runtime::executable_binding::routed_partition::RoutedTextExecutionError;
+pub use oi_kit_inference_runtime::executable_binding::routed_partition::RoutedTextExecutionError;
 
 fn validate_route_cardinality<T: Tensor>(
     routes: &GroupSelection<T>,
@@ -3604,8 +3666,8 @@ fn validate_route_cardinality<T: Tensor>(
 
 /// Resident grouped execution validated against one architecture plan.
 pub struct PlannedResidentGatedProduct {
-    owner_group: eredu_runtime::ExecutionGroupId,
-    plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+    plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     routes_by_unit: BTreeMap<usize, usize>,
 }
 
@@ -3621,8 +3683,8 @@ impl PlannedResidentGatedProduct {
 
     /// Validates and retains one replicated routed-unit plan.
     pub fn new(
-        owner_group: eredu_runtime::ExecutionGroupId,
-        plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+        plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
         catalog: ExpertResidencyCatalog,
         routes_per_token: usize,
     ) -> Result<Self, RoutedTextExecutionError> {
@@ -3631,8 +3693,8 @@ impl PlannedResidentGatedProduct {
     }
 
     fn new_with_routes(
-        owner_group: eredu_runtime::ExecutionGroupId,
-        plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+        plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
         catalog: ExpertResidencyCatalog,
         routes_by_unit: BTreeMap<usize, usize>,
     ) -> Result<Self, RoutedTextExecutionError> {
@@ -3650,8 +3712,8 @@ impl PlannedResidentGatedProduct {
 
     /// Validates and retains one exact rank-local expert-partition plan.
     pub fn new_partitioned(
-        owner_group: eredu_runtime::ExecutionGroupId,
-        plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+        plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
         routes_per_token: usize,
     ) -> Result<Self, RoutedTextExecutionError> {
         let routes_by_unit = uniform_routes_by_unit(&plan, routes_per_token);
@@ -3660,8 +3722,8 @@ impl PlannedResidentGatedProduct {
 
     /// Validates one rank-local plan with exact per-unit route cardinality.
     pub fn new_partitioned_with_routes(
-        owner_group: eredu_runtime::ExecutionGroupId,
-        plan: ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+        plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
         routes_by_unit: BTreeMap<usize, usize>,
     ) -> Result<Self, RoutedTextExecutionError> {
         if plan.local_global_group_indices().is_empty() {
@@ -3730,7 +3792,7 @@ impl PlannedResidentGatedProduct {
                 request.layer
             )));
         }
-        eredu_runtime::with_provider_unit_observer(
+        oi_kit_inference_runtime::with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),
             self.unit_global_group_indices(request.layer),
@@ -3754,7 +3816,9 @@ impl PlannedResidentGatedProduct {
         .map_err(RoutedTextExecutionError::from_error)
     }
 
-    fn execute_resident_tensor_parallel<B: eredu_nn::TensorParallelGroupedNeuralBackend>(
+    fn execute_resident_tensor_parallel<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
+    >(
         &mut self,
         resident_bank: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
@@ -3762,8 +3826,10 @@ impl PlannedResidentGatedProduct {
         output_kind: GroupedOutputKind,
         route_kind: GroupedRouteKind,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, RoutedTextExecutionError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        RoutedTextExecutionError,
+    > {
         let mut request = request;
         let routes = match route_kind {
             GroupedRouteKind::OwnerLocal => 1,
@@ -3803,7 +3869,7 @@ impl PlannedResidentGatedProduct {
             }
             GroupedOutputKind::PerSelection => B::gated_product_groups_uncombined_tensor_parallel,
         };
-        eredu_runtime::with_provider_unit_observer(
+        oi_kit_inference_runtime::with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),
             self.unit_global_group_indices(request.layer),
@@ -3819,7 +3885,7 @@ impl PlannedResidentGatedProduct {
                 )
             },
         )
-        .map(eredu_runtime::RoutedExpertTensorParallelOutput::Partial)
+        .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
         .map_err(RoutedTextExecutionError::from_error)
     }
 }
@@ -3835,7 +3901,7 @@ where
         resident_bank: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.execute_resident::<B>(
             resident_bank,
             request,
@@ -3843,7 +3909,7 @@ where
             GroupedRouteKind::OwnerLocal,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined(
@@ -3851,7 +3917,7 @@ where
         resident_bank: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.execute_resident::<B>(
             resident_bank,
             request,
@@ -3859,7 +3925,7 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped(
@@ -3902,7 +3968,7 @@ where
             )));
         }
         validate_route_cardinality(request.routes, 1)?;
-        eredu_runtime::with_provider_unit_observer(
+        oi_kit_inference_runtime::with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),
             self.unit_global_group_indices(request.layer),
@@ -3943,9 +4009,9 @@ where
     }
 }
 
-impl<B> eredu_runtime::TensorParallelParameterProvider<B> for PlannedResidentGatedProduct
+impl<B> oi_kit_inference_runtime::TensorParallelParameterProvider<B> for PlannedResidentGatedProduct
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     fn forward_compact_grouped_uncombined_tensor_parallel(
         &mut self,
@@ -3953,7 +4019,10 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         self.execute_resident_tensor_parallel::<B>(
             resident_bank,
             request,
@@ -3962,7 +4031,7 @@ where
             GroupedRouteKind::OwnerLocal,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -3971,7 +4040,10 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         self.execute_resident_tensor_parallel::<B>(
             resident_bank,
             request,
@@ -3980,7 +4052,7 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -3989,7 +4061,8 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         self.execute_resident_tensor_parallel::<B>(
             resident_bank,
             request,
@@ -4006,7 +4079,8 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         let mut request = request;
         let selected = self
             .plan
@@ -4026,7 +4100,7 @@ where
             )));
         }
         validate_route_cardinality(request.routes, 1)?;
-        eredu_runtime::with_provider_unit_observer(
+        oi_kit_inference_runtime::with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),
             self.unit_global_group_indices(request.layer),
@@ -4042,7 +4116,7 @@ where
                 )
             },
         )
-        .map(eredu_runtime::RoutedExpertTensorParallelOutput::Partial)
+        .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
         .map_err(RoutedTextExecutionError::from_error)
     }
 
@@ -4052,7 +4126,8 @@ where
         _: RoutedExpertRequest<'_, '_, B::Tensor>,
         _: usize,
         _: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         Err(RoutedTextExecutionError::Contract(
             "a gated-product execution plan cannot invoke a ReLU-squared bank".into(),
         ))
@@ -4061,18 +4136,18 @@ where
 
 /// Resident ReLU-squared execution validated against one architecture plan.
 pub struct PlannedResidentRelu2 {
-    owner_group: eredu_runtime::ExecutionGroupId,
-    plan: ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+    plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
     routes_per_token: usize,
 }
 
-pub use eredu_runtime::executable_binding::routed_partition::EmptyPartitionParameterProvider;
+pub use oi_kit_inference_runtime::executable_binding::routed_partition::EmptyPartitionParameterProvider;
 
 impl PlannedResidentRelu2 {
     /// Validates and retains one replicated routed-unit plan.
     pub fn new(
-        owner_group: eredu_runtime::ExecutionGroupId,
-        plan: ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+        plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
         catalog: ExpertResidencyCatalog,
         routes_per_token: usize,
     ) -> Result<Self, RoutedTextExecutionError> {
@@ -4093,8 +4168,8 @@ impl PlannedResidentRelu2 {
 
     /// Validates and retains one exact rank-local ReLU-squared expert plan.
     pub fn new_partitioned(
-        owner_group: eredu_runtime::ExecutionGroupId,
-        plan: ExpertRealizationPlan<eredu_nn::GroupedRelu2Spec>,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
+        plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedRelu2Spec>,
         routes_per_token: usize,
     ) -> Result<Self, RoutedTextExecutionError> {
         if plan.local_global_group_indices().is_empty()
@@ -4170,7 +4245,7 @@ where
                 request.layer
             )));
         }
-        eredu_runtime::with_provider_unit_observer(
+        oi_kit_inference_runtime::with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),
             (!self.plan.unit_is_replicated(request.layer))
@@ -4189,9 +4264,9 @@ where
     }
 }
 
-impl<B> eredu_runtime::TensorParallelParameterProvider<B> for PlannedResidentRelu2
+impl<B> oi_kit_inference_runtime::TensorParallelParameterProvider<B> for PlannedResidentRelu2
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     fn forward_grouped_tensor_parallel(
         &mut self,
@@ -4199,7 +4274,8 @@ where
         _: RoutedExpertRequest<'_, '_, B::Tensor>,
         _: usize,
         _: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         Err(RoutedTextExecutionError::Contract(
             "a ReLU-squared execution plan cannot invoke a gated-product bank".into(),
         ))
@@ -4211,7 +4287,8 @@ where
         mut request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         validate_route_cardinality(request.routes, self.routes_per_token)?;
         let selected = self
             .plan
@@ -4230,7 +4307,7 @@ where
                 request.layer
             )));
         }
-        eredu_runtime::with_provider_unit_observer(
+        oi_kit_inference_runtime::with_provider_unit_observer(
             &mut request.unit_observer,
             request.routes.group_indices(),
             (!self.plan.unit_is_replicated(request.layer))
@@ -4247,7 +4324,7 @@ where
                 )
             },
         )
-        .map(eredu_runtime::RoutedExpertTensorParallelOutput::Partial)
+        .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
         .map_err(RoutedTextExecutionError::from_error)
     }
 }
@@ -4275,7 +4352,7 @@ pub struct Relu2Operation;
 /// Architecture-level geometry shared by resident and addressable grouped execution.
 pub trait RoutedGroupedOperationValidation {
     /// Architecture-owned grouped specification.
-    type Spec: Clone + PartialEq + eredu_nn::DeclareGroupedParameters;
+    type Spec: Clone + PartialEq + oi_kit_inference_nn::DeclareGroupedParameters;
 
     /// Returns the number of groups described by a specification.
     fn group_count(spec: &Self::Spec) -> i32;
@@ -4287,17 +4364,17 @@ pub trait RoutedGroupedOperationValidation {
     fn member_parameter_shapes(
         spec: &Self::Spec,
         member: usize,
-    ) -> Result<BTreeMap<String, Vec<usize>>, eredu_nn::Error> {
+    ) -> Result<BTreeMap<String, Vec<usize>>, oi_kit_inference_nn::Error> {
         let declarations =
-            eredu_nn::DeclareGroupedParameters::logical_member_parameters(spec, member)?;
-        let group = eredu_runtime::logical_parameter_group(
+            oi_kit_inference_nn::DeclareGroupedParameters::logical_member_parameters(spec, member)?;
+        let group = oi_kit_inference_runtime::logical_parameter_group(
             "routed.member",
-            eredu_runtime::ParameterRole::Replicated,
+            oi_kit_inference_runtime::ParameterRole::Replicated,
             None,
             &declarations,
-            |_| eredu_runtime::MemberSharding::Replicated,
+            |_| oi_kit_inference_runtime::MemberSharding::Replicated,
         )
-        .map_err(eredu_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
         let mut shapes = group
             .members()
             .iter()
@@ -4317,7 +4394,10 @@ pub trait RoutedGroupedOperationValidation {
     }
 
     /// Projects an architecture-global specification to one compact bank.
-    fn compact_spec(spec: &Self::Spec, group_count: i32) -> Result<Self::Spec, eredu_nn::Error>;
+    fn compact_spec(
+        spec: &Self::Spec,
+        group_count: i32,
+    ) -> Result<Self::Spec, oi_kit_inference_nn::Error>;
 }
 
 /// One grouped equation consumable by addressable routed composition.
@@ -4332,15 +4412,15 @@ where
         _spec: &Self::Spec,
         _input: &B::Tensor,
         _routes: &GroupSelection<B::Tensor>,
-        _observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        _observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
-        Err(eredu_nn::Error::backend_source(
-            eredu_nn::UncombinedGroupedOutputUnavailable,
+        Err(oi_kit_inference_nn::Error::backend_source(
+            oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
 
@@ -4351,9 +4431,9 @@ where
         spec: &Self::Spec,
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display;
@@ -4362,7 +4442,7 @@ where
 /// Grouped equation that preserves tensor-parallel reduction structure.
 pub trait TensorParallelRoutedGroupedOperation<B>: RoutedGroupedOperation<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     /// Constructs unweighted rank-local expert outputs and replicated bias.
     fn execute_uncombined_tensor_parallel<Bank>(
@@ -4372,15 +4452,18 @@ where
         _input: &B::Tensor,
         _routes: &GroupSelection<B::Tensor>,
         _partitions: usize,
-        _observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        _observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         _context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        oi_kit_inference_nn::TensorParallelGroupedOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
-        Err(eredu_nn::Error::backend_source(
-            eredu_nn::UncombinedGroupedOutputUnavailable,
+        Err(oi_kit_inference_nn::Error::backend_source(
+            oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
 
@@ -4392,16 +4475,19 @@ where
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
         partitions: usize,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        oi_kit_inference_nn::TensorParallelGroupedOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display;
 }
 
 impl RoutedGroupedOperationValidation for GatedProductOperation {
-    type Spec = eredu_nn::GroupedGatedProductSpec;
+    type Spec = oi_kit_inference_nn::GroupedGatedProductSpec;
 
     fn group_count(spec: &Self::Spec) -> i32 {
         spec.group_count()
@@ -4411,7 +4497,10 @@ impl RoutedGroupedOperationValidation for GatedProductOperation {
         spec.output_dimensions()
     }
 
-    fn compact_spec(spec: &Self::Spec, group_count: i32) -> Result<Self::Spec, eredu_nn::Error> {
+    fn compact_spec(
+        spec: &Self::Spec,
+        group_count: i32,
+    ) -> Result<Self::Spec, oi_kit_inference_nn::Error> {
         spec.clone()
             .with_group_geometry(group_count, spec.intermediate_dimensions())
     }
@@ -4427,15 +4516,15 @@ where
         spec: &Self::Spec,
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
         bank.gated_product_groups(acquisition, spec, context)
-            .map_err(eredu_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::backend_source)?
             .forward_uncombined(input, routes, context, observer)
     }
 
@@ -4445,25 +4534,25 @@ where
         spec: &Self::Spec,
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
         let mut groups = bank
             .gated_product_groups(acquisition, spec, context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         groups
             .forward_grouped_with_unit_observer(input, routes, context, observer)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 
 impl<B> TensorParallelRoutedGroupedOperation<B> for GatedProductOperation
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     fn execute_uncombined_tensor_parallel<Bank>(
         bank: &mut Bank,
@@ -4472,16 +4561,19 @@ where
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
         partitions: usize,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        oi_kit_inference_nn::TensorParallelGroupedOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
         let mut groups = bank
             .gated_product_groups(acquisition, spec, context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         B::gated_product_groups_uncombined_tensor_parallel(
             &mut groups,
             input,
@@ -4499,16 +4591,19 @@ where
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
         partitions: usize,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        oi_kit_inference_nn::TensorParallelGroupedOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
         let mut groups = bank
             .gated_product_groups(acquisition, spec, context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         B::gated_product_groups_tensor_parallel_with_unit_observer(
             &mut groups,
             input,
@@ -4517,12 +4612,12 @@ where
             context,
             observer,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 
 impl RoutedGroupedOperationValidation for Relu2Operation {
-    type Spec = eredu_nn::GroupedRelu2Spec;
+    type Spec = oi_kit_inference_nn::GroupedRelu2Spec;
 
     fn group_count(spec: &Self::Spec) -> i32 {
         spec.group_count()
@@ -4532,7 +4627,10 @@ impl RoutedGroupedOperationValidation for Relu2Operation {
         spec.hidden_dimensions()
     }
 
-    fn compact_spec(spec: &Self::Spec, group_count: i32) -> Result<Self::Spec, eredu_nn::Error> {
+    fn compact_spec(
+        spec: &Self::Spec,
+        group_count: i32,
+    ) -> Result<Self::Spec, oi_kit_inference_nn::Error> {
         spec.clone()
             .with_group_geometry(group_count, spec.intermediate_dimensions())
     }
@@ -4548,25 +4646,25 @@ where
         spec: &Self::Spec,
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
         let mut groups = bank
             .relu2_groups(acquisition, spec, context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         groups
             .forward_grouped_with_unit_observer(input, routes, context, observer)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 
 impl<B> TensorParallelRoutedGroupedOperation<B> for Relu2Operation
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     fn execute_tensor_parallel<Bank>(
         bank: &mut Bank,
@@ -4575,16 +4673,19 @@ where
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
         partitions: usize,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<B::Tensor>, eredu_nn::Error>
+    ) -> Result<
+        oi_kit_inference_nn::TensorParallelGroupedOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    >
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
         let mut groups = bank
             .relu2_groups(acquisition, spec, context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         B::relu2_groups_tensor_parallel_with_unit_observer(
             &mut groups,
             input,
@@ -4593,7 +4694,7 @@ where
             context,
             observer,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 
@@ -4605,7 +4706,7 @@ where
     Movement: IndexedMovement<B>,
     O: RoutedGroupedOperation<B>,
 {
-    owner_group: eredu_runtime::ExecutionGroupId,
+    owner_group: oi_kit_inference_runtime::ExecutionGroupId,
     plan: ExpertRealizationPlan<O::Spec>,
     catalog: ExpertResidencyCatalog,
     bank: Bank,
@@ -4667,13 +4768,13 @@ where
 {
     /// Validates plan/catalog coherence before any bank acquisition.
     pub fn new(
-        owner_group: eredu_runtime::ExecutionGroupId,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
         plan: ExpertRealizationPlan<O::Spec>,
         catalog: ExpertResidencyCatalog,
         selected_member_bytes: BTreeMap<ParameterBankKey, u64>,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
         routes_per_token: usize,
     ) -> Result<Self, RoutedTextExecutionError> {
         let routes_by_unit = uniform_routes_by_unit(&plan, routes_per_token);
@@ -4692,13 +4793,13 @@ where
     /// Validates and retains one exact rank-local addressable expert plan.
     #[allow(clippy::too_many_arguments)]
     pub fn new_partitioned(
-        owner_group: eredu_runtime::ExecutionGroupId,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
         plan: ExpertRealizationPlan<O::Spec>,
         catalog: ExpertResidencyCatalog,
         selected_member_bytes: BTreeMap<ParameterBankKey, u64>,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
         routes_per_token: usize,
     ) -> Result<Self, RoutedTextExecutionError> {
         let routes_by_unit = uniform_routes_by_unit(&plan, routes_per_token);
@@ -4717,13 +4818,13 @@ where
     /// Validates local addressable members with each invocation's retained routes.
     #[allow(clippy::too_many_arguments)]
     pub fn new_partitioned_with_routes(
-        owner_group: eredu_runtime::ExecutionGroupId,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
         plan: ExpertRealizationPlan<O::Spec>,
         catalog: ExpertResidencyCatalog,
         selected_member_bytes: BTreeMap<ParameterBankKey, u64>,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
         routes_by_unit: BTreeMap<usize, usize>,
     ) -> Result<Self, RoutedTextExecutionError> {
         options
@@ -4753,13 +4854,13 @@ where
 
     #[allow(clippy::too_many_arguments)]
     fn new_with_routes(
-        owner_group: eredu_runtime::ExecutionGroupId,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
         plan: ExpertRealizationPlan<O::Spec>,
         catalog: ExpertResidencyCatalog,
         selected_member_bytes: BTreeMap<ParameterBankKey, u64>,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
         routes_by_unit: BTreeMap<usize, usize>,
     ) -> Result<Self, RoutedTextExecutionError> {
         validate_replicated_plan(&plan)?;
@@ -4785,13 +4886,13 @@ where
     // Called only with the immutable contracts owned by a prepared architecture,
     // or after the public raw-parts constructor has established the same proofs.
     fn from_validated_routes(
-        owner_group: eredu_runtime::ExecutionGroupId,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
         plan: ExpertRealizationPlan<O::Spec>,
         catalog: ExpertResidencyCatalog,
         selected_member_bytes: BTreeMap<ParameterBankKey, u64>,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
         routes_by_unit: BTreeMap<usize, usize>,
     ) -> Result<Self, RoutedTextExecutionError> {
         validate_catalog_binding::<B, Bank>(&catalog, &selected_member_bytes, &bank)?;
@@ -4862,7 +4963,7 @@ where
         spec: &O::Spec,
         owner_unit: usize,
         routes: &GroupSelection<B::Tensor>,
-        access: eredu_runtime::ParameterBankAccess,
+        access: oi_kit_inference_runtime::ParameterBankAccess,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<(Bank::Acquisition, O::Spec, GroupSelection<B::Tensor>), RoutedTextExecutionError>
     {
@@ -4921,7 +5022,7 @@ where
         })?;
         let compact_spec = O::compact_spec(spec, compact_count)
             .map_err(|error| RoutedTextExecutionError::Contract(error.to_string()))?;
-        let acquisition = eredu_runtime::expert::acquire_grouped_bank::<B, _>(
+        let acquisition = oi_kit_inference_runtime::expert::acquire_grouped_bank::<B, _>(
             &self.bank,
             ParameterBankAcquisition::new(&entries, access),
             context,
@@ -4936,16 +5037,18 @@ where
         owner_unit: usize,
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
-        access: eredu_runtime::ParameterBankAccess,
+        access: oi_kit_inference_runtime::ParameterBankAccess,
         source_groups: &B::Tensor,
         token_offset: usize,
-        unit_observer: &mut Option<&mut dyn eredu_runtime::RoutedUnitObserver<B::Tensor>>,
+        unit_observer: &mut Option<
+            &mut dyn oi_kit_inference_runtime::RoutedUnitObserver<B::Tensor>,
+        >,
         output_kind: GroupedOutputKind,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, RoutedTextExecutionError> {
         let (mut acquisition, compact_spec, compact_routes) =
             self.acquire_chunk(spec, owner_unit, routes, access, context)?;
-        let output = eredu_runtime::with_provider_unit_observer(
+        let output = oi_kit_inference_runtime::with_provider_unit_observer(
             unit_observer,
             source_groups,
             (!self.plan.unit_is_replicated(owner_unit))
@@ -5052,7 +5155,7 @@ where
         let selected_scores = flatten_routes(request.routes.selected_scores())?;
         let coefficients = flatten_routes(request.routes.coefficients())?;
         let access = request.pass.parameter_bank_access();
-        let chunk_rows = if access == eredu_runtime::ParameterBankAccess::Bulk {
+        let chunk_rows = if access == oi_kit_inference_runtime::ParameterBankAccess::Bulk {
             let max_member_bytes = self
                 .catalog
                 .units()
@@ -5151,14 +5254,14 @@ where
         _: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.execute(
             request,
             GroupedOutputKind::PerSelection,
             GroupedRouteKind::OwnerLocal,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined(
@@ -5166,14 +5269,14 @@ where
         _: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.execute(
             request,
             GroupedOutputKind::PerSelection,
             GroupedRouteKind::Original,
             context,
         )
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped(
@@ -5216,7 +5319,7 @@ where
 
 impl<O, B, Bank, Movement> PlannedAddressableGrouped<O, B, Bank, Movement>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Bank: AddressableGroupedBank<B>,
     Bank::Error: std::fmt::Display,
     Movement: IndexedMovement<B>,
@@ -5229,17 +5332,20 @@ where
         owner_unit: usize,
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
-        access: eredu_runtime::ParameterBankAccess,
+        access: oi_kit_inference_runtime::ParameterBankAccess,
         partitions: usize,
         source_groups: &B::Tensor,
         token_offset: usize,
-        unit_observer: &mut Option<&mut dyn eredu_runtime::RoutedUnitObserver<B::Tensor>>,
+        unit_observer: &mut Option<
+            &mut dyn oi_kit_inference_runtime::RoutedUnitObserver<B::Tensor>,
+        >,
         output_kind: GroupedOutputKind,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<B::Tensor>, RoutedTextExecutionError> {
+    ) -> Result<oi_kit_inference_nn::TensorParallelGroupedOutput<B::Tensor>, RoutedTextExecutionError>
+    {
         let (mut acquisition, compact_spec, compact_routes) =
             self.acquire_chunk(spec, owner_unit, routes, access, context)?;
-        let output = eredu_runtime::with_provider_unit_observer(
+        let output = oi_kit_inference_runtime::with_provider_unit_observer(
             unit_observer,
             source_groups,
             (!self.plan.unit_is_replicated(owner_unit))
@@ -5278,7 +5384,8 @@ where
         output_kind: GroupedOutputKind,
         route_kind: GroupedRouteKind,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::TensorParallelGroupedOutput<B::Tensor>, RoutedTextExecutionError> {
+    ) -> Result<oi_kit_inference_nn::TensorParallelGroupedOutput<B::Tensor>, RoutedTextExecutionError>
+    {
         let spec = self
             .plan
             .unit_spec(self.owner_group.as_str(), request.layer)
@@ -5350,7 +5457,7 @@ where
         let selected_scores = flatten_routes(request.routes.selected_scores())?;
         let coefficients = flatten_routes(request.routes.coefficients())?;
         let access = request.pass.parameter_bank_access();
-        let chunk_rows = if access == eredu_runtime::ParameterBankAccess::Bulk {
+        let chunk_rows = if access == oi_kit_inference_runtime::ParameterBankAccess::Bulk {
             let max_member_bytes = self
                 .catalog
                 .units()
@@ -5453,17 +5560,17 @@ where
                 "tensor-parallel compact chunks disagree on post-reduction bias".into(),
             ));
         };
-        Ok(eredu_nn::TensorParallelGroupedOutput::new(
+        Ok(oi_kit_inference_nn::TensorParallelGroupedOutput::new(
             reducible,
             post_reduce,
         ))
     }
 }
 
-impl<B, Bank, Movement> eredu_runtime::TensorParallelParameterProvider<B>
+impl<B, Bank, Movement> oi_kit_inference_runtime::TensorParallelParameterProvider<B>
     for PlannedAddressableGrouped<GatedProductOperation, B, Bank, Movement>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Bank: AddressableGroupedBank<B>,
     Bank::Error: std::fmt::Display,
     Movement: IndexedMovement<B>,
@@ -5475,7 +5582,10 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         self.execute_tensor_parallel(
             request,
             partitions,
@@ -5483,8 +5593,8 @@ where
             GroupedRouteKind::OwnerLocal,
             context,
         )
-        .map(eredu_runtime::RoutedExpertTensorParallelOutput::Partial)
-        .map_err(eredu_nn::Error::backend_source)
+        .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -5493,7 +5603,10 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         self.execute_tensor_parallel(
             request,
             partitions,
@@ -5501,8 +5614,8 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map(eredu_runtime::RoutedExpertTensorParallelOutput::Partial)
-        .map_err(eredu_nn::Error::backend_source)
+        .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -5511,7 +5624,8 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         self.execute_tensor_parallel(
             request,
             partitions,
@@ -5519,7 +5633,7 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map(eredu_runtime::RoutedExpertTensorParallelOutput::Partial)
+        .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
     }
 
     fn forward_compact_grouped_tensor_parallel(
@@ -5528,7 +5642,8 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         self.forward_grouped_tensor_parallel(resident_bank, request, partitions, context)
     }
 
@@ -5538,17 +5653,18 @@ where
         _: RoutedExpertRequest<'_, '_, B::Tensor>,
         _: usize,
         _: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         Err(RoutedTextExecutionError::Contract(
             "a gated-product execution plan cannot invoke a ReLU-squared bank".into(),
         ))
     }
 }
 
-impl<B, Bank, Movement> eredu_runtime::TensorParallelParameterProvider<B>
+impl<B, Bank, Movement> oi_kit_inference_runtime::TensorParallelParameterProvider<B>
     for PlannedAddressableGrouped<Relu2Operation, B, Bank, Movement>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Bank: AddressableGroupedBank<B>,
     Bank::Error: std::fmt::Display,
     Movement: IndexedMovement<B>,
@@ -5560,7 +5676,8 @@ where
         _: RoutedExpertRequest<'_, '_, B::Tensor>,
         _: usize,
         _: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         Err(RoutedTextExecutionError::Contract(
             "a ReLU-squared execution plan cannot invoke a gated-product bank".into(),
         ))
@@ -5572,7 +5689,8 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         self.execute_tensor_parallel(
             request,
             partitions,
@@ -5580,7 +5698,7 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map(eredu_runtime::RoutedExpertTensorParallelOutput::Partial)
+        .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
     }
 }
 
@@ -5687,7 +5805,7 @@ where
 
 // Checked before acquiring or constructing any native bank values.
 fn validate_partitioned_catalog_binding<O: RoutedGroupedOperationValidation>(
-    owner_group: &eredu_runtime::ExecutionGroupId,
+    owner_group: &oi_kit_inference_runtime::ExecutionGroupId,
     plan: &ExpertRealizationPlan<O::Spec>,
     catalog: &ExpertResidencyCatalog,
     selected_member_bytes: &BTreeMap<ParameterBankKey, u64>,
@@ -5804,7 +5922,7 @@ fn validate_partitioned_catalog_binding<O: RoutedGroupedOperationValidation>(
 }
 
 fn validate_plan_catalog<O>(
-    owner_group: &eredu_runtime::ExecutionGroupId,
+    owner_group: &oi_kit_inference_runtime::ExecutionGroupId,
     plan: &ExpertRealizationPlan<O::Spec>,
     catalog: &ExpertResidencyCatalog,
 ) -> Result<(), RoutedTextRequirementsError>
@@ -5944,14 +6062,17 @@ where
 pub struct LinearOperation;
 
 impl RoutedGroupedOperationValidation for LinearOperation {
-    type Spec = eredu_nn::GroupedLinearSpec;
+    type Spec = oi_kit_inference_nn::GroupedLinearSpec;
     fn group_count(spec: &Self::Spec) -> i32 {
         spec.group_count()
     }
     fn output_dimensions(spec: &Self::Spec) -> i32 {
         spec.output_dimensions()
     }
-    fn compact_spec(spec: &Self::Spec, groups: i32) -> Result<Self::Spec, eredu_nn::Error> {
+    fn compact_spec(
+        spec: &Self::Spec,
+        groups: i32,
+    ) -> Result<Self::Spec, oi_kit_inference_nn::Error> {
         spec.clone().with_group_count(groups)
     }
 }
@@ -5962,24 +6083,24 @@ impl<B: GroupedNeuralBackend> RoutedGroupedOperation<B> for LinearOperation {
         spec: &Self::Spec,
         input: &B::Tensor,
         routes: &GroupSelection<B::Tensor>,
-        observer: Option<&mut dyn eredu_nn::GroupedUnitObserver<B::Tensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::GroupedUnitObserver<B::Tensor>>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error>
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error>
     where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
         if observer.is_some() {
-            return Err(eredu_nn::Error::backend_source(
-                eredu_nn::GroupedUnitError::Unavailable,
+            return Err(oi_kit_inference_nn::Error::backend_source(
+                oi_kit_inference_nn::GroupedUnitError::Unavailable,
             ));
         }
         let mut groups = bank
             .linear_groups(acquisition, spec, context)
-            .map_err(eredu_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         groups
             .forward_grouped(input, routes, context)
-            .map_err(eredu_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 

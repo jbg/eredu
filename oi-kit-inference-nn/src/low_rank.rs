@@ -27,7 +27,7 @@ impl DeclareLogicalParameters for LowRankProjectionSpec {
             || !self.scale.is_finite()
             || [&self.down, &self.up].iter().any(|spec| {
                 spec.bias.is_some()
-                    || spec.format.encoding() != eredu_checkpoint::LinearFormat::Dense
+                    || spec.format.encoding() != oi_kit_inference_checkpoint::LinearFormat::Dense
                     || spec.format.arithmetic() != crate::LinearArithmetic::Native
             })
         {

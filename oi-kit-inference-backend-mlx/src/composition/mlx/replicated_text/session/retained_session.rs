@@ -9,14 +9,14 @@ use crate::{
     },
     MlxTensor,
 };
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::BackendFailure;
 use safemlx::{error::Exception, Array, Stream};
 
 /// Concrete representations supplied by MLX for the portable executable.
 #[doc(hidden)]
 pub struct MlxTextValues;
 
-impl eredu_core::backend::NativeTextValues for MlxTextValues {
+impl oi_kit_inference_core::backend::NativeTextValues for MlxTextValues {
     type InputTensor = Array;
     type Decode = Array;
     type Scores = Array;
@@ -49,14 +49,14 @@ impl eredu_core::backend::NativeTextValues for MlxTextValues {
 
     fn sampling_group(
         communication: &MlxDistributedSession,
-        group: eredu_core::CollectiveGroupId,
+        group: oi_kit_inference_core::CollectiveGroupId,
     ) -> Option<&Self::Group> {
         communication.selected_group(group)
     }
 
     fn authority(
         communication: &MlxDistributedSession,
-    ) -> &eredu_core::communication::CommunicationAuthority {
+    ) -> &oi_kit_inference_core::communication::CommunicationAuthority {
         communication.authority()
     }
     fn input_tensor(value: &Array) -> MlxTensor {

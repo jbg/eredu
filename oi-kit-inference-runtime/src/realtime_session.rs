@@ -1,13 +1,13 @@
 //! Backend-neutral realtime session ownership over the singular fair scheduler.
 
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::BackendFailure;
 use std::{
     num::NonZeroUsize,
     sync::atomic::{AtomicU64, Ordering},
     time::Instant,
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     consensus::{validate_ranked_identity_bounded, BoundedConsensusTransport},
     scheduler::{
         RequestId, RequestStatus, Scheduler, SchedulerCapabilities, SchedulerError,
@@ -24,7 +24,7 @@ use crate::{
     RealtimePayloadContractError, RealtimePayloadGeneration, RealtimePayloadOwnerIdentity,
     RealtimeScheduleDescriptor, RealtimeScheduleState, SelectedRealtimeRealization,
 };
-use eredu_core::communication::CommunicationCompletionPolicy;
+use oi_kit_inference_core::communication::CommunicationCompletionPolicy;
 
 /// Admission metadata required by the shared realtime session scheduler.
 /// Architecture-specific input payloads retain their own types and work descriptors.
@@ -648,7 +648,7 @@ where
         T: BoundedConsensusTransport,
         <T::Completion as Completion>::Error: std::fmt::Display,
         E: std::error::Error,
-        O: eredu_core::scheduler::DistributedTransitionOutput,
+        O: oi_kit_inference_core::scheduler::DistributedTransitionOutput,
     {
         if self.model.topology().is_replicated() {
             return Err(SchedulerError::Consensus(
@@ -875,7 +875,7 @@ pub type RealtimeSamplingUpdateError = RealtimeSamplingReplacementError;
 mod tests {
     use std::{cell::Cell, convert::Infallible, rc::Rc, time::Duration};
 
-    use eredu_core::{
+    use oi_kit_inference_core::{
         consensus::{BoundedConsensusTransport, ConsensusTransport},
         scheduler::{RequestStatus, TransitionOutput},
         BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait,
@@ -885,7 +885,7 @@ mod tests {
 
     use super::*;
     use crate::{RealtimeGenerationContract, RealtimeIngressContract};
-    use eredu_core::sampling::TokenDomain;
+    use oi_kit_inference_core::sampling::TokenDomain;
 
     #[derive(Debug, Clone, Eq, PartialEq)]
     struct ModelState(usize);
@@ -944,7 +944,7 @@ mod tests {
         }
     }
 
-    impl eredu_core::scheduler::DistributedTransitionOutput for MockOutput {
+    impl oi_kit_inference_core::scheduler::DistributedTransitionOutput for MockOutput {
         fn encode_distributed_output(&self, output: &mut Vec<u32>) -> Result<(), String> {
             output.push(0);
             Ok(())
@@ -1572,7 +1572,7 @@ mod tests {
         RealtimeSessionBranch<ModelState, Clocks, String, (), (), TerminalCompletion>;
 
     fn clock_model(topology: ParallelTopology) -> RealtimeModelSessionIdentity {
-        use eredu_core::{
+        use oi_kit_inference_core::{
             RealtimeChannelCadence, RealtimeChannelDeclaration, RealtimeChannelId,
             RealtimeChannelLayout, RealtimeChannelPayload,
         };

@@ -38,9 +38,9 @@ impl EmbeddedPredictionMemoryPlan {
             .ok_or_else(|| invalid("embedded prediction has no target execution pool"))?;
         let mut prediction = execution.clone();
         let layers = if topology.state.is_empty() {
-            eredu_core::LayerSchedule::empty()
+            oi_kit_inference_core::LayerSchedule::empty()
         } else {
-            eredu_core::LayerSchedule::new(
+            oi_kit_inference_core::LayerSchedule::new(
                 topology.state.len(),
                 topology
                     .state
@@ -50,7 +50,7 @@ impl EmbeddedPredictionMemoryPlan {
             )
             .map_err(|error| invalid(error.to_string()))?
         };
-        prediction.state_layout = eredu_core::StateMemoryLayout::new(
+        prediction.state_layout = oi_kit_inference_core::StateMemoryLayout::new(
             layers,
             topology
                 .state
@@ -159,8 +159,8 @@ impl EmbeddedPredictionMemoryPlan {
         if self.state.is_empty() {
             return Ok(0);
         }
-        let layout = eredu_core::StateMemoryLayout::new(
-            eredu_core::LayerSchedule::new(
+        let layout = oi_kit_inference_core::StateMemoryLayout::new(
+            oi_kit_inference_core::LayerSchedule::new(
                 self.state.len(),
                 self.state
                     .iter()
@@ -176,7 +176,7 @@ impl EmbeddedPredictionMemoryPlan {
             self.allocation_granularity,
             self.execution.state_layout.completeness,
         )?;
-        let state = eredu_core::estimate_runtime_state(
+        let state = oi_kit_inference_core::estimate_runtime_state(
             &layout,
             target.input,
             0,
@@ -219,8 +219,8 @@ impl EmbeddedPredictionMemoryPlan {
         let mut current = 0;
         let mut endpoint = 0;
         for (layer, &positions) in self.state.iter().zip(&native.layer_positions) {
-            let layout = eredu_core::StateMemoryLayout::new(
-                eredu_core::LayerSchedule::new(1, vec![layer.policy.clone()])
+            let layout = oi_kit_inference_core::StateMemoryLayout::new(
+                oi_kit_inference_core::LayerSchedule::new(1, vec![layer.policy.clone()])
                     .map_err(|e| invalid(e.to_string()))?,
                 vec![0],
                 self.execution.state_layout.hidden_size,
@@ -228,9 +228,9 @@ impl EmbeddedPredictionMemoryPlan {
                 self.execution.state_layout.completeness,
             )?;
             let payload = |positions| {
-                eredu_core::estimate_runtime_state_payload_lower_bound(
+                oi_kit_inference_core::estimate_runtime_state_payload_lower_bound(
                     &layout,
-                    eredu_core::InputTokenCount::text(positions),
+                    oi_kit_inference_core::InputTokenCount::text(positions),
                     target.batch_size,
                     target.scalar_bytes,
                 )
@@ -307,14 +307,14 @@ impl EmbeddedPredictionMemoryPlan {
             )?;
             for component in layer.policy.components() {
                 let bytes = match component.dtype() {
-                    eredu_core::cache::StateTensorDtype::Floating => {
+                    oi_kit_inference_core::cache::StateTensorDtype::Floating => {
                         u64::from(target.scalar_bytes.get())
                     }
                     _ => 4,
                 };
                 let lower_frontier = if !matches!(
                     component.role(),
-                    eredu_core::cache::StateComponentRole::Fixed(_)
+                    oi_kit_inference_core::cache::StateComponentRole::Fixed(_)
                 ) {
                     layer
                         .policy
@@ -343,7 +343,7 @@ impl EmbeddedPredictionMemoryPlan {
                             .is_some_and(|t| t.selected_parameter_promotion_bytes.is_some())
                     });
                 let upper_bytes = if promoted
-                    && component.dtype() == eredu_core::cache::StateTensorDtype::Floating
+                    && component.dtype() == oi_kit_inference_core::cache::StateTensorDtype::Floating
                 {
                     bytes.max(4)
                 } else {

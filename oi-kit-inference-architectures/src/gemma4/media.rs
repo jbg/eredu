@@ -1,6 +1,6 @@
 //! Gemma 4 media-to-text projection shared by image and audio features.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, LinearOperator, LinearSpec, LogicalParameterDeclaration,
     NeuralBackend, ParameterSpec, Parameterized, Tensor,
 };
@@ -90,7 +90,7 @@ impl ProjectionSpec {
         input: i32,
         output: i32,
         epsilon: f32,
-        format: impl FnOnce(&str, i32) -> eredu_checkpoint::LinearFormat,
+        format: impl FnOnce(&str, i32) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let spec = Self {
             kind,
@@ -109,7 +109,7 @@ impl ProjectionSpec {
     /// Projects storage encoding while retaining the declared identity and equation.
     pub(crate) fn with_format(
         &self,
-        encoding: eredu_checkpoint::LinearFormat,
+        encoding: oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let mut exact = self.clone();
         let mut format = crate::linear_format::standard_linear_format(
@@ -129,7 +129,7 @@ impl ProjectionSpec {
         if !self.epsilon.is_finite() || self.epsilon <= 0.0 {
             return Err(Error::backend("invalid modality normalization epsilon"));
         }
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)?;
         self.parameter_group("media_projection")?;
         Ok(())
@@ -138,13 +138,13 @@ impl ProjectionSpec {
     pub fn parameter_group(
         &self,
         name: impl Into<String>,
-    ) -> Result<eredu_runtime::ParameterGroupSpec, Error> {
-        eredu_runtime::logical_parameter_group(
+    ) -> Result<oi_kit_inference_runtime::ParameterGroupSpec, Error> {
+        oi_kit_inference_runtime::logical_parameter_group(
             name,
-            eredu_runtime::ParameterRole::Replicated,
+            oi_kit_inference_runtime::ParameterRole::Replicated,
             None,
             self,
-            |_| eredu_runtime::MemberSharding::Replicated,
+            |_| oi_kit_inference_runtime::MemberSharding::Replicated,
         )
         .map_err(Error::backend)
     }
@@ -158,7 +158,7 @@ impl DeclareLogicalParameters for ProjectionSpec {
 /// Weightless RMS normalization followed by a learned media-to-text projection.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct ModalityProjector<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct ModalityProjector<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     projection: B::Linear,
     #[parameter(skip)]
     epsilon: f32,
@@ -166,7 +166,7 @@ pub struct ModalityProjector<B: NeuralBackend + eredu_nn::DistributedNeuralBacke
     rounded_weight_inputs: bool,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> ModalityProjector<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ModalityProjector<B> {
     /// Constructs the already validated family declaration without reconstructing its slots.
     pub fn new(
         spec: ProjectionSpec,
@@ -220,13 +220,13 @@ pub(crate) fn clipped_linear(
     prefix: &str,
     input: i32,
     output: i32,
-    format: eredu_checkpoint::LinearFormat,
+    format: oi_kit_inference_checkpoint::LinearFormat,
     bounds: bool,
-) -> Result<eredu_nn::ClippedLinearSpec, Error> {
+) -> Result<oi_kit_inference_nn::ClippedLinearSpec, Error> {
     let parameter =
         |field| ParameterSpec::trainable(format!("{prefix}.{field}")).map_err(Error::backend);
     let weight = format!("{prefix}.linear.weight");
-    let spec = eredu_nn::ClippedLinearSpec {
+    let spec = oi_kit_inference_nn::ClippedLinearSpec {
         linear: LinearSpec {
             input,
             output,
@@ -236,7 +236,7 @@ pub(crate) fn clipped_linear(
         },
         bounds: bounds
             .then(|| {
-                Ok::<_, Error>(eredu_nn::LinearClippingSpec {
+                Ok::<_, Error>(oi_kit_inference_nn::LinearClippingSpec {
                     input_min: parameter("input_min")?,
                     input_max: parameter("input_max")?,
                     output_min: parameter("output_min")?,

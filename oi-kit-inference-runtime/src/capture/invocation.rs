@@ -132,7 +132,8 @@ impl CaptureSession {
         if let Some(run) = &mut self.interventions {
             for (index, record) in run.records.iter_mut().flatten().enumerate() {
                 if !selection.intervention(index) {
-                    record.outcome = eredu_core::intervention::InterventionOutcome::Inactive;
+                    record.outcome =
+                        oi_kit_inference_core::intervention::InterventionOutcome::Inactive;
                     for evidence in &mut record.evidence {
                         if evidence.outcome == CaptureOutcome::Missing {
                             evidence.outcome = CaptureOutcome::Skipped {
@@ -151,7 +152,7 @@ impl CaptureSession {
 /// case step; the shared cumulative ledger admits every actual repetition.
 pub(super) fn preflight_invocations(
     plan: &AdmittedCapturePlan,
-    extra: &[(CaptureSelection, eredu_core::ObservationPoint)],
+    extra: &[(CaptureSelection, oi_kit_inference_core::ObservationPoint)],
     base: CaptureUsage,
     scheduled_costs: &[(CaptureSchedule, [CaptureUsage; 2])],
     inherited: CaptureUsage,

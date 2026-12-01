@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use eredu_core::generation::CheckpointGenerationConfig;
-use eredu_gguf::MetadataValue as GgufMetadataValue;
+use oi_kit_inference_core::generation::CheckpointGenerationConfig;
+use oi_kit_inference_gguf::MetadataValue as GgufMetadataValue;
 use serde::Deserialize;
 
 use super::TextMetadataError;
@@ -104,6 +104,6 @@ pub(crate) fn gguf_eos_token_ids(
     metadata: &std::collections::HashMap<String, GgufMetadataValue>,
 ) -> Result<Vec<u32>, TextMetadataError> {
     const KEY: &str = "tokenizer.ggml.eos_token_id";
-    eredu_core::gguf_u32_metadata_values(KEY, metadata.get(KEY))
+    oi_kit_inference_core::gguf_u32_metadata_values(KEY, metadata.get(KEY))
         .map_err(|error| TextMetadataError::UnsupportedArchitecture(error.to_string()))
 }

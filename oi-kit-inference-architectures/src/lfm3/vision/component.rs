@@ -1,7 +1,7 @@
 //! Composite invocation and parameter ownership for LFM3 vision-language.
 
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ComponentDefinition,
     ComponentUnit, ExecutionGraph, ExecutionGroupSpec, ExecutionUnitLayout,

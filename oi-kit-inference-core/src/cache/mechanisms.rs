@@ -22,7 +22,7 @@ pub trait CacheHostBuffer {
     /// Allocates a native host buffer for the supplied storage layout.
     fn allocate(
         shape: &[usize],
-        dtype: eredu_checkpoint::StoredDtype,
+        dtype: oi_kit_inference_checkpoint::StoredDtype,
     ) -> Result<Self::Buffer, BackendFailure>;
 
     /// Borrows the exact writable payload, excluding physical capacity padding.
@@ -34,7 +34,7 @@ pub struct CacheHostTensor<'a> {
     /// Logical tensor dimensions.
     pub shape: Vec<usize>,
     /// Physical storage encoding of the supplied bytes.
-    pub dtype: eredu_checkpoint::StoredDtype,
+    pub dtype: oi_kit_inference_checkpoint::StoredDtype,
     /// Contiguous completed payload.
     pub bytes: &'a [u8],
 }
@@ -263,7 +263,7 @@ pub trait LiveCacheBackend:
     /// Reads tensor geometry without submitting work.
     fn shape(tensor: &Self::Tensor) -> &[i32];
     /// Reads the physical storage encoding.
-    fn dtype(tensor: &Self::Tensor) -> eredu_checkpoint::StoredDtype;
+    fn dtype(tensor: &Self::Tensor) -> oi_kit_inference_checkpoint::StoredDtype;
     /// Reads the logical byte extent.
     fn bytes(tensor: &Self::Tensor) -> u64;
     /// Copies the tensor into independent native storage.
@@ -489,7 +489,7 @@ impl CacheSnapshotTensorCosts {
 /// Native tensor storage shared by resident attention cache owners.
 pub trait CacheTensorStorage: LiveCacheAppendBackend {
     /// The tensor handle exposed to neural operators.
-    type Value: eredu_nn::Tensor<Context = Self::Queue>;
+    type Value: oi_kit_inference_nn::Tensor<Context = Self::Queue>;
 
     /// Adopts a native handle for use by neural operators.
     fn into_value(tensor: Self::Tensor) -> Self::Value;
@@ -608,15 +608,18 @@ pub trait ResidentKeyValueStorage: CacheTensorStorage {
 
     /// Computes attention over the supplied, already selected tensors.
     fn resident_attention(
-        request: eredu_nn::AttentionRequest<'_, Self::Value>,
+        request: oi_kit_inference_nn::AttentionRequest<'_, Self::Value>,
         queue: &Self::Queue,
-    ) -> Result<Self::Value, eredu_nn::Error>;
+    ) -> Result<Self::Value, oi_kit_inference_nn::Error>;
 
     /// Describes the native memory of the selected append backing.
     fn describe_resident_append(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
         storage: ResidentAppendStorage<'_, Self::Tensor>,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error>;
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    >;
 
     /// Initializes private backing for an exact prefix and capacity.
     fn new_prefix(
@@ -674,7 +677,7 @@ pub struct PagedAttentionOperands<'a, T> {
     /// Optional score cap.
     pub softcap: Option<f32>,
     /// Score and normalization arithmetic.
-    pub arithmetic: eredu_nn::AttentionArithmetic,
+    pub arithmetic: oi_kit_inference_nn::AttentionArithmetic,
 }
 
 /// Numerical kernels and tensor operations used by portable paged attention.
@@ -683,8 +686,11 @@ pub trait PagedKeyValueStorage:
 {
     /// Describes native memory for the selected paged append.
     fn describe_paged_append(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error>;
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    >;
 
     /// Prepares a numerical kernel for an already selected scan.
     fn paged_attention(
@@ -696,14 +702,14 @@ pub trait PagedKeyValueStorage:
     /// Prepares relative attention for an already selected scan. The caller
     /// applies the output gate after all blocks have been reduced.
     fn paged_relative_attention(
-        input: &eredu_nn::RelativeAttentionInput<'_, Self::Value>,
+        input: &oi_kit_inference_nn::RelativeAttentionInput<'_, Self::Value>,
         geometry: PagedAttentionGeometry,
         queue: &Self::Queue,
     ) -> Result<impl CacheAttentionAccumulator<Self::Tensor, Self::Queue>, BackendFailure>;
 
     /// Reads one query's native index and validity tensors into host positions.
     fn indexed_positions(
-        input: &eredu_nn::IndexedAttentionInput<'_, Self::Value>,
+        input: &oi_kit_inference_nn::IndexedAttentionInput<'_, Self::Value>,
         batch: i32,
         query: i32,
         queue: &Self::Queue,
@@ -711,7 +717,7 @@ pub trait PagedKeyValueStorage:
 
     /// Computes and completes one indexed attention row with exact gathered values.
     fn attend_indexed_row(
-        input: &eredu_nn::IndexedAttentionInput<'_, Self::Value>,
+        input: &oi_kit_inference_nn::IndexedAttentionInput<'_, Self::Value>,
         batch: i32,
         query: i32,
         slots: &[Option<i32>],
@@ -724,13 +730,13 @@ pub trait PagedKeyValueStorage:
 pub trait PoolingCacheStorage: ResidentKeyValueStorage + PagedKeyValueStorage {
     /// Computes visibility for local keys within the admitted causal window.
     fn local_visibility(
-        geometry: eredu_nn::attention_mask::LocalWindowVisibility,
+        geometry: oi_kit_inference_nn::attention_mask::LocalWindowVisibility,
         queue: &Self::Queue,
     ) -> Result<Self::Value, BackendFailure>;
 
     /// Compares pooled positions to their complete source-window frontier.
     fn pooled_visibility(
-        geometry: eredu_nn::attention_mask::PooledWindowVisibility,
+        geometry: oi_kit_inference_nn::attention_mask::PooledWindowVisibility,
         queue: &Self::Queue,
     ) -> Result<Self::Tensor, BackendFailure>;
 }

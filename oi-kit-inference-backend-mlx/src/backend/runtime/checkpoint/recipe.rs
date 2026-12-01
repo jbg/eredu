@@ -5,9 +5,11 @@
 //! to a single checkpoint key. They are validated from checkpoint metadata and
 //! materialized on the residency source stream before device promotion.
 
-use eredu_checkpoint::recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeDtype};
-use eredu_checkpoint::store::{CheckpointLease, CheckpointSource, StoreError, TensorSelection};
-use eredu_core::checkpoint_mechanisms::recipe_execution::{self, RecipeExecution};
+use oi_kit_inference_checkpoint::recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeDtype};
+use oi_kit_inference_checkpoint::store::{
+    CheckpointLease, CheckpointSource, StoreError, TensorSelection,
+};
+use oi_kit_inference_core::checkpoint_mechanisms::recipe_execution::{self, RecipeExecution};
 
 use safemlx::{
     ops::{concatenate_axis, contiguous, stack_axis},
@@ -23,15 +25,15 @@ use crate::backend::runtime::checkpoint::store::{
 pub struct DirectRecipeRead {
     shape: Vec<i32>,
     dtype: Dtype,
-    read: eredu_checkpoint::recipe::EncodedRecipeRead,
+    read: oi_kit_inference_checkpoint::recipe::EncodedRecipeRead,
     transposed: bool,
-    _prepared_source: Option<eredu_checkpoint::store::SharedCheckpointSource>,
+    _prepared_source: Option<oi_kit_inference_checkpoint::store::SharedCheckpointSource>,
 }
 
 impl DirectRecipeRead {
     pub(crate) fn for_binding(
         source: &dyn CheckpointSource,
-        binding: &eredu_core::residency::parameter_binding::WeightBinding,
+        binding: &oi_kit_inference_core::residency::parameter_binding::WeightBinding,
     ) -> Result<Option<Self>, WeightRecipeError> {
         Self::prepare_with_layout(&binding.recipe_view(), source, binding.storage_layout())
     }
@@ -80,19 +82,23 @@ impl DirectRecipeRead {
     pub(crate) fn prepare_with_layout(
         recipe: &DerivedWeightRecipe,
         source: &dyn CheckpointSource,
-        layout: eredu_nn::ParameterStorageLayout,
+        layout: oi_kit_inference_nn::ParameterStorageLayout,
     ) -> Result<Option<Self>, WeightRecipeError> {
-        if layout == eredu_nn::ParameterStorageLayout::TransposedMatrix && !cfg!(feature = "cuda") {
+        if layout == oi_kit_inference_nn::ParameterStorageLayout::TransposedMatrix
+            && !cfg!(feature = "cuda")
+        {
             if let Some(policy) = source.prepared_cache_policy() {
-                if let Some(prepared) = eredu_checkpoint::prepared_cache::prepare_transposed_matrix(
-                    source,
-                    recipe,
-                    policy,
-                    64 * 1024 * 1024,
-                )? {
+                if let Some(prepared) =
+                    oi_kit_inference_checkpoint::prepared_cache::prepare_transposed_matrix(
+                        source,
+                        recipe,
+                        policy,
+                        64 * 1024 * 1024,
+                    )?
+                {
                     let storage = DerivedWeightRecipe::source(
                         "matrix",
-                        eredu_checkpoint::store::TensorSelection::Full,
+                        oi_kit_inference_checkpoint::store::TensorSelection::Full,
                     );
                     if let Some(mut read) = Self::prepare(&storage, prepared.as_ref())? {
                         read.transposed = true;
@@ -124,7 +130,7 @@ impl DirectRecipeRead {
             .map(|(shape, dtype)| (shape.as_slice(), *dtype))
             .collect::<Vec<_>>();
         let arrays = Array::try_init_many_with(&specifications, |outputs| {
-            eredu_checkpoint::recipe::EncodedRecipeRead::read_many_into(reads, outputs)
+            oi_kit_inference_checkpoint::recipe::EncodedRecipeRead::read_many_into(reads, outputs)
                 .map_err(WeightRecipeError::CheckpointStore)
         })?;
         arrays
@@ -229,8 +235,8 @@ pub(crate) fn preflight_mlx_recipe_metadata<C: RecipeCatalog + ?Sized>(
     encoding: &impl Fn(
         &str,
     ) -> Result<
-        eredu_checkpoint::SourceTensorEncoding,
-        eredu_checkpoint::store::StoreError,
+        oi_kit_inference_checkpoint::SourceTensorEncoding,
+        oi_kit_inference_checkpoint::store::StoreError,
     >,
 ) -> Result<(), WeightRecipeError> {
     fn validate_selection(selection: &TensorSelection) -> Result<(), WeightRecipeError> {
@@ -295,13 +301,13 @@ pub(crate) fn preflight_mlx_recipe_metadata<C: RecipeCatalog + ?Sized>(
                         WeightRecipeError::ArithmeticOverflow("checkpoint source byte length")
                     })?;
                     match encoding(key)? {
-                        eredu_checkpoint::SourceTensorEncoding::Safetensors(dtype) => {
+                        oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(dtype) => {
                             super::store::safetensors_dtype(key, &dtype)?;
                         }
-                        eredu_checkpoint::SourceTensorEncoding::RecipeOutput(dtype) => {
+                        oi_kit_inference_checkpoint::SourceTensorEncoding::RecipeOutput(dtype) => {
                             mlx_dtype(&dtype.into())?;
                         }
-                        eredu_checkpoint::SourceTensorEncoding::Gguf { .. } => {}
+                        oi_kit_inference_checkpoint::SourceTensorEncoding::Gguf { .. } => {}
                         encoding => {
                             return Err(WeightRecipeError::UnsupportedDtype {
                                 dtype: format!("{encoding:?}"),
@@ -399,7 +405,7 @@ impl MlxWeightRecipeExt for DerivedWeightRecipe {
 
     fn prepare_materialization_mode(
         &self,
-        store: &dyn eredu_checkpoint::store::CheckpointSource,
+        store: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
         context: &MlxParameterMaterializationContext,
         borrow_sources: bool,
     ) -> Result<PendingWeightRecipe, WeightRecipeError> {
@@ -673,7 +679,7 @@ pub enum WeightRecipeError {
     Preflight(String),
     /// Backend-neutral recipe validation or shape inference failed.
     #[error(transparent)]
-    Neutral(#[from] eredu_checkpoint::recipe::RecipeError),
+    Neutral(#[from] oi_kit_inference_checkpoint::recipe::RecipeError),
     /// A source key was empty.
     #[error("derived-weight source key must not be empty")]
     EmptySourceKey,
@@ -782,7 +788,7 @@ pub enum WeightRecipeError {
     InvalidF32Scale,
     /// Backend-neutral checkpoint inspection or lease acquisition failed.
     #[error(transparent)]
-    CheckpointStore(#[from] eredu_checkpoint::store::StoreError),
+    CheckpointStore(#[from] oi_kit_inference_checkpoint::store::StoreError),
     /// MLX checkpoint materialization failed.
     #[error(transparent)]
     CheckpointMaterialization(
@@ -797,10 +803,11 @@ pub enum WeightRecipeError {
 /// physical matrix layout. Only the returned logical view survives publication.
 pub(crate) fn copy_parameter_storage(
     input: &Array,
-    layout: eredu_nn::ParameterStorageLayout,
+    layout: oi_kit_inference_nn::ParameterStorageLayout,
     stream: &Stream,
 ) -> Result<Array, safemlx::error::Exception> {
-    if layout == eredu_nn::ParameterStorageLayout::TransposedMatrix && input.ndim() == 2 {
+    if layout == oi_kit_inference_nn::ParameterStorageLayout::TransposedMatrix && input.ndim() == 2
+    {
         input
             .transpose(stream)?
             .ensure_device_storage(stream)?

@@ -164,11 +164,11 @@ impl FlattenedPatchSpec {
             ));
         }
         let invocation = crate::mechanism_memory::MechanismInvocation::Projection {
-            arithmetic: eredu_nn::LinearArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
             rows: patches,
             input: input as u64,
             output: self.output as u64,
-            format: eredu_checkpoint::LinearFormat::Dense,
+            format: oi_kit_inference_checkpoint::LinearFormat::Dense,
             element,
             weight_element: None,
             bias,
@@ -741,11 +741,11 @@ mod tests {
             assert!(matches!(
                 invocation,
                 crate::mechanism_memory::MechanismInvocation::Projection {
-                    arithmetic: eredu_nn::LinearArithmetic::Native,
+                    arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
                     rows: 11,
                     input: 120,
                     output: 7,
-                    format: eredu_checkpoint::LinearFormat::Dense,
+                    format: oi_kit_inference_checkpoint::LinearFormat::Dense,
                     weight_element: None,
                     bias: actual,
                     ..

@@ -218,7 +218,7 @@ pub fn gguf_q8_dot_input<T: Tensor>(input: &T, context: &T::Context) -> Result<T
     }
     let mut values = input.to_f32_vec(context)?;
     for block in values.as_chunks_mut::<32>().0 {
-        let packed = eredu_gguf::activation::quantize_q8_activation(block);
+        let packed = oi_kit_inference_gguf::activation::quantize_q8_activation(block);
         *block = packed.values.map(|code| f32::from(code) * packed.scale);
     }
     T::from_f32_slice(&values, input.shape(), context)

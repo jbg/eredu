@@ -2,7 +2,7 @@
 //!
 //! These declarations contain no loaded-session, epoch or communication authority.
 use crate::{LocalTensorLayout, ReplicatedTextMaterializationTask, TensorPlacement};
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::{CaptureReservation, CaptureUsage},
     component::ComponentCoordinateMap,
     parameters::{ParameterCoordinateMap, ParameterError},
@@ -70,7 +70,7 @@ fn derive_companion_coordinates(
     derive_coordinates(
         logical,
         None,
-        eredu_checkpoint::LinearFormat::Dense,
+        oi_kit_inference_checkpoint::LinearFormat::Dense,
         tensor,
         rank,
         reservation,
@@ -80,7 +80,7 @@ fn derive_companion_coordinates(
 fn derive_coordinates(
     logical: &[usize],
     packed_axis: Option<usize>,
-    format: eredu_checkpoint::LinearFormat,
+    format: oi_kit_inference_checkpoint::LinearFormat,
     tensor: &LocalTensorLayout,
     rank: usize,
     reservation: &mut (impl CaptureReservation + ?Sized),
@@ -130,14 +130,14 @@ fn derive_coordinates(
             // The retained geometry may store microscaling values in bytes or words.
             // GGML blocks include their metadata and must retain their exact byte size.
             let valid = match format {
-                eredu_checkpoint::LinearFormat::Affine(format) => {
+                oi_kit_inference_checkpoint::LinearFormat::Affine(format) => {
                     stored.checked_mul(32) == block.checked_mul(format.bits as usize)
                 }
-                eredu_checkpoint::LinearFormat::MxFp4 => {
+                oi_kit_inference_checkpoint::LinearFormat::MxFp4 => {
                     stored.checked_mul(8) == block.checked_mul(4)
                         || stored.checked_mul(32) == block.checked_mul(4)
                 }
-                eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
+                oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
                     ggml_type
                         .block_and_bytes()
                         .map_err(|error| invalid(&error.to_string()))?
@@ -261,7 +261,9 @@ fn charge(
 fn invalid(message: &str) -> ParameterError {
     ParameterError::Invalid(message.into())
 }
-fn coordinate_error(error: eredu_core::component::ComponentCoordinateError) -> ParameterError {
+fn coordinate_error(
+    error: oi_kit_inference_core::component::ComponentCoordinateError,
+) -> ParameterError {
     invalid(&error.to_string())
 }
 
@@ -274,9 +276,9 @@ pub fn derive_parameter_member_layout(
     placement: ParallelRankTopology,
     owns: bool,
     retained_layout: Option<&crate::LocalModelLayout>,
-    reservation: &mut (impl eredu_core::capture::CaptureReservation + ?Sized),
-) -> Result<ParameterPartitionLayout, eredu_core::parameters::ParameterError> {
-    use eredu_core::parameters::ParameterError;
+    reservation: &mut (impl oi_kit_inference_core::capture::CaptureReservation + ?Sized),
+) -> Result<ParameterPartitionLayout, oi_kit_inference_core::parameters::ParameterError> {
+    use oi_kit_inference_core::parameters::ParameterError;
     let crate::ResolvedParameterMember {
         task,
         companion,

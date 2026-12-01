@@ -1,6 +1,6 @@
 use super::*;
 use crate::api::TraceLimits;
-use eredu_runtime::execution_control::{
+use oi_kit_inference_runtime::execution_control::{
     apply_prepared_sampling_override, TextBranchRequest, TextContinuationBranch,
     TextSnapshotBackend, TextSnapshotError,
 };
@@ -17,7 +17,7 @@ pub struct GenerationBranchOptions {
     pub sampling: Option<SamplingOverride>,
     /// None inherits; Some re-admits a replacement plan for future positions only.
     #[cfg(feature = "tensor-capture")]
-    pub intervention: Option<eredu_core::intervention::InterventionPlan>,
+    pub intervention: Option<oi_kit_inference_core::intervention::InterventionPlan>,
 }
 
 /// Serializable provenance for an independent logical child run.
@@ -42,7 +42,7 @@ pub struct GenerationBranchMetadata {
     pub sampling_after: SamplingStateFacts,
     /// Prospective immutable request re-admitted under this child's session.
     #[cfg(feature = "tensor-capture")]
-    pub intervention_override: Option<eredu_core::intervention::InterventionPlan>,
+    pub intervention_override: Option<oi_kit_inference_core::intervention::InterventionPlan>,
 }
 
 /// Inactive continuation for serial exchange with one exclusively borrowed model.
@@ -50,7 +50,8 @@ pub struct GenerationBranchMetadata {
 /// handle releases that inactive state; the active child's lease follows its run.
 pub struct ControlledGenerationBranch<
     B: TextSnapshotBackend<S>,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::execution_control::NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
 > {
     continuation: TextContinuationBranch<B, ControlConstraints, S>,
     cursor: CommittedGenerationCursor,
@@ -61,8 +62,8 @@ pub struct ControlledGenerationBranch<
 
 impl<
         B: TextSnapshotBackend<S>,
-        S: eredu_core::TextExecutionSession<B>
-            + eredu_core::execution_control::NativeTextStateSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
     > ControlledGenerationBranch<B, S>
 {
     /// Identity of the run currently held by this inactive slot.
@@ -85,8 +86,8 @@ impl<
 
 impl<
         B: TextSnapshotBackend<S> + TextSamplingControlBackend<S>,
-        S: eredu_core::TextExecutionSession<B>
-            + eredu_core::execution_control::NativeTextStateSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
     > ControlledGenerationSession<'_, B, S>
 {
     /// Forks a complete saved boundary without installing it, replaying input or
@@ -124,7 +125,9 @@ impl<
             .into());
         }
         if snapshot.metadata.tokenizer_identity != self.tokenizer_identity {
-            return Err(TextSnapshotError::<eredu_core::BackendFailure>::IncompatibleRun.into());
+            return Err(
+                TextSnapshotError::<oi_kit_inference_core::BackendFailure>::IncompatibleRun.into(),
+            );
         }
         let budget = self.require_snapshot_budget()?;
         let max_predictions = snapshot.cursor.max_predictions();
@@ -174,8 +177,10 @@ impl<
         let host = host
             .checked_add(match &options.intervention {
                 Some(plan) => {
-                    eredu_runtime::execution_control::intervention_plan_storage_bytes(plan)
-                        .ok_or(ExecutionControlError::Overflow)?
+                    oi_kit_inference_runtime::execution_control::intervention_plan_storage_bytes(
+                        plan,
+                    )
+                    .ok_or(ExecutionControlError::Overflow)?
                 }
                 None => 0,
             })
@@ -239,9 +244,11 @@ impl<
                             capture
                                 .and_then(|run| run.intervention_plan())
                                 .map(|plan| plan.plan().clone())
-                                .unwrap_or_else(|| eredu_core::intervention::InterventionPlan {
-                                    schema_version,
-                                    operations: Vec::new(),
+                                .unwrap_or_else(|| {
+                                    oi_kit_inference_core::intervention::InterventionPlan {
+                                        schema_version,
+                                        operations: Vec::new(),
+                                    }
                                 })
                         }),
                     };
@@ -330,8 +337,8 @@ impl<
 
 impl<
         B: TextSnapshotBackend<S>,
-        S: eredu_core::TextExecutionSession<B>
-            + eredu_core::execution_control::NativeTextStateSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
     > ControlledGenerationSession<'_, B, S>
 {
     /// Exchanges the active run with a saved branch slot. Native state, semantic

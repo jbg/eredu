@@ -1,10 +1,10 @@
 //! Architecture-owned persistent media position offset over ordinary fixed state.
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     LayerCachePolicy, MutableStateResidency, StateTensorDimension, StateTensorDtype,
     StateTensorPolicy, StateTensorRole,
 };
-use eredu_nn::{NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::RuntimeStateComponents;
+use oi_kit_inference_nn::{NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_runtime::RuntimeStateComponents;
 
 /// Invalid persisted or requested rotary-position provenance.
 #[derive(Debug, thiserror::Error)]
@@ -23,30 +23,34 @@ pub enum PositionError {
     Overflow,
     /// The selected profile lacks the declared component.
     #[error(transparent)]
-    State(#[from] eredu_runtime::StateError),
+    State(#[from] oi_kit_inference_runtime::StateError),
     /// Native integer transfer failed.
     #[error(transparent)]
-    Tensor(#[from] eredu_nn::Error),
+    Tensor(#[from] oi_kit_inference_nn::Error),
 }
 
-pub(crate) fn policy(mut policy: LayerCachePolicy) -> Result<LayerCachePolicy, eredu_nn::Error> {
+pub(crate) fn policy(
+    mut policy: LayerCachePolicy,
+) -> Result<LayerCachePolicy, oi_kit_inference_nn::Error> {
     let tensor = StateTensorPolicy::new(
         StateTensorRole::PositionDelta,
         vec![StateTensorDimension::Scalar],
         StateTensorDtype::Int32,
         MutableStateResidency::AlwaysDeviceMutable,
     )
-    .map_err(eredu_nn::Error::backend)?;
+    .map_err(oi_kit_inference_nn::Error::backend)?;
     match &mut policy {
         LayerCachePolicy::FixedState { tensors }
         | LayerCachePolicy::KeyValueWithState { tensors, .. } => tensors.push(tensor),
         _ => {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "target ingress owner lacks its fixed state profile",
             ))
         }
     }
-    policy.validate().map_err(eredu_nn::Error::backend)?;
+    policy
+        .validate()
+        .map_err(oi_kit_inference_nn::Error::backend)?;
     Ok(policy)
 }
 

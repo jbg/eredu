@@ -42,9 +42,9 @@ pub use partitioned::{
 };
 
 use crate::decoder::StaticModuleSpec;
-use eredu_core::cache::PromptCacheTopology;
-use eredu_nn::Error;
-use eredu_runtime::{ModelStateIdentity, StateLayout};
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{ModelStateIdentity, StateLayout};
 
 /// Architecture-owned values retained for one Kimi forward pass.
 pub struct ForwardContext<T> {
@@ -59,10 +59,10 @@ impl<T> ForwardContext<T> {
 }
 
 /// Complete Kimi execution through the shared typed component adapter.
-pub type LayeredModel<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type LayeredModel<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     CompleteKimiKernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 
 pub(crate) fn static_spec(args: &ModelArgs) -> StaticModuleSpec {
@@ -98,7 +98,7 @@ pub fn state_identity(
             "Kimi owns layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         crate::ModelKind::KimiLinear.canonical_name(),
         args.model_type.clone(),
         prompt_cache_architecture_fingerprint(args),

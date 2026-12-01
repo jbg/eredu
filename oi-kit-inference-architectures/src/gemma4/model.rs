@@ -1,6 +1,6 @@
 //! Backend-neutral Gemma 4 multimodal model and layered runtime lifecycle.
 
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentEquations, ComponentKernel, ComponentPartitionContext,
     ComponentPinnedResources, ExecutionUnitAddress, KernelParameterModules,
     ParallelComponentKernel, ParallelRoutedComponentKernel, PartitionComponentKernel,
@@ -8,7 +8,7 @@ use eredu_runtime::{
 };
 /// Shared execution adapter over Gemma's semantic definition and typed equations.
 pub type LayeredModel<B> = ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     GemmaKernel<B>,
     KernelParameterModules,
 >;
@@ -19,12 +19,12 @@ pub use parameters::{component_definition, parameter_description, project_parame
 
 use std::collections::HashMap;
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     multimodal::{assemble_ordered_inputs, OrderedInputPart},
     AttentionCache, EmbeddingLookupPolicy, EmbeddingOperator, Error, GroupedNeuralBackend, Index,
     NormalizationOperator, PadMode, Parameterized, RotaryPosition, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ExpertPass, LayerRuntimeState, LayeredForwardState, LayeredPartitionInput,
     LayeredPartitionOutput, ParameterProvider, StateLayout,
 };
@@ -86,7 +86,7 @@ pub fn external_assistant_capture_request(
 /// Pinned text and media resources; selected partitions omit unowned roles.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct StaticModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct StaticModules<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Main token embedding table and final text projections.
     pub text: model_text::StaticTextModules<B>,
     /// Optional pinned image phases.
@@ -150,7 +150,7 @@ struct PreparedAudio<T> {
 /// Architecture-prepared Gemma 4 decoder and media ingress.
 pub struct PreparedCompositeIngress<T> {
     tokens: Vec<T>,
-    modalities: Vec<eredu_core::InputModality>,
+    modalities: Vec<oi_kit_inference_core::InputModality>,
     projected: Vec<Option<T>>,
     vision: Option<PreparedVision<T>>,
     audio: Option<PreparedAudio<T>>,
@@ -168,10 +168,18 @@ impl<T> PreparedCompositeIngress<T> {
                     DecoderInputPart::Projected { tokens, embeddings }
                 } else {
                     match modality {
-                        eredu_core::InputModality::Text => DecoderInputPart::Text(tokens),
-                        eredu_core::InputModality::Image => DecoderInputPart::Image(tokens),
-                        eredu_core::InputModality::Video => DecoderInputPart::Video(tokens),
-                        eredu_core::InputModality::Audio => DecoderInputPart::Audio(tokens),
+                        oi_kit_inference_core::InputModality::Text => {
+                            DecoderInputPart::Text(tokens)
+                        }
+                        oi_kit_inference_core::InputModality::Image => {
+                            DecoderInputPart::Image(tokens)
+                        }
+                        oi_kit_inference_core::InputModality::Video => {
+                            DecoderInputPart::Video(tokens)
+                        }
+                        oi_kit_inference_core::InputModality::Audio => {
+                            DecoderInputPart::Audio(tokens)
+                        }
                         _ => unreachable!("Gemma admission rejects other modalities"),
                     }
                 }
@@ -207,7 +215,7 @@ pub fn prepare_composite_ingress<B>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<PreparedCompositeIngress<B::Tensor>, Error>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
 {
     struct VisionPart<T> {
         patches: T,
@@ -235,13 +243,14 @@ where
     for (part, plan) in prepared.parts().iter().zip(admitted.parts()) {
         match plan {
             Gemma4InputPartPlan::TextTokens { .. } => {
-                let eredu_core::PreparedInputPayload::TokenIds(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::TokenIds(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Gemma 4 admitted text part lost its token payload",
                     ));
                 };
                 tokens.push(value.clone());
-                modalities.push(eredu_core::InputModality::Text);
+                modalities.push(oi_kit_inference_core::InputModality::Text);
                 projected.push(None);
             }
             Gemma4InputPartPlan::Projected {
@@ -249,7 +258,8 @@ where
                 placeholder_token_id,
                 positions,
             } => {
-                let eredu_core::PreparedInputPayload::Embeddings(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Embeddings(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Gemma 4 admitted projected part lost its embedding payload",
                     ));
@@ -267,13 +277,14 @@ where
                 ingress,
                 ..
             } => {
-                let eredu_core::PreparedInputPayload::Tensor(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Tensor(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Gemma 4 admitted vision part lost its tensor payload",
                     ));
                 };
                 let positions = part
-                    .metadata_value(eredu_core::InputMetadataKey::PatchPositions)
+                    .metadata_value(oi_kit_inference_core::InputMetadataKey::PatchPositions)
                     .ok_or_else(|| Error::backend("Gemma 4 vision positions disappeared"))?;
                 let token = i32::try_from(*placeholder_token_id)
                     .map_err(|_| Error::backend("Gemma 4 placeholder ID exceeds I32"))?;
@@ -295,7 +306,8 @@ where
                 ingress,
                 ..
             } => {
-                let eredu_core::PreparedInputPayload::Tensor(value) = part.payload() else {
+                let oi_kit_inference_core::PreparedInputPayload::Tensor(value) = part.payload()
+                else {
                     return Err(Error::backend(
                         "Gemma 4 admitted audio part lost its tensor payload",
                     ));
@@ -307,7 +319,7 @@ where
                     &[1, ingress.decoder_positions],
                     context,
                 )?);
-                modalities.push(eredu_core::InputModality::Audio);
+                modalities.push(oi_kit_inference_core::InputModality::Audio);
                 projected.push(None);
                 audio_parts.push(AudioPart {
                     features: value.clone(),
@@ -451,18 +463,20 @@ where
     })
 }
 
-impl<B, S> eredu_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
+impl<B, S> oi_kit_inference_runtime::composite_execution::ParallelCompositeComponentKernel<B, S>
     for GemmaKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
 }
 
-impl<B, S> eredu_runtime::composite_execution::CompositeComponentKernel<B, S> for GemmaKernel<B>
+impl<B, S> oi_kit_inference_runtime::composite_execution::CompositeComponentKernel<B, S>
+    for GemmaKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
@@ -487,7 +501,7 @@ where
         crate::composite_execution::SingleCompositePrefillRequest<B::Tensor, Self::InputPartPlan>;
 
     fn prepare_prefill_request(
-        prepared: eredu_core::PreparedModelInput<B::Tensor>,
+        prepared: oi_kit_inference_core::PreparedModelInput<B::Tensor>,
         admitted: crate::media_plan::AdmittedCompositeInput<Self::InputPartPlan>,
         _context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Self::Error> {
@@ -505,11 +519,11 @@ where
 
     fn admit_prepared_input(
         config: &Self::AdmissionConfig,
-        input: &eredu_core::PreparedModelInput<B::Tensor>,
-        inspector: &impl eredu_core::input::PreparedInputInspector<B::Tensor>,
+        input: &oi_kit_inference_core::PreparedModelInput<B::Tensor>,
+        inspector: &impl oi_kit_inference_core::input::PreparedInputInspector<B::Tensor>,
     ) -> Result<
         crate::media_plan::AdmittedCompositeInput<Self::InputPartPlan>,
-        eredu_core::CapabilityError,
+        oi_kit_inference_core::CapabilityError,
     > {
         crate::media_plan::admit_gemma4_input(config, input, inspector)
     }
@@ -518,27 +532,28 @@ where
         input: PreparedCompositeInput<'_, B::Tensor, Self::InputPartPlan>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
-        let parts =
-            eredu_runtime::composite_execution::prepared_token_parts(input, context, |plan| {
-                match plan {
-                    Gemma4InputPartPlan::TextTokens { .. } => None,
-                    Gemma4InputPartPlan::Projected {
-                        placeholder_token_id,
-                        positions,
-                        ..
-                    } => Some((*placeholder_token_id, *positions)),
-                    Gemma4InputPartPlan::Audio {
-                        placeholder_token_id,
-                        shape,
-                        ..
-                    }
-                    | Gemma4InputPartPlan::Vision {
-                        placeholder_token_id,
-                        shape,
-                        ..
-                    } => Some((*placeholder_token_id, shape.decoder_positions)),
+        let parts = oi_kit_inference_runtime::composite_execution::prepared_token_parts(
+            input,
+            context,
+            |plan| match plan {
+                Gemma4InputPartPlan::TextTokens { .. } => None,
+                Gemma4InputPartPlan::Projected {
+                    placeholder_token_id,
+                    positions,
+                    ..
+                } => Some((*placeholder_token_id, *positions)),
+                Gemma4InputPartPlan::Audio {
+                    placeholder_token_id,
+                    shape,
+                    ..
                 }
-            })?;
+                | Gemma4InputPartPlan::Vision {
+                    placeholder_token_id,
+                    shape,
+                    ..
+                } => Some((*placeholder_token_id, shape.decoder_positions)),
+            },
+        )?;
         B::Tensor::concatenate(&parts, 1, context)
     }
 
@@ -688,7 +703,7 @@ where
         &self,
         unit: usize,
         routed: bool,
-    ) -> Result<eredu_runtime::RoutedTensorReductions, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedTensorReductions, Self::Error> {
         self.args
             .text
             .layer_policy(unit)
@@ -696,7 +711,7 @@ where
         let per_layer = usize::from(self.args.text.hidden_size_per_layer_input > 0);
         // Attention and the always-present dense branch reduce before routing;
         // the routed write and optional per-layer write reduce afterward.
-        Ok(eredu_runtime::RoutedTensorReductions::hidden(
+        Ok(oi_kit_inference_runtime::RoutedTensorReductions::hidden(
             if routed { 2 } else { 1 },
             1 + per_layer,
         ))
@@ -706,7 +721,7 @@ where
         &mut self,
         source_group: usize,
         destination_group: usize,
-        schema: &eredu_runtime::ResolvedBoundaryWireSchema,
+        schema: &oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
         values: Vec<B::Tensor>,
         forward: &mut Self::ForwardContext,
         _context: &<B::Tensor as Tensor>::Context,
@@ -726,7 +741,7 @@ where
                 let geometry = self.parallel_geometry().ok_or_else(|| {
                     Error::backend("Gemma decoder boundary requires parallel geometry")
                 })?;
-                let boundary = eredu_runtime::ArchitectureBoundary::decode(
+                let boundary = oi_kit_inference_runtime::ArchitectureBoundary::decode(
                     &TextBoundarySchema::from_args(&self.args.text, geometry),
                     values.collect(),
                 )
@@ -799,7 +814,7 @@ where
                     &B::vocabulary_parallel_lookup(
                         self.static_modules.text.embeddings_mut()?,
                         tokens,
-                        eredu_nn::EmbeddingLookupPolicy::Strict,
+                        oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
                         parallel,
                         context,
                     )?,
@@ -823,7 +838,7 @@ enum PreparedPart<T> {
 /// A streamable image, audio, or decoder block.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum Unit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum Unit<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Vision encoder block.
     Vision(VisionLayer<B>),
     /// Audio encoder block.
@@ -869,7 +884,7 @@ impl<T> ForwardContext<T> {
 pub struct TextBoundarySchema {
     hidden_size: i32,
     per_layer_geometry: Option<(i32, i32)>,
-    shared_geometry: Vec<(eredu_core::AttentionPolicy, i32, i32)>,
+    shared_geometry: Vec<(oi_kit_inference_core::AttentionPolicy, i32, i32)>,
 }
 
 impl TextBoundarySchema {
@@ -895,7 +910,7 @@ impl TextBoundarySchema {
         width: i32,
         state: &StateLayout,
     ) -> Self {
-        use eredu_core::cache::LayerCachePolicy;
+        use oi_kit_inference_core::cache::LayerCachePolicy;
         let shared_geometry = args
             .layer_schedule
             .iter()
@@ -936,22 +951,22 @@ impl TextBoundarySchema {
     }
 }
 
-impl eredu_runtime::ArchitectureBoundary for TextBoundarySchema {
+impl oi_kit_inference_runtime::ArchitectureBoundary for TextBoundarySchema {
     type Boundary<T> = TextBoundary<T>;
 
     const IDENTITY: &'static str = "gemma4.text";
 
-    fn primary_tensor_spec(&self) -> eredu_runtime::BoundaryTensorSpec {
-        eredu_runtime::BoundaryTensorSpec::primary_activation(self.hidden_size)
+    fn primary_tensor_spec(&self) -> oi_kit_inference_runtime::BoundaryTensorSpec {
+        oi_kit_inference_runtime::BoundaryTensorSpec::primary_activation(self.hidden_size)
     }
 
-    fn auxiliary_tensor_specs(&self) -> Vec<eredu_runtime::BoundaryTensorSpec> {
-        use eredu_core::communication::BoundaryTensorDtype as Dtype;
-        use eredu_runtime::BoundaryTensorDimension as Dim;
+    fn auxiliary_tensor_specs(&self) -> Vec<oi_kit_inference_runtime::BoundaryTensorSpec> {
+        use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+        use oi_kit_inference_runtime::BoundaryTensorDimension as Dim;
         let mut specs: Vec<_> = self
             .per_layer_geometry
             .map(|(layers, width)| {
-                eredu_runtime::BoundaryTensorSpec::new(
+                oi_kit_inference_runtime::BoundaryTensorSpec::new(
                     "per_layer_input",
                     [
                         Dim::Batch,
@@ -966,7 +981,7 @@ impl eredu_runtime::ArchitectureBoundary for TextBoundarySchema {
             .collect();
         for (index, (_, heads, dim)) in self.shared_geometry.iter().enumerate() {
             for component in ["keys", "values"] {
-                specs.push(eredu_runtime::BoundaryTensorSpec::new(
+                specs.push(oi_kit_inference_runtime::BoundaryTensorSpec::new(
                     format!("shared.{index}.{component}"),
                     [
                         Dim::Batch,
@@ -985,8 +1000,8 @@ impl eredu_runtime::ArchitectureBoundary for TextBoundarySchema {
     fn decode<T>(
         &self,
         tensors: Vec<T>,
-    ) -> Result<Self::Boundary<T>, eredu_runtime::ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+    ) -> Result<Self::Boundary<T>, oi_kit_inference_runtime::ArchitectureBoundaryError> {
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         let mut tensors = tensors.into_iter();
         let per_layer_input = self
             .per_layer_geometry
@@ -1008,8 +1023,8 @@ impl eredu_runtime::ArchitectureBoundary for TextBoundarySchema {
         &self,
         boundary: TextBoundary<T>,
     ) -> Result<
-        Vec<eredu_runtime::ArchitectureBoundaryValue<T>>,
-        eredu_runtime::ArchitectureBoundaryError,
+        Vec<oi_kit_inference_runtime::ArchitectureBoundaryValue<T>>,
+        oi_kit_inference_runtime::ArchitectureBoundaryError,
     > {
         let actual = usize::from(boundary.per_layer_input.is_some()) + 2 * boundary.shared.len();
         let expected =
@@ -1021,22 +1036,26 @@ impl eredu_runtime::ArchitectureBoundary for TextBoundarySchema {
                 .iter()
                 .any(|(policy, _, _)| !boundary.shared.contains_key(policy))
         {
-            return Err(eredu_runtime::ArchitectureBoundaryError::TensorCount {
-                boundary: "gemma4.text",
-                expected,
-                actual,
-            });
+            return Err(
+                oi_kit_inference_runtime::ArchitectureBoundaryError::TensorCount {
+                    boundary: "gemma4.text",
+                    expected,
+                    actual,
+                },
+            );
         }
         let mut values: Vec<_> = boundary
             .per_layer_input
             .into_iter()
-            .map(|tensor| eredu_runtime::ArchitectureBoundaryValue::new("per_layer_input", tensor))
+            .map(|tensor| {
+                oi_kit_inference_runtime::ArchitectureBoundaryValue::new("per_layer_input", tensor)
+            })
             .collect::<Result<_, _>>()?;
         let mut shared = boundary.shared;
         for (index, (policy, _, _)) in self.shared_geometry.iter().enumerate() {
             let (keys, payload) = shared.remove(policy).expect("validated shared policy");
             for (component, tensor) in [("keys", keys), ("values", payload)] {
-                values.push(eredu_runtime::ArchitectureBoundaryValue::new(
+                values.push(oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
                     format!("shared.{index}.{component}"),
                     tensor,
                 )?);
@@ -1064,17 +1083,18 @@ impl<T> TextBoundary<T> {
 }
 
 /// Gemma equations and family geometry used by the shared execution adapter.
-pub struct GemmaKernel<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct GemmaKernel<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     args: FamilyConfig,
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     static_modules: StaticModules<B>,
     parallel_geometry: Option<LocalGeometry>,
     partition_state_offset: usize,
     partition_media_inputs: [bool; 2],
-    expert_realization: Option<crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>>,
+    expert_realization:
+        Option<crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> GemmaKernel<B> {
     /// Executes one media unit for a continuation request whose primary
     /// layered forward context lives on another pipeline owner.
     pub fn forward_partition_media_continuation(
@@ -1124,7 +1144,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         for (group, hidden) in [(0, vision_hidden), (1, audio_hidden)] {
             let Some(hidden) = hidden else { continue };
@@ -1194,7 +1215,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         self.complete_partition_media_ingress(
             &mut forward,
@@ -1213,7 +1235,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     /// Builds unloaded pinned text and configured media modules.
     pub fn from_definition(
         args: FamilyConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         crate::operator_requirements::require::<B>(
@@ -1228,7 +1250,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     /// Builds the same multimodal graph with planner-derived text geometry.
     pub fn from_parallel_definition(
         args: FamilyConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         geometry: LocalGeometry,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
@@ -1243,7 +1265,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
 
     fn with_text(
         args: FamilyConfig,
-        definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+        definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
         text: model_text::StaticTextModules<B>,
         parallel_geometry: Option<LocalGeometry>,
         context: &<B::Tensor as Tensor>::Context,
@@ -1301,7 +1323,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
 
     pub(crate) fn with_expert_realization(
         mut self,
-        plan: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+        plan: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     ) -> Result<Self, Error> {
         if self.args.text.num_experts.map(|count| count as usize)
             != Some(plan.global_expert_count())
@@ -1321,7 +1343,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
             })
             .map(|(layer, _)| {
                 (
-                    eredu_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
+                    oi_kit_inference_runtime::ExecutionGroupId::new(TEXT_EXECUTION_GROUP)
                         .expect("static group"),
                     layer,
                 )
@@ -1351,7 +1373,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     /// Retains exact pipeline geometry and canonical pinned storage ownership.
     pub fn into_partition_model(
         mut self,
-        partition: &eredu_runtime::ArchitecturePartition<
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<
             super::PartitionLocalGeometry,
             TextBoundarySchema,
         >,
@@ -1665,7 +1687,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     }
 
     /// Returns the validated semantic definition retained before native construction.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 
@@ -2014,7 +2036,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     ) -> Result<B::Tensor, Error>
     where
         S::LayerState: AttentionCache<B::Tensor>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
     {
         let (generated_mask, per_layer_input) =
             self.text_block_inputs(index, hidden, forward, context)?;
@@ -2053,7 +2076,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let (generated_mask, per_layer_input) =
@@ -2286,7 +2309,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
         vision: Option<&B::Tensor>,
         audio: Option<&B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_nn::multimodal::OrderedModelInput<B::Tensor>, Error> {
+    ) -> Result<oi_kit_inference_nn::multimodal::OrderedModelInput<B::Tensor>, Error> {
         let vision_tokens = token_count(parts, |part| matches!(part, PreparedPart::Vision { .. }));
         let audio_tokens = token_count(parts, |part| matches!(part, PreparedPart::Audio { .. }));
         validate_component("vision", vision, vision_tokens, self.args.text.hidden_size)?;
@@ -2402,7 +2425,10 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
 fn scale_embedding<T: Tensor>(embedding: &T, width: i32, context: &T::Context) -> Result<T, Error> {
     let scale = (width as f32).sqrt();
     match embedding.element_type() {
-        Some(dtype @ (eredu_nn::TensorElementType::F16 | eredu_nn::TensorElementType::Bf16)) => {
+        Some(
+            dtype @ (oi_kit_inference_nn::TensorElementType::F16
+            | oi_kit_inference_nn::TensorElementType::Bf16),
+        ) => {
             let scale = T::full_f32(scale, &[1], context)?.cast_float(dtype, context)?;
             embedding.multiply(&scale, context)
         }
@@ -2463,12 +2489,14 @@ fn slice_component<T: Tensor>(
 // Text-only pinned modules are isolated so the composite static tree can add
 // media without changing their stable parameter identities.
 pub(crate) mod model_text {
-    use eredu_nn::{Error, GroupedNeuralBackend, Parameterized, Tensor};
+    use oi_kit_inference_nn::{Error, GroupedNeuralBackend, Parameterized, Tensor};
 
     /// Pinned Gemma text modules.
     #[derive(Debug, Clone, Parameterized)]
     #[parameterized(tensor = "B::Tensor")]
-    pub struct StaticTextModules<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+    pub struct StaticTextModules<
+        B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    > {
         /// Main token embedding table.
         pub embeddings: Option<B::Embedding>,
         /// Optional per-layer token identity table.
@@ -2483,7 +2511,7 @@ pub(crate) mod model_text {
         pub head: Option<B::Linear>,
     }
 
-    impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> StaticTextModules<B> {
+    impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> StaticTextModules<B> {
         pub(super) fn embeddings_mut(&mut self) -> Result<&mut B::Embedding, Error> {
             self.embeddings
                 .as_mut()
@@ -2515,7 +2543,7 @@ pub(crate) mod model_text {
             context: &<B::Tensor as Tensor>::Context,
         ) -> Result<Self, Error> {
             use crate::decoder::PartitionStaticModules;
-            use eredu_runtime::VocabularyModulePlacement;
+            use oi_kit_inference_runtime::VocabularyModulePlacement;
             let args = &family.text;
             let declaration = family.pinned().clone();
             let embedding = geometry.map_or(VocabularyModulePlacement::Local, |geometry| {
@@ -2621,7 +2649,9 @@ pub(crate) mod model_text {
         }
     }
 
-    pub(super) fn args_cap<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>(
+    pub(super) fn args_cap<
+        B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    >(
         logits: B::Tensor,
         cap: Option<f32>,
         context: &<B::Tensor as Tensor>::Context,
@@ -2636,7 +2666,7 @@ pub(crate) mod model_text {
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ComponentKernel<B>
     for GemmaKernel<B>
 {
     type Input<'a>
@@ -2658,9 +2688,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKern
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::Error> {
         super::state_identity(
             &self.args,
             state.layout(),
@@ -2757,8 +2787,8 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentKern
         values.into_iter()
     }
 }
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinnedResources<B>
-    for GemmaKernel<B>
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+    ComponentPinnedResources<B> for GemmaKernel<B>
 {
     type Modules = StaticModules<B>;
     fn pinned_modules(&self) -> &Self::Modules {
@@ -2769,7 +2799,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinn
     }
     fn visit_pinned<V>(&self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitor<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitor<B>,
     {
         let modules = &self.static_modules;
         if let Some(module) = &modules.text.embeddings {
@@ -2806,7 +2836,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinn
     }
     fn visit_pinned_mut<V>(&mut self, visitor: &mut V) -> Result<(), V::Error>
     where
-        V: eredu_runtime::StaticParameterVisitorMut<B>,
+        V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>,
     {
         let modules = &mut self.static_modules;
         if let Some(module) = &mut modules.text.embeddings {
@@ -2844,21 +2874,22 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> ComponentPinn
 }
 impl<B, S> ComponentEquations<B, S> for GemmaKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn group_input_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
-        Ok((group == 2).then(|| eredu_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
+        Ok((group == 2)
+            .then(|| oi_kit_inference_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
     }
     fn group_output_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
         Ok(match group {
-            0 => Some(eredu_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
-            1 => Some(eredu_core::AUDIO_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
+            0 => Some(oi_kit_inference_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
+            1 => Some(oi_kit_inference_core::AUDIO_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
             _ => None,
         })
     }
@@ -2873,7 +2904,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -2887,7 +2918,7 @@ where
             state,
             forward,
             pass,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             context,
             observer,
         )
@@ -2901,7 +2932,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.finish_components(hidden, None, context, observer)
     }
@@ -2924,7 +2955,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         forward: &mut Self::ForwardContext,
         context: &<B::Tensor as Tensor>::Context,
@@ -3079,12 +3110,15 @@ where
 }
 impl<B, S> ParallelComponentKernel<B, S> for GemmaKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
-    fn parallel_observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn parallel_observation_hooks(
+        &self,
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn execute_parallel_observed<O>(
@@ -3099,7 +3133,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -3113,7 +3147,7 @@ where
             state,
             forward,
             pass,
-            &mut eredu_runtime::ResidentExpertProvider,
+            &mut oi_kit_inference_runtime::ResidentExpertProvider,
             parallel,
             context,
             observer,
@@ -3129,7 +3163,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.finish_components(hidden, Some(parallel), context, observer)
     }
@@ -3213,7 +3247,7 @@ where
 }
 impl<B, S> RoutedComponentKernel<B, S> for GemmaKernel<B>
 where
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
@@ -3238,7 +3272,7 @@ where
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -3275,7 +3309,8 @@ where
 }
 impl<B, S> ParallelRoutedComponentKernel<B, S> for GemmaKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
@@ -3299,9 +3334,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let group = address.group();
         let index = address.index();
@@ -3322,7 +3357,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error>
     where
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let group = address.group();
@@ -3339,7 +3374,8 @@ where
 }
 impl<B, S> PartitionComponentKernel<B, S> for GemmaKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor>,
 {
@@ -3347,8 +3383,8 @@ where
     fn partition_observation_hooks(
         &self,
         _tensor_parallel: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn finish_partition_observed<O>(
@@ -3362,7 +3398,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredPartitionOutput<B::Tensor, TextBoundary<B::Tensor>>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if !owns_output {
             return self.finish_partition(hidden, state, forward, false, parallel, context);
@@ -3395,7 +3431,7 @@ where
             Some(parallel) => self.begin_group_parallel(
                 group,
                 initial,
-                &eredu_runtime::GroupDependencies::empty(),
+                &oi_kit_inference_runtime::GroupDependencies::empty(),
                 state,
                 forward,
                 parallel,
@@ -3404,7 +3440,7 @@ where
             None => self.begin_group(
                 group,
                 initial,
-                &eredu_runtime::GroupDependencies::empty(),
+                &oi_kit_inference_runtime::GroupDependencies::empty(),
                 state,
                 forward,
                 context,
@@ -3471,7 +3507,7 @@ where
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> GemmaKernel<B> {
     fn begin_prepared<'a, S>(
         &mut self,
         input: PreparedCompositeInput<'a, B::Tensor, Gemma4InputPartPlan>,
@@ -3506,7 +3542,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         let prepared = prepare_composite_ingress::<B>(input, context)?;
         let decoder_parts = prepared.decoder_parts();
@@ -3596,7 +3632,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>,
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     {
         self.parallel_geometry
             .as_ref()

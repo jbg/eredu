@@ -3,11 +3,13 @@ use super::{AdmittedMediaInput, MediaAdmissionConfig, MediaIngress, MediaInputEr
 use crate::processor_execution::{
     PreparedProcessor, ProcessorExecutionError, ProcessorInputAdmission,
 };
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::input::ProcessorMechanisms;
-use eredu_core::PreparedModelInput;
-use eredu_core::{InputModality as Modality, InputPayloadKind, TokenizedMultimodalRequest};
-use eredu_runtime::{
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::input::ProcessorMechanisms;
+use oi_kit_inference_core::PreparedModelInput;
+use oi_kit_inference_core::{
+    InputModality as Modality, InputPayloadKind, TokenizedMultimodalRequest,
+};
+use oi_kit_inference_runtime::{
     ModalityProcessorRequirements, ProcessorExecutionRequirements, ProcessorPrimitive as Primitive,
     SelectedProcessorExecution,
 };
@@ -26,7 +28,7 @@ impl ProcessorInputAdmission for MediaAdmissionConfig {
         inspector: &impl PreparedInputInspector<T>,
     ) -> Result<(), crate::processor_execution::ProcessorInputAdmissionError> {
         self.admit(input, inspector).map(|_| ()).map_err(|error| {
-            eredu_core::CapabilityError::UnsupportedInput {
+            oi_kit_inference_core::CapabilityError::UnsupportedInput {
                 architecture: "qwen4_exp".into(),
                 reason: error.to_string(),
             }
@@ -39,7 +41,8 @@ impl MediaAdmissionConfig {
     pub fn processor_requirements(
         &self,
         processor: Option<&crate::processor_plan::QwenProcessorPlan>,
-    ) -> Result<ProcessorExecutionRequirements, eredu_runtime::ProcessorSelectionError> {
+    ) -> Result<ProcessorExecutionRequirements, oi_kit_inference_runtime::ProcessorSelectionError>
+    {
         let raw: Vec<_> = processor
             .into_iter()
             .flat_map(|p| p.raw_modalities())
@@ -80,12 +83,12 @@ impl MediaAdmissionConfig {
     pub fn select_processor(
         &self,
         processor: Option<&crate::processor_plan::QwenProcessorPlan>,
-        request: &eredu_runtime::ProcessorSelectionRequest,
-        mechanisms: &eredu_runtime::MediaPrimitiveCapabilities,
-    ) -> Result<SelectedMediaProcessor, eredu_runtime::ProcessorSelectionError> {
+        request: &oi_kit_inference_runtime::ProcessorSelectionRequest,
+        mechanisms: &oi_kit_inference_runtime::MediaPrimitiveCapabilities,
+    ) -> Result<SelectedMediaProcessor, oi_kit_inference_runtime::ProcessorSelectionError> {
         // Every raw media product contains decoder framing text, even for an image-only request.
         let request = request.clone().with_additional_modalities([Modality::Text]);
-        let selected = eredu_runtime::select_processor_execution(
+        let selected = oi_kit_inference_runtime::select_processor_execution(
             &self.processor_requirements(processor)?,
             &request,
             mechanisms,
@@ -105,16 +108,17 @@ impl MediaIngress {
     /// Exact raw/prepared/projected requirements from the retained source-free policy.
     pub fn processor_requirements(
         &self,
-    ) -> Result<ProcessorExecutionRequirements, eredu_runtime::ProcessorSelectionError> {
+    ) -> Result<ProcessorExecutionRequirements, oi_kit_inference_runtime::ProcessorSelectionError>
+    {
         self.admission_config()
             .processor_requirements(self.vision().processor())
     }
 
     pub(crate) fn select_processor(
         &self,
-        request: &eredu_runtime::ProcessorSelectionRequest,
-        mechanisms: &eredu_runtime::MediaPrimitiveCapabilities,
-    ) -> Result<SelectedMediaProcessor, eredu_runtime::ProcessorSelectionError> {
+        request: &oi_kit_inference_runtime::ProcessorSelectionRequest,
+        mechanisms: &oi_kit_inference_runtime::MediaPrimitiveCapabilities,
+    ) -> Result<SelectedMediaProcessor, oi_kit_inference_runtime::ProcessorSelectionError> {
         self.admission_config()
             .select_processor(self.vision().processor(), request, mechanisms)
     }
@@ -131,7 +135,7 @@ impl SelectedMediaProcessor {
         &self,
         request: &TokenizedMultimodalRequest,
         mechanisms: &mut M,
-        budget: eredu_runtime::processor_resources::ProcessorRequestBudget,
+        budget: oi_kit_inference_runtime::processor_resources::ProcessorRequestBudget,
         encode_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,
     ) -> Result<
         crate::processor_execution::BudgetedProcessorInput<M::Tensor>,
@@ -145,7 +149,7 @@ impl SelectedMediaProcessor {
     /// in the processor used by ordinary prepared-execution construction.
     pub fn prepared_processor(
         &self,
-        budget: Option<eredu_runtime::processor_resources::ProcessorRequestBudget>,
+        budget: Option<oi_kit_inference_runtime::processor_resources::ProcessorRequestBudget>,
     ) -> PreparedProcessor {
         let budget = budget.map(|mut budget| {
             budget.decoder_positions = budget

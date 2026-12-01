@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::CacheEvictionPolicy, DevicePlan, DraftPlacementPlan, DraftingPlan, ExpertCachePlan,
     ParallelRankTopology, ParallelTopology, QuantizationRequest, SessionCapabilities,
 };
@@ -137,7 +137,7 @@ fn drafting_intent_is_checked_without_native_placement() {
         5
     );
     let external = plan().with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: "assistant".into(),
         placement: DraftPlacementPlan::Device {
             device: DevicePlan::new("foreign", "queue:2").unwrap(),
@@ -151,7 +151,7 @@ fn drafting_intent_is_checked_without_native_placement() {
         crate::DraftingLoadRequest::ExternalTarget
     );
     let invalid = external.with_drafting(DraftingPlan::External {
-        residency: eredu_core::ResidencyPlan::FullyResident,
+        residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
         model: "assistant".into(),
         placement: DraftPlacementPlan::Target,
         max_draft_tokens: 0,
@@ -161,7 +161,7 @@ fn drafting_intent_is_checked_without_native_placement() {
     assert!(matches!(
         normalize(&invalid),
         Err(ExecutionPlanLoadError::Plan(
-            eredu_core::ExecutionPlanError::ZeroDraftTokens
+            oi_kit_inference_core::ExecutionPlanError::ZeroDraftTokens
         ))
     ));
 }
@@ -177,13 +177,13 @@ fn distributed_plan_requires_exact_portable_rank_contract() {
     let parallel = ParallelLoadRequest::new(
         ParallelRankTopology::new(topology, 1).unwrap(),
         crate::PipelineWireContract::new(
-            eredu_core::communication::PipelineActivationDtype::Float32,
+            oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
         ),
         2,
         128,
-        eredu_core::communication::CommunicationCompletionPolicy::new(
+        oi_kit_inference_core::communication::CommunicationCompletionPolicy::new(
             std::time::Duration::from_secs(2),
-            eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+            oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
         )
         .unwrap(),
     )
@@ -215,7 +215,7 @@ fn invalid_plans_are_distinct_from_unavailable_backend_mechanisms() {
     assert!(matches!(
         normalize(&plan().with_max_cached_shards(0)),
         Err(ExecutionPlanLoadError::Plan(
-            eredu_core::ExecutionPlanError::ZeroMappedShards
+            oi_kit_inference_core::ExecutionPlanError::ZeroMappedShards
         ))
     ));
     for (bits, group_size) in [(-1, 64), (300, 64), (4, -1), (4, 0)] {
@@ -264,7 +264,7 @@ fn invalid_plans_are_distinct_from_unavailable_backend_mechanisms() {
 
 #[test]
 fn conversion_retention_plan_is_optional_serializable_and_model_scoped() {
-    use eredu_core::residency::ParameterConversionRetentionPolicy as Policy;
+    use oi_kit_inference_core::residency::ParameterConversionRetentionPolicy as Policy;
     let original = plan();
     assert_eq!(
         normalize(&original)

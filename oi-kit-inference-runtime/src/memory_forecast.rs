@@ -1,7 +1,7 @@
 //! Shared forecast calibration and loaded execution observations.
 
 use crate::memory_estimation::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     capability::ExecutionMemoryPlacement, AvailableMemory, CapabilityError, ModelRuntime, Observed,
     StaticMemoryReport,
 };
@@ -38,10 +38,10 @@ pub enum GenerationForecastError {
     UnsupportedContinuation(String),
     /// Invalid resolved generation settings.
     #[error(transparent)]
-    Generation(#[from] eredu_core::generation::GenerationError),
+    Generation(#[from] oi_kit_inference_core::generation::GenerationError),
     /// Native observation failure with its original source.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendFailure),
+    Backend(#[from] oi_kit_inference_core::BackendFailure),
 }
 
 /// Versioned planning assumptions, independently overrideable by calibrated consumers.
@@ -110,7 +110,7 @@ impl ForecastCalibration {
     /// Projects the same calibration for a cold native allocator observation.
     pub fn allocator_overhead_from_observation(
         &self,
-        observation: Option<eredu_core::AllocatorObservation>,
+        observation: Option<oi_kit_inference_core::AllocatorObservation>,
     ) -> MemoryBytes {
         let Some(observation) = observation else {
             return MemoryBytes::unknown("backend allocator observation unavailable");
@@ -156,7 +156,7 @@ impl ForecastCalibration {
 #[derive(Debug, Clone)]
 pub struct LoadedMemoryGeometry {
     /// Architecture-owned selected persistent-state layout.
-    pub state_layout: eredu_core::StateMemoryLayout,
+    pub state_layout: oi_kit_inference_core::StateMemoryLayout,
     /// Architecture workspace geometry, absent for uncovered equations.
     pub workspace: Option<WorkspaceGeometry>,
     /// Ordinary selected module topology used by generic workspace composition.
@@ -202,7 +202,7 @@ pub struct LoadedMemoryProfile {
     /// Where execution and the native allocator are retained.
     pub placement: ExecutionMemoryPlacement,
     /// Current native cache policy, including an explicit unavailable observation.
-    pub allocator_cache_limit: eredu_core::Observed<u64>,
+    pub allocator_cache_limit: oi_kit_inference_core::Observed<u64>,
 }
 
 /// Input roots retained between consecutive decoder prefill invocations.
@@ -227,13 +227,13 @@ pub struct ForecastExecutionContract {
 }
 
 /// Backend facts needed to forecast an already loaded request. No inference is submitted.
-pub trait GenerationForecastSession<B: eredu_core::TextGenerationBackend>:
-    eredu_core::ModelCapabilitySession<B>
+pub trait GenerationForecastSession<B: oi_kit_inference_core::TextGenerationBackend>:
+    oi_kit_inference_core::ModelCapabilitySession<B>
 {
     /// Retained full-canvas geometry and native numerical-storage envelope.
     fn refinement_memory_plan(
         _runtime: &ModelRuntime<B, Self>,
-        _policy: Option<eredu_core::refinement::RefinementPolicy>,
+        _policy: Option<oi_kit_inference_core::refinement::RefinementPolicy>,
     ) -> Result<Option<RefinementMemoryPlan>, GenerationForecastError> {
         Ok(None)
     }
@@ -249,8 +249,8 @@ pub trait GenerationForecastSession<B: eredu_core::TextGenerationBackend>:
     /// None retains the admitted ceilings. No submission or reservation is allowed.
     fn capture_memory_projection(
         _runtime: &ModelRuntime<B, Self>,
-        _capture: &eredu_core::capture::AdmittedCapturePlan,
-        _intervention: Option<&eredu_core::intervention::AdmittedInterventionPlan>,
+        _capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+        _intervention: Option<&oi_kit_inference_core::intervention::AdmittedInterventionPlan>,
         _first_prediction: u64,
     ) -> Result<Option<crate::capture::CaptureUsageProjection>, GenerationForecastError> {
         Ok(None)

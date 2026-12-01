@@ -2,9 +2,9 @@
 
 use std::{collections::HashMap, io::Read};
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::{cache::derive_prompt_cache_architecture_fingerprint, LayerSchedule};
-use eredu_gguf::MetadataValue;
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::{cache::derive_prompt_cache_architecture_fingerprint, LayerSchedule};
+use oi_kit_inference_gguf::MetadataValue;
 use serde::Deserialize;
 use serde_json::Value;
 

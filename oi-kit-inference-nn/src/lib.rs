@@ -6,13 +6,13 @@
 
 #![warn(missing_docs)]
 
-extern crate self as eredu_nn;
+extern crate self as oi_kit_inference_nn;
 
 use std::fmt::Debug;
 
-use eredu_checkpoint::LinearFormat;
+use oi_kit_inference_checkpoint::LinearFormat;
 
-pub use eredu_nn_macros::Parameterized;
+pub use oi_kit_inference_nn_macros::Parameterized;
 
 /// Ordered lookup and feedback summation over stacked codebooks.
 pub mod codebooks;
@@ -1135,11 +1135,11 @@ impl LinearFormatSpec {
 
     /// Declares GGUF NVFP4 blocks with one separately stored matrix multiplier.
     pub fn gguf_nvfp4(
-        endian: eredu_checkpoint::Endian,
+        endian: oi_kit_inference_checkpoint::Endian,
         mut global_scale: ParameterSpec,
     ) -> Result<Self, Error> {
         let mut spec = Self::unscaled(LinearFormat::GgufIQuant {
-            ggml_type: eredu_checkpoint::GgmlType::NvFp4,
+            ggml_type: oi_kit_inference_checkpoint::GgmlType::NvFp4,
             endian,
         })?;
         global_scale.linear_companion = Some(LinearCompanionRole::GlobalScale);
@@ -1255,8 +1255,8 @@ impl LinearFormatSpec {
             && !matches!(
                 self.format,
                 LinearFormat::GgufIQuant {
-                    ggml_type: eredu_gguf::GgmlType::Q8_0,
-                    endian: eredu_gguf::Endian::Little,
+                    ggml_type: oi_kit_inference_gguf::GgmlType::Q8_0,
+                    endian: oi_kit_inference_gguf::Endian::Little,
                 }
             )
         {
@@ -1292,7 +1292,7 @@ impl LinearFormatSpec {
         let gguf_nvfp4 = matches!(
             self.format,
             LinearFormat::GgufIQuant {
-                ggml_type: eredu_checkpoint::GgmlType::NvFp4,
+                ggml_type: oi_kit_inference_checkpoint::GgmlType::NvFp4,
                 ..
             }
         );
@@ -5519,7 +5519,7 @@ pub trait NeuralBackend: Sized + 'static {
         weight: &Self::Tensor,
         groups: i32,
         epsilon: f32,
-        activation: eredu_nn::OutputGateActivation,
+        activation: oi_kit_inference_nn::OutputGateActivation,
         arithmetic: OutputGatedNormArithmetic,
         context: &<Self::Tensor as Tensor>::Context,
     ) -> Result<Self::Tensor, Error> {
@@ -6526,7 +6526,7 @@ impl Drop for ScalarProjectionScope {
     }
 }
 
-/// Opaque tensor handle and the neural operations required by shared Eredu
+/// Opaque tensor handle and the neural operations required by shared oi-kit-inference
 /// architectures.
 ///
 /// Implementations must preserve backend-native execution semantics. None of
@@ -8059,7 +8059,7 @@ mod grouped_contract_tests {
             16,
             8,
             16,
-            eredu_nn::GatedProductPolicy::ordinary_silu(),
+            oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
             GatedProductGroupLayout::Independent(vec![parameters("e0"), parameters("e1")]),
         )
         .is_ok());
@@ -8068,7 +8068,7 @@ mod grouped_contract_tests {
             16,
             8,
             16,
-            eredu_nn::GatedProductPolicy::ordinary_silu(),
+            oi_kit_inference_nn::GatedProductPolicy::ordinary_silu(),
             GatedProductGroupLayout::Independent(vec![parameters("e0")]),
         )
         .is_err());
@@ -8083,8 +8083,9 @@ mod grouped_contract_tests {
 
     #[test]
     fn quantized_group_projection_requires_explicit_companion_identities() {
-        let format =
-            LinearFormat::Affine(eredu_checkpoint::AffineQuantization::new(32, 4).unwrap());
+        let format = LinearFormat::Affine(
+            oi_kit_inference_checkpoint::AffineQuantization::new(32, 4).unwrap(),
+        );
         let projection = |format| {
             GroupedProjectionSpec::new(
                 ParameterSpec::trainable("arbitrary.group.matrix").unwrap(),

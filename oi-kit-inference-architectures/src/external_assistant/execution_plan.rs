@@ -1,13 +1,13 @@
 //! Portable external-assistant selection and its inseparable construction handoff.
 
-use eredu_core::speculative::assistant::ExternalAssistantBinder;
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantBinder;
 use std::num::NonZeroUsize;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     ArtifactInspection, AutomaticPlanningError, DraftingPlan, ExecutionPlan, ExternalDraftArtifact,
     TokenizerCompatibilityProof,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     execution_plan_quantization, select_speculative_realization, SelectedSpeculativeRealization,
     SpeculativeIdentity, SpeculativeMechanismCapabilities, SpeculativePlacementRequest,
     WeightLoweringDescriptor, WeightLoweringKind,
@@ -29,7 +29,7 @@ pub struct PreparedExternalAssistantExecution {
     source: PreparedCompatibleExternalAssistant,
     selected: SelectedSpeculativeRealization,
     tokenizer: TokenizerCompatibilityProof,
-    parameter_requirement: eredu_core::BoundedResidencyRequirement,
+    parameter_requirement: oi_kit_inference_core::BoundedResidencyRequirement,
     source_placement: super::ExternalAssistantSourcePlacement,
 }
 
@@ -43,11 +43,13 @@ impl PreparedExternalAssistantExecution {
         self.source_placement
     }
     /// Selected immutable parameter requirement, excluding state and workspace.
-    pub const fn parameter_residency_requirement(&self) -> eredu_core::BoundedResidencyRequirement {
+    pub const fn parameter_residency_requirement(
+        &self,
+    ) -> oi_kit_inference_core::BoundedResidencyRequirement {
         self.parameter_requirement
     }
     /// Independently selected assistant parameter residency.
-    pub fn residency(&self) -> eredu_runtime::LayerWeightResidency {
+    pub fn residency(&self) -> oi_kit_inference_runtime::LayerWeightResidency {
         self.source.residency()
     }
     /// Borrows the retained placement, proposal capacity, and mechanism selection.
@@ -56,19 +58,20 @@ impl PreparedExternalAssistantExecution {
     }
 }
 
-impl<B> eredu_runtime::speculative::PreparedAssistantExecution<B>
+impl<B> oi_kit_inference_runtime::speculative::PreparedAssistantExecution<B>
     for PreparedExternalAssistantExecution
 where
     B: ExternalAssistantBinder,
 {
-    type Output =
-        eredu_runtime::speculative::BoundAssistant<super::BoundExternalAssistantDispatch<B>>;
+    type Output = oi_kit_inference_runtime::speculative::BoundAssistant<
+        super::BoundExternalAssistantDispatch<B>,
+    >;
 
     fn bind_assistant(self, binder: B) -> Result<Self::Output, B::Error> {
         let capture = self.source.capture().clone();
         let residency = self.source.residency();
         let dispatch = self.source.bind(binder)?;
-        Ok(eredu_runtime::speculative::BoundAssistant::new(
+        Ok(oi_kit_inference_runtime::speculative::BoundAssistant::new(
             dispatch,
             self.selected,
             self.tokenizer,
@@ -123,10 +126,10 @@ pub fn prepare_execution_plan_assistant(
     let quantization = execution_plan_quantization(plan.weight_transformation())
         .map_err(|error| invalid(&error))?;
     let max_cached_sources = plan.max_cached_shards();
-    let residency = eredu_runtime::execution_plan_layer_residency(
+    let residency = oi_kit_inference_runtime::execution_plan_layer_residency(
         residency,
         max_cached_sources,
-        eredu_runtime::ResidencyDiagnostics::default(),
+        oi_kit_inference_runtime::ResidencyDiagnostics::default(),
     )
     .map_err(|error| invalid(&error))?
     .layers();

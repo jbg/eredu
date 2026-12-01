@@ -4,8 +4,8 @@ use crate::{
     nemotron_h::{declarations::TargetOperatorParameters, Declaration},
     voicechat::backbone::checkpoint_parameter_name,
 };
-use eredu_gguf::GgmlType;
-use eredu_nn::{DeclareLogicalParameters, ParameterSpec};
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::{DeclareLogicalParameters, ParameterSpec};
 use std::collections::BTreeMap;
 enum Layout {
     Direct,
@@ -19,7 +19,7 @@ pub(super) fn released(
 ) -> Result<(), String> {
     let args = declaration.args();
     let mut add = |spec: &dyn DeclareLogicalParameters,
-                   encoded: Vec<&eredu_nn::ParameterId>|
+                   encoded: Vec<&oi_kit_inference_nn::ParameterId>|
      -> Result<(), String> {
         for p in spec.logical_parameters().map_err(|e| e.to_string())? {
             out.push(ReleasedTensor {

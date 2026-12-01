@@ -1,17 +1,17 @@
 //! Portable construction and scheduling of categorical realtime execution.
 
-use eredu_core::realtime_mechanisms::CategoricalRealtimeNative;
-use eredu_core::realtime_mechanisms::RealtimeStartupMechanisms;
+use oi_kit_inference_core::realtime_mechanisms::CategoricalRealtimeNative;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms;
 use std::{rc::Rc, time::Instant};
 
-use eredu_architectures::moshi::{
+use oi_kit_inference_architectures::moshi::{
     MoshiRealtimeExecution, MoshiRealtimeOutputProjection, PreparedMoshiRealtimeSource,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::{SchedulerError, WorkId},
     BackendFailure,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     CategoricalRealtimeExecution, CategoricalRealtimeStateFor, GenerationSampler,
     RealtimePayloadState,
 };
@@ -19,7 +19,7 @@ use eredu_runtime::{
 use super::*;
 
 type NativeTensor<M> =
-    <<M as eredu_core::realtime_mechanisms::CategoricalRealtimeNative>::Neural as eredu_nn::NeuralBackend>::Tensor;
+    <<M as oi_kit_inference_core::realtime_mechanisms::CategoricalRealtimeNative>::Neural as oi_kit_inference_nn::NeuralBackend>::Tensor;
 
 type CategoricalScheduler<M> = RealtimeSessionScheduler<
     RealtimeInputFrame,
@@ -29,14 +29,14 @@ type CategoricalScheduler<M> = RealtimeSessionScheduler<
     GenerationSampler,
     <M as RealtimeStartupMechanisms>::Random,
     <M as RealtimeStartupMechanisms>::Completion,
-    eredu_runtime::CategoricalRealtimeFrame<M, MoshiRealtimeOutputProjection>,
+    oi_kit_inference_runtime::CategoricalRealtimeFrame<M, MoshiRealtimeOutputProjection>,
 >;
 
 pub(super) fn bind_categorical<M: CategoricalRealtimeNative>(
     selected: PreparedMoshiRealtimeSource,
     mechanisms: M,
 ) -> Result<Box<dyn CategoricalRealtimeModel>, BackendFailure> {
-    let model = eredu_runtime::bind_prepared_realtime(&mechanisms, selected, None)?;
+    let model = oi_kit_inference_runtime::bind_prepared_realtime(&mechanisms, selected, None)?;
     Ok(Box::new(Rc::new(CategoricalModel { mechanisms, model })))
 }
 
@@ -94,7 +94,7 @@ impl<M: CategoricalRealtimeNative> CategoricalRealtimeSession for CategoricalSes
                 .prepare_frame()
                 .map_err(std::io::Error::other)
                 .map_err(BackendFailure::from_error)?;
-            eredu_runtime::submit_categorical_realtime_frame(
+            oi_kit_inference_runtime::submit_categorical_realtime_frame(
                 &self.model.mechanisms,
                 model.executor(),
                 plan,

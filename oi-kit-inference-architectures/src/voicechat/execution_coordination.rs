@@ -1,7 +1,7 @@
 //! One-shot agreement authority for the ordinary coupled component transition.
 
-use eredu_nn::Tensor;
-use eredu_runtime::replicated_execution::ReplicatedCoordinator;
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator;
 
 use super::super::{
     channel_decision::ReplicatedChannelDecisions, speech_sampling::SpeechSamplingCoordination,
@@ -242,11 +242,11 @@ pub(super) fn invocation_descriptor<T: Tensor>(
     invocation: &super::Invocation<'_, T>,
     plan: &super::super::schedule::StepPlan,
     feedback: super::super::channel_decision::FeedbackTokens,
-    vocabulary: eredu_core::sampling::TokenDomain,
+    vocabulary: oi_kit_inference_core::sampling::TokenDomain,
     input_limits: super::super::perception_rnnt::PerceptionRnntLimits,
 ) -> Vec<u64> {
     use super::{Invocation, ToolAudio};
-    use eredu_runtime::RealtimeScheduleDescriptor;
+    use oi_kit_inference_runtime::RealtimeScheduleDescriptor;
     let policy = plan.policy().schedule_descriptor();
     let mut words = vec![policy.len() as u64];
     words.extend(policy.into_iter().map(u64::from));
@@ -342,7 +342,7 @@ fn output_descriptor(words: &mut Vec<u64>, output: &super::super::tts_feedback::
 }
 
 fn tensor_descriptor<T: Tensor>(words: &mut Vec<u64>, tensor: &T) {
-    use eredu_nn::TensorElementType;
+    use oi_kit_inference_nn::TensorElementType;
     words.extend([
         match tensor.element_type() {
             None => 0,

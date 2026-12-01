@@ -1,17 +1,17 @@
 //! Typed runtime inputs for model prefill.
 
-use eredu_core::input::PreparedInputInspector;
+use oi_kit_inference_core::input::PreparedInputInspector;
 use safemlx::{
     error::Exception,
     ops::{concatenate_axis, indexing::NewAxis, indexing::TryIndexOp},
     Array, Dtype, Stream,
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint::TensorDtype, CapabilityError, InputExtent, InputMetadataKey, InputModality,
     InputTensorIdentity, PreparedInputError,
 };
-use eredu_core::{PreparedInputPart as RuntimeInputPart, PreparedInputPayload};
+use oi_kit_inference_core::{PreparedInputPart as RuntimeInputPart, PreparedInputPayload};
 
 /// MLX specialization of the backend-neutral runtime input part.
 pub type InputPart = RuntimeInputPart<Array>;
@@ -147,8 +147,11 @@ impl PreparedInputInspector<crate::MlxTensor> for MlxTensorInputInspector {
         MlxInputInspector.i32_values(tensor.as_array())
     }
 
-    fn token_ids(&self, tensor: &crate::MlxTensor) -> Result<Vec<u32>, eredu_core::BackendFailure> {
-        host_token_ids(tensor.as_array()).map_err(eredu_core::BackendFailure::from_error)
+    fn token_ids(
+        &self,
+        tensor: &crate::MlxTensor,
+    ) -> Result<Vec<u32>, oi_kit_inference_core::BackendFailure> {
+        host_token_ids(tensor.as_array()).map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn bool_values(&self, tensor: &crate::MlxTensor) -> Result<Vec<bool>, CapabilityError> {
@@ -195,11 +198,11 @@ pub(crate) fn concatenate_token_parts(
 }
 
 fn validate_token_ids(tokens: &Array) -> Result<(), Exception> {
-    validate_decoder_tensor(eredu_core::InputPayloadKind::TokenIds, tokens)
+    validate_decoder_tensor(oi_kit_inference_core::InputPayloadKind::TokenIds, tokens)
 }
 
 fn validate_decoder_tensor(
-    kind: eredu_core::InputPayloadKind,
+    kind: oi_kit_inference_core::InputPayloadKind,
     tensor: &Array,
 ) -> Result<(), Exception> {
     kind.validate_decoder_tensor(&portable_dtype(tensor.dtype()), tensor.shape())

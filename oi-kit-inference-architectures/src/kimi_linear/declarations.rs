@@ -1,6 +1,6 @@
 //! Family-owned Kimi parameter scopes, separate from invocation state and placement.
 use super::{AttentionKind, FeedForwardPolicy, ModelArgs};
-use eredu_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
@@ -9,15 +9,19 @@ pub(crate) enum MixerParameters {
     Mla(super::specs::MlaSpec),
 }
 impl MixerParameters {
-    pub(crate) fn state_policy(&self) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
+    pub(crate) fn state_policy(
+        &self,
+    ) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
         match self {
             Self::Kda(spec) => spec.state_policy(),
-            Self::Mla(spec) => eredu_core::cache::LayerCachePolicy::compressed_latent_rotary(
-                eredu_core::AttentionPolicy::Full,
-                spec.geometry.latent_dimensions(),
-                spec.geometry.positional_dimensions(),
-            )
-            .map_err(Error::backend_source),
+            Self::Mla(spec) => {
+                oi_kit_inference_core::cache::LayerCachePolicy::compressed_latent_rotary(
+                    oi_kit_inference_core::AttentionPolicy::Full,
+                    spec.geometry.latent_dimensions(),
+                    spec.geometry.positional_dimensions(),
+                )
+                .map_err(Error::backend_source)
+            }
         }
     }
 }
@@ -31,7 +35,7 @@ impl DeclareLogicalParameters for MixerParameters {
 }
 #[derive(Debug, Clone)]
 pub(crate) enum FeedForwardParameters {
-    Dense(eredu_nn::SplitGatedProductSpec),
+    Dense(oi_kit_inference_nn::SplitGatedProductSpec),
     Sparse(super::moe::SparseParameters),
 }
 impl DeclareLogicalParameters for FeedForwardParameters {
@@ -46,8 +50,8 @@ impl DeclareLogicalParameters for FeedForwardParameters {
 pub(crate) struct BlockParameters {
     pub mixer: MixerParameters,
     pub feed_forward: FeedForwardParameters,
-    pub input_norm: eredu_nn::NormalizationConstructionSpec,
-    pub post_attention_norm: eredu_nn::NormalizationConstructionSpec,
+    pub input_norm: oi_kit_inference_nn::NormalizationConstructionSpec,
+    pub post_attention_norm: oi_kit_inference_nn::NormalizationConstructionSpec,
 }
 impl BlockParameters {
     fn new(args: &ModelArgs, layer: usize) -> Result<Self, Error> {
@@ -116,7 +120,7 @@ impl BlockParameters {
     pub(crate) fn local(
         mut self,
         geometry: super::BlockGeometry,
-        routed: Option<eredu_nn::GroupedGatedProductSpec>,
+        routed: Option<oi_kit_inference_nn::GroupedGatedProductSpec>,
     ) -> Result<Self, Error> {
         use super::specs::{LatentSpec, QuerySpec};
         match &mut self.mixer {
@@ -125,7 +129,7 @@ impl BlockParameters {
                 if geometry.kda_heads > old.value_heads() {
                     return Err(Error::backend("local Kimi KDA exceeds declared heads"));
                 }
-                let heads = eredu_nn::GatedDeltaHeadGeometry::new(
+                let heads = oi_kit_inference_nn::GatedDeltaHeadGeometry::new(
                     geometry.kda_heads,
                     geometry.kda_heads,
                     old.key_dimensions(),
@@ -146,7 +150,7 @@ impl BlockParameters {
                 if geometry.mla_heads > old.heads() {
                     return Err(Error::backend("local Kimi MLA exceeds declared heads"));
                 }
-                let heads = eredu_nn::LatentAttentionGeometry::new(
+                let heads = oi_kit_inference_nn::LatentAttentionGeometry::new(
                     geometry.mla_heads,
                     old.non_positional_dimensions(),
                     old.positional_dimensions(),
@@ -281,7 +285,7 @@ impl BlockParameters {
         Ok(self)
     }
 }
-fn project(p: &mut eredu_nn::LinearSpec, args: &ModelArgs) -> Result<(), Error> {
+fn project(p: &mut oi_kit_inference_nn::LinearSpec, args: &ModelArgs) -> Result<(), Error> {
     p.format = crate::linear_format::project_matrix_format(
         &p.weight,
         &p.format,
@@ -289,7 +293,10 @@ fn project(p: &mut eredu_nn::LinearSpec, args: &ModelArgs) -> Result<(), Error> 
     )?;
     Ok(())
 }
-fn project_dense(p: &mut eredu_nn::SplitGatedProductSpec, args: &ModelArgs) -> Result<(), Error> {
+fn project_dense(
+    p: &mut oi_kit_inference_nn::SplitGatedProductSpec,
+    args: &ModelArgs,
+) -> Result<(), Error> {
     for p in [&mut p.gate, &mut p.up, &mut p.down] {
         project(p, args)?;
     }
@@ -301,7 +308,8 @@ impl DeclareLogicalParameters for BlockParameters {
         p.extend(self.input_norm.logical_parameters()?);
         p.extend(self.post_attention_norm.logical_parameters()?);
         p.extend(self.feed_forward.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&p).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p)
+            .map_err(Error::backend_source)?;
         Ok(p)
     }
 }
@@ -311,7 +319,7 @@ pub struct Declaration {
     args: ModelArgs,
     pub(crate) statics: crate::decoder::StaticModuleConstruction,
     pub(crate) blocks: Vec<BlockParameters>,
-    definition: Arc<eredu_runtime::ComponentDefinition>,
+    definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
 }
 impl Declaration {
     /// Builds typed scopes without source payloads or backend resources.
@@ -335,8 +343,8 @@ impl Declaration {
             .iter()
             .map(|p| p.mixer.state_policy())
             .collect::<Result<_, _>>()?;
-        let state = eredu_runtime::StateLayout::new(
-            eredu_core::LayerSchedule::new(blocks.len(), policies)
+        let state = oi_kit_inference_runtime::StateLayout::new(
+            oi_kit_inference_core::LayerSchedule::new(blocks.len(), policies)
                 .map_err(Error::backend_source)?,
         )
         .map_err(Error::backend_source)?;
@@ -346,7 +354,7 @@ impl Declaration {
             blocks,
             definition: Arc::new(super::partitioned::component_definition(parameters, state)?),
         };
-        eredu_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
             .map_err(Error::backend_source)?;
         let formats = scope
             .args
@@ -366,7 +374,7 @@ impl Declaration {
     pub fn state_layout_with_geometry(
         &self,
         geometry: &[super::BlockGeometry],
-    ) -> Result<eredu_runtime::StateLayout, Error> {
+    ) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
         if geometry.len() != self.blocks.len() {
             return Err(Error::backend(
                 "Kimi state geometry differs from declared invocation count",
@@ -379,15 +387,15 @@ impl Declaration {
             .zip(geometry)
             .map(|(scope, geometry)| scope.local(*geometry, None)?.mixer.state_policy())
             .collect::<Result<_, _>>()?;
-        eredu_runtime::StateLayout::new(
-            eredu_core::LayerSchedule::new(self.blocks.len(), policies)
+        oi_kit_inference_runtime::StateLayout::new(
+            oi_kit_inference_core::LayerSchedule::new(self.blocks.len(), policies)
                 .map_err(Error::backend_source)?,
         )
         .map_err(Error::backend_source)
     }
     pub(crate) fn expert_banks(
         &self,
-    ) -> std::collections::BTreeMap<usize, eredu_nn::GroupedGatedProductSpec> {
+    ) -> std::collections::BTreeMap<usize, oi_kit_inference_nn::GroupedGatedProductSpec> {
         self.blocks
             .iter()
             .enumerate()
@@ -402,12 +410,12 @@ impl Declaration {
         &self,
         unit_path: &str,
         layer: usize,
-    ) -> Option<eredu_runtime::RoutedObservationPoints> {
+    ) -> Option<oi_kit_inference_runtime::RoutedObservationPoints> {
         let FeedForwardParameters::Sparse(p) = &self.blocks.get(layer)?.feed_forward else {
             return None;
         };
-        Some(eredu_runtime::RoutedObservationPoints::new(
-            eredu_runtime::RoutedBankId::new(0),
+        Some(oi_kit_inference_runtime::RoutedObservationPoints::new(
+            oi_kit_inference_runtime::RoutedBankId::new(0),
             format!("{unit_path}.mlp"),
             p.routed.experts.group_count(),
         ))
@@ -417,7 +425,7 @@ impl Declaration {
         &self.args
     }
     /// Shared parameter, invocation and mutable-state projection.
-    pub fn definition(&self) -> &Arc<eredu_runtime::ComponentDefinition> {
+    pub fn definition(&self) -> &Arc<oi_kit_inference_runtime::ComponentDefinition> {
         &self.definition
     }
     /// Projects selected encodings, rejecting changes to family equations or identity.

@@ -1,23 +1,23 @@
 //! Compare ordinary and assisted literal-text generation through the public facade.
 //!
-//! EREDU_REFERENCE_TP/PP/EP select the topology; Ring uses MLX_RANK/MLX_HOSTFILE.
-//! EREDU_REFERENCE_TARGET_DEVICE_GIB/HOST_GIB and DRAFT_DEVICE_GIB/HOST_GIB
-//! (each with the EREDU_REFERENCE_ prefix) bound the per-rank parameter pools.
-//! EREDU_REFERENCE_CONTROLLED=1 selects explicit stepping; SNAPSHOTS=1 with the
+//! OI_KIT_INFERENCE_REFERENCE_TP/PP/EP select the topology; Ring uses MLX_RANK/MLX_HOSTFILE.
+//! OI_KIT_INFERENCE_REFERENCE_TARGET_DEVICE_GIB/HOST_GIB and DRAFT_DEVICE_GIB/HOST_GIB
+//! (each with the OI_KIT_INFERENCE_REFERENCE_ prefix) bound the per-rank parameter pools.
+//! OI_KIT_INFERENCE_REFERENCE_CONTROLLED=1 selects explicit stepping; SNAPSHOTS=1 with the
 //! same prefix also checks snapshot restore and unadvanced child exchange.
 //! SNAPSHOT_BOUNDARIES (same prefix, default 1) selects settled round trips.
-//! EREDU_REFERENCE_FORECAST=1 observes settled zero- and three-token outlooks.
+//! OI_KIT_INFERENCE_REFERENCE_FORECAST=1 observes settled zero- and three-token outlooks.
 //! BASELINE_CACHE_PARITY=1 (same prefix) permits only managed cache-budget
 //! differences from a retained ordinary baseline, recording both target plans.
 //! ALLOCATOR_CACHE_GIB (same prefix) explicitly bounds unused native buffers.
-use eredu::api::{
+use oi_kit_inference::api::{
     GenerationControlOptions, GenerationRequest, LoadedModel, OutputMode,
     PreparedChatGenerationSettings, PreparedChatInput,
 };
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::decoding::{DecodingMode, SpeculationOptionsRequest};
-use eredu_core::{
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::decoding::{DecodingMode, SpeculationOptionsRequest};
+use oi_kit_inference_core::{
     CompletionCancellationMode, DevicePlan, DraftPlacementPlan, DraftingPlan, ExecutionPlan,
     GenerationCancellationToken, GenerationConfigOverrides, ParallelRankTopology, ParallelTopology,
     ResidencyPlan,
@@ -29,7 +29,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use eredu_evaluation::checkpoint_reference::{
+use oi_kit_inference_evaluation::checkpoint_reference::{
     sha256, validator_sha256, verify_metadata, verify_payload,
 };
 
@@ -55,9 +55,9 @@ fn main() -> anyhow::Result<()> {
     let assistant = PathBuf::from(&args[1]);
     let reference_dir = PathBuf::from(&args[2]);
     let topology = ParallelTopology::new(
-        environment_usize("EREDU_REFERENCE_TP", 1)?,
-        environment_usize("EREDU_REFERENCE_PP", 1)?,
-        environment_usize("EREDU_REFERENCE_EP", 1)?,
+        environment_usize("OI_KIT_INFERENCE_REFERENCE_TP", 1)?,
+        environment_usize("OI_KIT_INFERENCE_REFERENCE_PP", 1)?,
+        environment_usize("OI_KIT_INFERENCE_REFERENCE_EP", 1)?,
         1,
     )?;
     let rank = ParallelRankTopology::new(topology, environment_usize("MLX_RANK", 0)?)?;
@@ -65,15 +65,17 @@ fn main() -> anyhow::Result<()> {
     if topology.world_size() > 1 {
         output = output.join(format!("rank-{}", rank.global_rank()));
     }
-    let baseline_cache_parity = environment_usize("EREDU_REFERENCE_BASELINE_CACHE_PARITY", 0)? != 0;
-    let controlled = environment_usize("EREDU_REFERENCE_CONTROLLED", 0)? != 0;
-    let snapshots = environment_usize("EREDU_REFERENCE_SNAPSHOTS", 0)? != 0;
-    let snapshot_boundaries = environment_usize("EREDU_REFERENCE_SNAPSHOT_BOUNDARIES", 1)?;
+    let baseline_cache_parity =
+        environment_usize("OI_KIT_INFERENCE_REFERENCE_BASELINE_CACHE_PARITY", 0)? != 0;
+    let controlled = environment_usize("OI_KIT_INFERENCE_REFERENCE_CONTROLLED", 0)? != 0;
+    let snapshots = environment_usize("OI_KIT_INFERENCE_REFERENCE_SNAPSHOTS", 0)? != 0;
+    let snapshot_boundaries =
+        environment_usize("OI_KIT_INFERENCE_REFERENCE_SNAPSHOT_BOUNDARIES", 1)?;
     anyhow::ensure!(
         !snapshots || snapshot_boundaries > 0,
         "snapshot boundary count must be positive"
     );
-    let forecast = environment_usize("EREDU_REFERENCE_FORECAST", 0)? != 0;
+    let forecast = environment_usize("OI_KIT_INFERENCE_REFERENCE_FORECAST", 0)? != 0;
     anyhow::ensure!(
         !forecast || (controlled && snapshots),
         "forecast checks require controlled snapshot boundaries"
@@ -156,8 +158,8 @@ fn main() -> anyhow::Result<()> {
     }
     let plan = ExecutionPlan::fully_resident(DevicePlan::new("mlx", "cpu:0")?)
         .with_residency(ResidencyPlan::DenseDiskStream {
-            device_budget_bytes: budget("EREDU_REFERENCE_TARGET_DEVICE_GIB", 64)?,
-            host_budget_bytes: budget("EREDU_REFERENCE_TARGET_HOST_GIB", 64)?,
+            device_budget_bytes: budget("OI_KIT_INFERENCE_REFERENCE_TARGET_DEVICE_GIB", 64)?,
+            host_budget_bytes: budget("OI_KIT_INFERENCE_REFERENCE_TARGET_HOST_GIB", 64)?,
             host_lookahead: 1,
             background_queue: 1,
         })
@@ -167,8 +169,8 @@ fn main() -> anyhow::Result<()> {
             model: assistant.display().to_string(),
             placement: DraftPlacementPlan::Target,
             residency: ResidencyPlan::DenseDiskStream {
-                device_budget_bytes: budget("EREDU_REFERENCE_DRAFT_DEVICE_GIB", 8)?,
-                host_budget_bytes: budget("EREDU_REFERENCE_DRAFT_HOST_GIB", 8)?,
+                device_budget_bytes: budget("OI_KIT_INFERENCE_REFERENCE_DRAFT_DEVICE_GIB", 8)?,
+                host_budget_bytes: budget("OI_KIT_INFERENCE_REFERENCE_DRAFT_HOST_GIB", 8)?,
                 host_lookahead: 1,
                 background_queue: 1,
             },
@@ -176,9 +178,9 @@ fn main() -> anyhow::Result<()> {
             lookahead: false,
             adaptive_lookahead: false,
         });
-    if std::env::var_os("EREDU_REFERENCE_ALLOCATOR_CACHE_GIB").is_some() {
-        let bytes = budget("EREDU_REFERENCE_ALLOCATOR_CACHE_GIB", 0)?;
-        eredu_backend_mlx::set_allocator_cache_limit(usize::try_from(bytes)?)?;
+    if std::env::var_os("OI_KIT_INFERENCE_REFERENCE_ALLOCATOR_CACHE_GIB").is_some() {
+        let bytes = budget("OI_KIT_INFERENCE_REFERENCE_ALLOCATOR_CACHE_GIB", 0)?;
+        oi_kit_inference_backend_mlx::set_allocator_cache_limit(usize::try_from(bytes)?)?;
     }
     let mut report = json!({
         "target": {"repository":target_repository,"revision":target_revision,"payload_proof_sha256":target_proof},
@@ -205,14 +207,14 @@ fn main() -> anyhow::Result<()> {
     let started = Instant::now();
     println!("Loading one bounded target and its selected external assistant through the facade");
     let (factory, parallel) = if topology.world_size() > 1 {
-        let parallel = eredu_runtime::ParallelLoadRequest::new(
+        let parallel = oi_kit_inference_runtime::ParallelLoadRequest::new(
             rank,
-            eredu_runtime::PipelineWireContract::new(
-                eredu_core::communication::PipelineActivationDtype::Float32,
+            oi_kit_inference_runtime::PipelineWireContract::new(
+                oi_kit_inference_core::communication::PipelineActivationDtype::Float32,
             ),
             1,
             32,
-            eredu_core::communication::CommunicationCompletionPolicy::new(
+            oi_kit_inference_core::communication::CommunicationCompletionPolicy::new(
                 Duration::from_secs(300),
                 CompletionCancellationMode::QuarantineUntilComplete,
             )?,
@@ -227,7 +229,8 @@ fn main() -> anyhow::Result<()> {
     let mut planned = LoadedModel::load_execution_plan(&factory, &target, &plan, parallel)?;
     anyhow::ensure!(planned.drafting().is_enabled(), "assistant is not enabled");
     report["load_seconds"] = json!(started.elapsed().as_secs_f64());
-    report["allocator_cache_policy"] = json!(eredu_backend_mlx::allocator_cache_policy()?);
+    report["allocator_cache_policy"] =
+        json!(oi_kit_inference_backend_mlx::allocator_cache_policy()?);
     report["tokenizer_fingerprint"] = json!(planned.model().tokenizer_fingerprint());
     save(&report)?;
     let prepared = planned.model_mut().prepare_chat(ChatTemplateRequest {
@@ -354,7 +357,7 @@ fn main() -> anyhow::Result<()> {
         planned.with_controlled(
             request,
             GenerationControlOptions {
-                speculative_snapshots: snapshots.then_some(eredu_core::execution_control::SnapshotLimits {
+                speculative_snapshots: snapshots.then_some(oi_kit_inference_core::execution_control::SnapshotLimits {
                     max_snapshots: 2,
                     max_branches: 2,
                     retained_bytes: 1 << 30,
@@ -393,7 +396,7 @@ fn main() -> anyhow::Result<()> {
                         let epoch = session.epoch();
                         let mut horizons = Vec::new();
                         for additional in [0, 3] {
-                            let outlook = session.forecast_remaining_generation(additional, &Default::default()).map_err(eredu_core::speculative::SpeculativeControlError::backend)?;
+                            let outlook = session.forecast_remaining_generation(additional, &Default::default()).map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?;
                             assert!(outlook.speculative.conditioned.is_some(), "missing retained conditioned topology");
                             horizons.push(json!({"additional_tokens":additional,"outlook":outlook}));
                         }
@@ -408,9 +411,9 @@ fn main() -> anyhow::Result<()> {
                     report["snapshot_round_trips"] = json!(lifecycle);
                     report["continuation_forecasts"] = json!(forecasts);
                     let bytes = serde_json::to_vec_pretty(&report)
-                        .map_err(eredu_core::speculative::SpeculativeControlError::backend)?;
+                        .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?;
                     std::fs::write(&evidence, bytes)
-                        .map_err(eredu_core::speculative::SpeculativeControlError::backend)?;
+                        .map_err(oi_kit_inference_core::speculative::SpeculativeControlError::backend)?;
                 }
                 Ok(())
             },

@@ -1,32 +1,32 @@
-# eredu-backend-mlx
+# oi-kit-inference-backend-mlx
 
-`eredu-backend-mlx` implements Eredu's neutral contracts for MLX tensors,
+`oi-kit-inference-backend-mlx` implements oi-kit-inference's neutral contracts for MLX tensors,
 operators, checkpoint materialization, cache storage, queues, completion,
 processed-media conversion, and distributed transport.
 
 Portable composition selects the architecture, loads the admitted checkpoint,
 and owns the resulting executable and session. MLX reports cold capability
 facts and realizes the selected native resources from exact binding requests.
-Submission uses `eredu-core` authority, and native completions retain MLX
+Submission uses `oi-kit-inference-core` authority, and native completions retain MLX
 resources through completion or safe teardown. The backend has no dependency
 on the facade, portable runtime, or family crates.
 
 The crate's `MlxTensor` is a transparent, zero-copy wrapper around the native
-MLX array handle. The wrapper lets this crate implement `eredu_nn::Tensor`
-without placing accelerator code in `eredu-nn` and without violating Rust's
+MLX array handle. The wrapper lets this crate implement `oi_kit_inference_nn::Tensor`
+without placing accelerator code in `oi-kit-inference-nn` and without violating Rust's
 orphan rules.
 
 Applications that use only loading, chat, and generation should normally use
-the `eredu` facade. The implementation crate is a direct dependency only for
+the `oi-kit-inference` facade. The implementation crate is a direct dependency only for
 backend development and backend-specific low-level tooling.
 
-See the [MLX backend documentation](https://github.com/jbg/eredu/blob/main/eredu-backend-mlx/doc/README.md)
+See the [MLX backend documentation](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-backend-mlx/doc/README.md)
 for implementation architecture, native platform setup, and low-level
 `safemlx` guides.
 
 ```rust,no_run
-use eredu_backend_mlx::native::{backend, ExecutionContext};
-use eredu_core::BackendProvider;
+use oi_kit_inference_backend_mlx::native::{backend, ExecutionContext};
+use oi_kit_inference_core::BackendProvider;
 
 let execution = ExecutionContext::cpu()?;
 let backend = backend(execution.stream(), execution.stream());
@@ -35,13 +35,13 @@ let devices = backend.devices()?;
 ```
 
 Reusable low-level mechanics are rooted directly under
-`eredu_backend_mlx::backend`, including native neural operators, quantization,
+`oi_kit_inference_backend_mlx::backend`, including native neural operators, quantization,
 checkpoint materialization, mutable execution state, native distributed
 groups, axis-aware collectives, and runtime facilities. Portable artifact
 identity, host media processing, parameter-binding plans, admission, session
 construction flow, and logical placement use their canonical neutral crates.
 `safemlx` beneath this boundary contains only safe wrappers over native MLX.
-Backend-generic sampling policies come from `eredu-runtime`, while
+Backend-generic sampling policies come from `oi-kit-inference-runtime`, while
 `backend::runtime::generation::MlxSamplingBackend` implements the native
 sampling primitives those policies require. Runtime `Sampler` and
 `SpeculativeSampler` implementations bind to it through `MlxTensor`; the MLX
@@ -55,7 +55,7 @@ the binding crate. Backend configuration, errors, topology, prepared models,
 and reusable runtime facilities are organized under `backend`. Backend-generic
 sampling APIs exchange `MlxTensor` values.
 MLX physical parameter slots and their traversal are private implementation
-details. Public operators expose the architecture-owned `eredu_nn::Parameterized`
+details. Public operators expose the architecture-owned `oi_kit_inference_nn::Parameterized`
 topology; loading and residency use those stable identities exclusively.
 
 ## Features
@@ -79,11 +79,11 @@ there is no standalone `media` feature.
 
 The packaged `mimi_realtime_bench`, `personaplex_full_path_bench`, and
 `personaplex_quantization_eval` examples prepare Mimi artifacts through
-`eredu-codec` and construct them with the generic MLX parameter backend.
+`oi-kit-inference-codec` and construct them with the generic MLX parameter backend.
 The quantization example is a thin MLX composition entry point over the
-backend-neutral driver in `eredu-evaluation`.
+backend-neutral driver in `oi-kit-inference-evaluation`.
 
 Backend-specific reference-fixture generators used by the Moshi and
 PersonaPlex parity examples live in `validation/` and are packaged with this
-crate. See the general [evaluation architecture](https://github.com/jbg/eredu/blob/main/doc/evaluation.md)
+crate. See the general [evaluation architecture](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/evaluation.md)
 for the portable observation, evidence, comparison, and reporting contracts.

@@ -40,7 +40,9 @@ where
         let mut width = request.forecast_max_draft_tokens();
         let mut draft_adapter = false;
         for (mode, options) in &policies {
-            if let eredu_core::decoding::DecodingMode::SelfSpeculation(speculation) = mode {
+            if let oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(speculation) =
+                mode
+            {
                 width = width.max(speculation.request().max_draft_tokens.get() as u64);
                 draft_adapter |= speculation.request().draft_adapter;
             }
@@ -57,9 +59,12 @@ where
                 "configured proposals exceed the selected mechanism capacity",
             ));
         }
-        let refinement_active = policies
-            .iter()
-            .any(|(mode, _)| matches!(mode, eredu_core::decoding::DecodingMode::Diffusion { .. }));
+        let refinement_active = policies.iter().any(|(mode, _)| {
+            matches!(
+                mode,
+                oi_kit_inference_core::decoding::DecodingMode::Diffusion { .. }
+            )
+        });
         let mut refinement_plan = if refinement_active {
             Some(
                 mechanism
@@ -73,7 +78,7 @@ where
         };
         if let Some(refinement) = &mut refinement_plan {
             for (mode, _) in &policies {
-                if let eredu_core::decoding::DecodingMode::Diffusion {
+                if let oi_kit_inference_core::decoding::DecodingMode::Diffusion {
                     policy: Some(policy),
                 } = mode
                 {
@@ -91,7 +96,7 @@ where
                 extra = extra.max(
                     additional_tokens
                         .checked_add(u64::from(refinement.canvas_positions.get()))
-                        .ok_or(eredu_core::CapabilityError::ArithmeticOverflow {
+                        .ok_or(oi_kit_inference_core::CapabilityError::ArithmeticOverflow {
                             operation: "refinement continuation canvas",
                         })?,
                 );
@@ -104,61 +109,63 @@ where
                 error => unsupported(error.to_string()),
             })?
             .ok_or_else(|| unsupported("executor cannot observe settled speculative state"))?;
-        let model = |mut profile: LoadedMemoryProfile,
-                     native: eredu_core::speculative::SpeculativeModelMemoryObservation|
-         -> Result<_, GenerationForecastError> {
-            let mut parameters = native.parameters;
-            // A narrow resident owner can omit independently managed parameter
-            // banks. Do not present that partial observation as the whole model.
-            if parameters
-                .logical_parameter_bytes
-                .value()
-                .zip(profile.parameters.logical_parameter_bytes.value())
-                .is_some_and(|(observed, selected)| observed < selected)
-            {
-                parameters.current_device_resident_bytes = eredu_core::Observed::unavailable("settled shared parameter observation omits independently managed parameter owners");
-                parameters.current_host_resident_bytes = eredu_core::Observed::unavailable("settled shared parameter observation omits independently managed parameter owners");
-            }
-            if mechanism.embedded.is_some() {
-                parameters.current_device_parameter_conversion_bytes = eredu_core::Observed::unavailable(
+        let model =
+            |mut profile: LoadedMemoryProfile,
+             native: oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation|
+             -> Result<_, GenerationForecastError> {
+                let mut parameters = native.parameters;
+                // A narrow resident owner can omit independently managed parameter
+                // banks. Do not present that partial observation as the whole model.
+                if parameters
+                    .logical_parameter_bytes
+                    .value()
+                    .zip(profile.parameters.logical_parameter_bytes.value())
+                    .is_some_and(|(observed, selected)| observed < selected)
+                {
+                    parameters.current_device_resident_bytes = oi_kit_inference_core::Observed::unavailable("settled shared parameter observation omits independently managed parameter owners");
+                    parameters.current_host_resident_bytes = oi_kit_inference_core::Observed::unavailable("settled shared parameter observation omits independently managed parameter owners");
+                }
+                if mechanism.embedded.is_some() {
+                    parameters.current_device_parameter_conversion_bytes = oi_kit_inference_core::Observed::unavailable(
                     "embedded conversions receive binding-specific credit after shared residency composition",
                 );
-            }
-            // Startup profiles retain immutable geometry, never live conversion
-            // credit: trim/invalidation can replace equal-sized allocations.
-            profile.parameter_conversions = native.parameter_conversions;
-            profile.parameters = parameters;
-            profile.available = native.available;
-            profile.allocator_cache_limit = native.allocator_cache_limit;
-            // The selection geometry is valid for this live owner; ordinary startup
-            // profile callers may have deliberately removed workspace on advanced state.
-            let (mut request, _) = loaded_generation_request(
-                profile,
-                eredu_core::InputTokenCount::text(1),
-                0,
-                eredu_core::PrefillChunkPolicy::Unchunked,
-                ForecastExecutionContract {
-                    input_retention: crate::memory_forecast::PrefillInputRetention::TokenIds,
-                    full_pass_reason: None,
-                    logits: LogitsWorkspace::EveryPosition,
-                },
-                options,
-            )?;
-            request.input = eredu_core::InputTokenCount::text(native.current_positions);
-            request.max_output_tokens = Some(extra);
-            request.forecast_output_tokens = extra;
-            for pool in &mut request.domains {
-                pool.retained_input = MemoryBytes::exact(0);
-            }
-            let plan = ContinuationMemoryPlan {
+                }
+                // Startup profiles retain immutable geometry, never live conversion
+                // credit: trim/invalidation can replace equal-sized allocations.
+                profile.parameter_conversions = native.parameter_conversions;
+                profile.parameters = parameters;
+                profile.available = native.available;
+                profile.allocator_cache_limit = native.allocator_cache_limit;
+                // The selection geometry is valid for this live owner; ordinary startup
+                // profile callers may have deliberately removed workspace on advanced state.
+                let (mut request, _) = loaded_generation_request(
+                    profile,
+                    oi_kit_inference_core::InputTokenCount::text(1),
+                    0,
+                    oi_kit_inference_core::PrefillChunkPolicy::Unchunked,
+                    ForecastExecutionContract {
+                        input_retention: crate::memory_forecast::PrefillInputRetention::TokenIds,
+                        full_pass_reason: None,
+                        logits: LogitsWorkspace::EveryPosition,
+                    },
+                    options,
+                )?;
+                request.input =
+                    oi_kit_inference_core::InputTokenCount::text(native.current_positions);
+                request.max_output_tokens = Some(extra);
+                request.forecast_output_tokens = extra;
+                for pool in &mut request.domains {
+                    pool.retained_input = MemoryBytes::exact(0);
+                }
+                let plan = ContinuationMemoryPlan {
                 current_positions: native.current_positions,
                 additional_input_tokens: extra,
                 query_tokens: 1,
                 current_state: allowance(native.current_state_bytes, "installed native state and backing-capacity allowance; not measured distinct residency"),
                 peak_state: allowance(native.peak_state_bytes, "native continuation state/capacity envelope including speculative overshoot and interior peaks"),
             }.with_logical_state_bounds(&request)?;
-            Ok((request, plan))
-        };
+                Ok((request, plan))
+            };
         let (mut target, target_state) = model(target_profile.clone(), native.target)?;
         let mut conditioned_plan = None;
         let (draft, draft_state, mut embedded, embedded_state) = if let Some(profile) =
@@ -183,12 +190,13 @@ where
                 "future native conditioned buffer capacity is unavailable; logical context growth is accounted separately");
             let refreshed = ConditionedAssistantMemoryProfile {
                 topology: profile.topology.clone(),
-                parameters: eredu_core::speculative::SpeculativeParameterMemoryObservation {
-                    parameters: observation.parameters,
-                    parameter_conversions: observation.parameter_conversions,
-                    available: observation.available,
-                    allocator_cache_limit: observation.allocator_cache_limit,
-                },
+                parameters:
+                    oi_kit_inference_core::speculative::SpeculativeParameterMemoryObservation {
+                        parameters: observation.parameters,
+                        parameter_conversions: observation.parameter_conversions,
+                        available: observation.available,
+                        allocator_cache_limit: observation.allocator_cache_limit,
+                    },
                 placement: profile.placement.clone(),
                 residency: profile.residency.clone(),
                 parameter_bounds: profile.parameter_bounds.clone(),
@@ -196,7 +204,7 @@ where
                 native_workspace: profile.native_workspace.clone(),
             };
             let (draft, selected) = refreshed.into_request(
-                eredu_core::InputTokenCount::text(current_positions),
+                oi_kit_inference_core::InputTokenCount::text(current_positions),
                 extra,
                 options,
             )?;

@@ -22,7 +22,7 @@ cases require their external fixtures and run explicitly. See [releasing](releas
 For an individual edit, select the relevant integration target:
 
 ```sh
-cargo test --locked -p eredu --no-default-features --features mlx --test chunked_prefill
+cargo test --locked -p oi-kit-inference --no-default-features --features mlx --test chunked_prefill
 cargo test --locked -p safemlx --features metal,accelerate --lib concurrent_safe -- --test-threads=1
 ```
 
@@ -34,7 +34,7 @@ The custom reference harness accepts Cargo-compatible filters, `--exact`,
 
 A filter with no matches executes no cases. Listing also executes no cases.
 The eight aggregate suites run serially by default; `--test-threads` can
-explicitly override that. The existing `EREDU_REFERENCE_CASE` environment
+explicitly override that. The existing `OI_KIT_INFERENCE_REFERENCE_CASE` environment
 selector still selects an exact case and intersects with CLI filters. An
 unknown environment selector is an error instead of a successful empty run.
 

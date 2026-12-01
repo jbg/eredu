@@ -7,7 +7,7 @@ use crate::{
     },
     Error,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, LinearOperator, LinearSpec, LogicalParameterDeclaration,
     NeuralBackend, PadMode, ParameterSpec, Parameterized, Tensor, TensorElementType,
 };
@@ -179,14 +179,14 @@ pub struct Analysis<T: Tensor> {
 
 impl<T: Tensor> Analysis<T> {
     /// Optional tensor mechanisms needed by reflective codec analysis.
-    pub const fn required_capabilities() -> eredu_nn::NeuralOperatorCapabilities {
+    pub const fn required_capabilities() -> oi_kit_inference_nn::NeuralOperatorCapabilities {
         PeriodicHannStft::<T>::required_capabilities_for(
             WindowArithmetic::Float32Polynomial,
             AnalysisExecution::HostFloat32,
         )
-        .union(eredu_nn::NeuralOperatorCapabilities::REQUIRE_FINITE)
-        .union(eredu_nn::NeuralOperatorCapabilities::SQRT)
-        .union(eredu_nn::NeuralOperatorCapabilities::LOG1P)
+        .union(oi_kit_inference_nn::NeuralOperatorCapabilities::REQUIRE_FINITE)
+        .union(oi_kit_inference_nn::NeuralOperatorCapabilities::SQRT)
+        .union(oi_kit_inference_nn::NeuralOperatorCapabilities::LOG1P)
     }
     /// Constructs analysis constants without opening a checkpoint.
     pub fn new(config: &Config, context: &T::Context) -> Result<Self, Error> {
@@ -274,8 +274,8 @@ impl QuantizerSpec {
                     ParameterSpec::trainable(format!("{root}.bias"))
                         .map_err(|e| invalid(e.to_string()))?,
                 ),
-                format: eredu_nn::LinearFormatSpec::unscaled(
-                    eredu_checkpoint::LinearFormat::Dense,
+                format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+                    oi_kit_inference_checkpoint::LinearFormat::Dense,
                 )?,
             })
         };
@@ -288,15 +288,15 @@ impl QuantizerSpec {
                 .then(|| linear("project_out", width, config.quantizer_dim))
                 .transpose()?,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(|e| invalid(e.to_string()))?;
         Ok(spec)
     }
     /// Exact floating SafeTensors admission for the released projection unit.
     pub fn safetensors_plan(
         &self,
-    ) -> Result<eredu_checkpoint::schema::SafetensorsCheckpointPlan, Error> {
-        use eredu_checkpoint::schema::*;
+    ) -> Result<oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan, Error> {
+        use oi_kit_inference_checkpoint::schema::*;
         let constraints = self
             .logical_parameters()?
             .into_iter()
@@ -322,7 +322,9 @@ impl QuantizerSpec {
 }
 
 impl DeclareLogicalParameters for QuantizerSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         let mut p = Vec::new();
         if let Some(s) = &self.input {
             p.extend(s.logical_parameters()?);
@@ -406,7 +408,7 @@ struct ScalarEncoder<B: NeuralBackend> {
 
 impl<B: NeuralBackend> ScalarEncoder<B> {
     fn new(spec: &QuantizerSpec, context: &<B::Tensor as Tensor>::Context) -> Result<Self, Error> {
-        use eredu_nn::NeuralOperatorCapabilities as Ops;
+        use oi_kit_inference_nn::NeuralOperatorCapabilities as Ops;
         B::require_operator_capabilities(
             "finite scalar encoder",
             Ops::ROUND_TO_I32
@@ -507,7 +509,7 @@ struct ScalarDecoder<B: NeuralBackend> {
 
 impl<B: NeuralBackend> ScalarDecoder<B> {
     fn new(spec: &QuantizerSpec, context: &<B::Tensor as Tensor>::Context) -> Result<Self, Error> {
-        use eredu_nn::NeuralOperatorCapabilities as Ops;
+        use oi_kit_inference_nn::NeuralOperatorCapabilities as Ops;
         B::require_operator_capabilities(
             "finite scalar decoder",
             Ops::FULL_I32
@@ -597,13 +599,13 @@ impl<B: NeuralBackend> Synthesis<B> {
         config.validate()?;
         B::require_operator_capabilities(
             "LiquidCodec spectral synthesis",
-            eredu_nn::NeuralOperatorCapabilities::IRFFT
-                .union(eredu_nn::NeuralOperatorCapabilities::SIN_COS)
-                .union(eredu_nn::NeuralOperatorCapabilities::EXP)
-                .union(eredu_nn::NeuralOperatorCapabilities::REQUIRE_FINITE)
-                .union(eredu_nn::NeuralOperatorCapabilities::CAST_FLOAT)
-                .union(eredu_nn::NeuralOperatorCapabilities::FULL_F32)
-                .union(eredu_nn::NeuralOperatorCapabilities::BROADCAST_TO),
+            oi_kit_inference_nn::NeuralOperatorCapabilities::IRFFT
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::SIN_COS)
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::EXP)
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::REQUIRE_FINITE)
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::CAST_FLOAT)
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::FULL_F32)
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::BROADCAST_TO),
         )?;
         Ok(Self {
             istft: PeriodicHannIstft::new(config.stft_n_fft, config.stft_hop_length, context)?,

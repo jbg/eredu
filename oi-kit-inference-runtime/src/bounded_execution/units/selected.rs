@@ -6,15 +6,15 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use eredu_core::checkpoint_mechanisms::unit_binding::ImmutableUnitStorage;
-use eredu_core::{
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ImmutableUnitStorage;
+use oi_kit_inference_core::{
     residency::{
         OffloadUnitId, ParameterConversionRetentionTrimReport, ParameterConversionTrimError,
     },
     resources::ResourceIdentity,
     BackendFailure,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use super::{BoundedDenseRun, BoundedUnitDriver, BoundedUnitMechanisms};
 use crate::{
@@ -209,7 +209,7 @@ type Context<B> = <<B as NeuralBackend>::Tensor as Tensor>::Context;
 impl<B, U, R, N, L, D, I, E> LayerwisePolicy<B, U> for SelectedLayerwisePolicy<R, N, L, D, I>
 where
     B: NeuralBackend,
-    U: eredu_nn::Parameterized<B::Tensor> + 'static,
+    U: oi_kit_inference_nn::Parameterized<B::Tensor> + 'static,
     R: LayerwisePolicy<B, U, Error = E> + SelectedUnitResources<Error = E>,
     N: BoundedUnitMechanisms<Lease<U> = L, Tensor = B::Tensor, Context = Context<B>, Error = E>
         + SelectedUnitResources<Error = E>,

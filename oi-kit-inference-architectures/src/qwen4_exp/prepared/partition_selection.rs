@@ -7,18 +7,18 @@ use crate::partitioned_execution::{
 use crate::qwen4_exp::target::TargetTensorPartition;
 use crate::routed_text::{select_routed_text_realization, RoutedTextSelectionRequest};
 use crate::selected_execution::SelectedRoutedPartitionedExecution;
-use eredu_core::communication::CommunicationOperation;
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::CommunicationOperation;
+use oi_kit_inference_core::communication::{
     CommunicationCapabilities, CommunicationOperationRequirement, CommunicationTensorLimits,
 };
-use eredu_core::{checkpoint::TensorDtype, ParallelRankTopology};
-use eredu_runtime::{
+use oi_kit_inference_core::{checkpoint::TensorDtype, ParallelRankTopology};
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, BackendMechanismCapabilities, RowLookupDescriptor,
     StateRealizationRequirements,
 };
 
 pub(crate) fn load_partition_request(
-    request: &eredu_runtime::NormalizedLoadRequest,
+    request: &oi_kit_inference_runtime::NormalizedLoadRequest,
 ) -> Result<PartitionedSelectionRequest, TargetLoadError> {
     let parallel = request
         .parallel_execution()
@@ -165,7 +165,7 @@ impl TargetPartitionExecutionPlan {
         let local_state = StateRealizationRequirements::new(
             state.layout().clone(),
             if streams.is_empty() {
-                eredu_runtime::ReplicatedTextStateAccess::Fixed
+                oi_kit_inference_runtime::ReplicatedTextStateAccess::Fixed
             } else {
                 state_requirements.access()
             },
@@ -225,7 +225,7 @@ impl TargetPartitionExecutionPlan {
         self,
         request: &RoutedTextSelectionRequest,
         mechanisms: &BackendMechanismCapabilities,
-        prediction_mechanisms: Option<&eredu_runtime::StateMechanismCapabilities>,
+        prediction_mechanisms: Option<&oi_kit_inference_runtime::StateMechanismCapabilities>,
         communication: &CommunicationCapabilities,
     ) -> Result<SelectedTargetPartitionExecution, TargetSelectionError> {
         if self
@@ -264,7 +264,7 @@ impl SelectedTargetPartitionExecution {
     pub fn parameter_materialization_workspace(
         &self,
         mechanisms: &impl crate::PreparationMechanismProvider,
-    ) -> Result<eredu_core::ParameterMaterializationWorkspace, String> {
+    ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         crate::SelectedExecution::partitioned_routed(self.selected.clone())
             .parameter_materialization_workspace(&self.plan.header, mechanisms)
     }
@@ -303,7 +303,7 @@ impl PreparedTargetPartition {
         &self.selected
     }
     /// Original row source authority; provider binding applies selected stage/table ownership.
-    pub fn row_sources(&self) -> &eredu_runtime::PreparedRowLookups {
+    pub fn row_sources(&self) -> &oi_kit_inference_runtime::PreparedRowLookups {
         &self.source.row_sources
     }
     /// Family capability context retained by source preparation.
@@ -322,7 +322,7 @@ impl PreparedTargetPartition {
 }
 
 pub(super) fn row_reduction(
-    rows: Option<&eredu_runtime::SelectedRowLookupPlans>,
+    rows: Option<&oi_kit_inference_runtime::SelectedRowLookupPlans>,
 ) -> Result<Option<CommunicationOperationRequirement>, PreparationError> {
     let Some(rows) = rows.filter(|rows| !rows.descriptors().entries().is_empty()) else {
         return Ok(None);
@@ -337,9 +337,9 @@ pub(super) fn row_reduction(
                 PreparationError::Contract("row collective extent overflow".into())
             })?);
         let dtype = match row.spec().output_type {
-            eredu_nn::TensorElementType::F32 => TensorDtype::F32,
-            eredu_nn::TensorElementType::F16 => TensorDtype::F16,
-            eredu_nn::TensorElementType::Bf16 => TensorDtype::Bf16,
+            oi_kit_inference_nn::TensorElementType::F32 => TensorDtype::F32,
+            oi_kit_inference_nn::TensorElementType::F16 => TensorDtype::F16,
+            oi_kit_inference_nn::TensorElementType::Bf16 => TensorDtype::Bf16,
             _ => {
                 return Err(PreparationError::Contract(
                     "row collective requires floating outputs".into(),
@@ -369,7 +369,7 @@ pub(super) struct SelectedPartitionPrediction {
     source: crate::qwen4_exp::mtp::PredictionTensorPartition,
     global: crate::qwen4_exp::mtp::PredictionSpec,
     tensor: crate::qwen4_exp::mtp::PredictionTensorPartition,
-    state: eredu_runtime::SelectedStateRealization,
+    state: oi_kit_inference_runtime::SelectedStateRealization,
 }
 impl SelectedPartitionPrediction {
     pub(super) fn global_spec(&self) -> &crate::qwen4_exp::mtp::PredictionSpec {
@@ -379,7 +379,7 @@ impl SelectedPartitionPrediction {
     pub(super) fn spec(&self) -> &crate::qwen4_exp::mtp::PredictionSpec {
         self.tensor.local_spec()
     }
-    pub(super) fn state(&self) -> &eredu_runtime::SelectedStateRealization {
+    pub(super) fn state(&self) -> &oi_kit_inference_runtime::SelectedStateRealization {
         &self.state
     }
     pub(super) fn partition(&self) -> &crate::qwen4_exp::mtp::PredictionTensorPartition {
@@ -389,13 +389,13 @@ impl SelectedPartitionPrediction {
         &self,
         source: &TargetExecutionPlan,
         selected: &crate::routed_text::SelectedRoutedTextRealization,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::prediction_extension::PreparedQwen4PredictionWeights<B>, PreparationError>
     where
-        B: eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::GroupedNeuralBackend
-            + eredu_nn::HyperNeuralBackend,
+        B: oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::HyperNeuralBackend,
     {
         let (prediction, _) = source
             .prediction
@@ -427,7 +427,7 @@ impl TargetPartitionExecutionPlan {
         &self,
         selected: &crate::routed_text::SelectedRoutedTextRealization,
         request: &RoutedTextSelectionRequest,
-        mechanisms: Option<&eredu_runtime::StateMechanismCapabilities>,
+        mechanisms: Option<&oi_kit_inference_runtime::StateMechanismCapabilities>,
     ) -> Result<Option<SelectedPartitionPrediction>, TargetSelectionError> {
         match (&self.prediction, mechanisms) {
             (Some((source, requirements)), Some(mechanisms)) => {
@@ -438,7 +438,7 @@ impl TargetPartitionExecutionPlan {
                 let tensor = global
                     .tensor_partition(source.rank(), source.ranks())
                     .map_err(|error| TargetSelectionError::Contract(error.to_string()))?;
-                let state = eredu_runtime::select_state_realization(
+                let state = oi_kit_inference_runtime::select_state_realization(
                     requirements,
                     request.text(),
                     mechanisms,
@@ -476,14 +476,14 @@ impl SelectedTargetPartitionExecution {
             .ok_or(PreparationError::MissingPrediction)
     }
     /// Independent predictor state selected before source acquisition.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.prediction
             .as_ref()
             .map(SelectedPartitionPrediction::state)
     }
     pub(crate) fn prediction_descriptor(
         &self,
-    ) -> Result<eredu_core::ArchitectureDescriptor, PreparationError> {
+    ) -> Result<oi_kit_inference_core::ArchitectureDescriptor, PreparationError> {
         let target = self.plan.header.target_spec()?;
         let prediction = self
             .prediction
@@ -521,7 +521,7 @@ impl PreparedTargetPartition {
             .map(|(prediction, _)| prediction)
     }
     /// Independent predictor state selected before source acquisition.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.prediction
             .as_ref()
             .map(SelectedPartitionPrediction::state)
@@ -529,13 +529,13 @@ impl PreparedTargetPartition {
     /// Constructs exact source/executable prediction modules without reopening artifacts.
     pub fn prediction_weights<B>(
         &self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<crate::prediction_extension::PreparedQwen4PredictionWeights<B>, PreparationError>
     where
-        B: eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::GroupedNeuralBackend
-            + eredu_nn::HyperNeuralBackend,
+        B: oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::GroupedNeuralBackend
+            + oi_kit_inference_nn::HyperNeuralBackend,
     {
         self.prediction
             .as_ref()

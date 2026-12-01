@@ -2,31 +2,31 @@
 
 use std::{path::Path, time::Duration};
 
-use eredu_backend_mlx::{backend::MlxBackend, native::MlxSessionMechanisms};
-use eredu_core::{
+use oi_kit_inference_backend_mlx::{backend::MlxBackend, native::MlxSessionMechanisms};
+use oi_kit_inference_core::{
     communication::{CommunicationCompletionPolicy, PipelineActivationDtype},
     CompletionCancellationMode, ModelLoadOptions, ModelRuntime, ParallelRankTopology,
     ParallelTopology,
 };
-use eredu_runtime::{ParallelLoadRequest, PipelineWireContract};
+use oi_kit_inference_runtime::{ParallelLoadRequest, PipelineWireContract};
 use safemlx::{
     distributed::{self, Backend},
     Array, Device, DeviceType, Dtype, Stream,
 };
 
-const CHECKPOINT: &str = "EREDU_INKLING2_MINI_CHECKPOINT";
-const REFERENCE: &str = "EREDU_INKLING2_MINI_REFERENCE";
-const GGUF_CHECKPOINT: &str = "EREDU_INKLING2_MINI_GGUF_CHECKPOINT";
-const GGUF_REFERENCE: &str = "EREDU_INKLING2_MINI_GGUF_REFERENCE";
-const RANK: &str = "EREDU_INKLING2_MINI_RING_RANK";
-const SERIAL: &str = "EREDU_INKLING2_MINI_SERIAL_SCORES";
-const REPORT: &str = "EREDU_INKLING2_MINI_RANK_REPORT";
-const FIXTURE_FORMAT: &str = "EREDU_INKLING2_MINI_FIXTURE_FORMAT";
-const TENSOR_RANKS: &str = "EREDU_INKLING2_MINI_TENSOR_RANKS";
-const PIPELINE_RANKS: &str = "EREDU_INKLING2_MINI_PIPELINE_RANKS";
-const EXPERT_RANKS: &str = "EREDU_INKLING2_MINI_EXPERT_RANKS";
-const EXPERT_ACCEPTANCE: &str = "EREDU_MINI_EXPERT_PARALLEL";
-const METAL_ACCEPTANCE: &str = "EREDU_MINI_METAL";
+const CHECKPOINT: &str = "OI_KIT_INFERENCE_INKLING2_MINI_CHECKPOINT";
+const REFERENCE: &str = "OI_KIT_INFERENCE_INKLING2_MINI_REFERENCE";
+const GGUF_CHECKPOINT: &str = "OI_KIT_INFERENCE_INKLING2_MINI_GGUF_CHECKPOINT";
+const GGUF_REFERENCE: &str = "OI_KIT_INFERENCE_INKLING2_MINI_GGUF_REFERENCE";
+const RANK: &str = "OI_KIT_INFERENCE_INKLING2_MINI_RING_RANK";
+const SERIAL: &str = "OI_KIT_INFERENCE_INKLING2_MINI_SERIAL_SCORES";
+const REPORT: &str = "OI_KIT_INFERENCE_INKLING2_MINI_RANK_REPORT";
+const FIXTURE_FORMAT: &str = "OI_KIT_INFERENCE_INKLING2_MINI_FIXTURE_FORMAT";
+const TENSOR_RANKS: &str = "OI_KIT_INFERENCE_INKLING2_MINI_TENSOR_RANKS";
+const PIPELINE_RANKS: &str = "OI_KIT_INFERENCE_INKLING2_MINI_PIPELINE_RANKS";
+const EXPERT_RANKS: &str = "OI_KIT_INFERENCE_INKLING2_MINI_EXPERT_RANKS";
+const EXPERT_ACCEPTANCE: &str = "OI_KIT_INFERENCE_MINI_EXPERT_PARALLEL";
+const METAL_ACCEPTANCE: &str = "OI_KIT_INFERENCE_MINI_METAL";
 const VOCABULARY: usize = 200_058;
 
 struct Fixture {
@@ -58,8 +58,10 @@ fn scores(checkpoint: &Path, fixture: &Fixture, rank: Option<ParallelRankTopolog
     let stream = Stream::new_with_device(&device);
     let weights = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
     let backend = match &world {
-        Some(world) => eredu_backend_mlx::native::distributed_backend(&stream, &weights, world),
-        None => eredu_backend_mlx::native::backend(&stream, &weights),
+        Some(world) => {
+            oi_kit_inference_backend_mlx::native::distributed_backend(&stream, &weights, world)
+        }
+        None => oi_kit_inference_backend_mlx::native::backend(&stream, &weights),
     };
     // Eight native ranks use bounded decoder and expert residency on the same host.
     let request =
@@ -79,26 +81,32 @@ fn scores(checkpoint: &Path, fixture: &Fixture, rank: Option<ParallelRankTopolog
             )
             .unwrap();
             ModelLoadOptions::new(request.with_parallel_execution(parallel).unwrap())
-                .with_placement(eredu_backend_mlx::backend::DeviceAssignment::new(
-                    DeviceType::Cpu,
-                    0,
-                ))
+                .with_placement(
+                    oi_kit_inference_backend_mlx::backend::DeviceAssignment::new(
+                        DeviceType::Cpu,
+                        0,
+                    ),
+                )
         }
         None => ModelLoadOptions::new(request),
     };
-    let loaded = eredu_core::load_model::<MlxBackend<'_>, _, eredu_runtime::ModelLoadFacts<_>>(
+    let loaded = oi_kit_inference_core::load_model::<
+        MlxBackend<'_>,
+        _,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
+    >(
         &backend,
         checkpoint,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
         options,
     )
     .unwrap();
-    type Session<'a> = eredu_runtime::text_session_driver::PreparedTextDriver<
+    type Session<'a> = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
         MlxBackend<'a>,
         MlxSessionMechanisms,
     >;
     let mut runtime = ModelRuntime::<_, _>::install::<Session<'_>>(backend, loaded).unwrap();
-    let prompt = eredu_runtime::text_session_driver::prepare_plain_text_prompt(
+    let prompt = oi_kit_inference_runtime::text_session_driver::prepare_plain_text_prompt(
         runtime.backend(),
         fixture.prompt.to_vec(),
     )
@@ -134,7 +142,7 @@ fn scores(checkpoint: &Path, fixture: &Fixture, rank: Option<ParallelRankTopolog
 
 fn publishing_rank(topology: ParallelTopology) -> usize {
     topology
-        .rank_for(eredu_core::ParallelCoordinates::new(
+        .rank_for(oi_kit_inference_core::ParallelCoordinates::new(
             0,
             topology.pipeline() - 1,
             0,
@@ -144,7 +152,7 @@ fn publishing_rank(topology: ParallelTopology) -> usize {
 }
 
 fn check_scores(label: &str, actual: &[f32], expected: Vec<f32>, fixture: &Fixture) -> Vec<f64> {
-    let parity = eredu_evaluation::compare_checkpoint_logit_rows(
+    let parity = oi_kit_inference_evaluation::compare_checkpoint_logit_rows(
         actual.to_vec(),
         expected,
         1 + fixture.decode.len(),
@@ -152,7 +160,7 @@ fn check_scores(label: &str, actual: &[f32], expected: Vec<f32>, fixture: &Fixtu
     )
     .unwrap();
     assert!(parity.passed, "{label} {parity:?}");
-    let Some(eredu_evaluation::ParityMetrics::Logits { rows, .. }) =
+    let Some(oi_kit_inference_evaluation::ParityMetrics::Logits { rows, .. }) =
         &parity.observations[0].metrics
     else {
         panic!("{label} did not produce logit metrics");
@@ -338,10 +346,10 @@ fn released_mini_gguf_prefill_and_cached_decode() {
     });
 }
 
-const DSPARK: &str = "EREDU_INKLING2_MINI_DSPARK";
-const DSPARK_IMAGE: &str = "EREDU_INKLING2_MINI_DSPARK_IMAGE";
-const DSPARK_PROJECTOR: &str = "EREDU_MINI_VISION_PROJECTOR";
-const DSPARK_TARGET: &str = "EREDU_INKLING2_MINI_DSPARK_TARGET";
+const DSPARK: &str = "OI_KIT_INFERENCE_INKLING2_MINI_DSPARK";
+const DSPARK_IMAGE: &str = "OI_KIT_INFERENCE_INKLING2_MINI_DSPARK_IMAGE";
+const DSPARK_PROJECTOR: &str = "OI_KIT_INFERENCE_MINI_VISION_PROJECTOR";
+const DSPARK_TARGET: &str = "OI_KIT_INFERENCE_INKLING2_MINI_DSPARK_TARGET";
 
 const DSPARK_PROMPT: &[u32] = &[
     200002, 200004, 34182, 279, 154554, 150628, 25, 220, 15, 13, 24, 200010, 200000, 200004,
@@ -356,15 +364,15 @@ fn dspark_generation(
     format: &str,
     image: bool,
 ) -> serde_json::Value {
-    use eredu::{
+    use oi_kit_inference::{
         api::{
             GenerationControlOptions, GenerationRequest, LoadedModel, OutputMode,
             PreparedChatGenerationSettings, PreparedChatInput, SpeculativeProposalDisposition,
         },
         runtime::chat::ChatTemplateRequest,
     };
-    use eredu_backend_mlx::MlxBackendFactory;
-    use eredu_core::{
+    use oi_kit_inference_backend_mlx::MlxBackendFactory;
+    use oi_kit_inference_core::{
         artifact::{inspect_artifact_source, ArtifactSource, CompanionSelection},
         execution_control::SnapshotLimits,
         DevicePlan, DraftPlacementPlan, DraftingPlan, ExecutionPlan, GenerationConfigOverrides,
@@ -419,7 +427,7 @@ fn dspark_generation(
     };
     let inspection = inspect_artifact_source(
         &source,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
     )
     .unwrap();
     let mut loaded =
@@ -490,23 +498,24 @@ fn dspark_generation(
                 } else {
                     None
                 };
-                let collect = |session: &mut dyn eredu::api::ControlledSpeculativeSession| {
-                    let mut blocks = Vec::new();
-                    let mut rejected = false;
-                    while let Some(step) = session.step()? {
-                        if let Some(verification) = step.verification {
-                            rejected |= verification
-                                .dispositions
-                                .contains(&SpeculativeProposalDisposition::Rejected);
-                            blocks.push(json!({
-                                "proposed": verification.proposals.token_ids,
-                                "dispositions": verification.dispositions,
-                                "committed": verification.committed_token_ids,
-                            }));
+                let collect =
+                    |session: &mut dyn oi_kit_inference::api::ControlledSpeculativeSession| {
+                        let mut blocks = Vec::new();
+                        let mut rejected = false;
+                        while let Some(step) = session.step()? {
+                            if let Some(verification) = step.verification {
+                                rejected |= verification
+                                    .dispositions
+                                    .contains(&SpeculativeProposalDisposition::Rejected);
+                                blocks.push(json!({
+                                    "proposed": verification.proposals.token_ids,
+                                    "dispositions": verification.dispositions,
+                                    "committed": verification.committed_token_ids,
+                                }));
+                            }
                         }
-                    }
-                    Ok::<_, eredu::api::SpeculativeControlError>((blocks, rejected))
-                };
+                        Ok::<_, oi_kit_inference::api::SpeculativeControlError>((blocks, rejected))
+                    };
                 let (first, rejected) = collect(session)?;
                 if let Some(saved) = saved {
                     assert!(rejected, "image fixture must exercise rejection");
@@ -576,7 +585,7 @@ fn dspark_acceptance(image: bool) {
         image,
     );
     if image && format == "safetensors" {
-        let reference = std::env::var_os("EREDU_MINI_DSPARK_IMAGE_REFERENCE")
+        let reference = std::env::var_os("OI_KIT_INFERENCE_MINI_DSPARK_IMAGE_REFERENCE")
             .expect("pinned MLX-VLM image reference path");
         let manifest = Path::new(&reference).with_extension("json");
         let reference: serde_json::Value =
@@ -629,7 +638,8 @@ fn released_mini_vision_ring_worker() {
     let device = Device::new(DeviceType::Cpu, 0);
     let stream = Stream::new_with_device(&device);
     let weights = Stream::new_with_device(&device);
-    let backend = eredu_backend_mlx::native::distributed_backend(&stream, &weights, &world);
+    let backend =
+        oi_kit_inference_backend_mlx::native::distributed_backend(&stream, &weights, &world);
     let parallel = ParallelLoadRequest::new(
         coordinates,
         PipelineWireContract::new(wire),
@@ -643,12 +653,12 @@ fn released_mini_vision_ring_worker() {
     )
     .unwrap();
     let request = super::inkling2_vision_case::load_request(
-        std::env::var_os("EREDU_MINI_VISION_STREAMED").is_some(),
+        std::env::var_os("OI_KIT_INFERENCE_MINI_VISION_STREAMED").is_some(),
     )
     .with_parallel_execution(parallel)
     .unwrap();
     let options = ModelLoadOptions::new(request).with_placement(
-        eredu_backend_mlx::backend::DeviceAssignment::new(DeviceType::Cpu, 0),
+        oi_kit_inference_backend_mlx::backend::DeviceAssignment::new(DeviceType::Cpu, 0),
     );
     let errors = super::inkling2_vision_case::acceptance(
         backend,
@@ -667,7 +677,7 @@ fn released_mini_vision_ring_worker() {
 }
 
 fn vision_acceptance(format: &str) {
-    if std::env::var_os("EREDU_MINI_VISION_STREAMED").is_some() {
+    if std::env::var_os("OI_KIT_INFERENCE_MINI_VISION_STREAMED").is_some() {
         let (layout, reference, tiles) = match format {
             "gguf" => ("GGUF", "GGUF_REFERENCE", Some(2)),
             "safetensors" => ("SAFETENSORS", "SAFE_REFERENCE", None),
@@ -676,12 +686,12 @@ fn vision_acceptance(format: &str) {
         let device = Device::new(DeviceType::Cpu, 0);
         let stream = Stream::new_with_device(&device);
         let weights = Stream::new_with_device(&device);
-        let backend = eredu_backend_mlx::native::backend(&stream, &weights);
+        let backend = oi_kit_inference_backend_mlx::native::backend(&stream, &weights);
         let local = super::inkling2_vision_case::acceptance(
             backend,
             &stream,
             ModelLoadOptions::new(super::inkling2_vision_case::load_request(
-                std::env::var_os("EREDU_MINI_VISION_STREAMED").is_some(),
+                std::env::var_os("OI_KIT_INFERENCE_MINI_VISION_STREAMED").is_some(),
             )),
             true,
             layout,

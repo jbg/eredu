@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::cache::derive_prompt_cache_architecture_fingerprint;
-use eredu_core::{AttentionPolicy, LayerSchedule};
-use eredu_gguf::MetadataValue;
-use eredu_nn::RotarySpec;
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint;
+use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
+use oi_kit_inference_gguf::MetadataValue;
+use oi_kit_inference_nn::RotarySpec;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -51,9 +51,9 @@ pub struct ModelArgs {
     /// Whether RoPE rotates adjacent pairs.
     pub rope_traditional: bool,
     /// Arithmetic used for the rotary angles and products.
-    pub rotary_arithmetic: eredu_nn::RotaryArithmetic,
+    pub rotary_arithmetic: oi_kit_inference_nn::RotaryArithmetic,
     /// Precision at the attention score and probability boundaries.
-    pub attention_arithmetic: eredu_nn::AttentionArithmetic,
+    pub attention_arithmetic: oi_kit_inference_nn::AttentionArithmetic,
     /// Per-head attention width.
     pub head_dim: i32,
     /// Whether output projection shares the embedding table.
@@ -125,7 +125,7 @@ impl ModelArgs {
     pub(crate) fn validate_declaration_formats(
         &self,
         declaration: &crate::decoder::DecoderDeclaration,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         let formats = self
             .quantized_weight_configs
             .iter()
@@ -176,13 +176,13 @@ impl Config for ModelArgs {
     fn architecture_fingerprint(&self) -> String {
         prompt_cache_architecture_fingerprint(self)
     }
-    fn validate_config(&self) -> Result<(), eredu_nn::Error> {
-        self.validate().map_err(eredu_nn::Error::backend)
+    fn validate_config(&self) -> Result<(), oi_kit_inference_nn::Error> {
+        self.validate().map_err(oi_kit_inference_nn::Error::backend)
     }
     fn validate_parameter_formats(
         &self,
         declaration: &crate::decoder::DecoderDeclaration,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         self.validate_declaration_formats(declaration)
     }
     fn hidden_size(&self) -> i32 {
@@ -206,11 +206,11 @@ impl Config for ModelArgs {
     fn rms_norm_epsilon(&self) -> f32 {
         self.rms_norm_eps
     }
-    fn normalization_reduction(&self) -> eredu_nn::NormalizationReduction {
-        if self.attention_arithmetic == eredu_nn::AttentionArithmetic::InputScores {
-            eredu_nn::NormalizationReduction::EightLaneInputPrecision
+    fn normalization_reduction(&self) -> oi_kit_inference_nn::NormalizationReduction {
+        if self.attention_arithmetic == oi_kit_inference_nn::AttentionArithmetic::InputScores {
+            oi_kit_inference_nn::NormalizationReduction::EightLaneInputPrecision
         } else {
-            eredu_nn::NormalizationReduction::Native
+            oi_kit_inference_nn::NormalizationReduction::Native
         }
     }
     fn vocabulary_size(&self) -> i32 {
@@ -247,7 +247,7 @@ impl Config for ModelArgs {
     fn weight_quantization(&self, name: &str) -> Option<WeightQuantization> {
         self.weight_quantization_for(name)
     }
-    fn attention_arithmetic(&self) -> eredu_nn::AttentionArithmetic {
+    fn attention_arithmetic(&self) -> oi_kit_inference_nn::AttentionArithmetic {
         self.attention_arithmetic
     }
     fn rotary_spec(&self, dimensions: i32) -> RotarySpec {
@@ -361,13 +361,14 @@ pub fn model_args_from_gguf_catalog(
         rope_theta,
         rotary_arithmetic: if matches!(
             crate::rotary::normalize_algorithm(rope_scaling.as_ref()),
-            Ok(eredu_nn::RotaryAlgorithm::Default | eredu_nn::RotaryAlgorithm::Linear { .. })
+            Ok(oi_kit_inference_nn::RotaryAlgorithm::Default
+                | oi_kit_inference_nn::RotaryAlgorithm::Linear { .. })
         ) {
-            eredu_nn::RotaryArithmetic::RecurrentFloat32
+            oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32
         } else {
-            eredu_nn::RotaryArithmetic::Native
+            oi_kit_inference_nn::RotaryArithmetic::Native
         },
-        attention_arithmetic: eredu_nn::AttentionArithmetic::Float32,
+        attention_arithmetic: oi_kit_inference_nn::AttentionArithmetic::Float32,
         // Phi GGUF retains the HF half-head rotary layout in its fused QKV.
         rope_traditional: architecture != "phi3",
         head_dim,
@@ -539,14 +540,14 @@ fn normalize_model_args(mut source: ModelArgsSource) -> Result<ModelArgs, Config
         max_position_embeddings: source.max_position_embeddings,
         rope_theta: source.rope_theta,
         rotary_arithmetic: if bf16 {
-            eredu_nn::RotaryArithmetic::InputProducts
+            oi_kit_inference_nn::RotaryArithmetic::InputProducts
         } else {
-            eredu_nn::RotaryArithmetic::Native
+            oi_kit_inference_nn::RotaryArithmetic::Native
         },
         attention_arithmetic: if bf16 {
-            eredu_nn::AttentionArithmetic::InputScores
+            oi_kit_inference_nn::AttentionArithmetic::InputScores
         } else {
-            eredu_nn::AttentionArithmetic::Fused
+            oi_kit_inference_nn::AttentionArithmetic::Fused
         },
         rope_traditional: source.rope_traditional,
         head_dim: source.head_dim,
@@ -725,7 +726,7 @@ pub fn prompt_cache_architecture_fingerprint(args: &ModelArgs) -> String {
         ]
         .into_iter()
         .chain(
-            (reduction != eredu_nn::NormalizationReduction::Native)
+            (reduction != oi_kit_inference_nn::NormalizationReduction::Native)
                 .then(|| ("normalization_reduction", format!("{reduction:?}"))),
         ),
     )

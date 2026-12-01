@@ -104,7 +104,7 @@ impl InklingToolDialect {
 
         let (_, maximum) = tool_call_bounds(tool_choice, parallel_tool_calls, tools)?;
         if tool_choice == ToolChoice::None {
-            return Ok("start: \"__eredu_inkling_tools_disabled__\"\n".into());
+            return Ok("start: \"__oi_kit_inference_inkling_tools_disabled__\"\n".into());
         }
 
         let tools = parse_tools(tools)?;
@@ -160,8 +160,8 @@ impl InklingToolDialect {
 
         if tools.is_empty() {
             grammar.push_str(
-                "tool_call: \"__eredu_unreachable_inkling_tool_call__\"\n\
-                 auto_tool_call: \"__eredu_unreachable_inkling_auto_tool_call__\"\n",
+                "tool_call: \"__oi_kit_inference_unreachable_inkling_tool_call__\"\n\
+                 auto_tool_call: \"__oi_kit_inference_unreachable_inkling_auto_tool_call__\"\n",
             );
             return Ok(grammar);
         }
@@ -591,7 +591,7 @@ impl ProtocolParser for InklingMessageParser {
 mod tests {
     use super::*;
     use crate::runtime::generation::streaming::ToolRuntimeParser;
-    use eredu_core::generation::{FinishReason, SemanticEvent};
+    use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
 
     fn new_parser() -> ToolRuntimeParser {
         ToolRuntimeParser::new_with_structural_stops(

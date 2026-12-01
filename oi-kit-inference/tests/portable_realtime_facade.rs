@@ -7,27 +7,27 @@ use std::{
     time::{Duration, Instant},
 };
 
-use eredu::api::realtime::{
+use oi_kit_inference::api::realtime::{
     prepare_realtime_selection, PreparedRealtimeArtifact, PreparedRealtimeModel,
     RealtimeInputFrame, RealtimeLoadError, RealtimeLoadOptions, RealtimeOutputFrame,
     RealtimeSampling, RealtimeSessionScheduler, RequestId, SchedulerLimits, SessionCapabilities,
 };
-use eredu_architectures::moshi::{self, prepare_moshi_from_catalog, MoshiConfig};
-use eredu_checkpoint::{
+use oi_kit_inference_architectures::moshi::{self, prepare_moshi_from_catalog, MoshiConfig};
+use oi_kit_inference_checkpoint::{
     recipe::RecipeCatalog,
     schema::StoredDtypeConstraint,
     store::{StoreError, TensorMetadata},
     validation::{CatalogTensorMetadata, SafetensorsCatalog},
     StoredDtype,
 };
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::{
     CommunicationCompletionCapabilities, CommunicationCompletionPolicy,
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     scheduler::{SemanticStateTransaction, TransitionOutput},
     Completion, CompletionCancellationMode,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     BackendMechanismFacts, CacheResidencyPolicy, NormalizedLoadRequest, RealtimeLoadSupport,
     RealtimeMechanism, RealtimeMechanismFacts, RealtimeMechanismSupport,
     ReplicatedTextMechanismSupport, StateComponentPlacement, StateLifecycleCapabilities,
@@ -141,7 +141,7 @@ impl RealtimeMechanismSupport for ReferenceSupport {
     fn facts(&self) -> RealtimeMechanismFacts {
         use RealtimeMechanism::*;
         RealtimeMechanismFacts::new(
-            eredu_nn::NeuralOperatorCapabilities::ALL,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::ALL,
             [
                 TensorOperations,
                 NeuralOperations,
@@ -157,7 +157,7 @@ impl RealtimeMechanismSupport for ReferenceSupport {
                 Transfer,
                 Observation,
             ],
-            [eredu_runtime::WeightResidencyMechanism::Resident],
+            [oi_kit_inference_runtime::WeightResidencyMechanism::Resident],
             NonZeroUsize::new(1).unwrap(),
             CommunicationCompletionCapabilities::new([
                 CompletionCancellationMode::QuarantineUntilComplete,
@@ -174,7 +174,7 @@ impl RealtimeMechanismSupport for ReferenceSupport {
 
     fn state_component_placements(
         &self,
-        _: &eredu_core::cache::StateComponentPolicy,
+        _: &oi_kit_inference_core::cache::StateComponentPolicy,
     ) -> (
         Option<StateComponentPlacement>,
         Option<StateComponentPlacement>,
@@ -186,8 +186,8 @@ impl RealtimeMechanismSupport for ReferenceSupport {
 impl ReplicatedTextMechanismSupport for ReferenceSupport {
     fn facts(&self, _: StateComponentPlacement) -> BackendMechanismFacts {
         BackendMechanismFacts::new(
-            eredu_nn::NeuralOperatorCapabilities::ALL,
-            [eredu_runtime::WeightResidencyMechanism::Resident],
+            oi_kit_inference_nn::NeuralOperatorCapabilities::ALL,
+            [oi_kit_inference_runtime::WeightResidencyMechanism::Resident],
             Self::STATE,
         )
     }
@@ -200,14 +200,15 @@ impl ReplicatedTextMechanismSupport for ReferenceSupport {
     }
     fn floating_state_dtype(
         &self,
-        source: &eredu_core::checkpoint::TensorDtype,
+        source: &oi_kit_inference_core::checkpoint::TensorDtype,
     ) -> Option<StateStorageDtype> {
-        (*source == eredu_core::checkpoint::TensorDtype::F32).then_some(StateStorageDtype::F32)
+        (*source == oi_kit_inference_core::checkpoint::TensorDtype::F32)
+            .then_some(StateStorageDtype::F32)
     }
 
     fn supports_state_component(
         &self,
-        _: &[eredu_core::cache::StateTensorDimension],
+        _: &[oi_kit_inference_core::cache::StateTensorDimension],
         _: StateStorageDtype,
         placement: StateComponentPlacement,
     ) -> bool {
@@ -221,18 +222,15 @@ impl RealtimeLoadSupport for ReferenceSupport {
     }
 }
 
-fn voicechat_geometry() -> eredu_architectures::voicechat::state::NeuralStateGeometry {
-    use eredu_architectures::{
+fn voicechat_geometry() -> oi_kit_inference_architectures::voicechat::state::NeuralStateGeometry {
+    use oi_kit_inference_architectures::{
         nemotron_h,
         voicechat::{
-            config::VoiceChatConfig, state::NeuralStateGeometry,
+            config::released_configuration, state::NeuralStateGeometry,
             tts_transformer::TransformerConfig, tts_transformer_specs::TransformerDeclaration,
         },
     };
-    let config = VoiceChatConfig::from_json(include_str!(
-        "../../eredu-architectures/src/voicechat/fixtures/official-inference-config.json"
-    ))
-    .unwrap();
+    let config = released_configuration().unwrap();
     let tts =
         TransformerDeclaration::new(TransformerConfig::new(&config.tts.backbone).unwrap()).unwrap();
     let args = nemotron_h::model_args_from_config_value(&serde_json::json!({
@@ -285,19 +283,22 @@ thread_local! {
     static STATE_ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
 }
 
-impl eredu_core::realtime_mechanisms::RealtimeStartupMechanisms for ReferenceStartup {
+impl oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms for ReferenceStartup {
     type Random = u64;
     type Completion = Ready;
 
-    fn realize_random(&self, seed: u64) -> Result<Self::Random, eredu_core::BackendFailure> {
+    fn realize_random(
+        &self,
+        seed: u64,
+    ) -> Result<Self::Random, oi_kit_inference_core::BackendFailure> {
         Ok(seed)
     }
 }
 
-impl eredu_runtime::CategoricalRealtimeState for ReferenceState {
+impl oi_kit_inference_runtime::CategoricalRealtimeState for ReferenceState {
     fn resident_categorical_state(
-        _: &eredu_runtime::StateLayout,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+        _: &oi_kit_inference_runtime::StateLayout,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         STATE_ALLOCATIONS.with(|count| count.set(count.get() + 1));
         Ok(Self(0))
     }

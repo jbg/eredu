@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::parameter_operations::PreparedParameterLocation;
-use eredu_nn::{ParameterMetadata, ParameterSlotVisitor};
+use oi_kit_inference_nn::{ParameterMetadata, ParameterSlotVisitor};
 
 struct SelectedValues<'a, T> {
     ids: &'a BTreeSet<String>,

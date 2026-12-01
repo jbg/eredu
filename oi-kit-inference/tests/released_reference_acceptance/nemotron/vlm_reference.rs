@@ -1,47 +1,49 @@
 //! Released image processing and cached context through normal model loading.
 use super::*;
-use eredu_backend_mlx::backend::runtime::media::input;
+use oi_kit_inference_backend_mlx::backend::runtime::media::input;
 
 #[test]
 #[ignore = "requires the pinned released VLM checkpoint and independent image/context reference"]
 fn normal_loader_released_pixtral_prepared_context_matches_independent_rows() {
-    use eredu_core::decoding::AttentionInvocation;
+    use oi_kit_inference_core::decoding::AttentionInvocation;
     use safemlx::ops::indexing::TryIndexOp;
     let root = std::path::PathBuf::from(
-        std::env::var_os("EREDU_NEMOTRON_RELEASE_ROOT").expect("pinned VLM checkpoint"),
+        std::env::var_os("OI_KIT_INFERENCE_NEMOTRON_RELEASE_ROOT").expect("pinned VLM checkpoint"),
     );
-    let config = eredu_architectures::nemotron_labs_diffusion::FamilyConfig::from_hf_json(
-        &std::fs::read(root.join("config.json")).unwrap(),
-    )
-    .unwrap();
-    let processor = eredu_architectures::nemotron_labs_diffusion::processing::ImageProcessor::new(
-        &config, 1400,
-    )
-    .unwrap();
+    let config =
+        oi_kit_inference_architectures::nemotron_labs_diffusion::FamilyConfig::from_hf_json(
+            &std::fs::read(root.join("config.json")).unwrap(),
+        )
+        .unwrap();
+    let processor =
+        oi_kit_inference_architectures::nemotron_labs_diffusion::processing::ImageProcessor::new(
+            &config, 1400,
+        )
+        .unwrap();
     let (stream, weights) = execution_streams();
-    let source = std::env::var_os("EREDU_NEMOTRON_MODEL_SOURCE")
+    let source = std::env::var_os("OI_KIT_INFERENCE_NEMOTRON_MODEL_SOURCE")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| root.clone());
     let decoded_gguf = source
         .extension()
         .is_some_and(|extension| extension == "gguf");
-    let backend = eredu_backend_mlx::native::backend(&stream, &weights);
-    let model = eredu_core::load_model::<
-        eredu_backend_mlx::backend::MlxBackend<'_>,
+    let backend = oi_kit_inference_backend_mlx::native::backend(&stream, &weights);
+    let model = oi_kit_inference_core::load_model::<
+        oi_kit_inference_backend_mlx::backend::MlxBackend<'_>,
         _,
-        eredu_runtime::ModelLoadFacts<_>,
+        oi_kit_inference_runtime::ModelLoadFacts<_>,
     >(
         &backend,
         &source,
-        &eredu_architectures::configuration::MODEL_CONFIGURATIONS,
-        eredu_core::ModelLoadOptions::new(
-            eredu_runtime::NormalizedLoadRequest::default().with_weight_residency(
-                eredu_runtime::WeightResidency::layerwise_host(Default::default()),
+        &oi_kit_inference_architectures::configuration::MODEL_CONFIGURATIONS,
+        oi_kit_inference_core::ModelLoadOptions::new(
+            oi_kit_inference_runtime::NormalizedLoadRequest::default().with_weight_residency(
+                oi_kit_inference_runtime::WeightResidency::layerwise_host(Default::default()),
             ),
         ),
     )
     .unwrap();
-    let reference_path = std::env::var_os("EREDU_NEMOTRON_IMAGE_REFERENCE")
+    let reference_path = std::env::var_os("OI_KIT_INFERENCE_NEMOTRON_IMAGE_REFERENCE")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
             root.join(if config.tensor_fp8() {
@@ -95,8 +97,12 @@ fn normal_loader_released_pixtral_prepared_context_matches_independent_rows() {
             .to_vec();
         let prepared = processor
             .prepare(
-                eredu_media::image::RgbImageView::packed(&rgb, size[1] as u32, size[0] as u32)
-                    .unwrap(),
+                oi_kit_inference_media::image::RgbImageView::packed(
+                    &rgb,
+                    size[1] as u32,
+                    size[0] as u32,
+                )
+                .unwrap(),
             )
             .unwrap();
         patches.push(Array::from_slice(
@@ -172,13 +178,13 @@ fn normal_loader_released_pixtral_prepared_context_matches_independent_rows() {
     let image = (0..2)
         .map(|i| {
             input::input_part(
-                eredu_core::InputModality::Image,
+                oi_kit_inference_core::InputModality::Image,
                 input::InputPayload::Tensor(patches[i].clone()),
                 [(
-                    eredu_core::InputMetadataKey::PatchGrid,
+                    oi_kit_inference_core::InputMetadataKey::PatchGrid,
                     Array::from_slice(&[1i32, grids[i].0 as i32, grids[i].1 as i32], &[1, 3]),
                 )],
-                [eredu_core::InputExtent::PatchGrid {
+                [oi_kit_inference_core::InputExtent::PatchGrid {
                     time: 1,
                     height: grids[i].0 as usize,
                     width: grids[i].1 as usize,
@@ -194,7 +200,7 @@ fn normal_loader_released_pixtral_prepared_context_matches_independent_rows() {
         image[1].clone(),
         input::token_ids_part(&text[2]).unwrap(),
     ];
-    let input = eredu_runtime::text_session_driver::TextPromptView::new(&parts);
+    let input = oi_kit_inference_runtime::text_session_driver::TextPromptView::new(&parts);
     let mut runtime =
         ModelRuntime::<_, _>::install::<crate::MlxModelSession>(backend, model).unwrap();
     struct Layers<'a> {
@@ -202,7 +208,7 @@ fn normal_loader_released_pixtral_prepared_context_matches_independent_rows() {
         stream: &'a Stream,
         values: std::collections::HashMap<String, Array>,
     }
-    impl eredu_runtime::ActivationObserver<Array, Error> for Layers<'_> {
+    impl oi_kit_inference_runtime::ActivationObserver<Array, Error> for Layers<'_> {
         fn observe(&mut self, path: &str, value: &Array) -> Result<(), Error> {
             if path.starts_with("model.layers.0.") {
                 self.values.insert(format!("raw.{path}"), value.clone());
@@ -297,7 +303,7 @@ fn normal_loader_released_pixtral_prepared_context_matches_independent_rows() {
                         Some(&mut cache),
                         false,
                         &stream,
-                        &mut eredu_runtime::NoopObserver,
+                        &mut oi_kit_inference_runtime::NoopObserver,
                     )?;
                     frontier += 1;
                     let label = format!("causal.{step}");
@@ -318,7 +324,7 @@ fn normal_loader_released_pixtral_prepared_context_matches_independent_rows() {
                     Some(&mut cache),
                     false,
                     &stream,
-                    &mut eredu_runtime::NoopObserver,
+                    &mut oi_kit_inference_runtime::NoopObserver,
                 )?;
                 if !compare_scores(
                     &label,

@@ -47,7 +47,7 @@ User: Reply with just the word hello.
 ```
 
 Thinking is enabled. The official template renders a 40-token prompt ending
-in `<|im_start|>assistant\n<think>\n`. Python and Eredu render identical
+in `<|im_start|>assistant\n<think>\n`. Python and oi-kit-inference render identical
 UTF-8 text and produce identical prompt IDs, with no extra BOS token:
 
 ```text
@@ -56,7 +56,7 @@ UTF-8 text and produce identical prompt IDs, with no extra BOS token:
 37380,358,983,269,3670,32349,152361,166101,13,166100,66354,13,166103,13]
 ```
 
-The recorded Eredu run uses MLX Metal with the checkpoint BF16 weights. The
+The recorded oi-kit-inference run uses MLX Metal with the checkpoint BF16 weights. The
 independent reference uses the unchanged released `modeling_nanbeige.py`, PyTorch 2.14.0,
 Transformers 4.48.3, CPU float32 and eager attention. Its model source SHA-256 is
 `eab3554c228491b99ff518d6a27b3d3cc5320d541966be369069bd1c5f545fcf`.
@@ -68,22 +68,22 @@ sources.
 
 | Run | Output tokens | Result |
 | --- | ---: | --- |
-| Publisher, greedy | 70 | `hello`; all output IDs match Eredu |
-| Eredu, ordinary / constrained / controlled greedy, budget 2048 | 70 each | identical output IDs; `hello` |
-| Eredu, ordinary / constrained / controlled temperature 0.6, budget 2048 | 68 each | identical output IDs; `hello` |
+| Publisher, greedy | 70 | `hello`; all output IDs match oi-kit-inference |
+| oi-kit-inference, ordinary / constrained / controlled greedy, budget 2048 | 70 each | identical output IDs; `hello` |
+| oi-kit-inference, ordinary / constrained / controlled temperature 0.6, budget 2048 | 68 each | identical output IDs; `hello` |
 | Publisher, temperature 0.6, budget 2048 | 148 | `hello` |
 
-At zero-based output position 65, greedy Eredu and the publisher choose
+At zero-based output position 65, greedy oi-kit-inference and the publisher choose
 `166104` (`</think>`). The publisher ranks it first with cached logit `40.0951538`
 and uncached logit `40.0951843`.
 
 The sampled comparison explicitly sets temperature `0.6`, top-k `40`,
 top-p `0.95`, min-p `0.05`, repetition penalty `1`, seed `0` and budget `2048`
 in both implementations. These match the supplied checkpoint directory's
-effective Eredu sampling defaults with the requested temperature override;
+effective oi-kit-inference sampling defaults with the requested temperature override;
 that directory has no `generation_config.json`. Different native RNGs and
 numerical precision mean equal seeds do not imply identical cross-runtime
-sampled outputs. Within Eredu, all three drivers produce exactly the same IDs.
+sampled outputs. Within oi-kit-inference, all three drivers produce exactly the same IDs.
 
 ### Tool execution and portable coverage
 
@@ -115,10 +115,10 @@ The reference environment also needs the dependencies from the checkpoint
 comparison below. Keep all generated reports outside the source tree:
 
 ```sh
-export NANBEIGE_VALIDATION=/private/tmp/eredu-nanbeige
-CARGO_INCREMENTAL=0 cargo run -p eredu --example chat_probe -- \
+export NANBEIGE_VALIDATION=/private/tmp/oi-kit-inference-nanbeige
+CARGO_INCREMENTAL=0 cargo run -p oi-kit-inference --example chat_probe -- \
   "$NANBEIGE_VALIDATION/checkpoint" "$NANBEIGE_VALIDATION/final-greedy" 2048 0 metal
-CARGO_INCREMENTAL=0 cargo run -p eredu --example chat_probe -- \
+CARGO_INCREMENTAL=0 cargo run -p oi-kit-inference --example chat_probe -- \
   "$NANBEIGE_VALIDATION/checkpoint" "$NANBEIGE_VALIDATION/final-sampled" 2048 0.6 metal
 
 HF_HOME="$NANBEIGE_VALIDATION/hf-cache" HF_HUB_OFFLINE=1 OMP_NUM_THREADS=16 \
@@ -130,10 +130,10 @@ HF_HOME="$NANBEIGE_VALIDATION/hf-cache" HF_HUB_OFFLINE=1 OMP_NUM_THREADS=16 \
   --probe "$NANBEIGE_VALIDATION/final-sampled-ordinary.json" \
   --output "$NANBEIGE_VALIDATION/publisher-sampled.json"
 
-EREDU_NANBEIGE_CHECKPOINT="$NANBEIGE_VALIDATION/checkpoint" \
-  CARGO_INCREMENTAL=0 cargo test -p eredu --test native_tool_checkpoints \
+OI_KIT_INFERENCE_NANBEIGE_CHECKPOINT="$NANBEIGE_VALIDATION/checkpoint" \
+  CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference --test native_tool_checkpoints \
   nanbeige_real_checkpoint_executes_tool_and_answers_from_result -- --ignored --nocapture
-cargo test -p eredu --no-default-features --lib --test portable_facade --test backend_conformance
+cargo test -p oi-kit-inference --no-default-features --lib --test portable_facade --test backend_conformance
 ```
 
 `chat_probe` writes separate ordinary, semantic and explicitly stepped controlled
@@ -194,27 +194,27 @@ validation environment additionally needs `accelerate`, `safetensors`, `numpy`
 and `PyYAML`. For example:
 
 ```sh
-export NANBEIGE_VALIDATION=/tmp/eredu-nanbeige
+export NANBEIGE_VALIDATION=/tmp/oi-kit-inference-nanbeige
 hf download Nanbeige/Nanbeige4.2-3B \
   --revision 0e137298720f7241e83b8aabecc4263dcc7d84b3 \
   --local-dir "$NANBEIGE_VALIDATION/checkpoint"
 shasum -a 256 "$NANBEIGE_VALIDATION"/checkpoint/model-*.safetensors
 
-CARGO_INCREMENTAL=0 cargo run -p eredu --no-default-features --features mlx \
+CARGO_INCREMENTAL=0 cargo run -p oi-kit-inference --no-default-features --features mlx \
   --example checkpoint_probe -- \
   --model "$NANBEIGE_VALIDATION/checkpoint" --device cpu \
   --prompt 'The capital of France is' --decode-steps 4 --warmup-runs 0 \
-  --output "$NANBEIGE_VALIDATION/official-eredu"
+  --output "$NANBEIGE_VALIDATION/official-oi-kit-inference"
 
 HF_HUB_OFFLINE=1 OMP_NUM_THREADS=16 python validation/reference_runner.py \
-  --probe "$NANBEIGE_VALIDATION/official-eredu.json" \
+  --probe "$NANBEIGE_VALIDATION/official-oi-kit-inference.json" \
   --model "$NANBEIGE_VALIDATION/checkpoint" \
   --output "$NANBEIGE_VALIDATION/official-transformers" \
   --device cpu --dtype float32 --attn-implementation eager \
   --trust-remote-code --local-files-only --warmup-runs 0
 
-CARGO_INCREMENTAL=0 cargo run -p eredu-evaluation --bin eredu-parity -- \
-  --actual "$NANBEIGE_VALIDATION/official-eredu.json" \
+CARGO_INCREMENTAL=0 cargo run -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
+  --actual "$NANBEIGE_VALIDATION/official-oi-kit-inference.json" \
   --reference "$NANBEIGE_VALIDATION/official-transformers.json" \
   --output "$NANBEIGE_VALIDATION/official-parity.json"
 ```
@@ -259,10 +259,10 @@ not be interpreted as the SafeTensors split-half layout.
 Packed GGUF parity passes the same standard thresholds as above. Maximum
 absolute logit error is below `3e-7` for Q8_0 and `9.23e-4` for Q4_0; all
 argmax predictions match. Host and disk results match their resident GGUF
-results exactly. The quantized fixture generator is independent of Eredu:
+results exactly. The quantized fixture generator is independent of oi-kit-inference:
 
 ```sh
-python eredu-architectures/tests/fixtures/nanbeige/gguf_reference.py \
+python oi-kit-inference-architectures/tests/fixtures/nanbeige/gguf_reference.py \
   --output "$NANBEIGE_VALIDATION" --bits 8
 # Repeat with --bits 4 for Q4_0.
 target/debug/examples/checkpoint_probe \
@@ -273,7 +273,7 @@ target/debug/examples/checkpoint_probe \
   --model "$NANBEIGE_VALIDATION/tiny-q8-oracle" --device cpu \
   --input-ids 1,3,2 --teacher-forced-ids 4,5 --warmup-runs 0 \
   --output "$NANBEIGE_VALIDATION/tiny-q8-oracle"
-target/debug/eredu-parity \
+target/debug/oi-kit-inference-parity \
   --actual "$NANBEIGE_VALIDATION/tiny-q8-run.json" \
   --reference "$NANBEIGE_VALIDATION/tiny-q8-oracle.json" \
   --output "$NANBEIGE_VALIDATION/tiny-q8-parity.json"
@@ -286,8 +286,8 @@ conformance coverage, rather than a claim of native distributed validation.
 Run the checked-in behavioral suites with:
 
 ```sh
-CARGO_INCREMENTAL=0 cargo test -p eredu --no-default-features \
+CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference --no-default-features \
   --test portable_facade --test backend_conformance
-CARGO_INCREMENTAL=0 cargo test -p eredu-text --no-default-features \
+CARGO_INCREMENTAL=0 cargo test -p oi-kit-inference-text --no-default-features \
   --test nanbeige_template
 ```

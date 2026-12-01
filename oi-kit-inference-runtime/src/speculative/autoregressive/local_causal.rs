@@ -2,7 +2,7 @@
 
 use std::{marker::PhantomData, rc::Rc};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::{local_text::HostCausalVerification, NativeTextValues},
     eager_completion::EagerCompletion,
     execution_control::SnapshotEstimate,
@@ -200,8 +200,8 @@ where
     fn trim_parameter_conversions(
         model: &mut Self::Model,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         model.trim_parameter_conversions()
     }
@@ -209,7 +209,9 @@ where
     fn parameter_conversion_retention(
         model: &Self::Model,
     ) -> Result<
-        eredu_core::Observed<Vec<eredu_core::residency::ParameterConversionRetentionReport>>,
+        oi_kit_inference_core::Observed<
+            Vec<oi_kit_inference_core::residency::ParameterConversionRetentionReport>,
+        >,
         BackendFailure,
     > {
         model.parameter_conversion_retention()
@@ -219,8 +221,10 @@ where
         model: &Self::Model,
         state: &Self::State,
         additional: u64,
-    ) -> Result<Option<eredu_core::speculative::SpeculativeModelMemoryObservation>, BackendFailure>
-    {
+    ) -> Result<
+        Option<oi_kit_inference_core::speculative::SpeculativeModelMemoryObservation>,
+        BackendFailure,
+    > {
         super::memory_observation::model(
             state.cache.memory_bounds(additional)?,
             model.residency_report()?,
@@ -378,14 +382,14 @@ impl<B: LocalCausalBackend> SharedBackboneMechanisms for LocalCausalMechanisms<B
         canvas: &std::sync::Arc<[u32]>,
         feedback: Option<&ScoreMatrix>,
         geometry: BlockRefinementGeometry,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         _: &(),
         observer: Option<
             &mut dyn crate::ActivationObserver<Self::ActivationTensor, BackendFailure>,
         >,
     ) -> Result<ScoreMatrix, BackendFailure> {
         let queue = &prefix.queue;
-        use eredu_core::observation::ObserverTensorMapping;
+        use oi_kit_inference_core::observation::ObserverTensorMapping;
         type Map<V> = <V as NativeTextValues>::TensorObserver;
         let canvas = B::host_refinement_canvas(canvas, queue)?;
         let feedback = feedback

@@ -1,7 +1,7 @@
 //! Exact residual transport at an Inkling 2 visit boundary.
 
-use eredu_core::communication::BoundaryTensorDtype;
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype;
+use oi_kit_inference_runtime::{
     validate_boundary_tensor_count, ArchitectureBoundary, ArchitectureBoundaryError,
     ArchitectureBoundaryValue, BoundaryTensorDimension as Dim, BoundaryTensorSpec,
 };
@@ -40,11 +40,11 @@ impl crate::processor_plan::ArtifactArchitecturePlan {
 
     pub(crate) fn retain_inkling2_pipeline_boundaries(
         &self,
-        execution: eredu_runtime::ReplicatedTextRequirements,
-        activation: eredu_core::communication::PipelineActivationDtype,
+        execution: oi_kit_inference_runtime::ReplicatedTextRequirements,
+        activation: oi_kit_inference_core::communication::PipelineActivationDtype,
         stages: usize,
-    ) -> Result<eredu_runtime::ReplicatedTextRequirements, Error> {
-        use eredu_core::communication::PipelineActivationDtype;
+    ) -> Result<oi_kit_inference_runtime::ReplicatedTextRequirements, Error> {
+        use oi_kit_inference_core::communication::PipelineActivationDtype;
 
         let Some((text, _)) = self.inkling2_decoder_geometry().filter(|_| stages > 1) else {
             return Ok(execution);
@@ -66,7 +66,7 @@ impl crate::processor_plan::ArtifactArchitecturePlan {
                     .map_err(Error::backend_source)
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        use eredu_runtime::{PipelineBoundary, PipelineSequenceExtent};
+        use oi_kit_inference_runtime::{PipelineBoundary, PipelineSequenceExtent};
         let boundary = PipelineBoundary::after_units(boundaries, PipelineSequenceExtent::Decoder)
             .map_err(Error::backend)?;
         let boundaries = execution

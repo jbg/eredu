@@ -1,9 +1,11 @@
 //! Bounded public-API reconstruction for the released BF16 sparse fixture.
 use super::component_sparse_scores::ScoreReadout;
 use anyhow::{ensure, Context};
-use eredu::api::LoadedModel;
-use eredu_core::{capture::CaptureUsage, component::*, parameters::*, ArchitectureDescriptor};
-use eredu_evaluation::component_attribution::signed_sum;
+use oi_kit_inference::api::LoadedModel;
+use oi_kit_inference_core::{
+    capture::CaptureUsage, component::*, parameters::*, ArchitectureDescriptor,
+};
+use oi_kit_inference_evaluation::component_attribution::signed_sum;
 use serde_json::{json, Value};
 
 pub(super) fn values(value: &Value) -> anyhow::Result<Vec<f32>> {
@@ -126,8 +128,8 @@ pub fn retention_allowance(
 /// expert projection and weighted result to BF16, then adds by expert identity.
 /// The signed real-valued sum remains separate from these physical roundings.
 pub fn reconstruct<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + ParameterSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B> + ParameterSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     graph: &ArchitectureDescriptor,
@@ -236,7 +238,8 @@ pub fn reconstruct<
         let mut component_terms = vec![vec![]; directions.len()];
         for (expert, parameter, region, coefficient, units) in routes {
             ensure!(
-                parameter.dtype == Some(eredu_core::intervention::InterventionDtype::Bfloat16)
+                parameter.dtype
+                    == Some(oi_kit_inference_core::intervention::InterventionDtype::Bfloat16)
                     && parameter.input_transform == ProjectionInputTransform::Identity,
                 "reconstruction requires measured BF16 identity projection inputs"
             );

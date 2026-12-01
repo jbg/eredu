@@ -5,11 +5,11 @@
 
 use std::{collections::HashMap, io::Read};
 
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::{
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::{
     cache::derive_prompt_cache_architecture_fingerprint, AttentionPolicy, LayerSchedule,
 };
-use eredu_nn::{Error, RotarySpec};
+use oi_kit_inference_nn::{Error, RotarySpec};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -220,9 +220,9 @@ pub fn model_args_from_config_value(value: &Value) -> Result<ModelArgs, ConfigEr
 /// Reads the publisher's GGUF format: physical block_count plus num_loops.
 pub fn model_args_from_gguf_catalog(
     arrays: &impl crate::GgufTensorCatalog,
-    metadata: &HashMap<String, eredu_gguf::MetadataValue>,
+    metadata: &HashMap<String, oi_kit_inference_gguf::MetadataValue>,
 ) -> Result<ModelArgs, ConfigError> {
-    use eredu_gguf::MetadataValue;
+    use oi_kit_inference_gguf::MetadataValue;
     if metadata
         .get("general.architecture")
         .and_then(MetadataValue::as_str)
@@ -288,8 +288,10 @@ fn repeated_args(
 pub fn safetensors_plan(
     args: &ModelArgs,
     declaration: &crate::decoder::DecoderDeclaration,
-) -> Result<eredu_checkpoint::schema::SafetensorsCheckpointPlan, crate::llama::SafetensorsPlanError>
-{
+) -> Result<
+    oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan,
+    crate::llama::SafetensorsPlanError,
+> {
     let parameters = declaration
         .parameter_description(args, crate::decoder::ParameterEncoding::Logical)
         .map_err(|e| crate::llama::SafetensorsPlanError::Geometry(e.to_string()))?;
@@ -428,7 +430,7 @@ pub type LayeredModel<B> = crate::decoder::LayeredModel<B, ModelArgs>;
 pub fn gguf_plan(
     args: &ModelArgs,
     declaration: &crate::decoder::DecoderDeclaration,
-) -> Result<eredu_checkpoint::schema::GgufCheckpointPlan, String> {
+) -> Result<oi_kit_inference_checkpoint::schema::GgufCheckpointPlan, String> {
     let parameters = declaration
         .parameter_description(args, crate::decoder::ParameterEncoding::Logical)
         .map_err(|e| e.to_string())?;

@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::component::RoutedComponentCoordinateMap;
+use oi_kit_inference_core::component::RoutedComponentCoordinateMap;
 
 pub(super) const GEOMETRY: RoutedUnitGeometry = RoutedUnitGeometry {
     experts: 5,

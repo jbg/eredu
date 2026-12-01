@@ -5,14 +5,14 @@ use crate::{
 };
 use crate::{tensor::rounded_bf16_binary, CandleContext, CandleTensor};
 use candle_core::{DType, Tensor as NativeTensor, D};
-use eredu_nn::{
+use half::bf16;
+use oi_kit_inference_nn::{
     operation_geometry::NormalizationGeometry, EmbeddingOperator, EmbeddingSpec, Error,
     LinearArithmetic, LinearOperator, LinearSpec, NormalizationConstructionSpec,
     NormalizationOperator, NormalizationReduction, NormalizationScale, Parameter, Parameterized,
     PreparedRotaryAlgorithm, PreparedRotarySpec, RotaryArithmetic, RotaryOperator, RotaryPosition,
     Tensor, TensorElementType,
 };
-use half::bf16;
 use rayon::prelude::*;
 
 /// Normalizes BF16 score rows in FP32 before rounding probabilities.
@@ -45,7 +45,7 @@ pub(crate) fn bf16_softmax(scores: &NativeTensor) -> candle_core::Result<NativeT
                     .fold(f32::NEG_INFINITY, f32::max);
                 let mut lanes = [0.; 4];
                 for (k, (&score, exp)) in row.iter().zip(scratch.iter_mut()).enumerate() {
-                    *exp = eredu_nn::arithmetic::stable_exp_f32(score.to_f32() - max);
+                    *exp = oi_kit_inference_nn::arithmetic::stable_exp_f32(score.to_f32() - max);
                     lanes[k % 4] += *exp;
                 }
                 let inverse = bf16_softmax_inverse(lanes, width);
@@ -173,10 +173,11 @@ impl LinearOperator<CandleTensor> for CandleLinear {
     }
 
     fn set_compute_element(&mut self, element: Option<TensorElementType>) -> Result<(), Error> {
-        self.arithmetic =
-            eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?
-                .with_compute_element(element)?
-                .arithmetic();
+        self.arithmetic = oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
+        )?
+        .with_compute_element(element)?
+        .arithmetic();
         Ok(())
     }
 
@@ -192,7 +193,7 @@ impl LinearOperator<CandleTensor> for CandleLinear {
         &mut self,
         input: &CandleTensor,
         context: &CandleContext,
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<CandleTensor>>,
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<CandleTensor>>,
     ) -> Result<CandleTensor, Error> {
         let mut arithmetic = self.arithmetic;
         if arithmetic == LinearArithmetic::ChannelMajorAffine {
@@ -342,7 +343,7 @@ impl EmbeddingOperator<CandleTensor> for CandleEmbedding {
                 context,
             );
         }
-        eredu_nn::weighted_embedding::weighted_embedding_rows(
+        oi_kit_inference_nn::weighted_embedding::weighted_embedding_rows(
             coefficients,
             vocabulary,
             context,
@@ -465,7 +466,7 @@ fn ordered_rms(
     epsilon: f32,
     reduction: NormalizationReduction,
 ) -> Result<Option<CandleTensor>, Error> {
-    use eredu_nn::arithmetic::{cascaded_sum_squares, channel_major_rms_sum};
+    use oi_kit_inference_nn::arithmetic::{cascaded_sum_squares, channel_major_rms_sum};
 
     let time = match reduction {
         NormalizationReduction::Native => return Ok(None),
@@ -826,7 +827,7 @@ pub(crate) fn gelu_approximate_f16(input: &NativeTensor) -> candle_core::Result<
     };
     crate::float_cpu::map_rows(&rows, |row| {
         for value in row {
-            *value = eredu_nn::activations::gelu_approximate_f16(*value);
+            *value = oi_kit_inference_nn::activations::gelu_approximate_f16(*value);
         }
     })?
     .reshape(input.shape())
@@ -835,10 +836,10 @@ pub(crate) fn gelu_approximate_f16(input: &NativeTensor) -> candle_core::Result<
 pub(crate) fn gated_product(
     gate: &CandleTensor,
     up: &CandleTensor,
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
     context: &CandleContext,
 ) -> Result<CandleTensor, Error> {
-    use eredu_nn::GatedProductActivation;
+    use oi_kit_inference_nn::GatedProductActivation;
     policy.validate()?;
     if policy.softcaps().is_some() {
         return policy.apply_softcapped::<crate::CandleNeuralBackend>(gate, up, context);
@@ -887,12 +888,13 @@ pub(crate) fn causal_mask(
     window: Option<i32>,
     context: &CandleContext,
 ) -> Result<CandleTensor, Error> {
-    let geometry = eredu_nn::operation_geometry::CausalMaskGeometry::new(sequence, offset, window)?;
+    let geometry =
+        oi_kit_inference_nn::operation_geometry::CausalMaskGeometry::new(sequence, offset, window)?;
     CandleTensor::wrap(causal_visibility(geometry, window, &context.device))
 }
 
 pub(crate) fn causal_visibility(
-    geometry: eredu_nn::operation_geometry::CausalMaskGeometry,
+    geometry: oi_kit_inference_nn::operation_geometry::CausalMaskGeometry,
     window: Option<i32>,
     device: &candle_core::Device,
 ) -> candle_core::Result<NativeTensor> {

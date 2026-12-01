@@ -6,10 +6,12 @@ use crate::{
         self, AdmittedCompositeInput, CompositePartPlan, MediaShapePlan, PreparedInputPartPlan,
     },
 };
-use eredu_core::checkpoint::TensorDtype;
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::{CapabilityError, InputExtent, InputMetadataKey, InputModality, InputPayloadKind};
-use eredu_core::{PreparedInputPart, PreparedModelInput};
+use oi_kit_inference_core::checkpoint::TensorDtype;
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::{
+    CapabilityError, InputExtent, InputMetadataKey, InputModality, InputPayloadKind,
+};
+use oi_kit_inference_core::{PreparedInputPart, PreparedModelInput};
 
 /// Ordered decoder parts, including image delimiters and row separators.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,29 +39,31 @@ pub enum InputPartPlan {
     },
 }
 impl InputPartPlan {
-    pub(crate) fn token_ids<T: eredu_nn::Tensor>(
+    pub(crate) fn token_ids<T: oi_kit_inference_nn::Tensor>(
         &self,
         part: &PreparedInputPart<T>,
         context: &T::Context,
-    ) -> Result<T, eredu_nn::Error> {
+    ) -> Result<T, oi_kit_inference_nn::Error> {
         match self {
             Self::TextTokens { .. } => Ok(part.payload().value().clone()),
             Self::TextEmbeddings { .. } => part
                 .metadata_value(InputMetadataKey::OriginalTokenIds)
                 .cloned()
                 .ok_or_else(|| {
-                    eredu_nn::Error::backend("admitted text embeddings lost token identity")
+                    oi_kit_inference_nn::Error::backend(
+                        "admitted text embeddings lost token identity",
+                    )
                 }),
             Self::Image { token_ids, .. } => {
                 let ids = token_ids
                     .iter()
-                    .map(|id| i32::try_from(*id).map_err(eredu_nn::Error::backend))
+                    .map(|id| i32::try_from(*id).map_err(oi_kit_inference_nn::Error::backend))
                     .collect::<Result<Vec<_>, _>>()?;
                 T::from_i32_slice(
                     &ids,
                     &[
                         1,
-                        i32::try_from(ids.len()).map_err(eredu_nn::Error::backend)?,
+                        i32::try_from(ids.len()).map_err(oi_kit_inference_nn::Error::backend)?,
                     ],
                     context,
                 )
@@ -260,8 +264,9 @@ fn admit_part<T>(
             Ok(InputPartPlan::Image {
                 grid: (*height, *width),
                 shape: MediaShapePlan {
-                    capture_media: native
-                        .then_some(eredu_core::capture::CaptureMediaShape { patches, projected }),
+                    capture_media: native.then_some(
+                        oi_kit_inference_core::capture::CaptureMediaShape { patches, projected },
+                    ),
                     decoder_positions: token_ids.len() as u64,
                     execution_workspace_scalars: workspace,
                 },

@@ -19,8 +19,8 @@ pub struct MlxCommunicationCompletion {
 
 #[derive(Debug)]
 struct AuthorizedCommunicationCompletion {
-    authority: eredu_core::communication::CommunicationAuthority,
-    operation: eredu_core::communication::CommunicationOperation,
+    authority: oi_kit_inference_core::communication::CommunicationAuthority,
+    operation: oi_kit_inference_core::communication::CommunicationOperation,
 }
 
 impl Drop for MlxCommunicationCompletion {
@@ -222,8 +222,8 @@ impl MlxCommunicationCompletion {
     /// Joins this exact completion to the selected session poison authority.
     pub(crate) fn with_authority(
         mut self,
-        authority: eredu_core::communication::CommunicationAuthority,
-        operation: eredu_core::communication::CommunicationOperation,
+        authority: oi_kit_inference_core::communication::CommunicationAuthority,
+        operation: oi_kit_inference_core::communication::CommunicationOperation,
     ) -> Self {
         self.authority = Some(AuthorizedCommunicationCompletion {
             authority,
@@ -361,11 +361,11 @@ impl MlxCommunicationCompletion {
     }
 }
 
-impl eredu_core::BoundedCompletion for MlxCommunicationCompletion {
+impl oi_kit_inference_core::BoundedCompletion for MlxCommunicationCompletion {
     fn wait_bounded(
         self,
-        policy: eredu_core::BoundedCompletionWait,
-    ) -> Result<eredu_core::BoundedCompletionOutcome, Self::Error> {
+        policy: oi_kit_inference_core::BoundedCompletionWait,
+    ) -> Result<oi_kit_inference_core::BoundedCompletionOutcome, Self::Error> {
         COMMUNICATION_ORPHANS.with(|orphans| orphans.borrow_mut().reap());
         let Some(deadline) = std::time::Instant::now().checked_add(policy.timeout()) else {
             quarantine(self);
@@ -374,23 +374,25 @@ impl eredu_core::BoundedCompletion for MlxCommunicationCompletion {
             ));
         };
         loop {
-            let complete = eredu_core::Completion::is_complete(&self)?;
+            let complete = oi_kit_inference_core::Completion::is_complete(&self)?;
             if complete {
                 // A completed query is authoritative and reports any retained
                 // asynchronous error without a second lock-taking host wait.
-                return Ok(eredu_core::BoundedCompletionOutcome::Completed);
+                return Ok(oi_kit_inference_core::BoundedCompletionOutcome::Completed);
             }
             if std::time::Instant::now() >= deadline {
                 let selected = policy.cancellation();
                 self.fence_authority();
                 quarantine(self);
-                if selected != eredu_core::CompletionCancellationMode::QuarantineUntilComplete {
+                if selected
+                    != oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete
+                {
                     return Err(safemlx::error::Exception::custom(
                         "MLX communication has no native cancellation; timed-out work was quarantined safely",
                     ));
                 }
-                return Ok(eredu_core::BoundedCompletionOutcome::DeadlineExceeded {
-                    cancellation: eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+                return Ok(oi_kit_inference_core::BoundedCompletionOutcome::DeadlineExceeded {
+                    cancellation: oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
                 });
             }
             std::thread::yield_now();
@@ -398,7 +400,7 @@ impl eredu_core::BoundedCompletion for MlxCommunicationCompletion {
     }
 }
 
-impl eredu_core::Completion for MlxCommunicationCompletion {
+impl oi_kit_inference_core::Completion for MlxCommunicationCompletion {
     type Error = safemlx::error::Exception;
 
     fn resources_releasable(&self) -> bool {
@@ -442,5 +444,5 @@ pub fn synchronize_outputs<'a>(
         Vec::new(),
         Vec::new(),
     )?;
-    eredu_core::Completion::wait(&completion)
+    oi_kit_inference_core::Completion::wait(&completion)
 }

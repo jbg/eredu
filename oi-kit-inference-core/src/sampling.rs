@@ -49,9 +49,12 @@ pub trait SamplingBackend {
     /// Describes sampling storage without tensors, random draws or state changes.
     /// Backends without implementation facts preserve explicit incomplete coverage.
     fn mechanism_memory(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error> {
-        eredu_nn::mechanism_memory::MechanismMemoryContract::unknown(invocation)
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    > {
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract::unknown(invocation)
     }
 
     /// Backend-native logits tensor.

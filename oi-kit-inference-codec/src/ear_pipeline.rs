@@ -8,9 +8,9 @@ use crate::{
     prvq_layered::QuantizerExecution,
     Error,
 };
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::{NeuralBackend, RetainedTensorRoots, Tensor, TensorElementType};
-use eredu_runtime::replicated_execution::ReplicatedCoordinator;
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::{NeuralBackend, RetainedTensorRoots, Tensor, TensorElementType};
+use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator;
 
 const PROTOCOL: u64 = 0x45415250434d0001;
 

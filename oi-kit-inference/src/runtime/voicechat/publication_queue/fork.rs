@@ -1,8 +1,8 @@
 //! Reattribution of undelivered output within the unchanged queue bounds.
 
 use super::*;
-use eredu_core::{execution_control::SnapshotEstimate, scheduler::RequestId};
-use eredu_runtime::execution_control::{
+use oi_kit_inference_core::{execution_control::SnapshotEstimate, scheduler::RequestId};
+use oi_kit_inference_runtime::execution_control::{
     snapshot_value_estimate, SnapshotReservation, SnapshotRetainedGrowth, SnapshotValue,
 };
 
@@ -148,7 +148,7 @@ impl<D: SnapshotValue> Queue<D> {
             .map_or(0, |estimate| estimate.retained_bytes);
         current.checked_add(extra).ok_or_else(|| {
             BackendFailure::from_error(
-                eredu_core::execution_control::ExecutionControlError::Overflow,
+                oi_kit_inference_core::execution_control::ExecutionControlError::Overflow,
             )
         })
     }

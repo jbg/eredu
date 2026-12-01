@@ -1,7 +1,7 @@
 //! Backend-free ownership and transforms for a shared base and separate draft LoRA.
 use super::FamilyConfig;
 use crate::decoder::{self, Config};
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, MemberSharding, OwnedParameterGroupSpec, ParallelPlanError,
     ParameterGroupOwner, ParameterGroupSpec, ParameterMemberSpec, ParameterRole,
 };
@@ -11,8 +11,8 @@ pub fn composite_graph(
     config: &FamilyConfig,
 ) -> Result<
     (
-        eredu_runtime::ExecutionGraph,
-        eredu_runtime::ExecutionUnitLayout,
+        oi_kit_inference_runtime::ExecutionGraph,
+        oi_kit_inference_runtime::ExecutionUnitLayout,
     ),
     ParallelPlanError,
 > {
@@ -22,11 +22,14 @@ pub fn composite_graph(
     let vision = config.vision.as_ref().ok_or_else(|| {
         ParallelPlanError::InvalidGroup("composite graph requires Pixtral".into())
     })?;
-    let graph = eredu_runtime::ExecutionGraph::new(
+    let graph = oi_kit_inference_runtime::ExecutionGraph::new(
         vec![
-            eredu_runtime::ExecutionGroupSpec::root("vision"),
-            eredu_runtime::ExecutionGroupSpec::with_dependencies("vision_projection", ["vision"]),
-            eredu_runtime::ExecutionGroupSpec::with_dependencies(
+            oi_kit_inference_runtime::ExecutionGroupSpec::root("vision"),
+            oi_kit_inference_runtime::ExecutionGroupSpec::with_dependencies(
+                "vision_projection",
+                ["vision"],
+            ),
+            oi_kit_inference_runtime::ExecutionGroupSpec::with_dependencies(
                 decoder::TEXT_DECODER_EXECUTION_GROUP,
                 ["vision_projection"],
             ),
@@ -34,7 +37,7 @@ pub fn composite_graph(
         decoder::TEXT_DECODER_EXECUTION_GROUP,
     )
     .map_err(|e| ParallelPlanError::InvalidGroup(e.to_string()))?;
-    let layout = eredu_runtime::ExecutionUnitLayout::new(
+    let layout = oi_kit_inference_runtime::ExecutionUnitLayout::new(
         &graph,
         [
             vision.num_hidden_layers as usize,
@@ -47,18 +50,19 @@ pub fn composite_graph(
 }
 
 /// Source-free transport and static ownership shared by admission and construction.
-pub fn group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTransport {
+pub fn group_transport(group: usize) -> oi_kit_inference_runtime::ArchitectureGroupTransport {
     if group == 2 {
         let mut transport = crate::transport::decoder();
-        transport.placement = eredu_runtime::ArchitectureGroupPlacement::PipelineSequence;
+        transport.placement =
+            oi_kit_inference_runtime::ArchitectureGroupPlacement::PipelineSequence;
         return transport;
     }
-    eredu_runtime::ArchitectureGroupTransport {
-        placement: eredu_runtime::ArchitectureGroupPlacement::PipelineSequence,
+    oi_kit_inference_runtime::ArchitectureGroupTransport {
+        placement: oi_kit_inference_runtime::ArchitectureGroupPlacement::PipelineSequence,
         kind: if group == 0 {
-            eredu_runtime::ArchitectureGroupKind::VisionEncoder
+            oi_kit_inference_runtime::ArchitectureGroupKind::VisionEncoder
         } else {
-            eredu_runtime::ArchitectureGroupKind::Projector
+            oi_kit_inference_runtime::ArchitectureGroupKind::Projector
         },
         first_owner_static_roles: if group == 0 {
             vec!["vision_embedding".into()]
@@ -66,9 +70,9 @@ pub fn group_transport(group: usize) -> eredu_runtime::ArchitectureGroupTranspor
             vec![]
         },
         last_owner_static_roles: vec![],
-        merge_destination: eredu_runtime::ArchitectureMergeDestination::LastOwner,
+        merge_destination: oi_kit_inference_runtime::ArchitectureMergeDestination::LastOwner,
         parallel_subgroup: (group == 0)
-            .then_some(eredu_runtime::ArchitectureParallelSubgroup::TensorSharded),
+            .then_some(oi_kit_inference_runtime::ArchitectureParallelSubgroup::TensorSharded),
         request_optional: group == 0,
     }
 }
@@ -79,7 +83,7 @@ pub fn composite_parameter_description(
     config: &FamilyConfig,
 ) -> Result<ArchitectureParameterDescription, ParallelPlanError> {
     let (graph, layout) = composite_graph(config)?;
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let declaration = super::vision::specs::VisionSpec::new(config)
         .map_err(|e| ParallelPlanError::InvalidGroup(e.to_string()))?;
     let mut owned = parameter_description(config)?.groups().to_vec();
@@ -177,9 +181,9 @@ pub fn vision_layer_groups(
 pub(crate) fn vision_local_widths(
     config: &super::PixtralConfig,
     index: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<(i32, i32), ParallelPlanError> {
-    use eredu_runtime::TensorPlacement;
+    use oi_kit_inference_runtime::TensorPlacement;
     let invalid = |message: &str| ParallelPlanError::InvalidGroup(message.into());
     let mut heads = None;
     let mut channels = None;
@@ -277,12 +281,12 @@ pub(crate) fn vision_local_widths(
 /// cache geometry and request-semantic transport before backend construction.
 pub fn partition(
     config: &FamilyConfig,
-    definition: &eredu_runtime::ComponentDefinition,
-    layout: &eredu_runtime::LocalModelLayout,
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
     units: std::ops::Range<usize>,
-    ownership: eredu_runtime::PartitionOwnership,
+    ownership: oi_kit_inference_runtime::PartitionOwnership,
 ) -> Result<
-    eredu_runtime::ArchitecturePartition<
+    oi_kit_inference_runtime::ArchitecturePartition<
         decoder::PartitionLocalGeometry<FamilyConfig>,
         super::partitioned::TextBoundarySchema,
     >,
@@ -305,7 +309,7 @@ pub fn partition(
         .clone()
         .with_state_layout(geometry.complete_state_layout().clone())
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
-    eredu_runtime::ArchitecturePartition::from_description(
+    oi_kit_inference_runtime::ArchitecturePartition::from_description(
         parameters,
         [(decoder::TEXT_DECODER_EXECUTION_GROUP, units)],
         ownership,

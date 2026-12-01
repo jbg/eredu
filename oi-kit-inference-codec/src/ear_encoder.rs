@@ -4,7 +4,7 @@
 //! layer is independently materializable; ConvNeXt equations are shared with
 //! the decoder. No streaming encoder cache is implied by this interface.
 
-use eredu_nn::{NeuralBackend, Parameter, Parameterized, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Parameter, Parameterized, Tensor};
 
 use crate::{
     ear_decoder::{require_f32, ConvNextBlock, Pointwise},
@@ -324,13 +324,13 @@ impl<T: Tensor> EncoderUnit<T> {
 
 /// Finite resident encoder using the shared ordered-unit traversal.
 pub struct NeuralEncoder<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             crate::ear_encoder_layered::EncoderKernel<B>,
         >,
         B,
-        eredu_runtime::StatelessComponentState,
+        oi_kit_inference_runtime::StatelessComponentState,
     >,
 }
 impl<B: NeuralBackend> std::fmt::Debug for NeuralEncoder<B> {
@@ -343,7 +343,7 @@ impl<B: NeuralBackend> std::fmt::Debug for NeuralEncoder<B> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for NeuralEncoder<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for unit in self.units() {
             unit.visit_parameters(visitor);
@@ -351,7 +351,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for NeuralEncoder<B> {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for unit in self.units_mut() {
             unit.visit_parameters_mut(visitor);
@@ -403,8 +403,9 @@ impl<B: NeuralBackend> NeuralEncoder<B> {
         }
         let architecture =
             crate::ear_encoder_layered::EncoderKernel::new(declaration)?.into_component()?;
-        let runtime = eredu_runtime::ResidentRuntime::from_units(architecture, vec![units])
-            .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?;
+        let runtime =
+            oi_kit_inference_runtime::ResidentRuntime::from_units(architecture, vec![units])
+                .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?;
         Ok(Self { runtime })
     }
 
@@ -438,8 +439,8 @@ impl<B: NeuralBackend> crate::ear_encoder_layered::EncoderExecution<B> for Neura
         spectrum: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
-        use eredu_runtime::LayeredInvocation;
-        let mut state = eredu_runtime::StatelessComponentState::new()?;
+        use oi_kit_inference_runtime::LayeredInvocation;
+        let mut state = oi_kit_inference_runtime::StatelessComponentState::new()?;
         self.runtime.invoke(spectrum, &mut state, context)
     }
 }

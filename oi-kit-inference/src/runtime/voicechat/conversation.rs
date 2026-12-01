@@ -2,14 +2,14 @@
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
-use eredu_architectures::voicechat::transcription::{RnntTextDecoder, RnntTextError};
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::transcription::{RnntTextDecoder, RnntTextError};
+use oi_kit_inference_architectures::voicechat::{
     observation::OwnedHostOutput,
     schedule::Step,
     tts_feedback::{OutputPolicy, WaveformSilence},
 };
-use eredu_core::generation::SemanticEvent;
-use eredu_runtime::execution_control::SnapshotRetainedGrowth;
+use oi_kit_inference_core::generation::SemanticEvent;
+use oi_kit_inference_runtime::execution_control::SnapshotRetainedGrowth;
 
 use super::phrase_selection::{
     PreparedPhraseSelection, VoiceChatPhrasePolicy, ACK_PHRASES, INITIAL_REMINDER_PHRASES,
@@ -64,7 +64,7 @@ pub struct VoiceChatPublicationCapacity {
 pub enum VoiceChatConversationError {
     /// A fork's shared retained-state budget cannot admit the host successor.
     #[error("VoiceChat conversation retention admission failed: {0}")]
-    Snapshot(#[source] eredu_core::BackendFailure),
+    Snapshot(#[source] oi_kit_inference_core::BackendFailure),
     /// An outstanding neural invocation retains exclusive host publication authority.
     #[error("VoiceChat conversation has an outstanding transition")]
     Busy,
@@ -269,7 +269,8 @@ impl VoiceChatConversation {
     /// Current committed response token override, without consuming it.
     pub fn response_policy(
         &self,
-    ) -> Option<eredu_architectures::voicechat::channel_decision::ChannelDecisionPolicy> {
+    ) -> Option<oi_kit_inference_architectures::voicechat::channel_decision::ChannelDecisionPolicy>
+    {
         self.owner.borrow().state.channel.response_policy()
     }
 

@@ -4,13 +4,13 @@ use crate::{
     decoder::ComponentInstrumentation,
     gated_delta::{GatedDeltaMixer, GatedDeltaMixerSpec},
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     residual_streams::{GatedResidual, GatedResidualInput, GatedResidualSpec},
     CausalDepthwiseConvolutionSpec, ConvolutionActivation, DeclareLogicalParameters,
     DistributedNeuralBackend, Error, LinearFormatSpec, LinearSpec, NeuralBackend, ParameterSpec,
     Tensor,
 };
-use eredu_runtime::RuntimeStateComponents;
+use oi_kit_inference_runtime::RuntimeStateComponents;
 
 /// Exact target or prediction recurrent parameters. Formats come from retained
 /// preparation; neither the operator nor a backend interprets checkpoint names.
@@ -20,8 +20,12 @@ pub fn recurrent_spec(
     mut format: impl FnMut(&str) -> Result<LinearFormatSpec, Error>,
 ) -> Result<GatedDeltaMixerSpec, Error> {
     let r = &config.recurrent;
-    let geometry =
-        eredu_nn::GatedDeltaHeadGeometry::new(r.key_heads, r.value_heads, r.key_dim, r.value_dim)?;
+    let geometry = oi_kit_inference_nn::GatedDeltaHeadGeometry::new(
+        r.key_heads,
+        r.value_heads,
+        r.key_dim,
+        r.value_dim,
+    )?;
     let value = geometry.value_width();
     let qkv = geometry.qkv_width()?;
     let parameter = |suffix: &str| -> Result<ParameterSpec, Error> {
@@ -47,7 +51,7 @@ pub fn recurrent_spec(
         input_beta: linear("in_proj_b", config.hidden_size, geometry.value_heads())?,
         input_decay: linear("in_proj_a", config.hidden_size, geometry.value_heads())?,
         convolution: CausalDepthwiseConvolutionSpec {
-            arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
             dilation: 1,
             channels: qkv,
             kernel_size: r.kernel,
@@ -63,7 +67,7 @@ pub fn recurrent_spec(
         l2_epsilon: 1e-6,
         output_epsilon: config.norm_epsilon,
         output_gate: r.gate,
-        output_arithmetic: eredu_nn::OutputGatedNormArithmetic::RoundedNormalization,
+        output_arithmetic: oi_kit_inference_nn::OutputGatedNormArithmetic::RoundedNormalization,
     };
     spec.validate()?;
     Ok(spec)
@@ -115,11 +119,13 @@ impl RecurrentSublayerSpec {
 }
 
 impl DeclareLogicalParameters for RecurrentSublayerSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.validate_geometry()?;
         let mut parameters = self.residual.logical_parameters()?;
         parameters.extend(self.mixer.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -127,7 +133,7 @@ impl DeclareLogicalParameters for RecurrentSublayerSpec {
 
 /// Complete residual streams remain intact across both sublayer boundaries.
 /// Lexical injection executes before this unit with independently owned state.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct RecurrentSublayer<B: NeuralBackend> {
     residual: GatedResidual<B>,

@@ -5,8 +5,8 @@
 //! import a concrete backend factory from its owning crate to select execution.
 //!
 //! Application errors are backend-independent. Native failures are retained as
-//! sources in `eredu_core::BackendFailure`; backend implementation traits remain
-//! in `eredu-core`.
+//! sources in `oi_kit_inference_core::BackendFailure`; backend implementation traits remain
+//! in `oi-kit-inference-core`.
 
 mod chat_input;
 mod media;
@@ -46,10 +46,10 @@ pub use forecast::*;
 mod draft;
 mod loaded;
 mod prompt_cache;
-pub use eredu_core::cache::{
+pub use oi_kit_inference_core::cache::{
     PromptCacheRead, PromptCacheStore, PromptCacheStoreError, PromptCacheWrite,
 };
-pub use eredu_runtime::{DirectoryPromptCacheStore, MemoryPromptCacheStore};
+pub use oi_kit_inference_runtime::{DirectoryPromptCacheStore, MemoryPromptCacheStore};
 pub use prompt_cache::PromptCacheStats;
 mod observed;
 mod parameters;
@@ -58,13 +58,6 @@ pub use control::{
     ControlledGenerationSession, ControlledGenerationSnapshot, GenerationBranchMetadata,
     GenerationBranchOptions, GenerationOutputCheckpoint, GenerationSnapshotMetadata,
 };
-pub use eredu_core::decoding::{
-    DecodingCapabilities, DecodingMode, DecodingModeError, DecodingState,
-    ModeChangeAcknowledgement, SpeculationOptions, SpeculationOptionsRequest,
-};
-pub use eredu_core::{DraftAdapterSource, MediaCompanionSources};
-pub use eredu_core::{GenerationTiming, PrefillChunkPolicy, TextSamplingStrategy};
-pub use eredu_runtime::execution_control::{SamplingOverride, SamplingStateFacts};
 pub use inspection::{
     inspect_architecture, ArtifactMetadata, CheckpointMetadata, GgufCompanionMetadata, GgufHeader,
     MetadataProvenance, ModelInspectionOutcome, SafetensorsHeader, TextInspectionOptions,
@@ -75,6 +68,13 @@ pub use observed::{
     ObservedGenerationEvent, ObservedGenerationRecord, PreparedObservedGeneration, TraceLimits,
     GENERATION_SCHEMA_VERSION,
 };
+pub use oi_kit_inference_core::decoding::{
+    DecodingCapabilities, DecodingMode, DecodingModeError, DecodingState,
+    ModeChangeAcknowledgement, SpeculationOptions, SpeculationOptionsRequest,
+};
+pub use oi_kit_inference_core::{DraftAdapterSource, MediaCompanionSources};
+pub use oi_kit_inference_core::{GenerationTiming, PrefillChunkPolicy, TextSamplingStrategy};
+pub use oi_kit_inference_runtime::execution_control::{SamplingOverride, SamplingStateFacts};
 
 pub use portable::{
     ChatCapabilityRejection, ChatRequestError, ConstraintPreparationError, GeneratedToken,
@@ -83,7 +83,7 @@ pub use portable::{
 };
 
 /// Terminal metadata shared by target-only and speculative generation.
-pub type GenerationOutput<S = GenerationStats> = eredu_core::GenerationOutput<S>;
+pub type GenerationOutput<S = GenerationStats> = oi_kit_inference_core::GenerationOutput<S>;
 
 /// Portable failure reported by prepared-chat constraint state.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

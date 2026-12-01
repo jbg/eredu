@@ -1,8 +1,8 @@
 //! Rank construction facts and the portable retained session contract.
 
-use eredu_core::SessionCapabilities;
+use oi_kit_inference_core::SessionCapabilities;
 
-pub use eredu_runtime::executable_binding::retained_session::PreparedRetainedTextSession;
+pub use oi_kit_inference_runtime::executable_binding::retained_session::PreparedRetainedTextSession;
 
 /// Fully constructed rank and the retained facts used by the outer loader.
 pub struct RealizedRank<R> {

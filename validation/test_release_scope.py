@@ -10,10 +10,10 @@ from validate_release_packages import release_closure, registry_dependency
 
 
 class ReleaseScopeTests(unittest.TestCase):
-    path = "eredu-architectures/src/qwen/hybrid/checkpoint.rs"
+    path = "oi-kit-inference-architectures/src/qwen/hybrid/checkpoint.rs"
 
     def scoped(self, before, after, path=None):
-        return scoped_change(path or self.path, before, after, {"eredu", "eredu-architectures"})
+        return scoped_change(path or self.path, before, after, {"oi-kit-inference", "oi-kit-inference-architectures"})
 
     def test_body_fix_retains_public_signature(self):
         self.assertTrue(self.scoped("pub fn load(x: i32) -> i32 { x }",
@@ -34,7 +34,7 @@ class ReleaseScopeTests(unittest.TestCase):
         self.assertTrue(self.scoped("pub fn old() {}", "pub fn new(x: u8) {}", PRIVATE))
         # Opening or re-exporting the enclosing private module is unrecognized.
         self.assertFalse(self.scoped("pub(crate) mod grouped;", "pub mod grouped;",
-                                     "eredu-backend-mlx/src/backend/nn/mod.rs"))
+                                     "oi-kit-inference-backend-mlx/src/backend/nn/mod.rs"))
 
     def test_platform_feature_and_unknown_changes_require_full(self):
         self.assertFalse(self.scoped('#[cfg(feature = "a")] fn f() {}',
@@ -42,7 +42,7 @@ class ReleaseScopeTests(unittest.TestCase):
         self.assertFalse(self.scoped('fn f() { if cfg!(unix) {} }',
                                      'fn f() { if cfg!(windows) {} }'))
         for path in ("safemlx-sys/build.rs", "rust-toolchain.toml", ".github/workflows/linux.yml",
-                     "eredu-core/src/lib.rs", "eredu-architectures/src/new.rs"):
+                     "oi-kit-inference-core/src/lib.rs", "oi-kit-inference-architectures/src/new.rs"):
             self.assertFalse(self.scoped("before", "after", path))
 
     def test_additions_and_deletions_require_full(self):
@@ -50,20 +50,20 @@ class ReleaseScopeTests(unittest.TestCase):
         self.assertFalse(self.scoped("fn f() {}", None))
 
     def test_version_bump_does_not_hide_feature_change(self):
-        old = '[package]\nname="eredu"\nversion="0.3.0"\n[features]\nmlx=[]\n'
+        old = '[package]\nname="oi-kit-inference"\nversion="0.3.0"\n[features]\nmlx=[]\n'
         new = old.replace("0.3.0", "0.3.1")
-        self.assertTrue(self.scoped(old, new, "eredu/Cargo.toml"))
+        self.assertTrue(self.scoped(old, new, "oi-kit-inference/Cargo.toml"))
         self.assertFalse(self.scoped(old, new.replace("mlx=[]", 'mlx=["dep:backend"]'),
-                                     "eredu/Cargo.toml"))
+                                     "oi-kit-inference/Cargo.toml"))
 
     def test_external_dependency_updates_require_full(self):
         old = '[dependencies]\nserde="1"\n'
-        self.assertFalse(self.scoped(old, old.replace('"1"', '"2"'), "eredu/Cargo.toml"))
+        self.assertFalse(self.scoped(old, old.replace('"1"', '"2"'), "oi-kit-inference/Cargo.toml"))
 
     def test_public_dependency_type_identity_changes_require_full(self):
-        old = '[package]\nname="eredu"\nversion="0.3.0"\n'
-        self.assertFalse(self.scoped(old, old.replace("0.3.0", "0.4.0"), "eredu/Cargo.toml"))
-        old = '[workspace.dependencies]\neredu={version="0.3.0",path="eredu"}\n'
+        old = '[package]\nname="oi-kit-inference"\nversion="0.3.0"\n'
+        self.assertFalse(self.scoped(old, old.replace("0.3.0", "0.4.0"), "oi-kit-inference/Cargo.toml"))
+        old = '[workspace.dependencies]\noi-kit-inference={version="0.3.0",path="oi-kit-inference"}\n'
         self.assertTrue(self.scoped(old, old.replace("0.3.0", "0.3.1"), "Cargo.toml"))
         self.assertFalse(self.scoped(old, old.replace("0.3.0", "0.4.0"), "Cargo.toml"))
 
@@ -86,7 +86,7 @@ class ReleaseScopeTests(unittest.TestCase):
 
 class ReleaseArchiveSelectionTests(unittest.TestCase):
     def test_binary_changes_require_full_verification(self):
-        for path in ("eredu-backend-mlx/validation/fixture.safetensors", PRIVATE):
+        for path in ("oi-kit-inference-backend-mlx/validation/fixture.safetensors", PRIVATE):
             for before, after in ((None, b"\x00\x81"), (b"\x00\x81", b"\x00\xff"),
                                   (b"\x00\x81", None)):
                 with self.subTest(path=path, before=before, after=after), tempfile.TemporaryDirectory() as temporary:
@@ -110,33 +110,33 @@ class ReleaseArchiveSelectionTests(unittest.TestCase):
                     git("init", "-q")
                     base = commit(before)
                     head = commit(after)
-                    packages = {"eredu-backend-mlx": {
-                        "manifest_path": str(root / "eredu-backend-mlx/Cargo.toml"),
+                    packages = {"oi-kit-inference-backend-mlx": {
+                        "manifest_path": str(root / "oi-kit-inference-backend-mlx/Cargo.toml"),
                         "version": "0.3.1",
                     }}
                     with patch("release_scope.ROOT", root):
                         result = plan(base, head, packages)
                     self.assertTrue(result["full"])
                     self.assertIn(path, result["reasons"])
-                    self.assertEqual(result["packages"], ["eredu-backend-mlx"])
+                    self.assertEqual(result["packages"], ["oi-kit-inference-backend-mlx"])
 
     def packages(self):
-        return {"eredu-architectures": {"version": "0.3.1", "dependencies": []},
-                "eredu-backend-mlx": {"version": "0.3.1", "dependencies": [{"name": "eredu-architectures"}]},
-                "eredu": {"version": "0.3.1", "dependencies": [{"name": "eredu-backend-mlx"}]},
-                "eredu-cli": {"version": "0.1.4", "dependencies": [{"name": "eredu"}]}}
+        return {"oi-kit-inference-architectures": {"version": "0.3.1", "dependencies": []},
+                "oi-kit-inference-backend-mlx": {"version": "0.3.1", "dependencies": [{"name": "oi-kit-inference-architectures"}]},
+                "oi-kit-inference": {"version": "0.3.1", "dependencies": [{"name": "oi-kit-inference-backend-mlx"}]},
+                "oi-kit-inference-cli": {"version": "0.1.4", "dependencies": [{"name": "oi-kit-inference"}]}}
 
     def test_published_dependencies_are_not_repackaged(self):
-        self.assertEqual(release_closure(self.packages(), ["eredu-cli"], lambda *_: True), ["eredu-cli"])
+        self.assertEqual(release_closure(self.packages(), ["oi-kit-inference-cli"], lambda *_: True), ["oi-kit-inference-cli"])
 
     def test_unpublished_dependency_closure_is_topological(self):
-        self.assertEqual(release_closure(self.packages(), ["eredu-cli"], lambda *_: False),
+        self.assertEqual(release_closure(self.packages(), ["oi-kit-inference-cli"], lambda *_: False),
                          list(self.packages()))
 
     def test_closure_stops_at_published_dependencies(self):
-        self.assertEqual(release_closure(self.packages(), ["eredu-cli"],
-                                        lambda name, _: name == "eredu-backend-mlx"),
-                         ["eredu", "eredu-cli"])
+        self.assertEqual(release_closure(self.packages(), ["oi-kit-inference-cli"],
+                                        lambda name, _: name == "oi-kit-inference-backend-mlx"),
+                         ["oi-kit-inference", "oi-kit-inference-cli"])
 
     def test_empty_and_unknown_release_sets(self):
         self.assertEqual(release_closure(self.packages(), []), [])
@@ -144,11 +144,11 @@ class ReleaseArchiveSelectionTests(unittest.TestCase):
             release_closure(self.packages(), ["misspelled"])
 
     def test_unchanged_path_dependency_uses_crates_io(self):
-        dependency = {"name": "eredu-core", "path": "/workspace/eredu-core", "req": "^0.3.0",
+        dependency = {"name": "oi-kit-inference-core", "path": "/workspace/oi-kit-inference-core", "req": "^0.3.0",
                       "features": [], "optional": False, "uses_default_features": True, "target": None}
-        record = registry_dependency(dependency, {"eredu"})
+        record = registry_dependency(dependency, {"oi-kit-inference"})
         self.assertEqual(record["registry"], "https://github.com/rust-lang/crates.io-index")
-        self.assertIsNone(registry_dependency(dependency, {"eredu-core"})["registry"])
+        self.assertIsNone(registry_dependency(dependency, {"oi-kit-inference-core"})["registry"])
 
     def test_past_scoped_release_is_not_repackaged_and_version_followup_keeps_scope(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -164,26 +164,26 @@ class ReleaseArchiveSelectionTests(unittest.TestCase):
                 git("-c", "user.name=Test", "-c", "user.email=test@invalid", "commit", "-qm", "fixture")
                 return git("rev-parse", "HEAD")
             git("init", "-q")
-            architecture = "eredu-architectures/src/qwen/hybrid/checkpoint.rs"
-            binding = "eredu-backend-mlx/src/backend/runtime/checkpoint/binding.rs"
+            architecture = "oi-kit-inference-architectures/src/qwen/hybrid/checkpoint.rs"
+            binding = "oi-kit-inference-backend-mlx/src/backend/runtime/checkpoint/binding.rs"
             write(architecture, "pub fn recipe() -> u8 { 0 }")
             write(binding, "fn bind() { }")
-            write("eredu-backend-mlx/Cargo.toml", '[package]\nname="eredu-backend-mlx"\nversion="0.3.1"\n')
+            write("oi-kit-inference-backend-mlx/Cargo.toml", '[package]\nname="oi-kit-inference-backend-mlx"\nversion="0.3.1"\n')
             base = commit()
             write(architecture, "pub fn recipe() -> u8 { 1 }")
             commit()
-            git("tag", "eredu-architectures-v0.3.1")
+            git("tag", "crate-oi-kit-inference-architectures-v0.3.1")
             write(binding, "fn bind() { let _ = 1; }")
             commit()
-            write("eredu-backend-mlx/src/platform.rs", "fn new_platform_code() {}")
+            write("oi-kit-inference-backend-mlx/src/platform.rs", "fn new_platform_code() {}")
             commit()
-            write("eredu-backend-mlx/Cargo.toml", '[package]\nname="eredu-backend-mlx"\nversion="0.3.2"\n')
+            write("oi-kit-inference-backend-mlx/Cargo.toml", '[package]\nname="oi-kit-inference-backend-mlx"\nversion="0.3.2"\n')
             head = commit()
             packages = {name: {"manifest_path": str(root / name / "Cargo.toml"), "version": version}
-                        for name, version in [("eredu-architectures", "0.3.1"), ("eredu-backend-mlx", "0.3.2")]}
+                        for name, version in [("oi-kit-inference-architectures", "0.3.1"), ("oi-kit-inference-backend-mlx", "0.3.2")]}
             with patch("release_scope.ROOT", root):
                 result = plan(base, head, packages)
-            self.assertEqual(result["packages"], ["eredu-backend-mlx"])
+            self.assertEqual(result["packages"], ["oi-kit-inference-backend-mlx"])
             # A later version-only commit cannot turn the preceding
             # unrecognized platform change into scoped verification.
             self.assertTrue(result["full"])

@@ -1,6 +1,6 @@
 //! Metadata inspection and exact reuse of the facade's request-aware forecasts.
 use crate::{Assessment, Compatibility, Suitability};
-use eredu::api::{
+use oi_kit_inference::api::{
     forecast_inspected_generation, ForecastCalibration, GenerationForecast,
     GenerationForecastError, GenerationMemoryOptions, InspectionReadiness, MemoryBudget,
     MemoryDomain,
@@ -19,7 +19,7 @@ pub enum ForecastError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Inspection {
-    pub provenance: Option<eredu::api::MetadataProvenance>,
+    pub provenance: Option<oi_kit_inference::api::MetadataProvenance>,
     pub compatibility: Compatibility,
     pub reasons: Vec<String>,
     pub forecast: Option<GenerationForecast>,
@@ -28,7 +28,7 @@ pub struct Inspection {
 /// Assess an existing architecture selection using caller-supplied cold mechanism facts.
 /// This path works without compiling a native adapter.
 pub fn from_inspection(
-    outcome: &eredu::api::ModelInspectionOutcome,
+    outcome: &oi_kit_inference::api::ModelInspectionOutcome,
     memory: &GenerationMemoryOptions,
     calibration: &ForecastCalibration,
 ) -> Result<Inspection, ForecastError> {

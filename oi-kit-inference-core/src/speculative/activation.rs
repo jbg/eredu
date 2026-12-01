@@ -169,7 +169,7 @@ impl SpeculativeActivationPlan {
             .collect::<Result<Vec<_>, _>>()?;
         use sha2::{Digest, Sha256};
         let encoded = serde_json::to_vec(&(
-            "eredu.speculative.activations.v2",
+            "oi-kit-inference.speculative.activations.v2",
             &discovery.execution_identity,
             &discovery.captures.artifact_identity,
             session,

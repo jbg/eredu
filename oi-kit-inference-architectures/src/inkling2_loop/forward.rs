@@ -3,9 +3,9 @@
 mod pipeline;
 pub use pipeline::{Inkling2PipelineBoundary, Inkling2PipelineBoundarySchema};
 
-use eredu_checkpoint::store::{ReadPolicy, TensorReadRequest, TensorSelection};
-use eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
-use eredu_nn::{Error, Index, NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_checkpoint::store::{ReadPolicy, TensorReadRequest, TensorSelection};
+use oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
+use oi_kit_inference_nn::{Error, Index, NeuralBackend, Tensor, TensorElementType};
 
 use crate::decoder::repeated::RepeatedDecoderSchedule;
 
@@ -449,7 +449,8 @@ impl<T: Tensor> DecoderChunk<T> {
     ) -> Result<(), Error>
     where
         B: NeuralBackend<Tensor = T>,
-        C: eredu_nn::AttentionCache<T> + eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_nn::AttentionCache<T>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         self.advance_block_with_channels::<B, C>(
             weights,
@@ -474,7 +475,8 @@ impl<T: Tensor> DecoderChunk<T> {
     ) -> Result<(), Error>
     where
         B: NeuralBackend<Tensor = T>,
-        C: eredu_nn::AttentionCache<T> + eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_nn::AttentionCache<T>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         if weights.physical != attention.physical {
             return Err(Error::backend(
@@ -540,7 +542,7 @@ impl<T: Tensor> DecoderChunk<T> {
         &mut self,
         weights: &ResidualBlockWeights<T>,
         cached_prefix: bool,
-        replay: Option<&mut [eredu_runtime::FixedShapeRegion<T>; 2]>,
+        replay: Option<&mut [oi_kit_inference_runtime::FixedShapeRegion<T>; 2]>,
         mut branch: impl FnMut(DecoderBranch<'_, T>) -> Result<T, Error>,
         context: &T::Context,
         observe_input: impl FnOnce(usize, &T) -> Result<(), Error>,
@@ -597,9 +599,11 @@ impl<T: Tensor> DecoderChunk<T> {
                 _ => return false,
             };
             let arithmetic = match self.arithmetic {
-                DecoderArithmetic::Bfloat16 => eredu_nn::arithmetic::RowMixArithmetic::SharedQuery,
+                DecoderArithmetic::Bfloat16 => {
+                    oi_kit_inference_nn::arithmetic::RowMixArithmetic::SharedQuery
+                }
                 DecoderArithmetic::OrderedFloat32 => {
-                    eredu_nn::arithmetic::RowMixArithmetic::Ordered
+                    oi_kit_inference_nn::arithmetic::RowMixArithmetic::Ordered
                 }
             };
             T::supports_row_mix_replay(arithmetic, count, entries, width, context)
@@ -1047,7 +1051,9 @@ fn mix_messages<B: NeuralBackend>(
     cached_prefix: bool,
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<Vec<B::Tensor>, Error> {
-    use eredu_nn::arithmetic::{project_banks, GatedRmsArithmetic, ProjectionArithmetic};
+    use oi_kit_inference_nn::arithmetic::{
+        project_banks, GatedRmsArithmetic, ProjectionArithmetic,
+    };
     let output_dtype = arithmetic.activation();
     let input =
         B::Tensor::stack(inputs, 0, context)?.cast_float(TensorElementType::F32, context)?;
@@ -1116,7 +1122,7 @@ fn mix_messages<B: NeuralBackend>(
                 .collect();
         }
     }
-    use eredu_nn::arithmetic::ScalarF32Activation;
+    use oi_kit_inference_nn::arithmetic::ScalarF32Activation;
     let activated = match arithmetic {
         DecoderArithmetic::Bfloat16 => {
             B::Tensor::scalar_f32_activation(&gates, ScalarF32Activation::PairedTanh, context)

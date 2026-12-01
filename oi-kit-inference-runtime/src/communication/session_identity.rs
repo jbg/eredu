@@ -1,6 +1,6 @@
 //! Instance identity agreed with the complete communication setup transcript.
 use super::*;
-use eredu_core::communication::CommunicationSessionIdentity;
+use oi_kit_inference_core::communication::CommunicationSessionIdentity;
 use sha2::{Digest, Sha256};
 
 /// Complete compatible setup declarations and their common instance identity.
@@ -58,7 +58,7 @@ pub fn establish_communication_session<T: ConsensusTransport>(
         .map_err(|error| CommunicationManifestConsensusError::Encoding(error.to_string()))?;
     let payloads = gather_communication_payloads(transport, &encoded, true)?;
     let mut hash = Sha256::new();
-    hash.update(b"eredu-communication-session-v1\0");
+    hash.update(b"oi-kit-inference-communication-session-v1\0");
     hash.update((payloads.len() as u64).to_le_bytes());
     let mut manifests = Vec::with_capacity(payloads.len());
     for (rank, bytes) in payloads.into_iter().enumerate() {

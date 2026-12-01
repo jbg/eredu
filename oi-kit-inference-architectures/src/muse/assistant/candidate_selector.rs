@@ -1,6 +1,6 @@
 //! Conditional transition lattice for DFlash2 proposal candidates.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, EmbeddingLookupPolicy, EmbeddingOperator, Error, Index,
     LinearOperator, LogicalParameterDeclaration, NeuralBackend, Parameterized, Tensor,
     TensorElementType,
@@ -26,7 +26,7 @@ pub struct CandidateSelectorGeometry {
 pub struct CandidateSelectorDefinition {
     geometry: CandidateSelectorGeometry,
     units: [specs::UnitConstruction; 3],
-    layout: eredu_runtime::ExecutionUnitLayout,
+    layout: oi_kit_inference_runtime::ExecutionUnitLayout,
 }
 impl DeclareLogicalParameters for CandidateSelectorDefinition {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
@@ -53,7 +53,7 @@ enum CandidateSelectorModule<B: NeuralBackend> {
 impl CandidateSelectorDefinition {
     pub(super) fn project_formats(
         &self,
-        format: &impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: &impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let mut projected = self.clone();
         for unit in &mut projected.units {
@@ -66,14 +66,14 @@ impl CandidateSelectorDefinition {
                 }
             }
         }
-        eredu_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(projected)
     }
     /// Validates selected geometry without allocating a native tensor.
     pub fn new(
         geometry: CandidateSelectorGeometry,
-        formats: std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: std::collections::HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self, Error> {
         let g = geometry;
         if g.hidden <= 0
@@ -87,16 +87,18 @@ impl CandidateSelectorDefinition {
             ));
         }
         let units = specs::units(geometry, &formats)?;
-        let graph = eredu_runtime::ExecutionGraph::chain(units.iter().map(|unit| unit.group))
-            .map_err(Error::backend)?;
-        let layout = eredu_runtime::ExecutionUnitLayout::new(&graph, units.iter().map(|_| 1))
-            .map_err(Error::backend)?;
+        let graph =
+            oi_kit_inference_runtime::ExecutionGraph::chain(units.iter().map(|unit| unit.group))
+                .map_err(Error::backend)?;
+        let layout =
+            oi_kit_inference_runtime::ExecutionUnitLayout::new(&graph, units.iter().map(|_| 1))
+                .map_err(Error::backend)?;
         let definition = Self {
             geometry,
             units,
             layout,
         };
-        eredu_nn::validate_logical_parameter_topology(&definition.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&definition.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(definition)
     }
@@ -106,7 +108,7 @@ impl CandidateSelectorDefinition {
     ) -> Result<(), Error> {
         for unit in &self.units {
             declaration.append(
-                eredu_runtime::ReplicatedTextParameterOwner::ExecutionUnit {
+                oi_kit_inference_runtime::ReplicatedTextParameterOwner::ExecutionUnit {
                     group: unit.group.into(),
                     unit: 0,
                 },
@@ -120,7 +122,7 @@ impl CandidateSelectorDefinition {
         self.geometry
     }
     /// Canonical selector parameter addresses.
-    pub fn unit_layout(&self) -> &eredu_runtime::ExecutionUnitLayout {
+    pub fn unit_layout(&self) -> &oi_kit_inference_runtime::ExecutionUnitLayout {
         &self.layout
     }
     /// Constructs exactly one unloaded selector parameter unit.
@@ -153,7 +155,10 @@ impl CandidateSelectorDefinition {
             .map(|i| self.build_unit::<B>(i, context))
             .collect()
     }
-    fn lookup<B: NeuralBackend, P: eredu_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>>(
+    fn lookup<
+        B: NeuralBackend,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>,
+    >(
         &self,
         policy: &mut P,
         ordinal: usize,
@@ -179,7 +184,10 @@ impl CandidateSelectorDefinition {
             context,
         )
     }
-    fn project<B: NeuralBackend, P: eredu_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>>(
+    fn project<
+        B: NeuralBackend,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>,
+    >(
         &self,
         policy: &mut P,
         hidden: &B::Tensor,
@@ -212,7 +220,7 @@ impl CandidateSelectorDefinition {
     /// anchor so the same conditional walk consumes every slot.
     pub fn build_lattice<
         B: NeuralBackend,
-        P: eredu_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>,
     >(
         &self,
         policy: &mut P,
@@ -288,8 +296,8 @@ impl CandidateSelectorDefinition {
         }
         B::require_operator_capabilities(
             "assistant candidate selection",
-            eredu_nn::NeuralOperatorCapabilities::RANKED_TOPK
-                .union(eredu_nn::NeuralOperatorCapabilities::FULL_F32),
+            oi_kit_inference_nn::NeuralOperatorCapabilities::RANKED_TOPK
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::FULL_F32),
         )?;
         let (scores, ids) = raw_logits.ranked_topk(self.geometry.top_k, context)?;
         let scores = scores
@@ -305,7 +313,7 @@ impl CandidateSelectorDefinition {
     /// without sampling or retaining a second candidate-walk state machine.
     pub fn conditional_target_scores<
         B: NeuralBackend,
-        P: eredu_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>,
+        P: oi_kit_inference_runtime::LayerwisePolicy<B, CandidateSelectorUnit<B>>,
     >(
         &self,
         policy: &mut P,
@@ -334,8 +342,8 @@ impl CandidateSelectorDefinition {
         }
         B::require_operator_capabilities(
             "conditional candidate vocabulary mapping",
-            eredu_nn::NeuralOperatorCapabilities::SCATTER_LAST_AXIS
-                .union(eredu_nn::NeuralOperatorCapabilities::FULL_F32),
+            oi_kit_inference_nn::NeuralOperatorCapabilities::SCATTER_LAST_AXIS
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::FULL_F32),
         )?;
         let predecessor = self.lookup::<B, P>(policy, 0, previous_target_ids, context)?;
         let successors = self.lookup::<B, P>(policy, 1, candidate_ids, context)?;
@@ -359,7 +367,7 @@ impl CandidateSelectorDefinition {
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct CandidateSelector<B: NeuralBackend> {
-    units: eredu_runtime::ResidentUnitWindow<CandidateSelectorUnit<B>>,
+    units: oi_kit_inference_runtime::ResidentUnitWindow<CandidateSelectorUnit<B>>,
     #[parameter(skip)]
     definition: CandidateSelectorDefinition,
 }
@@ -374,11 +382,16 @@ impl<B: NeuralBackend> CandidateSelector<B> {
     /// Constructs resident units using selected per-weight physical formats.
     pub fn new_with_formats(
         geometry: CandidateSelectorGeometry,
-        formats: &std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: &std::collections::HashMap<
+            String,
+            oi_kit_inference_checkpoint::WeightQuantization,
+        >,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let definition = CandidateSelectorDefinition::new(geometry, formats.clone())?;
-        let units = eredu_runtime::ResidentUnitWindow::new(definition.build_units::<B>(context)?);
+        let units = oi_kit_inference_runtime::ResidentUnitWindow::new(
+            definition.build_units::<B>(context)?,
+        );
         Ok(Self { units, definition })
     }
     /// Separates validated geometry from parameters for an ordinary unit policy.
@@ -386,7 +399,7 @@ impl<B: NeuralBackend> CandidateSelector<B> {
         self,
     ) -> (
         CandidateSelectorDefinition,
-        eredu_runtime::ResidentUnitWindow<CandidateSelectorUnit<B>>,
+        oi_kit_inference_runtime::ResidentUnitWindow<CandidateSelectorUnit<B>>,
     ) {
         (self.definition, self.units)
     }

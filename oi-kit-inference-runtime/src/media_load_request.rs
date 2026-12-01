@@ -1,6 +1,6 @@
 //! Portable input representation intent, independent of weight residency.
 use crate::ProcessorSelectionRequest;
-use eredu_core::InputModality;
+use oi_kit_inference_core::InputModality;
 
 /// Caller intent for preparing conditional input execution.
 #[derive(Debug, Clone, Default, Eq, PartialEq)]

@@ -19,7 +19,7 @@ use crate::artifact_preparation::{
     ArtifactSourceDeclarations, ArtifactSourceRole, BoundArtifactSources, PhysicalArtifactId,
     PhysicalArtifactPreparation,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     gguf_store::GgufCatalog,
     recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeMetadata},
     safetensors::SafetensorsMetadataCatalog,
@@ -29,7 +29,7 @@ use eredu_checkpoint::{
     },
     validation::{resolve_gguf_plan, resolve_safetensors_plan},
 };
-use eredu_core::{artifact::ArtifactError, ArtifactCompanionRole};
+use oi_kit_inference_core::{artifact::ArtifactError, ArtifactCompanionRole};
 
 /// A rejected source graph. No native resources are allocated during admission.
 #[derive(Debug, thiserror::Error)]
@@ -54,16 +54,16 @@ pub enum AdmissionError {
     Source(#[from] ArtifactError),
     /// SafeTensors metadata admission retains the original filesystem error.
     #[error(transparent)]
-    SafeTensors(#[from] eredu_checkpoint::safetensors::SafetensorsShardError),
+    SafeTensors(#[from] oi_kit_inference_checkpoint::safetensors::SafetensorsShardError),
     /// GGUF metadata admission retains the original parser or filesystem error.
     #[error(transparent)]
-    Gguf(#[from] eredu_gguf::Error),
+    Gguf(#[from] oi_kit_inference_gguf::Error),
     /// Complete typed tensor-schema findings.
     #[error("VoiceChat checkpoint schema mismatch: {0:?}")]
-    Schema(eredu_checkpoint::validation::CheckpointValidation),
+    Schema(oi_kit_inference_checkpoint::validation::CheckpointValidation),
     /// Canonical recipe geometry or bounded conversion admission failed.
     #[error(transparent)]
-    Recipe(#[from] eredu_checkpoint::recipe::RecipeError),
+    Recipe(#[from] oi_kit_inference_checkpoint::recipe::RecipeError),
     /// Metadata or a bounded payload lease failed.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -86,7 +86,7 @@ pub struct ParameterAdmission {
     /// Canonical released identity.
     pub name: String,
     /// Physical projection format; companions and non-matrix parameters are dense.
-    pub linear_format: eredu_checkpoint::LinearFormat,
+    pub linear_format: oi_kit_inference_checkpoint::LinearFormat,
     /// Architecture component owning the parameter.
     pub component: Component,
     /// Physical source authority used by its recipe.
@@ -123,7 +123,7 @@ impl AdmittedVoiceChatSource {
             if formats
                 .get(name)
                 .copied()
-                .unwrap_or(eredu_checkpoint::LinearFormat::Dense)
+                .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense)
                 != *declared
             {
                 return Err(AdmissionError::InvalidArtifact(format!(
@@ -161,10 +161,10 @@ impl AdmittedVoiceChatSource {
         layout: GgufLayout,
     ) -> Result<Self, AdmissionError> {
         Self::from_gguf_headers(
-            eredu_gguf::Checkpoint::open_with_representation(
+            oi_kit_inference_gguf::Checkpoint::open_with_representation(
                 path,
-                eredu_gguf::Limits::default(),
-                eredu_gguf::QuantizedTensorRepresentation::DecodedF32,
+                oi_kit_inference_gguf::Limits::default(),
+                oi_kit_inference_gguf::QuantizedTensorRepresentation::DecodedF32,
             )?,
             config,
             layout,
@@ -174,7 +174,7 @@ impl AdmittedVoiceChatSource {
     /// Admits retained GGUF headers. A metadata-only checkpoint remains metadata-only:
     /// it cannot later confer payload-opening authority through `retain`.
     pub fn from_gguf_headers(
-        checkpoint: eredu_gguf::Checkpoint,
+        checkpoint: oi_kit_inference_gguf::Checkpoint,
         config: &VoiceChatConfig,
         layout: GgufLayout,
     ) -> Result<Self, AdmissionError> {
@@ -201,29 +201,31 @@ impl AdmittedVoiceChatSource {
             .filter(|t| quantized.contains(&t.descriptor().name))
             .map(|t| {
                 let bytes = t.descriptor().element_count()?.checked_mul(4).ok_or(
-                    eredu_gguf::Error::Overflow("VoiceChat decoded conversion workspace"),
+                    oi_kit_inference_gguf::Error::Overflow(
+                        "VoiceChat decoded conversion workspace",
+                    ),
                 )?;
                 Ok((t.descriptor().name.clone(), bytes))
             })
-            .collect::<Result<BTreeMap<_, _>, eredu_gguf::Error>>()?;
+            .collect::<Result<BTreeMap<_, _>, oi_kit_inference_gguf::Error>>()?;
         let bytes = checkpoint
             .tensors()
             .map(|t| (t.descriptor().name.clone(), t.descriptor().byte_len))
             .collect();
         let checkpoint = checkpoint.into_tensor_representation(
             quantized,
-            eredu_gguf::QuantizedTensorRepresentation::DecodedF32,
+            oi_kit_inference_gguf::QuantizedTensorRepresentation::DecodedF32,
         )?;
         let mapping = checkpoint
             .tensors()
             .flat_map(|t| {
-                t.outputs()
-                    .iter()
-                    .map(move |output| eredu_gguf::TranslatedTensorLayout {
+                t.outputs().iter().map(move |output| {
+                    oi_kit_inference_gguf::TranslatedTensorLayout {
                         physical_name: t.descriptor().name.clone(),
                         original_name: output.name.clone(),
                         layout: output.clone(),
-                    })
+                    }
+                })
             })
             .collect::<Vec<_>>();
         let catalog = GgufCatalog::from_resolved_checkpoint(&checkpoint, &resolution, &mapping)?;
@@ -259,12 +261,12 @@ fn admit_recipes(
     catalog: &impl RecipeCatalog,
     bytes: &BTreeMap<String, u64>,
     conversion_workspace: &BTreeMap<String, u64>,
-    formats: &BTreeMap<String, eredu_checkpoint::LinearFormat>,
+    formats: &BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
 ) -> Result<BTreeMap<String, ParameterAdmission>, AdmissionError> {
     let mut recipes =
         checkpoint::parameter_sources(config, layout).map_err(AdmissionError::InvalidArtifact)?;
     for (name, format) in formats {
-        if let eredu_checkpoint::LinearFormat::Affine(_) = format {
+        if let oi_kit_inference_checkpoint::LinearFormat::Affine(_) = format {
             let component = recipes
                 .get(name)
                 .ok_or_else(|| {
@@ -338,7 +340,7 @@ fn admit_recipes(
                     linear_format: formats
                         .get(&name)
                         .copied()
-                        .unwrap_or(eredu_checkpoint::LinearFormat::Dense),
+                        .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense),
                     name,
                     component,
                     artifact: PhysicalArtifactId::Primary,
@@ -455,7 +457,9 @@ impl VoiceChatArtifactPlan {
         self,
         assets: PreparedVoiceChatAssets,
         max_cached_readers: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<RetainedVoiceChatArtifacts, AdmissionError> {
         let mut asset_config = VoiceChatConfig::from_value(assets.configuration())?;
         asset_config.linear_formats = self.config.linear_formats.clone();
@@ -467,7 +471,9 @@ impl VoiceChatArtifactPlan {
         for physical in self.declarations.artifacts.values() {
             if let PhysicalArtifactPreparation::Gguf { checkpoint, .. } = physical {
                 if checkpoint.metadata().get("general.architecture")
-                    == Some(&eredu_gguf::MetadataValue::String("nemotron_h".into()))
+                    == Some(&oi_kit_inference_gguf::MetadataValue::String(
+                        "nemotron_h".into(),
+                    ))
                 {
                     assets.validate_split_backbone_tokenizer(checkpoint.metadata())?;
                 }
@@ -496,7 +502,9 @@ impl VoiceChatArtifactPlan {
         for (id, physical) in &self.declarations.artifacts {
             if let PhysicalArtifactPreparation::Gguf { checkpoint, .. } = physical {
                 if checkpoint.metadata().get("general.architecture")
-                    == Some(&eredu_gguf::MetadataValue::String("voicechat_tts".into()))
+                    == Some(&oi_kit_inference_gguf::MetadataValue::String(
+                        "voicechat_tts".into(),
+                    ))
                     && self
                         .declarations
                         .role(ArtifactSourceRole::Component(component_label(
@@ -666,7 +674,8 @@ fn read_integer_range(
     let metadata = source.source_metadata(key)?;
     if !matches!(
         metadata.stored_dtype,
-        eredu_checkpoint::StoredDtype::I32 | eredu_checkpoint::StoredDtype::I64
+        oi_kit_inference_checkpoint::StoredDtype::I32
+            | oi_kit_inference_checkpoint::StoredDtype::I64
     ) {
         return Err(StoreError::Internal(format!(
             "VoiceChat integer buffer {key} has non-integer storage"
@@ -685,7 +694,7 @@ fn read_integer_range(
     let bytes = if let CheckpointLease::Gguf(gguf) = &lease {
         converted = gguf.materialize_portable()?.into_converted();
         match &converted {
-            eredu_gguf::ConvertedTensor::Dense(tensor) => tensor.data.as_slice(),
+            oi_kit_inference_gguf::ConvertedTensor::Dense(tensor) => tensor.data.as_slice(),
             _ => {
                 return Err(StoreError::Internal(
                     "integer source converted to non-dense storage".into(),
@@ -697,7 +706,7 @@ fn read_integer_range(
             .encoded_bytes()
             .ok_or_else(|| StoreError::Internal("integer lease has no bytes".into()))?
     };
-    let width = if metadata.stored_dtype == eredu_checkpoint::StoredDtype::I32 {
+    let width = if metadata.stored_dtype == oi_kit_inference_checkpoint::StoredDtype::I32 {
         4
     } else {
         8

@@ -1,20 +1,20 @@
 //! Portable binding of independently addressable parameter units.
 
-use eredu_core::checkpoint_mechanisms::unit_binding::{
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::{
     ComponentPreparationScope, NativeParameterUnitBinding, ParameterStorageBinding,
 };
 
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::residency::ResidencyStorageMechanisms;
-use eredu_core::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::residency::ResidencyStorageMechanisms;
+use oi_kit_inference_core::{
     residency::{
         MemoryTier, OffloadUnitId, ParameterConversionRetentionEligibility,
         ParameterConversionRetentionPolicy, ResidencyStorage,
     },
     BackendFailure,
 };
-use eredu_nn::{NeuralBackend, Parameterized};
+use oi_kit_inference_nn::{NeuralBackend, Parameterized};
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
@@ -115,7 +115,7 @@ where
     B: NeuralBackend,
     M: ParameterStorageBinding<B>,
 {
-    use eredu_core::residency::parameter_binding::physical_binding_bytes;
+    use oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes;
     let bytes = units
         .iter()
         .map(|unit| physical_binding_bytes(unit))
@@ -298,9 +298,11 @@ where
         .map_err(BackendFailure::from_error)?
         != *invocations
     {
-        return Err(BackendFailure::from_error(eredu_nn::Error::backend(
-            "prepared invocation map differs from architecture storage ownership",
-        )));
+        return Err(BackendFailure::from_error(
+            oi_kit_inference_nn::Error::backend(
+                "prepared invocation map differs from architecture storage ownership",
+            ),
+        ));
     }
     let ordinary = architecture.bind_auxiliary_units(
         mechanisms,
@@ -587,7 +589,7 @@ where
 pub fn build_resident_units<B, S, A>(
     architecture: &A,
     invocations: &ExecutionUnitAddressMap,
-    context: &<B::Tensor as eredu_nn::Tensor>::Context,
+    context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
 ) -> Result<Vec<A::Unit>, BackendFailure>
 where
     B: NeuralBackend,

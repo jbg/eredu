@@ -1,25 +1,25 @@
 //! Cold parameter ownership for LFM3 Audio.
 
 use super::{artifact::checkpoint, ArtifactError, BindingSource};
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::TensorSelection,
 };
-use eredu_nn::LogicalParameterDeclaration;
-use eredu_runtime::{MemberSharding, ParameterMemberSpec};
+use oi_kit_inference_nn::LogicalParameterDeclaration;
+use oi_kit_inference_runtime::{MemberSharding, ParameterMemberSpec};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Independent parameter limits for the Audio graph.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AudioParameterResidency {
     /// Language blocks and their pinned vocabulary and final normalization.
-    pub language: eredu_runtime::LayerWeightResidency,
+    pub language: oi_kit_inference_runtime::LayerWeightResidency,
     /// Speech downsampler, encoder blocks, normalization and projector.
-    pub encoder: eredu_runtime::LayerWeightResidency,
+    pub encoder: oi_kit_inference_runtime::LayerWeightResidency,
     /// Speech depth and feedback.
-    pub depth: eredu_runtime::LayerWeightResidency,
+    pub depth: oi_kit_inference_runtime::LayerWeightResidency,
     /// LiquidCodec synthesis.
-    pub codec: eredu_runtime::LayerWeightResidency,
+    pub codec: oi_kit_inference_runtime::LayerWeightResidency,
 }
 
 /// Cold language topology selected for an Audio or Omni speech graph.
@@ -28,14 +28,14 @@ pub enum AudioPlacement {
     /// One complete language model.
     Local,
     /// One tensor rank without stage transport.
-    Tensor(eredu_core::ParallelRankTopology),
+    Tensor(oi_kit_inference_core::ParallelRankTopology),
     /// One stage rank, optionally also tensor sharded.
-    Pipeline(eredu_core::ParallelRankTopology),
+    Pipeline(oi_kit_inference_core::ParallelRankTopology),
 }
 
 impl AudioPlacement {
     /// Returns the retained native-binding rank when distributed.
-    pub const fn rank(self) -> Option<eredu_core::ParallelRankTopology> {
+    pub const fn rank(self) -> Option<oi_kit_inference_core::ParallelRankTopology> {
         match self {
             Self::Local => None,
             Self::Tensor(rank) | Self::Pipeline(rank) => Some(rank),
@@ -45,22 +45,22 @@ impl AudioPlacement {
 
 /// Exact cold LiquidCodec synthesis binding plan retained by Audio.
 pub(super) struct PreparedAudioCodec {
-    declaration: eredu_codec::liquid::Declaration,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
-    invocations: eredu_runtime::ExecutionUnitAddressMap,
-    units: Vec<Vec<eredu_core::residency::parameter_binding::WeightBinding>>,
+    declaration: oi_kit_inference_codec::liquid::Declaration,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    invocations: oi_kit_inference_runtime::ExecutionUnitAddressMap,
+    units: Vec<Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>>,
 }
 
 impl PreparedAudioCodec {
     pub(super) fn parameter_bytes(
         &self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<u64, super::ResidentAudioError> {
         super::placement::admit_audio_weights("codec", &self.invocations, &self.units, 0, residency)
     }
 
     pub(super) fn new(
-        declaration: eredu_codec::liquid::Declaration,
+        declaration: oi_kit_inference_codec::liquid::Declaration,
         weights: &BindingSource,
     ) -> Result<Self, ArtifactError> {
         let invocations = declaration.decoder_invocations()?;
@@ -82,14 +82,20 @@ impl PreparedAudioCodec {
         })
     }
 
-    pub(super) fn bind<B: eredu_nn::NeuralBackend, M: eredu_runtime::ParameterUnitMechanisms<B>>(
+    pub(super) fn bind<
+        B: oi_kit_inference_nn::NeuralBackend,
+        M: oi_kit_inference_runtime::ParameterUnitMechanisms<B>,
+    >(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         mechanisms: &M,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<
-        eredu_codec::liquid::PolicyDecoder<B, M::UnitPolicy<eredu_codec::liquid::DecoderModule<B>>>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_codec::liquid::PolicyDecoder<
+            B,
+            M::UnitPolicy<oi_kit_inference_codec::liquid::DecoderModule<B>>,
+        >,
+        oi_kit_inference_core::BackendFailure,
     > {
         self.declaration.bind_decoder(
             self.source,
@@ -123,8 +129,8 @@ pub(super) fn prepare_audio_units<'a>(
     parameters: impl IntoIterator<Item = Result<Vec<LogicalParameterDeclaration<'a>>, ArtifactError>>,
 ) -> Result<
     (
-        eredu_checkpoint::store::SharedCheckpointSource,
-        Vec<Vec<eredu_core::residency::parameter_binding::WeightBinding>>,
+        oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+        Vec<Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>>,
     ),
     ArtifactError,
 > {
@@ -140,8 +146,10 @@ pub(super) fn prepare_audio_units<'a>(
                     MemberSharding::Replicated,
                 );
                 let members = match parameter.linear_format {
-                    Some(format) => eredu_runtime::expand_linear_format_parameter(&member, format)
-                        .map_err(checkpoint)?,
+                    Some(format) => {
+                        oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
+                            .map_err(checkpoint)?
+                    }
                     None => vec![member],
                 };
                 for member in members {
@@ -167,29 +175,32 @@ pub(super) fn prepare_audio_units<'a>(
             }
             Ok((
                 ordinal,
-                eredu_runtime::ParameterResourceRecipes {
+                oi_kit_inference_runtime::ParameterResourceRecipes {
                     outputs,
                     aliases: Vec::new(),
                 },
             ))
         })
         .collect::<Result<_, ArtifactError>>()?;
-    let (source, units) =
-        eredu_runtime::prepare_resource_bindings(weights.source().clone(), scope, recipes)
-            .map_err(checkpoint)?;
+    let (source, units) = oi_kit_inference_runtime::prepare_resource_bindings(
+        weights.source().clone(),
+        scope,
+        recipes,
+    )
+    .map_err(checkpoint)?;
     Ok((source, units.into_values().collect()))
 }
 
 pub(super) fn admit_audio_weights(
     component: &str,
-    invocations: &eredu_runtime::ExecutionUnitAddressMap,
-    units: &[Vec<eredu_core::residency::parameter_binding::WeightBinding>],
+    invocations: &oi_kit_inference_runtime::ExecutionUnitAddressMap,
+    units: &[Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>],
     pinned: u64,
-    residency: eredu_runtime::LayerWeightResidency,
+    residency: oi_kit_inference_runtime::LayerWeightResidency,
 ) -> Result<u64, super::ResidentAudioError> {
     use super::artifact::checkpoint;
-    use eredu_core::residency::parameter_binding::physical_binding_bytes;
-    use eredu_runtime::execution_unit_parameter_window_bytes;
+    use oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes;
+    use oi_kit_inference_runtime::execution_unit_parameter_window_bytes;
     let units = units
         .iter()
         .map(|unit| physical_binding_bytes(unit))

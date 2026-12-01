@@ -4,10 +4,10 @@
 operations, devices and streams, lazy graph evaluation, function transforms,
 native serialization, and accelerator/runtime facilities. It deliberately
 contains no neural-network layers, models, optimizers, checkpoint policy, or
-other framework abstractions. Eredu's MLX-specific abstractions live in
-`eredu-backend-mlx`.
+other framework abstractions. oi-kit-inference's MLX-specific abstractions live in
+`oi-kit-inference-backend-mlx`.
 
-Most applications should use [`eredu`](https://github.com/jbg/eredu/tree/main/eredu). Depend on this crate
+Most applications should use [`oi-kit-inference`](https://github.com/aaif-goose/oi-kit-inference/tree/main/oi-kit-inference). Depend on this crate
 directly only when building MLX-specific operations or backend components.
 
 ## Features
@@ -59,17 +59,17 @@ evaluation, graph transforms, and I/O.
   operations, and their native execution semantics.
 
 See the [`safemlx` implementation
-guides](https://github.com/jbg/eredu/blob/main/safemlx/doc/README.md) for
+guides](https://github.com/aaif-goose/oi-kit-inference/blob/main/safemlx/doc/README.md) for
 completion events, asynchronous device timing, and host-transfer buffers.
 
 ## Platforms
 
-Eredu's MLX implementation supports Apple silicon on macOS and selected Apple
+oi-kit-inference's MLX implementation supports Apple silicon on macOS and selected Apple
 device targets, x86-64 Linux with CPU or CUDA, and native x86-64 Windows with
 CPU or CUDA. The compressed Metal library is embedded automatically. Backend
 prerequisites and platform packaging details are documented in the MLX
 backend's [platform setup
-guide](https://github.com/jbg/eredu/blob/main/eredu-backend-mlx/doc/platforms.md).
+guide](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-backend-mlx/doc/platforms.md).
 
 The minimum supported Rust version is 1.89.
 

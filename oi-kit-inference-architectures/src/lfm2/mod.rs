@@ -38,9 +38,9 @@ pub use partitioned::{
 };
 
 use crate::decoder::StaticModuleSpec;
-use eredu_core::cache::PromptCacheTopology;
-use eredu_nn::Error;
-use eredu_runtime::{ModelStateIdentity, StateLayout};
+use oi_kit_inference_core::cache::PromptCacheTopology;
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{ModelStateIdentity, StateLayout};
 
 /// Shared cold and executable declaration for validated incremental text passes.
 pub(crate) const CHUNKED_TEXT_PREFILL: bool = true;
@@ -51,10 +51,10 @@ pub struct ForwardContext<T> {
 }
 
 /// Complete LFM2 execution through the shared typed component adapter.
-pub type LayeredModel<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type LayeredModel<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     CompleteLfm2Kernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 
 /// Declares cache identity independently of its backend realization.
@@ -73,7 +73,7 @@ pub fn state_identity(
             "LFM2 owns layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         "lfm2",
         args.model_type.clone(),
         prompt_cache_architecture_fingerprint(args),

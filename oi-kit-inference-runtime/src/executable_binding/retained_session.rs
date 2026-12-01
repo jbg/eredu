@@ -9,15 +9,15 @@ use crate::{
     PartitionOutputAuthority, PartitionOutputPublication, PreparedInputCacheIdentity,
     ResidencyReport,
 };
-use eredu_core::input::PreparedInputInspector;
-use eredu_core::PreparedModelInput;
-use eredu_core::{
+use oi_kit_inference_core::input::PreparedInputInspector;
+use oi_kit_inference_core::PreparedModelInput;
+use oi_kit_inference_core::{
     capture::CaptureRequestShape, BackendFailure, CapabilityError, SessionCapabilities,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 use crate::CapabilityEstimate;
-use eredu_core::InputModality;
+use oi_kit_inference_core::InputModality;
 
 /// Rejection before an already bound retained session can be installed.
 #[derive(Debug, thiserror::Error)]
@@ -27,7 +27,7 @@ pub enum RetainedTextBindingError {
     Publication,
     /// The bound execution cannot realize its selected session capabilities.
     #[error(transparent)]
-    Admission(#[from] eredu_core::SessionAdmissionError),
+    Admission(#[from] oi_kit_inference_core::SessionAdmissionError),
 }
 
 /// Architecture-owned admission and accounting plan for one prepared input part.
@@ -66,7 +66,7 @@ impl PreparedInputPartPlan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaShapePlan {
     /// Exact packed capture axes for towers with declared internal hooks.
-    pub capture_media: Option<eredu_core::capture::CaptureMediaShape>,
+    pub capture_media: Option<oi_kit_inference_core::capture::CaptureMediaShape>,
     /// Decoder positions occupied by the projected media.
     pub decoder_positions: u64,
     /// Conservative count of temporary execution scalars.
@@ -77,15 +77,16 @@ pub struct MediaShapePlan {
 /// Projected caller inputs contribute no tower invocation.
 pub fn capture_media_shape(
     plans: &[PreparedInputPartPlan],
-) -> Result<Option<eredu_core::capture::CaptureMediaShape>, CapabilityError> {
-    let mut result: Option<eredu_core::capture::CaptureMediaShape> = None;
+) -> Result<Option<oi_kit_inference_core::capture::CaptureMediaShape>, CapabilityError> {
+    let mut result: Option<oi_kit_inference_core::capture::CaptureMediaShape> = None;
     for plan in plans {
         if let PreparedInputPartPlan::Media { shape } = plan {
             if let Some(media) = shape.capture_media {
-                let current = result.get_or_insert(eredu_core::capture::CaptureMediaShape {
-                    patches: 0,
-                    projected: 0,
-                });
+                let current =
+                    result.get_or_insert(oi_kit_inference_core::capture::CaptureMediaShape {
+                        patches: 0,
+                        projected: 0,
+                    });
                 current.patches = current.patches.checked_add(media.patches).ok_or(
                     CapabilityError::ArithmeticOverflow {
                         operation: "capture media patches",
@@ -105,10 +106,13 @@ pub fn capture_media_shape(
 /// Final executable adaptation after portable composite construction.
 pub trait RetainedCompositeVisitor<B, S, C: 'static, F>: Sized
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + 'static,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + 'static,
     S: crate::LayerRuntimeState<B>,
     <B::Tensor as Tensor>::Context: Sized + 'static,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + crate::RuntimeStateComponents<B>,
+    S::LayerState:
+        oi_kit_inference_nn::AttentionCache<B::Tensor> + crate::RuntimeStateComponents<B>,
 {
     /// Component realization for local execution.
     type Components: crate::LocalComponentMechanisms<B, S>;
@@ -131,14 +135,17 @@ where
 
 impl<B, S, C, F, N, Q> RetainedCompositeVisitor<B, S, C, F> for N
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + 'static,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + 'static,
     B::Tensor: Tensor<Context = Q>,
     S: crate::LayerRuntimeState<B>,
     C: 'static,
     Q: Clone + 'static,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor> + crate::RuntimeStateComponents<B>,
-    N: eredu_core::checkpoint_mechanisms::TextComponentResources<
-        Values: eredu_core::backend::NativeTextValues<Context = Q>,
+    S::LayerState:
+        oi_kit_inference_nn::AttentionCache<B::Tensor> + crate::RuntimeStateComponents<B>,
+    N: oi_kit_inference_core::checkpoint_mechanisms::TextComponentResources<
+        Values: oi_kit_inference_core::backend::NativeTextValues<Context = Q>,
         Components: crate::LocalComponentMechanisms<B, S>,
     >,
     super::PortableTextTypes<N::Values>: super::retained_executable::RetainedTextMechanisms<
@@ -194,10 +201,10 @@ pub trait PreparedRetainedTextSession<T: Tensor, S> {
     fn trim_parameter_conversions(
         &self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
-        Err(eredu_core::residency::ParameterConversionTrimError::Unsupported)
+        Err(oi_kit_inference_core::residency::ParameterConversionTrimError::Unsupported)
     }
     /// Selected decoder parameter residency.
     fn decoder_residency(&self) -> crate::LayerWeightResidency;
@@ -229,14 +236,14 @@ pub trait PreparedRetainedTextSession<T: Tensor, S> {
         &mut self,
         cursor: &mut Self::Cursor,
         context: &T::Context,
-        observer: &mut dyn crate::ActivationObserver<T, eredu_nn::Error>,
+        observer: &mut dyn crate::ActivationObserver<T, oi_kit_inference_nn::Error>,
     ) -> Result<Option<RetainedPrefillAdvance<T>>, BackendFailure>;
     /// Advances erased ingress without committing decoder positions.
     fn advance_retained_ingress(
         &mut self,
         cursor: &mut ErasedPrefillCursor,
         context: &T::Context,
-        observer: &mut dyn crate::ActivationObserver<T, eredu_nn::Error>,
+        observer: &mut dyn crate::ActivationObserver<T, oi_kit_inference_nn::Error>,
     ) -> Result<(), BackendFailure> {
         let (step, cursor) = erased_retained_step::<Self::Cursor>(cursor)?;
         if step != PrefillStep::PrepareInput {
@@ -253,7 +260,7 @@ pub trait PreparedRetainedTextSession<T: Tensor, S> {
         &mut self,
         cursor: &mut ErasedPrefillCursor,
         context: &T::Context,
-        observer: &mut dyn crate::ActivationObserver<T, eredu_nn::Error>,
+        observer: &mut dyn crate::ActivationObserver<T, oi_kit_inference_nn::Error>,
     ) -> Result<T, BackendFailure> {
         let (step, cursor) = erased_retained_step::<Self::Cursor>(cursor)?;
         if !matches!(step, PrefillStep::Decoder(_)) {
@@ -270,7 +277,7 @@ pub trait PreparedRetainedTextSession<T: Tensor, S> {
         &mut self,
         cursor: &mut Self::Cursor,
         context: &T::Context,
-        observer: &mut dyn crate::ActivationObserver<T, eredu_nn::Error>,
+        observer: &mut dyn crate::ActivationObserver<T, oi_kit_inference_nn::Error>,
     ) -> Result<T, BackendFailure> {
         drain_retained_prefill(|| {
             let step = cursor.next_step().map_err(BackendFailure::from_error)?;
@@ -292,7 +299,7 @@ pub trait PreparedRetainedTextSession<T: Tensor, S> {
         &mut self,
         tokens: Result<T, BackendFailure>,
         context: &T::Context,
-        observer: &mut dyn crate::ActivationObserver<T, eredu_nn::Error>,
+        observer: &mut dyn crate::ActivationObserver<T, oi_kit_inference_nn::Error>,
     ) -> Result<T, BackendFailure>;
     /// Allocates the rank-local state for a local reset.
     fn fresh_state(&self) -> Result<S, BackendFailure>;

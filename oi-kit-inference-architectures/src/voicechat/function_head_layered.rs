@@ -5,13 +5,13 @@ use super::channels::{
     FunctionHead,
 };
 use crate::decoder::StaticModules;
-use eredu_core::BackendFailure;
-use eredu_core::SubmissionBackend;
-use eredu_nn::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_core::SubmissionBackend;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, DistributedNeuralBackend, LinearFormatSpec, LinearSpec,
     NeuralBackend, ParameterSpec, Tensor, VocabularyParallelRange,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -83,7 +83,7 @@ impl FunctionHeadSpec {
     ) -> Result<Self, ChannelError> {
         dimensions.validate()?;
         let mut weight = ParameterSpec::trainable("stt_model.function_head.weight")
-            .map_err(eredu_nn::Error::backend)?;
+            .map_err(oi_kit_inference_nn::Error::backend)?;
         weight.group = Some(FUNCTION.into());
         let declaration = Self {
             projection: LinearSpec {
@@ -98,8 +98,8 @@ impl FunctionHeadSpec {
         Ok(declaration)
     }
     fn validate(&self) -> Result<(), ChannelError> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(eredu_nn::Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+            .map_err(oi_kit_inference_nn::Error::backend_source)?;
         Ok(())
     }
     /// Selects exact storage companions while preserving logical geometry and ownership.
@@ -123,7 +123,8 @@ impl FunctionHeadSpec {
 impl DeclareLogicalParameters for FunctionHeadSpec {
     fn logical_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
         self.projection.logical_parameters()
     }
 }
@@ -167,7 +168,7 @@ impl FunctionHeadDeclaration {
         (self.spec, self.definition)
     }
 }
-impl eredu_runtime::ComponentPreparationDeclaration for FunctionHeadDeclaration {
+impl oi_kit_inference_runtime::ComponentPreparationDeclaration for FunctionHeadDeclaration {
     fn parameters(&self) -> &ArchitectureParameterDescription {
         self.definition.parameters()
     }
@@ -183,13 +184,14 @@ pub(crate) fn released_declaration() -> Result<&'static FunctionHeadDeclaration,
             let config = super::config::released_configuration().map_err(|e| e.to_string())?;
             let dimensions =
                 FunctionHeadDimensions::from_config(&config).map_err(|e| e.to_string())?;
-            let format = LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)
-                .map_err(|e| e.to_string())?;
+            let format =
+                LinearFormatSpec::unscaled(oi_kit_inference_checkpoint::LinearFormat::Dense)
+                    .map_err(|e| e.to_string())?;
             let spec = FunctionHeadSpec::new(dimensions, format).map_err(|e| e.to_string())?;
             FunctionHeadDeclaration::new(spec).map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|reason| eredu_nn::Error::backend(reason.clone()).into())
+        .map_err(|reason| oi_kit_inference_nn::Error::backend(reason.clone()).into())
 }
 
 /// Portable independent function readout from an already normalized backbone result.
@@ -368,15 +370,17 @@ pub(super) fn declared_parallel_range(
         local,
     };
     range.validate()?;
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |_| {
-            Ok::<_, ChannelError>(eredu_runtime::ParameterGroupSelection::BalancedAxis {
-                axis: 0,
-                global_extent: range.global_vocabulary,
-                range: range.local.clone(),
-            })
+            Ok::<_, ChannelError>(
+                oi_kit_inference_runtime::ParameterGroupSelection::BalancedAxis {
+                    axis: 0,
+                    global_extent: range.global_vocabulary,
+                    range: range.local.clone(),
+                },
+            )
         },
     )?;
     Ok(range)
@@ -462,7 +466,7 @@ impl<B: DistributedNeuralBackend> FunctionHeadKernel<B> {
             .range
             .balanced_peer_widths(B::parallel_size(parallel), B::parallel_rank(parallel))?;
         let description = self.definition.parameters();
-        eredu_runtime::validate_tensor_parallel_layout(
+        oi_kit_inference_runtime::validate_tensor_parallel_layout(
             "voicechat.function_head",
             description,
             &selected.layout,
@@ -532,7 +536,7 @@ fn declared_parameters(
 ) -> Result<ArchitectureParameterDescription, ChannelError> {
     let graph = function_head_graph()?;
     let layout = ExecutionUnitLayout::new(&graph, [1])?;
-    let group = eredu_runtime::logical_parameter_group(
+    let group = oi_kit_inference_runtime::logical_parameter_group(
         FUNCTION,
         ParameterRole::Vocabulary,
         None,
@@ -562,9 +566,9 @@ impl<B: NeuralBackend> ComponentKernel<B> for FunctionHeadKernel<B> {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, ChannelError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, ChannelError> {
         if state.global_layer_offset() != 0
             || *state.layout() != StatelessComponentState::state_layout()?
         {
@@ -572,7 +576,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for FunctionHeadKernel<B> {
                 "function-head stateless layout mismatch",
             ));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "nemotron_voicechat",
             "function_head",
             format!(
@@ -627,7 +631,7 @@ impl<B: NeuralBackend> ComponentEquations<B, StatelessComponentState> for Functi
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut StatelessComponentState,
         _: &mut (),
         _: &<B::Tensor as Tensor>::Context,
@@ -657,7 +661,8 @@ impl<B: NeuralBackend> ComponentEquations<B, StatelessComponentState> for Functi
     }
 }
 
-impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::StatelessComponentState>
+impl<B: DistributedNeuralBackend>
+    ParallelComponentKernel<B, oi_kit_inference_runtime::StatelessComponentState>
     for FunctionHeadKernel<B>
 {
     fn begin_parallel<'a>(
@@ -689,16 +694,16 @@ impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::Stat
 }
 
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<ChannelError, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<ChannelError, P>,
 ) -> ChannelError {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -869,7 +874,7 @@ where
 }
 
 /// Bound function vocabulary readout with an optional tensor cohort.
-pub type BoundFunctionHead<B, P, C> = eredu_runtime::BoundStatelessComponent<
+pub type BoundFunctionHead<B, P, C> = oi_kit_inference_runtime::BoundStatelessComponent<
     ComponentAdapter<ComponentDefinition, FunctionHeadKernel<B>>,
     B,
     P,
@@ -882,7 +887,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, FunctionHead<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn dimensions(&self) -> FunctionHeadDimensions {
         self.architecture().kernel().dimensions()

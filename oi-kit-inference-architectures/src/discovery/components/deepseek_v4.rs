@@ -116,9 +116,9 @@ pub(in crate::discovery) fn readout(g: &mut Builder, c: &V4Args) {
 
 fn coefficients(
     group: &str,
-    function: &eredu_nn::ParameterSpec,
-    base: &eredu_nn::ParameterSpec,
-    scale: &eredu_nn::ParameterSpec,
+    function: &oi_kit_inference_nn::ParameterSpec,
+    base: &oi_kit_inference_nn::ParameterSpec,
+    scale: &oi_kit_inference_nn::ParameterSpec,
     norm_epsilon: f32,
     epsilon: f32,
 ) -> ComponentStreamCoefficients {
@@ -139,7 +139,10 @@ fn coefficients(
     }
 }
 
-fn head_coefficients(group: &str, spec: &eredu_nn::HyperHeadSpec) -> ComponentStreamCoefficients {
+fn head_coefficients(
+    group: &str,
+    spec: &oi_kit_inference_nn::HyperHeadSpec,
+) -> ComponentStreamCoefficients {
     coefficients(
         group,
         &spec.function,
@@ -150,7 +153,7 @@ fn head_coefficients(group: &str, spec: &eredu_nn::HyperHeadSpec) -> ComponentSt
     )
 }
 
-fn stream_axes(head: &eredu_nn::HyperHeadSpec) -> Vec<TensorAxis> {
+fn stream_axes(head: &oi_kit_inference_nn::HyperHeadSpec) -> Vec<TensorAxis> {
     let mut shape = axes(head.hidden_size as usize);
     shape.insert(
         2,
@@ -249,25 +252,28 @@ pub(in crate::discovery) fn unit(
         component_heads_per_read_head: sharing,
         read_head_stride: None,
     };
-    let read =
-        |projection: &eredu_nn::LinearSpec, role, sharing, normalization, input_projections| {
-            ComponentRead {
-                head_normalization: Some(ComponentHeadNormalization {
-                    output_scale: ComponentScalar::new(1.0),
-                    heads: heads / sharing,
-                    head_width: dim,
-                    independent_gains: false,
-                    normalization,
-                }),
-                input_projections,
-                ..declared_component_read(
-                    projection,
-                    parameter_group.clone(),
-                    role,
-                    head_rows(sharing),
-                )
-            }
-        };
+    let read = |projection: &oi_kit_inference_nn::LinearSpec,
+                role,
+                sharing,
+                normalization,
+                input_projections| {
+        ComponentRead {
+            head_normalization: Some(ComponentHeadNormalization {
+                output_scale: ComponentScalar::new(1.0),
+                heads: heads / sharing,
+                head_width: dim,
+                independent_gains: false,
+                normalization,
+            }),
+            input_projections,
+            ..declared_component_read(
+                projection,
+                parameter_group.clone(),
+                role,
+                head_rows(sharing),
+            )
+        }
+    };
     let write = spec.output_b.weight.id.as_str().to_owned();
     let first = spec.output_a.weight.id.as_str().to_owned();
     g.descriptor.components.push(ComponentGroup {

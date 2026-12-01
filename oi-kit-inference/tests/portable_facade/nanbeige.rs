@@ -1,7 +1,7 @@
 use super::*;
-use eredu::api::{GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput};
-use eredu::runtime::chat::{ChatTemplateRequest, ParallelToolCallPolicy, ToolChoice};
-use eredu_core::{FinishReason, SemanticEvent};
+use oi_kit_inference::api::{GenerationRequest, PreparedChatGenerationSettings, PreparedChatInput};
+use oi_kit_inference::runtime::chat::{ChatTemplateRequest, ParallelToolCallPolicy, ToolChoice};
+use oi_kit_inference_core::{FinishReason, SemanticEvent};
 use serde_json::{json, Value};
 
 const TEMPLATE: &str = include_str!("../fixtures/chat_templates/nanbeige4.2-0e137298.jinja");
@@ -57,10 +57,10 @@ fn request(thinking: bool, tools: Vec<Value>) -> ChatTemplateRequest {
 
 fn generate(
     model: &mut LoadedModel<MockBackend, MockSession>,
-    prepared: &eredu::runtime::chat::PreparedChat,
+    prepared: &oi_kit_inference::runtime::chat::PreparedChat,
     calls: &Calls,
     text: &str,
-) -> (eredu::api::GenerationOutput, Vec<SemanticEvent>) {
+) -> (oi_kit_inference::api::GenerationOutput, Vec<SemanticEvent>) {
     // No initial Metaspace prefix: these are continuation tokens, as emitted by
     // the model, including the checkpoint's non-special atomic XML markers.
     let mut tokenizer = Tokenizer::from_bytes(TOKENIZER).unwrap();
@@ -75,7 +75,7 @@ fn generate(
     let output = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(prepared),
             settings: PreparedChatGenerationSettings {
@@ -129,7 +129,7 @@ fn official_nanbeige_bare_tool_marker_at_budget_exhaustion_cannot_execute() {
     calls.borrow_mut().scripted_tokens = [166105].into();
     let mut events = Vec::new();
     let result = model.session().generate(GenerationRequest {
-        output_mode: eredu::api::OutputMode::Semantic,
+        output_mode: oi_kit_inference::api::OutputMode::Semantic,
         control_handle: None,
         input: PreparedChatInput::rendered_prompt(&prepared),
         settings: PreparedChatGenerationSettings {

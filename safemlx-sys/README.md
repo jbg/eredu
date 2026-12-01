@@ -1,8 +1,8 @@
 # safemlx-sys
 
 `safemlx-sys` provides low-level Rust bindings and native build integration for
-the MLX C API used by Eredu's `safemlx` implementation layer. Applications
-should use [`eredu`](https://github.com/jbg/eredu/tree/main/eredu) rather than depending on this crate directly.
+the MLX C API used by oi-kit-inference's `safemlx` implementation layer. Applications
+should use [`oi-kit-inference`](https://github.com/aaif-goose/oi-kit-inference/tree/main/oi-kit-inference) rather than depending on this crate directly.
 
 The crate vendors MLX C, the compatible MLX source archive, and its common CPU
 and Metal build dependencies, and exposes checked-in bindings. CMake verifies
@@ -10,7 +10,7 @@ each vendored archive's SHA-256 before extracting and patching it in the build
 directory. Source provenance is recorded in
 [`vendor/SOURCES.md`](vendor/SOURCES.md). The native surface includes the
 completion events, typed host-transfer storage, variable-count all-to-all, and
-packed-quantization support required by Eredu's MLX backend.
+packed-quantization support required by oi-kit-inference's MLX backend.
 Event, timed-evaluation, and host-transfer C producers allocate output wrappers
 before native submission. Successful publication uses nonthrowing moves;
 producer errors restore initially empty or previously populated output handles.
@@ -49,7 +49,7 @@ alongside the driver JIT log, which can be empty for cubin load failures.
 
 Native compilers, CMake, platform libraries, CUDA/cuDNN setup, Apple deployment
 targets, and the embedded Metal library are covered in [Platform
-setup](https://github.com/jbg/eredu/blob/main/eredu-backend-mlx/doc/platforms.md).
+setup](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-backend-mlx/doc/platforms.md).
 
 ## Features
 
@@ -58,7 +58,7 @@ setup](https://github.com/jbg/eredu/blob/main/eredu-backend-mlx/doc/platforms.md
 - `cuda`: build MLX with CUDA support on x86-64 Linux or Windows.
 - `nccl`: enable MLX's optional NCCL distributed backend on Linux.
 
-Applications normally select these features through `eredu` rather than
+Applications normally select these features through `oi-kit-inference` rather than
 depending on `safemlx-sys` directly.
 
 ## License

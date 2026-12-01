@@ -1,12 +1,12 @@
 //! Typed dense-partition session inputs and mechanism binding.
 
 use super::session_erasure::TextErasureResources;
-use eredu_core::communication::RankCommunication;
-use eredu_core::communication::{
+use oi_kit_inference_core::communication::RankCommunication;
+use oi_kit_inference_core::communication::{
     BroadcastBackend, FailureAgreementBackend, PartitionTensorAllocator, PointToPointBackend,
     SumReductionBackend, UnevenGatherBackend,
 };
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use super::{
     partition_rank::{
@@ -27,7 +27,7 @@ pub struct PreparedPartitionedArchitecture<B, A, G, D = crate::NoAuxiliaryBounda
     architecture: A,
     base: crate::SelectedReplicatedTextRealization,
     partition: crate::ArchitecturePartition<G, D>,
-    communication: eredu_core::communication::CommunicationManifest,
+    communication: oi_kit_inference_core::communication::CommunicationManifest,
     source_architecture: Option<(A, crate::LocalModelLayout)>,
     layout: crate::LocalModelLayout,
     tasks: Vec<crate::ReplicatedTextMaterializationTask>,
@@ -38,7 +38,7 @@ pub struct PreparedPartitionedArchitecture<B, A, G, D = crate::NoAuxiliaryBounda
 
 impl<B, A, G, D> PreparedPartitionedArchitecture<B, A, G, D>
 where
-    B: eredu_nn::NeuralBackend,
+    B: oi_kit_inference_nn::NeuralBackend,
 {
     /// Retains the typed partition and the exact facts projected from its admission.
     #[allow(clippy::too_many_arguments)]
@@ -46,7 +46,7 @@ where
         architecture: A,
         base: crate::SelectedReplicatedTextRealization,
         partition: crate::ArchitecturePartition<G, D>,
-        communication: eredu_core::communication::CommunicationManifest,
+        communication: oi_kit_inference_core::communication::CommunicationManifest,
         source_architecture: Option<(A, crate::LocalModelLayout)>,
         layout: crate::LocalModelLayout,
         tasks: Vec<crate::ReplicatedTextMaterializationTask>,
@@ -101,8 +101,8 @@ where
     /// no independently constructed architecture can be substituted afterward.
     fn prepare_session_runtime<S, R, FactoryError, F>(
         self,
-        topology: eredu_core::cache::PromptCacheTopology,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         factory: F,
     ) -> Result<
         crate::PreparedPartitionedSessionRuntime<R, S>,
@@ -117,7 +117,7 @@ where
             Option<(A, crate::LocalModelLayout)>,
             crate::LocalModelLayout,
             &crate::SelectedReplicatedTextRealization,
-            &<B::Tensor as eredu_nn::Tensor>::Context,
+            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         ) -> Result<(R, S), FactoryError>,
     {
         let Self {
@@ -174,7 +174,8 @@ where
 /// Family-blind backend visitor for every architecture admitted to resident production.
 pub trait PartitionedArchitectureVisitor<B, S>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend,
     S: crate::RuntimeState<B>,
 {
     /// Completed backend binding.
@@ -191,11 +192,11 @@ where
             G,
             <A as crate::PartitionedLayeredArchitecture<B, S>>::Boundary,
         >,
-        store: eredu_checkpoint::store::SharedCheckpointSource,
+        store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
         A: crate::PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + 'static,
         A::StaticModules: Clone,
         G: 'static;
@@ -204,10 +205,10 @@ where
 /// Family-blind backend visitor for an exact resident partitioned prediction target.
 pub trait PartitionedPredictionTargetVisitor<B, S, M>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: crate::RuntimeState<B>,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
 {
@@ -226,11 +227,11 @@ where
             <A as crate::PartitionedLayeredArchitecture<B, S>>::Boundary,
         >,
         extension: <A as crate::speculative::PredictionTarget<B>>::Extension<M>,
-        store: eredu_checkpoint::store::SharedCheckpointSource,
+        store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
         A: crate::PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::speculative::PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone,
@@ -278,7 +279,7 @@ where
         + UnevenGatherBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     M: ReplicatedTextSessionMechanisms<A, B, State = S, ResidentPolicy = P, BoundedPolicy = P>,
     M::PolicyError: std::error::Error + Send + Sync + 'static,
     P: LayerwisePolicy<B, A::Unit, Error = M::PolicyError>,
@@ -308,7 +309,7 @@ where
         + UnevenGatherBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: PipelinePartitionArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+    A: PipelinePartitionArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     R: PartitionTextMechanisms<B, S>,
 {
     let context = resources.context();
@@ -331,7 +332,7 @@ where
                             groups,
                             context,
                         )
-                        .map_err(eredu_core::BackendFailure::from_error)?;
+                        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                     let executor = PipelinePartitionExecutor::new(
                         bound.architecture,
                         bound.policy,
@@ -340,7 +341,7 @@ where
                         resources.allocator(),
                         activation_dtype,
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                     let runtime = PartitionedTextRuntime::new(
                         rank.execution_plan(),
                         executor,
@@ -352,14 +353,14 @@ where
                         rank.execution_residency(),
                         bound.bounded,
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                     Ok::<_, R::Error>((runtime, bound.state))
                 },
             )
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         return Ok(BoundDensePartition::Pipeline(
             rank.finish(binding, PartitionedTextExecution::new())
-                .map_err(eredu_core::BackendFailure::from_error)?,
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
         ));
     }
 
@@ -379,9 +380,9 @@ where
                         groups,
                         context,
                     )
-                    .map_err(eredu_core::BackendFailure::from_error)?;
+                    .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 let parallel = bound.parallel.ok_or_else(|| {
-                    eredu_core::BackendFailure::from_error(std::io::Error::other(
+                    oi_kit_inference_core::BackendFailure::from_error(std::io::Error::other(
                         "direct partition has no realized tensor group",
                     ))
                 })?;
@@ -400,14 +401,14 @@ where
                     rank.execution_residency(),
                     bound.bounded,
                 )
-                .map_err(eredu_core::BackendFailure::from_error)?;
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
                 Ok::<_, R::Error>((runtime, bound.state))
             },
         )
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     Ok(BoundDensePartition::Direct(
         rank.finish(binding, PartitionedTextExecution::new())
-            .map_err(eredu_core::BackendFailure::from_error)?,
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
     ))
 }
 
@@ -447,7 +448,7 @@ where
         + UnevenGatherBackend,
     B::ParallelContext: Sized,
     S: LayerRuntimeState<B>,
-    A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+    A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     R: PartitionTextMechanisms<B, S>,
     D: crate::ReplicatedTextExecutionStrategy<
         A,
@@ -500,8 +501,8 @@ where
         + FailureAgreementBackend
         + SumReductionBackend
         + UnevenGatherBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + 'static,
     B::Executor: Sized,
     B::ParallelContext: Sized,
@@ -515,18 +516,18 @@ where
     fn visit<A, G>(
         self,
         prepared: PreparedPartitionedArchitecture<B, A, G, A::Boundary>,
-        store: eredu_checkpoint::store::SharedCheckpointSource,
+        store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + 'static,
         A::StaticModules: Clone,
         G: 'static,
     {
         let rank_facts = prepared
             .rank_facts::<R::Error>()
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let session = construct_dense_partition::<A, B, S, G, R>(
             prepared,
             rank_facts,
@@ -584,10 +585,10 @@ where
         + FailureAgreementBackend
         + SumReductionBackend
         + UnevenGatherBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
     B::Executor: Sized,
     B::ParallelContext: Sized,
@@ -602,11 +603,11 @@ where
         self,
         prepared: PreparedPartitionedArchitecture<B, A, G, A::Boundary>,
         mut extension: A::Extension<R::Materializer>,
-        store: eredu_checkpoint::store::SharedCheckpointSource,
+        store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
         A: PipelinePartitionArchitecture<B, S>
-            + crate::ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+            + crate::ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::speculative::PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone,
@@ -614,7 +615,7 @@ where
     {
         let rank_facts = prepared
             .rank_facts::<R::Error>()
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         let mechanisms = self.resources.mechanisms(store);
         let residency = crate::speculative::prepare_prediction_residency::<A, B, R::Materializer, _>(
             &mut extension,
@@ -645,7 +646,7 @@ where
                 .install_prediction::<R::Materializer, _>(prediction, capability)
                 .map(Route::Pipeline),
         }
-        .map_err(eredu_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         Ok(bound.install())
     }
 }

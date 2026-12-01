@@ -1,13 +1,13 @@
 //! Metadata-only row admission, before a readable source exists.
 use super::*;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeDtype, RecipeMetadata},
     store::{StoreError, TensorMetadata},
 };
-use eredu_core::residency::OffloadUnitRange;
+use oi_kit_inference_core::residency::OffloadUnitRange;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use eredu_core::preparation::rows::RowScaleSource;
+pub use oi_kit_inference_core::preparation::rows::RowScaleSource;
 
 /// Exact scalar recipe and physical headers; this catalog has no payload methods.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,8 +189,12 @@ impl RowLookupDescriptor {
     pub fn limits(&self) -> RowLookupLimits {
         self.limits
     }
-    pub(crate) fn native_request(&self) -> eredu_core::preparation::rows::RowDecodeRequest<'_> {
-        use eredu_core::preparation::rows::{RowDecodeRequest, RowScalarMaterialization};
+    pub(crate) fn native_request(
+        &self,
+    ) -> oi_kit_inference_core::preparation::rows::RowDecodeRequest<'_> {
+        use oi_kit_inference_core::preparation::rows::{
+            RowDecodeRequest, RowScalarMaterialization,
+        };
 
         RowDecodeRequest {
             rows: self.maximum_acquisition_rows(),
@@ -285,7 +289,7 @@ impl RowLookupDescriptors {
     /// Checks the shared pool can hold the largest permitted acquisition.
     pub fn validate_pool_budget(
         &self,
-        config: eredu_core::residency::OffloadConfig,
+        config: oi_kit_inference_core::residency::OffloadConfig,
     ) -> Result<(), RowLookupError> {
         if let Some(limit) = config.device_budget_bytes() {
             admit(
@@ -301,12 +305,12 @@ impl RowLookupDescriptors {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::DerivedWeightRecipe,
         rows::PreparedRowSource,
         store::{MemoryWeightStore, SharedCheckpointSource, TensorSelection},
     };
-    use eredu_core::residency::{OffloadConfig, OffloadUnitId, ResidencyPolicy};
+    use oi_kit_inference_core::residency::{OffloadConfig, OffloadUnitId, ResidencyPolicy};
     use std::{cell::Cell, sync::Arc};
 
     struct Support(Cell<usize>);
@@ -330,7 +334,8 @@ mod tests {
         fn decode_memory(
             &self,
             entry: &RowLookupDescriptor,
-        ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, RowLookupError> {
+        ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, RowLookupError>
+        {
             self.0.set(self.0.get() + 1);
             entry.decode_memory()
         }
@@ -468,14 +473,14 @@ mod tests {
             name: "scalar".into(),
             logical_shape: vec![1],
             physical_shape: vec![1],
-            stored_dtype: eredu_checkpoint::StoredDtype::F32,
+            stored_dtype: oi_kit_inference_checkpoint::StoredDtype::F32,
             encoded_byte_len: 4,
             backing_shard: Some("a.safetensors".into()),
         };
         let source = RowScaleSource {
             metadata: scalar_metadata,
-            encoding: eredu_checkpoint::SourceTensorEncoding::Safetensors(
-                eredu_checkpoint::StoredDtype::F32,
+            encoding: oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(
+                oi_kit_inference_checkpoint::StoredDtype::F32,
             ),
         };
         let recipe = DerivedWeightRecipe::source("scalar", TensorSelection::Full);

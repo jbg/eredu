@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use eredu_checkpoint::validation::{validate_gguf_plan, CheckpointValidation};
-use eredu_gguf::{Checkpoint, MetadataValue};
+use oi_kit_inference_checkpoint::validation::{validate_gguf_plan, CheckpointValidation};
+use oi_kit_inference_gguf::{Checkpoint, MetadataValue};
 
 use crate::{
     configuration::{GgufArchitecturePlan, GgufModelConfig},
@@ -40,7 +40,7 @@ pub(crate) fn resolve(
 fn canonical_tensor_mapping(
     checkpoint: &Checkpoint,
     model: &GgufModelConfig,
-) -> Result<Vec<eredu_gguf::TranslatedTensorLayout>, String> {
+) -> Result<Vec<oi_kit_inference_gguf::TranslatedTensorLayout>, String> {
     let mapping = match model {
         GgufModelConfig::NemotronLabsDiffusion(plan) => return Ok(plan.mapping().to_vec()),
         GgufModelConfig::Qwen4Exp(plan) => return Ok(plan.text_plan().mapping().to_vec()),
@@ -116,7 +116,7 @@ fn canonical_tensor_mapping(
 fn checkpoint_linear_formats(
     checkpoint: &Checkpoint,
     translate: impl Fn(&str) -> String,
-) -> Result<HashMap<String, eredu_checkpoint::WeightQuantization>, String> {
+) -> Result<HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>, String> {
     let mut formats = HashMap::new();
     for shard in checkpoint.shards() {
         for tensor in shard
@@ -175,7 +175,7 @@ fn resolve_family(
 ) -> Result<
     (
         GgufModelConfig,
-        eredu_checkpoint::schema::GgufCheckpointPlan,
+        oi_kit_inference_checkpoint::schema::GgufCheckpointPlan,
         Option<CheckpointValidation>,
         Option<std::sync::Arc<crate::lfm2::Declaration>>,
         Option<std::sync::Arc<crate::lfm3::Declaration>>,
@@ -324,10 +324,9 @@ fn resolve_family(
             let plan = if crate::lfm3::vision::gguf::is_released_backbone(checkpoint) {
                 crate::lfm3::vision::gguf::vl_backbone_plan(checkpoint, &declaration)?
             } else {
-                if checkpoint
-                    .tensors()
-                    .any(|tensor| tensor.descriptor().ggml_type == eredu_gguf::GgmlType::NvFp4)
-                {
+                if checkpoint.tensors().any(|tensor| {
+                    tensor.descriptor().ggml_type == oi_kit_inference_gguf::GgmlType::NvFp4
+                }) {
                     return Err("LFM3 NVFP4 requires the released VL scale layout".into());
                 }
                 crate::lfm3::gguf_plan(&declaration)?

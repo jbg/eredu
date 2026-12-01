@@ -1,11 +1,13 @@
 //! Released-checkpoint capture/intervention parity through public APIs.
-//! Generate the oracle with eredu-evaluation/scripts/component_reference.py.
+//! Generate the oracle with oi-kit-inference-evaluation/scripts/component_reference.py.
 use anyhow::{ensure, Context};
-use eredu::api::*;
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::parameters::*;
-use eredu_core::{capture::*, intervention::*, ExecutionPlan, GenerationConfigOverrides};
+use oi_kit_inference::api::*;
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::parameters::*;
+use oi_kit_inference_core::{
+    capture::*, intervention::*, ExecutionPlan, GenerationConfigOverrides,
+};
 use std::ops::ControlFlow;
 
 #[path = "component_reference_analysis.rs"]
@@ -46,7 +48,8 @@ fn main() -> anyhow::Result<()> {
         .filter(|g| captured_layers.contains(&g.layer_index))
         .flat_map(|g| [g.activation.clone(), g.effective_activation.clone()])
         .collect();
-    let execution = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0")?);
+    let execution =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0")?);
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), path, &execution, None)?
             .into_parts();
@@ -178,7 +181,7 @@ fn main() -> anyhow::Result<()> {
     });
     let capture = CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections,
         limits: CaptureLimits {
             per_step: budget,
@@ -258,9 +261,15 @@ fn main() -> anyhow::Result<()> {
             })
             .map(|g| -> anyhow::Result<_> {
                 let dtype = match baseline_precision.get(&g.effective_activation) {
-                    Some(eredu_core::checkpoint::TensorDtype::F32) => InterventionDtype::Float32,
-                    Some(eredu_core::checkpoint::TensorDtype::F16) => InterventionDtype::Float16,
-                    Some(eredu_core::checkpoint::TensorDtype::Bf16) => InterventionDtype::Bfloat16,
+                    Some(oi_kit_inference_core::checkpoint::TensorDtype::F32) => {
+                        InterventionDtype::Float32
+                    }
+                    Some(oi_kit_inference_core::checkpoint::TensorDtype::F16) => {
+                        InterventionDtype::Float16
+                    }
+                    Some(oi_kit_inference_core::checkpoint::TensorDtype::Bf16) => {
+                        InterventionDtype::Bfloat16
+                    }
                     other => anyhow::bail!(
                         "{} has no supported measured source precision: {other:?}",
                         g.activation
@@ -308,7 +317,7 @@ fn main() -> anyhow::Result<()> {
                 records.push(record);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )?;
         let expected_ids: Vec<u32> =
             serde_json::from_value(reference[expected_trial]["generated"].clone())?;
@@ -357,7 +366,8 @@ fn main() -> anyhow::Result<()> {
                             _ => None,
                         })
                         .context("validation logits")?;
-                    let eredu_core::TensorObservationData::F32(native) = native.data() else {
+                    let oi_kit_inference_core::TensorObservationData::F32(native) = native.data()
+                    else {
                         anyhow::bail!("native score dtype")
                     };
                     let maximum = native.iter().copied().fold(f32::NEG_INFINITY, f32::max) as f64;
@@ -414,7 +424,8 @@ fn main() -> anyhow::Result<()> {
                 let Some(CapturePayload::Tensor(tensor)) = &record.payload else {
                     anyhow::bail!("non-tensor capture")
                 };
-                let eredu_core::TensorObservationData::F32(values) = tensor.data() else {
+                let oi_kit_inference_core::TensorObservationData::F32(values) = tensor.data()
+                else {
                     anyhow::bail!("non-f32 capture")
                 };
                 if *prediction_index == 0 {

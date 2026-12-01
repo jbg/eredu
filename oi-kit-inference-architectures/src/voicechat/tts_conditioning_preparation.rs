@@ -1,20 +1,20 @@
 //! Cold exact binding plans for independently leased TTS conditioning units.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::tts_conditioning_layered::{BoundConditioning, ConditioningKernel, ConditioningUnit};
 use std::collections::BTreeMap;
 
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{RecipeDtype, RecipeError},
     store::SharedCheckpointSource,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_runtime::{ComponentPreparationError, LocalModelLayout, PreparedComponent};
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_runtime::{ComponentPreparationError, LocalModelLayout, PreparedComponent};
 
 use super::{
     artifact::{ParameterAdmission, RetainedVoiceChatArtifacts},
@@ -98,14 +98,14 @@ impl PreparedConditioningBindings {
     /// Binds prepared units locally or to an explicitly selected tensor cohort.
     pub fn bind<B, H, C>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
     ) -> Result<
         (
             BoundConditioning<B, H::UnitPolicy<ConditioningUnit<B>>, C>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         BackendFailure,
     >
@@ -119,20 +119,21 @@ impl PreparedConditioningBindings {
         let selected = if let Some(cohort) = &cohort {
             let (manifest, group) = cohort.selection();
             let character = self.dimensions().character;
-            let sum = eredu_core::communication::CommunicationOperationRequirement::tensors(
-                eredu_core::communication::CommunicationOperation::AllReduceSum,
-                [eredu_core::checkpoint::TensorDtype::F32],
-                eredu_core::communication::CommunicationTensorLimits::new(
-                    1,
-                    3,
-                    character.width.max(character.output_width) as usize,
-                    None,
+            let sum =
+                oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+                    oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum,
+                    [oi_kit_inference_core::checkpoint::TensorDtype::F32],
+                    oi_kit_inference_core::communication::CommunicationTensorLimits::new(
+                        1,
+                        3,
+                        character.width.max(character.output_width) as usize,
+                        None,
+                    )
+                    .map_err(BackendFailure::from_error)?,
+                    true,
                 )
-                .map_err(BackendFailure::from_error)?,
-                true,
-            )
-            .map_err(BackendFailure::from_error)?;
-            eredu_runtime::replicated_execution::validate_collective_coordination(
+                .map_err(BackendFailure::from_error)?;
+            oi_kit_inference_runtime::replicated_execution::validate_collective_coordination(
                 manifest,
                 group,
                 [sum],
@@ -156,9 +157,9 @@ impl PreparedConditioningBindings {
             None => ConditioningKernel::<B>::new(declaration),
         }
         .map_err(BackendFailure::from_error)?;
-        let architecture = eredu_runtime::ComponentAdapter::new(definition, kernel)
+        let architecture = oi_kit_inference_runtime::ComponentAdapter::new(definition, kernel)
             .map_err(BackendFailure::from_error)?;
-        let (units, metadata) = eredu_runtime::BoundStatelessComponent::bind(
+        let (units, metadata) = oi_kit_inference_runtime::BoundStatelessComponent::bind(
             architecture,
             source,
             invocations,
@@ -175,7 +176,7 @@ impl PreparedConditioningBindings {
     /// applying its recipes a second time. Source authority remains unchanged.
     fn select_parallel(
         self,
-        topology: eredu_core::ParallelRankTopology,
+        topology: oi_kit_inference_core::ParallelRankTopology,
     ) -> Result<(Self, LocalModelLayout), ConditioningPreparationError> {
         let layout = self.prepared.tensor_parallel_layout(topology)?;
         Ok((self.into_parallel(&layout)?, layout))
@@ -217,7 +218,7 @@ impl PreparedConditioningBindings {
     ) -> (
         ConditioningDeclaration,
         Option<LocalModelLayout>,
-        eredu_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
         SharedCheckpointSource,
         Vec<Vec<WeightBinding>>,
     ) {

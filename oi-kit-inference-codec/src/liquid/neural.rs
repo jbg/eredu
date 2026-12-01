@@ -1,17 +1,17 @@
 //! LiquidCodec neural equations, retained source slots and caller-owned state.
 use super::{Analysis, Config, QuantizerSpec, ScalarDecoder, ScalarEncoder, Synthesis};
 use crate::{spectral::OverlapAddStream, streaming::StreamPhase, Error};
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{LayerCachePolicy, StateTensorRole},
     AttentionPolicy, LayerSchedule,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, DeclareLogicalParameters, GatedShortConvolution,
     GatedShortConvolutionSpec, Index, LinearOperator, LinearSpec, LogicalParameterDeclaration,
     LogicalParameterRole, NeuralBackend, NormalizationConstructionSpec, NormalizationOperator,
     Parameter, ParameterSpec, Parameterized, RotaryOperator, Tensor, TensorElementType,
 };
-use eredu_runtime::{LayerRuntimeState, RuntimeStateComponents, StateLayout};
+use oi_kit_inference_runtime::{LayerRuntimeState, RuntimeStateComponents, StateLayout};
 
 #[path = "decoder_policy.rs"]
 mod policy;
@@ -39,7 +39,9 @@ fn linear(root: &str, input: i32, output: i32, bias: bool) -> Result<LinearSpec,
         bias: bias
             .then(|| parameter(format!("{root}.bias")))
             .transpose()?,
-        format: eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::Dense)?,
+        format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
+            oi_kit_inference_checkpoint::LinearFormat::Dense,
+        )?,
     })
 }
 fn norm(root: &str, dimensions: i32) -> Result<NormalizationConstructionSpec, Error> {
@@ -87,7 +89,7 @@ pub enum DecoderUnit {
 
 #[derive(Debug, Clone)]
 struct AttentionSpec {
-    projections: eredu_nn::SelfAttentionProjectionSpec,
+    projections: oi_kit_inference_nn::SelfAttentionProjectionSpec,
     query_norm: NormalizationConstructionSpec,
     key_norm: NormalizationConstructionSpec,
     gate: LinearSpec,
@@ -101,7 +103,7 @@ enum MixerSpec {
 struct BlockSpec {
     mixer: MixerSpec,
     norms: [NormalizationConstructionSpec; 4],
-    feed_forward: eredu_nn::SplitGatedProductSpec,
+    feed_forward: oi_kit_inference_nn::SplitGatedProductSpec,
 }
 impl BlockSpec {
     fn new(root: &str, layer: usize) -> Result<Self, Error> {
@@ -109,9 +111,9 @@ impl BlockSpec {
         let mixer = if attention_layer(layer) {
             let p = format!("{p}.self_attn");
             MixerSpec::Attention(AttentionSpec {
-                projections: eredu_nn::SelfAttentionProjectionSpec::new(
-                    eredu_nn::AttentionHeadGeometry::new(HEADS, KV, HEAD, HEAD)?,
-                    eredu_nn::AttentionQueryLayout::QueryOnly,
+                projections: oi_kit_inference_nn::SelfAttentionProjectionSpec::new(
+                    oi_kit_inference_nn::AttentionHeadGeometry::new(HEADS, KV, HEAD, HEAD)?,
+                    oi_kit_inference_nn::AttentionQueryLayout::QueryOnly,
                     linear(&format!("{p}.q_proj"), WIDTH, HEADS * HEAD, false)?,
                     linear(&format!("{p}.k_proj"), WIDTH, KV * HEAD, false)?,
                     linear(&format!("{p}.v_proj"), WIDTH, KV * HEAD, false)?,
@@ -128,14 +130,14 @@ impl BlockSpec {
                 output_dimensions: WIDTH,
                 input_projection: linear(&format!("{p}.conv.in_proj"), WIDTH, 3 * WIDTH, false)?,
                 output_projection: linear(&format!("{p}.conv.out_proj"), WIDTH, WIDTH, false)?,
-                convolution: eredu_nn::CausalDepthwiseConvolutionSpec {
-                    arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+                convolution: oi_kit_inference_nn::CausalDepthwiseConvolutionSpec {
+                    arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
                     dilation: 1,
                     channels: WIDTH,
                     kernel_size: 7,
                     weight: parameter(format!("{p}.conv.conv.weight"))?,
                     bias: None,
-                    activation: eredu_nn::ConvolutionActivation::Identity,
+                    activation: oi_kit_inference_nn::ConvolutionActivation::Identity,
                 },
             })
         };
@@ -148,17 +150,19 @@ impl BlockSpec {
                 norm(&format!("{p}.ffn_norm"), WIDTH)?,
                 norm(&format!("{p}.post_ffn_norm"), WIDTH)?,
             ],
-            feed_forward: eredu_nn::SplitGatedProductSpec::new(
+            feed_forward: oi_kit_inference_nn::SplitGatedProductSpec::new(
                 linear(&format!("{f}.w1"), WIDTH, INNER, false)?,
                 linear(&format!("{f}.w3"), WIDTH, INNER, false)?,
                 linear(&format!("{f}.w2"), INNER, WIDTH, false)?,
-                eredu_nn::GatedProductPolicy::default(),
+                oi_kit_inference_nn::GatedProductPolicy::default(),
             )?,
         })
     }
 }
 impl DeclareLogicalParameters for BlockSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         let mut p = self.norms.as_slice().logical_parameters()?;
         p.extend(self.feed_forward.logical_parameters()?);
         match &self.mixer {
@@ -205,7 +209,9 @@ impl ConvSpec {
     }
 }
 impl DeclareLogicalParameters for ConvSpec {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         Ok(vec![
             LogicalParameterDeclaration::new(
                 &self.weight,
@@ -241,10 +247,10 @@ pub struct Declaration {
 impl Declaration {
     pub(super) fn select_decoder_formats(
         &mut self,
-        formats: &std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+        formats: &std::collections::BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
     ) -> Result<(), Error> {
-        use eredu_checkpoint::LinearFormat;
-        use eredu_nn::LinearFormatSpec;
+        use oi_kit_inference_checkpoint::LinearFormat;
+        use oi_kit_inference_nn::LinearFormatSpec;
         let project = |spec: &mut LinearSpec| -> Result<(), Error> {
             let name = spec.weight.id.as_str();
             let format = formats.get(name).copied().unwrap_or(LinearFormat::Dense);
@@ -342,7 +348,7 @@ impl Declaration {
             decoder_state: state_layout(Some(config.decoder_window))?,
             config,
         };
-        eredu_nn::validate_logical_parameter_topology(&s.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&s.logical_parameters()?)
             .map_err(|e| invalid(e.to_string()))?;
         Ok(s)
     }
@@ -446,8 +452,8 @@ impl Declaration {
     /// Exact official floating SafeTensors schema, including the F32 synthesis buffer.
     pub fn safetensors_plan(
         &self,
-    ) -> Result<eredu_checkpoint::schema::SafetensorsCheckpointPlan, Error> {
-        use eredu_checkpoint::schema::*;
+    ) -> Result<oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan, Error> {
+        use oi_kit_inference_checkpoint::schema::*;
         let constraints = self
             .logical_parameters()?
             .into_iter()
@@ -461,7 +467,7 @@ impl Declaration {
                     aliases.push(format!("quantizer.fsq.{s}"));
                 }
                 let dtype = if name == "decoder.istft.window" {
-                    StoredDtypeConstraint::Exact(eredu_checkpoint::StoredDtype::F32)
+                    StoredDtypeConstraint::Exact(oi_kit_inference_checkpoint::StoredDtype::F32)
                 } else {
                     StoredDtypeConstraint::Floating
                 };
@@ -478,19 +484,21 @@ impl Declaration {
     }
 }
 impl DeclareLogicalParameters for Declaration {
-    fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error> {
         let mut p = Vec::new();
         for unit in self.units() {
             p.extend(
                 self.unit_parameters(unit)
-                    .map_err(eredu_nn::Error::backend_source)?,
+                    .map_err(oi_kit_inference_nn::Error::backend_source)?,
             );
         }
         Ok(p)
     }
 }
 fn state_layout(window: Option<i32>) -> Result<StateLayout, Error> {
-    use eredu_core::cache::{
+    use oi_kit_inference_core::cache::{
         MutableStateResidency, StateTensorDimension as D, StateTensorDtype, StateTensorPolicy,
     };
     let mut policies = Vec::new();
@@ -589,12 +597,12 @@ impl<B: NeuralBackend> Attention<B> {
             qn: B::normalization(s.query_norm, ctx)?,
             kn: B::normalization(s.key_norm, ctx)?,
             rope: B::rotary(
-                eredu_nn::RotarySpec {
-                    arithmetic: eredu_nn::RotaryArithmetic::Float32Products,
+                oi_kit_inference_nn::RotarySpec {
+                    arithmetic: oi_kit_inference_nn::RotaryArithmetic::Float32Products,
                     dimensions: HEAD,
                     base: 1_000_000.0,
                     traditional: false,
-                    algorithm: eredu_nn::RotaryAlgorithm::ZeroTail {
+                    algorithm: oi_kit_inference_nn::RotaryAlgorithm::ZeroTail {
                         rotary_fraction: 1.0,
                     },
                 }
@@ -631,10 +639,10 @@ impl<B: NeuralBackend> Attention<B> {
         let k = self.kn.forward(&k, ctx)?;
         let q = self
             .rope
-            .forward(&q, eredu_nn::RotaryPosition::Offset(offset), ctx)?;
+            .forward(&q, oi_kit_inference_nn::RotaryPosition::Offset(offset), ctx)?;
         let k = self
             .rope
-            .forward(&k, eredu_nn::RotaryPosition::Offset(offset), ctx)?;
+            .forward(&k, oi_kit_inference_nn::RotaryPosition::Offset(offset), ctx)?;
         let (k, v) = state.update_for_attention(k, v, ctx)?;
         let mask = if self.window.is_none() && time > 1 {
             Some(B::causal_mask(time, offset, None, ctx)?)
@@ -642,7 +650,7 @@ impl<B: NeuralBackend> Attention<B> {
             None
         };
         let request = AttentionRequest {
-            arithmetic: eredu_nn::AttentionArithmetic::InputScores,
+            arithmetic: oi_kit_inference_nn::AttentionArithmetic::InputScores,
             queries: q,
             keys: k,
             values: v,
@@ -682,7 +690,7 @@ pub struct BackboneBlock<B: NeuralBackend> {
     up: B::Linear,
     down: B::Linear,
     #[parameter(skip)]
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
 }
 impl<B: NeuralBackend> BackboneBlock<B> {
     /// Constructs exactly one retained encoder or decoder block.
@@ -776,17 +784,20 @@ pub struct DecoderState<S, T: Tensor> {
     batch: i32,
 }
 
-impl<S, T> eredu_runtime::execution_control::SnapshotValue for DecoderState<S, T>
+impl<S, T> oi_kit_inference_runtime::execution_control::SnapshotValue for DecoderState<S, T>
 where
-    S: eredu_runtime::execution_control::SnapshotValue,
-    T: Tensor + eredu_runtime::execution_control::SnapshotValue,
+    S: oi_kit_inference_runtime::execution_control::SnapshotValue,
+    T: Tensor + oi_kit_inference_runtime::execution_control::SnapshotValue,
 {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
-        use eredu_core::execution_control::SnapshotEstimate;
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        use oi_kit_inference_core::execution_control::SnapshotEstimate;
         let model_type_bytes = self.config.model_type.capacity() as u64;
-        eredu_runtime::execution_control::snapshot_value_estimate::<Self>([
+        oi_kit_inference_runtime::execution_control::snapshot_value_estimate::<Self>([
             self.neural.estimate_snapshot_value(),
             self.overlap.estimate_snapshot_value(),
             self.config.fsq_levels.estimate_snapshot_value(),
@@ -799,8 +810,8 @@ where
 
     fn copy_snapshot_value(
         &self,
-        retention: &eredu_runtime::execution_control::SnapshotRetention,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+        retention: &oi_kit_inference_runtime::execution_control::SnapshotRetention,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Ok(Self {
             neural: self.neural.copy_snapshot_value(retention)?,
             overlap: self.overlap.copy_snapshot_value(retention)?,
@@ -875,7 +886,7 @@ pub struct NeuralDecoder<B: NeuralBackend> {
 /// artifact discovery is performed by this adapter.
 #[derive(Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Tokenizer<B: NeuralBackend, F: eredu_runtime::ArchitectureStateFactory<B>> {
+pub struct Tokenizer<B: NeuralBackend, F: oi_kit_inference_runtime::ArchitectureStateFactory<B>> {
     model: NeuralCodec<B>,
     #[parameter(skip)]
     factory: F,
@@ -885,7 +896,7 @@ pub struct Tokenizer<B: NeuralBackend, F: eredu_runtime::ArchitectureStateFactor
 impl<B, F> Tokenizer<B, F>
 where
     B: NeuralBackend,
-    F: eredu_runtime::ArchitectureStateFactory<B>,
+    F: oi_kit_inference_runtime::ArchitectureStateFactory<B>,
     F::State: LayerRuntimeState<B>,
     <F::State as LayerRuntimeState<B>>::LayerState:
         AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
@@ -911,7 +922,7 @@ where
         };
         self.factory
             .realize(layout)
-            .map_err(|e| Error::Compute(eredu_nn::Error::backend_source(e)))
+            .map_err(|e| Error::Compute(oi_kit_inference_nn::Error::backend_source(e)))
     }
     /// Starts a new independent output stream, discarding any previous stream.
     pub fn start_decode_stream(&mut self, batch: i32) -> Result<(), Error> {
@@ -942,7 +953,7 @@ where
 impl<B, F> crate::AudioTokenizer for Tokenizer<B, F>
 where
     B: NeuralBackend,
-    F: eredu_runtime::ArchitectureStateFactory<B>,
+    F: oi_kit_inference_runtime::ArchitectureStateFactory<B>,
     F::State: LayerRuntimeState<B>,
     <F::State as LayerRuntimeState<B>>::LayerState:
         AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
@@ -991,7 +1002,7 @@ impl<B: NeuralBackend> NeuralCodec<B> {
         B::require_operator_capabilities(
             "LiquidCodec neural codec",
             Analysis::<B::Tensor>::required_capabilities()
-                .union(eredu_nn::NeuralOperatorCapabilities::SIGMOID),
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::SIGMOID),
         )?;
         let d = declaration;
         Ok(Self {
@@ -1156,7 +1167,7 @@ impl<B: NeuralBackend> NeuralDecoder<B> {
     ) -> Result<Self, Error> {
         B::require_operator_capabilities(
             "LiquidCodec neural decoder",
-            eredu_nn::NeuralOperatorCapabilities::SIGMOID,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::SIGMOID,
         )?;
         let d = declaration;
         Ok(Self {

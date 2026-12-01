@@ -5,7 +5,11 @@ use crate::inkling::{FeedForwardPolicy, LayerPolicy};
 pub(in crate::discovery) use prediction::declare as prediction;
 
 pub(in crate::discovery) fn media(g: &mut Builder, args: &crate::inkling::ModelArgs) {
-    fn attach(g: &mut Builder, node: &str, spec: &dyn eredu_nn::DeclareLogicalParameters) {
+    fn attach(
+        g: &mut Builder,
+        node: &str,
+        spec: &dyn oi_kit_inference_nn::DeclareLogicalParameters,
+    ) {
         for parameter in spec
             .logical_parameters()
             .expect("admitted Inkling media declarations")
@@ -280,23 +284,24 @@ pub(in crate::discovery) fn decoder_scalars(
             component_heads_per_read_head,
             read_head_stride: None,
         };
-    let read = |spec: &eredu_nn::LinearSpec,
-                role,
-                rows,
-                output: &str,
-                norm: Option<(&eredu_nn::NormalizationConstructionSpec, usize)>| {
-        ComponentRead {
-            projection_output: Some(format!("{path}.attention.{output}")),
-            head_normalization: norm.map(|(spec, heads)| ComponentHeadNormalization {
-                output_scale: ComponentScalar::new(1.0),
-                heads,
-                head_width: dim,
-                independent_gains: false,
-                normalization: super::declared_normalization(spec),
-            }),
-            ..declared_component_read(spec, format!("parameters:{prefix}"), role, rows)
-        }
-    };
+    let read =
+        |spec: &oi_kit_inference_nn::LinearSpec,
+         role,
+         rows,
+         output: &str,
+         norm: Option<(&oi_kit_inference_nn::NormalizationConstructionSpec, usize)>| {
+            ComponentRead {
+                projection_output: Some(format!("{path}.attention.{output}")),
+                head_normalization: norm.map(|(spec, heads)| ComponentHeadNormalization {
+                    output_scale: ComponentScalar::new(1.0),
+                    heads,
+                    head_width: dim,
+                    independent_gains: false,
+                    normalization: super::declared_normalization(spec),
+                }),
+                ..declared_component_read(spec, format!("parameters:{prefix}"), role, rows)
+            }
+        };
     let reads = vec![
         read(
             &declared.projection.query,

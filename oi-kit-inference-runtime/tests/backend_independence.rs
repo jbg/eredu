@@ -1,11 +1,15 @@
-use eredu_core::checkpoint_mechanisms::{CheckpointParameterBackend, ParameterTransferBackend};
-use eredu_core::communication::{
+use oi_kit_inference_core::checkpoint_mechanisms::{
+    CheckpointParameterBackend, ParameterTransferBackend,
+};
+use oi_kit_inference_core::communication::{
     BarrierBackend, CollectiveBackend, CommunicationBackend, CommunicationOperation,
     CommunicationTensorMetadata, FailureAgreementBackend, PipelineActivationDtype,
     PointToPointBackend, SumReductionBackend, UnevenGatherBackend,
 };
-use eredu_core::communication::{RealizedCommunicationGroup, RealizedCommunicationRoute};
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::communication::{
+    RealizedCommunicationGroup, RealizedCommunicationRoute,
+};
+use oi_kit_inference_core::SubmissionBackend;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
@@ -17,16 +21,16 @@ use std::{
     },
 };
 
-use eredu_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
-use eredu_core::checkpoint_mechanisms::ParameterBindingTarget;
-use eredu_core::communication::{
+use oi_kit_inference_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
+use oi_kit_inference_core::checkpoint_mechanisms::ParameterBindingTarget;
+use oi_kit_inference_core::communication::{
     CommunicationGroupDescriptor, CommunicationGroupRequirements, CommunicationManifest,
     CommunicationOperationRequirement, CommunicationRouteDescriptor, CommunicationRouteId,
     CommunicationTensorLimits,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
-use eredu_core::{
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::sampling::{PenaltyConfig, SamplingBackend, TokenDomain};
+use oi_kit_inference_core::{
     cache::{
         LayerCachePolicy, MutableStateResidency, StateTensorDimension, StateTensorDtype,
         StateTensorPolicy, StateTensorRole,
@@ -36,15 +40,15 @@ use eredu_core::{
     DistributedCommitOutcome, DistributedCommitPhase, InputModality, InputTensorIdentity,
     LayerSchedule, Submission, TokenFilter,
 };
-use eredu_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
-use eredu_nn::{
+use oi_kit_inference_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
+use oi_kit_inference_nn::{
     AttentionCache, AttentionMask, AttentionRequest, EmbeddingOperator, EmbeddingSpec, Error,
     GatedProductPolicy, Index, LinearOperator, LinearSpec, NeuralBackend,
     NeuralOperatorCapabilities, NormalizationConstructionSpec, NormalizationOperator, PadMode,
     ParameterVisitor, ParameterVisitorMut, Parameterized, PreparedRotarySpec, RotaryOperator,
     RotaryPosition, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     bind_materialized_unit, build_module_binding_plan, construct_replicated_text_session,
     construct_replicated_text_session_with_runtime, materialize_bindings,
     materialize_selected_bindings, prepare_layered_text_contract,
@@ -93,9 +97,13 @@ impl Tensor for FakeTensor {
         &self.0
     }
 
-    fn cast_float(&self, element: eredu_nn::TensorElementType, _: &()) -> Result<Self, Error> {
+    fn cast_float(
+        &self,
+        element: oi_kit_inference_nn::TensorElementType,
+        _: &(),
+    ) -> Result<Self, Error> {
         match element {
-            eredu_nn::TensorElementType::F32 => Ok(self.clone()),
+            oi_kit_inference_nn::TensorElementType::F32 => Ok(self.clone()),
             _ => Err(Error::backend("the fake tensor only supports F32")),
         }
     }
@@ -200,7 +208,7 @@ impl Tensor for FakeTensor {
         _: Option<&Self>,
         _: Option<&Self>,
         _: f32,
-        _: eredu_nn::LayerNormalizationArithmetic,
+        _: oi_kit_inference_nn::LayerNormalizationArithmetic,
         _: &(),
     ) -> Result<Self, Error> {
         Ok(input.clone())
@@ -246,17 +254,17 @@ struct FakeModule {
     weight: FakeTensor,
 }
 
-fn fake_parameter_metadata(id: &str) -> eredu_nn::ParameterMetadata {
-    eredu_nn::ParameterMetadata {
-        id: eredu_nn::ParameterId::new(id).unwrap(),
+fn fake_parameter_metadata(id: &str) -> oi_kit_inference_nn::ParameterMetadata {
+    oi_kit_inference_nn::ParameterMetadata {
+        id: oi_kit_inference_nn::ParameterId::new(id).unwrap(),
         trainable: true,
         alias_of: None,
         group: None,
         linear_companion: None,
         linear_companion_of: None,
-        linear_row_layout: eredu_nn::LinearRowLayout::Contiguous,
+        linear_row_layout: oi_kit_inference_nn::LinearRowLayout::Contiguous,
         nvfp4_outer_factor: false,
-        storage_layout: eredu_nn::ParameterStorageLayout::Canonical,
+        storage_layout: oi_kit_inference_nn::ParameterStorageLayout::Canonical,
     }
 }
 
@@ -430,11 +438,11 @@ impl NeuralBackend for FakeBackend {
         linear: &mut Self::Linear,
         input: &Self::Tensor,
         context: &(),
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<Self::Tensor>>,
-    ) -> Result<eredu_nn::RowParallelProjection<Self::Tensor>, Error> {
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<Self::Tensor>>,
+    ) -> Result<oi_kit_inference_nn::RowParallelProjection<Self::Tensor>, Error> {
         let partial =
             LinearOperator::forward_with_input_observer(linear, input, context, observer)?;
-        Ok(eredu_nn::RowParallelProjection {
+        Ok(oi_kit_inference_nn::RowParallelProjection {
             partial,
             bias: None,
             output_cast: None,
@@ -524,11 +532,11 @@ impl NeuralBackend for PartitionCollectiveBackend {
         linear: &mut Self::Linear,
         input: &Self::Tensor,
         context: &(),
-        observer: Option<&mut dyn eredu_nn::ProjectionInputObserver<Self::Tensor>>,
-    ) -> Result<eredu_nn::RowParallelProjection<Self::Tensor>, Error> {
+        observer: Option<&mut dyn oi_kit_inference_nn::ProjectionInputObserver<Self::Tensor>>,
+    ) -> Result<oi_kit_inference_nn::RowParallelProjection<Self::Tensor>, Error> {
         let partial =
             LinearOperator::forward_with_input_observer(linear, input, context, observer)?;
-        Ok(eredu_nn::RowParallelProjection {
+        Ok(oi_kit_inference_nn::RowParallelProjection {
             partial,
             bias: None,
             output_cast: None,
@@ -724,12 +732,12 @@ impl Completion for Done {
     }
 }
 
-impl eredu_core::BoundedCompletion for Done {
+impl oi_kit_inference_core::BoundedCompletion for Done {
     fn wait_bounded(
         self,
-        _policy: eredu_core::BoundedCompletionWait,
-    ) -> Result<eredu_core::BoundedCompletionOutcome, Self::Error> {
-        Ok(eredu_core::BoundedCompletionOutcome::Completed)
+        _policy: oi_kit_inference_core::BoundedCompletionWait,
+    ) -> Result<oi_kit_inference_core::BoundedCompletionOutcome, Self::Error> {
+        Ok(oi_kit_inference_core::BoundedCompletionOutcome::Completed)
     }
 }
 
@@ -745,21 +753,21 @@ impl Completion for CommunicationDone {
     }
 }
 
-impl eredu_core::BoundedCompletion for CommunicationDone {
+impl oi_kit_inference_core::BoundedCompletion for CommunicationDone {
     fn wait_bounded(
         self,
-        policy: eredu_core::BoundedCompletionWait,
-    ) -> Result<eredu_core::BoundedCompletionOutcome, Self::Error> {
+        policy: oi_kit_inference_core::BoundedCompletionWait,
+    ) -> Result<oi_kit_inference_core::BoundedCompletionOutcome, Self::Error> {
         BOUNDED_COMMUNICATION_WAIT_COUNT.set(BOUNDED_COMMUNICATION_WAIT_COUNT.get() + 1);
         Ok(
             match COMMUNICATION_COMPLETION_SCRIPT.with(|script| script.borrow_mut().pop_front()) {
                 Some(FakeCompletionOutcome::DeadlineExceeded) => {
-                    eredu_core::BoundedCompletionOutcome::DeadlineExceeded {
+                    oi_kit_inference_core::BoundedCompletionOutcome::DeadlineExceeded {
                         cancellation: policy.cancellation(),
                     }
                 }
                 Some(FakeCompletionOutcome::Completed) | None => {
-                    eredu_core::BoundedCompletionOutcome::Completed
+                    oi_kit_inference_core::BoundedCompletionOutcome::Completed
                 }
                 Some(FakeCompletionOutcome::CorruptBoundaryHeader) => {
                     return Err(FakeCommunicationError::CorruptBoundaryHeader);
@@ -836,7 +844,7 @@ impl BarrierBackend for FakeBackend {
 
 impl PointToPointBackend for FakeBackend {
     fn send_receive(
-        values: Vec<eredu_core::communication::RoleExactBoundaryValue<Self::Tensor>>,
+        values: Vec<oi_kit_inference_core::communication::RoleExactBoundaryValue<Self::Tensor>>,
         _: &Self::CommunicationRoute,
         _: &Self::Executor,
     ) -> Result<
@@ -936,10 +944,10 @@ impl CommunicationTensorMetadata<FakeBackend> for FakeTensorMetadata {
 #[derive(Clone, Copy)]
 struct PipelineTensorMetadata;
 
-fn test_completion_policy() -> eredu_core::communication::CommunicationCompletionPolicy {
-    eredu_core::communication::CommunicationCompletionPolicy::new(
+fn test_completion_policy() -> oi_kit_inference_core::communication::CommunicationCompletionPolicy {
+    oi_kit_inference_core::communication::CommunicationCompletionPolicy::new(
         std::time::Duration::from_millis(10),
-        eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+        oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
     )
     .unwrap()
 }
@@ -999,7 +1007,7 @@ fn uneven_gather_validates_distinct_input_and_completed_result_limits() {
     CORRUPT_GATHER.with(|corrupt| corrupt.set(false));
     assert!(matches!(
         corrupt,
-        eredu_runtime::PartitionExecutionError::CommunicationOutputShape {
+        oi_kit_inference_runtime::PartitionExecutionError::CommunicationOutputShape {
             expected,
             actual,
         } if expected == [4] && actual == [3]
@@ -1010,7 +1018,7 @@ fn uneven_gather_validates_distinct_input_and_completed_result_limits() {
         .unwrap_err();
     assert!(matches!(
         retry,
-        eredu_runtime::PartitionExecutionError::CommunicationPoisoned { .. }
+        oi_kit_inference_runtime::PartitionExecutionError::CommunicationPoisoned { .. }
     ));
     assert_eq!(UNEVEN_GATHER_CALLS.get(), 2);
 
@@ -1042,7 +1050,7 @@ fn uneven_gather_validates_distinct_input_and_completed_result_limits() {
     CORRUPT_GATHER_DTYPE.with(|corrupt| corrupt.set(false));
     assert!(matches!(
         corrupt,
-        eredu_runtime::PartitionExecutionError::TensorDtype {
+        oi_kit_inference_runtime::PartitionExecutionError::TensorDtype {
             dtype: TensorDtype::Bf16
         }
     ));
@@ -1052,7 +1060,7 @@ fn uneven_gather_validates_distinct_input_and_completed_result_limits() {
         .unwrap_err();
     assert!(matches!(
         retry,
-        eredu_runtime::PartitionExecutionError::CommunicationPoisoned { .. }
+        oi_kit_inference_runtime::PartitionExecutionError::CommunicationPoisoned { .. }
     ));
     assert_eq!(UNEVEN_GATHER_CALLS.get(), 3);
 }
@@ -1094,10 +1102,12 @@ fn partition_communication_rejects_swapped_native_resource_identities() {
 
     assert!(matches!(
         result,
-        Err(eredu_runtime::PartitionExecutionError::ResourceIdentity {
-            expected: 1,
-            actual: 2,
-        })
+        Err(
+            oi_kit_inference_runtime::PartitionExecutionError::ResourceIdentity {
+                expected: 1,
+                actual: 2,
+            }
+        )
     ));
 }
 
@@ -1157,27 +1167,32 @@ fn test_boundary_route(
     destination: usize,
     requirement: CommunicationOperationRequirement,
 ) -> CommunicationRouteDescriptor {
-    let role = eredu_core::communication::BoundaryRoleContract::symbolic(
+    let role = oi_kit_inference_core::communication::BoundaryRoleContract::symbolic(
         "hidden",
         TensorDtype::F32,
         vec![
-            eredu_core::communication::BoundaryDimensionContract::Variable { maximum: 1 },
-            eredu_core::communication::BoundaryDimensionContract::Variable { maximum: 1 },
-            eredu_core::communication::BoundaryDimensionContract::Fixed(1),
+            oi_kit_inference_core::communication::BoundaryDimensionContract::Variable {
+                maximum: 1,
+            },
+            oi_kit_inference_core::communication::BoundaryDimensionContract::Variable {
+                maximum: 1,
+            },
+            oi_kit_inference_core::communication::BoundaryDimensionContract::Fixed(1),
         ],
     )
     .unwrap();
     CommunicationRouteDescriptor::new(id, order, source, destination, requirement)
         .unwrap()
         .with_boundary_contract(
-            eredu_core::communication::RoleExactBoundaryContract::new("none", [role]).unwrap(),
+            oi_kit_inference_core::communication::RoleExactBoundaryContract::new("none", [role])
+                .unwrap(),
         )
         .unwrap()
 }
 
 fn transfer_test_boundary(
     communication: &PartitionCommunication<FakeBackend, (), (), PipelineTensorMetadata>,
-) -> Result<Vec<FakeTensor>, eredu_runtime::PartitionExecutionError> {
+) -> Result<Vec<FakeTensor>, oi_kit_inference_runtime::PartitionExecutionError> {
     let schema = NoAuxiliaryBoundarySchema::new(1)
         .wire_schema()
         .unwrap()
@@ -1186,7 +1201,11 @@ fn transfer_test_boundary(
     OpaqueBoundaryTransport.transfer(
         communication,
         CommunicationRouteId::new(9),
-        vec![eredu_runtime::ArchitectureBoundaryValue::new("hidden", FakeTensor(vec![1])).unwrap()],
+        vec![oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+            "hidden",
+            FakeTensor(vec![1]),
+        )
+        .unwrap()],
         &schema,
         PipelineWireContract::new(PipelineActivationDtype::Float32),
         &(),
@@ -1229,7 +1248,7 @@ fn two_rank_deadline_poison_is_stable_and_retry_submits_no_native_work() {
     for (first, retry, calls_after_deadline, calls_after_retry) in outcomes {
         assert!(matches!(
             first,
-            eredu_runtime::PartitionExecutionError::CommunicationDeadlineExceeded {
+            oi_kit_inference_runtime::PartitionExecutionError::CommunicationDeadlineExceeded {
                 operation: CommunicationOperation::SendReceive,
                 phase: DistributedExecutionPhase::Execution,
                 route: Some(route),
@@ -1238,7 +1257,7 @@ fn two_rank_deadline_poison_is_stable_and_retry_submits_no_native_work() {
         ));
         assert!(matches!(
             retry,
-            eredu_runtime::PartitionExecutionError::CommunicationPoisoned {
+            oi_kit_inference_runtime::PartitionExecutionError::CommunicationPoisoned {
                 operation: CommunicationOperation::SendReceive,
                 route: Some(route),
                 ..
@@ -1272,7 +1291,7 @@ fn agreement_deadline_after_completed_transfer_poisons_later_route_use() {
         .unwrap_err();
     assert!(matches!(
         error,
-        eredu_runtime::PartitionExecutionError::CommunicationDeadlineExceeded {
+        oi_kit_inference_runtime::PartitionExecutionError::CommunicationDeadlineExceeded {
             operation: CommunicationOperation::FailureAgreement,
             phase: DistributedExecutionPhase::BoundarySourceReady(route),
             ..
@@ -1281,7 +1300,7 @@ fn agreement_deadline_after_completed_transfer_poisons_later_route_use() {
     assert!(matches!(
         transfer_test_boundary(&communication),
         Err(
-            eredu_runtime::PartitionExecutionError::CommunicationPoisoned {
+            oi_kit_inference_runtime::PartitionExecutionError::CommunicationPoisoned {
                 operation: CommunicationOperation::FailureAgreement,
                 ..
             }
@@ -1306,7 +1325,7 @@ fn recovery_agreement_cannot_bypass_a_healthy_communication_authority() {
         .unwrap_err();
     assert!(matches!(
         error,
-        eredu_runtime::PartitionExecutionError::RecoveryAgreementWithoutFailure {
+        oi_kit_inference_runtime::PartitionExecutionError::RecoveryAgreementWithoutFailure {
             phase: DistributedExecutionPhase::Execution,
         }
     ));
@@ -1409,12 +1428,12 @@ fn communication_failures_preserve_sources_and_poison_retry_before_backend_call(
         });
         let failure = transfer_test_boundary(&communication).unwrap_err();
         match &failure {
-            eredu_runtime::PartitionExecutionError::CommunicationSubmissionFailed {
+            oi_kit_inference_runtime::PartitionExecutionError::CommunicationSubmissionFailed {
                 operation: CommunicationOperation::SendReceive,
                 route: Some(route),
                 ..
             } if submission && *route == CommunicationRouteId::new(9) => {}
-            eredu_runtime::PartitionExecutionError::CommunicationCompletionFailed {
+            oi_kit_inference_runtime::PartitionExecutionError::CommunicationCompletionFailed {
                 operation: CommunicationOperation::SendReceive,
                 route: Some(route),
                 ..
@@ -1438,7 +1457,7 @@ fn communication_failures_preserve_sources_and_poison_retry_before_backend_call(
         assert_eq!(POINT_TO_POINT_COUNT.get(), 1);
         assert!(matches!(
             transfer_test_boundary(&communication),
-            Err(eredu_runtime::PartitionExecutionError::CommunicationPoisoned { .. })
+            Err(oi_kit_inference_runtime::PartitionExecutionError::CommunicationPoisoned { .. })
         ));
         assert_eq!(POINT_TO_POINT_COUNT.get(), 1);
     }
@@ -1551,8 +1570,8 @@ impl CheckpointParameterBackend for FakeBackend {
     type Materialization = FakeTensor;
     type ParameterError = FakeParameterError;
     fn preflight_recipe(
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
-        _source: &dyn eredu_checkpoint::store::CheckpointSource,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        _source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
     ) -> Result<(), Self::ParameterError> {
         static SINGLE_PREFLIGHT_CALLS: AtomicUsize = AtomicUsize::new(0);
         if recipe.source_keys().contains(&"single-preflight")
@@ -1562,7 +1581,7 @@ impl CheckpointParameterBackend for FakeBackend {
         }
         if matches!(
             recipe,
-            eredu_checkpoint::recipe::DerivedWeightRecipe::Transpose { .. }
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Transpose { .. }
         ) {
             Err(FakeParameterError::UnsupportedTranspose)
         } else {
@@ -1570,10 +1589,10 @@ impl CheckpointParameterBackend for FakeBackend {
         }
     }
     fn materialize(
-        lease: eredu_checkpoint::store::CheckpointLease,
+        lease: oi_kit_inference_checkpoint::store::CheckpointLease,
         _: &(),
     ) -> Result<Self::Materialization, Self::ParameterError> {
-        use eredu_checkpoint::store::EncodedTensorLease;
+        use oi_kit_inference_checkpoint::store::EncodedTensorLease;
         Ok(FakeTensor(
             lease
                 .output_shape()
@@ -1583,8 +1602,8 @@ impl CheckpointParameterBackend for FakeBackend {
         ))
     }
     fn materialize_recipe(
-        recipe: &eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        recipe: &oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
         _: &(),
     ) -> Result<Self::Materialization, Self::ParameterError> {
         let metadata = recipe
@@ -1662,7 +1681,7 @@ fn minimal_text_backend_compiles_without_optional_execution_extensions() {
         DeviceState::create(layout, |_, _| Ok::<_, Infallible>(FakeLayerState(0))).unwrap();
     let mut runtime = ResidentRuntime::new(architecture, &()).unwrap();
     let tokens = FakeTensor(vec![9]);
-    let input = <OrdinaryTextFixture as eredu_runtime::ReplicatedTextArchitecture<
+    let input = <OrdinaryTextFixture as oi_kit_inference_runtime::ReplicatedTextArchitecture<
         FakeBackend,
         DeviceState<FakeBackend, FakeLayerState>,
     >>::text_input(&tokens, None);
@@ -1674,7 +1693,7 @@ fn minimal_text_backend_compiles_without_optional_execution_extensions() {
 
 #[test]
 fn neutral_loader_materializes_and_binds_the_fake_backend() {
-    use eredu_checkpoint::store::{SafetensorsWeightStore, TensorSelection};
+    use oi_kit_inference_checkpoint::store::{SafetensorsWeightStore, TensorSelection};
     use safetensors::tensor::{serialize_to_file, Dtype, TensorView};
 
     let directory = tempfile::tempdir().unwrap();
@@ -1695,7 +1714,7 @@ fn neutral_loader_materializes_and_binds_the_fake_backend() {
     let source = SafetensorsWeightStore::open(&file).unwrap();
     let binding = WeightBinding::new("weight", "weight", TensorSelection::Full, 16).unwrap();
     let unit = materialize_bindings::<FakeBackend>(&source, &[binding], &()).unwrap();
-    let id = eredu_nn::ParameterId::new("weight").unwrap();
+    let id = oi_kit_inference_nn::ParameterId::new("weight").unwrap();
     assert!(unit.contains(&id));
 
     let mut module = FakeModule {
@@ -1709,11 +1728,13 @@ fn neutral_loader_materializes_and_binds_the_fake_backend() {
 fn independent_backend_consumes_canonical_binding_and_placement_plans() {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::{DerivedWeightRecipe, RecipeDtype},
         store::{MemoryWeightStore, TensorSelection},
     };
-    use eredu_runtime::{place_weight_bindings, BindingPlan, BindingPlanError, PlannedBinding};
+    use oi_kit_inference_runtime::{
+        place_weight_bindings, BindingPlan, BindingPlanError, PlannedBinding,
+    };
 
     let store = MemoryWeightStore::from_safetensors([(
         "weight".to_owned(),
@@ -1764,33 +1785,52 @@ fn independent_backend_consumes_canonical_binding_and_placement_plans() {
         ),
     );
     // Placement and sizing consume a metadata-only catalog with no payload API.
-    struct Header(eredu_checkpoint::store::TensorMetadata);
-    impl eredu_checkpoint::recipe::RecipeCatalog for Header {
+    struct Header(oi_kit_inference_checkpoint::store::TensorMetadata);
+    impl oi_kit_inference_checkpoint::recipe::RecipeCatalog for Header {
         fn tensor_metadata(
             &self,
             key: &str,
-        ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError>
-        {
+        ) -> Result<
+            oi_kit_inference_checkpoint::store::TensorMetadata,
+            oi_kit_inference_checkpoint::store::StoreError,
+        > {
             if key == self.0.name {
                 Ok(self.0.clone())
             } else {
-                Err(eredu_checkpoint::store::StoreError::UnknownTensor { key: key.into() })
+                Err(
+                    oi_kit_inference_checkpoint::store::StoreError::UnknownTensor {
+                        key: key.into(),
+                    },
+                )
             }
         }
     }
-    let header = Header(eredu_checkpoint::store::WeightStore::metadata(&store, "weight").unwrap());
+    let header = Header(
+        oi_kit_inference_checkpoint::store::WeightStore::metadata(&store, "weight").unwrap(),
+    );
     let recipe = DerivedWeightRecipe::source("weight", TensorSelection::Full);
-    let peak =
-        eredu_runtime::placed_source_recipe(&recipe, "weight", &header, Some(&layout), false)
-            .unwrap()
-            .peak_materialization_bytes(&header)
-            .unwrap();
+    let peak = oi_kit_inference_runtime::placed_source_recipe(
+        &recipe,
+        "weight",
+        &header,
+        Some(&layout),
+        false,
+    )
+    .unwrap()
+    .peak_materialization_bytes(&header)
+    .unwrap();
     assert_eq!(
         peak,
-        eredu_runtime::placed_source_recipe(&recipe, "weight", &store, Some(&layout), false)
-            .unwrap()
-            .peak_materialization_bytes(&store)
-            .unwrap()
+        oi_kit_inference_runtime::placed_source_recipe(
+            &recipe,
+            "weight",
+            &store,
+            Some(&layout),
+            false
+        )
+        .unwrap()
+        .peak_materialization_bytes(&store)
+        .unwrap()
     );
     let placed = place_weight_bindings(bindings, &header, &layout).unwrap();
     assert_eq!(placed[0].expected_bytes(), 8);
@@ -1819,8 +1859,8 @@ fn independent_backend_consumes_canonical_binding_and_placement_plans() {
             .unwrap();
     assert_eq!(shared.source_keys(), ["weight"]);
 
-    let rank = eredu_runtime::PlacementRank::new(6, 4).unwrap();
-    let mut distributed = eredu_runtime::PlacementPlan::new(rank);
+    let rank = oi_kit_inference_runtime::PlacementRank::new(6, 4).unwrap();
+    let mut distributed = oi_kit_inference_runtime::PlacementPlan::new(rank);
     distributed
         .insert_expected(
             "tensor_parallel",
@@ -1843,7 +1883,7 @@ fn independent_backend_consumes_canonical_binding_and_placement_plans() {
     distributed.validate().unwrap();
     assert_eq!(
         distributed.resolve("tensor_parallel", &[6, 4]).unwrap(),
-        eredu_runtime::ResolvedTensorPlacement::Selection(TensorSelection::Range {
+        oi_kit_inference_runtime::ResolvedTensorPlacement::Selection(TensorSelection::Range {
             axis: 0,
             start: 4,
             end: 6,
@@ -1851,11 +1891,11 @@ fn independent_backend_consumes_canonical_binding_and_placement_plans() {
     );
     assert_eq!(
         distributed.resolve("pipeline_owner", &[2]).unwrap(),
-        eredu_runtime::ResolvedTensorPlacement::Omit
+        oi_kit_inference_runtime::ResolvedTensorPlacement::Omit
     );
     assert_eq!(
         distributed.resolve("expert_members", &[4, 2]).unwrap(),
-        eredu_runtime::ResolvedTensorPlacement::Selection(TensorSelection::Indices {
+        oi_kit_inference_runtime::ResolvedTensorPlacement::Selection(TensorSelection::Indices {
             axis: 0,
             indices: vec![3, 1],
         })
@@ -1866,8 +1906,8 @@ fn independent_backend_consumes_canonical_binding_and_placement_plans() {
 fn binding_dtype_conversion_requires_an_explicit_target_declaration() {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use eredu_checkpoint::{recipe::RecipeDtype, store::MemoryWeightStore};
-    use eredu_runtime::{BindingPlan, BindingPlanError, PlannedBinding};
+    use oi_kit_inference_checkpoint::{recipe::RecipeDtype, store::MemoryWeightStore};
+    use oi_kit_inference_runtime::{BindingPlan, BindingPlanError, PlannedBinding};
 
     let store = MemoryWeightStore::from_safetensors([(
         "weight".to_owned(),
@@ -1895,41 +1935,49 @@ fn binding_dtype_conversion_requires_an_explicit_target_declaration() {
 }
 
 struct CountingSource {
-    inner: eredu_checkpoint::store::MemoryWeightStore,
+    inner: oi_kit_inference_checkpoint::store::MemoryWeightStore,
     leases: Arc<AtomicUsize>,
 }
 
-impl eredu_checkpoint::store::CheckpointSource for CountingSource {
+impl oi_kit_inference_checkpoint::store::CheckpointSource for CountingSource {
     fn source_keys(&self) -> Vec<String> {
-        eredu_checkpoint::store::CheckpointSource::source_keys(&self.inner)
+        oi_kit_inference_checkpoint::store::CheckpointSource::source_keys(&self.inner)
     }
 
     fn source_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
-        eredu_checkpoint::store::CheckpointSource::source_metadata(&self.inner, key)
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
+        oi_kit_inference_checkpoint::store::CheckpointSource::source_metadata(&self.inner, key)
     }
 
     fn acquire_lease(
         &self,
-        request: eredu_checkpoint::store::TensorReadRequest,
-    ) -> Result<eredu_checkpoint::store::CheckpointLease, eredu_checkpoint::store::StoreError> {
+        request: oi_kit_inference_checkpoint::store::TensorReadRequest,
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::CheckpointLease,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.leases.fetch_add(1, Ordering::SeqCst);
-        eredu_checkpoint::store::CheckpointSource::acquire_lease(&self.inner, request)
+        oi_kit_inference_checkpoint::store::CheckpointSource::acquire_lease(&self.inner, request)
     }
 
     fn source_diagnostics(
         &self,
-    ) -> Result<eredu_checkpoint::store::WeightStoreDiagnostics, eredu_checkpoint::store::StoreError>
-    {
-        eredu_checkpoint::store::CheckpointSource::source_diagnostics(&self.inner)
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::WeightStoreDiagnostics,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
+        oi_kit_inference_checkpoint::store::CheckpointSource::source_diagnostics(&self.inner)
     }
 }
 
 fn counting_source() -> (CountingSource, Arc<AtomicUsize>) {
     let leases = Arc::new(AtomicUsize::new(0));
-    let inner = eredu_checkpoint::store::MemoryWeightStore::from_safetensors([(
+    let inner = oi_kit_inference_checkpoint::store::MemoryWeightStore::from_safetensors([(
         "owner".to_owned(),
         safetensors::Dtype::F32,
         vec![2, 2],
@@ -1947,7 +1995,7 @@ fn counting_source() -> (CountingSource, Arc<AtomicUsize>) {
 
 #[test]
 fn aliases_share_one_fake_backend_materialization() {
-    use eredu_checkpoint::store::TensorSelection;
+    use oi_kit_inference_checkpoint::store::TensorSelection;
 
     let (source, leases) = counting_source();
     let bindings = vec![
@@ -1967,7 +2015,7 @@ fn aliases_share_one_fake_backend_materialization() {
 
 #[test]
 fn invalid_alias_graph_fails_before_any_physical_read() {
-    use eredu_checkpoint::store::TensorSelection;
+    use oi_kit_inference_checkpoint::store::TensorSelection;
 
     let (source, leases) = counting_source();
     let bindings = vec![
@@ -1980,7 +2028,7 @@ fn invalid_alias_graph_fails_before_any_physical_read() {
 
 #[test]
 fn later_unsupported_recipe_fails_before_any_physical_read() {
-    use eredu_checkpoint::{
+    use oi_kit_inference_checkpoint::{
         recipe::DerivedWeightRecipe,
         store::{MemoryWeightStore, TensorSelection},
     };
@@ -2001,10 +2049,11 @@ fn later_unsupported_recipe_fails_before_any_physical_read() {
         ),
     ])
     .unwrap();
-    let source: eredu_checkpoint::store::SharedCheckpointSource = Arc::new(CountingSource {
-        inner,
-        leases: Arc::clone(&leases),
-    });
+    let source: oi_kit_inference_checkpoint::store::SharedCheckpointSource =
+        Arc::new(CountingSource {
+            inner,
+            leases: Arc::clone(&leases),
+        });
     let bindings = vec![
         WeightBinding::new("first", "first", TensorSelection::Full, 16).unwrap(),
         WeightBinding::from_recipe(
@@ -2025,9 +2074,9 @@ fn later_unsupported_recipe_fails_before_any_physical_read() {
 
 #[test]
 fn selected_binding_plan_does_not_repeat_backend_preflight() {
-    use eredu_checkpoint::store::{MemoryWeightStore, TensorSelection};
+    use oi_kit_inference_checkpoint::store::{MemoryWeightStore, TensorSelection};
 
-    let source: eredu_checkpoint::store::SharedCheckpointSource = Arc::new(
+    let source: oi_kit_inference_checkpoint::store::SharedCheckpointSource = Arc::new(
         MemoryWeightStore::from_safetensors([(
             "single-preflight".to_owned(),
             safetensors::Dtype::F32,
@@ -2048,8 +2097,8 @@ fn selected_binding_plan_does_not_repeat_backend_preflight() {
 
 fn atomic_binding_fixture(
     bindings: &[(&str, &str)],
-) -> eredu_runtime::MaterializedUnit<FakeBackend> {
-    use eredu_checkpoint::store::{MemoryWeightStore, TensorSelection};
+) -> oi_kit_inference_runtime::MaterializedUnit<FakeBackend> {
+    use oi_kit_inference_checkpoint::store::{MemoryWeightStore, TensorSelection};
 
     let source = MemoryWeightStore::from_safetensors(bindings.iter().map(|(_, checkpoint)| {
         (
@@ -2115,7 +2164,9 @@ fn immutable_and_mutable_traversal_disagreement_fails_before_binding() {
 
     assert!(matches!(
         bind_materialized_unit::<FakeBackend, _>(&mut module, unit),
-        Err(eredu_runtime::ParameterOrchestrationError::ParameterTraversalMismatch { .. })
+        Err(
+            oi_kit_inference_runtime::ParameterOrchestrationError::ParameterTraversalMismatch { .. }
+        )
     ));
     assert_eq!((module.first, module.second), before);
 }
@@ -2154,7 +2205,7 @@ fn device_state_retention_uses_local_ordinal_with_nonzero_partition_offset() {
     let policy = LayerCachePolicy::key_value(AttentionPolicy::Full, 1, 8).unwrap();
     let local =
         StateLayout::new(LayerSchedule::new(2, vec![policy.clone(), policy]).unwrap()).unwrap();
-    let partition = eredu_runtime::PartitionState::new(local.clone(), 5).unwrap();
+    let partition = oi_kit_inference_runtime::PartitionState::new(local.clone(), 5).unwrap();
     let state = DeviceState::<FakeBackend, RetainedOrdinalLayerState>::create(
         partition.layout().clone(),
         |ordinal, _| {
@@ -2235,10 +2286,10 @@ impl ArchitectureParameters<FakeBackend> for OrdinaryTextFixture {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::DefinitionError> {
-        eredu_runtime::ModelStateIdentity::new(
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::DefinitionError> {
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             "ordinary-text-fixture",
             "ordinary-text-fixture",
             if self.inconsistent_identity {
@@ -2260,17 +2311,17 @@ impl ArchitectureParameters<FakeBackend> for OrdinaryTextFixture {
     ) -> Result<ArchitectureParameterDescription, Self::DefinitionError> {
         let graph = self.execution_graph()?;
         let layout = self.execution_unit_layout().map_err(Error::backend)?;
-        let group = eredu_runtime::ParameterGroupSpec::new(
+        let group = oi_kit_inference_runtime::ParameterGroupSpec::new(
             "decoder.weight",
-            eredu_runtime::ParameterRole::Replicated,
-            [eredu_runtime::ParameterMemberSpec::new(
+            oi_kit_inference_runtime::ParameterRole::Replicated,
+            [oi_kit_inference_runtime::ParameterMemberSpec::new(
                 "decoder.weight",
                 [1, 1],
-                eredu_runtime::MemberSharding::Replicated,
+                oi_kit_inference_runtime::MemberSharding::Replicated,
             )],
         )
         .map_err(Error::backend)?;
-        let owner = eredu_runtime::ParameterGroupOwner::execution_unit_consumers(
+        let owner = oi_kit_inference_runtime::ParameterGroupOwner::execution_unit_consumers(
             layout.group_id(0).expect("decoder group").clone(),
             self.unit_offset,
             self.unit_offset..self.unit_offset + self.invocation_count,
@@ -2279,7 +2330,9 @@ impl ArchitectureParameters<FakeBackend> for OrdinaryTextFixture {
             &graph,
             &layout,
             [group.clone()],
-            [eredu_runtime::OwnedParameterGroupSpec::new(owner, group)],
+            [oi_kit_inference_runtime::OwnedParameterGroupSpec::new(
+                owner, group,
+            )],
         )
         .map_err(Error::backend)
     }
@@ -2328,9 +2381,12 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
     fn state_partition_plan(
         &self,
         _: &StateLayout,
-    ) -> eredu_runtime::ArchitectureStatePartitionPlan {
-        eredu_runtime::ArchitectureStatePartitionPlan::new([
-            eredu_runtime::ArchitectureStatePartitionRule::group_units(0, 0..self.invocation_count),
+    ) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
+        oi_kit_inference_runtime::ArchitectureStatePartitionPlan::new([
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(
+                0,
+                0..self.invocation_count,
+            ),
         ])
     }
 
@@ -2341,11 +2397,13 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
 
     fn execution_unit_layout(
         &self,
-    ) -> Result<ExecutionUnitLayout, eredu_runtime::ArchitectureExecutionLayoutError<Self::Error>>
-    {
+    ) -> Result<
+        ExecutionUnitLayout,
+        oi_kit_inference_runtime::ArchitectureExecutionLayoutError<Self::Error>,
+    > {
         let graph = self
             .execution_graph()
-            .map_err(eredu_runtime::ArchitectureExecutionLayoutError::Architecture)?;
+            .map_err(oi_kit_inference_runtime::ArchitectureExecutionLayoutError::Architecture)?;
         let complete =
             ExecutionUnitLayout::new(&graph, [self.unit_offset + self.invocation_count])?;
         Ok(complete.select(
@@ -2357,12 +2415,12 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
     fn execution_unit_storage_map(
         &self,
     ) -> Result<
-        eredu_runtime::ExecutionUnitAddressMap,
-        eredu_runtime::ArchitectureExecutionLayoutError<Error>,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ArchitectureExecutionLayoutError<Error>,
     > {
         Ok(self
             .parameter_description(&())
-            .map_err(eredu_runtime::ArchitectureExecutionLayoutError::Architecture)?
+            .map_err(oi_kit_inference_runtime::ArchitectureExecutionLayoutError::Architecture)?
             .invocations()
             .clone())
     }
@@ -2408,7 +2466,7 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
         &mut self,
         _: usize,
         initial: &FakeTensor,
-        _: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        _: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         _: &mut DeviceState<FakeBackend, FakeLayerState>,
         _: &mut Self::ForwardContext,
         _: &(),
@@ -2456,8 +2514,10 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
 }
 
 impl
-    eredu_runtime::ReplicatedTextArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
-    for OrdinaryTextFixture
+    oi_kit_inference_runtime::ReplicatedTextArchitecture<
+        FakeBackend,
+        DeviceState<FakeBackend, FakeLayerState>,
+    > for OrdinaryTextFixture
 {
     fn text_input<'a>(tokens: &'a FakeTensor, _: Option<&'a FakeTensor>) -> Self::Input<'a> {
         tokens
@@ -2471,7 +2531,7 @@ struct PredictionStateOperation {
 }
 
 impl
-    eredu_runtime::PredictionTargetOperation<
+    oi_kit_inference_runtime::PredictionTargetOperation<
         PredictionCaptureFixture,
         FakeBackend,
         DeviceState<FakeBackend, FakeLayerState>,
@@ -2504,9 +2564,9 @@ impl ArchitectureParameters<FakeBackend> for PredictionCaptureFixture {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::DefinitionError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::DefinitionError> {
         self.0.state_identity(state, topology)
     }
 
@@ -2553,7 +2613,7 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
     fn state_partition_plan(
         &self,
         layout: &StateLayout,
-    ) -> eredu_runtime::ArchitectureStatePartitionPlan {
+    ) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
         self.0.state_partition_plan(layout)
     }
 
@@ -2603,7 +2663,7 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
         &mut self,
         group: usize,
         initial: &FakeTensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         state: &mut DeviceState<FakeBackend, FakeLayerState>,
         _forward: &mut Self::ForwardContext,
         context: &(),
@@ -2654,8 +2714,10 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
 }
 
 impl
-    eredu_runtime::ReplicatedTextArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
-    for PredictionCaptureFixture
+    oi_kit_inference_runtime::ReplicatedTextArchitecture<
+        FakeBackend,
+        DeviceState<FakeBackend, FakeLayerState>,
+    > for PredictionCaptureFixture
 {
     fn text_input<'a>(tokens: &'a FakeTensor, _: Option<&'a FakeTensor>) -> Self::Input<'a> {
         tokens
@@ -2845,9 +2907,12 @@ impl RuntimeStateComponents<FakeBackend> for HybridLayerState {
 
     fn replace_fixed_components(
         &mut self,
-        values: Vec<(eredu_core::cache::StateTensorRole, Option<FakeTensor>)>,
+        values: Vec<(
+            oi_kit_inference_core::cache::StateTensorRole,
+            Option<FakeTensor>,
+        )>,
     ) -> Result<(), StateError> {
-        eredu_runtime::state::replace_fixed_components(
+        oi_kit_inference_runtime::state::replace_fixed_components(
             [
                 (StateTensorRole::Recurrent, &mut self.recurrent),
                 (
@@ -2939,10 +3004,10 @@ impl ArchitectureParameters<FakeBackend> for HybridFixture {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::DefinitionError> {
-        eredu_runtime::ModelStateIdentity::new(
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::DefinitionError> {
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             "hybrid-fixture",
             "hybrid-fixture",
             "hybrid-fixture",
@@ -3007,9 +3072,9 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, HybridLayerState>
     fn state_partition_plan(
         &self,
         _: &StateLayout,
-    ) -> eredu_runtime::ArchitectureStatePartitionPlan {
-        eredu_runtime::ArchitectureStatePartitionPlan::new([
-            eredu_runtime::ArchitectureStatePartitionRule::group_units(0, 0..1),
+    ) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
+        oi_kit_inference_runtime::ArchitectureStatePartitionPlan::new([
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(0, 0..1),
         ])
     }
 
@@ -3057,7 +3122,7 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, HybridLayerState>
         &mut self,
         _: usize,
         initial: &FakeTensor,
-        _: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        _: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         _: &mut DeviceState<FakeBackend, HybridLayerState>,
         _: &mut Self::ForwardContext,
         _: &(),
@@ -3075,7 +3140,8 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, HybridLayerState>
         _: &mut Self::ForwardContext,
         _: &(),
     ) -> Result<FakeTensor, Self::Error> {
-        let layer = eredu_runtime::LayerRuntimeState::layer(state, 0).map_err(Error::backend)?;
+        let layer =
+            oi_kit_inference_runtime::LayerRuntimeState::layer(state, 0).map_err(Error::backend)?;
         let input = hidden.0[0];
         let (keys, values) = AttentionCache::update_for_attention(
             layer,
@@ -3146,7 +3212,7 @@ fn heterogeneous_state_uses_the_component_extension_contract() {
     assert_eq!(calls.get(), 1);
     let mut runtime = ResidentRuntime::new(architecture, &()).unwrap();
     let output = runtime.forward(11, &mut state, &()).unwrap();
-    let layer = eredu_runtime::LayerRuntimeState::layer(&mut state, 0).unwrap();
+    let layer = oi_kit_inference_runtime::LayerRuntimeState::layer(&mut state, 0).unwrap();
     assert_eq!(RuntimeStateComponents::<FakeBackend>::position(layer), 2);
     assert_eq!(
         RuntimeStateComponents::<FakeBackend>::fixed_component(
@@ -3200,7 +3266,7 @@ fn named_frame_local_segment_resets_without_touching_persistent_state() {
         .unwrap_err();
     assert!(matches!(
         error,
-        eredu_runtime::StateError::UnknownSegment { .. }
+        oi_kit_inference_runtime::StateError::UnknownSegment { .. }
     ));
     assert_eq!(
         state
@@ -3275,13 +3341,13 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
         build: F,
         operation: V,
         context: &(),
-    ) -> Result<bool, eredu_runtime::LayerwiseAcquireError<E, Self::Error>>
+    ) -> Result<bool, oi_kit_inference_runtime::LayerwiseAcquireError<E, Self::Error>>
     where
         F: FnOnce(&()) -> Result<FakeUnit, E>,
         V: FnOnce(&mut FakeUnit) -> Result<(), Self::Error>,
     {
         if self.forward_active {
-            return Err(eredu_runtime::LayerwiseAcquireError::Policy(
+            return Err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy(
                 "inspection during forward",
             ));
         }
@@ -3291,7 +3357,7 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
         if resident {
             self.units[ordinal] = Some(lease.unit);
         }
-        result.map_err(eredu_runtime::LayerwiseAcquireError::Policy)?;
+        result.map_err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy)?;
         Ok(true)
     }
 
@@ -3318,7 +3384,7 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
         address: ExecutionUnitAddress,
         build: F,
         context: &(),
-    ) -> Result<Self::Lease, eredu_runtime::LayerwiseAcquireError<E, Self::Error>>
+    ) -> Result<Self::Lease, oi_kit_inference_runtime::LayerwiseAcquireError<E, Self::Error>>
     where
         F: FnOnce(&()) -> Result<FakeUnit, E>,
     {
@@ -3328,10 +3394,11 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
             .units
             .get_mut(ordinal)
             .ok_or("invalid fixture acquisition")
-            .map_err(eredu_runtime::LayerwiseAcquireError::Policy)?;
+            .map_err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy)?;
         let unit = match slot.take() {
             Some(unit) => unit,
-            None => build(context).map_err(eredu_runtime::LayerwiseAcquireError::Architecture)?,
+            None => build(context)
+                .map_err(oi_kit_inference_runtime::LayerwiseAcquireError::Architecture)?,
         };
         Ok(RecordingLease { ordinal, unit })
     }
@@ -3368,31 +3435,36 @@ const FIXTURE_CACHE_BLOCK_TOKENS: i32 = 4;
 
 fn reference_cache_policy() -> CacheResidencyPolicy {
     CacheResidencyPolicy::Paged(
-        eredu_runtime::PagedCacheOptions::new(FIXTURE_CACHE_BLOCK_TOKENS, 1 << 20, 1 << 20, 1)
-            .unwrap(),
+        oi_kit_inference_runtime::PagedCacheOptions::new(
+            FIXTURE_CACHE_BLOCK_TOKENS,
+            1 << 20,
+            1 << 20,
+            1,
+        )
+        .unwrap(),
     )
 }
 
 #[derive(Default)]
 struct ReferenceCacheRestore(BTreeMap<usize, i32>);
 
-impl eredu_core::cache::mechanisms::PromptCacheBlockRestore for ReferenceCacheRestore {
+impl oi_kit_inference_core::cache::mechanisms::PromptCacheBlockRestore for ReferenceCacheRestore {
     fn retain_block(
         &mut self,
-        block: &eredu_core::cache::PromptCacheBlock,
+        block: &oi_kit_inference_core::cache::PromptCacheBlock,
         pinned: bool,
-        source: Arc<dyn eredu_core::cache::mechanisms::PromptCacheShardPayload>,
+        source: Arc<dyn oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload>,
         _: std::path::PathBuf,
-    ) -> Result<(), eredu_core::BackendFailure> {
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         self.transfer_block(block, pinned, source.as_ref())
     }
 
     fn transfer_block(
         &mut self,
-        block: &eredu_core::cache::PromptCacheBlock,
+        block: &oi_kit_inference_core::cache::PromptCacheBlock,
         _: bool,
-        source: &dyn eredu_core::cache::mechanisms::PromptCacheShardPayload,
-    ) -> Result<(), eredu_core::BackendFailure> {
+        source: &dyn oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         let mut keys = vec![0; (block.logical_bytes / 2) as usize];
         let mut values = vec![0; keys.len()];
         source.read_into(&mut [
@@ -3407,62 +3479,68 @@ impl eredu_core::cache::mechanisms::PromptCacheBlockRestore for ReferenceCacheRe
     }
 }
 
-impl eredu_core::cache::mechanisms::PromptCacheStateRestore for ReferenceCacheRestore {
+impl oi_kit_inference_core::cache::mechanisms::PromptCacheStateRestore for ReferenceCacheRestore {
     fn transfer_state(
         &mut self,
-        _: &eredu_core::cache::PromptCacheStateTensor,
-        _: &dyn eredu_core::cache::mechanisms::PromptCacheShardPayload,
-    ) -> Result<(), eredu_core::BackendFailure> {
+        _: &oi_kit_inference_core::cache::PromptCacheStateTensor,
+        _: &dyn oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         unreachable!("fixture has only paged key/value state")
     }
 }
 
-impl eredu_runtime::cache::live::RestoreCache<()> for ReferenceCacheRestore {
+impl oi_kit_inference_runtime::cache::live::RestoreCache<()> for ReferenceCacheRestore {
     type Restored = BTreeMap<usize, i32>;
 
     fn begin(
-        _: &eredu_runtime::PagedCacheOptions,
+        _: &oi_kit_inference_runtime::PagedCacheOptions,
         _: &(),
-    ) -> Result<Self, eredu_runtime::cache::live::CacheResidencyError> {
+    ) -> Result<Self, oi_kit_inference_runtime::cache::live::CacheResidencyError> {
         Ok(Self::default())
     }
 
     fn complete(
         self,
-        _: &eredu_core::cache::PromptCacheManifest,
-    ) -> Result<Self::Restored, eredu_runtime::cache::live::CacheResidencyError> {
+        _: &oi_kit_inference_core::cache::PromptCacheManifest,
+    ) -> Result<Self::Restored, oi_kit_inference_runtime::cache::live::CacheResidencyError> {
         Ok(self.0)
     }
 }
 
 struct ReferenceCachePayload(Vec<u8>);
 
-impl eredu_core::cache::mechanisms::PromptCachePayload for ReferenceCachePayload {
-    fn bytes(&self) -> Result<Vec<&[u8]>, eredu_core::BackendFailure> {
+impl oi_kit_inference_core::cache::mechanisms::PromptCachePayload for ReferenceCachePayload {
+    fn bytes(&self) -> Result<Vec<&[u8]>, oi_kit_inference_core::BackendFailure> {
         Ok(vec![&self.0, &self.0])
     }
 }
 
 struct ReferenceCacheExport {
-    inventory: eredu_core::cache::mechanisms::PromptCacheExportInventory,
+    inventory: oi_kit_inference_core::cache::mechanisms::PromptCacheExportInventory,
     layers: Vec<i32>,
 }
 
-impl eredu_core::cache::mechanisms::PromptCacheExport for ReferenceCacheExport {
+impl oi_kit_inference_core::cache::mechanisms::PromptCacheExport for ReferenceCacheExport {
     type Payload = ReferenceCachePayload;
 
-    fn inventory(&self) -> &eredu_core::cache::mechanisms::PromptCacheExportInventory {
+    fn inventory(&self) -> &oi_kit_inference_core::cache::mechanisms::PromptCacheExportInventory {
         &self.inventory
     }
 
-    fn transfer_block(&self, index: usize) -> Result<Self::Payload, eredu_core::BackendFailure> {
+    fn transfer_block(
+        &self,
+        index: usize,
+    ) -> Result<Self::Payload, oi_kit_inference_core::BackendFailure> {
         let bytes = self.inventory.blocks[index].tensors[0].bytes;
         Ok(ReferenceCachePayload(
             self.layers[index].to_le_bytes().repeat(bytes as usize / 4),
         ))
     }
 
-    fn transfer_state(&self, _: usize) -> Result<Self::Payload, eredu_core::BackendFailure> {
+    fn transfer_state(
+        &self,
+        _: usize,
+    ) -> Result<Self::Payload, oi_kit_inference_core::BackendFailure> {
         unreachable!("fixture has only paged key/value state")
     }
 }
@@ -3480,14 +3558,14 @@ struct ReferenceTextMechanisms {
     prompt_cache: bool,
 }
 
-impl eredu_runtime::replicated_session::ReplicatedTextSnapshotPrimitives<FakeBackend>
+impl oi_kit_inference_runtime::replicated_session::ReplicatedTextSnapshotPrimitives<FakeBackend>
     for ReferenceTextMechanisms
 {
     fn estimate_snapshot_state(
         &self,
         _: &Self::State,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
-        Some(eredu_core::execution_control::SnapshotEstimate {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
+        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
             retained_bytes: 64,
             copy_bytes: 64,
         })
@@ -3495,8 +3573,8 @@ impl eredu_runtime::replicated_session::ReplicatedTextSnapshotPrimitives<FakeBac
     fn estimate_reset_state(
         &self,
         _: &Self::State,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
-        Some(eredu_core::execution_control::SnapshotEstimate {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
+        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
             retained_bytes: 64,
             copy_bytes: 64,
         })
@@ -3515,7 +3593,7 @@ impl eredu_runtime::replicated_session::ReplicatedTextSnapshotPrimitives<FakeBac
 
 struct InMemoryUnitBinding(ReplicatedSessionCounters);
 
-impl eredu_runtime::WeightResidencyStorage for InMemoryUnitBinding {
+impl oi_kit_inference_runtime::WeightResidencyStorage for InMemoryUnitBinding {
     type Owner = ();
 }
 
@@ -3524,20 +3602,20 @@ struct InMemoryUnitStorage {
     unit_count: usize,
 }
 
-impl eredu_runtime::BindReplicatedParameterStorage<FakeBackend> for InMemoryUnitBinding {
+impl oi_kit_inference_runtime::BindReplicatedParameterStorage<FakeBackend> for InMemoryUnitBinding {
     type Storage = InMemoryUnitStorage;
     type WeightStorage = InMemoryUnitBinding;
 
     fn bind<A, S>(
         self,
-        prepared: Option<eredu_runtime::PreparedReplicatedParameterBindings>,
-        _: eredu_runtime::ReplicatedWeightOptions<InMemoryUnitBinding>,
+        prepared: Option<oi_kit_inference_runtime::PreparedReplicatedParameterBindings>,
+        _: oi_kit_inference_runtime::ReplicatedWeightOptions<InMemoryUnitBinding>,
         _: &mut A,
-        selected: &eredu_runtime::SelectedReplicatedTextRealization,
-    ) -> Result<Self::Storage, eredu_core::BackendFailure>
+        selected: &oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    ) -> Result<Self::Storage, oi_kit_inference_core::BackendFailure>
     where
-        S: eredu_runtime::RuntimeState<FakeBackend>,
-        A: eredu_runtime::LayeredArchitecture<FakeBackend, S>,
+        S: oi_kit_inference_runtime::RuntimeState<FakeBackend>,
+        A: oi_kit_inference_runtime::LayeredArchitecture<FakeBackend, S>,
     {
         assert!(prepared.is_none());
         Ok(InMemoryUnitStorage {
@@ -3547,17 +3625,22 @@ impl eredu_runtime::BindReplicatedParameterStorage<FakeBackend> for InMemoryUnit
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<FakeBackend> for FakeBackend {
+impl oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<FakeBackend>
+    for FakeBackend
+{
     fn parameter_target(
         _: &FakeTensor,
-    ) -> Option<eredu_core::checkpoint_mechanisms::ParameterBindingTarget> {
+    ) -> Option<oi_kit_inference_core::checkpoint_mechanisms::ParameterBindingTarget> {
         None
     }
 
     fn lower_mxfp4(
-        _: eredu_checkpoint::recipe::DerivedWeightRecipe,
-        _: &dyn eredu_checkpoint::store::CheckpointSource,
-    ) -> Result<eredu_checkpoint::recipe::DerivedWeightRecipe, eredu_core::BackendFailure> {
+        _: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        _: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+    ) -> Result<
+        oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        oi_kit_inference_core::BackendFailure,
+    > {
         unreachable!("preinstalled fixture parameters do not lower recipes")
     }
 
@@ -3565,36 +3648,36 @@ impl eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<FakeBackend> 
         _: &(),
     ) -> Result<
         Box<
-            dyn eredu_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend
+            dyn oi_kit_inference_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend
                 + '_,
         >,
-        eredu_core::BackendFailure,
-    > {
+        oi_kit_inference_core::BackendFailure,
+    >{
         unreachable!("preinstalled fixture parameters are never transformed")
     }
 }
 
-impl eredu_runtime::replicated_session::ReplicatedUnitBinding<FakeBackend, FakeUnit>
+impl oi_kit_inference_runtime::replicated_session::ReplicatedUnitBinding<FakeBackend, FakeUnit>
     for ReferenceTextMechanisms
 {
     type PolicyError = &'static str;
     type Policy = RecordingPolicy;
 }
 
-struct ReferenceLiveCache(eredu_runtime::PagedCacheOptions);
+struct ReferenceLiveCache(oi_kit_inference_runtime::PagedCacheOptions);
 
-impl eredu_runtime::cache::live::SelectedLiveCache for ReferenceLiveCache {
+impl oi_kit_inference_runtime::cache::live::SelectedLiveCache for ReferenceLiveCache {
     fn open(
-        selected: &eredu_runtime::SelectedStateRealization,
-    ) -> Result<Option<Self>, eredu_core::BackendFailure> {
+        selected: &oi_kit_inference_runtime::SelectedStateRealization,
+    ) -> Result<Option<Self>, oi_kit_inference_core::BackendFailure> {
         selected
             .paging_options()
             .map(|options| options.cloned().map(Self))
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 }
 
-impl eredu_runtime::replicated_session::ReplicatedTextState<FakeBackend>
+impl oi_kit_inference_runtime::replicated_session::ReplicatedTextState<FakeBackend>
     for ReferenceTextMechanisms
 {
     type State = DeviceState<FakeBackend, FakeLayerState>;
@@ -3609,9 +3692,9 @@ impl eredu_runtime::replicated_session::ReplicatedTextState<FakeBackend>
 
     fn allocate_state(
         &mut self,
-        selected: &eredu_runtime::state::StateAllocation<'_>,
+        selected: &oi_kit_inference_runtime::state::StateAllocation<'_>,
         cache: Option<Self::LiveCache>,
-        _: Option<eredu_core::cache::CacheRankIdentity>,
+        _: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         _: usize,
         _: &(),
     ) -> Result<Self::State, Self::Error> {
@@ -3651,11 +3734,11 @@ impl eredu_runtime::replicated_session::ReplicatedTextState<FakeBackend>
     fn install_restored_cache(
         &mut self,
         restored: BTreeMap<usize, i32>,
-        _: Option<eredu_core::cache::CacheRankIdentity>,
+        _: Option<oi_kit_inference_core::cache::CacheRankIdentity>,
         global_layer_start: usize,
         _: i32,
         _: &[i32],
-        selected: &eredu_runtime::state::StateAllocation<'_>,
+        selected: &oi_kit_inference_runtime::state::StateAllocation<'_>,
     ) -> Result<Self::State, Self::Error> {
         if !self.prompt_cache {
             return Err("prompt cache is not selected by this fixture");
@@ -3673,7 +3756,7 @@ impl eredu_runtime::replicated_session::ReplicatedTextState<FakeBackend>
     fn cache_export(
         &mut self,
         state: &mut Self::State,
-        descriptor: &eredu_core::cache::PromptCacheDescriptor,
+        descriptor: &oi_kit_inference_core::cache::PromptCacheDescriptor,
         layer_frontiers: &[i32],
     ) -> Result<Self::CacheExport, Self::Error> {
         if !self.prompt_cache {
@@ -3684,26 +3767,30 @@ impl eredu_runtime::replicated_session::ReplicatedTextState<FakeBackend>
             .iter()
             .enumerate()
             .map(|(layer, &frontier)| {
-                let tensor = eredu_core::cache::mechanisms::PromptCacheTensorLayout::new(
-                    vec![batch, 1, frontier, 1],
-                    "Float32".into(),
-                )
-                .map_err(|_| "invalid cache tensor")?;
-                Ok(eredu_core::cache::mechanisms::PromptCacheExportBlock {
-                    id: eredu_core::cache::CacheBlockId {
-                        session_id: 1,
-                        global_layer: descriptor.global_layer_start() + layer,
-                        representation: eredu_core::cache::CacheRepresentation::KeyValue,
-                        start: 0,
-                        end: i64::from(frontier),
-                        rank: descriptor.topology().cache_rank_identity(),
+                let tensor =
+                    oi_kit_inference_core::cache::mechanisms::PromptCacheTensorLayout::new(
+                        vec![batch, 1, frontier, 1],
+                        "Float32".into(),
+                    )
+                    .map_err(|_| "invalid cache tensor")?;
+                Ok(
+                    oi_kit_inference_core::cache::mechanisms::PromptCacheExportBlock {
+                        id: oi_kit_inference_core::cache::CacheBlockId {
+                            session_id: 1,
+                            global_layer: descriptor.global_layer_start() + layer,
+                            representation:
+                                oi_kit_inference_core::cache::CacheRepresentation::KeyValue,
+                            start: 0,
+                            end: i64::from(frontier),
+                            rank: descriptor.topology().cache_rank_identity(),
+                        },
+                        tensors: [tensor.clone(), tensor],
                     },
-                    tensors: [tensor.clone(), tensor],
-                })
+                )
             })
             .collect::<Result<Vec<_>, &'static str>>()?;
         Ok(ReferenceCacheExport {
-            inventory: eredu_core::cache::mechanisms::PromptCacheExportInventory {
+            inventory: oi_kit_inference_core::cache::mechanisms::PromptCacheExportInventory {
                 block_size_tokens: FIXTURE_CACHE_BLOCK_TOKENS,
                 blocks,
                 states: Vec::new(),
@@ -3725,18 +3812,20 @@ impl eredu_runtime::replicated_session::ReplicatedTextState<FakeBackend>
         Ok(state.as_ref().iter().map(|layer| layer.0).collect())
     }
 
-    fn parameter_storage_error(_: eredu_core::BackendFailure) -> Self::Error {
+    fn parameter_storage_error(_: oi_kit_inference_core::BackendFailure) -> Self::Error {
         "parameter storage binding failed"
     }
 }
 
-impl eredu_runtime::replicated_session::ReplicatedTextPrimitives<FakeBackend>
+impl oi_kit_inference_runtime::replicated_session::ReplicatedTextPrimitives<FakeBackend>
     for ReferenceTextMechanisms
 {
     fn prebound_materialization_report(
         &mut self,
-    ) -> Result<Option<eredu_checkpoint::quantization::WeightMaterializationReport>, Self::Error>
-    {
+    ) -> Result<
+        Option<oi_kit_inference_checkpoint::quantization::WeightMaterializationReport>,
+        Self::Error,
+    > {
         self.counters
             .update(|counts| counts.materialization_reports += 1);
         if self.fail_construction_report {
@@ -3744,7 +3833,7 @@ impl eredu_runtime::replicated_session::ReplicatedTextPrimitives<FakeBackend>
         }
         let tasks = self.tasks.borrow();
         Ok(Some(
-            eredu_checkpoint::quantization::WeightMaterializationReport {
+            oi_kit_inference_checkpoint::quantization::WeightMaterializationReport {
                 transformed_weights: tasks
                     .iter()
                     .filter(|task| {
@@ -3763,13 +3852,15 @@ impl eredu_runtime::replicated_session::ReplicatedTextPrimitives<FakeBackend>
 
     type Parameters = FakeBackend;
 
-    fn parameter_source(&self) -> Option<eredu_checkpoint::store::SharedCheckpointSource> {
+    fn parameter_source(
+        &self,
+    ) -> Option<oi_kit_inference_checkpoint::store::SharedCheckpointSource> {
         None
     }
 
     fn observe_prebound_parameter_tasks(
         &mut self,
-        task_partition: &eredu_runtime::ReplicatedTextMaterializationPartitionPlan,
+        task_partition: &oi_kit_inference_runtime::ReplicatedTextMaterializationPartitionPlan,
         tasks: &[ReplicatedTextMaterializationTask],
     ) {
         if let Some(recorded) = &self.prepared_partition {
@@ -3838,7 +3929,7 @@ impl eredu_runtime::replicated_session::ReplicatedTextPrimitives<FakeBackend>
 }
 
 impl
-    eredu_runtime::bounded_execution::units::BindResidentPolicy<
+    oi_kit_inference_runtime::bounded_execution::units::BindResidentPolicy<
         FakeBackend,
         FakeUnit,
         InMemoryUnitStorage,
@@ -3848,7 +3939,7 @@ impl
         storage: InMemoryUnitStorage,
         units: Vec<FakeUnit>,
         _: &(),
-    ) -> Result<Self, eredu_core::BackendFailure> {
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         storage
             .counters
             .update(|counts| counts.resident_policies += 1);
@@ -3856,8 +3947,11 @@ impl
     }
 }
 
-impl eredu_runtime::bounded_execution::units::BindBoundedPolicy<FakeUnit, InMemoryUnitStorage>
-    for RecordingPolicy
+impl
+    oi_kit_inference_runtime::bounded_execution::units::BindBoundedPolicy<
+        FakeUnit,
+        InMemoryUnitStorage,
+    > for RecordingPolicy
 {
     fn bind_bounded(storage: InMemoryUnitStorage) -> Self {
         storage
@@ -3881,8 +3975,8 @@ fn try_select_reference_text(
     residency: LayerWeightResidency,
     denied: Option<DeniedReferenceMechanism>,
 ) -> Result<
-    eredu_runtime::SelectedReplicatedTextRealization,
-    eredu_runtime::ReplicatedTextSelectionError,
+    oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    oi_kit_inference_runtime::ReplicatedTextSelectionError,
 > {
     try_select_reference_text_with_completion(
         architecture,
@@ -3902,14 +3996,15 @@ fn try_select_reference_text_with_completion(
     chunked_request: bool,
     cache_policy: CacheResidencyPolicy,
 ) -> Result<
-    eredu_runtime::SelectedReplicatedTextRealization,
-    eredu_runtime::ReplicatedTextSelectionError,
+    oi_kit_inference_runtime::SelectedReplicatedTextRealization,
+    oi_kit_inference_runtime::ReplicatedTextSelectionError,
 > {
     let graph = architecture.execution_graph().unwrap();
     let units = ExecutionUnitLayout::new(&graph, [architecture.invocation_count]).unwrap();
     let state_layout = architecture.state_layout().unwrap();
-    let source =
-        eredu_checkpoint::SourceTensorEncoding::Safetensors(eredu_checkpoint::StoredDtype::F32);
+    let source = oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(
+        oi_kit_inference_checkpoint::StoredDtype::F32,
+    );
     let parameter = ReplicatedTextParameterRequirement::new(
         "decoder.weight",
         vec!["decoder.weight".into()],
@@ -3926,19 +4021,19 @@ fn try_select_reference_text_with_completion(
         Some(source.clone()),
         Some(vec![1, 1]),
         vec![1, 1],
-        eredu_checkpoint::LinearFormat::Dense,
+        oi_kit_inference_checkpoint::LinearFormat::Dense,
         ReplicatedTextParameterRole::LinearWeight,
         ReplicatedTextParameterOwner::ExecutionUnit {
             group: "decoder".into(),
             unit: 0,
         },
         ReplicatedTextParameterPresence::Required,
-        eredu_runtime::ParameterTransformConstraint::None,
+        oi_kit_inference_runtime::ParameterTransformConstraint::None,
     )
     .unwrap();
     let lowering = WeightLoweringCapability::new(
         parameter
-            .lowering_descriptor(eredu_checkpoint::LinearFormat::Dense)
+            .lowering_descriptor(oi_kit_inference_checkpoint::LinearFormat::Dense)
             .unwrap(),
         WeightLoweringKind::Direct,
     );
@@ -3953,7 +4048,7 @@ fn try_select_reference_text_with_completion(
         vec![parameter],
     )
     .unwrap()
-    .with_floating_state_source(eredu_core::checkpoint::TensorDtype::F32)
+    .with_floating_state_source(oi_kit_inference_core::checkpoint::TensorDtype::F32)
     .with_chunked_prefill(chunked_request);
     let component_mechanisms = if denied == Some(DeniedReferenceMechanism::State) {
         Vec::new()
@@ -3980,8 +4075,8 @@ fn try_select_reference_text_with_completion(
     };
     let state_mechanisms = StateMechanismCapabilities::new(component_mechanisms)
         .with_floating_state_dtype(
-            eredu_core::checkpoint::TensorDtype::F32,
-            eredu_runtime::StateStorageDtype::F32,
+            oi_kit_inference_core::checkpoint::TensorDtype::F32,
+            oi_kit_inference_runtime::StateStorageDtype::F32,
         )
         .with_transactions(true, true)
         .with_reset(true)
@@ -3996,9 +4091,9 @@ fn try_select_reference_text_with_completion(
         ]
     };
     let session_capabilities = if denied == Some(DeniedReferenceMechanism::Observation) {
-        eredu_core::SessionCapabilities::default()
+        oi_kit_inference_core::SessionCapabilities::default()
     } else {
-        eredu_core::SessionCapabilities::new(false, true, true)
+        oi_kit_inference_core::SessionCapabilities::new(false, true, true)
     };
     let capabilities = BackendMechanismCapabilities::new(
         NeuralOperatorCapabilities::NONE,
@@ -4011,7 +4106,9 @@ fn try_select_reference_text_with_completion(
     .with_prompt_cache(denied != Some(DeniedReferenceMechanism::Persistence))
     .with_exact_completion(denied != Some(DeniedReferenceMechanism::Completion));
     let request = ReplicatedTextSelectionRequest::new(residency, cache_policy)
-        .with_session(eredu_core::SessionCapabilities::new(false, true, true))
+        .with_session(oi_kit_inference_core::SessionCapabilities::new(
+            false, true, true,
+        ))
         .with_exact_completion(exact_completion)
         .with_prompt_cache(true);
     select_replicated_text_realization(&requirements, &request, &capabilities)
@@ -4020,13 +4117,13 @@ fn try_select_reference_text_with_completion(
 fn selected_reference_text(
     architecture: &OrdinaryTextFixture,
     residency: LayerWeightResidency,
-) -> eredu_runtime::SelectedReplicatedTextRealization {
+) -> oi_kit_inference_runtime::SelectedReplicatedTextRealization {
     try_select_reference_text(architecture, residency, None).unwrap()
 }
 
 fn selected_reference_text_with_cache(
     architecture: &OrdinaryTextFixture,
-) -> eredu_runtime::SelectedReplicatedTextRealization {
+) -> oi_kit_inference_runtime::SelectedReplicatedTextRealization {
     try_select_reference_text_with_completion(
         architecture,
         LayerWeightResidency::FullyResident,
@@ -4040,9 +4137,9 @@ fn selected_reference_text_with_cache(
 
 struct FinalOutputReplacement;
 
-impl eredu_runtime::ActivationObserver<FakeTensor, Error> for FinalOutputReplacement {
+impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error> for FinalOutputReplacement {
     fn observe(&mut self, path: &str, _: &FakeTensor) -> Result<(), Error> {
-        if path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH {
+        if path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH {
             PARTITION_COMMIT_TRACE.with(|trace| {
                 if let Some(trace) = trace.borrow().as_ref() {
                     trace.borrow_mut().push("observe");
@@ -4053,15 +4150,18 @@ impl eredu_runtime::ActivationObserver<FakeTensor, Error> for FinalOutputReplace
     }
 
     fn intervene(&mut self, path: &str, _: &FakeTensor) -> Result<Option<FakeTensor>, Error> {
-        Ok((path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH).then(|| FakeTensor(vec![99])))
+        Ok(
+            (path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH)
+                .then(|| FakeTensor(vec![99])),
+        )
     }
 }
 
 struct CommitOrderingObserver;
 
-impl eredu_runtime::ActivationObserver<FakeTensor, Error> for CommitOrderingObserver {
+impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error> for CommitOrderingObserver {
     fn observe(&mut self, path: &str, _: &FakeTensor) -> Result<(), Error> {
-        if path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH {
+        if path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH {
             PARTITION_COMMIT_TRACE.with(|trace| {
                 if let Some(trace) = trace.borrow().as_ref() {
                     trace.borrow_mut().push("observe");
@@ -4084,7 +4184,7 @@ struct ReferencePartitionExecutor {
 }
 
 impl
-    eredu_runtime::parameter_operations::LayeredParameterOwner<
+    oi_kit_inference_runtime::parameter_operations::LayeredParameterOwner<
         FakeBackend,
         DeviceState<FakeBackend, FakeLayerState>,
     > for ReferencePartitionExecutor
@@ -4120,12 +4220,12 @@ impl
         context: &(),
     ) -> Result<Option<O::Output>, Error>
     where
-        O: eredu_runtime::PredictionTargetOperation<
+        O: oi_kit_inference_runtime::PredictionTargetOperation<
             OrdinaryTextFixture,
             FakeBackend,
             DeviceState<FakeBackend, FakeLayerState>,
         >,
-        X: eredu_runtime::PredictionTargetTransport<FakeBackend>,
+        X: oi_kit_inference_runtime::PredictionTargetTransport<FakeBackend>,
     {
         operation
             .apply_with_transport(&mut self.architecture, state, None, transport, context)
@@ -4139,7 +4239,7 @@ impl
             DeviceState<FakeBackend, FakeLayerState>,
         >>::Input<'a>,
         _: &mut DeviceState<FakeBackend, FakeLayerState>,
-        _: eredu_runtime::ExpertPass,
+        _: oi_kit_inference_runtime::ExpertPass,
         _: &(),
     ) -> Result<Self::Pass<'a>, Error> {
         Ok(ReferencePartitionPass {
@@ -4152,7 +4252,9 @@ impl
         Ok(false)
     }
 
-    fn execute_group<O: eredu_runtime::ActivationObserver<FakeTensor, Error> + ?Sized>(
+    fn execute_group<
+        O: oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error> + ?Sized,
+    >(
         &mut self,
         pass: &mut Self::Pass<'_>,
         driver: &LayeredPartitionDriver,
@@ -4199,26 +4301,26 @@ impl
     fn boundary_values(
         &mut self,
         _: &mut Self::Pass<'_>,
-        _: &eredu_runtime::PartitionBoundaryRoute,
-        _: &eredu_runtime::ResolvedBoundaryWireSchema,
+        _: &oi_kit_inference_runtime::PartitionBoundaryRoute,
+        _: &oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
         _: bool,
         _: &(),
-    ) -> Result<Vec<eredu_runtime::ArchitectureBoundaryValue<FakeTensor>>, Error> {
+    ) -> Result<Vec<oi_kit_inference_runtime::ArchitectureBoundaryValue<FakeTensor>>, Error> {
         Err(Error::backend("reference path has no pipeline boundary"))
     }
 
     fn boundary_schema(
         &self,
         _: &Self::Pass<'_>,
-        _: &eredu_runtime::PartitionBoundaryRoute,
-    ) -> Result<eredu_runtime::ResolvedBoundaryWireSchema, Error> {
+        _: &oi_kit_inference_runtime::PartitionBoundaryRoute,
+    ) -> Result<oi_kit_inference_runtime::ResolvedBoundaryWireSchema, Error> {
         Err(Error::backend("reference path has no pipeline boundary"))
     }
 
     fn accept_boundary(
         &mut self,
         _: &mut Self::Pass<'_>,
-        _: eredu_runtime::ReceivedPartitionBoundary<FakeTensor>,
+        _: oi_kit_inference_runtime::ReceivedPartitionBoundary<FakeTensor>,
     ) -> Result<(), Error> {
         Err(Error::backend("reference path has no pipeline boundary"))
     }
@@ -4241,14 +4343,14 @@ struct PipelineDestinationExecutor {
     architecture: OrdinaryTextFixture,
     unit: FakeUnit,
     trace: Rc<RefCell<Vec<&'static str>>>,
-    boundary: eredu_runtime::ResolvedBoundaryWireSchema,
+    boundary: oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
     send_boundary: bool,
     fail_boundary_values: bool,
     swap_auxiliary_roles: bool,
 }
 
 impl
-    eredu_runtime::parameter_operations::LayeredParameterOwner<
+    oi_kit_inference_runtime::parameter_operations::LayeredParameterOwner<
         FakeBackend,
         DeviceState<FakeBackend, FakeLayerState>,
     > for PipelineDestinationExecutor
@@ -4283,7 +4385,7 @@ impl
             DeviceState<FakeBackend, FakeLayerState>,
         >>::Input<'a>,
         _: &mut DeviceState<FakeBackend, FakeLayerState>,
-        _: eredu_runtime::ExpertPass,
+        _: oi_kit_inference_runtime::ExpertPass,
         _: &(),
     ) -> Result<Self::Pass<'a>, Error> {
         Ok(ReferencePartitionPass {
@@ -4296,7 +4398,9 @@ impl
         Ok(false)
     }
 
-    fn execute_group<O: eredu_runtime::ActivationObserver<FakeTensor, Error> + ?Sized>(
+    fn execute_group<
+        O: oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error> + ?Sized,
+    >(
         &mut self,
         pass: &mut Self::Pass<'_>,
         driver: &LayeredPartitionDriver,
@@ -4350,22 +4454,24 @@ impl
         &mut self,
         pass: &mut Self::Pass<'_>,
         _: &PartitionBoundaryRoute,
-        _: &eredu_runtime::ResolvedBoundaryWireSchema,
+        _: &oi_kit_inference_runtime::ResolvedBoundaryWireSchema,
         source: bool,
         _: &(),
-    ) -> Result<Vec<eredu_runtime::ArchitectureBoundaryValue<FakeTensor>>, Error> {
+    ) -> Result<Vec<oi_kit_inference_runtime::ArchitectureBoundaryValue<FakeTensor>>, Error> {
         if source {
             if !self.send_boundary {
                 return Err(Error::backend("destination fixture was asked to send"));
             }
             self.trace.borrow_mut().push("send");
-            return Ok(vec![eredu_runtime::ArchitectureBoundaryValue::new(
-                "hidden",
-                pass.output
-                    .clone()
-                    .ok_or_else(|| Error::backend("middle-stage fixture has no output"))?,
-            )
-            .map_err(|error| Error::backend(error.to_string()))?]);
+            return Ok(vec![
+                oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                    "hidden",
+                    pass.output
+                        .clone()
+                        .ok_or_else(|| Error::backend("middle-stage fixture has no output"))?,
+                )
+                .map_err(|error| Error::backend(error.to_string()))?,
+            ]);
         }
         self.trace.borrow_mut().push("receive");
         if self.fail_boundary_values {
@@ -4373,33 +4479,44 @@ impl
         }
         if self.swap_auxiliary_roles {
             return Ok(vec![
-                eredu_runtime::ArchitectureBoundaryValue::new("hidden", FakeTensor(vec![77]))
-                    .unwrap(),
-                eredu_runtime::ArchitectureBoundaryValue::new("second", FakeTensor(vec![77]))
-                    .unwrap(),
-                eredu_runtime::ArchitectureBoundaryValue::new("first", FakeTensor(vec![77]))
-                    .unwrap(),
+                oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                    "hidden",
+                    FakeTensor(vec![77]),
+                )
+                .unwrap(),
+                oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                    "second",
+                    FakeTensor(vec![77]),
+                )
+                .unwrap(),
+                oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                    "first",
+                    FakeTensor(vec![77]),
+                )
+                .unwrap(),
             ]);
         }
-        Ok(vec![eredu_runtime::ArchitectureBoundaryValue::new(
-            "hidden",
-            FakeTensor(vec![77]),
-        )
-        .map_err(|error| Error::backend(error.to_string()))?])
+        Ok(vec![
+            oi_kit_inference_runtime::ArchitectureBoundaryValue::new(
+                "hidden",
+                FakeTensor(vec![77]),
+            )
+            .map_err(|error| Error::backend(error.to_string()))?,
+        ])
     }
 
     fn boundary_schema(
         &self,
         _: &Self::Pass<'_>,
         _: &PartitionBoundaryRoute,
-    ) -> Result<eredu_runtime::ResolvedBoundaryWireSchema, Error> {
+    ) -> Result<oi_kit_inference_runtime::ResolvedBoundaryWireSchema, Error> {
         Ok(self.boundary.clone())
     }
 
     fn accept_boundary(
         &mut self,
         pass: &mut Self::Pass<'_>,
-        boundary: eredu_runtime::ReceivedPartitionBoundary<FakeTensor>,
+        boundary: oi_kit_inference_runtime::ReceivedPartitionBoundary<FakeTensor>,
     ) -> Result<(), Error> {
         let (_, _, mut values) = boundary.into_parts();
         self.trace.borrow_mut().push("accept");
@@ -4422,45 +4539,55 @@ impl
 struct IndependentAdmissionAdapter;
 
 impl IndependentAdmissionAdapter {
-    fn admit(&self, residency: LayerWeightResidency) -> eredu_core::PreparationAdmission {
+    fn admit(
+        &self,
+        residency: LayerWeightResidency,
+    ) -> oi_kit_inference_core::PreparationAdmission {
         let residency = match residency {
-            LayerWeightResidency::FullyResident => eredu_core::ResidencyRequest::FullyResident,
-            LayerWeightResidency::LayerwiseHost(_) => eredu_core::ResidencyRequest::LayerwiseHost,
+            LayerWeightResidency::FullyResident => {
+                oi_kit_inference_core::ResidencyRequest::FullyResident
+            }
+            LayerWeightResidency::LayerwiseHost(_) => {
+                oi_kit_inference_core::ResidencyRequest::LayerwiseHost
+            }
             LayerWeightResidency::DenseDiskStream(_) => {
-                eredu_core::ResidencyRequest::DenseDiskStream
+                oi_kit_inference_core::ResidencyRequest::DenseDiskStream
             }
             _ => panic!("independent adapter received an unknown residency mechanism"),
         };
-        let policy = eredu_core::PreparationPolicy::new(None, residency)
-            .with_required_session_capabilities(eredu_core::SessionCapabilities::new(
+        let policy = oi_kit_inference_core::PreparationPolicy::new(None, residency)
+            .with_required_session_capabilities(oi_kit_inference_core::SessionCapabilities::new(
                 true, true, true,
             ));
-        let request = eredu_core::PreparationAdmissionRequest::new(
-            eredu_core::LoadingProtocol::Model,
-            eredu_core::ArtifactFormat::SafeTensors,
+        let request = oi_kit_inference_core::PreparationAdmissionRequest::new(
+            oi_kit_inference_core::LoadingProtocol::Model,
+            oi_kit_inference_core::ArtifactFormat::SafeTensors,
             policy,
-            eredu_core::ArchitecturePreparationCapabilities::new(
+            oi_kit_inference_core::ArchitecturePreparationCapabilities::new(
                 false,
                 false,
                 false,
                 false,
                 false,
-                eredu_core::InputModalities::TEXT,
+                oi_kit_inference_core::InputModalities::TEXT,
             ),
         )
         .with_exact_completion(true);
-        let mechanisms = eredu_core::PreparationMechanismCapabilities::new(true, false)
+        let mechanisms = oi_kit_inference_core::PreparationMechanismCapabilities::new(true, false)
             .with_residency(residency, true)
-            .with_input_modalities(eredu_core::InputModalities::TEXT)
+            .with_input_modalities(oi_kit_inference_core::InputModalities::TEXT)
             .with_exact_completion(true)
-            .with_session(eredu_core::SessionCapabilities::new(true, true, true));
-        eredu_core::admit_preparation(request, mechanisms).unwrap()
+            .with_session(oi_kit_inference_core::SessionCapabilities::new(
+                true, true, true,
+            ));
+        oi_kit_inference_core::admit_preparation(request, mechanisms).unwrap()
     }
 }
 
-fn prepared_resource_query() -> eredu_runtime::execution_resources::PreparedResourceQuery {
-    use eredu_core::{resources::ResourceIdentity, Observed};
-    eredu_runtime::execution_resources::PreparedResourceQuery {
+fn prepared_resource_query() -> oi_kit_inference_runtime::execution_resources::PreparedResourceQuery
+{
+    use oi_kit_inference_core::{resources::ResourceIdentity, Observed};
+    oi_kit_inference_runtime::execution_resources::PreparedResourceQuery {
         scope: ResourceIdentity {
             scope: "neutral-session-fixture".into(),
             key: "target".into(),
@@ -4532,7 +4659,7 @@ fn production_replicated_text_constructor_executes_reference_mechanisms() {
         let admission = adapter.admit(residency);
         assert_eq!(
             admission.session_capabilities(),
-            eredu_core::SessionCapabilities::new(true, true, true)
+            oi_kit_inference_core::SessionCapabilities::new(true, true, true)
         );
         let counters = ReplicatedSessionCounters::default();
         let architecture = OrdinaryTextFixture {
@@ -4580,10 +4707,9 @@ fn production_replicated_text_constructor_executes_reference_mechanisms() {
             .describe_prepared_resources(&prepared_resource_query())
             .unwrap();
         assert!(described.allocations.iter().any(|allocation| {
-            allocation
-                .uses
-                .iter()
-                .any(|usage| usage.role == eredu_core::resources::ResourceRole::MutableState)
+            allocation.uses.iter().any(|usage| {
+                usage.role == oi_kit_inference_core::resources::ResourceRole::MutableState
+            })
         }));
         assert_eq!(
             described,
@@ -4691,9 +4817,9 @@ fn production_replicated_text_constructor_executes_reference_mechanisms() {
         let complete = session
             .sequence_output_with_observer(
                 &FakeTensor(vec![11, 17]),
-                eredu_runtime::ExpertPass::Decode,
+                oi_kit_inference_runtime::ExpertPass::Decode,
                 &(),
-                &mut eredu_runtime::NoopObserver,
+                &mut oi_kit_inference_runtime::NoopObserver,
             )
             .unwrap();
         assert_eq!(complete, FakeTensor(vec![11, 17, 5]));
@@ -4821,20 +4947,20 @@ fn prediction_target_capture_uses_one_authoritative_transaction_and_publication(
     assert_eq!(session.report().unwrap().state_report(), &[1]);
     assert_eq!(lane.as_ref()[0].0, 1);
 
-    let descriptor = eredu_core::cache::PromptCacheDescriptor::from_model_identity(
+    let descriptor = oi_kit_inference_core::cache::PromptCacheDescriptor::from_model_identity(
         prompt_model_identity,
         "prediction-target-fixture",
         "tokens:[1,2]",
         1,
     )
     .unwrap();
-    let cache = eredu_runtime::MemoryPromptCacheStore::new(1 << 20);
+    let cache = oi_kit_inference_runtime::MemoryPromptCacheStore::new(1 << 20);
     session
         .save_prompt_cache(
             &cache,
             descriptor.clone(),
             &[1, 2],
-            &eredu_core::cache::PromptCacheOptions::default(),
+            &oi_kit_inference_core::cache::PromptCacheOptions::default(),
             &(),
         )
         .unwrap();
@@ -4865,17 +4991,17 @@ fn observed_prediction_target_reuses_capture_transaction_and_recovers_delivery_f
         fail: bool,
         values: Vec<FakeTensor>,
         events: Vec<&'static str>,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
         counters: ReplicatedSessionCounters,
     }
-    impl eredu_runtime::ActivationObserver<FakeTensor, Error> for Probe {
+    impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error> for Probe {
         fn transactional(&self) -> bool {
             true
         }
         fn prepare_transaction(
             &mut self,
             _: DistributedCommitEpoch,
-            pass: eredu_runtime::ExpertPass,
+            pass: oi_kit_inference_runtime::ExpertPass,
         ) -> Result<(), Error> {
             assert_eq!(pass, self.pass);
             self.events.push("prepare");
@@ -4886,7 +5012,7 @@ fn observed_prediction_target_reuses_capture_transaction_and_recovers_delivery_f
             Ok(())
         }
         fn observe(&mut self, path: &str, value: &FakeTensor) -> Result<(), Error> {
-            if path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH {
+            if path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH {
                 self.values.push(value.clone());
                 self.events.push("observe");
             }
@@ -4897,8 +5023,10 @@ fn observed_prediction_target_reuses_capture_transaction_and_recovers_delivery_f
             path: &str,
             value: &FakeTensor,
         ) -> Result<Option<FakeTensor>, Error> {
-            Ok((path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH)
-                .then(|| FakeTensor(value.0.iter().map(|v| v + 500).collect())))
+            Ok(
+                (path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH)
+                    .then(|| FakeTensor(value.0.iter().map(|v| v + 500).collect())),
+            )
         }
         fn complete_transaction(&mut self, _: DistributedCommitEpoch) -> Result<(), Error> {
             assert!(self.counters.snapshot().completion_attempts > 0);
@@ -4957,9 +5085,9 @@ fn observed_prediction_target_reuses_capture_transaction_and_recovers_delivery_f
             values: Vec::new(),
             events: Vec::new(),
             pass: if prefill {
-                eredu_runtime::ExpertPass::Prefill
+                oi_kit_inference_runtime::ExpertPass::Prefill
             } else {
-                eredu_runtime::ExpertPass::Decode
+                oi_kit_inference_runtime::ExpertPass::Decode
             },
             counters: counters.clone(),
         };
@@ -5079,18 +5207,18 @@ fn production_partitioned_constructor_reuses_session_rollback_and_stateless_rank
         .unwrap()
         .with_completion_policy(test_completion_policy()),
         None,
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         |input, selected, context| {
-            let prepared = eredu_runtime::prepare_default_partitioned_runtime(
+            let prepared = oi_kit_inference_runtime::prepare_default_partitioned_runtime(
                 input,
                 None,
                 LocalModelLayout::default(),
                 None,
                 selected,
-                &eredu_core::cache::PromptCacheTopology::default(),
-                eredu_runtime::PartitionedUnitScope::Owned,
+                &oi_kit_inference_core::cache::PromptCacheTopology::default(),
+                oi_kit_inference_runtime::PartitionedUnitScope::Owned,
                 &[],
                 Default::default(),
                 &mut mechanisms,
@@ -5201,19 +5329,19 @@ fn production_partitioned_constructor_reuses_session_rollback_and_stateless_rank
                 Ok(&tokens),
                 None,
                 &(),
-                &mut eredu_runtime::NoopObserver,
+                &mut oi_kit_inference_runtime::NoopObserver,
             )
         } else {
             session.decode_input_result_with_observer(
                 Ok(&tokens),
                 &(),
-                &mut eredu_runtime::NoopObserver,
+                &mut oi_kit_inference_runtime::NoopObserver,
             )
         };
         let error = result.unwrap_err();
         assert!(matches!(
             error,
-            eredu_runtime::ReplicatedTextSessionError::BeforeStateMutation(_)
+            oi_kit_inference_runtime::ReplicatedTextSessionError::BeforeStateMutation(_)
         ));
         assert!(error
             .to_string()
@@ -5280,7 +5408,7 @@ fn production_partitioned_constructor_reuses_session_rollback_and_stateless_rank
             .unwrap()
             .with_completion_policy(test_completion_policy()),
         None,
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         |_input, selected, _context| {
@@ -5303,7 +5431,7 @@ fn production_partitioned_constructor_reuses_session_rollback_and_stateless_rank
             .unwrap()
             .with_completion_policy(test_completion_policy()),
         None,
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         |input, _selected, _context| {
@@ -5406,7 +5534,7 @@ where
         phase: DistributedExecutionPhase,
         local_success: bool,
         _: &(),
-    ) -> Result<bool, eredu_runtime::PartitionExecutionError> {
+    ) -> Result<bool, oi_kit_inference_runtime::PartitionExecutionError> {
         self.calls.borrow_mut().push((phase, local_success));
         Ok(local_success && phase != self.failed_phase)
     }
@@ -5505,7 +5633,7 @@ where
         local_success: bool,
         descriptor: [u64; 8],
         executor: &(),
-    ) -> Result<bool, eredu_runtime::PartitionExecutionError> {
+    ) -> Result<bool, oi_kit_inference_runtime::PartitionExecutionError> {
         if let Self::Concurrent(concurrent) = self {
             concurrent.coordinator.descriptors.lock().unwrap()[concurrent.rank] = Some(descriptor);
             concurrent.coordinator.rendezvous.wait();
@@ -5533,7 +5661,7 @@ where
         phase: DistributedExecutionPhase,
         local_success: bool,
         executor: &(),
-    ) -> Result<bool, eredu_runtime::PartitionExecutionError> {
+    ) -> Result<bool, oi_kit_inference_runtime::PartitionExecutionError> {
         match self {
             Self::Scripted(scripted) => {
                 scripted.agree_phase(communication, group, phase, local_success, executor)
@@ -5616,7 +5744,7 @@ where
         _: PartitionOutputPublication,
         _: DistributedExecutionPhase,
         _: &(),
-    ) -> Result<FakeTensor, eredu_runtime::PartitionExecutionError> {
+    ) -> Result<FakeTensor, oi_kit_inference_runtime::PartitionExecutionError> {
         PARTITION_COMMIT_TRACE.with(|trace| {
             if let Some(trace) = trace.borrow().as_ref() {
                 trace.borrow_mut().push("publish");
@@ -5628,9 +5756,11 @@ where
             }
         });
         if self.fail {
-            Err(eredu_runtime::PartitionExecutionError::Communication(
-                "injected output publication failure".into(),
-            ))
+            Err(
+                oi_kit_inference_runtime::PartitionExecutionError::Communication(
+                    "injected output publication failure".into(),
+                ),
+            )
         } else {
             Ok(value)
         }
@@ -5639,9 +5769,11 @@ where
 
 struct FailingFinalOutputObserver;
 
-impl eredu_runtime::ActivationObserver<FakeTensor, Error> for FailingFinalOutputObserver {
+impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error>
+    for FailingFinalOutputObserver
+{
     fn observe(&mut self, path: &str, _: &FakeTensor) -> Result<(), Error> {
-        if path == eredu_core::MODEL_LOGITS_OBSERVATION_PATH {
+        if path == oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH {
             Err(Error::backend("injected final output observation failure"))
         } else {
             Ok(())
@@ -5707,7 +5839,7 @@ fn run_partitioned_agreement_rank_with_observer(
     rank: usize,
     local_failure: LocalPartitionFailure,
     agreement: TestPhaseAgreement,
-    observer: Option<&mut dyn eredu_runtime::ActivationObserver<FakeTensor, Error>>,
+    observer: Option<&mut dyn oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error>>,
 ) -> AgreementRun {
     let (mut session, counters, prompt_model_identity) =
         partitioned_agreement_session(rank, local_failure, agreement, false);
@@ -5746,20 +5878,20 @@ fn run_partitioned_agreement_rank_with_observer(
         0
     };
     let cached_outcome = if outcome.is_some_and(DistributedCommitOutcome::is_indeterminate) {
-        let descriptor = eredu_core::cache::PromptCacheDescriptor::from_model_identity(
+        let descriptor = oi_kit_inference_core::cache::PromptCacheDescriptor::from_model_identity(
             prompt_model_identity,
             "fixture-checkpoint",
             "fixture-prefix",
             1,
         )
         .unwrap();
-        let cache = eredu_runtime::MemoryPromptCacheStore::new(1 << 20);
+        let cache = oi_kit_inference_runtime::MemoryPromptCacheStore::new(1 << 20);
         session
             .save_prompt_cache(
                 &cache,
                 descriptor.clone(),
                 &[3],
-                &eredu_core::cache::PromptCacheOptions::default(),
+                &oi_kit_inference_core::cache::PromptCacheOptions::default(),
                 &(),
             )
             .unwrap();
@@ -5790,7 +5922,7 @@ fn partitioned_agreement_session(
 ) -> (
     ReferencePartitionedSession,
     ReplicatedSessionCounters,
-    eredu_core::cache::PromptCacheModelIdentity,
+    oi_kit_inference_core::cache::PromptCacheModelIdentity,
 ) {
     let counters = ReplicatedSessionCounters::default();
     let architecture = OrdinaryTextFixture {
@@ -5833,7 +5965,7 @@ fn partitioned_agreement_session(
         .unwrap()
         .prompt_cache_identity::<FakeBackend, OrdinaryTextFixture>(
             &architecture,
-            eredu_core::cache::PromptCacheTopology::default(),
+            oi_kit_inference_core::cache::PromptCacheTopology::default(),
         )
         .unwrap();
     let group = CollectiveGroupId::new(41);
@@ -5868,7 +6000,7 @@ fn partitioned_agreement_session(
         partition,
         manifest,
         None,
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         |input, _selected, _context| {
@@ -5953,7 +6085,7 @@ fn partitioned_cache_control_session(
     mechanism_available: bool,
 ) -> (
     ReferencePartitionedSession,
-    eredu_core::cache::PromptCacheDescriptor,
+    oi_kit_inference_core::cache::PromptCacheDescriptor,
     Rc<RefCell<Vec<(DistributedExecutionPhase, bool)>>>,
     ReplicatedSessionCounters,
 ) {
@@ -5988,10 +6120,10 @@ fn partitioned_cache_control_session(
         .unwrap()
         .prompt_cache_identity::<FakeBackend, OrdinaryTextFixture>(
             &architecture,
-            eredu_core::cache::PromptCacheTopology::default(),
+            oi_kit_inference_core::cache::PromptCacheTopology::default(),
         )
         .unwrap();
-    let descriptor = eredu_core::cache::PromptCacheDescriptor::from_model_identity(
+    let descriptor = oi_kit_inference_core::cache::PromptCacheDescriptor::from_model_identity(
         identity,
         "fixture-checkpoint",
         "fixture-prefix",
@@ -6036,7 +6168,7 @@ fn partitioned_cache_control_session(
         partition,
         manifest,
         None,
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         |input, _selected, _context| {
@@ -6109,7 +6241,8 @@ fn partitioned_cache_control_session(
 #[test]
 fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
     let directory = tempfile::tempdir().unwrap();
-    let replacement_options = eredu_core::cache::PromptCacheOptions::new(None, true).unwrap();
+    let replacement_options =
+        oi_kit_inference_core::cache::PromptCacheOptions::new(None, true).unwrap();
     let (mut local_failure, descriptor, local_calls, local_counters) =
         partitioned_cache_control_session(
             0,
@@ -6153,14 +6286,18 @@ fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
         true,
     );
     peer.save_prompt_cache(
-        &eredu_runtime::DirectoryPromptCacheStore::new(directory.path().join("cache"), 1 << 20),
+        &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(
+            directory.path().join("cache"),
+            1 << 20,
+        ),
         descriptor.clone(),
         &[1],
-        &eredu_core::cache::PromptCacheOptions::default(),
+        &oi_kit_inference_core::cache::PromptCacheOptions::default(),
         &(),
     )
     .unwrap();
-    let previous = eredu_runtime::inspect_prompt_cache(directory.path().join("cache")).unwrap();
+    let previous =
+        oi_kit_inference_runtime::inspect_prompt_cache(directory.path().join("cache")).unwrap();
     assert!(peer
         .save_prompt_cache_distributed(
             &directory.path().join("cache"),
@@ -6171,7 +6308,7 @@ fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
         )
         .is_err());
     assert_eq!(
-        eredu_runtime::inspect_prompt_cache(directory.path().join("cache")).unwrap(),
+        oi_kit_inference_runtime::inspect_prompt_cache(directory.path().join("cache")).unwrap(),
         previous
     );
     assert_eq!(
@@ -6186,7 +6323,7 @@ fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
     );
     replacement
         .save_prompt_cache(
-            &eredu_runtime::DirectoryPromptCacheStore::new(
+            &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(
                 directory.path().join("replacement"),
                 1 << 20,
             ),
@@ -6197,7 +6334,8 @@ fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
         )
         .unwrap();
     let previous =
-        eredu_runtime::inspect_prompt_cache(directory.path().join("replacement")).unwrap();
+        oi_kit_inference_runtime::inspect_prompt_cache(directory.path().join("replacement"))
+            .unwrap();
     assert!(replacement
         .save_prompt_cache_distributed(
             &directory.path().join("replacement"),
@@ -6208,7 +6346,8 @@ fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
         )
         .is_err());
     assert_eq!(
-        eredu_runtime::inspect_prompt_cache(directory.path().join("replacement")).unwrap(),
+        oi_kit_inference_runtime::inspect_prompt_cache(directory.path().join("replacement"))
+            .unwrap(),
         previous
     );
     assert_eq!(
@@ -6223,19 +6362,20 @@ fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
     );
     successful
         .save_prompt_cache(
-            &eredu_runtime::DirectoryPromptCacheStore::new(
+            &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(
                 directory.path().join("success"),
                 1 << 20,
             ),
             descriptor.clone(),
             &[1],
-            &eredu_core::cache::PromptCacheOptions::default(),
+            &oi_kit_inference_core::cache::PromptCacheOptions::default(),
             &(),
         )
         .unwrap();
-    let old_prefix = eredu_runtime::inspect_prompt_cache(directory.path().join("success"))
-        .unwrap()
-        .prefix_sha256;
+    let old_prefix =
+        oi_kit_inference_runtime::inspect_prompt_cache(directory.path().join("success"))
+            .unwrap()
+            .prefix_sha256;
     let manifest = successful
         .save_prompt_cache_distributed(
             &directory.path().join("success"),
@@ -6248,7 +6388,7 @@ fn distributed_prompt_cache_save_is_reversible_and_fences_one_rank_failures() {
         .unwrap();
     assert_ne!(manifest.prefix_sha256, old_prefix);
     assert_eq!(
-        eredu_runtime::inspect_prompt_cache(directory.path().join("success"))
+        oi_kit_inference_runtime::inspect_prompt_cache(directory.path().join("success"))
             .unwrap()
             .prefix_sha256,
         manifest.prefix_sha256
@@ -6285,10 +6425,13 @@ fn distributed_prompt_cache_load_is_provisional_until_every_rank_succeeds() {
         true,
     );
     peer.save_prompt_cache(
-        &eredu_runtime::DirectoryPromptCacheStore::new(directory.path().join("cache"), 1 << 20),
+        &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(
+            directory.path().join("cache"),
+            1 << 20,
+        ),
         descriptor.clone(),
         &[3],
-        &eredu_core::cache::PromptCacheOptions::default(),
+        &oi_kit_inference_core::cache::PromptCacheOptions::default(),
         &(),
     )
     .unwrap();
@@ -6310,13 +6453,13 @@ fn distributed_prompt_cache_load_is_provisional_until_every_rank_succeeds() {
     );
     successful
         .save_prompt_cache(
-            &eredu_runtime::DirectoryPromptCacheStore::new(
+            &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(
                 directory.path().join("success"),
                 1 << 20,
             ),
             descriptor.clone(),
             &[3],
-            &eredu_core::cache::PromptCacheOptions::default(),
+            &oi_kit_inference_core::cache::PromptCacheOptions::default(),
             &(),
         )
         .unwrap();
@@ -6338,7 +6481,8 @@ fn distributed_prompt_cache_preflight_rejects_wrong_rank_and_input_before_io() {
         true,
     );
     let wrong_topology =
-        eredu_core::cache::PromptCacheTopology::new(Some((2, 1)), None, None, true).unwrap();
+        oi_kit_inference_core::cache::PromptCacheTopology::new(Some((2, 1)), None, None, true)
+            .unwrap();
     let wrong_descriptor = descriptor.with_topology(wrong_topology).unwrap();
     assert!(wrong_rank
         .load_prompt_cache_distributed(
@@ -6360,7 +6504,7 @@ fn distributed_prompt_cache_preflight_rejects_wrong_rank_and_input_before_io() {
         DistributedExecutionPhase::PromptCacheSavePreflight,
         true,
     );
-    let input_identity = eredu_runtime::PreparedInputCacheIdentity::new(
+    let input_identity = oi_kit_inference_runtime::PreparedInputCacheIdentity::new(
         prepared_composite_input(99).identity().clone(),
         composite_content_fingerprint(99),
     )
@@ -6370,7 +6514,7 @@ fn distributed_prompt_cache_preflight_rejects_wrong_rank_and_input_before_io() {
             &directory.path().join("cache"),
             descriptor.clone(),
             &[3],
-            &eredu_core::cache::PromptCacheOptions::default(),
+            &oi_kit_inference_core::cache::PromptCacheOptions::default(),
             &input_identity,
             &(),
         )
@@ -6386,7 +6530,7 @@ fn distributed_prompt_cache_preflight_rejects_wrong_rank_and_input_before_io() {
             &directory.path().join("cache"),
             descriptor,
             &[3],
-            &eredu_core::cache::PromptCacheOptions::default(),
+            &oi_kit_inference_core::cache::PromptCacheOptions::default(),
             &(),
         )
         .is_err());
@@ -6830,7 +6974,7 @@ fn partitioned_runtime_factory_rejects_independent_task_proof_before_factory_wor
             .unwrap()
             .with_completion_policy(test_completion_policy()),
         Some(&[]),
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         move |_input, _selected, _context| {
@@ -6848,7 +6992,7 @@ fn partitioned_runtime_factory_rejects_independent_task_proof_before_factory_wor
 
 #[test]
 fn partitioned_factory_retains_typed_construction_causes_without_publishing_state() {
-    use eredu_runtime::PartitionedRuntimeConstructionError;
+    use oi_kit_inference_runtime::PartitionedRuntimeConstructionError;
     use std::error::Error as _;
 
     for architecture_failure in [false, true] {
@@ -6896,7 +7040,7 @@ fn partitioned_factory_retains_typed_construction_causes_without_publishing_stat
                 .unwrap()
                 .with_completion_policy(test_completion_policy()),
             None,
-            eredu_core::cache::PromptCacheTopology::default(),
+            oi_kit_inference_core::cache::PromptCacheTopology::default(),
             ReplicatedTextOutputSelection::LastSequencePosition,
             &(),
             |_, _, _| {
@@ -7037,8 +7181,8 @@ fn partitioned_runtime_rejects_publication_and_agreement_manifest_perturbations_
 
         assert!(matches!(
             error,
-            eredu_runtime::PartitionExecutionError::OperationNotSelected { operation: actual, .. }
-                | eredu_runtime::PartitionExecutionError::InexactOperationRequirement { operation: actual, .. }
+            oi_kit_inference_runtime::PartitionExecutionError::OperationNotSelected { operation: actual, .. }
+                | oi_kit_inference_runtime::PartitionExecutionError::InexactOperationRequirement { operation: actual, .. }
                 if actual == operation
         ));
         assert_eq!(counters.snapshot().forward_calls, 0);
@@ -7110,7 +7254,7 @@ fn production_partitioned_middle_stage_completes_source_before_send_and_fences_d
             .unwrap()
             .with_completion_policy(test_completion_policy()),
         None,
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         |input, _selected, _context| {
@@ -7289,27 +7433,27 @@ fn assert_destination_preparation_failure_is_agreed_before_transfer(
             NoAuxiliaryBoundarySchema::new(1).wire_schema().unwrap()
         }
         DestinationPreparationFailure::SwappedAuxiliaryRoles => {
-            eredu_runtime::BoundaryWireSchema::new(
+            oi_kit_inference_runtime::BoundaryWireSchema::new(
                 "swapped.fixture",
-                eredu_runtime::BoundaryTensorSpec::primary_activation(1),
+                oi_kit_inference_runtime::BoundaryTensorSpec::primary_activation(1),
                 [
-                    eredu_runtime::BoundaryTensorSpec::new(
+                    oi_kit_inference_runtime::BoundaryTensorSpec::new(
                         "first",
                         [
-                            eredu_runtime::BoundaryTensorDimension::Batch,
-                            eredu_runtime::BoundaryTensorDimension::Sequence,
-                            eredu_runtime::BoundaryTensorDimension::Fixed(1),
+                            oi_kit_inference_runtime::BoundaryTensorDimension::Batch,
+                            oi_kit_inference_runtime::BoundaryTensorDimension::Sequence,
+                            oi_kit_inference_runtime::BoundaryTensorDimension::Fixed(1),
                         ],
-                        eredu_core::communication::BoundaryTensorDtype::Activation,
+                        oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                     ),
-                    eredu_runtime::BoundaryTensorSpec::new(
+                    oi_kit_inference_runtime::BoundaryTensorSpec::new(
                         "second",
                         [
-                            eredu_runtime::BoundaryTensorDimension::Batch,
-                            eredu_runtime::BoundaryTensorDimension::Sequence,
-                            eredu_runtime::BoundaryTensorDimension::Fixed(1),
+                            oi_kit_inference_runtime::BoundaryTensorDimension::Batch,
+                            oi_kit_inference_runtime::BoundaryTensorDimension::Sequence,
+                            oi_kit_inference_runtime::BoundaryTensorDimension::Fixed(1),
                         ],
-                        eredu_core::communication::BoundaryTensorDtype::Activation,
+                        oi_kit_inference_core::communication::BoundaryTensorDtype::Activation,
                     ),
                 ],
             )
@@ -7354,7 +7498,7 @@ fn assert_destination_preparation_failure_is_agreed_before_transfer(
         partition,
         manifest,
         None,
-        eredu_core::cache::PromptCacheTopology::default(),
+        oi_kit_inference_core::cache::PromptCacheTopology::default(),
         ReplicatedTextOutputSelection::LastSequencePosition,
         &(),
         |input, _selected, _context| {
@@ -7676,7 +7820,7 @@ impl Parameterized<FakeTensor> for FakeUnit {
 
 struct GroupedFixture {
     serial: bool,
-    storage: Option<eredu_runtime::ExecutionUnitAddressMap>,
+    storage: Option<oi_kit_inference_runtime::ExecutionUnitAddressMap>,
     static_modules: FakeOperator,
     trace: Vec<(usize, usize)>,
 }
@@ -7739,10 +7883,10 @@ impl ArchitectureParameters<FakeBackend> for GroupedFixture {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Self::DefinitionError> {
-        eredu_runtime::ModelStateIdentity::new(
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Self::DefinitionError> {
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             "fixture",
             "fixture",
             "fixture",
@@ -7828,10 +7972,10 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>> 
     fn state_partition_plan(
         &self,
         _: &StateLayout,
-    ) -> eredu_runtime::ArchitectureStatePartitionPlan {
-        eredu_runtime::ArchitectureStatePartitionPlan::new([
-            eredu_runtime::ArchitectureStatePartitionRule::group_units(2, 0..2),
-            eredu_runtime::ArchitectureStatePartitionRule::output_owner(2..4),
+    ) -> oi_kit_inference_runtime::ArchitectureStatePartitionPlan {
+        oi_kit_inference_runtime::ArchitectureStatePartitionPlan::new([
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(2, 0..2),
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::output_owner(2..4),
         ])
     }
 
@@ -7858,14 +8002,14 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>> 
     fn execution_unit_storage_map(
         &self,
     ) -> Result<
-        eredu_runtime::ExecutionUnitAddressMap,
-        eredu_runtime::ArchitectureExecutionLayoutError<Error>,
+        oi_kit_inference_runtime::ExecutionUnitAddressMap,
+        oi_kit_inference_runtime::ArchitectureExecutionLayoutError<Error>,
     > {
         if let Some(storage) = &self.storage {
             return Ok(storage.clone());
         }
         let layout = self.execution_unit_layout()?;
-        Ok(eredu_runtime::ExecutionUnitAddressMap::new(
+        Ok(oi_kit_inference_runtime::ExecutionUnitAddressMap::new(
             &layout,
             (0..layout.len()).map(|ordinal| {
                 let address = layout.address(ordinal).unwrap();
@@ -7887,13 +8031,14 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>> 
     }
 
     fn group_input_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
-        Ok((group == 2).then(|| eredu_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
+        Ok((group == 2)
+            .then(|| oi_kit_inference_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH.to_owned()))
     }
 
     fn group_output_observation_path(&self, group: usize) -> Result<Option<String>, Self::Error> {
         Ok(match group {
-            0 => Some(eredu_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
-            1 => Some(eredu_core::AUDIO_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
+            0 => Some(oi_kit_inference_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
+            1 => Some(oi_kit_inference_core::AUDIO_PROJECTOR_OUTPUT_OBSERVATION_PATH.to_owned()),
             _ => None,
         })
     }
@@ -7963,7 +8108,7 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>> 
         &mut self,
         group: usize,
         initial: &FakeTensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         _: &mut DeviceState<FakeBackend, FakeLayerState>,
         _: &mut Self::ForwardContext,
         _: &(),
@@ -8211,14 +8356,16 @@ fn partition_extension_uses_stable_groups_ownership_and_boundary_schema() {
     ];
     assert_eq!(drivers[0].state_layout().len(), 1);
     assert_eq!(drivers[1].state_layout().len(), 3);
-    let schema = eredu_runtime::ArchitectureBoundary::wire_schema(partitions[0].boundary_schema())
-        .unwrap()
-        .resolve(1, 1)
-        .unwrap();
+    let schema = oi_kit_inference_runtime::ArchitectureBoundary::wire_schema(
+        partitions[0].boundary_schema(),
+    )
+    .unwrap()
+    .resolve(1, 1)
+    .unwrap();
     assert_eq!(schema.primary().shape(), [1, 1, 8]);
     assert_eq!(
         schema.primary().dtype(),
-        eredu_core::communication::BoundaryTensorDtype::Activation
+        oi_kit_inference_core::communication::BoundaryTensorDtype::Activation
     );
 
     let mut states = drivers.each_ref().map(|driver| {
@@ -8429,7 +8576,7 @@ fn resident_serial_groups_preserve_values_and_state_without_intermediate_submiss
         let (first, second, trace) = if deferred {
             let mut runtime = LayerwiseRuntime::<_, FakeBackend, _, _>::new(
                 architecture,
-                eredu_runtime::ResidentUnitWindow::new(units),
+                oi_kit_inference_runtime::ResidentUnitWindow::new(units),
             );
             let first = runtime.forward(None, &mut state, &()).unwrap();
             let second = runtime.forward(None, &mut state, &()).unwrap();
@@ -8499,13 +8646,13 @@ fn prepared_composite_input(image: i32) -> PreparedModelInput<FakeTensor> {
 }
 
 fn composite_content_fingerprint(image: u8) -> String {
-    eredu_core::MultimodalRequest::new(vec![
-        eredu_core::MultimodalSegment::TokenIds(vec![7]),
-        eredu_core::MultimodalSegment::Media(eredu_core::Media::Image(
-            eredu_core::RgbImage::new(vec![image; 3], 1, 1).unwrap(),
+    oi_kit_inference_core::MultimodalRequest::new(vec![
+        oi_kit_inference_core::MultimodalSegment::TokenIds(vec![7]),
+        oi_kit_inference_core::MultimodalSegment::Media(oi_kit_inference_core::Media::Image(
+            oi_kit_inference_core::RgbImage::new(vec![image; 3], 1, 1).unwrap(),
         )),
-        eredu_core::MultimodalSegment::Media(eredu_core::Media::Audio(
-            eredu_core::Audio::new(vec![0.5], 16_000).unwrap(),
+        oi_kit_inference_core::MultimodalSegment::Media(oi_kit_inference_core::Media::Audio(
+            oi_kit_inference_core::Audio::new(vec![0.5], 16_000).unwrap(),
         )),
     ])
     .unwrap()
@@ -8517,7 +8664,7 @@ fn composite_content_fingerprint(image: u8) -> String {
 fn selected_reference_composite(
     architecture: &GroupedFixture,
     residency: LayerWeightResidency,
-) -> eredu_runtime::SelectedReplicatedTextRealization {
+) -> oi_kit_inference_runtime::SelectedReplicatedTextRealization {
     let graph = architecture.execution_graph().unwrap();
     let units = ExecutionUnitLayout::new(&graph, [1, 1, 2]).unwrap();
     let state_layout = architecture.state_layout().unwrap();
@@ -8534,7 +8681,7 @@ fn selected_reference_composite(
         Vec::new(),
     )
     .unwrap()
-    .with_floating_state_source(eredu_core::checkpoint::TensorDtype::F32);
+    .with_floating_state_source(oi_kit_inference_core::checkpoint::TensorDtype::F32);
     let state = StateMechanismCapabilities::new(
         state_layout
             .layers()
@@ -8553,8 +8700,8 @@ fn selected_reference_composite(
             .collect::<Vec<_>>(),
     )
     .with_floating_state_dtype(
-        eredu_core::checkpoint::TensorDtype::F32,
-        eredu_runtime::StateStorageDtype::F32,
+        oi_kit_inference_core::checkpoint::TensorDtype::F32,
+        oi_kit_inference_runtime::StateStorageDtype::F32,
     )
     .with_transactions(true, true)
     .with_reset(true)
@@ -8582,7 +8729,7 @@ struct CompositeCausalObserver {
     fail_path: Option<&'static str>,
 }
 
-impl eredu_runtime::ActivationObserver<FakeTensor, Error> for CompositeCausalObserver {
+impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error> for CompositeCausalObserver {
     fn observe(&mut self, path: &str, value: &FakeTensor) -> Result<(), Error> {
         self.values.push((path.to_owned(), value.clone()));
         if self.fail_path == Some(path) {
@@ -8592,10 +8739,9 @@ impl eredu_runtime::ActivationObserver<FakeTensor, Error> for CompositeCausalObs
     }
 
     fn intervene(&mut self, path: &str, _: &FakeTensor) -> Result<Option<FakeTensor>, Error> {
-        Ok(
-            (self.replace_vision && path == eredu_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH)
-                .then(|| FakeTensor(vec![30, 0])),
-        )
+        Ok((self.replace_vision
+            && path == oi_kit_inference_core::VISION_PROJECTOR_OUTPUT_OBSERVATION_PATH)
+            .then(|| FakeTensor(vec![30, 0])))
     }
 }
 
@@ -8632,7 +8778,7 @@ fn production_composite_input_reuses_the_shared_session_lifecycle() {
             None,
             selected,
             "fixture",
-            eredu_runtime::ReplicatedTextOutputSelection::LastSequencePosition,
+            oi_kit_inference_runtime::ReplicatedTextOutputSelection::LastSequencePosition,
             &(),
         )
         .unwrap();
@@ -8664,7 +8810,7 @@ fn production_composite_input_reuses_the_shared_session_lifecycle() {
         COMPOSITE_FORWARD_RESOURCE
             .with(|resource| *resource.borrow_mut() = Some(Rc::clone(&resource_dropped)));
         let prepared = prepared_composite_input(3);
-        let input_identity = eredu_runtime::PreparedInputCacheIdentity::new(
+        let input_identity = oi_kit_inference_runtime::PreparedInputCacheIdentity::new(
             prepared.identity().clone(),
             composite_content_fingerprint(3),
         )
@@ -8710,11 +8856,11 @@ fn production_composite_input_reuses_the_shared_session_lifecycle() {
             .decode_input_with_observer(Some(&decode), &(), &mut causal_observer)
             .unwrap();
         assert_eq!(
-            baseline_observer.value(eredu_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH),
+            baseline_observer.value(oi_kit_inference_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH),
             &FakeTensor(vec![16])
         );
         assert_eq!(
-            causal_observer.value(eredu_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH),
+            causal_observer.value(oi_kit_inference_core::MODALITY_MERGE_OUTPUT_OBSERVATION_PATH),
             &FakeTensor(vec![42])
         );
         assert_eq!(
@@ -8723,26 +8869,26 @@ fn production_composite_input_reuses_the_shared_session_lifecycle() {
         );
         session.rollback_complete(checkpoint, &()).unwrap();
 
-        let descriptor = eredu_core::cache::PromptCacheDescriptor::from_model_identity(
+        let descriptor = oi_kit_inference_core::cache::PromptCacheDescriptor::from_model_identity(
             prompt_model_identity,
             "fixture-checkpoint",
             input_identity.prefix_content_fingerprint(),
             1,
         )
         .unwrap();
-        let different_media = eredu_runtime::PreparedInputCacheIdentity::new(
+        let different_media = oi_kit_inference_runtime::PreparedInputCacheIdentity::new(
             prepared_composite_input(99).identity().clone(),
             composite_content_fingerprint(99),
         )
         .unwrap();
         let before_identity_mismatch = session.report().unwrap().state_report().clone();
-        let cache = eredu_runtime::MemoryPromptCacheStore::new(1 << 20);
+        let cache = oi_kit_inference_runtime::MemoryPromptCacheStore::new(1 << 20);
         let mismatch = session
             .save_prompt_cache_for_input(
                 &cache,
                 descriptor.clone(),
                 &[7],
-                &eredu_core::cache::PromptCacheOptions::default(),
+                &oi_kit_inference_core::cache::PromptCacheOptions::default(),
                 &different_media,
                 &(),
             )
@@ -8760,7 +8906,7 @@ fn production_composite_input_reuses_the_shared_session_lifecycle() {
                 &cache,
                 descriptor.clone(),
                 &[7],
-                &eredu_core::cache::PromptCacheOptions::default(),
+                &oi_kit_inference_core::cache::PromptCacheOptions::default(),
                 &input_identity,
                 &(),
             )
@@ -8852,7 +8998,7 @@ fn composite_prepared_parts_drive_dependency_group_output() {
             logical.address(3).unwrap(),
         ])
         .unwrap();
-    let map = eredu_runtime::ExecutionUnitAddressMap::new(
+    let map = oi_kit_inference_runtime::ExecutionUnitAddressMap::new(
         &storage,
         (0..logical.len()).map(|ordinal| {
             let address = logical.address(ordinal).unwrap();
@@ -9316,50 +9462,55 @@ fn composite_traversal_hook_preserves_order_and_combines_tail_skip() {
 
 #[test]
 fn opaque_communication_projection_drives_backend_independent_callbacks() {
-    let topology = eredu_core::ParallelTopology::new(2, 2, 1, 1).unwrap();
+    let topology = oi_kit_inference_core::ParallelTopology::new(2, 2, 1, 1).unwrap();
     let tensor_limits =
-        eredu_core::communication::CommunicationTensorLimits::new(1, 3, 4096, None).unwrap();
-    let tensor_requirement = eredu_core::communication::CommunicationOperationRequirement::tensors(
-        eredu_core::communication::CommunicationOperation::AllReduceSum,
-        [TensorDtype::F32],
-        tensor_limits,
-        true,
-    )
-    .unwrap();
-    let group_requirements =
-        eredu_core::communication::CommunicationGroupRequirements::new(
-            [tensor_requirement.clone()],
+        oi_kit_inference_core::communication::CommunicationTensorLimits::new(1, 3, 4096, None)
+            .unwrap();
+    let tensor_requirement =
+        oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+            oi_kit_inference_core::communication::CommunicationOperation::AllReduceSum,
+            [TensorDtype::F32],
+            tensor_limits,
+            true,
         )
         .unwrap();
-    let route_requirement = eredu_core::communication::CommunicationOperationRequirement::tensors(
-        eredu_core::communication::CommunicationOperation::SendReceive,
-        [TensorDtype::F32],
-        eredu_core::communication::CommunicationTensorLimits::new(2, 3, 4096, None).unwrap(),
-        true,
-    )
-    .unwrap();
-    let plan = eredu_runtime::TopologyCommunicationPlan::new()
+    let group_requirements =
+        oi_kit_inference_core::communication::CommunicationGroupRequirements::new([
+            tensor_requirement.clone(),
+        ])
+        .unwrap();
+    let route_requirement =
+        oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+            oi_kit_inference_core::communication::CommunicationOperation::SendReceive,
+            [TensorDtype::F32],
+            oi_kit_inference_core::communication::CommunicationTensorLimits::new(2, 3, 4096, None)
+                .unwrap(),
+            true,
+        )
+        .unwrap();
+    let plan = oi_kit_inference_runtime::TopologyCommunicationPlan::new()
         .with_completion_policy(test_completion_policy())
         .with_tensor_groups(group_requirements)
         .with_pipeline_routes(route_requirement.clone())
         .unwrap();
-    let manifests = eredu_runtime::project_all_communication_manifests(topology, &plan).unwrap();
-    let capabilities = eredu_core::communication::CommunicationCapabilities::new([
+    let manifests =
+        oi_kit_inference_runtime::project_all_communication_manifests(topology, &plan).unwrap();
+    let capabilities = oi_kit_inference_core::communication::CommunicationCapabilities::new([
         tensor_requirement,
         route_requirement,
     ])
     .unwrap()
     .with_completion_capabilities(
-        eredu_core::communication::CommunicationCompletionCapabilities::new([
-            eredu_core::CompletionCancellationMode::QuarantineUntilComplete,
+        oi_kit_inference_core::communication::CommunicationCompletionCapabilities::new([
+            oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete,
         ])
         .unwrap(),
     );
-    let prepared = eredu_runtime::prepare_communication_realization(
+    let prepared = oi_kit_inference_runtime::prepare_communication_realization(
         &manifests[0],
         &manifests,
         &capabilities,
-        eredu_core::communication::CommunicationTopologyCapabilities::FullyConnected,
+        oi_kit_inference_core::communication::CommunicationTopologyCapabilities::FullyConnected,
     )
     .unwrap();
 
@@ -9374,7 +9525,11 @@ fn opaque_communication_projection_drives_backend_independent_callbacks() {
         .collect::<Vec<_>>();
     assert_eq!(
         local_groups,
-        [(eredu_core::CollectiveGroupId::new(1), vec![0, 1], 0)]
+        [(
+            oi_kit_inference_core::CollectiveGroupId::new(1),
+            vec![0, 1],
+            0
+        )]
     );
 
     let routes = prepared
@@ -9392,7 +9547,8 @@ fn opaque_communication_projection_drives_backend_independent_callbacks() {
     assert_eq!(routes.len(), 2);
     assert!(routes.iter().all(|(_, source, destination, operation)| {
         source != destination
-            && *operation == eredu_core::communication::CommunicationOperation::SendReceive
+            && *operation
+                == oi_kit_inference_core::communication::CommunicationOperation::SendReceive
     }));
 }
 
@@ -9413,7 +9569,7 @@ fn independent_materialization_task(
     )
     .unwrap();
     let shape = vec![8, 32];
-    let descriptor = eredu_runtime::WeightLoweringDescriptor::new(
+    let descriptor = oi_kit_inference_runtime::WeightLoweringDescriptor::new(
         source_encoding,
         executable,
         shape.clone(),
@@ -9465,20 +9621,24 @@ fn independent_backend_uses_retained_materialization_plans_and_transform_outputs
         LinearFormat::MxFp4,
         WeightLoweringKind::Transform,
     )
-    .with_output_companions(vec![eredu_runtime::ReplicatedTextOutputCompanion::new(
-        "layers.1.scales",
-        eredu_nn::LinearCompanionRole::Scale,
-        vec![8, 1],
-        eredu_runtime::ParameterGroupOwner::execution_unit(
-            eredu_runtime::ExecutionGroupId::new("decoder").unwrap(),
-            1,
-        ),
-    )
-    .unwrap()])
+    .with_output_companions(vec![
+        oi_kit_inference_runtime::ReplicatedTextOutputCompanion::new(
+            "layers.1.scales",
+            oi_kit_inference_nn::LinearCompanionRole::Scale,
+            vec![8, 1],
+            oi_kit_inference_runtime::ParameterGroupOwner::execution_unit(
+                oi_kit_inference_runtime::ExecutionGroupId::new("decoder").unwrap(),
+                1,
+            ),
+        )
+        .unwrap(),
+    ])
     .unwrap();
     let tasks = vec![static_task, direct_task, transform_task];
 
-    let plan = eredu_runtime::plan_replicated_text_materialization_tasks(&tasks, &layout).unwrap();
+    let plan =
+        oi_kit_inference_runtime::plan_replicated_text_materialization_tasks(&tasks, &layout)
+            .unwrap();
     assert_eq!(plan.task_count(), 3);
     assert_eq!(plan.static_task_indices(), [0]);
     assert_eq!(plan.unit_task_indices(), [vec![1], vec![2]]);
@@ -9493,7 +9653,7 @@ fn independent_backend_uses_retained_materialization_plans_and_transform_outputs
     assert!(plan.static_tasks(&tasks[..2]).is_err());
 
     let local_tasks = vec![tasks[0].clone(), tasks[2].clone()];
-    let local = eredu_runtime::plan_local_replicated_text_materialization_tasks(
+    let local = oi_kit_inference_runtime::plan_local_replicated_text_materialization_tasks(
         &local_tasks,
         &layout,
         &[layout.address(1).unwrap()],
@@ -9502,12 +9662,12 @@ fn independent_backend_uses_retained_materialization_plans_and_transform_outputs
     assert_eq!(local.static_task_indices(), [0]);
     assert_eq!(local.unit_task_indices(), [vec![1]]);
 
-    let outputs = eredu_runtime::locally_materialized_replicated_text_outputs(&tasks);
+    let outputs = oi_kit_inference_runtime::locally_materialized_replicated_text_outputs(&tasks);
     assert_eq!(
         outputs.into_iter().collect::<Vec<_>>(),
         ["layers.1.scales".to_string(), "layers.1.weight".to_string()]
     );
-    let groups = eredu_runtime::group_replicated_text_transform_tasks(&tasks).unwrap();
+    let groups = oi_kit_inference_runtime::group_replicated_text_transform_tasks(&tasks).unwrap();
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].task_indices(), [2]);
     assert_eq!(
@@ -9530,10 +9690,16 @@ fn independent_materialization_helpers_fail_closed_and_merge_numeric_counters() 
         WeightLoweringKind::Direct,
     );
     assert!(
-        eredu_runtime::plan_replicated_text_materialization_tasks(&[unknown], &layout).is_err()
+        oi_kit_inference_runtime::plan_replicated_text_materialization_tasks(&[unknown], &layout)
+            .is_err()
     );
     assert!(
-        eredu_runtime::plan_local_replicated_text_materialization_tasks(&[], &layout, &[]).is_err()
+        oi_kit_inference_runtime::plan_local_replicated_text_materialization_tasks(
+            &[],
+            &layout,
+            &[]
+        )
+        .is_err()
     );
     let dense_transform = independent_materialization_task(
         "bad.weight",
@@ -9541,9 +9707,12 @@ fn independent_materialization_helpers_fail_closed_and_merge_numeric_counters() 
         LinearFormat::Dense,
         WeightLoweringKind::Transform,
     );
-    assert!(eredu_runtime::group_replicated_text_transform_tasks(&[dense_transform]).is_err());
+    assert!(
+        oi_kit_inference_runtime::group_replicated_text_transform_tasks(&[dense_transform])
+            .is_err()
+    );
 
-    let mut total = eredu_checkpoint::quantization::WeightMaterializationReport {
+    let mut total = oi_kit_inference_checkpoint::quantization::WeightMaterializationReport {
         admitted_working_set_bytes: 64,
         transformed_weights: 2,
         source_tiles: 3,
@@ -9555,7 +9724,7 @@ fn independent_materialization_helpers_fail_closed_and_merge_numeric_counters() 
         largest_output_tile_bytes: 8,
     };
     total.merge(
-        eredu_checkpoint::quantization::WeightMaterializationReport {
+        oi_kit_inference_checkpoint::quantization::WeightMaterializationReport {
             admitted_working_set_bytes: 32,
             transformed_weights: 5,
             source_tiles: 7,
@@ -9581,16 +9750,20 @@ fn independent_materialization_helpers_fail_closed_and_merge_numeric_counters() 
 #[test]
 fn independent_prompt_cache_uses_the_canonical_rank_path() {
     let root = std::path::Path::new("/cache");
-    let replicated = eredu_core::cache::PromptCacheTopology::default();
+    let replicated = oi_kit_inference_core::cache::PromptCacheTopology::default();
     assert_eq!(
-        eredu_runtime::prompt_cache_rank_path(root, &replicated),
+        oi_kit_inference_runtime::prompt_cache_rank_path(root, &replicated),
         root
     );
-    let distributed =
-        eredu_core::cache::PromptCacheTopology::new(Some((4, 2)), None, Some((8, 5)), false)
-            .unwrap();
+    let distributed = oi_kit_inference_core::cache::PromptCacheTopology::new(
+        Some((4, 2)),
+        None,
+        Some((8, 5)),
+        false,
+    )
+    .unwrap();
     assert_eq!(
-        eredu_runtime::prompt_cache_rank_path(root, &distributed),
+        oi_kit_inference_runtime::prompt_cache_rank_path(root, &distributed),
         root.join("rank-p2-tx-e5")
     );
 }
@@ -9775,7 +9948,7 @@ fn distributed_prompt_cache_and_manual_rollback_never_reuse_a_commit_epoch() {
             &destination,
             descriptor.clone(),
             &[3],
-            &eredu_core::cache::PromptCacheOptions::default(),
+            &oi_kit_inference_core::cache::PromptCacheOptions::default(),
             &(),
         )
         .unwrap();
@@ -9843,7 +10016,7 @@ fn parameter_unit_loans_preserve_semantic_addresses_and_forward_order() {
     );
     assert!(matches!(
         failed,
-        Err(eredu_runtime::LayerwiseAcquireError::Policy(
+        Err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy(
             "rejected parameter result"
         ))
     ));
@@ -9883,7 +10056,7 @@ struct TransactionProbe {
     fault: ObservationFault,
     events: Vec<(&'static str, u64)>,
 }
-impl eredu_runtime::ActivationObserver<FakeTensor, Error> for TransactionProbe {
+impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Error> for TransactionProbe {
     fn transactional(&self) -> bool {
         self.active
     }
@@ -9893,9 +10066,9 @@ impl eredu_runtime::ActivationObserver<FakeTensor, Error> for TransactionProbe {
     fn prepare_transaction(
         &mut self,
         epoch: DistributedCommitEpoch,
-        pass: eredu_runtime::ExpertPass,
+        pass: oi_kit_inference_runtime::ExpertPass,
     ) -> Result<(), Error> {
-        assert_eq!(pass, eredu_runtime::ExpertPass::Decode);
+        assert_eq!(pass, oi_kit_inference_runtime::ExpertPass::Decode);
         self.events.push(("prepare", epoch.value()));
         if self.fault == ObservationFault::Preparation {
             return Err(Error::backend("injected local capture admission failure"));
@@ -10138,7 +10311,11 @@ fn transactional_observation_requires_available_completion_before_work() {
             if !available {
                 assert!(matches!(
                     result,
-                    Err(eredu_runtime::ReplicatedTextSessionError::BeforeStateMutation(_))
+                    Err(
+                        oi_kit_inference_runtime::ReplicatedTextSessionError::BeforeStateMutation(
+                            _
+                        )
+                    )
                 ));
                 assert_eq!(
                     session.successful_state_restoration_generation(),
@@ -10206,17 +10383,17 @@ fn asymmetric_input_rejection_precedes_capture_and_preserves_state_for_retry() {
                             let error = result.unwrap_err();
                             assert!(matches!(
                                 error,
-                                eredu_runtime::ReplicatedTextSessionError::BeforeStateMutation(_)
+                                oi_kit_inference_runtime::ReplicatedTextSessionError::BeforeStateMutation(_)
                             ));
                             if rank == 0 {
                                 use std::error::Error as _;
-                                let eredu_runtime::ReplicatedTextSessionError::BeforeStateMutation(
+                                let oi_kit_inference_runtime::ReplicatedTextSessionError::BeforeStateMutation(
                                     inner,
                                 ) = &error
                                 else {
                                     unreachable!()
                                 };
-                                let eredu_runtime::ReplicatedTextSessionError::Architecture(cause) =
+                                let oi_kit_inference_runtime::ReplicatedTextSessionError::Architecture(cause) =
                                     inner.as_ref()
                                 else {
                                     unreachable!()
@@ -10368,12 +10545,12 @@ mod component_adapter;
 
 #[test]
 fn portable_prompt_cache_drives_native_transfers_publication_and_restore() {
-    use eredu_core::cache::mechanisms::{
+    use oi_kit_inference_core::cache::mechanisms::{
         PromptCacheBlockRestore, PromptCacheExport, PromptCacheExportBlock,
         PromptCacheExportInventory, PromptCachePayload, PromptCacheTensorLayout,
     };
-    use eredu_core::{cache::*, BackendFailure};
-    use eredu_runtime::{
+    use oi_kit_inference_core::{cache::*, BackendFailure};
+    use oi_kit_inference_runtime::{
         publish_prompt_cache, DirectoryPromptCacheStore, MemoryPromptCacheStore, PromptCacheRestore,
     };
     struct Bytes(Vec<Vec<u8>>);
@@ -10418,7 +10595,7 @@ fn portable_prompt_cache_drives_native_transfers_publication_and_restore() {
         fn read(
             &mut self,
             block: &PromptCacheBlock,
-            source: &dyn eredu_core::cache::mechanisms::PromptCacheShardPayload,
+            source: &dyn oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload,
         ) -> Result<(), BackendFailure> {
             let mut first = vec![0; 8];
             let mut second = vec![0; 8];
@@ -10435,7 +10612,7 @@ fn portable_prompt_cache_drives_native_transfers_publication_and_restore() {
             &mut self,
             block: &PromptCacheBlock,
             _: bool,
-            source: Arc<dyn eredu_core::cache::mechanisms::PromptCacheShardPayload>,
+            source: Arc<dyn oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload>,
             _: std::path::PathBuf,
         ) -> Result<(), BackendFailure> {
             self.retained += 1;
@@ -10445,7 +10622,7 @@ fn portable_prompt_cache_drives_native_transfers_publication_and_restore() {
             &mut self,
             block: &PromptCacheBlock,
             _: bool,
-            source: &dyn eredu_core::cache::mechanisms::PromptCacheShardPayload,
+            source: &dyn oi_kit_inference_core::cache::mechanisms::PromptCacheShardPayload,
         ) -> Result<(), BackendFailure> {
             self.transferred += 1;
             self.read(block, source)
@@ -10562,7 +10739,7 @@ fn portable_prompt_cache_drives_native_transfers_publication_and_restore() {
     let destination = directory.path().join("distributed");
     let active = DirectoryPromptCacheStore::new(&destination, 1 << 20);
     let stage = || {
-        eredu_runtime::PreparedPromptCachePublication::stage(
+        oi_kit_inference_runtime::PreparedPromptCachePublication::stage(
             &destination,
             descriptor.topology(),
             &options,

@@ -64,7 +64,7 @@ impl ParameterCoordinateMap {
     /// alone cannot establish equal parameter placement. This is not authority.
     pub fn identity(&self) -> [u8; 32] {
         let mut digest = Sha256::new();
-        digest.update(b"eredu-parameter-coordinates-v1\0");
+        digest.update(b"oi-kit-inference-parameter-coordinates-v1\0");
         digest.update((self.axes.len() as u64).to_le_bytes());
         for axis in &self.axes {
             digest.update((axis.global_count() as u64).to_le_bytes());

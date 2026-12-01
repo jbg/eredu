@@ -188,7 +188,7 @@ impl MlxParameterLoan {
     }
 }
 
-impl eredu_core::residency::ParameterLoan<MlxTensor, Stream> for MlxParameterLoan {
+impl oi_kit_inference_core::residency::ParameterLoan<MlxTensor, Stream> for MlxParameterLoan {
     type Error = Error;
 
     fn copy_binding(&mut self, binding: &str, stream: &Stream) -> Result<MlxTensor, Error> {

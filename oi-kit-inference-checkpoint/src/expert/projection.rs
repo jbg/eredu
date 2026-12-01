@@ -37,9 +37,9 @@ pub enum ExpertProjectionEncoding {
     /// A block-encoded bank with the canonical gate/up row order.
     Packed {
         /// Encoding of the admitted blocks.
-        ggml_type: eredu_gguf::GgmlType,
+        ggml_type: oi_kit_inference_gguf::GgmlType,
         /// Byte order of the admitted blocks.
-        endian: eredu_gguf::Endian,
+        endian: oi_kit_inference_gguf::Endian,
     },
 }
 
@@ -357,7 +357,7 @@ impl ExpertProjection {
                     .map_err(|e| invalid(&e.to_string()))?
             }
             ExpertProjectionEncoding::Dense => {
-                use eredu_gguf::{ConvertedTensor, DenseDtype};
+                use oi_kit_inference_gguf::{ConvertedTensor, DenseDtype};
                 let dtype = weight.metadata().stored_dtype.clone();
                 let converted;
                 let data = if let CheckpointLease::Gguf(lease) = &weight {

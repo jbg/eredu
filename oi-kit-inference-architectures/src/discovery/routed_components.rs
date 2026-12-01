@@ -1,7 +1,7 @@
 //! Expert-unit topology projected from canonical bank construction specifications.
 use super::*;
-use eredu_core::component::*;
-use eredu_nn::{
+use oi_kit_inference_core::component::*;
+use oi_kit_inference_nn::{
     GatedProductGroupLayout, GroupedGatedProductSpec, GroupedProjectionSpec, GroupedRelu2Spec,
     ParameterSpec,
 };
@@ -32,7 +32,7 @@ pub(super) fn declare_captures(g: &mut Builder) {
             g.partial("routed-unit capture has no declared route cardinality");
             continue;
         }
-        let geometry = eredu_core::routing::RoutedUnitGeometry {
+        let geometry = oi_kit_inference_core::routing::RoutedUnitGeometry {
             experts: group.expert_count as u64,
             units_per_expert: group.units_per_expert as u64,
             routes_per_token: routes as u64,
@@ -42,7 +42,7 @@ pub(super) fn declare_captures(g: &mut Builder) {
             .ok()
             .and_then(|n| usize::try_from(n).ok())
         {
-            use eredu_core::intervention::*;
+            use oi_kit_inference_core::intervention::*;
             g.interventions.push(InterventionPoint {
                 path: group.activation.clone(), node_id: group.node_id.clone(),
                 stage: InterventionStage::Activation,
@@ -111,14 +111,14 @@ pub(super) struct Site<'a> {
 pub(super) fn decoder<C: crate::decoder::Config>(
     g: &mut Builder,
     config: &C,
-    bank: impl Fn(usize) -> Result<GroupedGatedProductSpec, eredu_nn::Error>,
+    bank: impl Fn(usize) -> Result<GroupedGatedProductSpec, oi_kit_inference_nn::Error>,
 ) {
     for layer in 0..config.num_hidden_layers() as usize {
         let path = format!("{}.layers.{layer}", config.parameter_root());
         let Some(points) = config.routed_observation_points(&path, layer) else {
             continue;
         };
-        let Some(point) = points.bank(eredu_runtime::RoutedBankId::new(0)) else {
+        let Some(point) = points.bank(oi_kit_inference_runtime::RoutedBankId::new(0)) else {
             continue;
         };
         let mut normalization = rms(
@@ -237,7 +237,7 @@ fn finish(
 pub(super) fn gated(
     g: &mut Builder,
     site: Site<'_>,
-    spec: Result<GroupedGatedProductSpec, eredu_nn::Error>,
+    spec: Result<GroupedGatedProductSpec, oi_kit_inference_nn::Error>,
 ) {
     let spec = match spec {
         Ok(spec) => spec,
@@ -253,12 +253,12 @@ pub(super) fn gated(
     let units = spec.intermediate_dimensions() as usize;
     let policy = spec.policy();
     let activation = match policy.activation() {
-        eredu_nn::GatedProductActivation::Silu => ComponentNonlinearity::Silu {
+        oi_kit_inference_nn::GatedProductActivation::Silu => ComponentNonlinearity::Silu {
             multiplier: ComponentScalar::new(policy.sigmoid_multiplier()),
         },
-        eredu_nn::GatedProductActivation::Gelu => ComponentNonlinearity::Gelu,
-        eredu_nn::GatedProductActivation::GeluApproximate
-        | eredu_nn::GatedProductActivation::GeluApproximateF16 => {
+        oi_kit_inference_nn::GatedProductActivation::Gelu => ComponentNonlinearity::Gelu,
+        oi_kit_inference_nn::GatedProductActivation::GeluApproximate
+        | oi_kit_inference_nn::GatedProductActivation::GeluApproximateF16 => {
             ComponentNonlinearity::GeluApproximate
         }
         _ => {
@@ -338,7 +338,7 @@ pub(super) fn gated(
 pub(super) fn relu2(
     g: &mut Builder,
     site: Site<'_>,
-    spec: Result<GroupedRelu2Spec, eredu_nn::Error>,
+    spec: Result<GroupedRelu2Spec, oi_kit_inference_nn::Error>,
 ) {
     let spec = match spec {
         Ok(spec) => spec,

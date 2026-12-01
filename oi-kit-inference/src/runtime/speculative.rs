@@ -1,20 +1,20 @@
 //! Portable speculative route selection and resident batch composition.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     generation::GenerationError, ModelRuntime, SpeculativeGenerationBatchOutput,
     SpeculativeGenerationLane, SpeculativeGenerationVisitor, SpeculativeTokenFilterController,
 };
-use eredu_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
+use oi_kit_inference_runtime::speculative::autoregressive::SpeculativeGenerationBackend;
 
-use eredu_core::{BackendError, SpeculativeDriverError};
-use eredu_runtime::speculative::autoregressive::{
+use oi_kit_inference_core::{BackendError, SpeculativeDriverError};
+use oi_kit_inference_runtime::speculative::autoregressive::{
     execute_embedded_batch, execute_external_batch, execute_resident_batch,
     AutoregressiveMechanisms, BatchDraft, BatchSession, ExternalBatchMechanisms,
     ResidentBatchRoute, SpeculativeBatchBinding,
 };
 
 /// Binds execution mechanisms for speculative batches selected by the portable facade.
-pub trait SpeculativeBatchBackend<S: eredu_core::TextExecutionSession<Self>>:
+pub trait SpeculativeBatchBackend<S: oi_kit_inference_core::TextExecutionSession<Self>>:
     SpeculativeGenerationBackend<S>
 {
     /// Runs the selected resident route with the facade's prepared request and visitor.
@@ -55,12 +55,12 @@ where
     B: SpeculativeBatchBinding<Mechanisms = M>
         + SpeculativeGenerationBackend<BatchSession<B, M>, Drafter = BatchDraft<B, M>>,
     M: ExternalBatchMechanisms<B>,
-    BatchSession<B, M>: eredu_core::TextExecutionSession<
+    BatchSession<B, M>: oi_kit_inference_core::TextExecutionSession<
         B,
-        Prompt = eredu_runtime::text_session_driver::TextPromptFor<B>,
+        Prompt = oi_kit_inference_runtime::text_session_driver::TextPromptFor<B>,
     >,
     B::Error: From<BackendError>
-        + From<eredu_core::BackendFailure>
+        + From<oi_kit_inference_core::BackendFailure>
         + From<GenerationError>
         + From<<M as AutoregressiveMechanisms>::Error>
         + From<SpeculativeDriverError<<M as AutoregressiveMechanisms>::Error>>,
@@ -69,7 +69,11 @@ where
         runtime: &mut ModelRuntime<Self, BatchSession<B, M>>,
         route: ResidentBatchRoute,
         lanes: Vec<
-            SpeculativeGenerationLane<'_, eredu_runtime::text_session_driver::TextPromptFor<B>, C>,
+            SpeculativeGenerationLane<
+                '_,
+                oi_kit_inference_runtime::text_session_driver::TextPromptFor<B>,
+                C,
+            >,
         >,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
@@ -83,7 +87,11 @@ where
         runtime: &mut ModelRuntime<Self, BatchSession<B, M>>,
         draft: &mut Self::Drafter,
         lanes: Vec<
-            SpeculativeGenerationLane<'_, eredu_runtime::text_session_driver::TextPromptFor<B>, C>,
+            SpeculativeGenerationLane<
+                '_,
+                oi_kit_inference_runtime::text_session_driver::TextPromptFor<B>,
+                C,
+            >,
         >,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
@@ -96,7 +104,11 @@ where
     fn execute_embedded_batch<C, V>(
         runtime: &mut ModelRuntime<Self, BatchSession<B, M>>,
         lanes: Vec<
-            SpeculativeGenerationLane<'_, eredu_runtime::text_session_driver::TextPromptFor<B>, C>,
+            SpeculativeGenerationLane<
+                '_,
+                oi_kit_inference_runtime::text_session_driver::TextPromptFor<B>,
+                C,
+            >,
         >,
         visitor: V,
     ) -> Result<SpeculativeGenerationBatchOutput, Self::Error>
@@ -121,18 +133,18 @@ pub(crate) enum SpeculativeBatchExecutionError<E: std::error::Error + 'static> {
 
 /// Selects the executor route for an already admitted batch.
 pub(crate) fn execute_speculative_batch<'a, B, S, C, V>(
-    runtime: &mut eredu_core::ModelRuntime<B, S>,
-    drafting: eredu_core::SpeculativeDraft<'a, B::Drafter>,
+    runtime: &mut oi_kit_inference_core::ModelRuntime<B, S>,
+    drafting: oi_kit_inference_core::SpeculativeDraft<'a, B::Drafter>,
     lanes: Vec<SpeculativeGenerationLane<'a, S::Prompt, C>>,
     visitor: V,
 ) -> Result<SpeculativeGenerationBatchOutput, SpeculativeBatchExecutionError<B::Error>>
 where
     B: SpeculativeBatchBackend<S>,
-    S: eredu_core::TextExecutionSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>,
     C: SpeculativeTokenFilterController + 'static,
     V: SpeculativeGenerationVisitor,
 {
-    use eredu_core::{
+    use oi_kit_inference_core::{
         decoding::DecodingModeError, refinement::PredictionScoreKind, SpeculativeDraft,
     };
 
@@ -166,12 +178,12 @@ where
     .map_err(SpeculativeBatchExecutionError::Backend)
 }
 
-use eredu_core::BackendFailure;
-use eredu_runtime::speculative::autoregressive::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_runtime::speculative::autoregressive::{
     execute_local_causal_batch, execute_local_embedded_batch, execute_local_shared_batch,
     LocalCausalBackend, LocalCausalDraft, LocalCausalSession,
 };
-use eredu_runtime::text_session_driver::TextPromptFor;
+use oi_kit_inference_runtime::text_session_driver::TextPromptFor;
 
 impl<B> SpeculativeBatchBackend<LocalCausalSession<B>> for B
 where

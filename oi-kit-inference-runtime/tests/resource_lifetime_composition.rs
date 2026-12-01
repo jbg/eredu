@@ -1,8 +1,8 @@
 //! Public lifetime composition checked against explicit physical live sets.
 use std::collections::{BTreeMap, BTreeSet};
 
-use eredu_core::{resources::*, Observed};
-use eredu_runtime::resource_lifetimes::*;
+use oi_kit_inference_core::{resources::*, Observed};
+use oi_kit_inference_runtime::resource_lifetimes::*;
 
 fn id(key: impl Into<String>) -> ResourceIdentity {
     ResourceIdentity {
@@ -171,7 +171,7 @@ fn release_kinds_have_distinct_namespaces_even_with_identical_labels() {
         ResourceByteBounds {
             lower_bytes: 47,
             upper_bytes: Some(47),
-            kind: eredu_core::ObservationKind::Exact,
+            kind: oi_kit_inference_core::ObservationKind::Exact,
             detail: report.pools[0].peak.payload.detail.clone(),
         }
     );
@@ -179,8 +179,10 @@ fn release_kinds_have_distinct_namespaces_even_with_identical_labels() {
 
 #[test]
 fn memory_prompt_cache_reserves_concurrent_staging_until_abort() {
-    use eredu_core::cache::{PromptCacheOptions, PromptCacheStore, PromptCacheStoreError};
-    let store = eredu_runtime::MemoryPromptCacheStore::new(64);
+    use oi_kit_inference_core::cache::{
+        PromptCacheOptions, PromptCacheStore, PromptCacheStoreError,
+    };
+    let store = oi_kit_inference_runtime::MemoryPromptCacheStore::new(64);
     let options = PromptCacheOptions::new(None, true).unwrap();
     let writer = store.begin(48, &options).unwrap();
     assert_eq!(store.retained_bytes(), 48);
@@ -201,8 +203,8 @@ fn memory_prompt_cache_reserves_concurrent_staging_until_abort() {
 
 #[test]
 fn overlapping_prefills_share_workspace_until_the_last_owner_retires() {
-    use eredu_core::{backend::PrefillWorkspace, capability::MemoryDomain};
-    use eredu_runtime::prefill_workspace::PrefillWorkspaceGrant;
+    use oi_kit_inference_core::{backend::PrefillWorkspace, capability::MemoryDomain};
+    use oi_kit_inference_runtime::prefill_workspace::PrefillWorkspaceGrant;
     use std::rc::Rc;
 
     let domain = MemoryDomain::Device("prefill-conformance".into());

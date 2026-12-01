@@ -2,8 +2,8 @@
 
 use std::ops::Range;
 
-use eredu_nn::{DeclareLogicalParameters, VocabularyParallelRange};
-use eredu_runtime::{
+use oi_kit_inference_nn::{DeclareLogicalParameters, VocabularyParallelRange};
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ArchitecturePartition, ExecutionGraph, ExecutionUnitLayout,
     LocalModelLayout, MemberSharding, OwnedParameterGroupSpec, ParallelPlanError,
     ParameterGroupOwner, ParameterGroupSpec, ParameterRole, PartitionOwnership, StateLayout,
@@ -526,7 +526,7 @@ pub fn v4_local_geometry(
     let fused = same_local_axis(
         layout,
         routed.iter().map(|spec| {
-            let eredu_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
+            let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
                 spec.routed.parameters.experts.layout()
             else {
                 unreachable!("V4 declares packed experts")
@@ -554,7 +554,7 @@ pub fn v4_local_geometry(
     let routed_expert_intermediate_range = same_logical_range(
         layout,
         routed.iter().map(|spec| {
-            let eredu_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
+            let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, .. } =
                 spec.routed.parameters.experts.layout()
             else {
                 unreachable!("V4 declares packed experts")
@@ -637,8 +637,8 @@ impl PartitionExpertBankOwnership {
     }
 
     /// Stable addressable cache identity; the local ordinal is never used here.
-    pub const fn bank_key(&self) -> eredu_runtime::ParameterBankKey {
-        eredu_runtime::ParameterBankKey::new(0, self.global_unit, self.global_expert)
+    pub const fn bank_key(&self) -> oi_kit_inference_runtime::ParameterBankKey {
+        oi_kit_inference_runtime::ParameterBankKey::new(0, self.global_unit, self.global_expert)
     }
 }
 
@@ -648,7 +648,7 @@ pub struct V3PartitionLocalGeometry {
     target_units: Range<usize>,
     local: V3LocalGeometry,
     static_roles: Vec<String>,
-    expert_realization: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    expert_realization: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     expert_banks: Vec<PartitionExpertBankOwnership>,
 }
 
@@ -658,7 +658,7 @@ pub struct V4PartitionLocalGeometry {
     target_units: Range<usize>,
     local: V4LocalGeometry,
     static_roles: Vec<String>,
-    expert_realization: crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    expert_realization: crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
     expert_banks: Vec<PartitionExpertBankOwnership>,
 }
 
@@ -691,7 +691,7 @@ macro_rules! partition_local_geometry_accessors {
             /// Immutable selected routed-expert authority.
             pub const fn expert_realization(
                 &self,
-            ) -> &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec> {
+            ) -> &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec> {
                 &self.expert_realization
             }
 
@@ -790,10 +790,10 @@ fn target_range(
 
 fn validate_expert_topology(
     global_experts: usize,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<Vec<usize>, ParallelPlanError> {
-    let expected = eredu_core::balanced_contiguous_range(
+    let expected = oi_kit_inference_core::balanced_contiguous_range(
         global_experts,
         topology.expert_parallel_size(),
         topology.expert_parallel_rank(),
@@ -802,10 +802,10 @@ fn validate_expert_topology(
     .map_err(|error| invalid(error.to_string()))?
     .collect::<Vec<_>>();
     let expected_collective = topology
-        .subgroup(eredu_core::ParallelAxis::Expert)
+        .subgroup(oi_kit_inference_core::ParallelAxis::Expert)
         .map_err(|error| invalid(error.to_string()))?;
     let selected_collective = realization
-        .collective_group(eredu_core::CollectiveGroupId::new(0))
+        .collective_group(oi_kit_inference_core::CollectiveGroupId::new(0))
         .map_err(|error| invalid(error.to_string()))?;
     if realization.global_expert_count() != global_experts
         || realization.expert_parallel_size() != topology.expert_parallel_size()
@@ -878,8 +878,8 @@ pub fn v3_partition_local_geometry(
     layout: &LocalModelLayout,
     group_ranges: impl IntoIterator<Item = (impl AsRef<str>, Range<usize>)>,
     ownership: &PartitionOwnership,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<V3PartitionLocalGeometry, ParallelPlanError> {
     require_prediction_free_v3(args)?;
     let target_count = usize::try_from(args.num_hidden_layers)
@@ -935,8 +935,8 @@ pub fn v4_partition_local_geometry(
     layout: &LocalModelLayout,
     group_ranges: impl IntoIterator<Item = (impl AsRef<str>, Range<usize>)>,
     ownership: &PartitionOwnership,
-    topology: eredu_core::ParallelRankTopology,
-    realization: &crate::ExpertRealizationPlan<eredu_nn::GroupedGatedProductSpec>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    realization: &crate::ExpertRealizationPlan<oi_kit_inference_nn::GroupedGatedProductSpec>,
 ) -> Result<V4PartitionLocalGeometry, ParallelPlanError> {
     require_prediction_free_v4(args)?;
     let target_count = usize::try_from(args.num_hidden_layers)
@@ -1206,7 +1206,7 @@ pub fn v3_layer_parameter_groups(
     for projection in [query, &spec.kv_b, &spec.output] {
         heads.extend(projection.logical_parameters().map_err(nn_invalid)?);
     }
-    let mut groups = vec![eredu_runtime::logical_parameter_group(
+    let mut groups = vec![oi_kit_inference_runtime::logical_parameter_group(
         format!("{attention}.heads"),
         ParameterRole::AttentionHeads,
         Some(spec.geometry.heads() as usize),
@@ -1279,7 +1279,7 @@ pub fn v3_layer_parameter_groups(
     Ok(groups)
 }
 
-fn nn_invalid(error: eredu_nn::Error) -> ParallelPlanError {
+fn nn_invalid(error: oi_kit_inference_nn::Error) -> ParallelPlanError {
     invalid(error.to_string())
 }
 
@@ -1287,16 +1287,20 @@ fn replicated_group(
     name: impl Into<String>,
     spec: &(impl DeclareLogicalParameters + ?Sized),
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
-    eredu_runtime::logical_parameter_group(name, ParameterRole::Replicated, None, spec, |_| {
-        MemberSharding::Replicated
-    })
+    oi_kit_inference_runtime::logical_parameter_group(
+        name,
+        ParameterRole::Replicated,
+        None,
+        spec,
+        |_| MemberSharding::Replicated,
+    )
 }
 fn gated_projection_group(
     name: String,
     role: ParameterRole,
-    parameters: &eredu_nn::SplitGatedProductSpec,
+    parameters: &oi_kit_inference_nn::SplitGatedProductSpec,
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
-    eredu_runtime::logical_parameter_group(
+    oi_kit_inference_runtime::logical_parameter_group(
         name,
         role,
         Some(parameters.down.input as usize),
@@ -1312,13 +1316,13 @@ fn gated_projection_group(
 }
 fn packed_expert_group(
     name: String,
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
-    let eredu_nn::GatedProductGroupLayout::Packed { gate_up, .. } = bank.layout() else {
+    let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, .. } = bank.layout() else {
         return Err(invalid("DeepSeek placement requires packed experts"));
     };
     let width = bank.intermediate_dimensions() as usize;
-    eredu_runtime::logical_parameter_group(
+    oi_kit_inference_runtime::logical_parameter_group(
         name,
         ParameterRole::ExpertIntermediate,
         Some(width),
@@ -1331,7 +1335,7 @@ fn packed_expert_group(
                     axis: 1,
                     segments: vec![0..width, width..2 * width],
                 }
-            } else if p.role == eredu_nn::LogicalParameterRole::LinearWeight {
+            } else if p.role == oi_kit_inference_nn::LogicalParameterRole::LinearWeight {
                 MemberSharding::Partitioned { axis: 2 }
             } else {
                 MemberSharding::Replicated
@@ -1381,10 +1385,11 @@ fn v4_pinned_parameter_groups(
 /// Describes every V3 target/prediction parameter with explicit graph ownership.
 pub fn v3_parameter_description(
     args: &V3Args,
-) -> Result<ArchitectureParameterDescription, eredu_nn::Error> {
-    args.validate().map_err(eredu_nn::Error::backend_source)?;
+) -> Result<ArchitectureParameterDescription, oi_kit_inference_nn::Error> {
+    args.validate()
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
     super::v3::state_layout(args)?;
-    v3_parameters(args).map_err(eredu_nn::Error::backend_source)
+    v3_parameters(args).map_err(oi_kit_inference_nn::Error::backend_source)
 }
 
 pub(super) fn v3_parameters(
@@ -1403,9 +1408,10 @@ pub(super) fn v3_parameters(
 /// Describes every V4 target/prediction parameter with explicit graph ownership.
 pub fn v4_parameter_description(
     args: &V4Args,
-) -> Result<ArchitectureParameterDescription, eredu_nn::Error> {
-    args.validate().map_err(eredu_nn::Error::backend_source)?;
-    v4_parameters(args).map_err(eredu_nn::Error::backend_source)
+) -> Result<ArchitectureParameterDescription, oi_kit_inference_nn::Error> {
+    args.validate()
+        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    v4_parameters(args).map_err(oi_kit_inference_nn::Error::backend_source)
 }
 
 pub(super) fn v4_parameters(
@@ -1510,10 +1516,10 @@ pub fn v4_layer_parameter_groups(
     let declarations = attention.logical_parameters().map_err(nn_invalid)?;
     let sink = declarations
         .iter()
-        .find(|p| p.role == eredu_nn::LogicalParameterRole::AttentionSink)
+        .find(|p| p.role == oi_kit_inference_nn::LogicalParameterRole::AttentionSink)
         .expect("V4 attention declares its sink");
     output.push(sink.clone());
-    let mut groups = vec![eredu_runtime::logical_parameter_group(
+    let mut groups = vec![oi_kit_inference_runtime::logical_parameter_group(
         format!("{root}.attn.output_groups"),
         ParameterRole::AttentionHeads,
         Some(dim(attention.groups)?),

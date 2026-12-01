@@ -1,11 +1,11 @@
 
-#ifndef EREDU_LOCAL_EXP_CONTRACTION
+#ifndef OI_KIT_INFERENCE_LOCAL_EXP_CONTRACTION
 #pragma clang fp contract(off)
 #endif
 // Port of the FP32 vector exponential used by the CPU mechanism.
 // See THIRD-PARTY-NOTICES for Arm Optimized Routines and ggml attribution.
 inline float vector_exp_f32(float x) {
-#ifdef EREDU_LOCAL_EXP_CONTRACTION
+#ifdef OI_KIT_INFERENCE_LOCAL_EXP_CONTRACTION
 #pragma clang fp contract(off)
 #endif
     const float biased = fma(x, 0x1.715476p0f, 12582912.f);

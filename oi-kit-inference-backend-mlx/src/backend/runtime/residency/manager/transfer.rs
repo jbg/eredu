@@ -6,7 +6,7 @@ use crate::backend::{
     ordinary_retirement::OrdinaryRetirement,
     submission_recovery::{Recovery, Retention, Status},
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{ParameterReadInput, ParameterReadScope},
     residency::{
         RealizedResidencyCopy, ResidencyCopyRequest, ResidencyCopyScope, ResidencyTransferTicket,
@@ -56,7 +56,7 @@ pub struct ResidentArrays {
 
 /// Named immutable host buffers retained by one resident unit.
 pub struct ResidentHostBuffers {
-    pub(super) owner: eredu_core::resources::ResourceIdentity,
+    pub(super) owner: oi_kit_inference_core::resources::ResourceIdentity,
     pub(super) buffers: BTreeMap<String, Arc<ResidentHostAllocation>>,
 }
 
@@ -84,7 +84,7 @@ struct TransferStatus {
 }
 
 struct TransferApplication {
-    resource_identity: eredu_core::resources::ResourceIdentity,
+    resource_identity: oi_kit_inference_core::resources::ResourceIdentity,
     leases: OnceCell<Vec<ResidentUnitLease>>,
     settlement: RefCell<Option<Box<dyn ResidencyTransferTicket<Error = ResidencyError>>>>,
     status: TransferStatus,
@@ -131,8 +131,8 @@ impl Drop for TransferApplication {
 impl ResidentTransferResources {
     fn source_host_storage_resources(
         &self,
-    ) -> Result<eredu_core::resources::ResourceLifetimeDescription, ResidencyError> {
-        use eredu_core::resources::{ResourceLifetime, ResourceLifetimeDescription};
+    ) -> Result<oi_kit_inference_core::resources::ResourceLifetimeDescription, ResidencyError> {
+        use oi_kit_inference_core::resources::{ResourceLifetime, ResourceLifetimeDescription};
         let owner = &self.application.resource_identity;
         let resources = host_resources::describe(
             owner.clone(),
@@ -162,8 +162,8 @@ impl Retention for ResidentTransferResources {
         &self,
         maximum: usize,
     ) -> Result<
-        Option<eredu_core::resources::ResourceLifetimeDescription>,
-        eredu_core::resources::ResourceDescriptionError,
+        Option<oi_kit_inference_core::resources::ResourceLifetimeDescription>,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
     > {
         // Check the retained compact bindings before constructing metadata. An
         // alias can consume reporting allowance without implying extra storage.
@@ -177,7 +177,9 @@ impl Retention for ResidentTransferResources {
         self.source_host_storage_resources()
             .map(Some)
             .map_err(|error| {
-                eredu_core::resources::ResourceDescriptionError::Invalid(error.to_string())
+                oi_kit_inference_core::resources::ResourceDescriptionError::Invalid(
+                    error.to_string(),
+                )
             })
     }
     fn observe(&self, status: Status) {
@@ -198,8 +200,8 @@ impl Retention for TransferObservation {
         &self,
         maximum: usize,
     ) -> Result<
-        Option<eredu_core::resources::ResourceLifetimeDescription>,
-        eredu_core::resources::ResourceDescriptionError,
+        Option<oi_kit_inference_core::resources::ResourceLifetimeDescription>,
+        oi_kit_inference_core::resources::ResourceDescriptionError,
     > {
         self.owner.describe_resources(maximum)
     }
@@ -280,11 +282,11 @@ impl ResidentTransfer {
     /// Destination leases and cache ownership are separate retention references.
     pub fn source_host_storage_resources(
         &self,
-    ) -> Result<eredu_core::resources::ResourceLifetimeDescription, ResidencyError> {
+    ) -> Result<oi_kit_inference_core::resources::ResourceLifetimeDescription, ResidencyError> {
         if let Some(retained) = &self.retained {
             return retained.retention().source_host_storage_resources();
         }
-        use eredu_core::resources::ResourceLifetimeDescription;
+        use oi_kit_inference_core::resources::ResourceLifetimeDescription;
         let owner = &self.application.resource_identity;
         Ok(ResourceLifetimeDescription {
             resources: host_resources::describe(owner.clone(), std::iter::empty(), Some(owner))?,
@@ -366,7 +368,7 @@ impl ResidentTransfer {
     }
 }
 
-impl eredu_core::residency::ResidencyTransferOrdering<Stream> for ResidentTransfer {
+impl oi_kit_inference_core::residency::ResidencyTransferOrdering<Stream> for ResidentTransfer {
     type Error = ResidencyError;
 
     fn order_after(&self, stream: &Stream) -> Result<(), ResidencyError> {
@@ -415,7 +417,7 @@ pub(super) fn internal_id() -> OffloadUnitId {
     OffloadUnitId::new("residency-manager").expect("static identifier is valid")
 }
 
-impl eredu_core::residency::ResidencyStorage for NativeResidencyStorage {
+impl oi_kit_inference_core::residency::ResidencyStorage for NativeResidencyStorage {
     type Backend = MlxNeuralBackend;
     type Copy = ResidentLeaseStorage;
     type Transfer = SubmittedResidentTransfer;
@@ -551,7 +553,7 @@ impl ParameterReadScope for NativeResidencyReadScope<'_> {
 
     fn direct_read(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
         binding: &WeightBinding,
     ) -> Result<Option<DirectRecipeRead>, ResidencyError> {
         DirectRecipeRead::for_binding(source, binding).map_err(|source| ResidencyError::Recipe {
@@ -562,7 +564,10 @@ impl ParameterReadScope for NativeResidencyReadScope<'_> {
 
     fn submit_direct(
         &mut self,
-        reads: Vec<(DirectRecipeRead, eredu_nn::ParameterStorageLayout)>,
+        reads: Vec<(
+            DirectRecipeRead,
+            oi_kit_inference_nn::ParameterStorageLayout,
+        )>,
     ) -> Result<Vec<Array>, ResidencyError> {
         let (reads, layouts): (Vec<_>, Vec<_>) = reads.into_iter().unzip();
         let storage = self.storage;
@@ -644,7 +649,7 @@ impl ParameterReadScope for NativeResidencyReadScope<'_> {
     }
 
     fn checkpoint_capacity_exhausted(error: &ResidencyError) -> bool {
-        use eredu_checkpoint::store::StoreError::CapacityExhausted;
+        use oi_kit_inference_checkpoint::store::StoreError::CapacityExhausted;
         matches!(
             error,
             ResidencyError::CheckpointStore(CapacityExhausted { .. })
@@ -790,7 +795,8 @@ impl ResidencyCopyScope for NativeResidencyReadScope<'_> {
                     .bindings
                     .iter()
                     .filter(|binding| {
-                        binding.storage_layout() == eredu_nn::ParameterStorageLayout::ProjectionRows
+                        binding.storage_layout()
+                            == oi_kit_inference_nn::ParameterStorageLayout::ProjectionRows
                     })
                     .map(|binding| binding.name().to_owned())
                     .collect(),

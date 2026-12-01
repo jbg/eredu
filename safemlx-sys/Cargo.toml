@@ -1,6 +1,7 @@
 [package]
+publish = ["crates-io"]
 name = "safemlx-sys"
-version = "0.2.3"
+version = "0.3.0"
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true

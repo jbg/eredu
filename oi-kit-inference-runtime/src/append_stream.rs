@@ -1,9 +1,9 @@
 //! Named append-only tensor streams with bounded range access.
-use eredu_core::cache::append_stream::{
+use oi_kit_inference_core::cache::append_stream::{
     AppendOnlyStream, AppendStreamBacking, AppendStreamBinding, AppendStreamError,
     AppendStreamLimits, AppendStreamSpec,
 };
-use eredu_nn::{Index, Tensor, TensorElementType};
+use oi_kit_inference_nn::{Index, Tensor, TensorElementType};
 use std::ops::Range;
 
 /// Checks selected scalar types as well as complete logical layout coverage.
@@ -20,7 +20,7 @@ pub fn resolve_append_stream_allocations(
             .find(|c| {
                 c.layer() == binding.layer
                     && c.component().role()
-                        == eredu_core::cache::StateComponentRole::AppendStream {
+                        == oi_kit_inference_core::cache::StateComponentRole::AppendStream {
                             slot: binding.spec.slot,
                         }
             })
@@ -167,7 +167,9 @@ pub struct AppendStreamAllowances {
 }
 
 /// Named lane-local stream access for an architecture's combined layer state.
-pub trait RuntimeAppendStreams<B: eredu_nn::NeuralBackend>: crate::RuntimeLayerState<B> {
+pub trait RuntimeAppendStreams<B: oi_kit_inference_nn::NeuralBackend>:
+    crate::RuntimeLayerState<B>
+{
     /// Resident or paged stream type selected by the retained state plan.
     type Stream: AppendOnlyStream<B::Tensor>;
     /// Borrows exactly one declared stream and lane.

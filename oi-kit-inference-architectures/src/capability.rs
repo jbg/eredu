@@ -7,13 +7,13 @@
 use std::collections::BTreeMap;
 
 use crate::rotary::RopeValue;
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{LayerCachePolicy, StateTensorRole},
     CacheStateStrategy, CapabilityError, EstimationCompleteness, InputModalities,
     ModelCapabilities, ObservationKind, Observed, SlidingWindowLayerCount, SpeculativeDraftSource,
     StateMemoryLayout,
 };
-use eredu_runtime::StateLayout as RuntimeStateLayout;
+use oi_kit_inference_runtime::StateLayout as RuntimeStateLayout;
 
 use crate::{
     gemma4, gpt_oss, kimi_linear, lfm2, lfm3,
@@ -24,7 +24,7 @@ use crate::{
         ModelArgs as QwenModelArgs, QwenVariant,
     },
 };
-use eredu_core::attention::AttentionPolicy;
+use oi_kit_inference_core::attention::AttentionPolicy;
 
 fn config_number(config: &std::collections::HashMap<String, RopeValue>, key: &str) -> Option<f32> {
     match config.get(key) {
@@ -236,8 +236,8 @@ fn qwen_spec(
             num_key_value_heads: args.num_key_value_heads,
             max_position_embeddings: args.max_position_embeddings,
             rope_theta: args.rope_theta,
-            rotary_arithmetic: eredu_nn::RotaryArithmetic::Native,
-            attention_arithmetic: eredu_nn::AttentionArithmetic::Fused,
+            rotary_arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
+            attention_arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
             rope_traditional: false,
             head_dim: args.head_dim,
             tie_word_embeddings: args.tie_word_embeddings,
@@ -527,7 +527,7 @@ fn gpt_oss_spec(declaration: &gpt_oss::Declaration) -> Result<Spec, CapabilityEr
 fn gemma4_spec(
     args: &gemma4::ModelArgs,
     modalities: InputModalities,
-    state: Result<eredu_runtime::StateLayout, eredu_runtime::StateError>,
+    state: Result<oi_kit_inference_runtime::StateLayout, oi_kit_inference_runtime::StateError>,
 ) -> Result<Spec, CapabilityError> {
     let context = context_from_rope(args.max_position_embeddings, args.rope_scaling.as_ref())?;
     let layers = args.num_hidden_layers() as u64;
@@ -695,7 +695,7 @@ fn lfm3_spec(declaration: &lfm3::Declaration) -> Result<Spec, CapabilityError> {
                 policy.mixer,
                 lfm3::declarations::MixerParameters::Attention(
                     _,
-                    eredu_core::AttentionPolicy::Full
+                    oi_kit_inference_core::AttentionPolicy::Full
                 )
             )
         })
@@ -712,9 +712,9 @@ fn lfm3_spec(declaration: &lfm3::Declaration) -> Result<Spec, CapabilityError> {
         .count() as u64;
     let mut windows = BTreeMap::<u64, u64>::new();
     for policy in args.layer_schedule.iter() {
-        if let lfm3::OperatorPolicy::SelfAttention(eredu_core::AttentionPolicy::Sliding {
-            window,
-        }) = policy.operator
+        if let lfm3::OperatorPolicy::SelfAttention(
+            oi_kit_inference_core::AttentionPolicy::Sliding { window },
+        ) = policy.operator
         {
             *windows.entry(u64::from(window.get())).or_default() += 1;
         }
@@ -879,7 +879,7 @@ fn qwen_hybrid_spec(args: &QwenHybridConfig, multimodal: bool) -> Result<Spec, C
     ))
 }
 
-pub use eredu_runtime::CapabilityEstimate;
+pub use oi_kit_inference_runtime::CapabilityEstimate;
 
 pub(crate) fn inkling2_loop(
     text: &crate::inkling2_loop::Text,
@@ -1024,7 +1024,7 @@ pub fn nemotron_labs_diffusion(
             args.dense(),
             image_input,
             state_memory_layout(
-                Ok::<_, eredu_nn::Error>(args.text_declaration().state_layout().clone()),
+                Ok::<_, oi_kit_inference_nn::Error>(args.text_declaration().state_layout().clone()),
                 args.dense().hidden_size,
                 1,
                 EstimationCompleteness::Complete,
@@ -1150,19 +1150,19 @@ pub fn muse(args: &crate::muse::DecoderConfig) -> Result<CapabilityEstimate, Cap
 /// Source omissions that can be satisfied by independently admitted Muse companions.
 pub(crate) fn muse_missing_media_companions(
     args: &crate::muse::DecoderConfig,
-) -> Vec<(eredu_core::InputModality, &'static str)> {
+) -> Vec<(oi_kit_inference_core::InputModality, &'static str)> {
     let mut missing = Vec::new();
     if args.vision_config.is_none() {
         for modality in [
-            eredu_core::InputModality::Image,
-            eredu_core::InputModality::Video,
+            oi_kit_inference_core::InputModality::Image,
+            oi_kit_inference_core::InputModality::Video,
         ] {
             missing.push((modality, "vision encoder and projector"));
         }
     }
     if args.identity == crate::muse::MuseIdentity::Spark && args.audio_config.is_none() {
         missing.push((
-            eredu_core::InputModality::Audio,
+            oi_kit_inference_core::InputModality::Audio,
             "waveform encoder and perception projection",
         ));
     }
@@ -1218,9 +1218,9 @@ pub fn diffusion_gemma(
     )?;
     Ok(
         finish("diffusion_gemma_text".into(), spec).with_ordinary_refinement(
-            eredu_runtime::generation::refinement::architecture::RefinementExecutionPolicy {
+            oi_kit_inference_runtime::generation::refinement::architecture::RefinementExecutionPolicy {
                 geometry:
-                    eredu_runtime::generation::refinement::architecture::BlockRefinementGeometry {
+                    oi_kit_inference_runtime::generation::refinement::architecture::BlockRefinementGeometry {
                         canvas_length: args.canvas_length,
                         vocabulary_size: std::num::NonZeroU32::new(
                             u32::try_from(args.text.vocab_size).map_err(|_| {
@@ -1237,7 +1237,7 @@ pub fn diffusion_gemma(
                             }
                         })?,
                     },
-                policy: eredu_core::refinement::RefinementPolicy::default(),
+                policy: oi_kit_inference_core::refinement::RefinementPolicy::default(),
                 causal_sampling: false,
                 seed_first: false,
             },
@@ -1290,9 +1290,9 @@ pub fn lfm3(declaration: &crate::lfm3::Declaration) -> Result<CapabilityEstimate
 /// Projects LFM3 VL context and decoder state for the selected input modalities.
 pub(crate) fn lfm3_vl(
     declaration: &crate::lfm3::Declaration,
-    modalities: &std::collections::BTreeSet<eredu_core::InputModality>,
+    modalities: &std::collections::BTreeSet<oi_kit_inference_core::InputModality>,
 ) -> Result<CapabilityEstimate, CapabilityError> {
-    use eredu_core::InputModality;
+    use oi_kit_inference_core::InputModality;
     let mut spec = lfm3_spec(declaration)?;
     spec.3 = InputModalities {
         text: modalities.contains(&InputModality::Text),
@@ -1349,11 +1349,11 @@ pub fn qwen4_exp_target(
     let configured = positive(config.max_positions, "max_position_embeddings")?;
     let effective = configured.min(positive(spec.limits.history_tokens, "history_tokens")?);
     let native = match config.attention.rotary.algorithm {
-        eredu_nn::RotaryAlgorithm::Yarn {
+        oi_kit_inference_nn::RotaryAlgorithm::Yarn {
             original_max_positions,
             ..
         }
-        | eredu_nn::RotaryAlgorithm::Llama3 {
+        | oi_kit_inference_nn::RotaryAlgorithm::Llama3 {
             original_max_positions,
             ..
         } => positive(original_max_positions, "original_max_position_embeddings")?,
@@ -1419,7 +1419,7 @@ pub(crate) fn qwen4_exp_prediction(
         .chain(prediction_state.layer_prefix_offsets())
         .collect();
     estimate.set_state_layout(StateMemoryLayout::new(
-        eredu_core::LayerSchedule::new(layers.len(), layers).map_err(|error| {
+        oi_kit_inference_core::LayerSchedule::new(layers.len(), layers).map_err(|error| {
             CapabilityError::InvalidConfiguration {
                 field: "prediction_state_layout",
                 detail: error.to_string(),

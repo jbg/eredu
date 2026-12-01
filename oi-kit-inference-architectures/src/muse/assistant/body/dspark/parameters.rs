@@ -4,7 +4,7 @@ use crate::muse::{
     text::specs::{AttentionGeometry, DsparkBlockParameters, DsparkEdgeSpec, DsparkScalarPolicy},
     DecoderPolicy,
 };
-use eredu_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error, LogicalParameterDeclaration};
 
 #[derive(Debug, Clone)]
 pub(crate) struct DsparkBodyParameters {
@@ -15,7 +15,7 @@ pub(crate) struct DsparkBodyParameters {
 impl DsparkBodyParameters {
     pub fn project_formats(
         &self,
-        format: &impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: &impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
     ) -> Result<Self, Error> {
         let mut projected = self.clone();
         super::super::project_linear_encoding(&mut projected.edge.projection, format)?;
@@ -42,7 +42,7 @@ impl DsparkBodyParameters {
         intermediate: i32,
         layers: usize,
         captures: usize,
-        format: impl Fn(&str) -> eredu_checkpoint::LinearFormat,
+        format: impl Fn(&str) -> oi_kit_inference_checkpoint::LinearFormat,
         policy: DsparkScalarPolicy,
     ) -> Result<Self, Error> {
         if layers == 0 {
@@ -76,7 +76,7 @@ impl DsparkBodyParameters {
         )
     }
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
     pub fn validate_binding(&self, args: &DecoderPolicy) -> Result<usize, Error> {
@@ -134,7 +134,7 @@ impl DsparkBodyParameters {
         &self,
         declaration: &mut crate::external_assistant::AssistantParameterDeclarations,
     ) -> Result<(), Error> {
-        use eredu_runtime::ReplicatedTextParameterOwner::ExecutionUnit;
+        use oi_kit_inference_runtime::ReplicatedTextParameterOwner::ExecutionUnit;
         let mut context = self.edge.projection.logical_parameters()?;
         context.extend(self.edge.norms[0].logical_parameters()?);
         declaration.append(

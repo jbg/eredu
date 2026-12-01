@@ -1,6 +1,6 @@
 //! Parameter ownership and geometry for selected-position attention, independent of invocation bounds.
 use super::super::{config::Config, qsa::QsaError};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionHeadGeometry, AttentionQueryLayout, DeclareLogicalParameters, Error, LinearFormatSpec,
     LinearSpec, LogicalParameterDeclaration, NormalizationConstructionSpec, NormalizationScale,
     ParameterSpec, SelfAttentionProjectionSpec,
@@ -89,7 +89,7 @@ impl IndexedParameters {
         )?;
         let norm = |suffix: &str, dimensions| -> Result<NormalizationConstructionSpec, Error> {
             Ok(NormalizationConstructionSpec {
-                reduction: eredu_nn::NormalizationReduction::Native,
+                reduction: oi_kit_inference_nn::NormalizationReduction::Native,
                 dimensions,
                 groups: None,
                 epsilon: config.norm_epsilon,
@@ -129,7 +129,7 @@ impl IndexedParameters {
         parameters.extend(self.projection.logical_parameters()?);
         parameters.extend(self.query_norm.logical_parameters()?);
         parameters.extend(self.key_norm.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }

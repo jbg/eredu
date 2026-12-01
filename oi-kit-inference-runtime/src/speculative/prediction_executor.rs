@@ -1,6 +1,6 @@
 //! Typed prediction equations and state lifecycle contracts.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, DistributedNeuralBackend, GroupedNeuralBackend, HyperNeuralBackend,
     Tensor,
 };
@@ -99,7 +99,7 @@ where
         state: &mut Self::LaneState,
         outputs: &[&B::Tensor],
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<(), eredu_core::BackendFailure> {
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         Self::StateProfile::complete_state(state, outputs, context)
     }
 
@@ -115,7 +115,7 @@ where
         &self,
         state: &Self::LaneState,
         additional: u64,
-    ) -> Option<eredu_core::speculative::SpeculativePredictionMemoryObservation> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativePredictionMemoryObservation> {
         Self::StateProfile::memory_observation(state, additional)
     }
 
@@ -123,7 +123,7 @@ where
     fn snapshot_estimate(
         &self,
         state: &Self::LaneState,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         Self::StateProfile::snapshot_estimate(state)
     }
     /// Copies every prediction state member into durable independent storage.
@@ -131,7 +131,7 @@ where
         &self,
         state: &Self::LaneState,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Option<Self::LaneState>, eredu_core::BackendFailure> {
+    ) -> Result<Option<Self::LaneState>, oi_kit_inference_core::BackendFailure> {
         Self::StateProfile::snapshot(state, context)
     }
 
@@ -225,7 +225,7 @@ where
     ) -> Result<(), I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         self.prefill_observed::<S, I>(invoker, target_capture, hidden, tokens, lane, None)
@@ -242,7 +242,7 @@ where
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         self.logits_observed::<S, I>(invoker, hidden, token, draft_index, lane, None)
@@ -258,11 +258,11 @@ where
         hidden: &B::Tensor,
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>>,
     ) -> Result<(), I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>;
 
     /// Required proposal equation path, with optional admitted internal hooks.
@@ -275,11 +275,11 @@ where
         token: &B::Tensor,
         draft_index: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>>,
     ) -> Result<(B::Tensor, B::Tensor), I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>;
 
     /// Executes a fused proposal when selected by the architecture.
@@ -292,7 +292,7 @@ where
     ) -> Result<Option<B::Tensor>, I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         Ok(None)
@@ -308,11 +308,11 @@ where
         anchor: &B::Tensor,
         capacity: usize,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>>,
     ) -> Result<Option<B::Tensor>, I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         if observer.is_some() {
@@ -333,7 +333,7 @@ where
     ) -> Result<(), I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         self.prefill::<S, I>(invoker, hidden, hidden, tokens, lane)
@@ -347,11 +347,11 @@ where
         hidden: &B::Tensor,
         tokens: &B::Tensor,
         lane: &mut Self::LaneState,
-        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, eredu_nn::Error>>,
+        observer: Option<&mut dyn crate::ActivationObserver<B::Tensor, oi_kit_inference_nn::Error>>,
     ) -> Result<(), I::Error>
     where
         S: crate::RuntimeState<B>,
-        A: crate::LayeredArchitecture<B, S, Error = eredu_nn::Error>,
+        A: crate::LayeredArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
         I: PredictionOperationInvoker<A, B, S>,
     {
         self.prefill_observed::<S, I>(invoker, hidden, hidden, tokens, lane, observer)

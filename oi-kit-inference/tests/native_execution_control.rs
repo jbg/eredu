@@ -1,10 +1,10 @@
 //! Small native CPU fixture through only the selected public facade.
-use eredu::{
+use oi_kit_inference::{
     api::*,
     runtime::chat::{ChatTemplateRequest, ToolChoice},
 };
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     capture::*, execution_control::*, ExecutionPlan, GenerationConfigOverrides, SemanticEvent,
     SessionCapabilities,
 };
@@ -27,7 +27,7 @@ impl Drop for Fixture {
 fn fixture(fragments: bool) -> Fixture {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let root = std::env::temp_dir().join(format!(
-        "eredu-control-native-{}-{}-{}",
+        "oi-kit-inference-control-native-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -81,13 +81,14 @@ fn write_weights(root: &Path) {
         serde_json::to_vec(&config).unwrap(),
     )
     .unwrap();
-    let resolved = eredu_architectures::configuration::resolve_model_config(&config).unwrap();
+    let resolved =
+        oi_kit_inference_architectures::configuration::resolve_model_config(&config).unwrap();
     write_tensor_plan(root, resolved.architecture.checkpoint());
 }
 
 fn write_tensor_plan(
     root: &Path,
-    checkpoint: &eredu_checkpoint::schema::SafetensorsCheckpointPlan,
+    checkpoint: &oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan,
 ) {
     let mut data = vec![];
     let mut header = serde_json::Map::new();
@@ -178,9 +179,10 @@ fn native_facade(device: &str, text: bool) {
         )
         .unwrap();
     }
-    let execution =
-        ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", device).unwrap())
-            .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
+    let execution = ExecutionPlan::fully_resident(
+        oi_kit_inference_core::DevicePlan::new("mlx", device).unwrap(),
+    )
+    .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &root.0, &execution, None)
             .unwrap()
@@ -224,14 +226,14 @@ fn native_facade(device: &str, text: bool) {
     let mut run = if text {
         assert!(matches!(
             chat.semantic_support(),
-            eredu::runtime::chat::SemanticSupport::Unsupported { .. }
+            oi_kit_inference::runtime::chat::SemanticSupport::Unsupported { .. }
         ));
         model.start_controlled(
             prepared,
             &[],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )
     } else {
         model.start_controlled(
@@ -239,7 +241,7 @@ fn native_facade(device: &str, text: bool) {
             &[],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
     }
     .unwrap();
@@ -311,7 +313,7 @@ fn complete_controlled_example_verifies_native_capture_restore_and_modified_bran
     controlled_example::run_example(
         &root.0,
         "Explain gravity briefly.",
-        eredu_core::intervention::InterventionDtype::Float32,
+        oi_kit_inference_core::intervention::InterventionDtype::Float32,
     )
     .unwrap();
 }
@@ -327,14 +329,14 @@ fn native_text_matches_ordinary_sampling_with_checkpoint_defaults_and_padded_log
 
 fn text_matches_ordinary_sampling() {
     text_matches_ordinary_sampling_with_policy(
-        eredu_core::ResidencyPlan::FullyResident,
-        eredu_core::WeightTransformationPlan::PreserveCheckpoint,
+        oi_kit_inference_core::ResidencyPlan::FullyResident,
+        oi_kit_inference_core::WeightTransformationPlan::PreserveCheckpoint,
     );
 }
 
 fn text_matches_ordinary_sampling_with_policy(
-    residency: eredu_core::ResidencyPlan,
-    transformation: eredu_core::WeightTransformationPlan,
+    residency: oi_kit_inference_core::ResidencyPlan,
+    transformation: oi_kit_inference_core::WeightTransformationPlan,
 ) {
     let root = fixture(false);
     // Keep the checkpoint's 64 logits positions but only 32 mapped tokenizer IDs.
@@ -355,16 +357,17 @@ fn text_matches_ordinary_sampling_with_policy(
     std::fs::write(path, serde_json::to_vec(&config).unwrap()).unwrap();
     std::fs::write(root.0.join("generation_config.json"), r#"{"do_sample":true,"temperature":1.7,"top_k":12,"top_p":0.9,"repetition_penalty":1.1,"max_new_tokens":12}"#).unwrap();
     std::fs::write(root.0.join("chat_template.jinja"), "{% for m in messages %}{{ m.content }}{% endfor %}{% if add_generation_prompt %} word3 word7{% endif %}").unwrap();
-    let execution =
-        ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0").unwrap())
-            .with_residency(residency)
-            .with_weight_transformation(transformation)
-            .with_prepared_checkpoint_cache(
-                eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
-                    directory: root.0.join("prepared"),
-                    max_bytes: 64 * 1024 * 1024,
-                },
-            );
+    let execution = ExecutionPlan::fully_resident(
+        oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
+    )
+    .with_residency(residency)
+    .with_weight_transformation(transformation)
+    .with_prepared_checkpoint_cache(
+        oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
+            directory: root.0.join("prepared"),
+            max_bytes: 64 * 1024 * 1024,
+        },
+    );
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &root.0, &execution, None)
             .unwrap()
@@ -401,7 +404,7 @@ fn text_matches_ordinary_sampling_with_policy(
         let baseline: Vec<_> = model
             .generate_tokens(
                 prompt.clone(),
-                eredu_core::TextGenerationConfig::new(resolved).with_seed(settings.seed),
+                oi_kit_inference_core::TextGenerationConfig::new(resolved).with_seed(settings.seed),
             )
             .unwrap()
             .take(12)
@@ -416,7 +419,7 @@ fn text_matches_ordinary_sampling_with_policy(
                 &[],
                 Default::default(),
                 collect(&mut records),
-                eredu::api::OutputMode::Text,
+                oi_kit_inference::api::OutputMode::Text,
             )
             .unwrap();
         assert!(run.force_next_token(32).is_err());
@@ -425,7 +428,7 @@ fn text_matches_ordinary_sampling_with_policy(
         assert_eq!(run.token_ids(), baseline);
         assert_eq!(
             run.finish_reason(),
-            Some(eredu_core::FinishReason::MaxTokens)
+            Some(oi_kit_inference_core::FinishReason::MaxTokens)
         );
         drop(run);
         let expected = model.decode(&baseline, true).unwrap();
@@ -454,10 +457,11 @@ mod candidate_domain;
 )]
 fn prompt_cache_stores_share_generation_identity_cancellation_and_budget_contracts() {
     let root = fixture(false);
-    let execution =
-        ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0").unwrap())
-            .with_paged_state(eredu_core::PagedStatePlan::new(3, 4 << 20, 4 << 20).unwrap())
-            .with_prompt_cache_persistence(true);
+    let execution = ExecutionPlan::fully_resident(
+        oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
+    )
+    .with_paged_state(oi_kit_inference_core::PagedStatePlan::new(3, 4 << 20, 4 << 20).unwrap())
+    .with_prompt_cache_persistence(true);
     let load = || {
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &root.0, &execution, None)
             .unwrap()
@@ -732,7 +736,7 @@ fn prompt_cache_stores_share_generation_identity_cancellation_and_budget_contrac
         let mut writer = validation
             .begin(
                 1 << 20,
-                &eredu_core::cache::PromptCacheOptions::new(None, true).unwrap(),
+                &oi_kit_inference_core::cache::PromptCacheOptions::new(None, true).unwrap(),
             )
             .unwrap();
         for name in saved_manifest
@@ -756,7 +760,7 @@ fn prompt_cache_stores_share_generation_identity_cancellation_and_budget_contrac
             assert!(model.prompt_cache_store().unwrap().retained_bytes() > 0);
         }
         for block in &saved_manifest.blocks {
-            let source = eredu_runtime::RetainedCacheShard::from_reader(
+            let source = oi_kit_inference_runtime::RetainedCacheShard::from_reader(
                 std::path::Path::new(&block.shard),
                 pinned.open_shard(&block.shard).unwrap(),
                 block.logical_bytes,
@@ -843,7 +847,7 @@ fn prompt_cache_stores_share_generation_identity_cancellation_and_budget_contrac
         );
         assert_eq!(changed_identity.token_ids(), mismatch.token_ids());
         let preserved = store.open().unwrap().unwrap().manifest().clone();
-        let cancellation = eredu_core::GenerationCancellationToken::default();
+        let cancellation = oi_kit_inference_core::GenerationCancellationToken::default();
         let signal = cancellation.clone();
         let cancelled = model
             .session()
@@ -863,7 +867,7 @@ fn prompt_cache_stores_share_generation_identity_cancellation_and_budget_contrac
             .unwrap();
         assert_eq!(
             cancelled.finish_reason(),
-            eredu_core::FinishReason::Cancelled
+            oi_kit_inference_core::FinishReason::Cancelled
         );
         assert_eq!(store.open().unwrap().unwrap().manifest(), &preserved);
     }

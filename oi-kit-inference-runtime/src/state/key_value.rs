@@ -2,7 +2,7 @@
 
 use std::ops::{Deref, DerefMut};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{
         mechanisms::{PagedKeyValueStorage, ResidentKeyValueStorage},
         CacheRankIdentity, LayerCachePolicy, PromptCacheDescriptor,
@@ -10,7 +10,7 @@ use eredu_core::{
     scheduler::SemanticStateTransaction,
     BackendFailure,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, AttentionRequest, Error as ComputeError, NeuralBackend, ReadOnlyAttentionCache,
 };
 
@@ -25,7 +25,7 @@ use crate::{
 
 type RetainedValues<'a, M> = std::iter::Flatten<
     std::array::IntoIter<
-        Option<&'a <M as eredu_core::cache::mechanisms::CacheTensorStorage>::Value>,
+        Option<&'a <M as oi_kit_inference_core::cache::mechanisms::CacheTensorStorage>::Value>,
         2,
     >,
 >;
@@ -386,7 +386,7 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> KeyValueState<M> {
         rank: Option<CacheRankIdentity>,
         global_layer_start: usize,
     ) -> Result<Self, KeyValueStateError> {
-        use eredu_core::cache::mechanisms::AttentionStorageKind;
+        use oi_kit_inference_core::cache::mechanisms::AttentionStorageKind;
         let layers = allocation
             .layers()
             .iter()
@@ -798,8 +798,8 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> SemanticStateTransaction
     }
 }
 
-impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> eredu_nn::RetainedTensorRoots<M::Value>
-    for KeyValueState<M>
+impl<M: ResidentKeyValueStorage + PagedKeyValueStorage>
+    oi_kit_inference_nn::RetainedTensorRoots<M::Value> for KeyValueState<M>
 {
     fn visit_retained_tensors<'a>(&'a self, visitor: &mut dyn FnMut(&'a M::Value)) {
         self.layers
@@ -905,8 +905,8 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> AttentionCache<M::Value>
 
     fn update_memory_contract(
         &self,
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+    ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
         match self {
             Self::Stateless => Err(stateless_attention()),
             Self::Device(cache) => cache.update_memory_contract(invocation),
@@ -961,7 +961,7 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> AttentionCache<M::Value>
 
     fn indexed_attention<B: NeuralBackend<Tensor = M::Value>>(
         &mut self,
-        request: eredu_nn::IndexedAttentionInput<'_, M::Value>,
+        request: oi_kit_inference_nn::IndexedAttentionInput<'_, M::Value>,
         queue: &M::Queue,
     ) -> Result<M::Value, ComputeError> {
         match self {
@@ -973,7 +973,7 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> AttentionCache<M::Value>
 
     fn relative_attention<B: NeuralBackend<Tensor = M::Value>>(
         &mut self,
-        request: eredu_nn::RelativeAttentionInput<'_, M::Value>,
+        request: oi_kit_inference_nn::RelativeAttentionInput<'_, M::Value>,
         queue: &M::Queue,
     ) -> Result<M::Value, ComputeError> {
         match self {

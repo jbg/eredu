@@ -1,5 +1,5 @@
 use super::*;
-use eredu_nn::{GroupSelectionOrder, RoutingArithmetic, RoutingPrecision};
+use oi_kit_inference_nn::{GroupSelectionOrder, RoutingArithmetic, RoutingPrecision};
 
 mod intervention;
 mod partition;
@@ -468,7 +468,7 @@ impl TopKGroupSelector {
     ) -> Result<Array, Exception> {
         if self.ordered_f32_routing {
             return ordered_routing_op(logits, stream, |input, stream| {
-                use eredu_nn::{arithmetic::ScalarF32Activation, Tensor};
+                use oi_kit_inference_nn::{arithmetic::ScalarF32Activation, Tensor};
                 crate::MlxTensor::scalar_f32_activation(input, ScalarF32Activation::Sigmoid, stream)
             });
         }
@@ -566,7 +566,7 @@ impl TopKGroupSelector {
                 ordered_routing_op(
                     top_k_weights.clone(),
                     stream,
-                    <crate::MlxTensor as eredu_nn::Tensor>::ordered_f32_sum_last,
+                    <crate::MlxTensor as oi_kit_inference_nn::Tensor>::ordered_f32_sum_last,
                 )?
             } else {
                 routing_sum_last(&top_k_weights, stream)?
@@ -936,11 +936,11 @@ pub(crate) fn weighted_group_sum(
     top_k_weights: &Array,
     plan: &GroupedSelectionPlan,
     num_tokens: i32,
-    reduction: eredu_nn::GroupReduction,
+    reduction: oi_kit_inference_nn::GroupReduction,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
-    if reduction == eredu_nn::GroupReduction::Sum {
+    if reduction == oi_kit_inference_nn::GroupReduction::Sum {
         if let Some(output) =
             combine_routed_rows(&current, top_k_weights, plan, num_tokens, stream)?
         {
@@ -950,7 +950,7 @@ pub(crate) fn weighted_group_sum(
     let weights = gather_selection_values(top_k_weights, plan, stream)?
         .try_index_device((.., NewAxis), stream)?;
     let weighted = current.multiply(weights, stream)?;
-    let weighted = if reduction == eredu_nn::GroupReduction::SequentialGroupOrder {
+    let weighted = if reduction == oi_kit_inference_nn::GroupReduction::SequentialGroupOrder {
         weighted.as_dtype(current.dtype(), stream)?
     } else {
         weighted
@@ -965,7 +965,7 @@ pub(crate) fn weighted_group_sum(
     let width = weighted.dim(-1);
     let top_k = top_k_weights.dim(-1);
     let ordered = restore_grouped_slots(weighted, plan, num_tokens, top_k, stream)?;
-    if reduction == eredu_nn::GroupReduction::Sum {
+    if reduction == oi_kit_inference_nn::GroupReduction::Sum {
         return sum_axis(ordered, 1, false, stream);
     }
     let group_ids = scatter_single(
@@ -1036,7 +1036,7 @@ fn ordered_router_projection(
     stream: &Stream,
 ) -> Result<Array, Exception> {
     use crate::{backend::nn::shared::MlxNeuralBackend, MlxTensor};
-    use eredu_nn::NeuralBackend;
+    use oi_kit_inference_nn::NeuralBackend;
 
     let input = input.as_dtype(Dtype::Float32, stream)?;
     let weight = weight.as_dtype(Dtype::Float32, stream)?;
@@ -1052,7 +1052,10 @@ fn ordered_router_projection(
 fn ordered_routing_op(
     input: Array,
     stream: &Stream,
-    operation: impl FnOnce(&crate::MlxTensor, &Stream) -> Result<crate::MlxTensor, eredu_nn::Error>,
+    operation: impl FnOnce(
+        &crate::MlxTensor,
+        &Stream,
+    ) -> Result<crate::MlxTensor, oi_kit_inference_nn::Error>,
 ) -> Result<Array, Exception> {
     operation(&crate::MlxTensor::from_array(input), stream)
         .map(crate::MlxTensor::into_array)

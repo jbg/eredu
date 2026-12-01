@@ -4,8 +4,8 @@ mod copy_scope;
 mod paged_attention;
 mod pooling_masks;
 
-use eredu_checkpoint::StoredDtype;
-use eredu_core::{
+use oi_kit_inference_checkpoint::StoredDtype;
+use oi_kit_inference_core::{
     cache::mechanisms::{
         CacheHostBuffer, CacheHostTensor, CacheProcessUsage, CacheTransferLane, LiveCacheBackend,
     },
@@ -261,7 +261,7 @@ fn storage_dtype(dtype: Dtype) -> StoredDtype {
     }
 }
 
-impl eredu_core::cache::mechanisms::LiveCacheAppendBackend for MlxCacheBackend {
+impl oi_kit_inference_core::cache::mechanisms::LiveCacheAppendBackend for MlxCacheBackend {
     fn slice_tokens(
         tensor: &Array,
         axis: usize,
@@ -301,7 +301,7 @@ impl<R: 'static> crate::backend::submission_recovery::Retention for CacheReadRet
     fn observe(&self, _: crate::backend::submission_recovery::Status) {}
 }
 
-impl<R: 'static> eredu_core::cache::mechanisms::CacheReadSubmission
+impl<R: 'static> oi_kit_inference_core::cache::mechanisms::CacheReadSubmission
     for crate::backend::submission_recovery::Recovery<CacheReadRetention<R>>
 {
     fn settle(mut self) -> Result<(), BackendFailure> {
@@ -318,11 +318,12 @@ impl<R: 'static> eredu_core::cache::mechanisms::CacheReadSubmission
     }
 }
 
-impl eredu_core::cache::mechanisms::LiveCacheReadSubmissionBackend for MlxCacheBackend {
+impl oi_kit_inference_core::cache::mechanisms::LiveCacheReadSubmissionBackend for MlxCacheBackend {
     fn begin_cache_read(
         _: &Stream,
         retention: impl Sized + 'static,
-    ) -> Result<impl eredu_core::cache::mechanisms::CacheReadSubmission, BackendFailure> {
+    ) -> Result<impl oi_kit_inference_core::cache::mechanisms::CacheReadSubmission, BackendFailure>
+    {
         crate::backend::submission_recovery::Recovery::begin(CacheReadRetention(retention))
             .map_err(BackendFailure::from_error)
     }
@@ -333,14 +334,16 @@ pub(super) fn with_cache_read<R: 'static, T>(
     retention: R,
     read: impl FnOnce() -> Result<T, safemlx::error::Exception>,
 ) -> Result<T, BackendFailure> {
-    use eredu_core::cache::mechanisms::{CacheReadSubmission, LiveCacheReadSubmissionBackend};
+    use oi_kit_inference_core::cache::mechanisms::{
+        CacheReadSubmission, LiveCacheReadSubmissionBackend,
+    };
     let scope = MlxCacheBackend::begin_cache_read(queue, retention)?;
     let value = read().map_err(BackendFailure::from_error)?;
     scope.settle()?;
     Ok(value)
 }
 
-impl eredu_core::cache::mechanisms::LiveCacheSelectedReadBackend for MlxCacheBackend {
+impl oi_kit_inference_core::cache::mechanisms::LiveCacheSelectedReadBackend for MlxCacheBackend {
     fn copy_token_slice(
         tensor: &Array,
         axis: usize,
@@ -348,7 +351,7 @@ impl eredu_core::cache::mechanisms::LiveCacheSelectedReadBackend for MlxCacheBac
         queue: &Stream,
         retention: impl Sized + 'static,
     ) -> Result<Array, BackendFailure> {
-        use eredu_core::cache::mechanisms::LiveCacheAppendBackend;
+        use oi_kit_inference_core::cache::mechanisms::LiveCacheAppendBackend;
         with_cache_read(queue, retention, || {
             let part = Self::slice_tokens(tensor, axis, range, queue)
                 .map_err(safemlx::error::Exception::from_source)?;
@@ -383,7 +386,7 @@ impl eredu_core::cache::mechanisms::LiveCacheSelectedReadBackend for MlxCacheBac
     }
 }
 
-impl eredu_core::cache::mechanisms::CacheTensorStorage for MlxCacheBackend {
+impl oi_kit_inference_core::cache::mechanisms::CacheTensorStorage for MlxCacheBackend {
     type Value = crate::MlxTensor;
 
     fn into_value(tensor: Array) -> Self::Value {
@@ -407,9 +410,9 @@ impl eredu_core::cache::mechanisms::CacheTensorStorage for MlxCacheBackend {
         shape: &[i32],
         like: &Array,
         stream: &Stream,
-    ) -> Result<Array, eredu_core::BackendFailure> {
+    ) -> Result<Array, oi_kit_inference_core::BackendFailure> {
         safemlx::ops::zeros_dtype(shape, like.dtype(), stream)
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     fn allocate_tokens(
@@ -442,13 +445,16 @@ impl eredu_core::cache::mechanisms::CacheTensorStorage for MlxCacheBackend {
         Ok(target)
     }
 
-    fn snapshot_tensor_costs() -> Option<eredu_core::cache::mechanisms::CacheSnapshotTensorCosts> {
-        Some(eredu_core::cache::mechanisms::CacheSnapshotTensorCosts {
-            tensor_metadata: 4096,
-            dimension_metadata: 16,
-            copy_buffers: 2,
-            floating_width: 8,
-        })
+    fn snapshot_tensor_costs(
+    ) -> Option<oi_kit_inference_core::cache::mechanisms::CacheSnapshotTensorCosts> {
+        Some(
+            oi_kit_inference_core::cache::mechanisms::CacheSnapshotTensorCosts {
+                tensor_metadata: 4096,
+                dimension_metadata: 16,
+                copy_buffers: 2,
+                floating_width: 8,
+            },
+        )
     }
 
     fn fork_tensor(tensor: &Array) -> Result<Array, BackendFailure> {
@@ -459,21 +465,21 @@ impl eredu_core::cache::mechanisms::CacheTensorStorage for MlxCacheBackend {
     }
 }
 
-impl eredu_core::cache::mechanisms::CompressedCacheStorage for MlxCacheBackend {
+impl oi_kit_inference_core::cache::mechanisms::CompressedCacheStorage for MlxCacheBackend {
     fn snapshot_tensor_estimate(
         tensor: &Array,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         crate::composition::mlx::speculative::state_snapshot::estimate_array(tensor)
     }
 }
 
-impl eredu_core::cache::mechanisms::ResidentKeyValueStorage for MlxCacheBackend {
+impl oi_kit_inference_core::cache::mechanisms::ResidentKeyValueStorage for MlxCacheBackend {
     type Prefix = safemlx::PrefixAppendBuffer;
 
     fn resident_attention(
-        request: eredu_nn::AttentionRequest<'_, Self::Value>,
+        request: oi_kit_inference_nn::AttentionRequest<'_, Self::Value>,
         queue: &Stream,
-    ) -> Result<Self::Value, eredu_nn::Error> {
+    ) -> Result<Self::Value, oi_kit_inference_nn::Error> {
         crate::backend::nn::attention::attention_with_softcap(
             request.queries.as_array(),
             request.keys.as_array(),
@@ -486,16 +492,19 @@ impl eredu_core::cache::mechanisms::ResidentKeyValueStorage for MlxCacheBackend 
             queue,
         )
         .map(Self::Value::from_array)
-        .map_err(eredu_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 
     fn describe_resident_append(
-        invocation: &eredu_nn::mechanism_memory::MechanismInvocation,
-        storage: eredu_core::cache::mechanisms::ResidentAppendStorage<'_, Array>,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_nn::Error> {
-        use eredu_core::cache::mechanisms::ResidentAppendBacking;
-        use eredu_nn::mechanism_memory::*;
-        use eredu_nn::Error as ComputeError;
+        invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
+        storage: oi_kit_inference_core::cache::mechanisms::ResidentAppendStorage<'_, Array>,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_nn::Error,
+    > {
+        use oi_kit_inference_core::cache::mechanisms::ResidentAppendBacking;
+        use oi_kit_inference_nn::mechanism_memory::*;
+        use oi_kit_inference_nn::Error as ComputeError;
         let MechanismInvocation::CacheUpdate {
             batch,
             heads,

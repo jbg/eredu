@@ -5,14 +5,14 @@ use crate::{
     media_plan::AdmittedCompositeInput,
     qwen4_exp::media::{admission::MediaPrefillChunk, MediaInputError, MediaInputPartPlan},
 };
-use eredu_runtime::prefill::ChunkedPrefillRequest;
+use oi_kit_inference_runtime::prefill::ChunkedPrefillRequest;
 use std::{ops::Range, sync::Arc};
 
 /// Named tensor roots owned by one media prefill request and its continuation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaPrefillTensorRole {
     /// Original processor payload or metadata, still owned by the admission proof.
-    Original(eredu_core::input::PreparedInputTensorRole),
+    Original(oi_kit_inference_core::input::PreparedInputTensorRole),
     /// Prepared ingress and whole-request ID/rotary products.
     Prepared(crate::qwen4_exp::media::PreparedMediaTensorRole),
     /// Encoder output reused across decoder chunks.
@@ -56,11 +56,13 @@ impl<T: Tensor> MediaPrefillRequest<T> {
     pub fn inspect_storage(
         &self,
         continuation: Option<&T>,
-    ) -> Result<eredu_nn::tensor_storage::TensorStorageSnapshot<MediaPrefillTensorRole>, Error>
-    {
+    ) -> Result<
+        oi_kit_inference_nn::tensor_storage::TensorStorageSnapshot<MediaPrefillTensorRole>,
+        Error,
+    > {
         let original =
             MediaInputPartPlan::request(self.admitted.parts()).map_err(Error::backend_source)?;
-        eredu_nn::tensor_storage::TensorStorageSnapshot::inspect(
+        oi_kit_inference_nn::tensor_storage::TensorStorageSnapshot::inspect(
             original
                 .input()
                 .storage_values()

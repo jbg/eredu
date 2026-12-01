@@ -6,7 +6,7 @@ use crate::{
         ExternalPredictionCaptureRequest, ExternalPredictionTargetCapture, ExternalTargetPlacements,
     },
 };
-use eredu_nn::{Error, TensorElementType};
+use oi_kit_inference_nn::{Error, TensorElementType};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
 
@@ -16,8 +16,8 @@ pub struct ForwardCaptureSlot {
     role: String,
     owner: usize,
     shape: Vec<i32>,
-    placeholder_element: eredu_nn::TensorElementType,
-    permitted_elements: Vec<eredu_nn::TensorElementType>,
+    placeholder_element: oi_kit_inference_nn::TensorElementType,
+    permitted_elements: Vec<oi_kit_inference_nn::TensorElementType>,
 }
 impl ForwardCaptureSlot {
     /// Selects a complete tensor after any architecture-required reductions.
@@ -25,7 +25,7 @@ impl ForwardCaptureSlot {
         role: String,
         owner: usize,
         shape: Vec<i32>,
-        element: eredu_nn::TensorElementType,
+        element: oi_kit_inference_nn::TensorElementType,
     ) -> Result<Self, String> {
         if role.trim().is_empty() || shape.is_empty() || shape.iter().any(|n| *n <= 0) {
             return Err("capture slot has an empty identity or invalid shape".into());
@@ -46,9 +46,9 @@ impl ForwardCaptureSlot {
     /// Publication preserves the owner's actual type through shared metadata transport.
     pub fn with_permitted_elements(
         mut self,
-        mut elements: Vec<eredu_nn::TensorElementType>,
+        mut elements: Vec<oi_kit_inference_nn::TensorElementType>,
     ) -> Result<Self, String> {
-        use eredu_nn::TensorElementType as E;
+        use oi_kit_inference_nn::TensorElementType as E;
         let order = |element: &E| match element {
             E::F16 => 1,
             E::Bf16 => 2,
@@ -81,11 +81,11 @@ impl ForwardCaptureSlot {
         &self.shape
     }
     /// Placeholder precision before the owner's actual type is published.
-    pub const fn placeholder_element(&self) -> eredu_nn::TensorElementType {
+    pub const fn placeholder_element(&self) -> oi_kit_inference_nn::TensorElementType {
         self.placeholder_element
     }
     /// Allowed native producer types; source and destination retain the same actual type.
-    pub fn permitted_elements(&self) -> &[eredu_nn::TensorElementType] {
+    pub fn permitted_elements(&self) -> &[oi_kit_inference_nn::TensorElementType] {
         &self.permitted_elements
     }
 }
@@ -106,7 +106,7 @@ impl ForwardCaptureBundle {
             return Err("capture bundle identities are empty or repeated".into());
         }
         let mut hash = Sha256::new();
-        hash.update(b"eredu-forward-capture-bundle-v2\0");
+        hash.update(b"oi-kit-inference-forward-capture-bundle-v2\0");
         hash.update((slots.len() as u64).to_le_bytes());
         for slot in &slots {
             hash.update((slot.role.len() as u64).to_le_bytes());
@@ -187,7 +187,7 @@ impl<T: Clone> ActivationObserver<T, Error> for ExactTargetObserver<'_, T> {
         &mut self,
         path: &str,
         _: &T,
-        _: &eredu_core::capture::GeneratedCaptureSource,
+        _: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         generate: &mut dyn FnMut() -> Result<T, Error>,
     ) -> Result<(), Error> {
         if self.paths.iter().any(|expected| expected == path) {
@@ -366,7 +366,7 @@ where
                     "prefill span returned a different capture kind".into(),
                 ));
             };
-            let rows = eredu_nn::sequence::length(&scores)
+            let rows = oi_kit_inference_nn::sequence::length(&scores)
                 .map_err(ReplicatedTextSessionError::Architecture)?;
             if target_states.len() != taps.len()
                 || target_states

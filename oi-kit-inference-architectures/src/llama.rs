@@ -20,15 +20,15 @@ pub use crate::decoder::{
     PartitionStaticModules, StaticModules, TransformerBlock,
 };
 
-use eredu_nn::Error;
-use eredu_runtime::{ModelStateIdentity, ParallelPlanError, StateLayout};
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{ModelStateIdentity, ParallelPlanError, StateLayout};
 
 /// Declares Llama's cache compatibility identity independently of its state storage backend.
 pub fn state_identity(
     args: &ModelArgs,
     layout: &StateLayout,
     global_layer_start: usize,
-    topology: eredu_core::cache::PromptCacheTopology,
+    topology: oi_kit_inference_core::cache::PromptCacheTopology,
 ) -> Result<ModelStateIdentity, Error> {
     let global_layer_end = global_layer_start
         .checked_add(layout.len())
@@ -39,7 +39,7 @@ pub fn state_identity(
             "Llama owns layers {global_layer_start}..{global_layer_end}, outside {layer_count} layers"
         )));
     }
-    eredu_runtime::ModelStateIdentity::new(
+    oi_kit_inference_runtime::ModelStateIdentity::new(
         "llama",
         args.model_type.clone(),
         prompt_cache_architecture_fingerprint(args),
@@ -58,7 +58,7 @@ pub type LocalGeometry = crate::decoder::LocalGeometry<ModelArgs>;
 pub fn local_geometry(
     args: &ModelArgs,
     declaration: &crate::decoder::DecoderDeclaration,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<LocalGeometry, ParallelPlanError> {
     crate::decoder::local_geometry(args, declaration, layout, |config, layer, layout| {
         crate::decoder::PartitionedConfig::local_block_config(config, layer, layout)
@@ -78,9 +78,9 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
         query_heads: i32,
         key_value_heads: i32,
         intermediate: i32,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         if query_heads <= 0 || key_value_heads <= 0 || intermediate <= 0 {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "local Llama geometry must be positive",
             ));
         }

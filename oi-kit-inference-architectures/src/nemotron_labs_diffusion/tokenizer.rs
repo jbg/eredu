@@ -27,9 +27,9 @@ pub enum TokenizerPolicyError {
 /// row. This policy does not select a backend or allocate a native tensor.
 pub fn validate(
     config: &FamilyConfig,
-    tokenizer: &eredu_text::tokenizer::Tokenizer,
+    tokenizer: &oi_kit_inference_text::tokenizer::Tokenizer,
 ) -> Result<(), TokenizerPolicyError> {
-    let vocabulary = eredu_text::tokenizer::token_id_vocabulary(tokenizer);
+    let vocabulary = oi_kit_inference_text::tokenizer::token_id_vocabulary(tokenizer);
     let extent = vocabulary
         .last_key_value()
         .map_or(0, |(id, _)| u64::from(*id) + 1);

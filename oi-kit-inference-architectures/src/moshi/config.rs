@@ -4,12 +4,12 @@ use crate::decoder::{
     AttentionProjection, AttentionProjectionLayout, BlockParameterFields, Config as DecoderConfig,
     GatedProjectionLayout,
 };
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::{
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::{
     cache::derive_prompt_cache_architecture_fingerprint, AttentionPolicy, LayerSchedule,
     RealtimeConfigError, RealtimeFrameConvention, RealtimeSpeechConfig,
 };
-use eredu_nn::RotarySpec;
+use oi_kit_inference_nn::RotarySpec;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, io::Read};
@@ -437,8 +437,8 @@ impl DecoderConfig for MoshiTransformerConfig {
         Some(format!("{DEPTH_SLICE_ZERO_PARAMETER_ROOT}.layers.{local}"))
     }
 
-    fn validate_config(&self) -> Result<(), eredu_nn::Error> {
-        self.validate().map_err(eredu_nn::Error::backend)
+    fn validate_config(&self) -> Result<(), oi_kit_inference_nn::Error> {
+        self.validate().map_err(oi_kit_inference_nn::Error::backend)
     }
 
     fn hidden_size(&self) -> i32 {
@@ -503,11 +503,11 @@ impl DecoderConfig for MoshiTransformerConfig {
 
     fn rotary_spec(&self, dimensions: i32) -> RotarySpec {
         RotarySpec {
-            arithmetic: eredu_nn::RotaryArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
             dimensions,
             base: self.rope_base,
             traditional: true,
-            algorithm: eredu_nn::RotaryAlgorithm::Default,
+            algorithm: oi_kit_inference_nn::RotaryAlgorithm::Default,
         }
     }
 
@@ -548,10 +548,11 @@ impl std::ops::Deref for MoshiConfig {
         &self.policy
     }
 }
-impl eredu_nn::DeclareLogicalParameters for MoshiConfig {
+impl oi_kit_inference_nn::DeclareLogicalParameters for MoshiConfig {
     fn logical_parameters(
         &self,
-    ) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, eredu_nn::Error> {
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, oi_kit_inference_nn::Error>
+    {
         self.declarations.logical_parameters()
     }
 }

@@ -1,6 +1,6 @@
 //! Budget admission at the observation boundary, before native handles are retained.
 
-use eredu_core::capture::*;
+use oi_kit_inference_core::capture::*;
 
 mod projection;
 pub use projection::{
@@ -41,8 +41,11 @@ pub struct CaptureSession {
     has_step: bool,
     commitment_boundary: Option<u64>,
     pub(crate) invocation: Option<CaptureInvocationShape>,
-    transaction: Option<(eredu_core::DistributedCommitEpoch, CaptureTransactionStatus)>,
-    last_transaction_epoch: Option<eredu_core::DistributedCommitEpoch>,
+    transaction: Option<(
+        oi_kit_inference_core::DistributedCommitEpoch,
+        CaptureTransactionStatus,
+    )>,
+    last_transaction_epoch: Option<oi_kit_inference_core::DistributedCommitEpoch>,
     partition: Option<partition::PartitionCaptureRun>,
     pub(crate) plan: std::sync::Arc<AdmittedCapturePlan>,
     prefill_original: Option<std::sync::Arc<AdmittedCapturePlan>>,
@@ -138,7 +141,7 @@ impl CaptureSession {
 
     pub(crate) fn prepare_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
         pass: crate::ExpertPass,
     ) -> Result<(), CaptureError> {
         if self.records.is_none()
@@ -170,7 +173,7 @@ impl CaptureSession {
     /// epoch before fallible reservation so even rejected attempts cannot reuse it.
     pub(crate) fn prepare_step_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
         pass: crate::ExpertPass,
         prediction: u64,
     ) -> Result<(), CaptureError> {
@@ -202,7 +205,7 @@ impl CaptureSession {
 
     pub(crate) fn complete_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
     ) -> Result<(), CaptureError> {
         if self.records.is_none()
             || self.transaction != Some((epoch, CaptureTransactionStatus::Pending))
@@ -226,7 +229,7 @@ impl CaptureSession {
 
     pub(crate) fn finish_transaction(
         &mut self,
-        epoch: eredu_core::DistributedCommitEpoch,
+        epoch: oi_kit_inference_core::DistributedCommitEpoch,
         committed: bool,
     ) {
         if let Some(partition) = &mut self.partition {
@@ -258,7 +261,9 @@ impl CaptureSession {
     }
 
     /// Immutable intervention admission currently paired with this shared owner.
-    pub fn intervention_plan(&self) -> Option<&eredu_core::intervention::AdmittedInterventionPlan> {
+    pub fn intervention_plan(
+        &self,
+    ) -> Option<&oi_kit_inference_core::intervention::AdmittedInterventionPlan> {
         self.interventions.as_ref().map(|run| &run.plan)
     }
 
@@ -529,7 +534,7 @@ pub(crate) fn capture_value<B: CaptureBackend + ?Sized>(
     backend: &mut B,
     tensor: &B::Tensor,
     selection: &CaptureSelection,
-    point: &eredu_core::ObservationPoint,
+    point: &oi_kit_inference_core::ObservationPoint,
     record: &mut CaptureRecord,
     geometry: CaptureInvocationShape,
     ledger: &mut CaptureLedger,
@@ -578,7 +583,8 @@ pub(super) fn capture_resolved_value<B: CaptureBackend + ?Sized>(
     // Preserve that fact even if the subsequent transformation fails.
     record.source_dtype = backend.source_dtype(tensor);
     let mut payload = transformed.map_err(CaptureExecutionError::Backend)?;
-    let source = if record.position == eredu_core::ObservationPosition::AfterIntervention {
+    let source = if record.position == oi_kit_inference_core::ObservationPosition::AfterIntervention
+    {
         CandidateLogitsSource::Effective
     } else {
         CandidateLogitsSource::Original
@@ -642,7 +648,7 @@ pub(crate) fn bounded_diagnostic(error: &impl std::fmt::Display) -> String {
 /// generation begins, so missing/skipped points cannot form an unbounded queue.
 pub fn metadata_reservation(
     selection: &CaptureSelection,
-    point: &eredu_core::ObservationPoint,
+    point: &oi_kit_inference_core::ObservationPoint,
 ) -> Result<CaptureUsage, CaptureError> {
     let strings = add(
         add(selection.id.len() as u64, selection.path.len() as u64)?,
@@ -717,7 +723,7 @@ pub(crate) fn validate_continuation(
 
 pub(crate) fn preflight_with_extra(
     plan: &AdmittedCapturePlan,
-    extra: &[(CaptureSelection, eredu_core::ObservationPoint)],
+    extra: &[(CaptureSelection, oi_kit_inference_core::ObservationPoint)],
     base: CaptureUsage,
     scheduled_costs: &[(CaptureSchedule, [CaptureUsage; 2])],
     estimate: impl FnMut(
@@ -740,7 +746,7 @@ pub(crate) fn preflight_with_extra(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn preflight_continuation(
     plan: &AdmittedCapturePlan,
-    extra: &[(CaptureSelection, eredu_core::ObservationPoint)],
+    extra: &[(CaptureSelection, oi_kit_inference_core::ObservationPoint)],
     base: CaptureUsage,
     scheduled_costs: &[(CaptureSchedule, [CaptureUsage; 2])],
     next_prediction: u64,
@@ -826,11 +832,15 @@ pub enum CaptureExecutionError<E: std::error::Error + 'static> {
     Backend(#[source] E),
 }
 
-impl<E: std::error::Error + From<eredu_core::BackendFailure> + 'static> CaptureExecutionError<E> {
+impl<E: std::error::Error + From<oi_kit_inference_core::BackendFailure> + 'static>
+    CaptureExecutionError<E>
+{
     /// Preserves native failures directly and retains portable admission failures as typed causes.
     pub fn into_operation_error(self) -> E {
         match self {
-            Self::Admission(error) => eredu_core::BackendFailure::from_error(error).into(),
+            Self::Admission(error) => {
+                oi_kit_inference_core::BackendFailure::from_error(error).into()
+            }
             Self::Backend(error) => error,
         }
     }

@@ -12,11 +12,11 @@ pub(super) mod k2_horizon;
 pub(super) mod nemotron;
 pub(super) mod qwen_hybrid;
 use crate::decoder::{topology::AttentionInputParameters, Config, OutputGateActivation};
-use eredu_core::component::*;
+use oi_kit_inference_core::component::*;
 
 /// Prefix of an explicitly declared ordinary weight slot.
 /// Execution-node identities and hook paths remain family-authored.
-pub(super) fn declared_weight_prefix(weight: &eredu_nn::ParameterSpec) -> &str {
+pub(super) fn declared_weight_prefix(weight: &oi_kit_inference_nn::ParameterSpec) -> &str {
     weight
         .id
         .as_str()
@@ -24,14 +24,14 @@ pub(super) fn declared_weight_prefix(weight: &eredu_nn::ParameterSpec) -> &str {
         .expect("declared ordinary weight identity")
 }
 
-fn declared_shared_weight(weight: &eredu_nn::ParameterSpec) -> &str {
+fn declared_shared_weight(weight: &oi_kit_inference_nn::ParameterSpec) -> &str {
     weight.alias_of.as_ref().unwrap_or(&weight.id).as_str()
 }
 
 pub(super) fn declared_normalization_prefix(
-    spec: &eredu_nn::NormalizationConstructionSpec,
+    spec: &oi_kit_inference_nn::NormalizationConstructionSpec,
 ) -> Option<&str> {
-    use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+    use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
     spec.logical_parameters()
         .expect("admitted normalization declaration")
         .into_iter()
@@ -41,7 +41,7 @@ pub(super) fn declared_normalization_prefix(
 
 /// Projects affine parameter metadata into caller-authored component roles and row mappings.
 fn declared_component_read(
-    projection: &eredu_nn::LinearSpec,
+    projection: &oi_kit_inference_nn::LinearSpec,
     parameter_group: String,
     role: ComponentReadRole,
     rows: ComponentRowMapping,
@@ -62,7 +62,7 @@ fn declared_component_read(
 
 /// Projects a declared affine stage while retaining its explicit slice and execution boundary.
 fn declared_input_projection(
-    projection: &eredu_nn::LinearSpec,
+    projection: &oi_kit_inference_nn::LinearSpec,
     parameter_group: String,
     rows: std::ops::Range<usize>,
     normalization: Option<ComponentNormalization>,
@@ -79,15 +79,17 @@ fn declared_input_projection(
     }
 }
 
-fn declared_gated_product(policy: eredu_nn::GatedProductPolicy) -> Option<ComponentActivation> {
+fn declared_gated_product(
+    policy: oi_kit_inference_nn::GatedProductPolicy,
+) -> Option<ComponentActivation> {
     Some(ComponentActivation::Gated {
         activation: match policy.activation() {
-            eredu_nn::GatedProductActivation::Silu => ComponentNonlinearity::Silu {
+            oi_kit_inference_nn::GatedProductActivation::Silu => ComponentNonlinearity::Silu {
                 multiplier: ComponentScalar::new(policy.sigmoid_multiplier()),
             },
-            eredu_nn::GatedProductActivation::Gelu => ComponentNonlinearity::Gelu,
-            eredu_nn::GatedProductActivation::GeluApproximate
-            | eredu_nn::GatedProductActivation::GeluApproximateF16 => {
+            oi_kit_inference_nn::GatedProductActivation::Gelu => ComponentNonlinearity::Gelu,
+            oi_kit_inference_nn::GatedProductActivation::GeluApproximate
+            | oi_kit_inference_nn::GatedProductActivation::GeluApproximateF16 => {
                 ComponentNonlinearity::GeluApproximate
             }
             _ => return None,
@@ -99,7 +101,7 @@ fn declared_gated_product(policy: eredu_nn::GatedProductPolicy) -> Option<Compon
 }
 
 fn declared_transform_parameter(
-    parameter: &eredu_nn::ParameterSpec,
+    parameter: &oi_kit_inference_nn::ParameterSpec,
     parameter_group: String,
 ) -> ComponentTransformParameter {
     ComponentTransformParameter {
@@ -110,14 +112,16 @@ fn declared_transform_parameter(
 }
 
 pub(super) fn declared_normalization(
-    spec: &eredu_nn::NormalizationConstructionSpec,
+    spec: &oi_kit_inference_nn::NormalizationConstructionSpec,
 ) -> ComponentNormalization {
     let (gain, offset) = match &spec.scale {
-        eredu_nn::NormalizationScale::Learned(weight) => (Some(weight.id.as_str().to_owned()), 0.0),
-        eredu_nn::NormalizationScale::LearnedOffset { weight, offset } => {
+        oi_kit_inference_nn::NormalizationScale::Learned(weight) => {
+            (Some(weight.id.as_str().to_owned()), 0.0)
+        }
+        oi_kit_inference_nn::NormalizationScale::LearnedOffset { weight, offset } => {
             (Some(weight.id.as_str().to_owned()), *offset)
         }
-        eredu_nn::NormalizationScale::Unit => (None, 0.0),
+        oi_kit_inference_nn::NormalizationScale::Unit => (None, 0.0),
     };
     ComponentNormalization {
         kind: ComponentNormalizationKind::Rms,
@@ -212,7 +216,7 @@ pub(super) fn decoder_unit<C: Config>(
     let kv = geometry.key_value_heads() as usize;
     let dim = geometry.key_dimensions() as usize;
     let attention_write = &attention_parameters.output;
-    let read = |spec: &eredu_nn::LinearSpec, prefix: &str, role, rows| {
+    let read = |spec: &oi_kit_inference_nn::LinearSpec, prefix: &str, role, rows| {
         let head_normalization = match role {
             ComponentReadRole::Query => head_norms[0].as_ref().map(|spec| (heads, spec)),
             ComponentReadRole::Key => head_norms[1].as_ref().map(|spec| (kv, spec)),
@@ -369,11 +373,11 @@ pub(super) fn decoder_unit<C: Config>(
     group.output = Some(format!("{path}.feed_forward.output"));
     group.input = format!("{path}.feed_forward.input");
     group.reads = match feed_forward_projections {
-        eredu_nn::GatedProductSpec::Split(spec) => vec![
+        oi_kit_inference_nn::GatedProductSpec::Split(spec) => vec![
             read(&spec.gate, &ffn_prefix, ComponentReadRole::Gate, direct(0)),
             read(&spec.up, &ffn_prefix, ComponentReadRole::Value, direct(0)),
         ],
-        eredu_nn::GatedProductSpec::Fused(spec) => vec![
+        oi_kit_inference_nn::GatedProductSpec::Fused(spec) => vec![
             read(
                 &spec.gate_up,
                 &ffn_prefix,
@@ -462,7 +466,7 @@ pub(super) fn nemotron_unit(
     };
     let scalar = if attention { "channels" } else { "units" };
     let count = projections.last().expect("output projection").input as usize;
-    let read = |projection: &eredu_nn::LinearSpec, role, rows| {
+    let read = |projection: &oi_kit_inference_nn::LinearSpec, role, rows| {
         declared_component_read(projection, format!("parameters:{prefix}"), role, rows)
     };
     let direct = ComponentRowMapping::Direct { offset: 0 };
@@ -685,7 +689,11 @@ pub(super) fn lfm2_unit(
     use crate::lfm2::declarations::{FeedForwardParameters as F, MixerParameters as M};
     let scope = &declaration.blocks[layer];
     let width = declaration.statics.embedding_spec().dimensions as usize;
-    let read = |projection: &eredu_nn::LinearSpec, prefix: &str, role, rows, head_normalization| {
+    let read = |projection: &oi_kit_inference_nn::LinearSpec,
+                prefix: &str,
+                role,
+                rows,
+                head_normalization| {
         ComponentRead {
             head_normalization,
             ..declared_component_read(projection, format!("parameters:{prefix}"), role, rows)
@@ -877,7 +885,11 @@ pub(super) fn lfm3_unit(
     use crate::lfm3::declarations::{FeedForwardParameters as F, MixerParameters as M};
     let scope = &declaration.blocks[layer];
     let width = declaration.statics.embedding_spec().dimensions as usize;
-    let read = |projection: &eredu_nn::LinearSpec, prefix: &str, role, rows, head_normalization| {
+    let read = |projection: &oi_kit_inference_nn::LinearSpec,
+                prefix: &str,
+                role,
+                rows,
+                head_normalization| {
         ComponentRead {
             head_normalization,
             ..declared_component_read(projection, format!("parameters:{prefix}"), role, rows)

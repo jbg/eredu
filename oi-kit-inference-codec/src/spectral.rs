@@ -1,7 +1,7 @@
 //! Portable periodic-Hann STFT and inverse STFT with explicit endpoint policy.
 
 use crate::Error;
-use eredu_nn::{Index, NeuralOperatorCapabilities, PadMode, Tensor, TensorElementType};
+use oi_kit_inference_nn::{Index, NeuralOperatorCapabilities, PadMode, Tensor, TensorElementType};
 
 mod window;
 
@@ -214,26 +214,29 @@ pub struct OverlapAddStream<T: Tensor> {
     phase: crate::streaming::StreamPhase,
 }
 
-impl<T: Tensor + eredu_runtime::execution_control::SnapshotValue>
-    eredu_runtime::execution_control::SnapshotValue for OverlapAddStream<T>
+impl<T: Tensor + oi_kit_inference_runtime::execution_control::SnapshotValue>
+    oi_kit_inference_runtime::execution_control::SnapshotValue for OverlapAddStream<T>
 {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
-        eredu_runtime::execution_control::snapshot_value_estimate::<Self>(
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        oi_kit_inference_runtime::execution_control::snapshot_value_estimate::<Self>(
             self.retained_values().map(T::estimate_snapshot_value),
         )
     }
 
     fn copy_snapshot_value(
         &self,
-        retention: &eredu_runtime::execution_control::SnapshotRetention,
-    ) -> Result<Self, eredu_core::BackendFailure> {
+        retention: &oi_kit_inference_runtime::execution_control::SnapshotRetention,
+    ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         let carry = self
             .carry
             .as_ref()
             .map(|carry| {
-                Ok::<_, eredu_core::BackendFailure>(OverlapAddOutput {
+                Ok::<_, oi_kit_inference_core::BackendFailure>(OverlapAddOutput {
                     audio: carry.audio.copy_snapshot_value(retention)?,
                     envelope: carry.envelope.copy_snapshot_value(retention)?,
                 })

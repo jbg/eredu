@@ -2,7 +2,7 @@
 
 use super::integration::MuseAssistantConfig;
 use crate::external_assistant::AssistantParameterDeclarations;
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::{
         matrix_for_linear_format, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
         GgufTypeConstraint, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
@@ -10,7 +10,7 @@ use eredu_checkpoint::{
     },
     LinearFormat, StoredDtype, WeightQuantization,
 };
-use eredu_nn::{DeclareLogicalParameters, LogicalParameterRole};
+use oi_kit_inference_nn::{DeclareLogicalParameters, LogicalParameterRole};
 use std::collections::HashMap;
 
 pub(super) fn safetensors_plan(
@@ -177,7 +177,7 @@ pub(super) fn validate_formats(
             .find(|p| p.parameter.id.as_str() == name && p.linear_format.is_some())
             .ok_or_else(|| format!("{name} is not a declared assistant matrix"))?;
         format.validate().map_err(|e| e.to_string())?;
-        eredu_checkpoint::schema::matrix_for_linear_format(
+        oi_kit_inference_checkpoint::schema::matrix_for_linear_format(
             name,
             std::iter::empty::<String>(),
             parameter.shape.clone(),

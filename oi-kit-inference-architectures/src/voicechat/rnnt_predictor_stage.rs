@@ -5,10 +5,10 @@ use super::{
     rnnt_pipeline::RnntPredictorExecution,
     rnnt_predictor::{RnntPredictorInput, RnntPredictorKernel, RnntPredictorRuntimeState},
 };
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::Tensor;
-use eredu_runtime::StateLayout;
-use eredu_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::StateLayout;
+use oi_kit_inference_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
 
 /// Typed architecture retained by a selected stage.
 pub type RnntPredictorPipelineArchitecture<B> =
@@ -22,7 +22,7 @@ pub struct RnntPredictorPipeline<P> {
 
 impl<B, P> RnntPredictorExecution<B> for RnntPredictorPipeline<P>
 where
-    B: eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::DistributedNeuralBackend,
     P: BoundComponentPipeline<
         RnntPredictorPipelineArchitecture<B>,
         B,
@@ -83,7 +83,7 @@ impl<P> RnntPredictorPipeline<P> {
         stream: &<B::Tensor as Tensor>::Context,
     ) -> Result<(RnntPredictionState<B::Tensor>, DistributedCommitOutcome), BackendFailure>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
         P: BoundComponentPipeline<
             RnntPredictorPipelineArchitecture<B>,
             B,

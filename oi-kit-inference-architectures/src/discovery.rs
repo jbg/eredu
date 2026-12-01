@@ -2,7 +2,7 @@
 
 use crate::configuration::{GgufModelConfig, SafetensorsModelConfig};
 use crate::processor_plan::ArtifactArchitecturePlan;
-use eredu_core::*;
+use oi_kit_inference_core::*;
 
 mod components;
 mod families;
@@ -24,7 +24,9 @@ impl ArtifactArchitecturePlan {
 
     /// Genuine mutable hooks declared alongside their instrumentation geometry.
     /// This catalog is separate from read-only observations and graph nodes.
-    pub fn intervention_points(&self) -> Vec<eredu_core::intervention::InterventionPoint> {
+    pub fn intervention_points(
+        &self,
+    ) -> Vec<oi_kit_inference_core::intervention::InterventionPoint> {
         let mut graph = self.discovery_builder();
         routed_components::declare_captures(&mut graph);
         graph.scope_requirements();
@@ -209,12 +211,12 @@ fn axes(width: usize) -> Vec<TensorAxis> {
 pub(crate) fn routing_intervention_point(
     node: &str,
     path: &str,
-    spec: eredu_nn::TopKGroupSelectionSpec,
+    spec: oi_kit_inference_nn::TopKGroupSelectionSpec,
     shared_experts: u32,
     learned_coefficient_scale: bool,
-) -> Option<eredu_core::intervention::InterventionPoint> {
-    use eredu_core::intervention::*;
-    use eredu_nn::GroupScoring as S;
+) -> Option<oi_kit_inference_core::intervention::InterventionPoint> {
+    use oi_kit_inference_core::intervention::*;
+    use oi_kit_inference_nn::GroupScoring as S;
     let scoring = match spec.scoring() {
         S::Softmax => RoutingScoring::Softmax,
         S::SelectedSoftmax => RoutingScoring::SelectedSoftmax,
@@ -236,8 +238,8 @@ pub(crate) fn routing_intervention_point(
             routing: Some(InterventionRoutingPolicy {
                 expert_count: spec.group_count() as u32, top_k: spec.top_k() as u32, scoring,
                 selection_order: match spec.order() {
-                    eredu_nn::GroupSelectionOrder::Ranked => RoutingSelectionOrder::Ranked,
-                    eredu_nn::GroupSelectionOrder::Partition => RoutingSelectionOrder::Partition,
+                    oi_kit_inference_nn::GroupSelectionOrder::Ranked => RoutingSelectionOrder::Ranked,
+                    oi_kit_inference_nn::GroupSelectionOrder::Partition => RoutingSelectionOrder::Partition,
                 },
                 normalize_selected: spec.normalize_selected(), normalization_epsilon: spec.normalization_epsilon(),
                 coefficient_scale: spec.coefficient_scale(), groups: spec.selection_partitions() as u32,
@@ -248,7 +250,7 @@ pub(crate) fn routing_intervention_point(
 
 struct Builder {
     descriptor: ArchitectureDescriptor,
-    interventions: Vec<eredu_core::intervention::InterventionPoint>,
+    interventions: Vec<oi_kit_inference_core::intervention::InterventionPoint>,
 }
 
 impl Builder {
@@ -256,7 +258,7 @@ impl Builder {
         &mut self,
         node: &str,
         path: &str,
-        spec: eredu_nn::TopKGroupSelectionSpec,
+        spec: oi_kit_inference_nn::TopKGroupSelectionSpec,
         shared_experts: u32,
         learned_coefficient_scale: bool,
     ) {
@@ -391,7 +393,7 @@ impl Builder {
         // The activation-hook declaration registers both surfaces. Read-only
         // routing events deliberately create no mutable intervention target.
         if !routing {
-            use eredu_core::intervention::*;
+            use oi_kit_inference_core::intervention::*;
             let logits = path == MODEL_LOGITS_OBSERVATION_PATH;
             let mut operations = vec![
                 InterventionKind::Zero,
@@ -637,9 +639,9 @@ impl Builder {
     /// Explicit child groups retain independently owned boundaries.
     fn declared_parameter_sharing(
         &mut self,
-        declarations: &[eredu_nn::LogicalParameterDeclaration<'_>],
+        declarations: &[oi_kit_inference_nn::LogicalParameterDeclaration<'_>],
     ) -> Result<(), String> {
-        eredu_nn::validate_logical_parameter_topology(declarations)
+        oi_kit_inference_nn::validate_logical_parameter_topology(declarations)
             .map_err(|error| error.to_string())?;
         let groups = &self.descriptor.parameter_groups;
         let sharing = groups
@@ -995,8 +997,8 @@ impl Builder {
                 scope_inputs.push((point.node_id.clone(), path.clone(), shape));
             }
             match &scope.residual_base {
-                eredu_core::component::ComponentResidualBase::Source { .. } => {}
-                eredu_core::component::ComponentResidualBase::LinearFusion {
+                oi_kit_inference_core::component::ComponentResidualBase::Source { .. } => {}
+                oi_kit_inference_core::component::ComponentResidualBase::LinearFusion {
                     inputs,
                     projection_input,
                     output,
@@ -1018,7 +1020,10 @@ impl Builder {
                         axes(width),
                     ));
                 }
-                eredu_core::component::ComponentResidualBase::ProjectedSum { inputs, .. } => {
+                oi_kit_inference_core::component::ComponentResidualBase::ProjectedSum {
+                    inputs,
+                    ..
+                } => {
                     for input in inputs {
                         let point = self
                             .descriptor
@@ -1066,7 +1071,7 @@ impl Builder {
                         .find(|binding| binding.node_id == node.id)
                     {
                         return binding.scope
-                            != eredu_core::speculative::SpeculativeCaptureScope::Target;
+                            != oi_kit_inference_core::speculative::SpeculativeCaptureScope::Target;
                     }
                     if self
                         .descriptor
@@ -1128,14 +1133,16 @@ fn attention(heads: i32, kv: i32, dim: i32, policy: AttentionPolicy) -> Attentio
 
 /// Projects the retained neural routing equation without establishing hook support.
 fn declared_routing(
-    selection: eredu_nn::TopKGroupSelectionSpec,
+    selection: oi_kit_inference_nn::TopKGroupSelectionSpec,
     shared: i32,
 ) -> Option<MoeAttributes> {
     let score = match selection.scoring() {
-        eredu_nn::GroupScoring::Softmax => RoutingScoreTransform::Softmax,
-        eredu_nn::GroupScoring::SelectedSoftmax => RoutingScoreTransform::SelectedSoftmax,
-        eredu_nn::GroupScoring::Sigmoid => RoutingScoreTransform::Sigmoid,
-        eredu_nn::GroupScoring::SqrtSoftplus => RoutingScoreTransform::SqrtSoftplus,
+        oi_kit_inference_nn::GroupScoring::Softmax => RoutingScoreTransform::Softmax,
+        oi_kit_inference_nn::GroupScoring::SelectedSoftmax => {
+            RoutingScoreTransform::SelectedSoftmax
+        }
+        oi_kit_inference_nn::GroupScoring::Sigmoid => RoutingScoreTransform::Sigmoid,
+        oi_kit_inference_nn::GroupScoring::SqrtSoftplus => RoutingScoreTransform::SqrtSoftplus,
         _ => return None,
     };
     Some(moe(

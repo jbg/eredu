@@ -1,7 +1,7 @@
 use crate::capture::SpeculativeCaptureScope;
 use crate::inspection::SpeculativeActivationObserver;
-use eredu_core::speculative::SpeculativeActivationCapture;
-use eredu_core::{
+use oi_kit_inference_core::speculative::SpeculativeActivationCapture;
+use oi_kit_inference_core::{
     capture::CaptureError, component::ComponentExecutionScopeKind, ArchitectureDescriptor,
     ArchitectureNodeKind,
 };
@@ -205,7 +205,7 @@ impl<T, L, E> EmbeddedPredictionObservers<T, L, E> {
     /// Recovers the original portable failure from native error propagation.
     pub fn take_activation_error(
         &mut self,
-    ) -> Option<eredu_core::speculative::SpeculativeControlError> {
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
         self.internal()?.take_activation_error()
     }
 

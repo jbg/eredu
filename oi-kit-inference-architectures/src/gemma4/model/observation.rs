@@ -2,7 +2,7 @@
 use super::*;
 use crate::decoder::ComponentInstrumentation;
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> GemmaKernel<B> {
     // All ordinary and observed entry points must share this preparation.
     pub(super) fn text_block_inputs(
         &self,
@@ -31,7 +31,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
             )?)
         } else {
             Some(
-                eredu_nn::attention_mask::causal_mask_with_bidirectional_spans(
+                oi_kit_inference_nn::attention_mask::causal_mask_with_bidirectional_spans(
                     hidden.dim(1),
                     forward.position_offset,
                     window,
@@ -65,12 +65,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
         observer: &mut O,
     ) -> Result<Option<B::Tensor>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if index != 0 {
             return Ok(None);
         }
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         ComponentInstrumentation::new("readout", &mut borrowed)
             .apply("embedding", hidden.clone())
             .map(Some)
@@ -84,9 +84,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.static_modules.text.project_logits_instrumented(
             hidden,
             self.args.text.final_logit_softcapping,
@@ -115,7 +115,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
         S::LayerState: AttentionCache<B::Tensor>,
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if group != 2 {
             return <Self as RoutedComponentKernel<B, S>>::execute_routed(
@@ -139,7 +139,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
             self.text_block_inputs(index, hidden, forward, context)?;
         let state_ordinal = self.attention_state_ordinal(index, state.layout().len())?;
         let path = format!("model.language_model.layers.{index}");
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         block.forward_with_provider_observed(
             BlockInput {
                 hidden,
@@ -157,8 +157,10 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> GemmaKernel<B
     }
 }
 
-impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>
-    GemmaKernel<B>
+impl<
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+    > GemmaKernel<B>
 {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn forward_components_parallel<S, P, O>(
@@ -178,9 +180,9 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
     where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         if group != 2 {
             return <Self as ParallelRoutedComponentKernel<B, S>>::execute_parallel_routed(
@@ -205,7 +207,7 @@ impl<B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeur
             self.text_block_inputs(index, hidden, forward, context)?;
         let state_ordinal = self.attention_state_ordinal(index, state.layout().len())?;
         let path = format!("model.language_model.layers.{index}");
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         block.forward_parallel_with_provider_observed(
             BlockInput {
                 hidden,

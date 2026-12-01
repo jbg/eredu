@@ -1,10 +1,10 @@
 //! Public parameter experiments use the same loaded model and generation drivers.
 use super::{observed::new_identity, LoadedModel};
-use eredu_core::{capture::CaptureUsage, parameters::*};
+use oi_kit_inference_core::{capture::CaptureUsage, parameters::*};
 
 impl<
-        B: eredu_core::TextGenerationBackend,
-        S: eredu_core::TextExecutionSession<B> + ParameterSession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: oi_kit_inference_core::TextExecutionSession<B> + ParameterSession<B>,
     > LoadedModel<B, S>
 {
     /// Discovers actual loaded parameter access and active edit provenance.

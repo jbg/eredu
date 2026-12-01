@@ -1,7 +1,7 @@
 //! Matrix projections and their FP32 reduction policies.
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
 pub(crate) mod fragments;
-use eredu_nn::arithmetic::{bf16_row_block_ends, Bf16DotGeometry};
+use oi_kit_inference_nn::arithmetic::{bf16_row_block_ends, Bf16DotGeometry};
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
 use safemlx::Dtype;
 use safemlx::{error::Exception, Array, Stream};
@@ -364,7 +364,7 @@ fn ordered_bf16_affine(
             let product =
                 |k: usize| left[row * width + k].to_f32() * right[column * width + k].to_f32();
             let mut sum = if columns_order {
-                eredu_nn::arithmetic::bf16_channel_dot(width, product)
+                oi_kit_inference_nn::arithmetic::bf16_channel_dot(width, product)
             } else {
                 row_dot(width, product)
             };
@@ -740,7 +740,7 @@ pub(super) fn try_dense_expert_panel(
     weight: &Array,
     routes: &mut super::grouping::GroupedProjectionRows<'_>,
     source_rows: Option<&Array>,
-    activation: Option<eredu_nn::GatedProductPolicy>,
+    activation: Option<oi_kit_inference_nn::GatedProductPolicy>,
     sum: Option<&super::grouped::selection::RoutedColumnSum<'_>>,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
@@ -1400,10 +1400,10 @@ impl PreparedBf16BatchedProduct {
 pub(super) fn project_banks(
     input: &Array,
     weights: &[&Array],
-    arithmetic: eredu_nn::arithmetic::ProjectionArithmetic,
+    arithmetic: oi_kit_inference_nn::arithmetic::ProjectionArithmetic,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
-    use eredu_nn::arithmetic::ProjectionArithmetic;
+    use oi_kit_inference_nn::arithmetic::ProjectionArithmetic;
     use safemlx::fast::{CustomKernelConfig, MetalKernel};
     use std::cell::RefCell;
     let banks = input.dim(0);

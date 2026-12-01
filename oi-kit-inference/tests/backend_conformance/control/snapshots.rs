@@ -1,8 +1,8 @@
 use super::*;
-use eredu_core::PendingTextInput;
+use oi_kit_inference_core::PendingTextInput;
 #[cfg(feature = "tensor-capture")]
-use eredu_runtime::capture::CaptureSession;
-use eredu_runtime::execution_control::TextSnapshotBackend;
+use oi_kit_inference_runtime::capture::CaptureSession;
+use oi_kit_inference_runtime::execution_control::TextSnapshotBackend;
 
 // This semantic fixture has no persistent model tensors: its model continuation
 // retains only the consumed-input position and pending canonical input. Native storage conformance runs separately
@@ -195,17 +195,20 @@ impl TextSnapshotBackend<MockSession> for MockBackend {
     fn estimate_child_capture(
         _: &ModelRuntime<Self, MockSession>,
         shape: &[u64],
-        _: &eredu_core::capture::CaptureSelection,
-        _: &eredu_core::capture::ResolvedCaptureSlice,
-    ) -> Result<eredu_core::capture::CaptureUsage, eredu_core::capture::CaptureError> {
+        _: &oi_kit_inference_core::capture::CaptureSelection,
+        _: &oi_kit_inference_core::capture::ResolvedCaptureSlice,
+    ) -> Result<
+        oi_kit_inference_core::capture::CaptureUsage,
+        oi_kit_inference_core::capture::CaptureError,
+    > {
         observed_mock::cost(shape)
     }
     #[cfg(feature = "tensor-capture")]
     fn child_intervention_estimator(
         _: &ModelRuntime<Self, MockSession>,
     ) -> Result<
-        std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator>,
-        eredu_core::capture::CaptureError,
+        std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator>,
+        oi_kit_inference_core::capture::CaptureError,
     > {
         Ok(std::sync::Arc::new(observed_mock::Estimates))
     }
@@ -217,11 +220,11 @@ fn snapshot_setup() -> (
     PreparedChatGenerationSettings,
     u32,
 ) {
-    snapshot_setup_with_tool_choice(eredu::runtime::chat::ToolChoice::None)
+    snapshot_setup_with_tool_choice(oi_kit_inference::runtime::chat::ToolChoice::None)
 }
 
 fn snapshot_setup_with_tool_choice(
-    tool_choice: eredu::runtime::chat::ToolChoice,
+    tool_choice: oi_kit_inference::runtime::chat::ToolChoice,
 ) -> (
     LoadedModel<MockBackend, MockSession>,
     PreparedChat,
@@ -302,7 +305,7 @@ fn facade_complete_snapshots_restore_partial_unicode_terminal_state_and_cumulati
                     records.push(r);
                     ControlFlow::Continue(())
                 },
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         session.enable_snapshots(snapshot_limits()).unwrap();
@@ -406,7 +409,7 @@ fn facade_complete_snapshots_restore_partial_unicode_terminal_state_and_cumulati
 #[test]
 fn opaque_grammar_estimates_fail_before_snapshot_retention() {
     let (mut model, chat, settings, _) =
-        snapshot_setup_with_tool_choice(eredu::runtime::chat::ToolChoice::Auto);
+        snapshot_setup_with_tool_choice(oi_kit_inference::runtime::chat::ToolChoice::Auto);
     let prepared = model.prepare_controlled_chat(&chat, settings).unwrap();
     let mut session = model
         .start_controlled(
@@ -414,7 +417,7 @@ fn opaque_grammar_estimates_fail_before_snapshot_retention() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert!(session.enable_snapshots(snapshot_limits()).is_err());
@@ -439,7 +442,7 @@ fn collect(
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn facade_branches_keep_partial_text_identity_siblings_and_budgets_isolated() {
-    use eredu::api::{GenerationBranchOptions, SamplingOverride};
+    use oi_kit_inference::api::{GenerationBranchOptions, SamplingOverride};
     for mode in 0..4 {
         let (mut model, chat, settings, first) = snapshot_setup();
         let mut plan = if mode & 1 == 0 {
@@ -481,7 +484,7 @@ fn facade_branches_keep_partial_text_identity_siblings_and_budgets_isolated() {
                 &[],
                 Default::default(),
                 collect(&mut records),
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         let parent = run.output_checkpoint().run_id;
@@ -597,7 +600,7 @@ fn facade_branches_keep_partial_text_identity_siblings_and_budgets_isolated() {
 
 #[test]
 fn facade_snapshot_preserves_pending_choice_and_child_stream_includes_semantic_prefix() {
-    use eredu::api::GenerationBranchOptions;
+    use oi_kit_inference::api::GenerationBranchOptions;
     let (mut model, chat, settings, first) = snapshot_setup();
     let prepared = model.prepare_controlled_chat(&chat, settings).unwrap();
     let mut records = vec![];
@@ -607,7 +610,7 @@ fn facade_snapshot_preserves_pending_choice_and_child_stream_includes_semantic_p
             &[],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {
@@ -662,7 +665,9 @@ fn facade_snapshot_preserves_pending_choice_and_child_stream_includes_semantic_p
         .unwrap();
     assert_eq!(
         inherited,
-        vec![eredu_core::generation::SemanticEvent::TextDelta("é".into())]
+        vec![oi_kit_inference_core::generation::SemanticEvent::TextDelta(
+            "é".into()
+        )]
     );
     let before = records.len();
     run.run(collect(&mut records)).unwrap();
@@ -676,7 +681,7 @@ fn facade_snapshot_preserves_pending_choice_and_child_stream_includes_semantic_p
 
 #[test]
 fn facade_fork_rejects_snapshot_from_an_earlier_driver_on_the_same_loaded_model() {
-    use eredu::api::GenerationBranchOptions;
+    use oi_kit_inference::api::GenerationBranchOptions;
     let (mut model, chat, settings, _) = snapshot_setup();
     let prepared = model.prepare_controlled_chat(&chat, settings).unwrap();
     let snapshot = {
@@ -686,7 +691,7 @@ fn facade_fork_rejects_snapshot_from_an_earlier_driver_on_the_same_loaded_model(
                 &[],
                 Default::default(),
                 |_| ControlFlow::Continue(()),
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         run.enable_snapshots(snapshot_limits()).unwrap();
@@ -699,7 +704,7 @@ fn facade_fork_rejects_snapshot_from_an_earlier_driver_on_the_same_loaded_model(
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {
@@ -725,8 +730,8 @@ fn facade_fork_rejects_snapshot_from_an_earlier_driver_on_the_same_loaded_model(
     );
     assert!(matches!(
         result,
-        Err(eredu::api::ControlledGenerationError::Snapshot(
-            eredu_runtime::execution_control::TextSnapshotError::IncompatibleRun
+        Err(oi_kit_inference::api::ControlledGenerationError::Snapshot(
+            oi_kit_inference_runtime::execution_control::TextSnapshotError::IncompatibleRun
         ))
     ));
     assert_eq!(run.snapshot_usage().unwrap(), usage);
@@ -747,7 +752,7 @@ fn facade_restore_preserves_stop_lookbehind_across_a_saved_token_boundary() {
             &[stop],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(snapshot_limits()).unwrap();
@@ -778,7 +783,7 @@ fn facade_restore_preserves_stop_lookbehind_across_a_saved_token_boundary() {
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn explicit_intervention_removal_retains_its_empty_override_provenance() {
-    use eredu::api::GenerationBranchOptions;
+    use oi_kit_inference::api::GenerationBranchOptions;
     let (mut model, chat, settings, _) = snapshot_setup();
     let prepared = model
         .prepare_intervened_chat(
@@ -796,7 +801,7 @@ fn explicit_intervention_removal_retains_its_empty_override_provenance() {
             &[],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {
@@ -807,8 +812,8 @@ fn explicit_intervention_removal_retains_its_empty_override_provenance() {
     })
     .unwrap();
     let saved = run.snapshot(collect(&mut records)).unwrap();
-    let empty = eredu_core::intervention::InterventionPlan {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+    let empty = oi_kit_inference_core::intervention::InterventionPlan {
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         operations: vec![],
     };
     let mut branch = run
@@ -850,9 +855,9 @@ fn explicit_intervention_removal_retains_its_empty_override_provenance() {
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn continuation_forecasts_follow_restore_and_branch_without_charging_budgets() {
-    use eredu::api::{GenerationBranchOptions, MemoryFit};
+    use oi_kit_inference::api::{GenerationBranchOptions, MemoryFit};
     let (mut model, chat, settings, first) = snapshot_setup();
-    let trace = eredu::api::TraceLimits {
+    let trace = oi_kit_inference::api::TraceLimits {
         per_record_bytes: 16384,
         total_bytes: 65536,
     };
@@ -865,7 +870,7 @@ fn continuation_forecasts_follow_restore_and_branch_without_charging_budgets() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {
@@ -995,7 +1000,9 @@ fn continuation_forecasts_follow_restore_and_branch_without_charging_budgets() {
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn large_trace_budget_bounds_semantic_history_and_branch_reservations_without_header_multiplier() {
-    use eredu::api::{GenerationBranchOptions, GenerationForecastOptions, MemoryBudget, MemoryFit};
+    use oi_kit_inference::api::{
+        GenerationBranchOptions, GenerationForecastOptions, MemoryBudget, MemoryFit,
+    };
     let mut retained_with_consumed_trace = Vec::new();
     for trace_bytes in [32 << 20, 64 << 20] {
         let (mut model, chat, settings, _) = snapshot_setup();
@@ -1012,7 +1019,7 @@ fn large_trace_budget_bounds_semantic_history_and_branch_reservations_without_he
                 &[],
                 Default::default(),
                 |_| ControlFlow::Continue(()),
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         run.enable_snapshots(SnapshotLimits {
@@ -1117,7 +1124,7 @@ fn trimming_preserves_controlled_snapshot_branch_sampling_and_delivery_state() {
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {
@@ -1130,7 +1137,7 @@ fn trimming_preserves_controlled_snapshot_branch_sampling_and_delivery_state() {
     let branch = run
         .fork(
             &saved,
-            eredu::api::GenerationBranchOptions {
+            oi_kit_inference::api::GenerationBranchOptions {
                 trace_limits: limits(),
                 #[cfg(feature = "tensor-capture")]
                 capture_limits: Some(observed_mock::plan().limits),
@@ -1171,7 +1178,7 @@ fn trimming_preserves_controlled_snapshot_branch_sampling_and_delivery_state() {
     let ordinary = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&chat),
             settings,
@@ -1186,10 +1193,10 @@ fn trimming_preserves_controlled_snapshot_branch_sampling_and_delivery_state() {
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn session_capture_fork_adds_content_exact_intervention_attribution() {
-    use eredu::api::GenerationBranchOptions;
+    use oi_kit_inference::api::GenerationBranchOptions;
     let (mut model, chat, settings, _) = snapshot_setup();
     let mut plan = observed_mock::plan();
-    plan.provenance = eredu_core::capture::CaptureProvenance::Session;
+    plan.provenance = oi_kit_inference_core::capture::CaptureProvenance::Session;
     let prepared = model
         .prepare_observed_chat(&chat, settings, plan, limits())
         .unwrap();
@@ -1200,7 +1207,7 @@ fn session_capture_fork_adds_content_exact_intervention_attribution() {
             &[],
             Default::default(),
             collect(&mut records),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     run.enable_snapshots(SnapshotLimits {

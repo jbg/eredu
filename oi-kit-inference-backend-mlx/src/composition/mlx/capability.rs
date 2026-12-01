@@ -1,6 +1,6 @@
 //! MLX model capability derivation, resource observation, and admission adapter.
 
-use eredu_core::{ObservationKind, Observed};
+use oi_kit_inference_core::{ObservationKind, Observed};
 
 fn unavailable_counter(error: safemlx::error::Exception) -> Observed<u64> {
     Observed::Unavailable {
@@ -27,8 +27,8 @@ fn runtime_counter(
     }
 }
 
-fn native_memory_facts() -> eredu_core::capability::NativeMemoryFacts {
-    eredu_core::capability::NativeMemoryFacts {
+fn native_memory_facts() -> oi_kit_inference_core::capability::NativeMemoryFacts {
+    oi_kit_inference_core::capability::NativeMemoryFacts {
         active_allocation_bytes: runtime_counter(
             safemlx::memory::active_memory,
             "process-global MLX active allocation counter",
@@ -40,7 +40,7 @@ fn native_memory_facts() -> eredu_core::capability::NativeMemoryFacts {
         device_allocated_bytes: Observed::unsupported(
             "MLX reports its allocator counters separately",
         ),
-        physical_semantics: eredu_core::host_memory::apple_metal_semantics(),
+        physical_semantics: oi_kit_inference_core::host_memory::apple_metal_semantics(),
     }
 }
 
@@ -49,8 +49,11 @@ pub use crate::backend::residency::available_memory;
 /// Observations on the device retained by a model execution stream.
 pub(super) fn placement_memory(
     queue: &safemlx::Stream,
-) -> Result<eredu_core::capability::ParameterMemoryFacts, eredu_core::BackendFailure> {
-    use eredu_core::{
+) -> Result<
+    oi_kit_inference_core::capability::ParameterMemoryFacts,
+    oi_kit_inference_core::BackendFailure,
+> {
+    use oi_kit_inference_core::{
         capability::{ExecutionMemoryPlacement, ParameterMemoryFacts},
         BackendFailure,
     };
@@ -66,7 +69,7 @@ pub(super) fn placement_memory(
     let family = if host_execution { "cpu" } else { accelerator };
     Ok(ParameterMemoryFacts {
         placement: ExecutionMemoryPlacement {
-            device: eredu_core::DevicePlan::new("mlx", format!("{family}:{index}"))
+            device: oi_kit_inference_core::DevicePlan::new("mlx", format!("{family}:{index}"))
                 .map_err(BackendFailure::from_error)?,
             host_execution,
             allocator: Some("mlx:process".into()),

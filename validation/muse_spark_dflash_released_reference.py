@@ -347,7 +347,7 @@ def main():
         target_head=dict(name="lm_head.weight", file=head_file.name, shape=list(lm_head.shape), dtype="bfloat16",
                         header=json.loads((args.target / (head_file.name+".header.json")).read_text())["header_sha256"]),
         comparison_kind="released BF16 neural body/selector composition; no speculative session claim",
-        topk="Eredu portable ranked_topk: descending raw score, ascending token ID; independent stable torch.argsort; published torch.topk fallback IDs and same-predecessor distributions retained separately",
+        topk="oi-kit-inference portable ranked_topk: descending raw score, ascending token ID; independent stable torch.argsort; published torch.topk fallback IDs and same-predecessor distributions retained separately",
         elapsed_seconds=time.monotonic()-started, steps=outputs)
     (args.output / "reference-evidence.json").write_text(json.dumps(report, indent=2)+"\n")
     if args.audit_native:

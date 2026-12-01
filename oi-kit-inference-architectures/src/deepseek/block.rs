@@ -1,11 +1,11 @@
 //! Shared DeepSeek decoder-block sequencing.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     BlockwiseAttentionBackend, CompressedAttentionCache, Error, GroupedNeuralBackend,
     HyperConnection, HyperNeuralBackend, LinearOperator, NeuralBackend, NormalizationOperator,
     Parameter, Parameterized, PoolingAttentionCache, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     observe_and_intervene, ActivationObserver, ExpertPass, ParameterProvider,
     ResidentExpertProvider,
 };
@@ -26,7 +26,7 @@ pub struct DenseSwiGlu<B: NeuralBackend> {
     up: B::Linear,
     down: B::Linear,
     #[parameter(skip)]
-    policy: eredu_nn::GatedProductPolicy,
+    policy: oi_kit_inference_nn::GatedProductPolicy,
 }
 
 /// One V4 hyper-connected decoder block with scheduled local/compressed
@@ -35,7 +35,7 @@ pub struct DenseSwiGlu<B: NeuralBackend> {
 #[parameterized(tensor = "B::Tensor")]
 pub struct V4Block<B>
 where
-    B: HyperNeuralBackend + eredu_nn::DistributedNeuralBackend + GroupedNeuralBackend,
+    B: HyperNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend + GroupedNeuralBackend,
 {
     /// Scheduled V4 attention operator.
     pub attention: V4Attention<B>,
@@ -52,7 +52,7 @@ where
 
 impl<B> V4Block<B>
 where
-    B: HyperNeuralBackend + eredu_nn::DistributedNeuralBackend + GroupedNeuralBackend,
+    B: HyperNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend + GroupedNeuralBackend,
 {
     /// Builds one unloaded target block, including its optional token-to-expert
     /// table for hash-routed prefix layers.
@@ -67,7 +67,7 @@ where
     pub(crate) fn new_with_expert_spec(
         args: &V4Args,
         layer: usize,
-        expert_spec: eredu_nn::GroupedGatedProductSpec,
+        expert_spec: oi_kit_inference_nn::GroupedGatedProductSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         Self::new_at(
@@ -93,7 +93,7 @@ where
         args: &V4Args,
         layer: usize,
         root: &str,
-        expert_spec: Option<eredu_nn::GroupedGatedProductSpec>,
+        expert_spec: Option<oi_kit_inference_nn::GroupedGatedProductSpec>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         args.validate().map_err(Error::backend)?;
@@ -304,7 +304,7 @@ where
     ) -> Result<B::Tensor, Error>
     where
         C: PoolingAttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
         F: FnMut(B::Tensor, &<B::Tensor as Tensor>::Context) -> Result<B::Tensor, Error>,
     {
@@ -343,7 +343,7 @@ where
         O: ActivationObserver<B::Tensor, Error> + ?Sized,
         F: FnMut(B::Tensor, &<B::Tensor as Tensor>::Context) -> Result<B::Tensor, Error>,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new(path, &mut borrowed);
         let input = instrumentation.apply("input", input.clone())?;
         let output = self.forward_cycle(
@@ -387,11 +387,11 @@ where
     where
         C: PoolingAttentionCache<B::Tensor>,
         O: ActivationObserver<B::Tensor, Error> + ?Sized,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
         F: FnMut(B::Tensor, &<B::Tensor as Tensor>::Context) -> Result<B::Tensor, Error>,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new(path, &mut borrowed);
         let input = instrumentation.apply("input", input.clone())?;
         let output = self.forward_cycle(
@@ -532,7 +532,7 @@ where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut instrumentation = ComponentInstrumentation::new(path, &mut borrowed);
         let input = instrumentation.apply("input", input.clone())?;
         let output = self.forward_cycle(
@@ -562,7 +562,7 @@ where
 fn observe_v4_collapse<T: Tensor>(
     instrumentation: &mut ComponentInstrumentation<'_, T>,
     scope: &str,
-    state: &eredu_nn::HyperConnectionState<T>,
+    state: &oi_kit_inference_nn::HyperConnectionState<T>,
 ) -> Result<Option<T>, Error> {
     if !instrumentation.enabled() {
         return Ok(None);
@@ -810,7 +810,7 @@ impl<B: BlockwiseAttentionBackend> DenseV3Block<B> {
 /// Dense-prefix or routed/shared V3 feed-forward policy.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub enum V3FeedForward<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub enum V3FeedForward<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Dense-prefix SwiGLU.
     Dense(DenseSwiGlu<B>),
     /// Routed plus shared experts.
@@ -821,7 +821,9 @@ pub enum V3FeedForward<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBack
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct V3Block<
-    B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend,
+    B: GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + BlockwiseAttentionBackend,
 > {
     /// V3 multi-head latent attention.
     pub attention: V3Attention<B>,
@@ -831,8 +833,11 @@ pub struct V3Block<
     post_attention_norm: B::Normalization,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAttentionBackend>
-    V3Block<B>
+impl<
+        B: GroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + BlockwiseAttentionBackend,
+    > V3Block<B>
 {
     /// Builds one unloaded target block from the validated layer schedule.
     pub fn new(
@@ -850,7 +855,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     pub(crate) fn new_with_expert_spec(
         args: &V3Args,
         layer: usize,
-        expert_spec: eredu_nn::GroupedGatedProductSpec,
+        expert_spec: oi_kit_inference_nn::GroupedGatedProductSpec,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let policy = *args
@@ -877,7 +882,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         args: &V3Args,
         layer: usize,
         policy: LayerPolicy,
-        expert_spec: Option<eredu_nn::GroupedGatedProductSpec>,
+        expert_spec: Option<oi_kit_inference_nn::GroupedGatedProductSpec>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let root = format!("model.layers.{layer}");
@@ -1019,7 +1024,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         O: ActivationObserver<B::Tensor, Error> + ?Sized,
         F: FnMut(B::Tensor, &<B::Tensor as Tensor>::Context) -> Result<B::Tensor, Error>,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         forward_v3_block_reduced(
             &mut self.attention,
             &mut self.input_norm,
@@ -1070,7 +1075,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     ) -> Result<B::Tensor, Error>
     where
         C: CompressedAttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
         F: FnMut(B::Tensor, &<B::Tensor as Tensor>::Context) -> Result<B::Tensor, Error>,
     {
@@ -1113,12 +1118,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
     ) -> Result<B::Tensor, Error>
     where
         C: CompressedAttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
         O: ActivationObserver<B::Tensor, Error> + ?Sized,
         F: FnMut(B::Tensor, &<B::Tensor as Tensor>::Context) -> Result<B::Tensor, Error>,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         forward_v3_block_reduced(
             &mut self.attention,
             &mut self.input_norm,
@@ -1228,7 +1233,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend + BlockwiseAtt
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
-        let mut borrowed = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut borrowed = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         forward_v3_block(
             &mut self.attention,
             &mut self.input_norm,

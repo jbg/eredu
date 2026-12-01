@@ -2,8 +2,8 @@
 
 use super::super::{VoiceChatInputSender, VoiceChatPublicationReceiver};
 use super::*;
-use eredu_core::execution_control::{SnapshotEstimate, SnapshotResourceKind};
-use eredu_runtime::execution_control::{
+use oi_kit_inference_core::execution_control::{SnapshotEstimate, SnapshotResourceKind};
+use oi_kit_inference_runtime::execution_control::{
     ForkStateEstimate, IsolatedStateFork, SnapshotBudget, SnapshotReservation, SnapshotValue,
 };
 
@@ -70,7 +70,7 @@ impl ForkLineage {
                     )
                 })
                 .and_then(|bytes| bytes.checked_add(64))
-                .ok_or(eredu_core::execution_control::ExecutionControlError::Overflow)?
+                .ok_or(oi_kit_inference_core::execution_control::ExecutionControlError::Overflow)?
                 as u64
         } else {
             bytes

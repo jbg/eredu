@@ -1,9 +1,9 @@
 //! Original request provenance retained independently from evolving embeddings.
 use super::ngram::NGramError;
-use eredu_core::communication::BoundaryTensorDtype as K;
-use eredu_nn::residual_streams::ResidualStreamGeometry;
-use eredu_nn::{Error, RotaryPosition, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype as K;
+use oi_kit_inference_nn::residual_streams::ResidualStreamGeometry;
+use oi_kit_inference_nn::{Error, RotaryPosition, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureBoundaryError, ArchitectureBoundaryValue,
     BoundaryTensorDimension as D, BoundaryTensorSpec, OriginalTokenIds, TokenInputError,
     TokenVisibility,
@@ -90,7 +90,7 @@ impl ArchitectureBoundary for RequestBoundarySchema {
         .collect()
     }
     fn decode<T>(&self, tensors: Vec<T>) -> Result<RequestBoundary<T>, ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         let mut tensors = tensors.into_iter();
         Ok(RequestBoundary {
             ids: tensors.next().unwrap(),

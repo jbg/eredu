@@ -1,7 +1,7 @@
 //! Outer executable publication and fact reporting after portable typed construction.
 
-use eredu_core::backend::TextExecutableTypes;
-use eredu_core::{
+use oi_kit_inference_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{ModelBindingResources, TextBindingContext, TextBindingResources},
     SubmissionBackend,
 };
@@ -11,10 +11,12 @@ use crate::{
     ReplicatedTextRequirements, ReplicatedTextSession, ReplicatedTextSessionMechanisms,
     RuntimeState, SelectedReplicatedTextRealization,
 };
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::{cache::PromptCacheModelIdentity, checkpoint::TensorDtype, SessionCapabilities};
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::{
+    cache::PromptCacheModelIdentity, checkpoint::TensorDtype, SessionCapabilities,
+};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::{collections::BTreeSet, sync::Arc};
 
 /// Typed binding of embedded prediction during portable executable erasure.
@@ -94,13 +96,13 @@ pub enum PreparedExecutionError<E> {
     Architecture(String),
     /// The constructed executable and retained discovery facts disagree.
     #[error(transparent)]
-    Discovery(eredu_core::capture::CaptureError),
+    Discovery(oi_kit_inference_core::capture::CaptureError),
     /// A native materialization, communication, or publication mechanism failed.
     #[error("prepared execution mechanism failed: {0}")]
     Backend(#[source] E),
     /// A native mechanism failed while binding portable components.
     #[error(transparent)]
-    Binding(eredu_core::BackendFailure),
+    Binding(oi_kit_inference_core::BackendFailure),
     /// The selected manifest does not agree with the native rank placement.
     #[error("communication setup differs from selected model placement")]
     CommunicationPlacementMismatch,
@@ -300,7 +302,7 @@ where
                 .open_communication_setup(placement)
                 .map_err(PreparedExecutionError::Backend)?;
             crate::communication::prepare_world_communication(transport, manifest)
-                .map_err(eredu_core::BackendFailure::from_error)
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)
                 .map_err(PreparedExecutionError::Binding)
         })
         .transpose()?;
@@ -319,23 +321,23 @@ pub fn construct_prepared_model<'a, B, S, P, D>(
     backend: &'a B,
     sources: S,
     placement: B::Binding,
-) -> Result<eredu_core::PreparedModel<BoundModelFor<B>>, PreparedExecutionError<B::Error>>
+) -> Result<oi_kit_inference_core::PreparedModel<BoundModelFor<B>>, PreparedExecutionError<B::Error>>
 where
-    B: eredu_core::ModelLoadingBackend
+    B: oi_kit_inference_core::ModelLoadingBackend
         + ModelBindingResources<Placement = B::Binding, BindingError = B::Error>
         + TextBindingContext<'a, RankPlacement: TextRankRoutes<'a, B>>
         + TextBindingResources<
-            Neural: eredu_nn::BlockwiseAttentionBackend,
+            Neural: oi_kit_inference_nn::BlockwiseAttentionBackend,
             CacheStorage: crate::state::HybridCacheStorage<
-                Value = <<B as TextBindingResources>::Neural as eredu_nn::NeuralBackend>::Tensor,
-            > + eredu_core::cache::mechanisms::PoolingCacheStorage,
+                Value = <<B as TextBindingResources>::Neural as oi_kit_inference_nn::NeuralBackend>::Tensor,
+            > + oi_kit_inference_core::cache::mechanisms::PoolingCacheStorage,
         >,
-    B::Error: From<eredu_core::BackendFailure>,
+    B::Error: From<oi_kit_inference_core::BackendFailure>,
     P: crate::processor_binding::PreparedProcessorProgram<
             <TextTypesFor<B> as TextExecutableTypes>::InputTensor,
             B::Error,
         > + 'static,
-    B::TextValues: eredu_core::backend::NativeTextValues<Error = B::Error>,
+    B::TextValues: oi_kit_inference_core::backend::NativeTextValues<Error = B::Error>,
     D: PreparedExecutableDiscovery + discovery::LoadedModelDiscovery + 'static,
     S: PreparedModelBinding
         + PreparedExecutableConstruction<
@@ -357,7 +359,10 @@ where
         .open_binding_target(&placement, communication.as_ref())
         .map_err(PreparedExecutionError::Backend)?;
     let model = construct_prepared_executable(backend, sources, routes, communication, target)?;
-    Ok(eredu_core::PreparedModel::new(model, capabilities))
+    Ok(oi_kit_inference_core::PreparedModel::new(
+        model,
+        capabilities,
+    ))
 }
 
 /// Retained semantic discovery refined with facts from the constructed executable.
@@ -367,7 +372,7 @@ pub trait PreparedExecutableDiscovery: Sized {
         self,
         parameters: Option<Arc<crate::ArchitectureParameterDescription>>,
         hooks: Option<crate::inspection::ObservationHookSupport>,
-    ) -> Result<Self, eredu_core::capture::CaptureError>;
+    ) -> Result<Self, oi_kit_inference_core::capture::CaptureError>;
 }
 
 /// The model-owned stage of executable construction.
@@ -380,8 +385,8 @@ pub trait PreparedExecutableConstruction<C, E, F, R>: Sized {
     fn prepare(
         self,
         routes: R,
-        observation: eredu_core::ObservationMechanisms,
-        capture: eredu_core::capture::CaptureCapabilities,
+        observation: oi_kit_inference_core::ObservationMechanisms,
+        capture: oi_kit_inference_core::capture::CaptureCapabilities,
     ) -> Result<
         PreparedExecutablePlan<
             Self::Processor,
@@ -423,7 +428,11 @@ where
     C: Clone,
     A: ModelBindingResources<
         Communication = C,
-        BindingError: std::error::Error + Send + Sync + From<eredu_core::BackendFailure> + 'static,
+        BindingError: std::error::Error
+                          + Send
+                          + Sync
+                          + From<oi_kit_inference_core::BackendFailure>
+                          + 'static,
     >,
     M: TextExecutableTypes<Error = A::BindingError>,
     P: crate::processor_binding::PreparedProcessorProgram<M::InputTensor, M::Error> + 'static,
@@ -443,7 +452,7 @@ where
         backend.capture_capabilities(),
     )?;
     use crate::StateStorageDtype as Storage;
-    use eredu_nn::TensorElementType as Element;
+    use oi_kit_inference_nn::TensorElementType as Element;
     let dtype = match backend.floating_state_element(plan.floating_source.dtype()) {
         Some(Element::F16) => Storage::F16,
         Some(Element::Bf16) => Storage::Bf16,
@@ -518,7 +527,8 @@ impl<E, C, P, T> LoadedTextExecutable<E, C, P, T> {
     pub fn memory_geometry(
         &self,
         residency: Option<&crate::ResidencyReport>,
-    ) -> Result<crate::memory_forecast::LoadedMemoryGeometry, eredu_core::CapabilityError> {
+    ) -> Result<crate::memory_forecast::LoadedMemoryGeometry, oi_kit_inference_core::CapabilityError>
+    {
         let mut geometry = self.discovery.generation_memory()?.clone();
         geometry.apply_resident_storage(self.communication.is_none(), residency);
         Ok(geometry)
@@ -652,7 +662,7 @@ where
         PolicyError: std::fmt::Display,
     >
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone;
 
     /// Borrows the queue for this construction.
@@ -661,7 +671,7 @@ where
     /// Supplies native binding inputs for the exact source.
     fn mechanisms<A>(&self, store: SharedCheckpointSource) -> Self::Mechanisms<A>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone;
 
     /// Concrete executable for this completed route.
@@ -674,7 +684,7 @@ where
             >,
         > + TextExecutableRoute<Self::Output>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone;
 
     /// Converts a binding failure from portable construction.
@@ -695,7 +705,7 @@ pub trait PreparedReplicatedTextVisitor<B: SubmissionBackend, S: RuntimeState<B>
         source: SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone;
 }
 
@@ -714,7 +724,7 @@ where
         source: SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
         A::StaticModules: Clone,
     {
         construct_replicated_text::<B, S, A, Self>(self, prepared, source)
@@ -731,7 +741,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     S: RuntimeState<B>,
     V: ReplicatedTextArchitectureVisitor<B, S>,
-    A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error> + 'static,
+    A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error> + 'static,
     A::StaticModules: Clone,
 {
     let mechanisms = visitor.mechanisms(store);
@@ -1021,17 +1031,17 @@ where
 pub trait ReplicatedPredictionTargetVisitor<B, S, M>: Sized + LocalPredictionResources
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: RuntimeState<B>,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
 {
     /// Completed backend adapter.
     type Output;
     /// Backend binding failure.
-    type Error: From<eredu_core::parameters::ParameterError>;
+    type Error: From<oi_kit_inference_core::parameters::ParameterError>;
     /// Native parameter and state resources for the selected architecture.
     type Mechanisms<A>: ReplicatedTextSessionMechanisms<
         A,
@@ -1041,7 +1051,7 @@ where
         PolicyError: std::fmt::Display,
     >
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::speculative::PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone;
@@ -1058,7 +1068,7 @@ where
         <Self::Mechanisms<A> as crate::replicated_session::ReplicatedTextPrimitives<B>>::WeightStorage,
     >), Self::Error>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::speculative::PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone;
@@ -1073,7 +1083,7 @@ where
             >,
         > + crate::executable_binding::TextExecutableRoute<Self::Output>
     where
-        A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+        A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
             + crate::speculative::PredictionTarget<B>
             + 'static,
         A::StaticModules: Clone;
@@ -1088,13 +1098,13 @@ pub fn bind_local_replicated_prediction<B, S, M, A, V>(
 ) -> Result<V::Output, V::Error>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     S: RuntimeState<B>,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
-    A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>
+    A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>
         + crate::speculative::PredictionTarget<B>
         + 'static,
     A::StaticModules: Clone,
@@ -1122,10 +1132,10 @@ where
 pub trait ReplicatedPredictionProfileDispatcher<B, M>: Sized
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
 {
     /// Completed construction output.

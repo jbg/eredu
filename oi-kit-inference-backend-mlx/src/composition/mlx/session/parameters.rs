@@ -1,6 +1,6 @@
 //! Native loaded-slot operations. Architecture names and geometry come from traversal.
 use super::*;
-use eredu_core::{capture::*, intervention::InterventionDtype, parameters::*};
+use oi_kit_inference_core::{capture::*, intervention::InterventionDtype, parameters::*};
 
 use safemlx::ops::indexing::{ArrayIndex, ArrayIndexOp, TryIndexMutOp};
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 mod encoding;
 #[path = "parameters/partition.rs"]
 pub(super) mod partition;
-use eredu_core::parameters::native::EffectiveParameterLayout;
+use oi_kit_inference_core::parameters::native::EffectiveParameterLayout;
 
 fn dtype(value: Dtype) -> Option<InterventionDtype> {
     match value {

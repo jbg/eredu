@@ -27,7 +27,7 @@ fn complete_logical_operation(
     stream: &Stream,
     started: std::time::Instant,
 ) -> Result<()> {
-    use eredu_core::{
+    use oi_kit_inference_core::{
         BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait, Completion,
     };
     let completion =

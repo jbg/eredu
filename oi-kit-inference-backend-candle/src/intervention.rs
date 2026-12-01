@@ -1,7 +1,7 @@
 //! Exact eager activation mutation and its admission costs.
 
 use candle_core::{DType, Tensor as NativeTensor};
-use eredu_core::{
+use oi_kit_inference_core::{
     backend::local_text::NoTextTransport,
     capture::{
         add, mul, CaptureError, CaptureSelection, CaptureUsage, CaptureWorkspace,
@@ -15,7 +15,7 @@ use eredu_core::{
     },
     BackendFailure,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 use crate::{capture::CandleCapture, text_native::CandleTextValues, CandleContext, CandleTensor};
 
@@ -48,7 +48,7 @@ impl InterventionBackend for CandleCapture<'_> {
         source: &RoutedUnitCaptureSource<'_, CandleTensor>,
         geometry: RoutedUnitGeometry,
     ) -> Option<Result<RoutedUnitLocations, BackendFailure>> {
-        Some(eredu_core::capture::routed_unit_locations(
+        Some(oi_kit_inference_core::capture::routed_unit_locations(
             &crate::capture::routed::NativeRoutedReadout(self.context),
             source,
             geometry,
@@ -300,7 +300,9 @@ impl InterventionEstimator for InterventionCosts {
         slice: &ResolvedCaptureSlice,
         action: &InterventionAction,
     ) -> Result<CaptureUsage, CaptureError> {
-        eredu_core::intervention::estimate_local_routed_unit_edit(geometry, source, slice, action)
+        oi_kit_inference_core::intervention::estimate_local_routed_unit_edit(
+            geometry, source, slice, action,
+        )
     }
 
     fn validate_geometry(

@@ -8,7 +8,7 @@ pub(super) struct DecoderPrefill<T> {
     pub assembled: Option<T>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MuseKernel<B> {
     pub(super) fn resume_prefill<S>(
         &self,
         chunk: Option<DecoderPrefillChunk<'_, B::Tensor>>,
@@ -36,9 +36,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
                 }
                 assembled.index(
                     &[
-                        eredu_nn::Index::Full,
-                        eredu_nn::Index::Range(chunk.range.start as i32, chunk.range.end as i32),
-                        eredu_nn::Index::Full,
+                        oi_kit_inference_nn::Index::Full,
+                        oi_kit_inference_nn::Index::Range(
+                            chunk.range.start as i32,
+                            chunk.range.end as i32,
+                        ),
+                        oi_kit_inference_nn::Index::Full,
                     ],
                     context,
                 )?
@@ -93,9 +96,12 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> MuseKernel<B>
         prefill.assembled = Some(hidden.clone());
         hidden.index(
             &[
-                eredu_nn::Index::Full,
-                eredu_nn::Index::Range(prefill.range.start as i32, prefill.range.end as i32),
-                eredu_nn::Index::Full,
+                oi_kit_inference_nn::Index::Full,
+                oi_kit_inference_nn::Index::Range(
+                    prefill.range.start as i32,
+                    prefill.range.end as i32,
+                ),
+                oi_kit_inference_nn::Index::Full,
             ],
             context,
         )

@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use eredu_nn::{Tensor, TensorElementType};
+use oi_kit_inference_nn::{Tensor, TensorElementType};
 
 use crate::{BackendFailure, TokenFilter};
 

@@ -5,7 +5,7 @@
 //! views and contiguous temporaries are consumed before returning to inference.
 
 use super::*;
-use eredu_core::capture::*;
+use oi_kit_inference_core::capture::*;
 use safemlx::ops::indexing::{ArrayIndex, IntoStrideBy};
 
 use super::score_readout::CHUNK;
@@ -107,11 +107,11 @@ impl CaptureBackend for NativeCapture<'_> {
     fn estimate_partition_source(
         &self,
         shape: &[u64],
-        wait: eredu_core::BoundedCompletionWait,
+        wait: oi_kit_inference_core::BoundedCompletionWait,
     ) -> Result<CaptureUsage, CaptureError> {
         if self.partition.is_none()
             || wait.cancellation()
-                != eredu_core::CompletionCancellationMode::QuarantineUntilComplete
+                != oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete
         {
             return Err(CaptureError::Unsupported(
                 "MLX capture source requires selected bounded partition completion".into(),
@@ -134,8 +134,8 @@ impl CaptureBackend for NativeCapture<'_> {
     fn prepare_partition_source(
         &mut self,
         tensor: &MlxTensor,
-        wait: eredu_core::BoundedCompletionWait,
-    ) -> Result<eredu_core::BoundedCompletionOutcome, Error> {
+        wait: oi_kit_inference_core::BoundedCompletionWait,
+    ) -> Result<oi_kit_inference_core::BoundedCompletionOutcome, Error> {
         self.partition
             .ok_or_else(|| {
                 Error::observation(CaptureError::Invalid(
@@ -145,7 +145,10 @@ impl CaptureBackend for NativeCapture<'_> {
             .prepare_capture_source(tensor, self.stream, wait)
     }
 
-    fn source_dtype(&self, tensor: &MlxTensor) -> Option<eredu_core::checkpoint::TensorDtype> {
+    fn source_dtype(
+        &self,
+        tensor: &MlxTensor,
+    ) -> Option<oi_kit_inference_core::checkpoint::TensorDtype> {
         Some(crate::tensor::portable_dtype(tensor.as_array().dtype()))
     }
 
@@ -178,11 +181,11 @@ impl CaptureBackend for NativeCapture<'_> {
     fn estimate_generated(
         &self,
         prototype: &MlxTensor,
-        source: &eredu_core::capture::GeneratedCaptureSource,
+        source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
         selection: &CaptureSelection,
         slice: &ResolvedCaptureSlice,
     ) -> Result<CaptureUsage, CaptureError> {
-        use eredu_core::checkpoint::TensorDtype;
+        use oi_kit_inference_core::checkpoint::TensorDtype;
         match &source.source_dtype {
             Some(TensorDtype::Complex64 | TensorDtype::Encoded(_)) => Err(
                 CaptureError::Unsupported("generated source precision is not capturable".into()),
@@ -411,7 +414,9 @@ impl CaptureWorkspace for MlxSpeculativeCaptureMechanisms {
     }
 }
 
-impl eredu_core::capture::SpeculativeCapturePrimitives for MlxSpeculativeCaptureMechanisms {
+impl oi_kit_inference_core::capture::SpeculativeCapturePrimitives
+    for MlxSpeculativeCaptureMechanisms
+{
     type Queues = crate::composition::mlx::speculative::autoregressive::MlxAutoregressiveMechanisms;
     type Transport = MlxDistributedSession;
     type InvocationTensor = Array;
@@ -433,12 +438,12 @@ impl eredu_core::capture::SpeculativeCapturePrimitives for MlxSpeculativeCapture
         }
     }
 
-    fn intervention_mechanisms() -> eredu_core::intervention::InterventionMechanisms {
+    fn intervention_mechanisms() -> oi_kit_inference_core::intervention::InterventionMechanisms {
         super::intervention::mechanisms()
     }
 
     fn intervention_estimator(
-    ) -> std::sync::Arc<dyn eredu_core::intervention::InterventionEstimator> {
+    ) -> std::sync::Arc<dyn oi_kit_inference_core::intervention::InterventionEstimator> {
         std::sync::Arc::new(super::intervention::NativeInterventionEstimator)
     }
 
@@ -446,7 +451,7 @@ impl eredu_core::capture::SpeculativeCapturePrimitives for MlxSpeculativeCapture
         super::model_session::partition_capture::generated_creation_bytes(shape)
     }
 
-    fn observation_failure(error: eredu_core::BackendFailure) -> Error {
+    fn observation_failure(error: oi_kit_inference_core::BackendFailure) -> Error {
         Error::observation(error)
     }
 

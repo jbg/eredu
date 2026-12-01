@@ -1,6 +1,6 @@
 //! Architecture-owned requirements for optional backend forward operators.
 
-use eredu_nn::{Error, NeuralBackend, NeuralOperatorCapabilities as C};
+use oi_kit_inference_nn::{Error, NeuralBackend, NeuralOperatorCapabilities as C};
 
 /// Kimi Linear KDA execution requirements.
 pub const KIMI_LINEAR: C = C::SIGMOID

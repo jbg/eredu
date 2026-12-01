@@ -1,6 +1,6 @@
 //! Bounded, parameter-owned relative-position constants for single-frame attention.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     Error, LinearOperator, NeuralBackend, ParameterVisitor, ParameterVisitorMut, Parameterized,
     Tensor, TensorContextKey, TensorElementType,
 };
@@ -143,7 +143,7 @@ fn relative_positions<T: Tensor>(
     }
     let tensor = T::from_f32_slice(&data, &[1, 2 * total - 1, width], context)?;
     match prototype.element_type() {
-        Some(dtype) if dtype != eredu_nn::TensorElementType::F32 => {
+        Some(dtype) if dtype != oi_kit_inference_nn::TensorElementType::F32 => {
             tensor.cast_float(dtype, context)
         }
         _ => Ok(tensor),

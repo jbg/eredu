@@ -6,7 +6,7 @@ use crate::{
     composition::mlx::replicated_text::MlxTextValues,
     MlxTensor,
 };
-use eredu_core::speculative::assistant::ExternalAssistantOperators;
+use oi_kit_inference_core::speculative::assistant::ExternalAssistantOperators;
 use safemlx::{error::Exception, ops::indexing::TryIndexOp, Array, Stream};
 
 /// Native resource binding shared by all conditioned assistants.
@@ -15,7 +15,7 @@ pub struct MlxExternalAssistantMechanisms;
 impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
     fn control_logits_estimate(
         logits: &Self::Logits,
-    ) -> Option<eredu_core::execution_control::SnapshotEstimate> {
+    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
         super::state_snapshot::estimate_array(logits)
     }
     type Capture =
@@ -24,7 +24,10 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
     type Binder = MlxAssistantBinder;
     fn placement_memory(
         queue: &safemlx::Stream,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::capability::ParameterMemoryFacts,
+        oi_kit_inference_core::BackendFailure,
+    > {
         crate::composition::mlx::capability::placement_memory(queue)
     }
     type Cache = MlxCacheBackend;
@@ -40,14 +43,14 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
 
     fn tensor_backing_bytes(
         tensors: &[&Self::Tensor],
-    ) -> Result<Option<u64>, eredu_core::BackendFailure> {
+    ) -> Result<Option<u64>, oi_kit_inference_core::BackendFailure> {
         super::memory_observation::tensor_backing(tensors)
     }
 
     fn bound_assistant_group<'a>(
         transport: &'a crate::backend::distributed::MlxDistributedSession,
-        group: eredu_core::CollectiveGroupId,
-        manifest: &eredu_core::communication::CommunicationManifest,
+        group: oi_kit_inference_core::CollectiveGroupId,
+        manifest: &oi_kit_inference_core::communication::CommunicationManifest,
     ) -> Result<&'a crate::backend::runtime::distributed::Group, Self::Error> {
         transport
             .validate_selected_manifest(manifest)
@@ -84,7 +87,7 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
             .checked_add(4096)
     }
     fn sequence_len(value: &Self::Tensor) -> Result<usize, Self::Error> {
-        eredu_nn::sequence::length(value).map_err(Exception::from_source)
+        oi_kit_inference_nn::sequence::length(value).map_err(Exception::from_source)
     }
 
     fn sequence_row(
@@ -93,7 +96,7 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
         retain_dimension: bool,
         stream: &Stream,
     ) -> Result<Self::Tensor, Self::Error> {
-        eredu_nn::sequence::row(value, row, retain_dimension, stream)
+        oi_kit_inference_nn::sequence::row(value, row, retain_dimension, stream)
             .map_err(Exception::from_source)
     }
 
@@ -134,7 +137,7 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
         end: usize,
         stream: &Stream,
     ) -> Result<Self::Tensor, Self::Error> {
-        eredu_nn::sequence::span(value, 0..end, stream).map_err(Exception::from_source)
+        oi_kit_inference_nn::sequence::span(value, 0..end, stream).map_err(Exception::from_source)
     }
 
     fn target_tokens(

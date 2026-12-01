@@ -10,12 +10,12 @@ pub use coordination::{
     ChannelDecisionCoordination, ChannelDecisionPhase, ReplicatedChannelDecisions,
 };
 
-use eredu_core::BackendFailure;
-use eredu_nn::RetainedTensorRoots;
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::RetainedTensorRoots;
 
-use eredu_core::sampling::{SamplingBackend, TokenDomain};
-use eredu_nn::{Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::sampling::{SamplingBackend, TokenDomain};
+use oi_kit_inference_nn::{Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     PredictionDirective, RealtimeGenerationBranch, RealtimeScheduleState, SequentialDecisionError,
     SequentialDecisionPlan, SequentialDecisionPlanError,
 };
@@ -54,7 +54,7 @@ impl FeedbackTokens {
     pub fn materialize<T: Tensor>(
         self,
         context: &T::Context,
-    ) -> Result<FeedbackTensors<T>, eredu_nn::Error> {
+    ) -> Result<FeedbackTensors<T>, oi_kit_inference_nn::Error> {
         Ok(FeedbackTensors {
             agent: T::from_i32_slice(&[self.agent as i32], &[1, 1], context)?,
             function: T::from_i32_slice(&[self.function as i32], &[1, 1], context)?,

@@ -14,7 +14,7 @@ use super::{
     config::{Config, NGramSourceLayout},
     ngram::{NGramError, NGramHashSpec},
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::DerivedWeightRecipe,
     rows::{PreparedRowSource, RowReadError},
     store::{
@@ -23,8 +23,8 @@ use eredu_checkpoint::{
     },
     StoredDtype,
 };
-use eredu_nn::{ParameterId, TensorElementType};
-use eredu_runtime::{PreparedRowScale, RowEncoding, RowLookupSpec};
+use oi_kit_inference_nn::{ParameterId, TensorElementType};
+use oi_kit_inference_runtime::{PreparedRowScale, RowEncoding, RowLookupSpec};
 /// Metadata-only table admission with deferred bounded literal acquisition.
 pub use safetensors_table::SafetensorsTableSourcePlan;
 use std::{collections::BTreeMap, sync::Arc};
@@ -52,9 +52,9 @@ pub enum NGramControls {
     /// Exact metadata from the same admitted GGUF checkpoint as the table.
     Gguf {
         /// Only the validated architecture/table-control keys, independent of vocabulary size.
-        metadata: BTreeMap<String, eredu_gguf::MetadataValue>,
+        metadata: BTreeMap<String, oi_kit_inference_gguf::MetadataValue>,
         /// Physical table provenance retained alongside its container metadata.
-        table: eredu_checkpoint::store::TensorSourceProvenance,
+        table: oi_kit_inference_checkpoint::store::TensorSourceProvenance,
     },
 }
 
@@ -135,15 +135,15 @@ pub enum NGramArtifactError {
     Hash(#[from] NGramError),
     /// Invalid row mechanism geometry or admitted row resource bounds.
     #[error(transparent)]
-    Lookup(#[from] eredu_runtime::RowLookupError),
+    Lookup(#[from] oi_kit_inference_runtime::RowLookupError),
 }
 /// Shared logical row namespace for header admission and retained table binding.
 pub(in crate::qwen4_exp) fn table_row_range(
     lookup: &RowLookupSpec,
-    metadata: &eredu_checkpoint::recipe::RecipeMetadata,
-    policy: eredu_core::residency::ResidencyPolicy,
-) -> Result<eredu_core::residency::OffloadUnitRange, NGramArtifactError> {
-    use eredu_core::residency::{OffloadUnitId, OffloadUnitRange};
+    metadata: &oi_kit_inference_checkpoint::recipe::RecipeMetadata,
+    policy: oi_kit_inference_core::residency::ResidencyPolicy,
+) -> Result<oi_kit_inference_core::residency::OffloadUnitRange, NGramArtifactError> {
+    use oi_kit_inference_core::residency::{OffloadUnitId, OffloadUnitRange};
     lookup.validate()?;
     if !metadata.byte_len.is_multiple_of(lookup.rows) {
         return Err(invalid("table bytes do not describe a uniform row range"));

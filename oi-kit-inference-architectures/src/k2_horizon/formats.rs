@@ -1,6 +1,6 @@
 //! Exact family parameter encodings derived from neutral checkpoint metadata.
 use super::{ConfigError, ModelArgs};
-use eredu_checkpoint::LinearFormat;
+use oi_kit_inference_checkpoint::LinearFormat;
 
 pub(crate) fn normalize_source_formats(args: &mut ModelArgs) -> Result<(), ConfigError> {
     let source =
@@ -17,7 +17,7 @@ pub(crate) fn normalize_source_formats(args: &mut ModelArgs) -> Result<(), Confi
         // The source format applies FP8 to matrix sources while retaining the
         // vocabulary table in dense storage. Exclusions remain format metadata.
         if shape.len() == 2
-            && role != eredu_nn::LogicalParameterRole::Embedding
+            && role != oi_kit_inference_nn::LogicalParameterRole::Embedding
             && metadata.includes(&name)
         {
             args.formats
@@ -37,7 +37,7 @@ pub(crate) fn normalize_source_formats(args: &mut ModelArgs) -> Result<(), Confi
 /// Retains each GGUF encoding, then proves the two independently packed banks.
 pub(crate) fn normalize_gguf_formats(
     args: &mut ModelArgs,
-    checkpoint: &eredu_gguf::Checkpoint,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
 ) -> Result<(), String> {
     let source = super::Declaration::new(args.clone()).map_err(|e| e.to_string())?;
     for shard in checkpoint.shards() {

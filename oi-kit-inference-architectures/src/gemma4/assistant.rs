@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     schema::{
         matrix_for_linear_format, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
         GgufTypeConstraint, SafetensorsCheckpointPlan, SafetensorsTensorConstraint,
@@ -10,9 +10,9 @@ use eredu_checkpoint::{
     },
     StoredDtype, WeightQuantization,
 };
-use eredu_core::AttentionPolicy;
-use eredu_gguf::{Checkpoint, MetadataValue};
-use eredu_nn::{
+use oi_kit_inference_core::AttentionPolicy;
+use oi_kit_inference_gguf::{Checkpoint, MetadataValue};
+use oi_kit_inference_nn::{
     multimodal::{masked_output_projection, MaskedOutputProjectionInput},
     AttentionCache, AttentionStateSource, DeclareLogicalParameters, EmbeddingOperator, Error,
     GroupedNeuralBackend, LinearOperator, NeuralBackend, NormalizationOperator, Parameter,
@@ -75,7 +75,7 @@ impl AssistantDefinition {
         source_per_layer: Option<super::text::pinned::PerLayerSpec>,
         blocks: Vec<super::text::specs::DecoderBlockSpec>,
     ) -> Result<Self, Error> {
-        use eredu_runtime::ReplicatedTextParameterOwner;
+        use oi_kit_inference_runtime::ReplicatedTextParameterOwner;
         let mut parameters = crate::external_assistant::AssistantParameterDeclarations::new();
         parameters.append(
             ReplicatedTextParameterOwner::StaticRole("external_assistant".into()),
@@ -95,7 +95,8 @@ impl AssistantDefinition {
         if let Some(scope) = &source_per_layer {
             declared.extend(scope.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&declared).map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&declared)
+            .map_err(Error::backend_source)?;
         // Alias normalization is a family source rule; the shared resolver owns
         // matrix eligibility, encoding equality and sharing validation.
         let references = config
@@ -277,9 +278,12 @@ impl AssistantDefinition {
     }
     pub(crate) fn source_recipes(
         &self,
-        catalog: &dyn eredu_checkpoint::recipe::RecipeCatalog,
+        catalog: &dyn oi_kit_inference_checkpoint::recipe::RecipeCatalog,
     ) -> Result<
-        std::collections::BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
+        std::collections::BTreeMap<
+            String,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        >,
         String,
     > {
         let mut recipes = std::collections::BTreeMap::new();
@@ -301,7 +305,9 @@ impl AssistantDefinition {
                 .map_err(|e| e.to_string())?
                 .gate_up()
                 .linear_format
-                .is_some_and(|format| format.encoding() == eredu_checkpoint::LinearFormat::NvFp4);
+                .is_some_and(|format| {
+                    format.encoding() == oi_kit_inference_checkpoint::LinearFormat::NvFp4
+                });
             if !needs_global_projection
                 && catalog.tensor_metadata(&names.target_gate_up).is_ok()
                 && catalog.tensor_metadata(&names.target_down).is_ok()
@@ -309,10 +315,14 @@ impl AssistantDefinition {
                 continue;
             }
             let resolved =
-                eredu_checkpoint::expert::resolve_gated_product_expert_recipes(catalog, &names)
-                    .map_err(|error| error.to_string())?;
+                oi_kit_inference_checkpoint::expert::resolve_gated_product_expert_recipes(
+                    catalog, &names,
+                )
+                .map_err(|error| error.to_string())?;
             for (target, recipe) in
-                eredu_checkpoint::expert::gated_product_materialization_recipes(catalog, &resolved)?
+                oi_kit_inference_checkpoint::expert::gated_product_materialization_recipes(
+                    catalog, &resolved,
+                )?
             {
                 if recipes.insert(target.clone(), recipe).is_some() {
                     return Err(format!("duplicate assistant source recipe {target:?}"));
@@ -322,7 +332,9 @@ impl AssistantDefinition {
         Ok(recipes)
     }
 
-    pub(crate) fn build_unit<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend>(
+    pub(crate) fn build_unit<
+        B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    >(
         &self,
         ordinal: usize,
         context: &<B::Tensor as Tensor>::Context,
@@ -726,7 +738,8 @@ pub fn assistant_safetensors_plan(
                 .map_err(|e| e.to_string())?,
             );
         } else {
-            let dtype = if parameter.role == eredu_nn::LogicalParameterRole::TokenMapping {
+            let dtype = if parameter.role == oi_kit_inference_nn::LogicalParameterRole::TokenMapping
+            {
                 StoredDtypeConstraint::Exact(StoredDtype::I64)
             } else {
                 StoredDtypeConstraint::Floating
@@ -789,7 +802,8 @@ pub fn assistant_safetensors_plan(
 pub fn assistant_gguf_plan(definition: &AssistantDefinition) -> Result<GgufCheckpointPlan, String> {
     let mut common = Vec::new();
     for (parameter, source) in definition.gguf_slots()? {
-        let operation = if parameter.role == eredu_nn::LogicalParameterRole::TokenMapping {
+        let operation = if parameter.role == oi_kit_inference_nn::LogicalParameterRole::TokenMapping
+        {
             TensorOperation::I32
         } else if parameter.linear_format.is_some() {
             TensorOperation::Matrix
@@ -827,7 +841,7 @@ pub fn assistant_gguf_plan(definition: &AssistantDefinition) -> Result<GgufCheck
 impl AssistantDefinition {
     fn gguf_slots(
         &self,
-    ) -> Result<Vec<(eredu_nn::LogicalParameterDeclaration<'_>, String)>, String> {
+    ) -> Result<Vec<(oi_kit_inference_nn::LogicalParameterDeclaration<'_>, String)>, String> {
         let declared = &self.static_parameters;
         let mut slots = Vec::new();
         for (spec, source) in [
@@ -939,7 +953,7 @@ pub struct AssistantOutput<T> {
 
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-struct MaskedHead<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
+struct MaskedHead<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     centroids: B::Linear,
     token_ordering: Parameter<B::Tensor>,
     output_weight: Parameter<B::Tensor>,
@@ -947,7 +961,7 @@ struct MaskedHead<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> {
     top_k: i32,
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> MaskedHead<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> MaskedHead<B> {
     fn new(
         spec: &parameters::OrderedParameters,
         top_k: i32,
@@ -1001,7 +1015,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> MaskedHead<B> {
 /// Neutral external Gemma assistant, built from ordinary shared-KV blocks.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct Assistant<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct Assistant<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     #[parameter(skip)]
     config: AssistantConfig,
     layers: Vec<DenseBlock<B>>,
@@ -1013,7 +1027,7 @@ pub struct Assistant<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacken
     masked_head: Option<MaskedHead<B>>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Assistant<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Assistant<B> {
     /// Builds an unloaded assistant under released SafeTensors identities.
     pub fn new(
         definition: &AssistantDefinition,
@@ -1024,7 +1038,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Assistant<B> 
         if matches!(declared.vocabulary, Vocabulary::Ordered(_)) {
             crate::operator_requirements::require::<B>(
                 "ordered assistant readout",
-                eredu_nn::NeuralOperatorCapabilities::MASKED_OUTPUT_PROJECTION,
+                oi_kit_inference_nn::NeuralOperatorCapabilities::MASKED_OUTPUT_PROJECTION,
             )?;
         }
         let layers = (0..definition.blocks.len())
@@ -1152,7 +1166,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Assistant<B> 
 }
 
 fn drafter_mask<T: Tensor>(
-    policy: eredu_core::AttentionPolicy,
+    policy: oi_kit_inference_core::AttentionPolicy,
     query_length: i32,
     query_offset: i32,
     key_length: i32,

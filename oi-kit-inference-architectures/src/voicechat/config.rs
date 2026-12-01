@@ -204,7 +204,7 @@ pub struct TtsConfig {
 /// Released probabilistic RVQ/ConvNeXt/ISTFT codec topology.
 ///
 /// This describes checkpoint geometry; executable codec ownership is in
-/// `eredu-codec`.
+/// `oi-kit-inference-codec`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[allow(missing_docs)]
@@ -292,7 +292,8 @@ pub struct VoiceChatConfig {
     pub speaker_name: String,
     /// Exact physical projection formats declared by a checkpoint document.
     #[serde(skip)]
-    pub linear_formats: std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+    pub linear_formats:
+        std::collections::BTreeMap<String, oi_kit_inference_checkpoint::LinearFormat>,
 }
 
 impl VoiceChatConfig {
@@ -1243,7 +1244,7 @@ fn normalize(source: &Value) -> Result<VoiceChatConfig, ConfigError> {
 }
 
 /// Normalizes the pinned configuration without re-entering checkpoint format admission.
-pub(super) fn released_configuration() -> Result<VoiceChatConfig, ConfigError> {
+pub fn released_configuration() -> Result<VoiceChatConfig, ConfigError> {
     normalize(&serde_json::from_str(RELEASED)?)
 }
 

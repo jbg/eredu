@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use eredu_nn::{NeuralBackend, Parameter, Parameterized, Tensor, TensorElementType};
+use oi_kit_inference_nn::{NeuralBackend, Parameter, Parameterized, Tensor, TensorElementType};
 
 use crate::Error;
 
@@ -254,13 +254,13 @@ impl<T: Tensor> Codebook<T> {
 
 /// Resident fixed codebooks using the same selected-depth layered traversal.
 pub struct ResidualQuantizer<B: NeuralBackend> {
-    runtime: eredu_runtime::ResidentRuntime<
-        eredu_runtime::ComponentAdapter<
-            eredu_runtime::ComponentDefinition,
+    runtime: oi_kit_inference_runtime::ResidentRuntime<
+        oi_kit_inference_runtime::ComponentAdapter<
+            oi_kit_inference_runtime::ComponentDefinition,
             crate::prvq_layered::QuantizerKernel<B>,
         >,
         B,
-        eredu_runtime::StatelessComponentState,
+        oi_kit_inference_runtime::StatelessComponentState,
     >,
 }
 impl<B: NeuralBackend> std::fmt::Debug for ResidualQuantizer<B> {
@@ -273,7 +273,7 @@ impl<B: NeuralBackend> std::fmt::Debug for ResidualQuantizer<B> {
 impl<B: NeuralBackend> Parameterized<B::Tensor> for ResidualQuantizer<B> {
     fn visit_parameters<'a, V>(&'a self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitor<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitor<'a, B::Tensor>,
     {
         for book in self.codebooks() {
             book.visit_parameters(visitor);
@@ -281,7 +281,7 @@ impl<B: NeuralBackend> Parameterized<B::Tensor> for ResidualQuantizer<B> {
     }
     fn visit_parameters_mut<'a, V>(&'a mut self, visitor: &mut V)
     where
-        V: eredu_nn::ParameterVisitorMut<'a, B::Tensor>,
+        V: oi_kit_inference_nn::ParameterVisitorMut<'a, B::Tensor>,
     {
         for book in self.codebooks_mut() {
             book.visit_parameters_mut(visitor);
@@ -332,11 +332,11 @@ impl<B: NeuralBackend> ResidualQuantizer<B> {
         }
         let architecture =
             crate::prvq_layered::QuantizerKernel::new(declaration)?.into_component()?;
-        let runtime = eredu_runtime::ResidentRuntime::from_units(
+        let runtime = oi_kit_inference_runtime::ResidentRuntime::from_units(
             architecture,
             codebooks.into_iter().map(|book| vec![book]).collect(),
         )
-        .map_err(eredu_runtime::ResidentUnitsError::into_architecture)?;
+        .map_err(oi_kit_inference_runtime::ResidentUnitsError::into_architecture)?;
         Ok(Self { runtime })
     }
 
@@ -406,8 +406,8 @@ impl<B: NeuralBackend> crate::prvq_layered::QuantizerExecution<B> for ResidualQu
         range: Range<usize>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
-        use eredu_runtime::LayeredInvocation;
-        let mut state = eredu_runtime::StatelessComponentState::new()?;
+        use oi_kit_inference_runtime::LayeredInvocation;
+        let mut state = oi_kit_inference_runtime::StatelessComponentState::new()?;
         self.runtime.invoke(
             crate::prvq_layered::QuantizerInput::Decode { codes, range },
             &mut state,
@@ -421,8 +421,8 @@ impl<B: NeuralBackend> crate::prvq_layered::QuantizerExecution<B> for ResidualQu
         metric: DistanceMetric,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Quantized<B::Tensor>, Error> {
-        use eredu_runtime::LayeredInvocation;
-        let mut state = eredu_runtime::StatelessComponentState::new()?;
+        use oi_kit_inference_runtime::LayeredInvocation;
+        let mut state = oi_kit_inference_runtime::StatelessComponentState::new()?;
         self.runtime
             .invoke_with_context(
                 crate::prvq_layered::QuantizerInput::Quantize {

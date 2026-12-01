@@ -2,7 +2,7 @@
 //! were assembled from tensor-parallel partials. Ownership comes from the
 //! declared coefficient parameters and execution boundaries.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::CaptureError,
     component::{ComponentStreamBase, ComponentStreamCoefficients, ComponentStreamResidual},
     ObservationPosition, SymbolicDimension, TensorAxis,

@@ -27,7 +27,7 @@ pub trait ComponentPipelineMechanisms<B: crate::communication::CommunicationBack
 }
 
 /// Communicators, allocation, and settlement for one selected component rank.
-pub trait NativeComponentRank<B: eredu_nn::NeuralBackend, C>:
+pub trait NativeComponentRank<B: oi_kit_inference_nn::NeuralBackend, C>:
     NativeParameterUnitBinding<B>
 {
     /// Reports whether the exact cohort can agree without inactive ranks.
@@ -41,7 +41,7 @@ pub trait NativeComponentRank<B: eredu_nn::NeuralBackend, C>:
     /// Provides the context used to construct resident units.
     fn pipeline_context(
         &self,
-    ) -> &<<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context;
+    ) -> &<<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context;
 
     /// Failure exchanging portable setup frames over the native world.
     type PipelineSetupError: std::error::Error + Send + Sync + 'static;

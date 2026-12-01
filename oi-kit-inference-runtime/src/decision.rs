@@ -2,13 +2,13 @@
 
 use std::marker::PhantomData;
 
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{
     layered::{LayeredTraversalHook, LayeredTraversalPoint, LayeredUnitAction},
     Sampler,
 };
-use eredu_core::sampling::{SamplingBackend, TokenDomain};
+use oi_kit_inference_core::sampling::{SamplingBackend, TokenDomain};
 
 /// How a complete sequential prediction plan obtains its tokens.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -698,8 +698,8 @@ pub enum SequentialDecisionError<E> {
 #[allow(clippy::items_after_test_module)]
 mod tests {
     use super::*;
-    use eredu_core::sampling::PenaltyConfig;
-    use eredu_core::TokenFilter;
+    use oi_kit_inference_core::sampling::PenaltyConfig;
+    use oi_kit_inference_core::TokenFilter;
 
     struct Backend;
 
@@ -1049,7 +1049,7 @@ mod tests {
 
 impl<B, S> SequentialDecisionDriver<B, S>
 where
-    B: eredu_core::sampling::DenseSamplingBackend,
+    B: oi_kit_inference_core::sampling::DenseSamplingBackend,
     B::RandomState: Clone,
     S: Sampler<B>,
 {
@@ -1078,16 +1078,18 @@ where
     pub fn sample_gumbel(
         &mut self,
         logits: &B::Logits,
-        truncation: eredu_core::sampling::GumbelTruncation,
+        truncation: oi_kit_inference_core::sampling::GumbelTruncation,
         epsilon: f32,
         context: &B::Context,
     ) -> Result<B::Token, crate::DenseSamplingError<B::Error>> {
         truncation.validate()?;
-        eredu_core::sampling::validate_gumbel_epsilon(epsilon)?;
+        oi_kit_inference_core::sampling::validate_gumbel_epsilon(epsilon)?;
         let shape = B::dense_shape(logits);
-        eredu_core::sampling::validate_dense_draw_shape(shape)?;
+        oi_kit_inference_core::sampling::validate_dense_draw_shape(shape)?;
         if shape.is_empty() {
-            return Err(eredu_core::sampling::DenseSamplingPolicyError::InvalidShape.into());
+            return Err(
+                oi_kit_inference_core::sampling::DenseSamplingPolicyError::InvalidShape.into(),
+            );
         }
         let mut candidate = self
             .random

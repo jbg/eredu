@@ -7,7 +7,7 @@ use super::*;
 pub fn localize_component_mask(
     action: &InterventionAction,
     slice: &ResolvedCaptureSlice,
-    coordinates: &eredu_core::component::ComponentCoordinateMap,
+    coordinates: &oi_kit_inference_core::component::ComponentCoordinateMap,
 ) -> Result<(InterventionAction, ResolvedCaptureSlice), CaptureError> {
     let InterventionAction::MaskComponents {
         dtype,

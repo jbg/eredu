@@ -1,6 +1,6 @@
 //! Backend-neutral prompt-cache catalog validation and durable publication.
 
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     CacheBlockId, CacheRepresentation, PromptCacheBlock, PromptCacheError, PromptCacheManifest,
     PromptCacheStateTensor, PromptCacheTopology, PROMPT_CACHE_SCHEMA_VERSION,
 };
@@ -109,7 +109,7 @@ pub enum PromptCachePersistenceError {
 pub enum LiveCachePublicationError {
     /// The completed host tensor has no recognized storage encoding.
     #[error("live cache spill does not support storage encoding {0:?}")]
-    Encoding(eredu_checkpoint::StoredDtype),
+    Encoding(oi_kit_inference_checkpoint::StoredDtype),
     /// The exact host tensors could not be serialized.
     #[error("encode live cache spill: {0}")]
     Encode(#[from] safetensors::SafeTensorError),
@@ -222,7 +222,7 @@ impl Drop for LiveCacheBlockPublication {
 
 /// Synchronized spill bytes awaiting a matching catalog transition.
 pub struct StagedLiveCacheBlock {
-    key: eredu_core::cache::mechanisms::CacheIoOperationKey,
+    key: oi_kit_inference_core::cache::mechanisms::CacheIoOperationKey,
     publication: LiveCacheBlockPublication,
     names: (&'static str, &'static str),
     logical_bytes: u64,
@@ -241,21 +241,21 @@ pub struct PublishedLiveCacheBlock {
 /// Encodes exact host views into an uncommitted spill without copying the payload.
 pub fn stage_live_cache_block(
     directory: &Path,
-    key: &eredu_core::cache::mechanisms::CacheIoOperationKey,
-    tensors: [eredu_core::cache::mechanisms::CacheHostTensor<'_>; 2],
+    key: &oi_kit_inference_core::cache::mechanisms::CacheIoOperationKey,
+    tensors: [oi_kit_inference_core::cache::mechanisms::CacheHostTensor<'_>; 2],
 ) -> Result<StagedLiveCacheBlock, LiveCachePublicationError> {
-    use eredu_checkpoint::store::safetensors_dtype_from_stored;
+    use oi_kit_inference_checkpoint::store::safetensors_dtype_from_stored;
     use safetensors::tensor::{TensorView, View as _};
 
     fn view(
-        tensor: eredu_core::cache::mechanisms::CacheHostTensor<'_>,
+        tensor: oi_kit_inference_core::cache::mechanisms::CacheHostTensor<'_>,
     ) -> Result<TensorView<'_>, LiveCachePublicationError> {
         let dtype = safetensors_dtype_from_stored(&tensor.dtype)
             .ok_or(LiveCachePublicationError::Encoding(tensor.dtype))?;
         Ok(TensorView::new(dtype, tensor.shape, tensor.bytes)?)
     }
 
-    if key.kind != eredu_core::cache::mechanisms::CacheIoOperationKind::Write {
+    if key.kind != oi_kit_inference_core::cache::mechanisms::CacheIoOperationKind::Write {
         return Err(LiveCachePublicationError::NotWrite);
     }
     let publication = LiveCacheBlockPublication::begin(directory, &key.id);
@@ -290,8 +290,8 @@ impl StagedLiveCacheBlock {
     ) -> Result<bool, LiveCachePublicationError>
     where
         B: From<PublishedLiveCacheBlock>,
-        HD: eredu_core::cache::mechanisms::CacheHostDemotionOperation,
-        IO: eredu_core::cache::mechanisms::CacheIoOperation,
+        HD: oi_kit_inference_core::cache::mechanisms::CacheHostDemotionOperation,
+        IO: oi_kit_inference_core::cache::mechanisms::CacheIoOperation,
     {
         let Some(storage) = storage else {
             return Ok(false);
@@ -1251,11 +1251,11 @@ fn hex(digest: impl AsRef<[u8]>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::cache::{
+    use oi_kit_inference_core::cache::{
         CacheRepresentation, LayerCachePolicy, PromptCacheDescriptor, PromptCacheStateSegment,
         PromptCacheTopology,
     };
-    use eredu_core::{AttentionPolicy, LayerSchedule};
+    use oi_kit_inference_core::{AttentionPolicy, LayerSchedule};
     use safetensors::tensor::{serialize_to_file, Dtype, TensorView};
     use std::collections::HashMap;
 
@@ -1484,7 +1484,7 @@ mod tests {
             representation: CacheRepresentation::KeyValue,
             start: 4,
             end: 8,
-            rank: Some(eredu_core::cache::CacheRankIdentity::new(
+            rank: Some(oi_kit_inference_core::cache::CacheRankIdentity::new(
                 Some(1),
                 Some(2),
                 None,

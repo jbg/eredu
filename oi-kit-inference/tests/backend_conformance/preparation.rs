@@ -1,6 +1,6 @@
 use super::*;
-use eredu::api::{ObservedGenerationEvent, ObservedGenerationRecord, TraceLimits};
-use eredu_core::run_preparation::{
+use oi_kit_inference::api::{ObservedGenerationEvent, ObservedGenerationRecord, TraceLimits};
+use oi_kit_inference_core::run_preparation::{
     TextPreparationOutcome as Outcome, TextPreparationStage as Stage,
     TextPreparationStatus as Status,
 };
@@ -35,7 +35,7 @@ struct Probe {
     votes: Vec<(Stage, Status)>,
     forwards: usize,
     actions: Vec<&'static str>,
-    schedules: Vec<Vec<eredu_core::SpeculativeScheduleState>>,
+    schedules: Vec<Vec<oi_kit_inference_core::SpeculativeScheduleState>>,
     schedule_fault: ScheduleFault,
 }
 thread_local! { static PROBE: RefCell<Option<Probe>> = const { RefCell::new(None) }; }
@@ -115,8 +115,8 @@ pub(super) fn sampling(placement: SamplingPlacement) -> Result<(), MockError> {
     })
 }
 pub(super) fn coordinate(
-    mut states: Vec<eredu_core::SpeculativeScheduleState>,
-) -> Vec<eredu_core::SpeculativeScheduleState> {
+    mut states: Vec<oi_kit_inference_core::SpeculativeScheduleState>,
+) -> Vec<oi_kit_inference_core::SpeculativeScheduleState> {
     PROBE.with(|slot| {
         let mut slot = slot.borrow_mut();
         let Some(probe) = slot.as_mut() else { return };
@@ -220,7 +220,7 @@ fn run(
                 events.push(record.generation);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )?;
         run.run(|record| {
             events.push(record.generation);
@@ -235,7 +235,7 @@ fn run(
                 events.push(record);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Text,
+            oi_kit_inference::api::OutputMode::Text,
         )?;
     }
     Ok(events
@@ -284,18 +284,20 @@ fn public_local_preparation_failure_votes_before_return_and_retry_matches_baseli
                 // wrappers need not add that variant to Error::source().
                 let policy = match error.downcast_ref::<PreparedChatError>() {
                     Some(PreparedChatError::Capture(policy)) => Some(policy),
-                    _ => match error.downcast_ref::<eredu::api::ControlledGenerationError>() {
-                        Some(eredu::api::ControlledGenerationError::Generation(
+                    _ => match error
+                        .downcast_ref::<oi_kit_inference::api::ControlledGenerationError>()
+                    {
+                        Some(oi_kit_inference::api::ControlledGenerationError::Generation(
                             PreparedChatError::Capture(policy),
                         ))
-                        | Some(eredu::api::ControlledGenerationError::Capture(policy)) => {
+                        | Some(oi_kit_inference::api::ControlledGenerationError::Capture(policy)) => {
                             Some(policy)
                         }
                         _ => None,
                     },
                 };
                 assert!(
-                    matches!(policy, Some(eredu_core::capture::CaptureError::Invalid(message)) if message.contains("original Instrumentation"))
+                    matches!(policy, Some(oi_kit_inference_core::capture::CaptureError::Invalid(message)) if message.contains("original Instrumentation"))
                 );
             } else {
                 assert!(has_source::<MockError>(error.as_ref()));
@@ -324,7 +326,9 @@ fn public_peer_rejection_stops_every_preparation_boundary_before_model_work() {
             let _guard = probe(Fault::Peer(stage));
             let error = run(&mut model, &chat, settings, controlled).unwrap_err();
             assert!(
-                has_source::<eredu_core::run_preparation::TextPreparationRejected>(error.as_ref()),
+                has_source::<oi_kit_inference_core::run_preparation::TextPreparationRejected>(
+                    error.as_ref()
+                ),
                 "{error}"
             );
             assert_eq!(snapshot().forwards, 0);
@@ -362,8 +366,11 @@ fn asynchronous_public_token_generation_agrees_native_preparation() {
         let (mut model, _, _) = setup();
         let _guard = probe(Fault::Local(stage));
         let config = TextGenerationConfig::new(
-            eredu_core::resolve_generation_config(None, GenerationConfigOverrides::default())
-                .unwrap(),
+            oi_kit_inference_core::resolve_generation_config(
+                None,
+                GenerationConfigOverrides::default(),
+            )
+            .unwrap(),
         );
         let error = match model.generate_tokens(vec![1, 2], config) {
             Ok(_) => panic!("failed preparation cannot start an iterator"),
@@ -389,27 +396,31 @@ fn run_speculative_with_scheduler(
     chat: &PreparedChat,
     mut settings: PreparedChatGenerationSettings,
     controlled: bool,
-    scheduler: eredu_core::SpeculativeSchedulerOptions,
+    scheduler: oi_kit_inference_core::SpeculativeSchedulerOptions,
 ) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
     settings.seed = 0;
     let request = (
         SpeculativeDraft::Embedded,
         GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::token_ids(chat, vec![3, 4]),
 
-            settings: eredu::api::PreparedChatGenerationSettings {
-                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                    eredu_core::decoding::SpeculationOptionsRequest {
-                        scheduler,
-                        ..Default::default()
-                    }
-                    .try_into()
-                    .map_err(|error: eredu_core::GenerationError| {
-                        Box::<dyn std::error::Error>::from(error)
-                    })?,
-                )),
+            settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                decoding_mode: Some(
+                    oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                        oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                            scheduler,
+                            ..Default::default()
+                        }
+                        .try_into()
+                        .map_err(
+                            |error: oi_kit_inference_core::GenerationError| {
+                                Box::<dyn std::error::Error>::from(error)
+                            },
+                        )?,
+                    ),
+                ),
                 ..settings
             },
             caller_stop_sequences: &[],
@@ -420,7 +431,7 @@ fn run_speculative_with_scheduler(
     let output = if controlled {
         {
             let (drafting, mut request) = request;
-            request.output_mode = eredu::api::OutputMode::Text;
+            request.output_mode = oi_kit_inference::api::OutputMode::Text;
             model.drafting_session(drafting, None).with_controlled(
                 request,
                 Default::default(),
@@ -434,7 +445,7 @@ fn run_speculative_with_scheduler(
     } else {
         {
             let (drafting, mut request) = request;
-            request.output_mode = eredu::api::OutputMode::Text;
+            request.output_mode = oi_kit_inference::api::OutputMode::Text;
             model.drafting_session(drafting, None).generate(request)
         }?
     };
@@ -477,7 +488,9 @@ fn speculative_peer_rejection_stops_host_prompt_and_controlled_instrumentation()
             let _guard = probe(Fault::Peer(stage));
             let error = run_speculative(&mut model, &chat, settings, controlled).unwrap_err();
             assert!(
-                has_source::<eredu_core::run_preparation::TextPreparationRejected>(error.as_ref()),
+                has_source::<oi_kit_inference_core::run_preparation::TextPreparationRejected>(
+                    error.as_ref()
+                ),
                 "{error}"
             );
             assert_eq!(snapshot().forwards, 0);
@@ -498,23 +511,25 @@ fn speculative_batch_host_failure_in_later_lane_votes_once_before_any_prompt() {
     let _guard = probe(Fault::None);
     let error = model
         .generate_speculative_batch(PreparedChatSpeculativeBatchRequest {
-            output_mode: eredu::api::OutputMode::Text,
+            output_mode: oi_kit_inference::api::OutputMode::Text,
             drafting: SpeculativeDraft::Embedded,
             lanes: [settings, invalid]
                 .into_iter()
                 .map(|settings| PreparedChatSpeculativeBatchLane {
                     control_handle: None,
                     input: PreparedChatInput::token_ids(&chat, vec![3, 4]),
-                    settings: eredu::api::PreparedChatGenerationSettings {
-                        decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                            eredu_core::decoding::SpeculationOptionsRequest {
-                                max_draft_tokens: NonZeroUsize::new(1).unwrap(),
-                                scheduler: Default::default(),
-                                ..Default::default()
-                            }
-                            .try_into()
-                            .expect("validated speculation options"),
-                        )),
+                    settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                        decoding_mode: Some(
+                            oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                                oi_kit_inference_core::decoding::SpeculationOptionsRequest {
+                                    max_draft_tokens: NonZeroUsize::new(1).unwrap(),
+                                    scheduler: Default::default(),
+                                    ..Default::default()
+                                }
+                                .try_into()
+                                .expect("validated speculation options"),
+                            ),
+                        ),
                         ..settings
                     },
                     caller_stop_sequences: &[],
@@ -542,7 +557,7 @@ fn controlled_speculative_invalid_capture_votes_before_returning_local_policy_er
             &discovery.catalog,
             &discovery.support,
             &discovery.support.capture,
-            eredu_core::capture::CaptureRequestShape {
+            oi_kit_inference_core::capture::CaptureRequestShape {
                 batch: 1,
                 prompt_tokens: 2,
                 max_predictions: 2,
@@ -554,21 +569,23 @@ fn controlled_speculative_invalid_capture_votes_before_returning_local_policy_er
         .drafting_session(SpeculativeDraft::Embedded, None)
         .with_controlled(
             GenerationRequest {
-                output_mode: eredu::api::OutputMode::Text,
+                output_mode: oi_kit_inference::api::OutputMode::Text,
                 control_handle: None,
                 input: PreparedChatInput::token_ids(&chat, vec![3, 4]),
 
-                settings: eredu::api::PreparedChatGenerationSettings {
-                    decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                        Default::default(),
-                    )),
+                settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                    decoding_mode: Some(
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            Default::default(),
+                        ),
+                    ),
                     ..settings
                 },
                 caller_stop_sequences: &[],
                 cancellation: Default::default(),
                 on_event: |_| {},
             },
-            eredu::api::GenerationControlOptions {
+            oi_kit_inference::api::GenerationControlOptions {
                 speculative_capture: Some(capture),
                 ..Default::default()
             },
@@ -577,9 +594,9 @@ fn controlled_speculative_invalid_capture_votes_before_returning_local_policy_er
         .unwrap_err();
     assert!(matches!(
         error,
-        eredu::api::SessionControlError::Speculative(
-            eredu_core::speculative::SpeculativeControlError::Capture(
-                eredu_core::capture::CaptureError::Invalid(_)
+        oi_kit_inference::api::SessionControlError::Speculative(
+            oi_kit_inference_core::speculative::SpeculativeControlError::Capture(
+                oi_kit_inference_core::capture::CaptureError::Invalid(_)
             )
         )
     ));
@@ -607,7 +624,7 @@ fn public_caller_owned_preparation_preserves_local_causes_and_peer_dispositions(
     let cancelled = model
         .finish_text_preparation_cancellable(
             Stage::Request,
-            Ok::<_, eredu_core::BackendFailure>(Some(7)),
+            Ok::<_, oi_kit_inference_core::BackendFailure>(Some(7)),
             |error| error,
         )
         .unwrap();
@@ -616,19 +633,19 @@ fn public_caller_owned_preparation_preserves_local_causes_and_peer_dispositions(
     let error = model
         .finish_text_preparation_cancellable(
             Stage::Request,
-            Ok::<Option<u32>, eredu_core::BackendFailure>(None),
+            Ok::<Option<u32>, oi_kit_inference_core::BackendFailure>(None),
             |error| error,
         )
         .unwrap_err();
     assert!(has_source::<
-        eredu_core::run_preparation::TextPreparationRejected,
+        oi_kit_inference_core::run_preparation::TextPreparationRejected,
     >(&error));
     assert_eq!(snapshot().forwards, 0);
 }
 
 #[test]
 fn invalid_speculation_options_do_not_prepare_native_input() {
-    use eredu_core::SpeculativeSchedulerOptions;
+    use oi_kit_inference_core::SpeculativeSchedulerOptions;
     for controlled in [false, true] {
         for scheduler in [
             SpeculativeSchedulerOptions {
@@ -651,7 +668,7 @@ fn invalid_speculation_options_do_not_prepare_native_input() {
                     .unwrap_err();
             assert!(
                 error
-                    .downcast_ref::<eredu_core::GenerationError>()
+                    .downcast_ref::<oi_kit_inference_core::GenerationError>()
                     .is_some(),
                 "{error}"
             );
@@ -686,7 +703,9 @@ fn peer_delivery_failure_after_a_committed_token_preserves_the_completed_prefix(
         let _guard = probe(Fault::PeerAfter(Stage::Delivery, 2));
         let error = run(&mut model, &chat, settings, controlled).unwrap_err();
         assert!(
-            has_source::<eredu_core::run_preparation::TextPreparationRejected>(error.as_ref()),
+            has_source::<oi_kit_inference_core::run_preparation::TextPreparationRejected>(
+                error.as_ref()
+            ),
             "{error}"
         );
         assert_eq!(
@@ -711,7 +730,7 @@ fn local_token_record_budget_failure_votes_failed_and_keeps_its_typed_cause() {
                 .prepare_observed_chat(
                     &chat,
                     settings,
-                    eredu_core::capture::CapturePlan::none(),
+                    oi_kit_inference_core::capture::CapturePlan::none(),
                     TraceLimits {
                         per_record_bytes: 65536,
                         total_bytes,
@@ -731,7 +750,7 @@ fn local_token_record_budget_failure_votes_failed_and_keeps_its_typed_cause() {
                         initial_bytes += serde_json::to_vec(&record).unwrap().len() as u64;
                         ControlFlow::Continue(())
                     },
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
             drop(run);
@@ -747,7 +766,7 @@ fn local_token_record_budget_failure_votes_failed_and_keeps_its_typed_cause() {
                         }
                         ControlFlow::Continue(())
                     },
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
         }
@@ -761,11 +780,11 @@ fn local_token_record_budget_failure_votes_failed_and_keeps_its_typed_cause() {
                     &[],
                     Default::default(),
                     |_| ControlFlow::Continue(()),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
             match run.step(|_| ControlFlow::Continue(())).unwrap_err() {
-                eredu::api::ControlledGenerationError::Capture(error) => error,
+                oi_kit_inference::api::ControlledGenerationError::Capture(error) => error,
                 other => panic!("original typed delivery error was lost: {other}"),
             }
         } else {
@@ -775,7 +794,7 @@ fn local_token_record_budget_failure_votes_failed_and_keeps_its_typed_cause() {
                     &[],
                     Default::default(),
                     |_| ControlFlow::Continue(()),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap_err()
             {
@@ -785,8 +804,8 @@ fn local_token_record_budget_failure_votes_failed_and_keeps_its_typed_cause() {
         };
         assert!(matches!(
             cause,
-            eredu_core::capture::CaptureError::Limit {
-                budget: eredu_core::capture::CaptureBudget::Encoded,
+            oi_kit_inference_core::capture::CaptureError::Limit {
+                budget: oi_kit_inference_core::capture::CaptureBudget::Encoded,
                 cumulative: true
             }
         ));
@@ -812,7 +831,7 @@ fn controlled_lifecycle_peer_disposition_prevents_another_forward() {
         let result = run(&mut model, &chat, settings, true);
         if rejected {
             assert!(has_source::<
-                eredu_core::run_preparation::TextPreparationRejected,
+                oi_kit_inference_core::run_preparation::TextPreparationRejected,
             >(result.unwrap_err().as_ref()));
         } else {
             assert_eq!(result.unwrap().len(), 1);
@@ -832,7 +851,7 @@ fn terminal_record_peer_failure_is_reported_after_the_completed_prediction() {
         ));
         let error = run(&mut model, &chat, settings, controlled).unwrap_err();
         assert!(has_source::<
-            eredu_core::run_preparation::TextPreparationRejected,
+            oi_kit_inference_core::run_preparation::TextPreparationRejected,
         >(error.as_ref()));
         assert_eq!(snapshot().forwards, 2);
     }
@@ -848,7 +867,7 @@ fn boundary_record_budget_failure_votes_failed_with_the_original_cause() {
                 .prepare_observed_chat(
                     &chat,
                     settings,
-                    eredu_core::capture::CapturePlan::none(),
+                    oi_kit_inference_core::capture::CapturePlan::none(),
                     TraceLimits {
                         per_record_bytes: 65536,
                         total_bytes,
@@ -868,7 +887,7 @@ fn boundary_record_budget_failure_votes_failed_with_the_original_cause() {
                         preceding_bytes += serde_json::to_vec(&record).unwrap().len() as u64;
                         ControlFlow::Continue(())
                     },
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
             session
@@ -894,7 +913,7 @@ fn boundary_record_budget_failure_votes_failed_with_the_original_cause() {
                         }
                         ControlFlow::Continue(())
                     },
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
         }
@@ -908,16 +927,16 @@ fn boundary_record_budget_failure_votes_failed_with_the_original_cause() {
                     &[],
                     Default::default(),
                     |_| ControlFlow::Continue(()),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap();
             let error = session.step(|_| ControlFlow::Continue(())).unwrap_err();
             assert_eq!(
                 session.status(),
-                eredu_core::execution_control::GenerationStatus::Failed
+                oi_kit_inference_core::execution_control::GenerationStatus::Failed
             );
             match error {
-                eredu::api::ControlledGenerationError::Capture(error) => error,
+                oi_kit_inference::api::ControlledGenerationError::Capture(error) => error,
                 other => panic!("lost lifecycle delivery cause: {other}"),
             }
         } else {
@@ -927,7 +946,7 @@ fn boundary_record_budget_failure_votes_failed_with_the_original_cause() {
                     &[],
                     Default::default(),
                     |_| ControlFlow::Continue(()),
-                    eredu::api::OutputMode::Text,
+                    oi_kit_inference::api::OutputMode::Text,
                 )
                 .unwrap_err()
             {
@@ -937,8 +956,8 @@ fn boundary_record_budget_failure_votes_failed_with_the_original_cause() {
         };
         assert!(matches!(
             cause,
-            eredu_core::capture::CaptureError::Limit {
-                budget: eredu_core::capture::CaptureBudget::Encoded,
+            oi_kit_inference_core::capture::CaptureError::Limit {
+                budget: oi_kit_inference_core::capture::CaptureBudget::Encoded,
                 cumulative: true
             }
         ));
@@ -970,7 +989,9 @@ fn speculative_executor_and_scheduler_readiness_reject_before_prefill() {
         let _guard = probe(Fault::PeerAfter(stage, skip));
         let error = run_speculative(&mut model, &chat, settings, controlled).unwrap_err();
         assert!(
-            has_source::<eredu_core::run_preparation::TextPreparationRejected>(error.as_ref()),
+            has_source::<oi_kit_inference_core::run_preparation::TextPreparationRejected>(
+                error.as_ref()
+            ),
             "{controlled}/{stage:?}/{skip}: {error}"
         );
         assert_eq!(snapshot().forwards, 0);
@@ -984,11 +1005,12 @@ fn speculative_collector_preparation_preserves_local_failure_before_prefill() {
     let (mut model, chat, mut settings) = setup();
     settings.seed = 0;
     let plan = model
-        .prepare_speculative_activations(eredu::api::SpeculativeActivationPlan {
-            schema_version: eredu_core::speculative::SPECULATIVE_ACTIVATION_SCHEMA_VERSION,
+        .prepare_speculative_activations(oi_kit_inference::api::SpeculativeActivationPlan {
+            schema_version:
+                oi_kit_inference_core::speculative::SPECULATIVE_ACTIVATION_SCHEMA_VERSION,
             captures: observed_mock::plan(),
             interventions: observed_mock::intervention_plan(1.0),
-            bounds: eredu_core::capture::CaptureInvocationBounds {
+            bounds: oi_kit_inference_core::capture::CaptureInvocationBounds {
                 batch: 1,
                 max_sequence: 4,
                 max_context: None,
@@ -1001,21 +1023,23 @@ fn speculative_collector_preparation_preserves_local_failure_before_prefill() {
         .drafting_session(SpeculativeDraft::Embedded, None)
         .with_controlled(
             GenerationRequest {
-                output_mode: eredu::api::OutputMode::Text,
+                output_mode: oi_kit_inference::api::OutputMode::Text,
                 control_handle: None,
                 input: PreparedChatInput::token_ids(&chat, vec![3, 4]),
 
-                settings: eredu::api::PreparedChatGenerationSettings {
-                    decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
-                        Default::default(),
-                    )),
+                settings: oi_kit_inference::api::PreparedChatGenerationSettings {
+                    decoding_mode: Some(
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            Default::default(),
+                        ),
+                    ),
                     ..settings
                 },
                 caller_stop_sequences: &[],
                 cancellation: Default::default(),
                 on_event: |_| {},
             },
-            eredu::api::GenerationControlOptions {
+            oi_kit_inference::api::GenerationControlOptions {
                 speculative_activations: Some(plan),
                 ..Default::default()
             },

@@ -7,12 +7,12 @@ use super::{
     },
 };
 use crate::decoder::{Attention, AttentionInput, ComponentInstrumentation};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     residual_streams::{GatedResidual, GatedResidualSpec},
     AttentionArithmetic, AttentionCache, DeclareLogicalParameters, Error, NeuralBackend,
     NeuralOperatorCapabilities as C, RotaryPosition, RotarySpec, Tensor, TensorElementType,
 };
-use eredu_runtime::{RuntimeAppendStreams, RuntimeStateComponents};
+use oi_kit_inference_runtime::{RuntimeAppendStreams, RuntimeStateComponents};
 
 mod parameters;
 pub use parameters::IndexedParameters;
@@ -91,10 +91,12 @@ impl IndexedSublayerSpec {
         self.declarations()?;
         Ok(())
     }
-    fn declarations(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn declarations(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.residual.logical_parameters()?;
         parameters.extend(self.parameters.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -116,14 +118,16 @@ impl IndexedSublayerSpec {
 }
 
 impl DeclareLogicalParameters for IndexedSublayerSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.validate_geometry().map_err(Error::backend_source)?;
         self.declarations()
     }
 }
 
 /// QSA and full K/V state execute in the same surrounding unit transaction.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct IndexedSublayer<B: NeuralBackend> {
     residual: GatedResidual<B>,
@@ -157,7 +161,7 @@ impl<B: NeuralBackend> IndexedSublayer<B> {
             CachedQsaSelector::new(spec.indexer_spec(), spec.state, spec.limits, context)?;
         let parameters = spec.parameters;
         let geometry = parameters.projection.geometry;
-        let eredu_nn::SelfAttentionProjectionSpec {
+        let oi_kit_inference_nn::SelfAttentionProjectionSpec {
             query: q,
             key: k,
             value: v,

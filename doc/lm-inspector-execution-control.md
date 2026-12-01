@@ -5,12 +5,12 @@ through `GenerationControlHandle`; send step, resume, snapshot, restore and bran
 commands to that worker. The session exclusively borrows its `LoadedModel`, and
 native handles do not need to become `Send` or `Sync`.
 
-Use `eredu::api::LoadedModel<B, S>` with your backend factory. MLX applications
-use `eredu_backend_mlx::MlxBackendFactory` with the same control API. The complete
+Use `oi_kit_inference::api::LoadedModel<B, S>` with your backend factory. MLX applications
+use `oi_kit_inference_backend_mlx::MlxBackendFactory` with the same control API. The complete
 runnable example is:
 
 ```sh
-cargo run -p eredu --no-default-features --features mlx \
+cargo run -p oi-kit-inference --no-default-features --features mlx \
   --example controlled_generate -- /path/to/local/checkpoint 'Explain gravity briefly.' f32
 ```
 
@@ -33,9 +33,9 @@ selects literal decoding for unrecognized templates.
 ```rust
 let chat = model.prepare_chat(request)?;
 let output_mode = if matches!(chat.semantic_support(), SemanticSupport::Supported) {
-    eredu::api::OutputMode::Semantic
+    oi_kit_inference::api::OutputMode::Semantic
 } else {
-    eredu::api::OutputMode::Text
+    oi_kit_inference::api::OutputMode::Text
 };
 let prepared = match intervention {
     Some(plan) => model.prepare_intervened_chat(&chat, settings, capture, plan, trace_limits)?,
@@ -196,9 +196,9 @@ text tests use a deliberately unrecognized template, restore and fork partial UT
 and compare greedy/sampled output against ordinary token generation with a padded
 logits vocabulary. Portable tests also cover tool/thinking admission, literal
 protocol-like text, non-EOS special tokens and caller-stop lookbehind. Run native tests
-with `cargo test -p eredu --no-default-features --features mlx --test native_execution_control`.
+with `cargo test -p oi-kit-inference --no-default-features --features mlx --test native_execution_control`.
 For an accessible Metal GPU, run
-`cargo test -p eredu --test native_execution_control native_metal -- --ignored`.
+`cargo test -p oi-kit-inference --test native_execution_control native_metal -- --ignored`.
 Metal was unavailable in the development session; CPU-only native tests passed.
 
 Snapshot and branch estimates describe conservative logical storage, including

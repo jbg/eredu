@@ -1,5 +1,5 @@
 //! Portable state snapshot estimates from declared geometry and native storage costs.
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{StateTensorDimension, StateTensorDtype},
     execution_control::SnapshotEstimate,
 };
@@ -24,7 +24,9 @@ pub struct StateSnapshotMemoryCosts {
 
 impl StateSnapshotMemoryCosts {
     /// Combines native tensor costs with the portable layout accounting allowance.
-    pub fn for_tensors(tensors: eredu_core::cache::mechanisms::CacheSnapshotTensorCosts) -> Self {
+    pub fn for_tensors(
+        tensors: oi_kit_inference_core::cache::mechanisms::CacheSnapshotTensorCosts,
+    ) -> Self {
         Self {
             layer_metadata: 1024,
             slot_metadata: 256,
@@ -37,7 +39,7 @@ impl StateSnapshotMemoryCosts {
 
     /// Native bytes to retain and copy one tensor with the supplied shape rank.
     pub fn tensor_bytes(&self, payload: u64, dimensions: usize) -> Option<u64> {
-        eredu_core::cache::mechanisms::CacheSnapshotTensorCosts {
+        oi_kit_inference_core::cache::mechanisms::CacheSnapshotTensorCosts {
             tensor_metadata: self.array_metadata,
             dimension_metadata: self.dimension_metadata,
             copy_buffers: self.copy_buffers,

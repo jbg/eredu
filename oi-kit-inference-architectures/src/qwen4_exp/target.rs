@@ -12,13 +12,13 @@ use super::{
     static_parameters::StaticParameters,
 };
 use crate::decoder::{BoundaryModules, ComponentInstrumentation};
-use eredu_core::{cache::LayerCachePolicy, LayerSchedule};
-use eredu_nn::{
+use oi_kit_inference_core::{cache::LayerCachePolicy, LayerSchedule};
+use oi_kit_inference_nn::{
     AttentionCache, DeclareLogicalParameters, DistributedNeuralBackend, Error,
     GroupedGatedProductSpec, GroupedNeuralBackend, LinearFormatSpec, LinearSpec, ParameterSpec,
     Tensor, TensorElementType,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ParameterBankAccess, ParameterProvider, RoutedBankId, RoutedObservationPoints,
     RuntimeAppendStreams, RuntimeStateComponents, StateLayout,
 };
@@ -102,8 +102,8 @@ pub enum MixerSpec {
 }
 impl MixerSpec {
     /// Optional tensor mechanisms used by either target or prediction execution.
-    pub fn required_operators(&self) -> eredu_nn::NeuralOperatorCapabilities {
-        use eredu_nn::NeuralOperatorCapabilities as C;
+    pub fn required_operators(&self) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
+        use oi_kit_inference_nn::NeuralOperatorCapabilities as C;
         match self {
             Self::Recurrent(_) => crate::gated_delta::REQUIRED_OPERATORS,
             Self::Indexed(_) => C::INDEXED_ATTENTION
@@ -175,7 +175,9 @@ impl UnitSpec {
     }
 }
 impl DeclareLogicalParameters for MixerSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         match self {
             Self::Recurrent(spec) => spec.logical_parameters(),
             Self::Indexed(spec) => spec.logical_parameters(),
@@ -183,7 +185,9 @@ impl DeclareLogicalParameters for MixerSpec {
     }
 }
 impl DeclareLogicalParameters for UnitSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let parameters = match self {
             Self::Lexical { spec, .. } => {
                 spec.validate()?;
@@ -199,7 +203,7 @@ impl DeclareLogicalParameters for UnitSpec {
                 parameters
             }
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -224,7 +228,7 @@ impl TargetSpec {
     /// Attaches bounded state and row-provider contracts to retained parameter declarations.
     pub(crate) fn from_parameters(
         config: Config,
-        tables: &BTreeMap<usize, eredu_runtime::RowLookupSpec>,
+        tables: &BTreeMap<usize, oi_kit_inference_runtime::RowLookupSpec>,
         limits: TargetLimits,
         parameters: declarations::TargetParameters,
     ) -> Result<Self, Error> {
@@ -296,8 +300,8 @@ impl TargetSpec {
         Ok(spec)
     }
     /// Optional mechanisms required by the complete target, before allocation.
-    pub fn required_operators(&self) -> eredu_nn::NeuralOperatorCapabilities {
-        use eredu_nn::NeuralOperatorCapabilities as C;
+    pub fn required_operators(&self) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
+        use oi_kit_inference_nn::NeuralOperatorCapabilities as C;
         let mut required = C::FROM_I32_SLICE
             .union(C::TO_I32_VEC)
             .union(C::FULL_F32)
@@ -317,7 +321,7 @@ impl TargetSpec {
 
     /// Header-derived identity for cold geometry, independent of hash literals.
     pub fn geometry_fingerprint(&self) -> String {
-        eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+        oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
             "qwen4_exp.target.geometry.v11",
             [
                 (
@@ -414,8 +418,9 @@ impl TargetSpec {
     pub fn unit_parameter_recipes(
         &self,
         index: usize,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
-    ) -> Result<BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String> {
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+    ) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>, String>
+    {
         use super::checkpoint::recipes::{parameter_recipes, ParameterScope};
         let scope = match self
             .units
@@ -430,20 +435,22 @@ impl TargetSpec {
 }
 
 impl DeclareLogicalParameters for TargetSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.state_layout()?;
         let mut parameters = self.static_parameters.logical_parameters()?;
         for unit in &self.units {
             parameters.extend(unit.logical_parameters()?);
         }
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 }
 
 /// Concrete mixer module, never selected by a native backend.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub enum Mixer<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     /// Recurrent update with fixed components.
@@ -463,7 +470,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> Mixer<B> {
     }
 }
 /// Concrete layer-sized unit consumed by the shared residency policy.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub enum Unit<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     /// Independent lexical state and table lookup.
@@ -525,13 +532,14 @@ impl BoundTargetSpec {
                 }
             }
         }
-        let state_fingerprint = eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
-            "qwen4_exp.target.bound.v1",
-            [
-                ("geometry", spec.geometry_fingerprint()),
-                ("hash_controls", format!("{hashes:?}")),
-            ],
-        );
+        let state_fingerprint =
+            oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
+                "qwen4_exp.target.bound.v1",
+                [
+                    ("geometry", spec.geometry_fingerprint()),
+                    ("hash_controls", format!("{hashes:?}")),
+                ],
+            );
         Ok(Self {
             spec,
             hashes,
@@ -548,15 +556,15 @@ impl BoundTargetSpec {
     }
 }
 /// Target execution through the shared validated runtime adapter.
-pub type TargetModel<B> = eredu_runtime::ComponentAdapter<
-    std::sync::Arc<eredu_runtime::ComponentDefinition>,
+pub type TargetModel<B> = oi_kit_inference_runtime::ComponentAdapter<
+    std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     TargetKernel<B>,
-    eredu_runtime::KernelParameterModules,
+    oi_kit_inference_runtime::KernelParameterModules,
 >;
 
 /// Family equations and construction geometry for independently leased target units.
 /// Standalone execution and media composition borrow the same typed kernel.
-#[derive(eredu_nn::Parameterized)]
+#[derive(oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct TargetKernel<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     #[parameter(skip)]
@@ -568,11 +576,11 @@ pub struct TargetKernel<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     #[parameter(skip)]
     tensor_partition: Option<TargetTensorPartition>,
     #[parameter(skip)]
-    partition_state: eredu_runtime::PartitionState,
+    partition_state: oi_kit_inference_runtime::PartitionState,
     #[parameter(skip)]
-    parameter_root: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    parameter_root: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     #[parameter(skip)]
-    definition: std::sync::Arc<eredu_runtime::ComponentDefinition>,
+    definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     pub(crate) statics: BoundaryModules<B, ResidualBoundary<B>>,
 }
 impl<B: GroupedNeuralBackend + DistributedNeuralBackend> Clone for TargetKernel<B> {
@@ -592,20 +600,23 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> Clone for TargetKernel<
 impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
     /// Consumes finalized geometry and resources into the shared execution adapter.
     pub fn into_model(self) -> Result<TargetModel<B>, Error> {
-        eredu_runtime::ComponentAdapter::with_pinned_resources::<B>(self.definition.clone(), self)
-            .map_err(Error::from)
+        oi_kit_inference_runtime::ComponentAdapter::with_pinned_resources::<B>(
+            self.definition.clone(),
+            self,
+        )
+        .map_err(Error::from)
     }
     /// Retains exact selected ownership on the same runtime adapter.
     pub fn into_partition_model<G, A>(
         mut self,
-        partition: &eredu_runtime::ArchitecturePartition<G, A>,
+        partition: &oi_kit_inference_runtime::ArchitecturePartition<G, A>,
     ) -> Result<TargetModel<B>, Error> {
         let state = partition
             .state()
             .ok_or_else(|| Error::backend("target partition requires selected state geometry"))?;
         self = self.with_partition_state(state)?;
         self.statics = self.statics.select(partition.parameter_bindings())?;
-        eredu_runtime::ComponentAdapter::with_partition_resources::<B, G, A>(
+        oi_kit_inference_runtime::ComponentAdapter::with_partition_resources::<B, G, A>(
             self.definition.clone(),
             self,
             partition,
@@ -638,7 +649,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
         B::require_operator_capabilities("qwen4_exp target", spec.required_operators())?;
         let statics = spec.static_parameters.materialize(context)?;
         let partition_state =
-            eredu_runtime::PartitionState::new(definition.state_layout().clone(), 0)
+            oi_kit_inference_runtime::PartitionState::new(definition.state_layout().clone(), 0)
                 .map_err(Error::backend)?;
         Ok(Self {
             spec,
@@ -674,14 +685,14 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
     /// Selects global bindings from the retained complete parameter declaration.
     pub(crate) fn with_global_parameters(
         mut self,
-        parameters: eredu_runtime::ArchitectureParameterDescription,
+        parameters: oi_kit_inference_runtime::ArchitectureParameterDescription,
     ) -> Result<Self, Error> {
         self.definition = self.parameter_root.project_parameters(parameters)?;
         Ok(self)
     }
 
     /// Validated invocation, storage and state authority retained before allocation.
-    pub fn definition(&self) -> &eredu_runtime::ComponentDefinition {
+    pub fn definition(&self) -> &oi_kit_inference_runtime::ComponentDefinition {
         &self.definition
     }
 

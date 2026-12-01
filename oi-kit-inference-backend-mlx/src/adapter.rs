@@ -1,7 +1,7 @@
 //! Curated application-facing MLX adapter API.
 
 use crate::backend::error::Error;
-use eredu_core::residency::AllocatorMemoryMetrics;
+use oi_kit_inference_core::residency::AllocatorMemoryMetrics;
 
 pub use crate::composition::mlx::automatic::{discover_hardware, MlxBackendFactory};
 
@@ -20,10 +20,10 @@ pub fn allocator_cache_limit() -> Result<usize, Error> {
 
 fn cache_policy_report(
     policy: safemlx::memory::CacheLimitPolicy,
-) -> eredu_core::AllocatorCachePolicyReport {
-    use eredu_core::AllocatorCachePolicySource as Source;
+) -> oi_kit_inference_core::AllocatorCachePolicyReport {
+    use oi_kit_inference_core::AllocatorCachePolicySource as Source;
     use safemlx::memory::CacheLimitSource as Native;
-    eredu_core::AllocatorCachePolicyReport {
+    oi_kit_inference_core::AllocatorCachePolicyReport {
         limit_bytes: policy.bytes as u64,
         source: match policy.source {
             Native::NativeDefault => Source::NativeDefault,
@@ -35,14 +35,16 @@ fn cache_policy_report(
 }
 
 /// Reads the limit and its native provenance without mutation or eviction.
-pub fn allocator_cache_policy() -> Result<eredu_core::AllocatorCachePolicyReport, Error> {
+pub fn allocator_cache_policy() -> Result<oi_kit_inference_core::AllocatorCachePolicyReport, Error>
+{
     safemlx::memory::cache_policy()
         .map(cache_policy_report)
         .map_err(Into::into)
 }
 
 /// Preserves the untouched native default without changing its limit or evicting storage.
-pub fn preserve_allocator_cache_policy() -> Result<eredu_core::AllocatorCachePolicyReport, Error> {
+pub fn preserve_allocator_cache_policy(
+) -> Result<oi_kit_inference_core::AllocatorCachePolicyReport, Error> {
     safemlx::memory::configure_default_cache_policy(0, true)
         .map(cache_policy_report)
         .map_err(Into::into)
@@ -51,32 +53,39 @@ pub fn preserve_allocator_cache_policy() -> Result<eredu_core::AllocatorCachePol
 /// Native operations for portable initialization of the MLX cache ceiling.
 pub struct MlxAllocatorCacheDefaults;
 
-impl eredu_core::capability::NativeAllocatorCacheDefaults for MlxAllocatorCacheDefaults {
+impl oi_kit_inference_core::capability::NativeAllocatorCacheDefaults for MlxAllocatorCacheDefaults {
     fn initial_cache_facts(
         &self,
     ) -> Result<
-        Option<eredu_core::capability::InitialAllocatorCacheFacts>,
-        eredu_core::BackendFailure,
+        Option<oi_kit_inference_core::capability::InitialAllocatorCacheFacts>,
+        oi_kit_inference_core::BackendFailure,
     > {
-        let current = allocator_cache_policy().map_err(eredu_core::BackendFailure::from_error)?;
+        let current =
+            allocator_cache_policy().map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         Ok(
-            (current.source == eredu_core::AllocatorCachePolicySource::NativeDefault).then(|| {
-                eredu_core::capability::InitialAllocatorCacheFacts {
-                    available_memory_bytes: crate::composition::mlx::capability::available_memory()
-                        .ok()
-                        .and_then(|memory| memory.available_memory_bytes.value().copied()),
-                }
-            }),
+            (current.source == oi_kit_inference_core::AllocatorCachePolicySource::NativeDefault)
+                .then(
+                    || oi_kit_inference_core::capability::InitialAllocatorCacheFacts {
+                        available_memory_bytes:
+                            crate::composition::mlx::capability::available_memory()
+                                .ok()
+                                .and_then(|memory| memory.available_memory_bytes.value().copied()),
+                    },
+                ),
         )
     }
 
-    fn apply_initial_cache_ceiling(&self, ceiling: u64) -> Result<(), eredu_core::BackendFailure> {
-        let ceiling = usize::try_from(ceiling).map_err(eredu_core::BackendFailure::from_error)?;
+    fn apply_initial_cache_ceiling(
+        &self,
+        ceiling: u64,
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
+        let ceiling =
+            usize::try_from(ceiling).map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         // The native lock remains authoritative if another process-local setter
         // wins while portable sizing is observing available memory.
         safemlx::memory::configure_default_cache_policy(ceiling, false)
             .map(|_| ())
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 }
 

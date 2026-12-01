@@ -1,5 +1,5 @@
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::LayerCachePolicy, AttentionPolicy, EstimationCompleteness, InputTokenCount,
     LayerSchedule, StateMemoryLayout,
 };
@@ -166,7 +166,9 @@ fn conditioned_forecast_aggregates_one_parameter_owner_and_one_allocator_per_poo
     assert_eq!(
         prefill.retained_input.upper_bytes,
         Some(
-            2 * (68 + std::mem::size_of::<eredu_core::GenerationSequence>() as u64 + 32 * 4)
+            2 * (68
+                + std::mem::size_of::<oi_kit_inference_core::GenerationSequence>() as u64
+                + 32 * 4)
                 + 17 * 8 * 4
         ),
         "two declared host sequence/input allowances plus one shared capture backing envelope"
@@ -276,7 +278,10 @@ fn conditioned_split_pools_retain_target_capture_backing_before_transfer_and_rol
                 .iter()
                 .filter(|p| p.phase != MemoryPhase::Loading)
                 .all(|p| p.retained_input.upper_bytes
-                    == Some(std::mem::size_of::<eredu_core::GenerationSequence>() as u64 + 2 * 4)),
+                    == Some(
+                        std::mem::size_of::<oi_kit_inference_core::GenerationSequence>() as u64
+                            + 2 * 4
+                    )),
             "a metadata-only host pool owns the common sequence, without target publications"
         );
     }
@@ -357,7 +362,7 @@ fn shortened_refinement_keeps_full_canvas_and_causal_prefix_separate() {
 
 #[test]
 fn queued_mode_forecasts_cover_all_handoffs_without_replaying_prefill_or_residency() {
-    use eredu_core::decoding::{DecodingMode, DecodingState, SpeculationOptionsRequest};
+    use oi_kit_inference_core::decoding::{DecodingMode, DecodingState, SpeculationOptionsRequest};
     let refinement = RefinementMemoryPlan {
         canvas_positions: std::num::NonZeroU32::new(32).unwrap(),
         vocabulary_size: std::num::NonZeroU32::new(128).unwrap(),
@@ -837,10 +842,10 @@ fn continuation_unattributed_sampling_and_capture_storage_covers_discrete_pools(
 fn use_generic_topology(request: &mut GenerationMemoryRequest) {
     use crate::execution_topology::*;
     let projection = |name: &str, input, output| ProjectionTopology {
-        arithmetic: eredu_nn::LinearArithmetic::Native,
+        arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
         input,
         output,
-        format: eredu_checkpoint::LinearFormat::Dense,
+        format: oi_kit_inference_checkpoint::LinearFormat::Dense,
         bias: false,
         parameter: name.into(),
     };
@@ -1080,7 +1085,7 @@ fn old_speculative_serialization_preserves_explicit_auxiliary_unknowns() {
 #[test]
 fn embedded_conversion_credit_uses_authoritative_backing_bindings_without_new_residency() {
     use crate::{ResidentParameterConversion, ResidentParameterConversionBinding};
-    use eredu_core::resources::*;
+    use oi_kit_inference_core::resources::*;
     let (mut target, mut plan) = embedded_fixture();
     let prediction = plan.embedded.as_mut().unwrap();
     for topology in [
@@ -1099,14 +1104,14 @@ fn embedded_conversion_credit_uses_authoritative_backing_bindings_without_new_re
         key: key.into(),
     };
     let conversion = |key: &str, names: &[&str], bytes: u64| ResidentParameterConversion {
-        kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
+        kind: oi_kit_inference_core::residency::ParameterConversionKind::Float32Promotion,
         allocation: ResourceAllocation {
             identity: identity(key),
             uses: vec![ResourceUse {
                 owner: identity("owner"),
                 role: ResourceRole::Parameters,
             }],
-            placement: eredu_core::Observed::unavailable("no pool observation"),
+            placement: oi_kit_inference_core::Observed::unavailable("no pool observation"),
             size: ResourceSize::Fixed {
                 extent: ResourceExtent {
                     payload: ResourceByteBounds::exact(bytes),
@@ -1119,7 +1124,7 @@ fn embedded_conversion_credit_uses_authoritative_backing_bindings_without_new_re
             .map(|name| ResidentParameterConversionBinding {
                 retention_group: None,
                 owner: identity("owner"),
-                unit: eredu_core::residency::OffloadUnitId::new("unit").unwrap(),
+                unit: oi_kit_inference_core::residency::OffloadUnitId::new("unit").unwrap(),
                 name: (*name).into(),
                 logical_target: Some((*name).into()),
             })
@@ -1357,7 +1362,7 @@ fn legacy_external_continuation_wire_remains_compatible_without_embedded_field()
 }
 
 fn retention_fixture(group: &str, retained: u64, reserved: u64) -> ConversionRetentionMemoryPlan {
-    use eredu_core::{residency::*, resources::*, Observed};
+    use oi_kit_inference_core::{residency::*, resources::*, Observed};
     let identity = |key: &str| ResourceIdentity {
         scope: "retention-fixture".into(),
         key: key.into(),
@@ -1384,7 +1389,7 @@ fn retention_fixture(group: &str, retained: u64, reserved: u64) -> ConversionRet
     };
     let conversions = (retained != 0)
         .then(|| crate::ResidentParameterConversion {
-            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
+            kind: oi_kit_inference_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: identity("shared-conversion"),
                 uses: vec![ResourceUse {
@@ -1509,7 +1514,7 @@ fn reservation_publication_never_claims_unobserved_allocations_or_finite_overlap
         .unwrap()
         .groups[0]
         .report
-        .usage = eredu_core::Observed::unavailable("reservation usage was not observed");
+        .usage = oi_kit_inference_core::Observed::unavailable("reservation usage was not observed");
     assert!(estimate_generation_memory(&request).unwrap().domains[0]
         .generation_peak
         .upper_bytes
@@ -1641,7 +1646,7 @@ fn shared_masked_forecast_keeps_the_full_canvas_and_one_parameter_owner() {
 
 #[test]
 fn queued_block_append_forecast_keeps_checkpoint_copies_with_zero_output() {
-    use eredu_core::decoding::{DecodingMode, DecodingState};
+    use oi_kit_inference_core::decoding::{DecodingMode, DecodingState};
     let mut request = request(MemoryDomain::Unified);
     request.max_output_tokens = Some(0);
     request.forecast_output_tokens = 0;

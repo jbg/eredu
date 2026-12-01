@@ -6,13 +6,13 @@
 //! spoken text conditions TTS independently of effective backbone feedback;
 //! the released model has no context-hidden path.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     execution_control::SnapshotEstimate, BackendFailure, RealtimeChannelCadence,
     RealtimeChannelDeclaration, RealtimeChannelFeedback, RealtimeChannelId, RealtimeChannelLayout,
     RealtimeChannelPayload,
 };
-use eredu_runtime::execution_control::{SnapshotRetention, SnapshotValue};
-use eredu_runtime::{
+use oi_kit_inference_runtime::execution_control::{SnapshotRetention, SnapshotValue};
+use oi_kit_inference_runtime::{
     RealtimeFrameContract, RealtimeGenerationContract, RealtimeIdentity,
     RealtimeScheduleDescriptor, RealtimeScheduleState,
 };
@@ -644,7 +644,7 @@ pub enum ScheduleError {
     Prompt(#[from] super::tts_mog::TtsError),
     /// Codec geometry could not be normalized.
     #[error(transparent)]
-    Codec(#[from] eredu_codec::Error),
+    Codec(#[from] oi_kit_inference_codec::Error),
     /// Explicit capacities are zero or exceed neural coordinate bounds.
     #[error("invalid VoiceChat schedule limit for {0}")]
     InvalidLimits(&'static str),
@@ -692,8 +692,8 @@ pub enum ScheduleError {
     },
     /// Typed frame-channel declarations failed neutral validation.
     #[error(transparent)]
-    Channels(#[from] eredu_core::RealtimeChannelError),
+    Channels(#[from] oi_kit_inference_core::RealtimeChannelError),
     /// Cold frame contract could not retain the complete policy.
     #[error(transparent)]
-    Contract(#[from] eredu_runtime::RealtimeFrameContractError),
+    Contract(#[from] oi_kit_inference_runtime::RealtimeFrameContractError),
 }

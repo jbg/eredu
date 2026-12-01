@@ -1,6 +1,6 @@
 //! Shared-stack invocation semantics transported across pipeline cuts.
-use eredu_core::communication::BoundaryTensorDtype;
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype;
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureBoundaryError, ArchitectureBoundaryValue,
     BoundaryTensorDimension, BoundaryTensorSpec,
 };
@@ -46,7 +46,7 @@ impl ArchitectureBoundary for TextBoundarySchema {
         )?])
     }
     fn decode<T>(&self, tensors: Vec<T>) -> Result<TextBoundary<T>, ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         Ok(TextBoundary {
             invocation: tensors
                 .into_iter()

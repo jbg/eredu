@@ -10,12 +10,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("usage: gguf_catalog_fingerprint ARTIFACT ...".into());
     }
     for path in paths {
-        let checkpoint = eredu_gguf::Checkpoint::open_with_representation(
+        let checkpoint = oi_kit_inference_gguf::Checkpoint::open_with_representation(
             &path,
-            eredu_gguf::Limits::default(),
-            eredu_gguf::QuantizedTensorRepresentation::Encoded,
+            oi_kit_inference_gguf::Limits::default(),
+            oi_kit_inference_gguf::QuantizedTensorRepresentation::Encoded,
         )?;
-        let digest = eredu_checkpoint::gguf_fingerprint::fingerprint_gguf_catalog(&checkpoint)?;
+        let digest =
+            oi_kit_inference_checkpoint::gguf_fingerprint::fingerprint_gguf_catalog(&checkpoint)?;
         let digest = digest
             .iter()
             .map(|byte| format!("{byte:02x}"))

@@ -12,7 +12,7 @@ pub(crate) fn depthwise_f32_sum(
     weight: &Array,
     tokens: i32,
     dilation: i32,
-    reduction: eredu_nn::arithmetic::DepthwiseTapReduction,
+    reduction: oi_kit_inference_nn::arithmetic::DepthwiseTapReduction,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
     use std::cell::RefCell;
@@ -35,7 +35,7 @@ pub(crate) fn depthwise_f32_sum(
     let config = CustomKernelConfig::new()
         .with_template_arg_bool(
             "FOUR_LANE",
-            reduction == eredu_nn::arithmetic::DepthwiseTapReduction::FourLane,
+            reduction == oi_kit_inference_nn::arithmetic::DepthwiseTapReduction::FourLane,
         )
         .with_template_arg_int("TAPS", *taps)
         .with_template_arg_int("DILATION", dilation)
@@ -232,11 +232,11 @@ pub(crate) fn residual_depthwise_step(
     input: &Array,
     history: &Array,
     weights: &Array,
-    modulation: Option<(&Array, eredu_nn::arithmetic::TapModulation)>,
-    scale: eredu_nn::arithmetic::ResidualScale,
+    modulation: Option<(&Array, oi_kit_inference_nn::arithmetic::TapModulation)>,
+    scale: oi_kit_inference_nn::arithmetic::ResidualScale,
     stream: &Stream,
 ) -> Result<Option<(Array, Array)>, Exception> {
-    use eredu_nn::arithmetic::{ResidualScale, TapModulation};
+    use oi_kit_inference_nn::arithmetic::{ResidualScale, TapModulation};
     use std::cell::RefCell;
 
     let ([batch, 1, channels], [outputs, taps]) = (input.shape(), weights.shape()) else {

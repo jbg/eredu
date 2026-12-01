@@ -1,6 +1,6 @@
 //! Global tensor and finite-statistic assembly with exact bounded coverage checks.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint::TensorDtype, ObservationPoint, TensorObservation, TensorObservationData,
 };
 

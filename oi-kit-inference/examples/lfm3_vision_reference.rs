@@ -2,7 +2,7 @@
 //! Compares optional mixed image/video conditioning through selected weight residency.
 
 use clap::Parser;
-use eredu_architectures::{
+use oi_kit_inference_architectures::{
     decoder::LayeredInput,
     lfm3::{
         vision::{
@@ -12,21 +12,21 @@ use eredu_architectures::{
         LayeredModel, Lfm3Input, PartitionedLayeredModel,
     },
 };
-use eredu_backend_mlx::backend::runtime::cache::MlxCacheBackend;
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::backend::runtime::cache::MlxCacheBackend;
+use oi_kit_inference_backend_mlx::{
     backend::{nn::shared::MlxNeuralBackend, ExecutionContext},
     native::MlxComponentBinder,
     MlxTensor,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::RecipeDtype, safetensors::SafetensorsMetadataCatalog,
     store::open_prepared_safetensors_source, validation::resolve_safetensors_plan,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_nn::{Index, Tensor};
-use eredu_runtime::state::HybridState;
-use eredu_runtime::vision_traversal::VisionProgress;
-use eredu_runtime::{
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_nn::{Index, Tensor};
+use oi_kit_inference_runtime::state::HybridState;
+use oi_kit_inference_runtime::vision_traversal::VisionProgress;
+use oi_kit_inference_runtime::{
     DenseDiskStreamLoadOptions, LayerWeightResidency, LayerwiseLoadOptions, ResidencyReport,
 };
 use safemlx::{Array, Device, DeviceType, Dtype, Stream};
@@ -56,7 +56,7 @@ fn sha256_file(path: &std::path::Path) -> Result<String, Box<dyn Error>> {
 fn pinned_gguf_digest(path: &std::path::Path, role: &str) -> Result<String, Box<dyn Error>> {
     let sha256 = sha256_file(path)?;
     let sources: Value = serde_json::from_str(include_str!(
-        "../../validation/fixtures/lfm3/vision-gguf-sources.json"
+        "support/lfm3/vision-gguf-sources.json"
     ))?;
     let entries = sources[role]
         .as_object()
@@ -134,12 +134,12 @@ enum Residency {
 impl Residency {
     fn policy(
         self,
-        addresses: &eredu_runtime::ExecutionUnitAddressMap,
+        addresses: &oi_kit_inference_runtime::ExecutionUnitAddressMap,
         units: &[Vec<WeightBinding>],
         pinned: &[WeightBinding],
     ) -> Result<LayerWeightResidency, Box<dyn Error>> {
-        use eredu_core::residency::parameter_binding::physical_binding_bytes;
-        use eredu_runtime::execution_unit_parameter_window_bytes;
+        use oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes;
+        use oi_kit_inference_runtime::execution_unit_parameter_window_bytes;
         let profile = self.policy_for_device(u64::MAX)?;
         if profile.is_fully_resident() {
             return Ok(profile);
@@ -155,7 +155,7 @@ impl Residency {
         self.policy_for_device(device)
     }
     fn policy_for_device(self, device: u64) -> Result<LayerWeightResidency, Box<dyn Error>> {
-        use eredu_core::residency::OffloadConfig;
+        use oi_kit_inference_core::residency::OffloadConfig;
         Ok(match self {
             Self::Resident => LayerWeightResidency::FullyResident,
             Self::Host => LayerWeightResidency::LayerwiseHost(LayerwiseLoadOptions::new(
@@ -168,12 +168,12 @@ impl Residency {
     }
 }
 
-type BoundVision = eredu_architectures::lfm3::vision::PolicyVision<
-    eredu_backend_mlx::backend::nn::shared::MlxNeuralBackend,
-    eredu_runtime::ParameterUnitPolicy<
+type BoundVision = oi_kit_inference_architectures::lfm3::vision::PolicyVision<
+    oi_kit_inference_backend_mlx::backend::nn::shared::MlxNeuralBackend,
+    oi_kit_inference_runtime::ParameterUnitPolicy<
         MlxNeuralBackend,
-        eredu_architectures::lfm3::vision::VisionModule<
-            eredu_backend_mlx::backend::nn::shared::MlxNeuralBackend,
+        oi_kit_inference_architectures::lfm3::vision::VisionModule<
+            oi_kit_inference_backend_mlx::backend::nn::shared::MlxNeuralBackend,
         >,
         MlxComponentBinder,
     >,
@@ -182,11 +182,11 @@ type BoundVision = eredu_architectures::lfm3::vision::PolicyVision<
 type ReferenceDecoder = VlDecoder<
     MlxNeuralBackend,
     HybridState<MlxCacheBackend>,
-    <MlxComponentBinder as eredu_runtime::LocalComponentMechanisms<
+    <MlxComponentBinder as oi_kit_inference_runtime::LocalComponentMechanisms<
         MlxNeuralBackend,
         HybridState<MlxCacheBackend>,
     >>::Local<LayeredModel<MlxNeuralBackend>>,
-    <MlxComponentBinder as eredu_runtime::ComponentRankMechanisms<
+    <MlxComponentBinder as oi_kit_inference_runtime::ComponentRankMechanisms<
         MlxNeuralBackend,
         HybridState<MlxCacheBackend>,
         safemlx::distributed::Group,
@@ -194,15 +194,15 @@ type ReferenceDecoder = VlDecoder<
 >;
 
 fn bind_local_decoder(
-    decoder: eredu_architectures::lfm3::vision::PreparedVlDecoder,
+    decoder: oi_kit_inference_architectures::lfm3::vision::PreparedVlDecoder,
     residency: LayerWeightResidency,
     weights: &Stream,
     stream: &Stream,
-) -> Result<ReferenceDecoder, eredu_core::BackendFailure> {
-    use eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
+) -> Result<ReferenceDecoder, oi_kit_inference_core::BackendFailure> {
+    use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparationScope as _;
 
     let binder = MlxComponentBinder::new(weights, stream);
-    let scope = <MlxComponentBinder as eredu_runtime::LocalComponentMechanisms<
+    let scope = <MlxComponentBinder as oi_kit_inference_runtime::LocalComponentMechanisms<
         MlxNeuralBackend,
         HybridState<MlxCacheBackend>,
     >>::begin_local_preparation(&binder)?;
@@ -215,7 +215,7 @@ fn bind_vision(
     residency: LayerWeightResidency,
     weights: &Stream,
     stream: &Stream,
-) -> Result<BoundVision, eredu_core::BackendFailure> {
+) -> Result<BoundVision, oi_kit_inference_core::BackendFailure> {
     prepared.bind(stream, residency, &MlxComponentBinder::new(weights, stream))
 }
 
@@ -260,12 +260,12 @@ fn controlled_vision(
 
 fn residency_report(
     report: &ResidencyReport,
-    disk: Option<&eredu_runtime::DenseDiskStreamReport>,
+    disk: Option<&oi_kit_inference_runtime::DenseDiskStreamReport>,
 ) -> Value {
     json!({
         "units": report.units().len(),
-        "peak_device_bytes": report.offload().peak_resident_bytes().get(eredu_core::residency::MemoryTier::Device),
-        "peak_device_units": report.offload().peak_resident_units().get(eredu_core::residency::MemoryTier::Device),
+        "peak_device_bytes": report.offload().peak_resident_bytes().get(oi_kit_inference_core::residency::MemoryTier::Device),
+        "peak_device_units": report.offload().peak_resident_units().get(oi_kit_inference_core::residency::MemoryTier::Device),
         "disk_planned_units": disk.map(|disk| disk.planned_layer_count()),
     })
 }
@@ -333,7 +333,7 @@ fn compare_tensor(
             as usize;
         let rows = a.len() / vocabulary;
         report["logit_profile"] = serde_json::to_value(
-            eredu_evaluation::compare_checkpoint_logit_rows(a, b, rows, vocabulary)?,
+            oi_kit_inference_evaluation::compare_checkpoint_logit_rows(a, b, rows, vocabulary)?,
         )?;
     }
     Ok(report)
@@ -345,7 +345,7 @@ fn compare_decoder_rows(
     weights: &Stream,
     stream: &Stream,
 ) -> Result<(), Box<dyn Error>> {
-    use eredu_core::residency::MemoryTier;
+    use oi_kit_inference_core::residency::MemoryTier;
 
     let metadata: Value = serde_json::from_slice(&std::fs::read(&args.reference)?)?;
     let ids = |field: &Value| -> Result<Vec<i32>, Box<dyn Error>> {
@@ -406,8 +406,9 @@ fn compare_decoder_rows(
         let values = array.as_slice::<f32>();
         actual.extend_from_slice(&values[values.len() - vocabulary..]);
     }
-    let parity =
-        eredu_evaluation::compare_checkpoint_logit_rows(actual, reference, rows, vocabulary)?;
+    let parity = oi_kit_inference_evaluation::compare_checkpoint_logit_rows(
+        actual, reference, rows, vocabulary,
+    )?;
     let (residency, _) = model.residency()?;
     let report = serde_json::json!({
         "parity": parity,
@@ -506,7 +507,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let metadata: Value =
         serde_json::from_slice(&std::fs::read(args.reference.join("reference.json"))?)?;
-    if let Some(reference) = metadata.get("eredu_baseline") {
+    if let Some(reference) = metadata.get("oi_kit_inference_baseline") {
         if reference["backbone"].as_str() != gguf_backbone_sha256.as_deref()
             || reference["projector"].as_str() != gguf_projector_sha256.as_deref()
             || gguf_backbone_sha256.is_none()
@@ -535,7 +536,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     if args.gguf_backbone.is_some() {
         let sources: Value = serde_json::from_str(include_str!(
-            "../../validation/fixtures/lfm3/vision-sources.json"
+            "support/lfm3/vision-sources.json"
         ))?;
         if metadata["source_sha256"] != sources["weights_sha256"] {
             return Err("comparison fixture differs from the pinned VL reference".into());
@@ -597,8 +598,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         if group.size() % stages != 0 {
             return Err("VL cohort size must be divisible by the pipeline stage count".into());
         }
-        let topology = eredu_core::ParallelTopology::new(group.size() / stages, stages, 1, 1)?;
-        let rank = eredu_core::ParallelRankTopology::new(topology, group.rank())?;
+        let topology =
+            oi_kit_inference_core::ParallelTopology::new(group.size() / stages, stages, 1, 1)?;
+        let rank = oi_kit_inference_core::ParallelRankTopology::new(topology, group.rank())?;
         let prepared = artifact
             .prepare_weights(RecipeDtype::F32)?
             .select_rank(rank, std::num::NonZeroUsize::new(256).unwrap())?;
@@ -672,14 +674,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                         pixels.push(rgb[(time * 3 + channel) * height * width + pixel]);
                     }
                 }
-                normalized.push(eredu_media::image::rescale_and_normalize_rgb8(
-                    eredu_media::image::RgbImageView::packed(&pixels, width as u32, height as u32)?,
+                normalized.push(oi_kit_inference_media::image::rescale_and_normalize_rgb8(
+                    oi_kit_inference_media::image::RgbImageView::packed(
+                        &pixels,
+                        width as u32,
+                        height as u32,
+                    )?,
                     1.0 / 255.0,
                     [0.5; 3],
                     [0.5; 3],
                 )?);
             }
-            let patches = eredu_media::patches::SpatiotemporalPatchSpec {
+            let patches = oi_kit_inference_media::patches::SpatiotemporalPatchSpec {
                 patch_size: declaration.config().patch_size as usize,
                 temporal_patch_size: declaration.config().temporal_patch_size as usize,
                 merge_size: declaration.config().spatial_merge_size as usize,
@@ -815,7 +821,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .ok_or("expected a fixture object")?;
         fields.remove("gguf_reference");
         fields.remove("raw_processor");
-        baseline["eredu_baseline"] = json!({
+        baseline["oi_kit_inference_baseline"] = json!({
             "backbone": gguf_backbone_sha256,
             "projector": gguf_projector_sha256,
             "device": args.device,
@@ -847,7 +853,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "gguf_backbone_sha256":gguf_backbone_sha256,
         "gguf_projector_sha256":gguf_projector_sha256,
         "gguf_reference":metadata["gguf_reference"],
-        "eredu_baseline":metadata["eredu_baseline"],
+        "oi_kit_inference_baseline":metadata["oi_kit_inference_baseline"],
         "maximum_absolute_tolerance":atol,"cases":results,"conditional":conditional,"raw_processor":raw_processor,"vision_residency":residency_report(&vision_residency, vision_disk.as_ref()),"controlled_vision":args.controlled_vision,"selected_device_parameter_bytes":selected_bytes,"tensor_rank":group.as_ref().map(|group| group.rank()),"tensor_size":group.as_ref().map(|group| group.size()/args.pipeline_stages.get()),"pipeline_size":group.as_ref().map(|_| args.pipeline_stages.get()),"passed":passed}))?,
     )?;
     println!("output={} passed={passed}", args.output.display());
@@ -913,7 +919,7 @@ fn compare_decode_rows(
     mut decode: impl FnMut(
         LayeredInput<'_, MlxTensor>,
         &mut HybridState<MlxCacheBackend>,
-    ) -> Result<MlxTensor, eredu_core::BackendFailure>,
+    ) -> Result<MlxTensor, oi_kit_inference_core::BackendFailure>,
 ) -> Result<Value, Box<dyn Error>> {
     let generated: Vec<i32> = serde_json::from_value(case["generated"].clone())?;
     if let Some(values) = &mut capture {
@@ -988,8 +994,8 @@ fn compare_component_graph(
     dtype: RecipeDtype,
     atol: f64,
 ) -> Result<Value, Box<dyn Error>> {
-    use eredu_architectures::lfm3::vision::VlInput;
-    use eredu_runtime::{
+    use oi_kit_inference_architectures::lfm3::vision::VlInput;
+    use oi_kit_inference_runtime::{
         BoundLocalComponent, LocalComponentPolicy, NoopObserver, PreparedLocalComponent,
     };
 
@@ -1015,7 +1021,7 @@ fn compare_component_graph(
             state: None,
             conversion_retention: None,
             conversion_eligibility:
-                eredu_core::residency::ParameterConversionRetentionEligibility::Eligible,
+                oi_kit_inference_core::residency::ParameterConversionRetentionEligibility::Eligible,
         },
     )?;
     let mut runtime = prepared.bind(&MlxComponentBinder::new(weights, stream), stream)?;
@@ -1068,7 +1074,7 @@ fn compare_component_graph(
         |input, state| {
             runtime
                 .execute(VlInput::Text(input), state, &mut NoopObserver)
-                .map_err(eredu_core::BackendFailure::from_error)
+                .map_err(oi_kit_inference_core::BackendFailure::from_error)
         },
     )?;
     #[cfg(not(feature = "image"))]
@@ -1107,8 +1113,10 @@ fn compare_component_graph(
                         )?;
                         scores.insert(id, compare(rows, expected, stream, atol)?);
                     }
-                    let mut request =
-                        eredu_architectures::lfm3::vision::VlPrefill::new(preparation, chunk);
+                    let mut request = oi_kit_inference_architectures::lfm3::vision::VlPrefill::new(
+                        preparation,
+                        chunk,
+                    );
                     let mut state = runtime.fresh_state()?;
                     check_cache_identity(request.cache_identity(), identity)?;
                     let logits = drain_raw_prefill(chunk, case, stream, || {
@@ -1133,7 +1141,7 @@ fn compare_component_graph(
                         |input, state| {
                             runtime
                                 .execute(VlInput::Text(input), state, &mut NoopObserver)
-                                .map_err(eredu_core::BackendFailure::from_error)
+                                .map_err(oi_kit_inference_core::BackendFailure::from_error)
                         },
                     )?;
                     if args.publisher_raw_projections {
@@ -1182,7 +1190,7 @@ fn compare_component_graph(
                                 |input, state| {
                                     runtime
                                         .execute(VlInput::Text(input), state, &mut NoopObserver)
-                                        .map_err(eredu_core::BackendFailure::from_error)
+                                        .map_err(oi_kit_inference_core::BackendFailure::from_error)
                                 },
                             )?;
                         }
@@ -1219,17 +1227,17 @@ fn compare_processor(
     reference: &std::collections::HashMap<String, Array>,
     stream: &Stream,
     execute: impl FnOnce(
-        eredu_architectures::lfm3::vision::VisionPromptPreparation<MlxTensor>,
+        oi_kit_inference_architectures::lfm3::vision::VisionPromptPreparation<MlxTensor>,
         std::num::NonZeroUsize,
-        Option<&eredu_runtime::PreparedInputCacheIdentity>,
+        Option<&oi_kit_inference_runtime::PreparedInputCacheIdentity>,
     ) -> Result<Value, Box<dyn Error>>,
 ) -> Result<Value, Box<dyn Error>> {
-    use eredu_architectures::lfm3::vision::VisionPromptAdmission;
-    use eredu_backend_mlx::{
+    use oi_kit_inference_architectures::lfm3::vision::VisionPromptAdmission;
+    use oi_kit_inference_backend_mlx::{
         backend::runtime::media::input::MlxTensorInputInspector, native::MlxMediaInputLowering,
     };
 
-    use eredu_core::{
+    use oi_kit_inference_core::{
         InputMetadataKey, InputModality, Media, MultimodalRequest, MultimodalSegment, RgbImage,
         Video, VideoSampling,
     };
@@ -1268,9 +1276,10 @@ fn compare_processor(
         MultimodalSegment::TokenIds(vec![21, 34]),
     ])?
     .tokenize(|_| Err::<Vec<u32>, _>("unexpected text segment"))?;
-    let tokenizer = eredu_text::tokenizer::Tokenizer::from_file(checkpoint.join("tokenizer.json"))
-        .map_err(|error| error.to_string())?;
-    let (input, identity) = eredu_runtime::processor_binding::prepare_graph_input(
+    let tokenizer =
+        oi_kit_inference_text::tokenizer::Tokenizer::from_file(checkpoint.join("tokenizer.json"))
+            .map_err(|error| error.to_string())?;
+    let (input, identity) = oi_kit_inference_runtime::processor_binding::prepare_graph_input(
         &MlxMediaInputLowering,
         &artifact.processor(),
         &request,
@@ -1364,8 +1373,8 @@ fn compare_processor(
 
 #[cfg(feature = "image")]
 fn check_cache_identity(
-    retained: Option<&eredu_runtime::PreparedInputCacheIdentity>,
-    expected: Option<&eredu_runtime::PreparedInputCacheIdentity>,
+    retained: Option<&oi_kit_inference_runtime::PreparedInputCacheIdentity>,
+    expected: Option<&oi_kit_inference_runtime::PreparedInputCacheIdentity>,
 ) -> Result<(), Box<dyn Error>> {
     if retained.is_none() || retained != expected {
         return Err("VL request lost its processor cache identity".into());
@@ -1380,14 +1389,14 @@ fn drain_raw_prefill(
     stream: &Stream,
     mut advance: impl FnMut() -> Result<
         (
-            eredu_runtime::prefill::PrefillStep,
-            Option<eredu_architectures::lfm3::vision::VlPrefillProgress<MlxTensor>>,
+            oi_kit_inference_runtime::prefill::PrefillStep,
+            Option<oi_kit_inference_architectures::lfm3::vision::VlPrefillProgress<MlxTensor>>,
         ),
         Box<dyn Error>,
     >,
 ) -> Result<MlxTensor, Box<dyn Error>> {
-    use eredu_architectures::lfm3::vision::VlPrefillProgress;
-    use eredu_runtime::prefill::PrefillStep;
+    use oi_kit_inference_architectures::lfm3::vision::VlPrefillProgress;
+    use oi_kit_inference_runtime::prefill::PrefillStep;
     let total = case["prompt"].as_array().ok_or("missing raw prompt")?.len();
     let mut chunks = Vec::new();
     let mut position = 0usize;

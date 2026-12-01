@@ -9,8 +9,8 @@ use crate::{
     ReplicatedTextParameterPresence, ReplicatedTextParameterRequirement,
     ReplicatedTextPhysicalSource, ReplicatedTextStateAccess, StateLayout,
 };
-use eredu_checkpoint::AffineQuantization;
-use eredu_core::{
+use oi_kit_inference_checkpoint::AffineQuantization;
+use oi_kit_inference_core::{
     cache::{
         LayerCachePolicy, MutableStateResidency, StateTensorDimension, StateTensorDtype,
         StateTensorPolicy, StateTensorRole,
@@ -246,8 +246,8 @@ fn malformed_catalog_ranks_and_zero_rank_packing_fail_without_native_queries() {
 fn gguf_source_padding_does_not_admit_an_invalid_executable_format() {
     let descriptor = WeightLoweringDescriptor::new(
         SourceTensorEncoding::Gguf {
-            ggml_type: eredu_gguf::GgmlType::Q4_0,
-            endian: eredu_gguf::Endian::Little,
+            ggml_type: oi_kit_inference_gguf::GgmlType::Q4_0,
+            endian: oi_kit_inference_gguf::Endian::Little,
         },
         LinearFormat::Affine(AffineQuantization {
             group_size: 0,
@@ -268,8 +268,8 @@ fn packed_scalars_cannot_bypass_axis_validation_in_direct_source_branches() {
         SourceTensorEncoding::Safetensors(StoredDtype::U8),
         SourceTensorEncoding::RecipeOutput(StoredDtype::U8),
         SourceTensorEncoding::Gguf {
-            ggml_type: eredu_gguf::GgmlType::Q4_0,
-            endian: eredu_gguf::Endian::Little,
+            ggml_type: oi_kit_inference_gguf::GgmlType::Q4_0,
+            endian: oi_kit_inference_gguf::Endian::Little,
         },
     ] {
         let descriptor = WeightLoweringDescriptor::new(
@@ -512,8 +512,8 @@ fn portable_lowering_geometry_preserves_padding_packing_and_overflow_rejections(
     let gguf = |shape| {
         WeightLoweringDescriptor::new(
             SourceTensorEncoding::Gguf {
-                ggml_type: eredu_gguf::GgmlType::Q4_0,
-                endian: eredu_gguf::Endian::Little,
+                ggml_type: oi_kit_inference_gguf::GgmlType::Q4_0,
+                endian: oi_kit_inference_gguf::Endian::Little,
             },
             affine,
             shape,

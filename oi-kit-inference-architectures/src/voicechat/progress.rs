@@ -6,7 +6,7 @@
 
 use super::backbone_execution::{BackboneExecution, BackboneStateError};
 use super::tts_transformer_layered::{CausalTransformerExecution, TransformerError};
-use eredu_nn::NeuralBackend;
+use oi_kit_inference_nn::NeuralBackend;
 
 use super::{
     input::InputState,

@@ -1,6 +1,6 @@
 use super::*;
-use eredu_runtime::LayerRuntimeState;
-use eredu_runtime::{
+use oi_kit_inference_runtime::LayerRuntimeState;
+use oi_kit_inference_runtime::{
     ArchitectureStatePartitionPlan, ComponentAdapter, ComponentDefinition,
     ComponentDefinitionError, ComponentEquations, ComponentKernel, ComponentUnit,
     StatelessComponentState,
@@ -9,9 +9,9 @@ use eredu_runtime::{
 #[derive(Debug, thiserror::Error)]
 enum Failure {
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
     #[error(transparent)]
-    Preparation(#[from] eredu_runtime::ComponentPreparationError),
+    Preparation(#[from] oi_kit_inference_runtime::ComponentPreparationError),
     #[error(transparent)]
     Definition(#[from] ComponentDefinitionError),
     #[error("injected equation failure")]
@@ -30,10 +30,10 @@ impl ComponentKernel<FakeBackend> for Kernel {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Failure> {
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Failure> {
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "component-fixture",
             "component",
             "fixed",
@@ -62,7 +62,7 @@ impl ComponentKernel<FakeBackend> for Kernel {
         std::iter::empty()
     }
 }
-impl eredu_runtime::ComponentPinnedResources<FakeBackend> for Kernel {
+impl oi_kit_inference_runtime::ComponentPinnedResources<FakeBackend> for Kernel {
     type Modules = Option<FakeModule>;
     fn pinned_modules(&self) -> &Self::Modules {
         &self.pinned
@@ -90,8 +90,8 @@ impl eredu_runtime::ComponentPinnedResources<FakeBackend> for Kernel {
     }
 }
 impl ComponentEquations<FakeBackend, StatelessComponentState> for Kernel {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
     }
     fn begin_observed<'a, O>(
         &mut self,
@@ -101,11 +101,14 @@ impl ComponentEquations<FakeBackend, StatelessComponentState> for Kernel {
         observer: &mut O,
     ) -> Result<LayeredForwardState<FakeTensor, bool>, Failure>
     where
-        O: eredu_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
     {
         let mut forward = self.begin(input, state, context)?;
-        forward.hidden =
-            eredu_runtime::observe_and_intervene(observer, "fixture.input", &forward.hidden)?;
+        forward.hidden = oi_kit_inference_runtime::observe_and_intervene(
+            observer,
+            "fixture.input",
+            &forward.hidden,
+        )?;
         Ok(forward)
     }
     fn execute_observed<O>(
@@ -119,10 +122,10 @@ impl ComponentEquations<FakeBackend, StatelessComponentState> for Kernel {
         observer: &mut O,
     ) -> Result<FakeTensor, Failure>
     where
-        O: eredu_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
     {
         let output = self.execute(address, unit, hidden, state, forward, context)?;
-        eredu_runtime::observe_and_intervene(observer, "fixture.internal", &output)
+        oi_kit_inference_runtime::observe_and_intervene(observer, "fixture.internal", &output)
     }
     fn finish_observed<O>(
         &mut self,
@@ -133,10 +136,10 @@ impl ComponentEquations<FakeBackend, StatelessComponentState> for Kernel {
         observer: &mut O,
     ) -> Result<FakeTensor, Failure>
     where
-        O: eredu_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
     {
         let output = self.finish(hidden, state, forward, context)?;
-        eredu_runtime::observe_and_intervene(observer, "fixture.readout", &output)
+        oi_kit_inference_runtime::observe_and_intervene(observer, "fixture.readout", &output)
     }
     fn begin<'a>(
         &mut self,
@@ -153,7 +156,7 @@ impl ComponentEquations<FakeBackend, StatelessComponentState> for Kernel {
         &mut self,
         _: usize,
         initial: &FakeTensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         _: &mut StatelessComponentState,
         _: &mut bool,
         _: &(),
@@ -188,7 +191,9 @@ impl ComponentEquations<FakeBackend, StatelessComponentState> for Kernel {
     }
 }
 
-impl eredu_runtime::ParallelComponentKernel<FakeBackend, StatelessComponentState> for Kernel {
+impl oi_kit_inference_runtime::ParallelComponentKernel<FakeBackend, StatelessComponentState>
+    for Kernel
+{
     fn begin_parallel<'a>(
         &mut self,
         input: Self::Input<'a>,
@@ -223,13 +228,13 @@ fn definition(pinned: bool) -> ComponentDefinition {
     .unwrap();
     let layout = ExecutionUnitLayout::new(&graph, [1, 1]).unwrap();
     let groups = if pinned {
-        vec![eredu_runtime::ParameterGroupSpec::new(
+        vec![oi_kit_inference_runtime::ParameterGroupSpec::new(
             "readout",
-            eredu_runtime::ParameterRole::Replicated,
-            [eredu_runtime::ParameterMemberSpec::new(
+            oi_kit_inference_runtime::ParameterRole::Replicated,
+            [oi_kit_inference_runtime::ParameterMemberSpec::new(
                 "weight",
                 [1],
-                eredu_runtime::MemberSharding::Replicated,
+                oi_kit_inference_runtime::MemberSharding::Replicated,
             )],
         )
         .unwrap()]
@@ -237,8 +242,8 @@ fn definition(pinned: bool) -> ComponentDefinition {
         vec![]
     };
     let owned = groups.iter().cloned().map(|group| {
-        eredu_runtime::OwnedParameterGroupSpec::new(
-            eredu_runtime::ParameterGroupOwner::static_any_of(["readout", "embedding"]),
+        oi_kit_inference_runtime::OwnedParameterGroupSpec::new(
+            oi_kit_inference_runtime::ParameterGroupOwner::static_any_of(["readout", "embedding"]),
             group,
         )
     });
@@ -248,7 +253,7 @@ fn definition(pinned: bool) -> ComponentDefinition {
         kind: ArchitectureGroupKind::Projector,
         first_owner_static_roles: vec![],
         last_owner_static_roles: vec![],
-        merge_destination: eredu_runtime::ArchitectureMergeDestination::LastOwner,
+        merge_destination: oi_kit_inference_runtime::ArchitectureMergeDestination::LastOwner,
         parallel_subgroup: None,
         request_optional: false,
     };
@@ -297,13 +302,13 @@ fn component_adapter_uses_ordinary_residency_and_operation_activity() {
     let prototype = definition(false);
     let graph = prototype.parameters().graph();
     let shared_layout = ExecutionUnitLayout::new(graph, [1, 2]).unwrap();
-    let weights = eredu_runtime::ParameterGroupSpec::new(
+    let weights = oi_kit_inference_runtime::ParameterGroupSpec::new(
         "shared",
-        eredu_runtime::ParameterRole::Replicated,
-        [eredu_runtime::ParameterMemberSpec::new(
+        oi_kit_inference_runtime::ParameterRole::Replicated,
+        [oi_kit_inference_runtime::ParameterMemberSpec::new(
             "shared.weight",
             [1, 64],
-            eredu_runtime::MemberSharding::Replicated,
+            oi_kit_inference_runtime::MemberSharding::Replicated,
         )],
     )
     .unwrap();
@@ -311,8 +316,8 @@ fn component_adapter_uses_ordinary_residency_and_operation_activity() {
         graph,
         &shared_layout,
         [weights.clone()],
-        [eredu_runtime::OwnedParameterGroupSpec::new(
-            eredu_runtime::ParameterGroupOwner::execution_unit_consumers(
+        [oi_kit_inference_runtime::OwnedParameterGroupSpec::new(
+            oi_kit_inference_runtime::ParameterGroupOwner::execution_unit_consumers(
                 shared_layout.group_id(1).unwrap().clone(),
                 1,
                 [0, 1],
@@ -348,15 +353,21 @@ fn component_adapter_uses_ordinary_residency_and_operation_activity() {
                 return original.clone();
             }
             if address.index() == 0 {
-                eredu_runtime::UnitObservationBoundaries::new(Some("shared.input".into()), None)
+                oi_kit_inference_runtime::UnitObservationBoundaries::new(
+                    Some("shared.input".into()),
+                    None,
+                )
             } else {
-                eredu_runtime::UnitObservationBoundaries::new(None, Some("shared.output".into()))
+                oi_kit_inference_runtime::UnitObservationBoundaries::new(
+                    None,
+                    Some("shared.output".into()),
+                )
             }
         })
         .unwrap();
     let shared_definition = std::sync::Arc::new(shared_definition);
     struct SharedObservation(Vec<String>);
-    impl eredu_runtime::ActivationObserver<FakeTensor, Failure> for SharedObservation {
+    impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Failure> for SharedObservation {
         fn observe(&mut self, path: &str, _: &FakeTensor) -> Result<(), Failure> {
             self.0.push(path.into());
             Ok(())
@@ -501,12 +512,12 @@ fn component_adapter_uses_ordinary_residency_and_operation_activity() {
 
 #[test]
 fn component_logical_observation_boundaries_span_independently_leased_operations() {
-    use eredu_runtime::UnitObservationBoundaries;
+    use oi_kit_inference_runtime::UnitObservationBoundaries;
     struct Observer {
         seen: Vec<(String, FakeTensor)>,
         fail: Option<&'static str>,
     }
-    impl eredu_runtime::ActivationObserver<FakeTensor, Failure> for Observer {
+    impl oi_kit_inference_runtime::ActivationObserver<FakeTensor, Failure> for Observer {
         fn observe(&mut self, path: &str, value: &FakeTensor) -> Result<(), Failure> {
             self.seen.push((path.into(), value.clone()));
             if self.fail == Some(path) {
@@ -568,8 +579,10 @@ fn component_logical_observation_boundaries_span_independently_leased_operations
         .into_iter()
         .map(|(group, index)| architecture.build_unit(group, index, &()).unwrap())
         .collect();
-    let mut resident =
-        LayerwiseRuntime::new(architecture, eredu_runtime::ResidentUnitWindow::new(units));
+    let mut resident = LayerwiseRuntime::new(
+        architecture,
+        oi_kit_inference_runtime::ResidentUnitWindow::new(units),
+    );
     let mut state = StatelessComponentState::new().unwrap();
     let mut observer = Observer {
         seen: vec![],
@@ -643,7 +656,11 @@ fn component_pinned_resources_follow_canonical_roles_and_parameter_replacement()
         ) -> Result<(), Infallible> {
             struct Slot;
             impl<'a> ParameterVisitorMut<'a, FakeTensor> for Slot {
-                fn visit_mut(&mut self, _: eredu_nn::ParameterMetadata, value: &'a mut FakeTensor) {
+                fn visit_mut(
+                    &mut self,
+                    _: oi_kit_inference_nn::ParameterMetadata,
+                    value: &'a mut FakeTensor,
+                ) {
                     *value = FakeTensor(vec![42]);
                 }
             }
@@ -693,9 +710,9 @@ impl ComponentKernel<FakeBackend> for CarryKernel {
     type Error = Failure;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Failure> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Failure> {
         Kernel { pinned: None }.state_identity(state, topology)
     }
     fn prediction_target_placeholder_shape(&self, _: &()) -> Result<Option<Vec<i32>>, Failure> {
@@ -735,7 +752,7 @@ impl ComponentEquations<FakeBackend, CarryState> for CarryKernel {
         &mut self,
         _: usize,
         input: &FakeTensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         _: &mut CarryState,
         _: &mut (),
         _: &(),
@@ -769,7 +786,7 @@ impl ComponentEquations<FakeBackend, CarryState> for CarryKernel {
     }
 }
 
-impl eredu_runtime::ParallelComponentKernel<FakeBackend, CarryState> for CarryKernel {
+impl oi_kit_inference_runtime::ParallelComponentKernel<FakeBackend, CarryState> for CarryKernel {
     fn begin_parallel<'a>(
         &mut self,
         input: Self::Input<'a>,
@@ -783,7 +800,7 @@ impl eredu_runtime::ParallelComponentKernel<FakeBackend, CarryState> for CarryKe
         &mut self,
         group: usize,
         input: &FakeTensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         state: &mut CarryState,
         forward: &mut (),
         _: &(),
@@ -806,7 +823,7 @@ impl eredu_runtime::ParallelComponentKernel<FakeBackend, CarryState> for CarryKe
         self.execute(address, unit, hidden, state, forward, context)
     }
 }
-impl eredu_runtime::PartitionComponentKernel<FakeBackend, CarryState> for CarryKernel {
+impl oi_kit_inference_runtime::PartitionComponentKernel<FakeBackend, CarryState> for CarryKernel {
     type Boundary = NoAuxiliaryBoundarySchema;
     fn boundary_schema(&self) -> Result<Self::Boundary, Failure> {
         Ok(NoAuxiliaryBoundarySchema::new(1))
@@ -816,7 +833,7 @@ impl eredu_runtime::PartitionComponentKernel<FakeBackend, CarryState> for CarryK
         input: LayeredPartitionInput<'_, FakeTensor, NoAuxiliaryBoundary>,
         _: Option<&FakeTensor>,
         state: &mut CarryState,
-        selected: eredu_runtime::ComponentPartitionContext<'_, FakeBackend>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, FakeBackend>,
     ) -> Result<LayeredForwardState<FakeTensor, ()>, Failure> {
         let hidden = match input {
             LayeredPartitionInput::Tokens(input) => input.clone(),
@@ -886,7 +903,10 @@ fn carry_definition(indices: &[usize]) -> ComponentDefinition {
         vec![],
         state,
         ArchitectureStatePartitionPlan::new([
-            eredu_runtime::ArchitectureStatePartitionRule::group_units(0, 0..indices.len()),
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(
+                0,
+                0..indices.len(),
+            ),
         ]),
     )
     .unwrap()
@@ -898,7 +918,7 @@ fn carry_state(layout: StateLayout) -> CarryState {
     .unwrap()
 }
 
-impl eredu_runtime::PipelineComponentKernel<FakeBackend, CarryState> for CarryKernel {
+impl oi_kit_inference_runtime::PipelineComponentKernel<FakeBackend, CarryState> for CarryKernel {
     fn input_dimensions(&self, _: &Self::Input<'_>) -> Result<(i32, i32), Failure> {
         Ok((1, 1))
     }
@@ -907,17 +927,19 @@ impl eredu_runtime::PipelineComponentKernel<FakeBackend, CarryState> for CarryKe
         input: Self::Input<'a>,
         incoming: Option<(FakeTensor, NoAuxiliaryBoundary)>,
         state: &mut CarryState,
-        selected: eredu_runtime::ComponentPartitionContext<'_, FakeBackend>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, FakeBackend>,
         _: &mut O,
     ) -> Result<LayeredForwardState<FakeTensor, ()>, Failure>
     where
-        O: eredu_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<FakeTensor, Failure> + ?Sized,
     {
         let input = match incoming {
             Some((hidden, auxiliary)) => LayeredPartitionInput::Hidden { hidden, auxiliary },
             None => LayeredPartitionInput::Tokens(input),
         };
-        eredu_runtime::PartitionComponentKernel::begin_partition(self, input, None, state, selected)
+        oi_kit_inference_runtime::PartitionComponentKernel::begin_partition(
+            self, input, None, state, selected,
+        )
     }
     fn output_width(&self) -> i32 {
         1
@@ -961,12 +983,14 @@ fn component_invocation_state_ownership_skips_interleaved_stateless_units() {
         };
         let owners = |shared: bool| {
             ArchitectureStatePartitionPlan::new(
-                std::iter::once(eredu_runtime::ArchitectureStatePartitionRule::invocation(
-                    layout.address(1).unwrap(),
-                    0..1,
-                ))
+                std::iter::once(
+                    oi_kit_inference_runtime::ArchitectureStatePartitionRule::invocation(
+                        layout.address(1).unwrap(),
+                        0..1,
+                    ),
+                )
                 .chain((!shared).then(|| {
-                    eredu_runtime::ArchitectureStatePartitionRule::invocation(
+                    oi_kit_inference_runtime::ArchitectureStatePartitionRule::invocation(
                         layout.address(4).unwrap(),
                         1..2,
                     )
@@ -1032,7 +1056,7 @@ fn component_invocation_state_ownership_skips_interleaved_stateless_units() {
             }
             let component =
                 ComponentAdapter::new(definition.clone(), kernel(start, false)).unwrap();
-            let policy = eredu_runtime::ResidentUnitWindow::new(
+            let policy = oi_kit_inference_runtime::ResidentUnitWindow::new(
                 partition
                     .units()
                     .map(|address| {
@@ -1141,7 +1165,7 @@ fn component_stage_accepts_stateless_ingress_and_retains_later_group_carry() {
         vec![],
         base.state_layout().clone(),
         ArchitectureStatePartitionPlan::new([
-            eredu_runtime::ArchitectureStatePartitionRule::group_units(1, 0..3),
+            oi_kit_inference_runtime::ArchitectureStatePartitionRule::group_units(1, 0..3),
         ]),
     )
     .unwrap();
@@ -1171,7 +1195,7 @@ fn component_stage_accepts_stateless_ingress_and_retains_later_group_carry() {
                     // A boundary resumes the stateful group even when this rank
                     // also owns an earlier stateless ingress group.
                     let local = RuntimeState::<FakeBackend>::layout(state).clone();
-                    eredu_runtime::PartitionedLayeredArchitecture::begin_partition(
+                    oi_kit_inference_runtime::PartitionedLayeredArchitecture::begin_partition(
                         adapter,
                         LayeredPartitionInput::Hidden {
                             hidden: input.clone(),
@@ -1184,7 +1208,7 @@ fn component_stage_accepts_stateless_ingress_and_retains_later_group_carry() {
                         &(),
                     )
                 } else {
-                    eredu_runtime::PipelinePartitionArchitecture::begin_pipeline_partition(
+                    oi_kit_inference_runtime::PipelinePartitionArchitecture::begin_pipeline_partition(
                         adapter,
                         &input,
                         None,
@@ -1193,7 +1217,7 @@ fn component_stage_accepts_stateless_ingress_and_retains_later_group_carry() {
                         0,
                         None,
                         &(),
-                        &mut eredu_runtime::inspection::NoopObserver,
+                        &mut oi_kit_inference_runtime::inspection::NoopObserver,
                     )
                 }
             })
@@ -1218,9 +1242,9 @@ impl ComponentKernel<FakeBackend> for CaptureKernel {
     type Error = Failure;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Failure> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Failure> {
         Kernel { pinned: None }.state_identity(state, topology)
     }
     fn build_unit(&self, address: ExecutionUnitAddress, _: &()) -> Result<FakeUnit, Failure> {
@@ -1258,7 +1282,7 @@ impl ComponentEquations<FakeBackend, StatelessComponentState> for CaptureKernel 
         &mut self,
         _: usize,
         initial: &FakeTensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, FakeTensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, FakeTensor>,
         _: &mut StatelessComponentState,
         _: &mut Self::ForwardContext,
         _: &(),

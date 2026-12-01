@@ -1,8 +1,8 @@
 //! MLX tensors and completion primitives for portable speculative execution.
 use super::*;
 use crate::composition::mlx::session::bounded_capture::MlxSpeculativeCaptureMechanisms;
-use eredu_core::execution_control::SnapshotEstimate;
-use eredu_core::speculative::installed::InstalledSpeculationOperators;
+use oi_kit_inference_core::execution_control::SnapshotEstimate;
+use oi_kit_inference_core::speculative::installed::InstalledSpeculationOperators;
 
 /// MLX graph, state-copy, and random-key operations for speculative execution.
 pub struct MlxAutoregressiveMechanisms;
@@ -11,7 +11,10 @@ impl InstalledSpeculationOperators for MlxAutoregressiveMechanisms {
     type Text = crate::composition::mlx::replicated_text::MlxTextValues;
     fn placement_memory(
         queue: &safemlx::Stream,
-    ) -> Result<eredu_core::capability::ParameterMemoryFacts, eredu_core::BackendFailure> {
+    ) -> Result<
+        oi_kit_inference_core::capability::ParameterMemoryFacts,
+        oi_kit_inference_core::BackendFailure,
+    > {
         crate::composition::mlx::capability::placement_memory(queue)
     }
     type Capture = MlxSpeculativeCaptureMechanisms;

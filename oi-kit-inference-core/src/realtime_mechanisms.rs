@@ -2,7 +2,7 @@
 
 use std::ops::Deref;
 
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 
 use crate::{BackendFailure, Completion};
 
@@ -273,7 +273,7 @@ pub trait CategoricalRealtimeNative:
     type Neural: crate::communication::CommunicationBackend<
             Executor = <CategoricalTensor<Self> as Tensor>::Context,
             ParallelContext: Sized,
-        > + eredu_nn::DistributedNeuralBackend
+        > + oi_kit_inference_nn::DistributedNeuralBackend
         + crate::checkpoint_mechanisms::CheckpointParameterBackend
         + crate::backend::LocalComponentStorage<
             CacheStorage: crate::cache::mechanisms::ResidentKeyValueStorage
@@ -324,8 +324,8 @@ pub trait CategoricalRealtimeNative:
 /// Native components, state, and submission ownership for a coupled PCM session.
 pub trait SpeechRealtimeNative: Sized + 'static {
     /// Tensor, neural, and submission operators.
-    type Neural: eredu_nn::GroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+    type Neural: oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + NeuralBackend<Tensor: crate::execution_control::SnapshotValue>
         + crate::SubmissionBackend<Executor = SpeechContext<Self>>;
     /// Native tensor, cache transfer, and copy submission primitives.
@@ -391,16 +391,16 @@ pub trait RealtimeGraphResources {
     type Backend: crate::backend::LocalComponentStorage;
     /// Native sampling on the graph's tensor representation.
     type Sampling: crate::sampling::DenseSamplingBackend<
-        Logits = <Self::Backend as eredu_nn::NeuralBackend>::Tensor,
-        Token = <Self::Backend as eredu_nn::NeuralBackend>::Tensor,
-        Context = <<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        Logits = <Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor,
+        Token = <Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor,
+        Context = <<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         Error: std::error::Error + Send + Sync + 'static,
     >;
 
     /// Selected device context.
     fn graph_context(
         &self,
-    ) -> &<<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context;
+    ) -> &<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context;
 
     /// Opens native retirement tracking for forthcoming submissions.
     fn open_input_recovery(
@@ -417,8 +417,8 @@ pub trait RealtimeGraphResources {
 /// Physical resources for one media-conditioned graph.
 pub trait MediaGraphNative {
     /// Neural and submission operations used by the portable graph.
-    type Neural: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
+    type Neural: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
         + crate::SubmissionBackend<
             Executor = <<Self::Neural as NeuralBackend>::Tensor as Tensor>::Context,
         > + 'static;

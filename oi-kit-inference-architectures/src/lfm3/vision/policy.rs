@@ -2,18 +2,20 @@
 
 use std::{collections::BTreeMap, marker::PhantomData, path::Path, sync::Arc};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeDtype},
     store::SharedCheckpointSource,
 };
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_nn::{Error, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_nn::{Error, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     prepare_resource_bindings, ExecutionGraph, ExecutionGroupSpec, ExecutionUnitAddressMap,
     ExecutionUnitLayout, LayerwisePolicy, ParameterResourceRecipes,
 };
 
-use eredu_runtime::vision_traversal::{VisionAdvance, VisionContinuation, VisionTraversal};
+use oi_kit_inference_runtime::vision_traversal::{
+    VisionAdvance, VisionContinuation, VisionTraversal,
+};
 
 use super::{Declaration, VisionExecution, VisionInput, VisionModule};
 
@@ -120,7 +122,9 @@ impl PreparedVisionExecution {
     pub(super) fn from_component(
         declaration: Declaration,
         source: SharedCheckpointSource,
-        component: &eredu_runtime::PreparedComponent<Arc<eredu_runtime::ComponentDefinition>>,
+        component: &oi_kit_inference_runtime::PreparedComponent<
+            Arc<oi_kit_inference_runtime::ComponentDefinition>,
+        >,
     ) -> Result<Self, Error> {
         let group = component
             .description()
@@ -157,7 +161,7 @@ impl PreparedVisionExecution {
     #[cfg(feature = "audio")]
     pub(in crate::lfm3) fn validate_device_window(
         &self,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<(), Error> {
         let limits = residency.offload().map_err(Error::backend_source)?;
         if let Some(budget) = limits.device_budget_bytes() {
@@ -175,17 +179,20 @@ impl PreparedVisionExecution {
     pub fn bind<B, M>(
         self,
         context: &<B::Tensor as Tensor>::Context,
-        residency: eredu_runtime::LayerWeightResidency,
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
         mechanisms: &M,
-    ) -> Result<PolicyVision<B, M::UnitPolicy<VisionModule<B>>>, eredu_core::BackendFailure>
+    ) -> Result<
+        PolicyVision<B, M::UnitPolicy<VisionModule<B>>>,
+        oi_kit_inference_core::BackendFailure,
+    >
     where
         B: NeuralBackend,
-        M: eredu_runtime::ParameterUnitMechanisms<B>,
+        M: oi_kit_inference_runtime::ParameterUnitMechanisms<B>,
     {
-        use eredu_core::BackendFailure;
+        use oi_kit_inference_core::BackendFailure;
 
         let (declaration, source, addresses, bindings) = self.into_parts();
-        let (policy, _) = eredu_runtime::bind_parameter_units(
+        let (policy, _) = oi_kit_inference_runtime::bind_parameter_units(
             mechanisms,
             source,
             addresses.clone(),

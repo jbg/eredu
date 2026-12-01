@@ -1,6 +1,6 @@
 //! Immutable artifact declarations retained independently of execution policy.
 use super::*;
-use eredu_checkpoint::recipe::{ArtifactCatalog, RecipeCatalog, RecipeInferenceCache};
+use oi_kit_inference_checkpoint::recipe::{ArtifactCatalog, RecipeCatalog, RecipeInferenceCache};
 
 /// Canonical parameters and recipes for an exact admitted language-model artifact.
 /// This contract exposes metadata only; it retains no readable checkpoint source,
@@ -16,7 +16,7 @@ pub struct NormalizedArtifactPreparation {
 }
 impl NormalizedArtifactPreparation {
     pub(crate) fn from_parameters(
-        metadata: BTreeMap<String, eredu_checkpoint::store::TensorMetadata>,
+        metadata: BTreeMap<String, oi_kit_inference_checkpoint::store::TensorMetadata>,
         physical: BTreeMap<String, ReplicatedTextPhysicalSource>,
         parameters: FinalizedMaterializationParameters,
     ) -> Self {
@@ -63,7 +63,9 @@ impl NormalizedArtifactPreparation {
         &self.parameters.0
     }
     /// Family-authored transformations before request-specific selection.
-    pub fn recipes(&self) -> &BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe> {
+    pub fn recipes(
+        &self,
+    ) -> &BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe> {
         &self.parameters.1
     }
 }
@@ -75,13 +77,15 @@ pub(crate) struct ArtifactRecipeCatalog {
     recipes: RecipeInferenceCache,
 }
 impl ArtifactRecipeCatalog {
-    fn check_key(&self, key: &str) -> Result<(), eredu_checkpoint::store::StoreError> {
+    fn check_key(&self, key: &str) -> Result<(), oi_kit_inference_checkpoint::store::StoreError> {
         if self
             .allowed_keys
             .as_ref()
             .is_some_and(|keys| !keys.contains(key))
         {
-            return Err(eredu_checkpoint::store::StoreError::UnknownTensor { key: key.into() });
+            return Err(
+                oi_kit_inference_checkpoint::store::StoreError::UnknownTensor { key: key.into() },
+            );
         }
         Ok(())
     }
@@ -90,7 +94,10 @@ impl RecipeCatalog for ArtifactRecipeCatalog {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.check_key(key)?;
         self.source.source_metadata(key)
     }
@@ -162,7 +169,7 @@ pub(super) fn normalize(
             ) {
                 (Some(architecture), None, None) => {
                     let mut schema = architecture.checkpoint().clone();
-                    let keep = |tensor: &eredu_checkpoint::schema::SafetensorsTensorConstraint| {
+                    let keep = |tensor: &oi_kit_inference_checkpoint::schema::SafetensorsTensorConstraint| {
                         !plan.replaces_media_parameter(&tensor.key)
                     };
                     schema.common_tensors.retain(keep);
@@ -206,7 +213,7 @@ pub(super) fn normalize(
                             .validated_gguf()
                             .and_then(|validated| {
                                 validated.companion(
-                                    &eredu_core::artifact::ArtifactCompanionRole::MediaProjector,
+                                    &oi_kit_inference_core::artifact::ArtifactCompanionRole::MediaProjector,
                                 )
                             })
                             .ok_or_else(|| {
@@ -308,7 +315,7 @@ pub(super) fn nonparameter_sources(
     normalized: &NormalizedArtifactPreparation,
 ) -> BTreeSet<String> {
     fn safetensors(
-        schema: &eredu_checkpoint::schema::SafetensorsCheckpointPlan,
+        schema: &oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan,
     ) -> BTreeSet<String> {
         schema
             .common_tensors
@@ -323,8 +330,8 @@ pub(super) fn nonparameter_sources(
             .filter(|t| {
                 matches!(
                     t.role,
-                    eredu_checkpoint::schema::TensorRole::ArtifactMetadata
-                        | eredu_checkpoint::schema::TensorRole::RecipeInput
+                    oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata
+                        | oi_kit_inference_checkpoint::schema::TensorRole::RecipeInput
                 )
             })
             .flat_map(|t| std::iter::once(t.key.clone()).chain(t.aliases.clone()))
@@ -373,9 +380,9 @@ pub(super) fn nonparameter_sources(
 }
 #[derive(Debug)]
 pub(super) struct InspectionCheckpointSource {
-    pub(super) recipes: eredu_checkpoint::recipe::RecipeInferenceCache,
-    pub(super) metadata: BTreeMap<String, eredu_checkpoint::store::TensorMetadata>,
-    pub(super) backend: eredu_checkpoint::store::WeightStoreBackend,
+    pub(super) recipes: oi_kit_inference_checkpoint::recipe::RecipeInferenceCache,
+    pub(super) metadata: BTreeMap<String, oi_kit_inference_checkpoint::store::TensorMetadata>,
+    pub(super) backend: oi_kit_inference_checkpoint::store::WeightStoreBackend,
 }
 
 impl ArtifactCatalog for InspectionCheckpointSource {
@@ -386,9 +393,12 @@ impl ArtifactCatalog for InspectionCheckpointSource {
     fn source_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.metadata.get(key).cloned().ok_or_else(|| {
-            eredu_checkpoint::store::StoreError::UnknownTensor {
+            oi_kit_inference_checkpoint::store::StoreError::UnknownTensor {
                 key: key.to_owned(),
             }
         })
@@ -396,17 +406,21 @@ impl ArtifactCatalog for InspectionCheckpointSource {
 
     fn source_backend(
         &self,
-    ) -> Result<eredu_checkpoint::store::WeightStoreBackend, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::WeightStoreBackend,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         Ok(self.backend)
     }
     fn source_provenance(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorSourceProvenance, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorSourceProvenance,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         let m = self.source_metadata(key)?;
-        Ok(eredu_checkpoint::store::TensorSourceProvenance {
+        Ok(oi_kit_inference_checkpoint::store::TensorSourceProvenance {
             catalog_key: key.into(),
             physical_tensor: key.into(),
             output: key.into(),
@@ -419,7 +433,10 @@ impl RecipeCatalog for InspectionCheckpointSource {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.source_metadata(key)
     }
     fn recipe_cache(&self) -> Option<&RecipeInferenceCache> {
@@ -428,12 +445,15 @@ impl RecipeCatalog for InspectionCheckpointSource {
 }
 
 #[derive(Debug)]
-struct GgufInspectionCatalog(eredu_checkpoint::gguf_store::GgufCatalog);
+struct GgufInspectionCatalog(oi_kit_inference_checkpoint::gguf_store::GgufCatalog);
 impl RecipeCatalog for GgufInspectionCatalog {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.0.metadata(key)
     }
 }
@@ -444,21 +464,28 @@ impl ArtifactCatalog for GgufInspectionCatalog {
     fn source_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.0.metadata(key)
     }
     fn source_provenance(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorSourceProvenance, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorSourceProvenance,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.0.source_provenance(key)
     }
     fn source_backend(
         &self,
-    ) -> Result<eredu_checkpoint::store::WeightStoreBackend, eredu_checkpoint::store::StoreError>
-    {
-        Ok(eredu_checkpoint::store::WeightStoreBackend::Gguf)
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::WeightStoreBackend,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
+        Ok(oi_kit_inference_checkpoint::store::WeightStoreBackend::Gguf)
     }
 }
 #[derive(Debug)]
@@ -467,7 +494,10 @@ impl RecipeCatalog for CompositeInspectionCatalog {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.source_metadata(key)
     }
 }
@@ -478,34 +508,49 @@ impl ArtifactCatalog for CompositeInspectionCatalog {
     fn source_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.0
             .iter()
             .find_map(|c| c.source_metadata(key).ok())
-            .ok_or_else(|| eredu_checkpoint::store::StoreError::UnknownTensor { key: key.into() })
+            .ok_or_else(
+                || oi_kit_inference_checkpoint::store::StoreError::UnknownTensor {
+                    key: key.into(),
+                },
+            )
     }
     fn source_provenance(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorSourceProvenance, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorSourceProvenance,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.0
             .iter()
             .find_map(|c| c.source_provenance(key).ok())
-            .ok_or_else(|| eredu_checkpoint::store::StoreError::UnknownTensor { key: key.into() })
+            .ok_or_else(
+                || oi_kit_inference_checkpoint::store::StoreError::UnknownTensor {
+                    key: key.into(),
+                },
+            )
     }
     fn source_backend(
         &self,
-    ) -> Result<eredu_checkpoint::store::WeightStoreBackend, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::WeightStoreBackend,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         let mut kinds = self.0.iter().map(|c| c.source_backend());
         let first = kinds
             .next()
             .transpose()?
-            .unwrap_or(eredu_checkpoint::store::WeightStoreBackend::Composite);
+            .unwrap_or(oi_kit_inference_checkpoint::store::WeightStoreBackend::Composite);
         for kind in kinds {
             if kind? != first {
-                return Ok(eredu_checkpoint::store::WeightStoreBackend::Composite);
+                return Ok(oi_kit_inference_checkpoint::store::WeightStoreBackend::Composite);
             }
         }
         Ok(first)
@@ -522,15 +567,19 @@ impl ArtifactCatalog for ArtifactRecipeCatalog {
     }
     fn source_backend(
         &self,
-    ) -> Result<eredu_checkpoint::store::WeightStoreBackend, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::WeightStoreBackend,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.source.source_backend()
     }
     fn source_provenance(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorSourceProvenance, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorSourceProvenance,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         self.check_key(key)?;
         self.source.source_provenance(key)
     }
@@ -588,7 +637,7 @@ pub(crate) fn physical_catalog(
                 .filter(|(key, _)| resolution.source_keys().contains(*key))
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect(),
-            backend: eredu_checkpoint::store::WeightStoreBackend::Safetensors,
+            backend: oi_kit_inference_checkpoint::store::WeightStoreBackend::Safetensors,
         }),
         PhysicalArtifactPreparation::Gguf {
             checkpoint,
@@ -596,7 +645,7 @@ pub(crate) fn physical_catalog(
             resolution,
             ..
         } => Arc::new(GgufInspectionCatalog(
-            eredu_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(
+            oi_kit_inference_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(
                 checkpoint, resolution, mapping,
             )
             .map_err(|e| ReplicatedTextRequirementsError::InvalidArtifact(e.to_string()))?,
@@ -628,7 +677,7 @@ pub(super) fn safetensors_inspection_recipe_source(
 
 fn safetensors_inspection_catalog(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    selected: &eredu_checkpoint::validation::ResolvedCheckpointPlan,
+    selected: &oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan,
 ) -> Result<Arc<dyn ColdCatalog>, ReplicatedTextRequirementsError> {
     let mut metadata = BTreeMap::new();
     for key in selected.source_keys() {
@@ -643,7 +692,7 @@ fn safetensors_inspection_catalog(
             .map(|storage| std::path::PathBuf::from(&storage.member));
         metadata.insert(
             key.clone(),
-            eredu_checkpoint::store::TensorMetadata {
+            oi_kit_inference_checkpoint::store::TensorMetadata {
                 name: key.clone(),
                 logical_shape: descriptor.shape.clone(),
                 physical_shape: descriptor.shape.clone(),
@@ -659,24 +708,26 @@ fn safetensors_inspection_catalog(
     Ok(Arc::new(InspectionCheckpointSource {
         recipes: Default::default(),
         metadata,
-        backend: eredu_checkpoint::store::WeightStoreBackend::Safetensors,
+        backend: oi_kit_inference_checkpoint::store::WeightStoreBackend::Safetensors,
     }))
 }
 
 #[derive(Debug)]
 struct ParameterCatalog {
-    metadata: BTreeMap<String, eredu_checkpoint::store::TensorMetadata>,
+    metadata: BTreeMap<String, oi_kit_inference_checkpoint::store::TensorMetadata>,
     physical: BTreeMap<String, ReplicatedTextPhysicalSource>,
 }
 impl RecipeCatalog for ParameterCatalog {
     fn tensor_metadata(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError> {
-        self.metadata
-            .get(key)
-            .cloned()
-            .ok_or_else(|| eredu_checkpoint::store::StoreError::UnknownTensor { key: key.into() })
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorMetadata,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
+        self.metadata.get(key).cloned().ok_or_else(|| {
+            oi_kit_inference_checkpoint::store::StoreError::UnknownTensor { key: key.into() }
+        })
     }
 }
 impl ArtifactCatalog for ParameterCatalog {
@@ -685,29 +736,33 @@ impl ArtifactCatalog for ParameterCatalog {
     }
     fn source_backend(
         &self,
-    ) -> Result<eredu_checkpoint::store::WeightStoreBackend, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::WeightStoreBackend,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         Ok(
             if self
                 .physical
                 .values()
                 .any(|p| matches!(p.source_encoding(), SourceTensorEncoding::Gguf { .. }))
             {
-                eredu_checkpoint::store::WeightStoreBackend::Gguf
+                oi_kit_inference_checkpoint::store::WeightStoreBackend::Gguf
             } else {
-                eredu_checkpoint::store::WeightStoreBackend::Safetensors
+                oi_kit_inference_checkpoint::store::WeightStoreBackend::Safetensors
             },
         )
     }
     fn source_provenance(
         &self,
         key: &str,
-    ) -> Result<eredu_checkpoint::store::TensorSourceProvenance, eredu_checkpoint::store::StoreError>
-    {
+    ) -> Result<
+        oi_kit_inference_checkpoint::store::TensorSourceProvenance,
+        oi_kit_inference_checkpoint::store::StoreError,
+    > {
         let p = self.physical.get(key).ok_or_else(|| {
-            eredu_checkpoint::store::StoreError::UnknownTensor { key: key.into() }
+            oi_kit_inference_checkpoint::store::StoreError::UnknownTensor { key: key.into() }
         })?;
-        Ok(eredu_checkpoint::store::TensorSourceProvenance {
+        Ok(oi_kit_inference_checkpoint::store::TensorSourceProvenance {
             catalog_key: p.catalog_key().into(),
             physical_tensor: p.tensor().into(),
             backing_shard: Some(p.shard().to_owned()),
@@ -720,7 +775,7 @@ pub(super) fn safetensors_parameters(
     architecture: &crate::configuration::SafetensorsArchitecturePlan,
     catalog: &TensorCatalog,
     config: &EligibleConfig<'_>,
-    source_catalog: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    source_catalog: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
 ) -> Result<Vec<ReplicatedTextParameterRequirement>, ReplicatedTextRequirementsError> {
     let selected = architecture.checkpoint_resolution().ok_or_else(|| {
         ReplicatedTextRequirementsError::InvalidArtifact(
@@ -737,11 +792,11 @@ pub(super) fn safetensors_parameters(
 }
 
 fn safetensors_schema_parameters(
-    plan: &eredu_checkpoint::schema::SafetensorsCheckpointPlan,
-    selected: &eredu_checkpoint::validation::ResolvedCheckpointPlan,
+    plan: &oi_kit_inference_checkpoint::schema::SafetensorsCheckpointPlan,
+    selected: &oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan,
     catalog: &TensorCatalog,
     config: &EligibleConfig<'_>,
-    source_catalog: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    source_catalog: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
 ) -> Result<Vec<ReplicatedTextParameterRequirement>, ReplicatedTextRequirementsError> {
     let LinearParameterDeclarations {
         shapes: source_linear_shapes,
@@ -790,14 +845,14 @@ fn safetensors_schema_parameters(
                     .unwrap_or_else(|| companion.primary.clone());
                 let name = config.canonical_parameter_name(&constraint.key, &constraint.aliases);
                 let role = match companion.kind {
-                    eredu_checkpoint::schema::LinearCompanionKind::GlobalScale => {
-                        eredu_nn::LinearCompanionRole::GlobalScale
+                    oi_kit_inference_checkpoint::schema::LinearCompanionKind::GlobalScale => {
+                        oi_kit_inference_nn::LinearCompanionRole::GlobalScale
                     }
-                    eredu_checkpoint::schema::LinearCompanionKind::Scale => {
-                        eredu_nn::LinearCompanionRole::Scale
+                    oi_kit_inference_checkpoint::schema::LinearCompanionKind::Scale => {
+                        oi_kit_inference_nn::LinearCompanionRole::Scale
                     }
-                    eredu_checkpoint::schema::LinearCompanionKind::AffineBias => {
-                        eredu_nn::LinearCompanionRole::AffineBias
+                    oi_kit_inference_checkpoint::schema::LinearCompanionKind::AffineBias => {
+                        oi_kit_inference_nn::LinearCompanionRole::AffineBias
                     }
                 };
                 (name, (role, primary))
@@ -836,7 +891,7 @@ fn safetensors_schema_parameters(
     .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
     for constraint in &constraints {
         let canonical = config.canonical_parameter_name(&constraint.key, &constraint.aliases);
-        if constraint.role == eredu_checkpoint::schema::TensorRole::Companion
+        if constraint.role == oi_kit_inference_checkpoint::schema::TensorRole::Companion
             || declarations
                 .get(&canonical)
                 .is_some_and(|parameter| parameter.owner.is_some())
@@ -871,7 +926,7 @@ fn safetensors_schema_parameters(
             &mut declarations,
             name,
             *kind,
-            eredu_nn::ParameterId::new(primary).map_err(|error| {
+            oi_kit_inference_nn::ParameterId::new(primary).map_err(|error| {
                 ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
             })?,
         )
@@ -881,8 +936,8 @@ fn safetensors_schema_parameters(
     for constraint in constraints {
         if matches!(
             constraint.role,
-            eredu_checkpoint::schema::TensorRole::ArtifactMetadata
-                | eredu_checkpoint::schema::TensorRole::RecipeInput
+            oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata
+                | oi_kit_inference_checkpoint::schema::TensorRole::RecipeInput
         ) {
             continue;
         }
@@ -902,16 +957,16 @@ fn safetensors_schema_parameters(
             })
             .transpose()?;
         let presence = match (constraint.requirement, source.is_some()) {
-            (eredu_checkpoint::schema::TensorRequirement::Required, true) => {
+            (oi_kit_inference_checkpoint::schema::TensorRequirement::Required, true) => {
                 ReplicatedTextParameterPresence::Required
             }
-            (eredu_checkpoint::schema::TensorRequirement::Optional, true) => {
+            (oi_kit_inference_checkpoint::schema::TensorRequirement::Optional, true) => {
                 ReplicatedTextParameterPresence::OptionalPresent
             }
-            (eredu_checkpoint::schema::TensorRequirement::Optional, false) => {
+            (oi_kit_inference_checkpoint::schema::TensorRequirement::Optional, false) => {
                 ReplicatedTextParameterPresence::OptionalAbsent
             }
-            (eredu_checkpoint::schema::TensorRequirement::Required, false) => {
+            (oi_kit_inference_checkpoint::schema::TensorRequirement::Required, false) => {
                 return Err(ReplicatedTextRequirementsError::InvalidArtifact(format!(
                     "required admitted SafeTensors parameter {:?} has no source",
                     constraint.key
@@ -920,7 +975,7 @@ fn safetensors_schema_parameters(
         };
         let role = declared_parameter_role(
             &canonical,
-            constraint.role == eredu_checkpoint::schema::TensorRole::Companion,
+            constraint.role == oi_kit_inference_checkpoint::schema::TensorRole::Companion,
             &declarations,
         );
         let logical_shape = if let Some(shape) = declarations
@@ -953,7 +1008,8 @@ fn safetensors_schema_parameters(
         if let EligibleConfig::QwenHybrid(args) = config {
             if let Some(targets) = qwen_next_fused_targets(args, &canonical, &constraint.shape)? {
                 for (target, shape) in targets {
-                    let role = if constraint.role == eredu_checkpoint::schema::TensorRole::Companion
+                    let role = if constraint.role
+                        == oi_kit_inference_checkpoint::schema::TensorRole::Companion
                     {
                         ReplicatedTextParameterRole::FormatCompanion
                     } else {
@@ -1042,7 +1098,9 @@ fn safetensors_schema_parameters(
 }
 
 /// Source-only GGUF entries are admitted and retained without neural bindings.
-fn metadata_source_keys(plan: &eredu_checkpoint::schema::GgufCheckpointPlan) -> BTreeSet<&str> {
+fn metadata_source_keys(
+    plan: &oi_kit_inference_checkpoint::schema::GgufCheckpointPlan,
+) -> BTreeSet<&str> {
     plan.common_tensors
         .iter()
         .chain(
@@ -1054,8 +1112,8 @@ fn metadata_source_keys(plan: &eredu_checkpoint::schema::GgufCheckpointPlan) -> 
         .filter(|tensor| {
             matches!(
                 tensor.role,
-                eredu_checkpoint::schema::TensorRole::ArtifactMetadata
-                    | eredu_checkpoint::schema::TensorRole::RecipeInput
+                oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata
+                    | oi_kit_inference_checkpoint::schema::TensorRole::RecipeInput
             )
         })
         .flat_map(|tensor| {
@@ -1069,8 +1127,8 @@ fn gguf_parameter_geometry(
     name: &str,
     translated_shape: Vec<usize>,
     declarations: &BTreeMap<String, DeclaredParameter>,
-    recipes: &BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-    catalog: &(impl eredu_checkpoint::recipe::RecipeCatalog + ?Sized),
+    recipes: &BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    catalog: &(impl oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized),
 ) -> Result<(Vec<usize>, bool), ReplicatedTextRequirementsError> {
     let declaration = declarations.get(name).ok_or_else(|| {
         ReplicatedTextRequirementsError::InvalidArchitecture(format!(
@@ -1104,11 +1162,11 @@ fn gguf_parameter_geometry(
 }
 
 pub(super) fn gguf_parameters(
-    tensor_mapping: &[eredu_gguf::TranslatedTensorLayout],
+    tensor_mapping: &[oi_kit_inference_gguf::TranslatedTensorLayout],
     metadata_sources: &BTreeSet<&str>,
-    checkpoint: &eredu_gguf::Checkpoint,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
     config: &EligibleConfig<'_>,
-    source_catalog: &(impl eredu_checkpoint::recipe::ArtifactCatalog + ?Sized),
+    source_catalog: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
 ) -> Result<Vec<ReplicatedTextParameterRequirement>, ReplicatedTextRequirementsError> {
     let LinearParameterDeclarations {
         shapes: linear_shapes,
@@ -1154,16 +1212,18 @@ pub(super) fn gguf_parameters(
     }
     for (name, companion) in &converted_companions {
         let kind = match companion.kind {
-            eredu_gguf::LinearCompanionKind::Scale => eredu_nn::LinearCompanionRole::Scale,
-            eredu_gguf::LinearCompanionKind::AffineBias => {
-                eredu_nn::LinearCompanionRole::AffineBias
+            oi_kit_inference_gguf::LinearCompanionKind::Scale => {
+                oi_kit_inference_nn::LinearCompanionRole::Scale
+            }
+            oi_kit_inference_gguf::LinearCompanionKind::AffineBias => {
+                oi_kit_inference_nn::LinearCompanionRole::AffineBias
             }
         };
         register_declared_companion(
             &mut declarations,
             name,
             kind,
-            eredu_nn::ParameterId::new(&companion.primary).map_err(|error| {
+            oi_kit_inference_nn::ParameterId::new(&companion.primary).map_err(|error| {
                 ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
             })?,
         )
@@ -1327,9 +1387,11 @@ pub(super) fn gguf_parameters(
             .get(parameter.name())
             .map(|companion| {
                 let role = match companion.kind {
-                    eredu_gguf::LinearCompanionKind::Scale => eredu_nn::LinearCompanionRole::Scale,
-                    eredu_gguf::LinearCompanionKind::AffineBias => {
-                        eredu_nn::LinearCompanionRole::AffineBias
+                    oi_kit_inference_gguf::LinearCompanionKind::Scale => {
+                        oi_kit_inference_nn::LinearCompanionRole::Scale
+                    }
+                    oi_kit_inference_gguf::LinearCompanionKind::AffineBias => {
+                        oi_kit_inference_nn::LinearCompanionRole::AffineBias
                     }
                 };
                 (role, companion.primary.clone())

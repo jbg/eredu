@@ -1,7 +1,7 @@
 //! MLX implementation of the optional distributed-session contract.
 
-use eredu_core::checkpoint::TensorDtype;
-use eredu_core::{
+use oi_kit_inference_core::checkpoint::TensorDtype;
+use oi_kit_inference_core::{
     BackendError, CollectiveGroupId, CollectiveScope, DistributedCapabilities, DistributedSession,
     DistributedSessionDescriptor, Submission, ValueDescriptor,
 };
@@ -34,9 +34,10 @@ pub use consensus::MlxRealtimeConsensusTransport;
 pub use session::MlxDistributedSession;
 
 /// Initializes the Ring world from the process rank and hostfile.
-pub fn initialize_ring_world() -> Result<safemlx::distributed::Group, eredu_core::BackendFailure> {
+pub fn initialize_ring_world(
+) -> Result<safemlx::distributed::Group, oi_kit_inference_core::BackendFailure> {
     safemlx::distributed::Group::init(true, safemlx::distributed::Backend::Ring)
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
 }
 
 /// Opens an MLX Ring pipeline from the process rank and hostfile.
@@ -49,10 +50,10 @@ impl MlxRingTransport {
     }
 }
 
-impl eredu_core::communication::pipeline::NativePipelineWorld for MlxRingTransport {
+impl oi_kit_inference_core::communication::pipeline::NativePipelineWorld for MlxRingTransport {
     type Transport = NativeGroup;
 
-    fn open_world(&self) -> Result<Self::Transport, eredu_core::BackendFailure> {
+    fn open_world(&self) -> Result<Self::Transport, oi_kit_inference_core::BackendFailure> {
         initialize_ring_world()
     }
 

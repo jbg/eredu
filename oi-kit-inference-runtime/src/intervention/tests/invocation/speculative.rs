@@ -5,7 +5,7 @@ use crate::{
     },
     inspection::{with_speculative_activation, SpeculativeActivationObserver},
 };
-use eredu_core::speculative::{
+use oi_kit_inference_core::speculative::{
     SpeculativeActivationOrigin, SpeculativeActivationPhase as Phase, SpeculativeControlError,
 };
 
@@ -338,7 +338,7 @@ fn native_transform_failure_keeps_its_original_source_across_string_propagation(
 
 #[test]
 fn loaded_activation_authority_constructs_one_shared_run_and_tags_evidence() {
-    use eredu_core::speculative::{
+    use oi_kit_inference_core::speculative::{
         SpeculativeActivationDiscovery, SpeculativeActivationPlan, SpeculativeCaptureBinding,
         SPECULATIVE_ACTIVATION_SCHEMA_VERSION,
     };

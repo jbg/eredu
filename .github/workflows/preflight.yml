@@ -22,9 +22,9 @@ jobs:
       - name: Install the repository Rust toolchain
         run: rustup toolchain install
       - name: Check the Candle CPU facade
-        run: cargo check --locked -p eredu --no-default-features --features candle,image,audio,tensor-capture
+        run: cargo check --locked -p oi-kit-inference --no-default-features --features candle,image,audio,tensor-capture
       - name: Test Candle CPU through the CLI and facade
-        run: cargo test --locked -p eredu-cli --no-default-features --features candle,vision,realtime --test decisions
+        run: cargo test --locked -p oi-kit-inference-cli --no-default-features --features candle,vision,realtime --test decisions
 
   native:
     name: ${{ matrix.suite == 'portable' && 'Portable workspace' || format('Native {0}', matrix.suite) }}
@@ -86,38 +86,38 @@ jobs:
           hit: ${{ steps.cache.outputs.native-hit }}
       - name: Check standalone native backend
         if: matrix.suite == 'backend'
-        run: cargo check --locked -p eredu-backend-mlx --features metal,accelerate --all-targets
+        run: cargo check --locked -p oi-kit-inference-backend-mlx --features metal,accelerate --all-targets
       - name: Check Candle Metal facade and CLI
         if: matrix.suite == 'backend'
         run: |
-          cargo check --locked -p eredu -p eredu-cli --no-default-features \
-            --features eredu/candle-metal,eredu/tensor-capture,eredu-cli/candle-metal,eredu-cli/vision,eredu-cli/realtime
+          cargo check --locked -p oi-kit-inference -p oi-kit-inference-cli --no-default-features \
+            --features oi-kit-inference/candle-metal,oi-kit-inference/tensor-capture,oi-kit-inference-cli/candle-metal,oi-kit-inference-cli/vision,oi-kit-inference-cli/realtime
       - name: Test native CLI consumers
         if: ${{ !inputs.full && matrix.suite == 'backend' }}
-        run: cargo test --locked -p eredu-cli --no-default-features --features mlx,metal --timings
+        run: cargo test --locked -p oi-kit-inference-cli --no-default-features --features mlx,metal --timings
       - name: Test native workspace consumers
         if: inputs.full && matrix.suite == 'consumers'
         run: |
-          cargo test --locked -p eredu -p eredu-cli -p safemlx -p safemlx-sys -p safemlx-tests \
-            -p safemlx-internal-macros -p eredu-backend-mlx-macros -p eredu-ios --timings \
-            --features eredu-backend-mlx/metal,eredu-backend-mlx/accelerate -- \
+          cargo test --locked -p oi-kit-inference -p oi-kit-inference-cli -p safemlx -p safemlx-sys -p safemlx-tests \
+            -p safemlx-internal-macros -p oi-kit-inference-backend-mlx-macros -p oi-kit-inference-ios --timings \
+            --features oi-kit-inference-backend-mlx/metal,oi-kit-inference-backend-mlx/accelerate -- \
             --skip cpu_stream_creation_is_concurrent_safe \
             --skip async_eval_cpu_streams_are_concurrent_safe
       - name: Test portable workspace crates
         if: matrix.suite == 'portable'
         run: |
-          cargo test --locked -p eredu-gguf -p eredu-core -p eredu-text -p eredu-checkpoint \
-            -p eredu-nn -p eredu-nn-macros -p eredu-runtime -p eredu-architectures \
-            -p eredu-codec -p eredu-media -p eredu-evaluation --features eredu-architectures/image,eredu-architectures/audio,eredu-media/system-audio --timings
+          cargo test --locked -p oi-kit-inference-gguf -p oi-kit-inference-core -p oi-kit-inference-text -p oi-kit-inference-checkpoint \
+            -p oi-kit-inference-nn -p oi-kit-inference-nn-macros -p oi-kit-inference-runtime -p oi-kit-inference-architectures \
+            -p oi-kit-inference-codec -p oi-kit-inference-media -p oi-kit-inference-evaluation --features oi-kit-inference-architectures/image,oi-kit-inference-architectures/audio,oi-kit-inference-media/system-audio --timings
       - name: Test portable facade contracts
         if: matrix.suite == 'portable'
-        run: cargo test --locked -p eredu --no-default-features --test portable_facade --test backend_conformance
+        run: cargo test --locked -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance
       - name: Check portable recommendation APIs and CLI
         if: matrix.suite == 'portable'
         run: |
-          cargo check --locked -p eredu-recommendation --no-default-features
-          cargo check --locked -p eredu-recommendation --features cli --all-targets
-          cargo test --locked -p eredu-recommendation --features hub --doc
+          cargo check --locked -p oi-kit-inference-recommendation --no-default-features
+          cargo check --locked -p oi-kit-inference-recommendation --features cli --all-targets
+          cargo test --locked -p oi-kit-inference-recommendation --features hub --doc
       - name: Install validation tooling Python
         if: matrix.suite == 'portable'
         uses: actions/setup-python@v5
@@ -131,8 +131,8 @@ jobs:
       - name: Test native integration and documentation targets
         if: inputs.full && matrix.suite == 'backend'
         run: |
-          cargo test --locked -p eredu --no-default-features --features mlx,metal,distributed,image,audio --test chunked_prefill --test input_transfer --test realtime_observation --timings
-          cargo test --locked -p eredu-backend-mlx --features metal,accelerate --doc --timings
+          cargo test --locked -p oi-kit-inference --no-default-features --features mlx,metal,distributed,image,audio --test chunked_prefill --test input_transfer --test realtime_observation --timings
+          cargo test --locked -p oi-kit-inference-backend-mlx --features metal,accelerate --doc --timings
       - name: Test Ring release smoke contracts
         if: inputs.full && matrix.suite == 'backend'
         timeout-minutes: 20

@@ -1,18 +1,18 @@
 //! Mixture prediction and selected-component evaluation on shared unit traversal.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::tts_mog::{
     f32_shape, MogBlock, MogComponentBank, MogDimensions, MogPrediction, MogPredictionHead,
     MogSample, TtsError,
 };
 use super::tts_mog_specs::{Declaration, MogDeclaration};
-use eredu_core::BackendFailure;
-use eredu_nn::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, DistributedNeuralBackend, NeuralBackend, Parameterized, Tensor,
     TensorElementType,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -59,11 +59,11 @@ pub(crate) fn local_dimensions(
         declaration.components.low.weight.id.as_str(),
         declaration.components.low.rank,
     )?;
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |group| {
-            Ok::<_, TtsError>(eredu_runtime::ParameterGroupSelection::Logical(
+            Ok::<_, TtsError>(oi_kit_inference_runtime::ParameterGroupSelection::Logical(
                 group.partition_units().map(|_| {
                     if group.logical_name() == format!("{COMPONENTS}.low_rank") {
                         rank.clone()
@@ -351,7 +351,7 @@ fn declared_parameters(
         add(
             0,
             index,
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 format!("{}.norms", spec.root),
                 ParameterRole::Replicated,
                 None,
@@ -362,7 +362,7 @@ fn declared_parameters(
         add(
             0,
             index,
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 format!("{}.mlp", spec.root),
                 ParameterRole::FeedForwardIntermediate,
                 Some(spec.product.gate.output as usize),
@@ -388,7 +388,7 @@ fn declared_parameters(
     add(
         1,
         0,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             PREDICTION,
             ParameterRole::Replicated,
             None,
@@ -402,7 +402,7 @@ fn declared_parameters(
     add(
         2,
         0,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             COMPONENTS,
             ParameterRole::Replicated,
             None,
@@ -416,7 +416,7 @@ fn declared_parameters(
     add(
         2,
         0,
-        eredu_runtime::logical_parameter_group(
+        oi_kit_inference_runtime::logical_parameter_group(
             format!("{COMPONENTS}.low_rank"),
             ParameterRole::FeedForwardIntermediate,
             Some(rank),
@@ -452,9 +452,9 @@ impl<B: NeuralBackend> ComponentKernel<B> for MogKernel<B> {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, TtsError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, TtsError> {
         if state.global_layer_offset() != 0
             || *state.layout() != StatelessComponentState::state_layout()?
         {
@@ -462,7 +462,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for MogKernel<B> {
                 "MoG stateless layout differs from selected identity",
             ));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "nemotron_voicechat",
             "voicechat_mog",
             format!(
@@ -559,7 +559,7 @@ impl<B: NeuralBackend> ComponentEquations<B, StatelessComponentState> for MogKer
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut StatelessComponentState,
         _: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -628,7 +628,7 @@ impl<B: DistributedNeuralBackend> MogKernel<B> {
             "parallel MoG execution requires rank-local construction",
         ))?;
         let description = self.definition.parameters();
-        eredu_runtime::validate_tensor_parallel_layout(
+        oi_kit_inference_runtime::validate_tensor_parallel_layout(
             "voicechat.tts.mog",
             description,
             selected,
@@ -749,8 +749,8 @@ impl<B: DistributedNeuralBackend> MogKernel<B> {
     }
 }
 
-impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::StatelessComponentState>
-    for MogKernel<B>
+impl<B: DistributedNeuralBackend>
+    ParallelComponentKernel<B, oi_kit_inference_runtime::StatelessComponentState> for MogKernel<B>
 {
     fn begin_parallel<'a>(
         &mut self,
@@ -816,16 +816,16 @@ impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::Stat
 }
 
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<TtsError, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<TtsError, P>,
 ) -> TtsError {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -1002,7 +1002,7 @@ where
 }
 
 /// Bound Mog units and their optional tensor cohort.
-pub type BoundMog<B, P, C> = eredu_runtime::BoundStatelessComponent<
+pub type BoundMog<B, P, C> = oi_kit_inference_runtime::BoundStatelessComponent<
     ComponentAdapter<ComponentDefinition, MogKernel<B>>,
     B,
     P,
@@ -1019,7 +1019,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, MogUnit<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     let (runtime, cohort) = bound.parts_mut();
     if let Some(cohort) = cohort {
@@ -1045,7 +1045,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, MogUnit<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn dimensions(&self) -> MogDimensions {
         self.architecture().kernel().dimensions()

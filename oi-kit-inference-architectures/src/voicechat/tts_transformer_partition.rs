@@ -1,7 +1,7 @@
 //! Typed supplied-embedding transport for causal and character transformer stages.
 use super::*;
-use eredu_core::communication::BoundaryTensorDtype as Dtype;
-use eredu_runtime::{
+use oi_kit_inference_core::communication::BoundaryTensorDtype as Dtype;
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureBoundaryError, ArchitectureBoundaryValue,
     ArchitecturePartition, BoundaryTensorDimension as Dim, BoundaryTensorSpec,
     LayeredPartitionInput, LayeredPartitionOutput,
@@ -76,7 +76,7 @@ impl ArchitectureBoundary for TransformerBoundarySchema {
         &self,
         tensors: Vec<T>,
     ) -> Result<TransformerBoundary<T>, ArchitectureBoundaryError> {
-        eredu_runtime::validate_boundary_tensor_count(self, &tensors)?;
+        oi_kit_inference_runtime::validate_boundary_tensor_count(self, &tensors)?;
         let mut tensors = tensors.into_iter();
         Ok(TransformerBoundary {
             position: tensors.next().expect("validated count"),
@@ -398,7 +398,7 @@ impl<
         B: NeuralBackend,
         C: AttentionCache<B::Tensor> + RuntimeLayerState<B>,
         D: DerefMut<Target = [C]>,
-    > eredu_runtime::PartitionComponentKernel<B, TransformerRuntimeState<'_, B, C, D>>
+    > oi_kit_inference_runtime::PartitionComponentKernel<B, TransformerRuntimeState<'_, B, C, D>>
     for TransformerKernel<B>
 {
     type Boundary = TransformerBoundarySchema;
@@ -410,7 +410,7 @@ impl<
         input: LayeredPartitionInput<'_, B::Tensor, TransformerBoundary<B::Tensor>>,
         mask: Option<&B::Tensor>,
         state: &mut TransformerRuntimeState<'_, B, C, D>,
-        selected: eredu_runtime::ComponentPartitionContext<'_, B>,
+        selected: oi_kit_inference_runtime::ComponentPartitionContext<'_, B>,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, TransformerError> {
         if selected.first_state_ordinal != 0 {
             return Err(TransformerError::Configuration(

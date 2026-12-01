@@ -1,11 +1,11 @@
 //! Portable reservation and publication policy for immutable parameter storage.
 
 use super::*;
-use eredu_core::residency::{
+use oi_kit_inference_core::residency::{
     RealizedResidency, ResidencyCopyRequest, ResidencyLease, ResidencyLeaseOwner, ResidencyStorage,
     ResidencyTransferTicket, ResidentBindingAlias,
 };
-use eredu_core::{residency::parameter_binding::preflight_bindings, BackendFailure};
+use oi_kit_inference_core::{residency::parameter_binding::preflight_bindings, BackendFailure};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
 /// The portable residency controller paired with its native storage under
@@ -103,10 +103,12 @@ impl<M: ResidencyStorage> ResidencyOwner<M> {
         let ledger = control.ledger();
         let mut offload = ledger.telemetry();
         if let Some(retention) = control.conversion_retention() {
-            offload = offload.with_parameter_conversion_retention(eredu_core::Observed::exact(
-                vec![retention.report()],
-                "residency conversion admission ledger",
-            ));
+            offload = offload.with_parameter_conversion_retention(
+                oi_kit_inference_core::Observed::exact(
+                    vec![retention.report()],
+                    "residency conversion admission ledger",
+                ),
+            );
         }
         Ok(ResidencySnapshot {
             initialized: ledger.initialized(),
@@ -119,7 +121,7 @@ impl<M: ResidencyStorage> ResidencyOwner<M> {
     /// Assembles logical residency accounting and checkpoint source diagnostics.
     pub fn report(&self) -> Result<ResidencyReport, M::Error>
     where
-        M::Error: From<eredu_checkpoint::store::StoreError> + From<BackendFailure>,
+        M::Error: From<oi_kit_inference_checkpoint::store::StoreError> + From<BackendFailure>,
     {
         let snapshot = self.snapshot().map_err(BackendFailure::from_error)?;
         let unit_sources = self
@@ -257,7 +259,7 @@ pub trait ResidencyAccess {
             .iter()
             .filter(|id| {
                 plan.unit(id).is_some_and(|unit| {
-                    unit.policy() == eredu_core::residency::ResidencyPolicy::Pinned
+                    unit.policy() == oi_kit_inference_core::residency::ResidencyPolicy::Pinned
                 })
             })
             .cloned()
@@ -275,7 +277,9 @@ pub trait ResidencyAccess {
     }
 
     /// Retained pool limits before any parameter acquisition.
-    fn offload_config(&self) -> Result<eredu_core::residency::OffloadConfig, Self::Error> {
+    fn offload_config(
+        &self,
+    ) -> Result<oi_kit_inference_core::residency::OffloadConfig, Self::Error> {
         Ok(self.lock_storage()?.controller().ledger().plan().config())
     }
 

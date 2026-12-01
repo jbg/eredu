@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, sync::Arc};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     expert::{
         ExpertProjection, ExpertProjectionDtype, ExpertProjectionEncoding, ExpertSourceProjection,
     },
@@ -10,17 +10,17 @@ use eredu_checkpoint::{
     store::{RestrictedCheckpointSource, SharedCheckpointSource, TensorSelection},
     StoredDtype,
 };
-use eredu_core::residency::parameter_binding::{OffloadUnit, WeightBinding};
-use eredu_nn::{
+use oi_kit_inference_core::residency::parameter_binding::{OffloadUnit, WeightBinding};
+use oi_kit_inference_nn::{
     publish_parameter_replacements, Error, GatedProductGroupLayout, GatedProductPolicy,
     GroupScoring, GroupSelectionOrder, GroupedGatedProductSpec, GroupedNeuralBackend,
     GroupedProjectionSpec, ParameterSpec, Tensor, TopKGroupSelectionSpec, TopKGroupSelectorSpec,
 };
-use eredu_runtime::expert_residency::{
+use oi_kit_inference_runtime::expert_residency::{
     ExpertParameterRecipe, ExpertParameterRole, ExpertRealizationPlan, ExpertResidencyCatalog,
     ExpertResidencyDistribution, ExpertResidencyUnit,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     AddressableBankCatalog, AddressableBankDistribution, AddressableBankEntry,
     AddressableBankMemberPlacement, ExecutionGroupId, ParameterBankKey, ParameterBankLoadOptions,
 };
@@ -53,26 +53,30 @@ impl PreparedExpertBank {
         visitor: &V,
     ) -> Result<
         crate::routed_text::PlannedAddressableGatedProduct<B, V::Bank, V::Movement>,
-        eredu_core::BackendFailure,
+        oi_kit_inference_core::BackendFailure,
     >
     where
         B: GroupedNeuralBackend,
-        V: eredu_runtime::executable_binding::routed_session::RoutedStorage<B>,
+        V: oi_kit_inference_runtime::executable_binding::routed_session::RoutedStorage<B>,
     {
-        use eredu_core::BackendFailure;
+        use oi_kit_inference_core::BackendFailure;
         let support = visitor.row_lookup_support();
-        let rows =
-            eredu_runtime::SelectedRowLookups::select(Default::default(), options, 0, &support)
-                .map_err(BackendFailure::from_error)?;
+        let rows = oi_kit_inference_runtime::SelectedRowLookups::select(
+            Default::default(),
+            options,
+            0,
+            &support,
+        )
+        .map_err(BackendFailure::from_error)?;
         let bytes = self.catalog.expected_bytes.clone();
-        let storage = eredu_runtime::expert::prepare_selected_addressable_bank(
+        let storage = oi_kit_inference_runtime::expert::prepare_selected_addressable_bank(
             self.source,
             self.catalog,
             &rows,
             &support,
             &visitor.bank_materializer(),
         )?
-        .install::<eredu_runtime::residency::ResidencyDriver<V::BankMechanisms>>(
+        .install::<oi_kit_inference_runtime::residency::ResidencyDriver<V::BankMechanisms>>(
             visitor.bank_residency_context(),
         )
         .map_err(BackendFailure::from_error)?;
@@ -201,7 +205,7 @@ impl super::DecoderArithmetic {
 impl Text {
     pub(super) fn admit_expert_projection(
         &self,
-        source: &(impl eredu_checkpoint::recipe::RecipeCatalog + ?Sized),
+        source: &(impl oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized),
         layout: DecoderLayout,
         physical: usize,
         projection: &str,
@@ -216,9 +220,10 @@ impl Text {
             .stored_dtype
         {
             StoredDtype::U8 => match self.packed_expert_projections.get(&weight) {
-                Some(&eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, endian }) => {
-                    ExpertProjectionEncoding::Packed { ggml_type, endian }
-                }
+                Some(&oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
+                    ggml_type,
+                    endian,
+                }) => ExpertProjectionEncoding::Packed { ggml_type, endian },
                 _ => ExpertProjectionEncoding::NvFp4Amax {
                     scale: format!("{weight}_scale"),
                     amax: format!("{weight}_amax"),
@@ -260,7 +265,7 @@ impl Text {
         layout: DecoderLayout,
         physical: usize,
         projection: &str,
-    ) -> Result<eredu_checkpoint::LinearFormat, Error> {
+    ) -> Result<oi_kit_inference_checkpoint::LinearFormat, Error> {
         let name = self.expert_projection_name(physical, projection);
         let key = layout.parameter_key(&name)?;
         Ok(self
@@ -268,9 +273,10 @@ impl Text {
             .get(key.as_ref())
             .copied()
             .filter(|format| {
-                *format != eredu_checkpoint::LinearFormat::NvFp4 || self.direct_nvfp4_experts
+                *format != oi_kit_inference_checkpoint::LinearFormat::NvFp4
+                    || self.direct_nvfp4_experts
             })
-            .unwrap_or(eredu_checkpoint::LinearFormat::Dense))
+            .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense))
     }
 
     pub(super) fn grouped_expert_spec(
@@ -287,14 +293,14 @@ impl Text {
                     &name,
                     self.expert_linear_format(layout, physical, raw)?,
                     if raw == "w13" {
-                        eredu_nn::LinearRowLayout::equal_partitions(2)?
+                        oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?
                     } else {
-                        eredu_nn::LinearRowLayout::Contiguous
+                        oi_kit_inference_nn::LinearRowLayout::Contiguous
                     },
                 )?
                 .with_nvfp4_outer_factor(
                     self.expert_linear_format(layout, physical, raw)?
-                        == eredu_checkpoint::LinearFormat::NvFp4,
+                        == oi_kit_inference_checkpoint::LinearFormat::NvFp4,
                 )?,
             )
         };
@@ -306,7 +312,7 @@ impl Text {
             }
         }(self.mlp_gate_softcap, self.mlp_up_softcap)?;
         if self.expert_linear_format(layout, physical, "w2")?
-            == eredu_checkpoint::LinearFormat::Dense
+            == oi_kit_inference_checkpoint::LinearFormat::Dense
             && self.uses_q8_input(layout, &self.expert_projection_name(physical, "w2"))?
         {
             policy = policy.with_gguf_q8_down_input()?;
@@ -368,7 +374,7 @@ impl Text {
             parameter(&weight)?,
             crate::linear_format::standard_linear_format(
                 &weight,
-                eredu_checkpoint::LinearFormat::Dense,
+                oi_kit_inference_checkpoint::LinearFormat::Dense,
             )?,
             selection,
         )?;
@@ -470,8 +476,9 @@ impl Text {
                 );
             }
         }
-        let rank = eredu_core::ParallelRankTopology::new(
-            eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(Error::backend_source)?,
+        let rank = oi_kit_inference_core::ParallelRankTopology::new(
+            oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
+                .map_err(Error::backend_source)?,
             0,
         )
         .map_err(Error::backend_source)?;
@@ -522,13 +529,13 @@ impl Text {
                 )?;
                 let key = self.expert_cache_name(physical, part);
                 if self.expert_linear_format(layout, physical, projection)?
-                    == eredu_checkpoint::LinearFormat::NvFp4
+                    == oi_kit_inference_checkpoint::LinearFormat::NvFp4
                 {
                     let [words, scales, global] = recipe
                         .packed_nvfp4_members(if projection == "w13" { 2 } else { 1 })
                         .map_err(Error::backend_source)?;
                     use crate::linear_format::standard_expert_companion_name as companion;
-                    use eredu_nn::LinearCompanionRole as Role;
+                    use oi_kit_inference_nn::LinearCompanionRole as Role;
                     outputs.insert(companion(&key, Role::Scale), scales);
                     outputs.insert(companion(&key, Role::GlobalScale), global);
                     outputs.insert(key, words);

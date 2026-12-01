@@ -1,6 +1,6 @@
 //! Host-only identity results for an admitted empty selection, after reservation.
 use super::*;
-use eredu_core::{checkpoint::TensorDtype, TensorObservation, TensorObservationData};
+use oi_kit_inference_core::{checkpoint::TensorDtype, TensorObservation, TensorObservationData};
 
 pub(super) fn empty_payload(
     transform: &CaptureTransform,

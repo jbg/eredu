@@ -1,8 +1,10 @@
 //! Published Conformer source encodings and singleton-axis recipes over typed owners.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::perception_specs::PerceptionDeclaration;
-use eredu_gguf::GgmlType;
-use eredu_nn::{DeclareLogicalParameters, LayerNormalizationConstructionSpec, ParameterSpec};
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::{
+    DeclareLogicalParameters, LayerNormalizationConstructionSpec, ParameterSpec,
+};
 use std::collections::{BTreeMap, BTreeSet};
 pub(super) fn released(
     out: &mut Vec<ReleasedTensor>,

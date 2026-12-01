@@ -1,7 +1,7 @@
 use super::*;
-use eredu_core::capture::*;
+use oi_kit_inference_core::capture::*;
 #[cfg(feature = "tensor-capture")]
-use eredu_core::intervention::*;
+use oi_kit_inference_core::intervention::*;
 
 #[cfg(feature = "tensor-capture")]
 thread_local! { static CONTENT_DISCOVERY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
@@ -23,12 +23,12 @@ pub(super) fn content_discovery_calls() -> usize {
 pub(super) struct State {
     pub sampling: Sampling,
     #[cfg(feature = "tensor-capture")]
-    pub capture: Option<eredu_runtime::capture::CaptureSession>,
+    pub capture: Option<oi_kit_inference_runtime::capture::CaptureSession>,
 }
 
 #[derive(Clone, Default)]
 pub(super) struct Sampling {
-    pub mode: eredu_core::decoding::DecodingMode,
+    pub mode: oi_kit_inference_core::decoding::DecodingMode,
     pub mode_context_ready: bool,
     pub mode_candidates: std::collections::VecDeque<u32>,
     pub mode_suffix: Vec<u32>,
@@ -42,7 +42,7 @@ pub(super) struct Sampling {
 
 #[cfg(feature = "tensor-capture")]
 pub(super) fn discovery() -> CaptureDiscovery {
-    let path = eredu_core::MODEL_LOGITS_OBSERVATION_PATH.to_owned();
+    let path = oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.to_owned();
     let capabilities = CaptureCapabilities {
         transformations: vec![
             CaptureTransformKind::Summary,
@@ -54,44 +54,44 @@ pub(super) fn discovery() -> CaptureDiscovery {
     };
     CaptureDiscovery {
         artifact_identity: "conformance-mock-artifact".into(),
-        catalog: eredu_core::ObservationCatalog {
+        catalog: oi_kit_inference_core::ObservationCatalog {
             schema_version: 1,
-            completeness: eredu_core::DescriptionCompleteness::Complete,
-            points: vec![eredu_core::ObservationPoint {
+            completeness: oi_kit_inference_core::DescriptionCompleteness::Complete,
+            points: vec![oi_kit_inference_core::ObservationPoint {
                 path: path.clone(),
                 node_id: "output".into(),
                 meaning: "mock logits".into(),
-                value_type: eredu_core::ObservationValueType::Tensor,
-                dtype: eredu_core::ObservationDtype::Floating,
+                value_type: oi_kit_inference_core::ObservationValueType::Tensor,
+                dtype: oi_kit_inference_core::ObservationDtype::Floating,
                 axes: Some(vec![
-                    eredu_core::TensorAxis {
+                    oi_kit_inference_core::TensorAxis {
                         name: "batch".into(),
-                        dimension: eredu_core::SymbolicDimension::Batch,
+                        dimension: oi_kit_inference_core::SymbolicDimension::Batch,
                     },
-                    eredu_core::TensorAxis {
+                    oi_kit_inference_core::TensorAxis {
                         name: "sequence".into(),
-                        dimension: eredu_core::SymbolicDimension::Sequence,
+                        dimension: oi_kit_inference_core::SymbolicDimension::Sequence,
                     },
-                    eredu_core::TensorAxis {
+                    oi_kit_inference_core::TensorAxis {
                         name: "vocabulary".into(),
-                        dimension: eredu_core::SymbolicDimension::Known(1),
+                        dimension: oi_kit_inference_core::SymbolicDimension::Known(1),
                     },
                 ]),
                 prefill: true,
                 decode: true,
-                requirements: vec![eredu_core::ObservationRequirement::ActivationHooks],
-                position: eredu_core::ObservationPosition::BeforeIntervention,
+                requirements: vec![oi_kit_inference_core::ObservationRequirement::ActivationHooks],
+                position: oi_kit_inference_core::ObservationPosition::BeforeIntervention,
                 retained_bytes: None,
                 host_bytes: None,
             }],
         },
-        support: eredu_core::ObservationSupportReport {
+        support: oi_kit_inference_core::ObservationSupportReport {
             schema_version: 1,
             capture: capabilities,
-            points: vec![eredu_core::ObservationSupport {
+            points: vec![oi_kit_inference_core::ObservationSupport {
                 path,
-                prefill: eredu_core::ObservationSupportStatus::Supported,
-                decode: eredu_core::ObservationSupportStatus::Supported,
+                prefill: oi_kit_inference_core::ObservationSupportStatus::Supported,
+                decode: oi_kit_inference_core::ObservationSupportStatus::Supported,
                 floating_to_f32: true,
             }],
         },
@@ -110,9 +110,11 @@ pub(super) fn cost(shape: &[u64]) -> Result<CaptureUsage, CaptureError> {
 
 #[cfg(feature = "tensor-capture")]
 pub(super) fn validate(plan: &AdmittedCapturePlan) -> Result<(), CaptureError> {
-    eredu_runtime::capture::validate_session(plan, &discovery().declarations(), |shape, _, _| {
-        cost(shape)
-    })
+    oi_kit_inference_runtime::capture::validate_session(
+        plan,
+        &discovery().declarations(),
+        |shape, _, _| cost(shape),
+    )
 }
 
 #[cfg(feature = "tensor-capture")]
@@ -121,7 +123,7 @@ struct Mechanism;
 #[cfg(feature = "tensor-capture")]
 struct SpeculativeProvider;
 #[cfg(feature = "tensor-capture")]
-impl eredu_runtime::capture::CaptureBackendProvider for SpeculativeProvider {
+impl oi_kit_inference_runtime::capture::CaptureBackendProvider for SpeculativeProvider {
     type Tensor = Value;
     type Error = MockError;
     type Backend<'a> = Mechanism;
@@ -131,9 +133,9 @@ impl eredu_runtime::capture::CaptureBackendProvider for SpeculativeProvider {
 }
 
 #[cfg(feature = "tensor-capture")]
-type InternalObserver = eredu_runtime::capture::SpeculativeCaptureObserver<
+type InternalObserver = oi_kit_inference_runtime::capture::SpeculativeCaptureObserver<
     SpeculativeProvider,
-    fn(&eredu_runtime::capture::CaptureExecutionError<MockError>) -> MockError,
+    fn(&oi_kit_inference_runtime::capture::CaptureExecutionError<MockError>) -> MockError,
 >;
 
 #[cfg(feature = "tensor-capture")]
@@ -141,41 +143,51 @@ pub(super) struct InternalCapture(InternalObserver);
 #[cfg(feature = "tensor-capture")]
 impl InternalCapture {
     pub fn new(
-        plan: &eredu_core::speculative::AdmittedSpeculativeActivations,
-        request: eredu_core::SpeculativeRequestId,
+        plan: &oi_kit_inference_core::speculative::AdmittedSpeculativeActivations,
+        request: oi_kit_inference_core::SpeculativeRequestId,
     ) -> Result<Option<Self>, CaptureError> {
-        fn error(error: &eredu_runtime::capture::CaptureExecutionError<MockError>) -> MockError {
+        fn error(
+            error: &oi_kit_inference_runtime::capture::CaptureExecutionError<MockError>,
+        ) -> MockError {
             MockError::Capture(error.to_string())
         }
         Ok(
-            eredu_runtime::capture::SpeculativeCaptureObserver::from_admitted(
+            oi_kit_inference_runtime::capture::SpeculativeCaptureObserver::from_admitted(
                 plan,
                 SpeculativeProvider,
-                error as fn(&eredu_runtime::capture::CaptureExecutionError<MockError>) -> MockError,
+                error
+                    as fn(
+                        &oi_kit_inference_runtime::capture::CaptureExecutionError<MockError>,
+                    ) -> MockError,
                 request,
                 std::sync::Arc::new(Estimates),
             )?
             .map(Self),
         )
     }
-    pub fn origin(&mut self, origin: Option<eredu_core::speculative::SpeculativeActivationOrigin>) {
-        use eredu_runtime::inspection::SpeculativeActivationObserver;
+    pub fn origin(
+        &mut self,
+        origin: Option<oi_kit_inference_core::speculative::SpeculativeActivationOrigin>,
+    ) {
+        use oi_kit_inference_runtime::inspection::SpeculativeActivationObserver;
         self.0.set_activation_origin(origin);
     }
-    pub fn take(&mut self) -> Option<eredu_core::speculative::SpeculativeActivationCapture> {
-        use eredu_runtime::inspection::SpeculativeActivationObserver;
+    pub fn take(
+        &mut self,
+    ) -> Option<oi_kit_inference_core::speculative::SpeculativeActivationCapture> {
+        use oi_kit_inference_runtime::inspection::SpeculativeActivationObserver;
         self.0.take_activation_capture()
     }
-    pub fn error(&mut self) -> Option<eredu_core::speculative::SpeculativeControlError> {
-        use eredu_runtime::inspection::SpeculativeActivationObserver;
+    pub fn error(&mut self) -> Option<oi_kit_inference_core::speculative::SpeculativeControlError> {
+        use oi_kit_inference_runtime::inspection::SpeculativeActivationObserver;
         self.0.take_activation_error()
     }
     pub fn run(
         &mut self,
-        phase: eredu_core::speculative::SpeculativeActivationPhase,
+        phase: oi_kit_inference_core::speculative::SpeculativeActivationPhase,
         sequence: usize,
     ) -> Result<f32, MockError> {
-        eredu_runtime::inspection::with_speculative_activation(
+        oi_kit_inference_runtime::inspection::with_speculative_activation(
             Some(&mut self.0),
             phase,
             sequence,
@@ -184,9 +196,9 @@ impl InternalCapture {
                     shape: vec![1, sequence as u64, 1],
                     scale: 1.0,
                 };
-                eredu_runtime::observe_and_intervene(
+                oi_kit_inference_runtime::observe_and_intervene(
                     observer.unwrap(),
-                    eredu_core::MODEL_LOGITS_OBSERVATION_PATH,
+                    oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
                     &value,
                 )
                 .map(|value| value.scale)
@@ -270,17 +282,17 @@ impl State {
             capture
                 .begin_step(phase, self.sampling.prediction)
                 .map_err(|e| MockError::Capture(e.to_string()))?;
-            use eredu_runtime::ActivationObserver;
-            let mut observer = eredu_runtime::intervention::CaptureObserver::new(
+            use oi_kit_inference_runtime::ActivationObserver;
+            let mut observer = oi_kit_inference_runtime::intervention::CaptureObserver::new(
                 capture,
                 Mechanism,
-                |error: eredu_runtime::capture::CaptureExecutionError<MockError>| {
+                |error: oi_kit_inference_runtime::capture::CaptureExecutionError<MockError>| {
                     MockError::Capture(error.to_string())
                 },
             );
-            observer.observe(eredu_core::MODEL_LOGITS_OBSERVATION_PATH, &value)?;
+            observer.observe(oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH, &value)?;
             if let Some(effective) =
-                observer.intervene(eredu_core::MODEL_LOGITS_OBSERVATION_PATH, &value)?
+                observer.intervene(oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH, &value)?
             {
                 value = effective;
             }
@@ -422,19 +434,19 @@ impl InterventionEstimator for Estimates {
 pub(super) fn intervention_discovery(session: &str) -> InterventionDiscovery {
     let capture = discovery();
     InterventionDiscovery {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         artifact_identity: capture.artifact_identity,
         session_identity: Some(session.into()),
         points: vec![InterventionPoint {
-            path: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+            path: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
             node_id: "output".into(),
             stage: InterventionStage::LogitsBeforeSampling,
             axes: capture.catalog.points[0].axes.clone().unwrap(),
             dtypes: vec![InterventionDtype::Float32],
             operations: vec![InterventionKind::Zero, InterventionKind::Scale],
             score_stages: vec![],
-            prefill: eredu_core::ObservationSupportStatus::Supported,
-            decode: eredu_core::ObservationSupportStatus::Supported,
+            prefill: oi_kit_inference_core::ObservationSupportStatus::Supported,
+            decode: oi_kit_inference_core::ObservationSupportStatus::Supported,
             conditions: vec![],
             routed_units: None,
             routing: None,
@@ -451,11 +463,11 @@ pub(super) fn plan() -> CapturePlan {
         encoded_bytes: 1_000_000,
     };
     CapturePlan {
-        schema_version: eredu_core::capture::CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        schema_version: oi_kit_inference_core::capture::CAPTURE_SCHEMA_VERSION,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: vec![CaptureSelection {
             id: "summary".into(),
-            path: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+            path: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
             schedule: CaptureSchedule::default(),
             slices: vec![],
             transform: CaptureTransform::Summary,
@@ -472,10 +484,10 @@ pub(super) fn plan() -> CapturePlan {
 #[cfg(feature = "tensor-capture")]
 pub(super) fn intervention_plan(factor: f32) -> InterventionPlan {
     InterventionPlan {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         operations: vec![InterventionOperation {
             id: "scale-logits".into(),
-            target: eredu_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
+            target: oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH.into(),
             schedule: CaptureSchedule::default(),
             slices: vec![],
             action: InterventionAction::Scale {
@@ -490,7 +502,7 @@ pub(super) fn intervention_plan(factor: f32) -> InterventionPlan {
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes() {
-    use eredu::api::{ObservedGenerationEvent as Event, TraceLimits};
+    use oi_kit_inference::api::{ObservedGenerationEvent as Event, TraceLimits};
     use std::ops::ControlFlow;
     let words = WordLevel::builder()
         .vocab(
@@ -546,7 +558,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
     let baseline = model
         .session()
         .generate(GenerationRequest {
-            output_mode: eredu::api::OutputMode::Semantic,
+            output_mode: oi_kit_inference::api::OutputMode::Semantic,
             control_handle: None,
             input: PreparedChatInput::rendered_prompt(&chat),
             settings,
@@ -590,7 +602,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
                 }
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(output.token_ids, baseline.token_ids);
@@ -619,7 +631,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
                 }
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(unchanged.token_ids, baseline.token_ids);
@@ -644,7 +656,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
                 records.push(r);
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic
+            oi_kit_inference::api::OutputMode::Semantic
         )
         .is_err());
     assert!(records.iter().any(
@@ -659,7 +671,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
         let prepared = model
             .prepare_intervened_chat(&chat, settings, plan(), intervention_plan(1.0), limits)
             .unwrap();
-        let cancellation = eredu_core::GenerationCancellationToken::new();
+        let cancellation = oi_kit_inference_core::GenerationCancellationToken::new();
         if pre_cancel {
             cancellation.cancel();
         }
@@ -678,7 +690,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
                         ControlFlow::Continue(())
                     }
                 },
-                eredu::api::OutputMode::Semantic,
+                oi_kit_inference::api::OutputMode::Semantic,
             )
             .unwrap();
         assert_eq!(output.finish_reason, FinishReason::Cancelled);
@@ -699,7 +711,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
                 }
                 ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         );
     }))
     .is_err());
@@ -714,7 +726,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
             &[],
             Default::default(),
             |_| ControlFlow::Continue(()),
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )
         .unwrap();
     assert_eq!(reused.token_ids, baseline.token_ids);
@@ -730,7 +742,7 @@ fn intervened_facade_keeps_outcomes_cancellation_failure_and_consumer_lifetimes(
                 &[],
                 Default::default(),
                 |_| ControlFlow::Continue(()),
-                eredu::api::OutputMode::Semantic
+                oi_kit_inference::api::OutputMode::Semantic
             )
             .unwrap()
             .token_ids,

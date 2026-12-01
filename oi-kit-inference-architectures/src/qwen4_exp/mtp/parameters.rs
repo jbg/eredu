@@ -1,7 +1,7 @@
 //! Prediction parameter ownership projected without backend allocation.
 use super::{PredictionSpec, PREDICTION_EXECUTION_GROUP};
-use eredu_nn::{DeclareLogicalParameters, Error};
-use eredu_runtime::{
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error};
+use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ExecutionGraph, ExecutionUnitLayout, MemberSharding,
     OwnedParameterGroupSpec, ParameterGroupOwner, ParameterRole,
 };
@@ -16,7 +16,7 @@ impl PredictionSpec {
         let layout =
             ExecutionUnitLayout::new(&graph, [self.units.len()]).map_err(Error::backend_source)?;
         let group = |name: &str, spec: &dyn DeclareLogicalParameters| {
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 name,
                 ParameterRole::Replicated,
                 None,

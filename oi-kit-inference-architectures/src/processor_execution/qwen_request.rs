@@ -1,6 +1,6 @@
 //! Retained Qwen request geometry. Planning performs no resize, normalization or packing.
 use super::*;
-use eredu_media::image::RgbResample;
+use oi_kit_inference_media::image::RgbResample;
 use std::borrow::Cow;
 
 pub(super) struct Request<'a> {
@@ -11,7 +11,7 @@ enum Step<'a> {
     Tokens(Cow<'a, [u32]>),
     Image(&'a RgbImage, QwenImagePlan),
     Video {
-        video: &'a eredu_core::Video,
+        video: &'a oi_kit_inference_core::Video,
         indices: Vec<usize>,
         transform: RgbTransformPlan,
         patches: QwenPatchPlan,
@@ -38,7 +38,7 @@ impl<'a> Request<'a> {
         request: &'a TokenizedMultimodalRequest,
         encode_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,
         budget: Option<ProcessorRequestBudget>,
-    ) -> Result<Self, ProcessorExecutionError<E, eredu_media::MediaError>> {
+    ) -> Result<Self, ProcessorExecutionError<E, oi_kit_inference_media::MediaError>> {
         // Bound planning itself before sampling-index vectors or timestamp callbacks.
         let mut resources = ProcessorRequestResources {
             planning_items: mul(request.segments().len() as u64, 24)?,
@@ -185,7 +185,7 @@ impl<'a> Request<'a> {
         transform: RgbTransformPlan,
         patches: QwenPatchPlan,
         frames: u64,
-    ) -> Result<u64, ProcessorExecutionError<E, eredu_media::MediaError>> {
+    ) -> Result<u64, ProcessorExecutionError<E, oi_kit_inference_media::MediaError>> {
         let invalid =
             || ProcessorExecutionError::Plan("invalid processor packing dimensions".into());
         let width = u32::try_from(transform.width).map_err(|_| invalid())?;
@@ -224,7 +224,7 @@ impl<'a> Request<'a> {
         self.resources.decoder_positions = add(self.resources.decoder_positions, positions)?;
         self.resources.output_tensor_bytes =
             add(self.resources.output_tensor_bytes, add(payload, 12)?)?;
-        let buffers = eredu_media::image::rgb_preparation_buffers(
+        let buffers = oi_kit_inference_media::image::rgb_preparation_buffers(
             source.width(),
             source.height(),
             width,
@@ -234,7 +234,7 @@ impl<'a> Request<'a> {
         let resize_peak = if transform.resample == RgbResample::AntialiasedBicubic {
             // The shared bound assumes a vertical-first intermediate. Include
             // the horizontal-first alternative used by antialiased cubic resize.
-            let horizontal = eredu_media::image::rgb_preparation_buffers(
+            let horizontal = oi_kit_inference_media::image::rgb_preparation_buffers(
                 source.height(),
                 source.width(),
                 height,

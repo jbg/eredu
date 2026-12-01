@@ -142,7 +142,7 @@ mod tests {
         dialect::{DialectParameters, DECLARATIVE_DIALECT},
         ParallelToolCallPolicy, ToolChoice,
     };
-    use eredu_core::generation::{FinishReason, SemanticEvent};
+    use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
     use serde_json::{json, Value};
 
     // Byte-token grammar fixtures; facade tests bind the published special IDs.

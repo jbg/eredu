@@ -1,7 +1,7 @@
 //! Pixtral image blocks and the released spatial projector.
 use super::{FamilyConfig, PixtralConfig};
 use crate::decoder::{ComponentInstrumentation, Config};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     Error, Index, LinearOperator, NeuralBackend, NormalizationOperator, Parameter, Parameterized,
     Tensor,
 };
@@ -153,11 +153,11 @@ impl<B: NeuralBackend> ImageEmbedding<B> {
             .element_type()
             .ok_or_else(|| Error::backend("unknown Pixtral patch projection precision"))?;
         let patches = input.patches.cast_float(element, context)?;
-        let hidden = eredu_nn::multimodal::project_flattened_patches(
+        let hidden = oi_kit_inference_nn::multimodal::project_flattened_patches(
             &patches,
             self.patch_weight.as_ref(),
             None,
-            eredu_nn::multimodal::FlattenedPatchSpec {
+            oi_kit_inference_nn::multimodal::FlattenedPatchSpec {
                 channels: vision.num_channels,
                 temporal: 1,
                 height: vision.patch_size,
@@ -220,18 +220,25 @@ impl<B: NeuralBackend> ImageProjector<B> {
         state: &ImageState<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
-        self.finish_observed(hidden, state, context, &mut eredu_runtime::NoopObserver)
+        self.finish_observed(
+            hidden,
+            state,
+            context,
+            &mut oi_kit_inference_runtime::NoopObserver,
+        )
     }
 
     /// Records and intervenes at the values consumed by the spatial projector.
-    pub fn finish_observed<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    pub fn finish_observed<
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+    >(
         &mut self,
         hidden: &B::Tensor,
         state: &ImageState<B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, Error> {
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let mut hooks = ComponentInstrumentation::new("model.multi_modal_projector", &mut observer);
         if hidden.shape() != [1, state.cosine.dim(2), self.config.hidden_size] {
             return Err(Error::backend("invalid Pixtral projector input"));
@@ -331,7 +338,7 @@ impl<B: NeuralBackend> ImageLayer<B> {
     pub fn new_parallel(
         config: &PixtralConfig,
         index: usize,
-        layout: &eredu_runtime::LocalModelLayout,
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let (heads, intermediate) =
@@ -378,7 +385,7 @@ impl<B: NeuralBackend> ImageLayer<B> {
             state,
             None,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     /// Executes selected head/channel shards and reduces their residual writes.
@@ -394,11 +401,13 @@ impl<B: NeuralBackend> ImageLayer<B> {
             state,
             Some(parallel),
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     /// Observes complete residual writes after any tensor-parallel reduction.
-    pub fn forward_observed<O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized>(
+    pub fn forward_observed<
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+    >(
         &mut self,
         hidden: &B::Tensor,
         state: &ImageState<B::Tensor>,
@@ -406,7 +415,7 @@ impl<B: NeuralBackend> ImageLayer<B> {
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
     ) -> Result<B::Tensor, Error> {
-        let mut observer = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut observer = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         let path = format!("model.vision_tower.transformer.layers.{}", self.index);
         let mut hooks = ComponentInstrumentation::new(&path, &mut observer);
         if hidden.shape() != [1, state.cosine.dim(2), self.width] {
@@ -447,7 +456,7 @@ impl<B: NeuralBackend> ImageLayer<B> {
                 )
             };
             attended.push(B::attention_with_sinks(
-                eredu_nn::AttentionRequest {
+                oi_kit_inference_nn::AttentionRequest {
                     queries: slice(&query)?,
                     keys: slice(&key)?,
                     values: slice(&value)?,
@@ -455,7 +464,7 @@ impl<B: NeuralBackend> ImageLayer<B> {
                     mask: None,
                     sinks: None,
                     softcap: None,
-                    arithmetic: eredu_nn::AttentionArithmetic::InputScores,
+                    arithmetic: oi_kit_inference_nn::AttentionArithmetic::InputScores,
                 },
                 context,
             )?);

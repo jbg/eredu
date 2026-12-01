@@ -1,7 +1,7 @@
 """Generate independent Phi-4 SafeTensors and GGUF fixtures with cached logits.
 
 Requires torch, transformers==4.48.3, safetensors and gguf==0.19.0.
-Usage: python transformers_reference.py /private/tmp/eredu-phi4-validation
+Usage: python transformers_reference.py /private/tmp/oi-kit-inference-phi4-validation
 """
 
 import json

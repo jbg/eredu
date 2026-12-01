@@ -4,7 +4,7 @@ use crate::{
     capture::SpeculativeCaptureTypes, execution_control::SnapshotEstimate,
     speculative::SpeculativeQueueMechanisms, BackendFailure, BoundedCompletion,
 };
-use eredu_nn::Tensor;
+use oi_kit_inference_nn::Tensor;
 
 type Queue<M> = <<M as EmbeddedPredictionOperators>::Tensor as Tensor>::Context;
 

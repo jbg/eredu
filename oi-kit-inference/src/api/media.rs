@@ -1,6 +1,6 @@
 //! Backend-neutral tokenizer and media-preparation facade.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     MediaBinding, MediaRequestError, MultimodalPreparationFailure, MultimodalPreparationSession,
     MultimodalRequest, TextExecutionSession, TextGenerationBackend,
 };
@@ -19,10 +19,10 @@ pub enum MultimodalPreparationError {
     Text(#[from] TextModelError),
     /// The selected artifact or companions cannot admit the requested modality.
     #[error(transparent)]
-    Capability(#[from] eredu_core::CapabilityError),
+    Capability(#[from] oi_kit_inference_core::CapabilityError),
     /// The selected backend could not preprocess the request.
     #[error("selected backend failed multimodal preparation: {0}")]
-    Backend(#[source] eredu_core::BackendFailure),
+    Backend(#[source] oi_kit_inference_core::BackendFailure),
 }
 
 impl<B: TextGenerationBackend, S: TextExecutionSession<B> + MultimodalPreparationSession<B>>
@@ -42,9 +42,9 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B> + MultimodalPreparatio
                     MultimodalPreparationError::Capability(error)
                 }
                 MultimodalPreparationFailure::Backend(error) => {
-                    MultimodalPreparationError::Backend(eredu_core::BackendFailure::from_error(
-                        error,
-                    ))
+                    MultimodalPreparationError::Backend(
+                        oi_kit_inference_core::BackendFailure::from_error(error),
+                    )
                 }
                 MultimodalPreparationFailure::Text(error) => {
                     MultimodalPreparationError::Text(error)

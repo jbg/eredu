@@ -1,6 +1,6 @@
 //! CPU spectral kernels over row-major Candle tensors.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     operation_geometry::{InverseRealFftGeometry, RealFftGeometry},
     Error, Tensor,
 };

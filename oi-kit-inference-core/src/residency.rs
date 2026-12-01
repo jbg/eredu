@@ -2833,7 +2833,7 @@ pub trait UnitRetirement {
 /// Native transfer and completion for any portable bounded unit.
 pub trait NativeBoundedUnits: UnitRetirement {
     /// Value supplied by the execution graph.
-    type Tensor: eredu_nn::Tensor;
+    type Tensor: oi_kit_inference_nn::Tensor;
     /// Execution context for the admitted target.
     type Context: ?Sized;
     /// Native parameter operations for the unit.
@@ -2888,7 +2888,9 @@ pub trait NativeBoundedUnits: UnitRetirement {
 }
 
 /// Native handles and completion for permanently retained units.
-pub trait NativeResidentUnits<B: eredu_nn::NeuralBackend, T>: UnitRetirement + Sized {
+pub trait NativeResidentUnits<B: oi_kit_inference_nn::NeuralBackend, T>:
+    UnitRetirement + Sized
+{
     /// Native module used by the portable resident owner.
     type Module<U: 'static>: std::ops::DerefMut<Target = U> + 'static;
     /// Native handle validation and assignment primitives.
@@ -2896,7 +2898,7 @@ pub trait NativeResidentUnits<B: eredu_nn::NeuralBackend, T>: UnitRetirement + S
     /// Orders the native transfer and reports its exact number of parameter units.
     fn order_resident_transfer(
         transfer: &T,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<usize, Self::Error>;
     /// Retains the materialized native values of one admitted unit.
     fn resident_weights(transfer: &T, ordinal: usize) -> Result<Vec<(String, <Self::Parameters as crate::checkpoint_mechanisms::CheckpointParameterBackend>::MaterializedWeight)>, Self::Error>;
@@ -2927,14 +2929,17 @@ pub trait CompactGroupBindings<T> {
     /// Returns physical binding names for this native operator.
     fn binding_names(&self) -> Vec<String>;
     /// Validates and binds the complete native tensor set.
-    fn bind_compact(&mut self, values: BTreeMap<String, T>) -> Result<(), eredu_nn::Error>;
+    fn bind_compact(
+        &mut self,
+        values: BTreeMap<String, T>,
+    ) -> Result<(), oi_kit_inference_nn::Error>;
 }
 
 /// Tensor access and completion for a portable addressable-bank owner.
 pub trait NativeBankMechanisms:
     ResidencyStorageMechanisms<
         Transfer: ResidencyTransferOrdering<
-            <<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+            <<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
             Error = Self::Error,
         >,
     > + Clone
@@ -2943,7 +2948,7 @@ pub trait NativeBankMechanisms:
     + 'static
 {
     /// Native neural operators used by this bank.
-    type Backend: eredu_nn::GroupedNeuralBackend;
+    type Backend: oi_kit_inference_nn::GroupedNeuralBackend;
     /// Failures in grouped construction, tensor access or residency.
     type BankError: std::error::Error
         + Send
@@ -2952,11 +2957,11 @@ pub trait NativeBankMechanisms:
         + From<Self::Error>
         + From<crate::parameters::ParameterError>
         + From<crate::BackendFailure>
-        + From<eredu_nn::Error>;
+        + From<oi_kit_inference_nn::Error>;
     /// Native scope that retains a loan through completion of its exact use.
     type Loan: ParameterLoan<
-        <Self::Backend as eredu_nn::NeuralBackend>::Tensor,
-        <<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        <Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor,
+        <<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         Error = Self::BankError,
     >;
 
@@ -2967,26 +2972,26 @@ pub trait NativeBankMechanisms:
         loan: &Self::Loan,
         index: usize,
         name: &str,
-    ) -> Result<<Self::Backend as eredu_nn::NeuralBackend>::Tensor, Self::BankError>;
+    ) -> Result<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor, Self::BankError>;
     /// Slices one leading row from a replacement parameter.
     fn replacement(
-        value: &<Self::Backend as eredu_nn::NeuralBackend>::Tensor,
+        value: &<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor,
         row: usize,
-        context: &<<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<<Self::Backend as eredu_nn::NeuralBackend>::Tensor, Self::BankError>;
+        context: &<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor, Self::BankError>;
     /// Concatenates already selected rows for the compact operator.
     fn concatenate(
-        values: &[<Self::Backend as eredu_nn::NeuralBackend>::Tensor],
-        context: &<<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<<Self::Backend as eredu_nn::NeuralBackend>::Tensor, Self::BankError>;
+        values: &[<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor],
+        context: &<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor, Self::BankError>;
     /// Opens native retention for the acquired and ordered transfer.
     fn begin_loan(
         transfer: Self::Transfer,
-        context: &<<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        context: &<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
     ) -> Result<Self::Loan, Self::BankError>;
     /// Combines completed read copies into a caller-owned tensor.
     fn assemble_members(
-        copies: Vec<<Self::Backend as eredu_nn::NeuralBackend>::Tensor>,
-        context: &<<Self::Backend as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-    ) -> Result<<Self::Backend as eredu_nn::NeuralBackend>::Tensor, Self::BankError>;
+        copies: Vec<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor>,
+        context: &<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+    ) -> Result<<Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor, Self::BankError>;
 }

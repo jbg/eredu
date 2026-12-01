@@ -84,8 +84,8 @@ Independent greedy runs also match the first nine predictions on each prompt.
 The `lfm3_q4k_reference` runner checks the artifact digest and reads the original
 Q4_K bytes of `blk.0.shortconv.in_proj.weight`. It reconstructs each weight
 directly from the encoded fields in F64 and computes the dot products in F64.
-It compares all 12,582,912 decoded weights against Eredu's portable F32 decode
-and compares all 6,144 outputs per activation row against Eredu's native Metal
+It compares all 12,582,912 decoded weights against oi-kit-inference's portable F32 decode
+and compares all 6,144 outputs per activation row against oi-kit-inference's native Metal
 projection. The runner exercises one and 17 rows in F32 and 17 rows in F16.
 The activation values are exactly representable in F16 and the signed 8-bit
 activation blocks. This isolates weight decoding and contraction from activation
@@ -333,7 +333,7 @@ prefix agree on 16 token IDs and the finish reason.
 
 ## Same-artifact GGUF interoperability
 
-Eredu Metal with `MLX_ENABLE_TF32=0` and pinned llama.cpp Metal execute the same
+oi-kit-inference Metal with `MLX_ENABLE_TF32=0` and pinned llama.cpp Metal execute the same
 encoded artifact. The interoperability baseline is llama.cpp
 `cd959bae99ff4bed22bef2604f45241c09bbb8c8` (0.9.0, build 12110), with F32 KV
 and flash attention disabled.
@@ -370,7 +370,7 @@ arithmetic and the tiled path's F16 operands.
 
 On the 781-token case, stock llama.cpp's final prefill row differs by 2.71%
 relative L2 from its own single-row execution. Disabling fusion leaves that
-row bit-identical. The stock Eredu versus llama.cpp prefill gap is 2.64%,
+row bit-identical. The stock oi-kit-inference versus llama.cpp prefill gap is 2.64%,
 above the 2% limit. The eight cached rows pass. Widening the scale before
 dividing in an off-tree llama.cpp build reduces the prefill gap to 0.38%,
 and all nine score rows then pass the shared profile. Across
@@ -384,10 +384,10 @@ Download with the pinned shared helper, keeping `HF_HOME` and all outputs outsid
 the checkout. Custom Python code is fetched from the same immutable revision.
 
 ```sh
-python eredu-evaluation/scripts/download_component_fixture.py /private/tmp/lfm3-source --model lfm3
-python eredu-evaluation/scripts/prefill_reference.py /private/tmp/lfm3-source/provenance.json /private/tmp/lfm3-reference.json --f32-checkpoint /private/tmp/lfm3-f32 --trust-remote-code --decode 5,8,13,21,34,55,3,2
-cargo run -p eredu --no-default-features --features mlx --example checkpoint_probe -- --model /private/tmp/lfm3-f32 --device cpu --input-ids 1,3,2,5,8,13,21,34,55 --teacher-forced-ids 5,8,13,21,34,55,3,2 --warmup-runs 0 --output /private/tmp/lfm3-actual
-cargo test -p eredu --no-default-features --features mlx --test chunked_prefill cpu_chunked_prefill_matches_full_observed_logits_and_controlled_generation -- --exact
+python oi-kit-inference-evaluation/scripts/download_component_fixture.py /private/tmp/lfm3-source --model lfm3
+python oi-kit-inference-evaluation/scripts/prefill_reference.py /private/tmp/lfm3-source/provenance.json /private/tmp/lfm3-reference.json --f32-checkpoint /private/tmp/lfm3-f32 --trust-remote-code --decode 5,8,13,21,34,55,3,2
+cargo run -p oi-kit-inference --no-default-features --features mlx --example checkpoint_probe -- --model /private/tmp/lfm3-f32 --device cpu --input-ids 1,3,2,5,8,13,21,34,55 --teacher-forced-ids 5,8,13,21,34,55,3,2 --warmup-runs 0 --output /private/tmp/lfm3-actual
+cargo test -p oi-kit-inference --no-default-features --features mlx --test chunked_prefill cpu_chunked_prefill_matches_full_observed_logits_and_controlled_generation -- --exact
 ```
 
 `validation/reference_runner.py` also produces the ordinary shared comparison
@@ -410,13 +410,13 @@ for length in 128 269; do
     ids=$(python -c 'import sys; print(",".join(str((13*i + 1) % 128000) for i in range(int(sys.argv[1]))))' "$length")
     actual="/private/tmp/lfm3-bf16-mlx-$length"
     reference="/private/tmp/lfm3-bf16-reference-$length"
-    MLX_ENABLE_TF32=0 cargo run --release -p eredu --no-default-features --features mlx,metal --example checkpoint_probe -- \
+    MLX_ENABLE_TF32=0 cargo run --release -p oi-kit-inference --no-default-features --features mlx,metal --example checkpoint_probe -- \
         --model "$source_path" --device gpu --input-ids "$ids" \
         --teacher-forced-ids 5,8,13,21,34,55,3,2 --warmup-runs 0 --output "$actual"
     python validation/reference_runner.py --model "$source_path" \
         --probe "$actual.json" --output "$reference" --device cpu --dtype bfloat16 \
         --trust-remote-code --local-files-only --warmup-runs 0
-    cargo run --release -p eredu-evaluation --bin eredu-parity -- \
+    cargo run --release -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
         --actual "$actual.json" --reference "$reference.json" --output "$actual-parity.json"
 done
 ```
@@ -425,7 +425,7 @@ For the independent Q4_K check, pass the pinned GGUF file to the projection
 runner. Metal execution needs device access.
 
 ```sh
-MLX_ENABLE_TF32=0 cargo run --release -p eredu --no-default-features --features mlx,metal --example lfm3_q4k_reference -- /private/tmp/LFM3-1.7B-Q4_K_M.gguf
+MLX_ENABLE_TF32=0 cargo run --release -p oi-kit-inference --no-default-features --features mlx,metal --example lfm3_q4k_reference -- /private/tmp/LFM3-1.7B-Q4_K_M.gguf
 ```
 
 For the Metal interoperability check, build the probe with `--features mlx,metal`, select
@@ -446,11 +446,11 @@ clang++ -std=c++17 validation/gguf_reference.cpp \
 model=/private/tmp/LFM3-1.7B-Q4_K_M.gguf
 prompt=1,3,2,5,8,13,21,34,55
 decode=5,8,13,21,34,55,3,2
-MLX_ENABLE_TF32=0 cargo run --release -p eredu --no-default-features --features mlx,metal --example checkpoint_probe -- \
+MLX_ENABLE_TF32=0 cargo run --release -p oi-kit-inference --no-default-features --features mlx,metal --example checkpoint_probe -- \
     --model "$model" --device gpu --input-ids "$prompt" --teacher-forced-ids "$decode" \
     --warmup-runs 0 --output /private/tmp/lfm3-gguf-actual
 /private/tmp/gguf_reference "$model" /private/tmp/lfm3-gguf-reference.safetensors "$prompt" "$decode" gpu
-cargo run --release -p eredu-evaluation --bin eredu-parity -- \
+cargo run --release -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
     --actual /private/tmp/lfm3-gguf-actual.json --reference /private/tmp/lfm3-gguf-reference.json \
     --output /private/tmp/lfm3-gguf-parity.json
 ```
@@ -462,7 +462,7 @@ and comparison commands. The exporter also accepts `--single-row` after
 `gpu` for the stock llama.cpp single-row control.
 
 ```sh
-EREDU_TOOL_CHECKPOINT=/private/tmp/lfm3-f32 cargo test -p eredu --no-default-features --test portable_facade lfm_checkpoint_native_tool_activation_with_portable_backend -- --exact --ignored
+OI_KIT_INFERENCE_TOOL_CHECKPOINT=/private/tmp/lfm3-f32 cargo test -p oi-kit-inference --no-default-features --test portable_facade lfm_checkpoint_native_tool_activation_with_portable_backend -- --exact --ignored
 ```
 
 The portable tokenizer/template case uses scripted backend outputs. It verifies
@@ -485,7 +485,7 @@ The host patch-packing utility accepts already normalized frames. It duplicates
 still images across temporal slots and repeats the last frame when a video ends
 with an incomplete temporal patch.
 
-`validation/fixtures/lfm3/vision-sources.json` pins the VL instruction checkpoint,
+`oi-kit-inference/examples/support/lfm3/vision-sources.json` pins the VL instruction checkpoint,
 its complete weight hash and the publisher source-file hashes. The reference
 entry point executes the pinned publisher encoder, projector and image/video
 patchifiers on an exact F32 widening of the released component weights. Its cases
@@ -505,8 +505,8 @@ not establish native BF16 component parity.
 ```sh
 python -c 'from huggingface_hub import snapshot_download; snapshot_download("LiquidAI/LFM3-VL-2B", revision="23387beda43c60310348e83e25f78f33c3140d3a", local_dir="/private/tmp/lfm3-vl-source", allow_patterns=["*.py", "*.json", "*.jinja", "*.safetensors"])'
 HF_HOME=/private/tmp/lfm3-hf HF_MODULES_CACHE=/private/tmp/lfm3-hf/modules python validation/lfm3_vision_reference.py /private/tmp/lfm3-vl-source /private/tmp/lfm3-vl-reference
-cargo run -p eredu --no-default-features --features mlx --example lfm3_vision_reference -- /private/tmp/lfm3-vl-reference/f32-component /private/tmp/lfm3-vl-reference /private/tmp/lfm3-vl-reference/cpu-results.json --device cpu
-MLX_ENABLE_TF32=0 cargo run -p eredu --no-default-features --features mlx,metal --example lfm3_vision_reference -- /private/tmp/lfm3-vl-reference/f32-component /private/tmp/lfm3-vl-reference /private/tmp/lfm3-vl-reference/metal-results.json --device gpu
+cargo run -p oi-kit-inference --no-default-features --features mlx --example lfm3_vision_reference -- /private/tmp/lfm3-vl-reference/f32-component /private/tmp/lfm3-vl-reference /private/tmp/lfm3-vl-reference/cpu-results.json --device cpu
+MLX_ENABLE_TF32=0 cargo run -p oi-kit-inference --no-default-features --features mlx,metal --example lfm3_vision_reference -- /private/tmp/lfm3-vl-reference/f32-component /private/tmp/lfm3-vl-reference /private/tmp/lfm3-vl-reference/metal-results.json --device gpu
 ```
 
 The reference runner needs PyTorch, Transformers, SafeTensors, torchvision and
@@ -536,9 +536,9 @@ IDs match exactly and are `[334, 34, 334, 34, 334, 34, 334, 34]`.
 ```sh
 HF_HOME=/private/tmp/lfm3-hf python validation/lfm3_vision_reference.py \
   /private/tmp/lfm3-vl-source /private/tmp/lfm3-vl-conditional --conditional
-cargo run -p eredu --no-default-features --features mlx,image --example lfm3_vision_reference -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx,image --example lfm3_vision_reference -- \
   /private/tmp/lfm3-vl-source /private/tmp/lfm3-vl-conditional \
-  /private/tmp/lfm3-vl-conditional/eredu-cpu.json --released-checkpoint
+  /private/tmp/lfm3-vl-conditional/oi-kit-inference-cpu.json --released-checkpoint
 ```
 
 The 30-token fixture starts with already sized RGB frames and explicitly
@@ -604,9 +604,9 @@ fixture yields identical comparison results to uninterrupted execution.
 
 ```sh
 for mode in resident host disk; do
-  cargo run -p eredu --no-default-features --features mlx --example lfm3_vision_reference -- \
+  cargo run -p oi-kit-inference --no-default-features --features mlx --example lfm3_vision_reference -- \
     /private/tmp/lfm3-vl-source /private/tmp/lfm3-vl-conditional \
-    "/private/tmp/lfm3-vl-conditional/eredu-${mode}.json" \
+    "/private/tmp/lfm3-vl-conditional/oi-kit-inference-${mode}.json" \
     --released-checkpoint --pre-sized-only --residency "$mode"
 done
 ```
@@ -649,7 +649,7 @@ Each clip frame is uniformly filled with the value `27 * (frame_index + 1)`,
 and the image is the first frame. With decoder chunks bounded at 17 tokens,
 ordinary and controlled generation both emit greedy IDs `[24, 22]`. The
 controlled run reports eleven prefill advances. The smoke measures agreement
-between the two Eredu entry points.
+between the two oi-kit-inference entry points.
 
 The Rust facade also selects the same released checkpoint through
 `LoadedModel::load_execution_plan` with host-layerwise weights and the
@@ -686,7 +686,7 @@ greedy IDs. The maximum absolute errors against the publisher are
 reports 3,458,006,016 decoder and 757,521,408 vision device parameter bytes.
 
 ```sh
-cargo build -p eredu --no-default-features --features mlx --example lfm3_vision_reference
+cargo build -p oi-kit-inference --no-default-features --features mlx --example lfm3_vision_reference
 printf '%s\n' '[["127.0.0.1:53101"],["127.0.0.1:53102"]]' > /private/tmp/lfm3-vl-ring.json
 for rank in 0 1; do
   MLX_HOSTFILE=/private/tmp/lfm3-vl-ring.json MLX_RANK="$rank" \
@@ -720,7 +720,7 @@ vision. Public VL loading selects single-device SafeTensors execution.
 ### Native BF16 vision-language scores
 
 The conditional reference exporter uses the pinned publisher implementation
-with the original BF16 weights. The Eredu runner selects the same precision
+with the original BF16 weights. The oi-kit-inference runner selects the same precision
 from the reference manifest, binds the combined VL graph, and converts score
 values to F32 for comparison. The F32 replay remains a separate measurement.
 
@@ -744,8 +744,8 @@ convolution input match exactly. The first spatial convolution differs in two
 of 286,720 outputs, with maximum error `5.960e-8`. The first four complete
 blocks match exactly. The fifth block's Q, K and V projections match exactly,
 with one mismatch each after Q and K RMS normalization. The rotary outputs
-have five Q mismatches and three K mismatches. With Eredu's rotated Q and K
-and projected V, the publisher attention reproduces Eredu's value mix exactly.
+have five Q mismatches and three K mismatches. With oi-kit-inference's rotated Q and K
+and projected V, the publisher attention reproduces oi-kit-inference's value mix exactly.
 The tower output has relative L2 error `0.0127496`. The diagnostic uses the
 publisher's `from_pretrained` BF16 loader, which preserves the axial rotary
 frequency buffer in F32.
@@ -764,22 +764,22 @@ and `5.923e-7` for the video.
 ```sh
 HF_HOME=/private/tmp/lfm3-hf python validation/lfm3_vision_reference.py \
   /private/tmp/lfm3-vl-source /private/tmp/lfm3-vl-bf16 --conditional --dtype bfloat16
-cargo build -p eredu --no-default-features --features mlx,image,metal \
+cargo build -p oi-kit-inference --no-default-features --features mlx,image,metal \
   --example lfm3_vision_reference
 MLX_ENABLE_TF32=0 target/debug/examples/lfm3_vision_reference \
   /private/tmp/lfm3-vl-source /private/tmp/lfm3-vl-bf16 \
-  /private/tmp/lfm3-vl-bf16/eredu-metal.json --released-checkpoint --component-graph --device gpu
+  /private/tmp/lfm3-vl-bf16/oi-kit-inference-metal.json --released-checkpoint --component-graph --device gpu
 ```
 
 ### Matched raw prefill schedules
 
 The raw fixture can also use 17-position cached prefixes in both the publisher
-and Eredu. The publisher replay reuses its own projected rows and placeholder
+and oi-kit-inference. The publisher replay reuses its own projected rows and placeholder
 admission, then runs each prefix through its decoder with the preceding cache.
 The fixture records the chunk size, which the native runner uses for the same
 prefix boundaries.
 
-| Precision | Publisher full vs. chunked, max prefill / cached error | Eredu Metal vs. publisher, matched chunks, max prefill / cached error |
+| Precision | Publisher full vs. chunked, max prefill / cached error | oi-kit-inference Metal vs. publisher, matched chunks, max prefill / cached error |
 | --- | ---: | ---: |
 | F32 | 0 / 0 | `2.238e-3` / `1.140e-4` |
 | BF16 | `0.2555542` / `0.15625` | `7.375` / `0.3203125` |
@@ -791,7 +791,7 @@ prefill schedules match.
 The `--publisher-raw-projections` option runs the raw decoder with publisher
 image rows, publisher video rows, and both. Each replay uses the same native
 prefix boundaries as the ordinary replay. They compare the full vocabulary and
-eight cached steps using the publisher's preceding token IDs. Eredu's greedy
+eight cached steps using the publisher's preceding token IDs. oi-kit-inference's greedy
 sequence advances on its own state after a divergence. The report locates each
 nonzero maximum error in tensor coordinates. Score coordinates are batch,
 prompt position and vocabulary ID.
@@ -811,10 +811,10 @@ argmax is unambiguous. The overall acceptance result still uses the fixture's
 | BF16 raw with publisher media, matched chunks | 82/97 | 5/8 | `0.034560` |
 
 All F32 raw rows agree on the argmax and the full top-five set. In the BF16 raw
-replay, the prefill argmax agrees on 80 of 97 rows with Eredu media and 96 of 97
+replay, the prefill argmax agrees on 80 of 97 rows with oi-kit-inference media and 96 of 97
 rows with publisher media.
 
-| Precision | Eredu media, max prefill / cached error | Publisher media, max prefill / cached error |
+| Precision | oi-kit-inference media, max prefill / cached error | Publisher media, max prefill / cached error |
 | --- | ---: | ---: |
 | F32 | `2.238e-3` / `1.140e-4` | `4.520e-4` / `3.219e-5` |
 | BF16, matched chunks | `7.375` / `0.3203125` | `0.3046875` / `0.25390625` |
@@ -836,8 +836,8 @@ accumulation differs by one BF16 step. The convolution carry matches exactly.
 With publisher media rows, the first ten BF16 decoder layers match exactly on
 Metal. The first mismatch is one normalized query element at position 68 in
 the eleventh layer. Cache keys, values and mask visibility match for that chunk.
-The publisher's attention reproduces Eredu's value mix exactly when given the
-Eredu query. The next convolution propagates the difference to position 69.
+The publisher's attention reproduces oi-kit-inference's value mix exactly when given the
+oi-kit-inference query. The next convolution propagates the difference to position 69.
 
 An isolated eight-lane FP32 reduction reproduces all 272 publisher query-head
 variances in the affected chunk. Using that reduction for BF16 query/key RMS
@@ -851,7 +851,7 @@ HF_HOME=/private/tmp/lfm3-hf python validation/lfm3_vision_reference.py \
   --conditional --dtype bfloat16 --raw-prefill-chunk 17
 MLX_ENABLE_TF32=0 target/debug/examples/lfm3_vision_reference \
   /private/tmp/lfm3-vl-source /private/tmp/lfm3-vl-bf16-chunk17 \
-  /private/tmp/lfm3-vl-bf16-chunk17/eredu-metal.json \
+  /private/tmp/lfm3-vl-bf16-chunk17/oi-kit-inference-metal.json \
   --released-checkpoint --component-graph --device gpu --publisher-raw-projections
 ```
 
@@ -877,7 +877,7 @@ the declared tensor geometry and requested floating dtype. Q8_0 matrices
 decode through bounded portable leases.
 
 ```sh
-manifest=validation/fixtures/lfm3/vision-gguf-sources.json
+manifest=oi-kit-inference/examples/support/lfm3/vision-gguf-sources.json
 headers=/private/tmp/lfm3-vl-projector-headers
 mkdir -p "$headers"
 repo=$(jq -r .repository "$manifest")
@@ -888,7 +888,7 @@ jq -r '(.projectors[], .backbones[]) | [.file, .header_bytes] | @tsv' "$manifest
       "https://huggingface.co/$repo/resolve/$revision/$member?header=$bytes" \
       -o "$headers/$member.header"
   done
-cargo run -p eredu-architectures --example inspect_lfm3_vl_gguf_headers -- \
+cargo run -p oi-kit-inference-architectures --example inspect_lfm3_vl_gguf_headers -- \
   "$manifest" "$headers" /private/tmp/lfm3-vl-source/config.json
 ```
 
@@ -940,7 +940,7 @@ eviction and reload.
 
 ```sh
 "$gguf_reference" "$backbone" "$scores" 1,3,2,5,8,13,21,34,55 5,8,13,21,34,55,3,2 gpu --single-row
-MLX_ENABLE_TF32=0 cargo run -p eredu --no-default-features --features mlx,metal \
+MLX_ENABLE_TF32=0 cargo run -p oi-kit-inference --no-default-features --features mlx,metal \
   --example lfm3_vision_reference -- "$assets" "${scores%.safetensors}.json" "$report" \
   --decoder-rows --device gpu --residency disk \
   --gguf-backbone "$backbone" --gguf-projector "$projector"
@@ -989,7 +989,7 @@ processor as SafeTensors. Text policy follows the shared GGUF loader, including
 the checkpoint generation defaults from `generation_config.json` when present.
 
 ```sh
-eredu --no-auto --model "$pair/LFM3-VL-2B-Q4_K_M.gguf" --device gpu:0 \
+oi-kit-inference --no-auto --model "$pair/LFM3-VL-2B-Q4_K_M.gguf" --device gpu:0 \
   --image "$image" --video-frames "$frames" --video-fps 2 \
   --layerwise-host --thinking off --temperature 0 --max-tokens 8 \
   'Describe the image and video.'
@@ -1032,7 +1032,7 @@ The score comparison exceeds the fixture's `5e-4` absolute tolerance. The
 shared logit profile passes seven of eight cached rows and fails the full
 prefill comparison. This fixture uses the same periodic RGB pattern in each
 video frame, so it provides limited coverage of temporal ordering.
-Single-rank Eredu CPU replay against the same llama.cpp Metal fixture gives
+Single-rank oi-kit-inference CPU replay against the same llama.cpp Metal fixture gives
 maximum errors of `0.599621` in prefill and `0.443882` in cached scores. The
 third prefill row, before any projected media enters the decoder, has maximum
 error `0.404173`.
@@ -1041,12 +1041,12 @@ For the three-token prefix `[124894, 5, 125009]`, the embedding rows match
 exactly. The batched llama.cpp Metal convolution input projection at layer
 zero differs from its own single-row result by up to `0.003703`. Disabling
 only the Q4_K and Q6_K MMA dispatch reproduces that single-row projection
-exactly at the original microbatch size. Against Eredu CPU, the maximum
+exactly at the original microbatch size. Against oi-kit-inference CPU, the maximum
 prefix logit error is `0.404140` with default batched Metal dispatch,
 `0.000092268` with single-row dispatch, and `0.000079334` with the diagnostic
 MMA bypass.
 
-| llama.cpp Metal comparison against Eredu CPU | Maximum prefill error | Maximum cached error |
+| llama.cpp Metal comparison against oi-kit-inference CPU | Maximum prefill error | Maximum cached error |
 | --- | ---: | ---: |
 | Single-row decoder, independent projections | 0.212204 | 0.125914 |
 | Single-row decoder, identical projected inputs | 0.000186443 | 0.0000491142 |
@@ -1062,7 +1062,7 @@ same-artifact acceptance remains open.
 
 ```sh
 # llama_dir contains the pinned source and a Metal mtmd build.
-pair=/private/tmp/eredu-vl-gguf-projector
+pair=/private/tmp/oi-kit-inference-vl-gguf-projector
 c++ -std=c++17 -O2 -I "$llama_dir/include" -I "$llama_dir/ggml/include" \
   -I "$llama_dir/tools/mtmd" validation/lfm3_vision_gguf_reference.cpp \
   -L "$llama_dir/build-metal/bin" -Wl,-rpath,"$llama_dir/build-metal/bin" \
@@ -1081,7 +1081,7 @@ directory to compare the unmodified single-row reference.
 
 #### Released F16 and BF16 GGUF pairs
 
-Eredu widens the released dense GGUF weights to F32 for the CPU replay.
+oi-kit-inference widens the released dense GGUF weights to F32 for the CPU replay.
 The pinned llama.cpp decoder uses Metal with a single-row microbatch.
 Each reference independently computes the still and video projections
 from the matching published projector.
@@ -1117,7 +1117,7 @@ comparison and use a separate output directory.
 #### Released quantized backbones with the F16 projector
 
 The comparison pairs each backbone with the published F16 projector.
-Eredu runs widened F32 weights on CPU. The pinned llama.cpp reference uses
+oi-kit-inference runs widened F32 weights on CPU. The pinned llama.cpp reference uses
 a single-row Metal decoder and a CPU projector. Both
 implementations project the pre-sized media independently. The fixture
 builder verifies each backbone and projector against its publisher digest.
@@ -1165,7 +1165,7 @@ dispatches these projections to its CPU Q8_0 dot implementation, including
 when the rest of the graph uses Metal.
 
 The released NVFP4 backbone and F16 projector run the pre-sized fixture on
-Eredu CPU. The independent reference uses the same artifacts with
+oi-kit-inference CPU. The independent reference uses the same artifacts with
 single-row Metal decoding and a CPU projector. Both generate
 `[440, 1008, 4145, 3926, 267, 4309, 302, 3553]`. The shared logit profile
 passes all eight cached rows and fails prefill. Maximum absolute score
@@ -1194,7 +1194,7 @@ vision replica, the local decoder partition and both residency policies. A
 single-rank CPU replay records the pre-sized projection and score rows for
 the same encoded pair. Each Ring rank compares its published output against
 those rows at the fixture's `5e-4` absolute tolerance. This measures the
-effect of placement and collectives on Eredu's outputs.
+effect of placement and collectives on oi-kit-inference's outputs.
 
 | Decoder topology | Maximum prefill error | Maximum cached error | Decoder parameter bytes per rank by stage |
 | --- | ---: | ---: | ---: |
@@ -1266,8 +1266,8 @@ and remove `conditional` in the fixture metadata. Use rank-local copies of
 Both copies use the same reference tensors.
 
 ```sh
-cargo build -p eredu --no-default-features --features mlx --example lfm3_vision_reference
-pair=/private/tmp/eredu-vl-gguf-projector
+cargo build -p oi-kit-inference --no-default-features --features mlx --example lfm3_vision_reference
+pair=/private/tmp/oi-kit-inference-vl-gguf-projector
 runner=target/debug/examples/lfm3_vision_reference
 backbone="$pair/LFM3-VL-2B-Q4_K_M.gguf"
 projector="$pair/mmproj-LFM3-VL-2B-Q8_0.gguf"
@@ -1352,8 +1352,8 @@ runner verifies source and weight hashes before loading the publisher code.
 ```sh
 python -c 'from huggingface_hub import snapshot_download; snapshot_download("LiquidAI/LFM3-Audio-2B", revision="2d6c1f99c129b3ef07a8d168bc0ff08e2bdb93f1", local_dir="/private/tmp/lfm3-audio", allow_patterns=["*.py", "*.json", "*.jinja", "model.safetensors", "audio_tokenizer/*"])'
 HF_HOME=/private/tmp/lfm3-hf HF_MODULES_CACHE=/private/tmp/lfm3-hf/modules python validation/lfm3_audio_reference.py /private/tmp/lfm3-audio /private/tmp/lfm3-audio-reference
-cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-audio-reference /private/tmp/lfm3-audio-reference/cpu.json --device cpu
-MLX_ENABLE_TF32=0 cargo run -p eredu --no-default-features --features mlx,audio,metal --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-audio-reference /private/tmp/lfm3-audio-reference/metal.json --device gpu
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-audio-reference /private/tmp/lfm3-audio-reference/cpu.json --device cpu
+MLX_ENABLE_TF32=0 cargo run -p oi-kit-inference --no-default-features --features mlx,audio,metal --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-audio-reference /private/tmp/lfm3-audio-reference/metal.json --device gpu
 ```
 
 The conditional case measures resident execution with fixed-order greedy
@@ -1396,16 +1396,16 @@ precise Metal.
 ```sh
 HF_HOME=/private/tmp/lfm3-hf python validation/lfm3_audio_reference.py \
   /private/tmp/lfm3-audio /private/tmp/lfm3-audio-bf16 --bfloat16
-cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
   /private/tmp/lfm3-audio /private/tmp/lfm3-audio-bf16 /private/tmp/lfm3-audio-bf16/cpu.json
-MLX_ENABLE_TF32=0 cargo run -p eredu --no-default-features --features mlx,audio,metal --example lfm3_audio_reference -- \
+MLX_ENABLE_TF32=0 cargo run -p oi-kit-inference --no-default-features --features mlx,audio,metal --example lfm3_audio_reference -- \
   /private/tmp/lfm3-audio /private/tmp/lfm3-audio-bf16 /private/tmp/lfm3-audio-bf16/metal.json --device gpu
 ```
 
 
 ## Resident Audio sessions
 
-`eredu::api::realtime::prepare_realtime_model` discovers `lfm3_audio` from
+`oi_kit_inference::api::realtime::prepare_realtime_model` discovers `lfm3_audio` from
 the model assets and admits the specified SafeTensors file or directory, or
 the explicit backbone/projector pair in `RealtimeArtifactRequest::audio_gguf`.
 GGUF preparation uses a local publisher asset directory with tokenizer,
@@ -1414,8 +1414,8 @@ The local directory can omit both SafeTensors weight files. The embedded
 GGUF vocabulary, BPE merges, task templates and sampling settings determine
 the admitted pair's text policy alongside the publisher's EOS set.
 The Rust realtime facade supplies the selected graph to the turn-based
-`eredu audio` command. The CLI exposes transcription, translation to text,
-text-to-speech and spoken responses. The separate `eredu audio realtime` command
+`oi-kit-inference audio` command. The CLI exposes transcription, translation to text,
+text-to-speech and spoken responses. The separate `oi-kit-inference audio realtime` command
 drives full-duplex VoiceChat conversations.
 CPU smoke runs on the released SafeTensors checkpoint produce an English
 transcript, a French translation, and finalized mono 24-kHz WAV files for
@@ -1525,7 +1525,7 @@ publisher defines the cadence and closing-token policy. [Liquid AI LiveASR](http
 
 The LiveASR reference runner takes mono 16-kHz signed 16-bit WAV with more
 than two full blocks of audio. It keeps the PCM and token traces outside the
-checkout. The native runner applies Eredu's portable processor to the same
+checkout. The native runner applies oi-kit-inference's portable processor to the same
 PCM and compares projected audio-position counts, closing status, and
 generated IDs for every block.
 
@@ -1561,15 +1561,15 @@ independently with the same transcript.
 
 ```sh
 python validation/lfm3_audio_reference.py /private/tmp/lfm3-audio /private/tmp/lfm3-live --live-asr-wav /private/tmp/speech.wav
-cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-live /private/tmp/lfm3-live/cpu.json --live-asr --device cpu
-MLX_ENABLE_TF32=0 cargo run -p eredu --no-default-features --features mlx,audio,metal --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-live /private/tmp/lfm3-live/metal.json --live-asr --device gpu
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-live /private/tmp/lfm3-live/cpu.json --live-asr --device cpu
+MLX_ENABLE_TF32=0 cargo run -p oi-kit-inference --no-default-features --features mlx,audio,metal --example lfm3_audio_reference -- /private/tmp/lfm3-audio /private/tmp/lfm3-live /private/tmp/lfm3-live/metal.json --live-asr --device gpu
 ```
 
 Add `--live-asr-pcm` to the native command to compare the PCM path.
 
 ## Audio GGUF admission
 
-`eredu::api::realtime::AdmittedAudioGguf` separately admits the published
+`oi_kit_inference::api::realtime::AdmittedAudioGguf` separately admits the published
 backbone and projector headers. The backbone retains tokenizer and template
 metadata. The projector contains the input encoder, depth decoder, feedback,
 and LiquidCodec decoder. A complete LiquidCodec encoder requires an additional
@@ -1594,7 +1594,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 manifest = json.loads(Path("validation/fixtures/lfm3/audio-gguf-sources.json").read_text())
-output = Path("/private/tmp/eredu-audio-gguf")
+output = Path("/private/tmp/oi-kit-inference-audio-gguf")
 output.mkdir(exist_ok=True)
 base = f"https://huggingface.co/{manifest['repository']}/resolve/{manifest['revision']}"
 for variant in manifest["variants"].values():
@@ -1604,7 +1604,7 @@ for variant in manifest["variants"].values():
         with urlopen(request) as response:
             (output / f"{source['file']}.header").write_bytes(response.read(size))
 PY
-cargo run -p eredu-architectures --example inspect_lfm3_audio_gguf_headers -- validation/fixtures/lfm3/audio-gguf-sources.json /private/tmp/eredu-audio-gguf
+cargo run -p oi-kit-inference-architectures --example inspect_lfm3_audio_gguf_headers -- validation/fixtures/lfm3/audio-gguf-sources.json /private/tmp/oi-kit-inference-audio-gguf
 ```
 
 Supplying the pinned Audio `config.json` as a third argument also checks
@@ -1623,10 +1623,10 @@ retained decoder scope includes 1,280 generated Hann samples using the
 This runner covers source admission and binding.
 
 ```sh
-cargo run -p eredu-architectures --example inspect_lfm3_audio_gguf_headers -- \
-  validation/fixtures/lfm3/audio-gguf-sources.json /private/tmp/eredu-audio-gguf \
+cargo run -p oi-kit-inference-architectures --example inspect_lfm3_audio_gguf_headers -- \
+  validation/fixtures/lfm3/audio-gguf-sources.json /private/tmp/oi-kit-inference-audio-gguf \
   /private/tmp/lfm3-audio/config.json \
-  /private/tmp/eredu-audio-gguf/mmproj-LFM3-Audio-2B-Q4_K_M.gguf \
+  /private/tmp/oi-kit-inference-audio-gguf/mmproj-LFM3-Audio-2B-Q4_K_M.gguf \
   /private/tmp/lfm3-audio/audio_tokenizer/config.json
 ```
 
@@ -1665,8 +1665,8 @@ speech components for the disk profile.
 
 
 ```sh
-audio_dir=/private/tmp/eredu-audio-gguf
-cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
+audio_dir=/private/tmp/oi-kit-inference-audio-gguf
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
   /private/tmp/lfm3-audio validation/fixtures/lfm3/audio-gguf-sources.json \
   "$audio_dir/ingress-cpu.json" --device cpu --ingress-replay --language-residency resident \
   --gguf-backbone "$audio_dir/LFM3-Audio-2B-Q4_K_M.gguf" \
@@ -1686,14 +1686,14 @@ processes zero-based frames 10–26 of NVIDIA's 16 kHz `sample_general.wav`
 in chunks of up to 3,200 samples and returns ` Hello?` after input closure.
 
 ```sh
-audio_dir=/private/tmp/eredu-audio-gguf
-cargo run -p eredu-cli --no-default-features --features candle,realtime -- \
+audio_dir=/private/tmp/oi-kit-inference-audio-gguf
+cargo run -p oi-kit-inference-cli --no-default-features --features candle,realtime -- \
   audio speak --backend candle --device cpu \
   --model "$audio_dir/LFM3-Audio-2B-Q4_K_M.gguf" \
   --projector "$audio_dir/mmproj-LFM3-Audio-2B-Q4_K_M.gguf" \
   --assets /private/tmp/lfm3-audio --text 'Hello.' --seed 7 \
   --max-slots 4 --output /private/tmp/lfm3-candle-speech.wav
-cargo run -p eredu-cli --no-default-features --features candle-metal,realtime -- \
+cargo run -p oi-kit-inference-cli --no-default-features --features candle-metal,realtime -- \
   audio speak --backend candle --device metal:0 \
   --model "$audio_dir/LFM3-Audio-2B-Q4_K_M.gguf" \
   --projector "$audio_dir/mmproj-LFM3-Audio-2B-Q4_K_M.gguf" \
@@ -1709,7 +1709,7 @@ disabled. Both runtimes encode a 2,151-sample 16-kHz prompt into two audio rows
 between token spans `[124894, 5]` and `[13, 21, 34]`. The first cached position
 uses speech feedback from codebook IDs `149 * book_index`. The seven remaining
 cached inputs are teacher-forced IDs `[5, 8, 13, 21, 34, 55, 3]`.
-Eredu executes F32 on CPU from the same encoded weights. The comparison
+oi-kit-inference executes F32 on CPU from the same encoded weights. The comparison
 passes the shared quantized logit tolerance across all 128,000 scores in each
 of the nine rows. The maximum relative L2 is `0.00297663`, minimum cosine is
 `0.99999704`, and maximum absolute error is `0.05620670`. Every row has 5/5
@@ -1720,15 +1720,15 @@ speech encoder, backbone and fixed-code feedback under teacher forcing.
 Use the pinned Metal llama.cpp build described below for the PCM reference.
 
 ```sh
-llama_dir=/private/tmp/eredu-llama-audio-reference
-audio_dir=/private/tmp/eredu-audio-gguf
+llama_dir=/private/tmp/oi-kit-inference-llama-audio-reference
+audio_dir=/private/tmp/oi-kit-inference-audio-gguf
 c++ -std=c++17 -O2 -I "$llama_dir/include" -I "$llama_dir/ggml/include" \
   -I "$llama_dir/tools/mtmd" validation/lfm3_audio_gguf_reference.cpp \
   -L "$llama_dir/build-metal/bin" -Wl,-rpath,"$llama_dir/build-metal/bin" \
   -lmtmd -lllama -o "$llama_dir/audio-reference"
 "$llama_dir/audio-reference" "$audio_dir/LFM3-Audio-2B-Q4_K_M.gguf" \
   "$audio_dir/mmproj-LFM3-Audio-2B-Q4_K_M.gguf" "$audio_dir/audio-scores.f32"
-cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
   /private/tmp/lfm3-audio validation/fixtures/lfm3/audio-gguf-sources.json \
   "$audio_dir/audio-score-parity.json" --device cpu \
   --gguf-backbone "$audio_dir/LFM3-Audio-2B-Q4_K_M.gguf" \
@@ -1748,7 +1748,7 @@ EOS, which remains in the score comparison.
 The two references use the released Q4_K_M projector. The pinned llama.cpp
 Metal runner executes the encoded weights, while the publisher's pinned Python
 depth decoder uses F32 values decoded by the pinned llama.cpp `gguf-py` package.
-Eredu executes F32 from the same encoded weights on CPU.
+oi-kit-inference executes F32 from the same encoded weights on CPU.
 
 | Reference | Rows within tolerance | Maximum relative L2 | Maximum absolute error | Greedy reveals |
 | --- | ---: | ---: | ---: | ---: |
@@ -1759,23 +1759,23 @@ Both references agree on all 36 argmax IDs and each row's top-five set. The
 llama.cpp row for codebook 7 in the second pass exceeds the shared relative
 L2 limit of 0.02. Disabling media flash attention in the same pinned Metal
 runner produces identical score bytes. The decoded-F32 result passes the additional maximum
-absolute limit of `5e-4`. Both references and Eredu reveal
+absolute limit of `5e-4`. Both references and oi-kit-inference reveal
 `[296, 820, 1404, 55, 0, 622, 24, 616, 2, 620, 1302, 323]` in codebook order.
 The fixture exercises greedy reveals with a fixed order and conditioning vector.
 
 ```sh
-llama_dir=/private/tmp/eredu-llama-audio-reference
-audio_dir=/private/tmp/eredu-audio-gguf
+llama_dir=/private/tmp/oi-kit-inference-llama-audio-reference
+audio_dir=/private/tmp/oi-kit-inference-audio-gguf
 backbone="$audio_dir/LFM3-Audio-2B-Q4_K_M.gguf"
 projector="$audio_dir/mmproj-LFM3-Audio-2B-Q4_K_M.gguf"
 "$llama_dir/audio-reference" "$backbone" "$projector" "$audio_dir/depth-scores.f32" --depth
-cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
   /private/tmp/lfm3-audio validation/fixtures/lfm3/audio-gguf-sources.json \
   "$audio_dir/depth-score-parity.json" --gguf-backbone "$backbone" \
   --gguf-projector "$projector" --gguf-depth-scores "$audio_dir/depth-scores.f32"
 PYTHONPATH="$llama_dir/gguf-py" python validation/lfm3_audio_reference.py \
   /private/tmp/lfm3-audio "$audio_dir/publisher-depth" --gguf-depth "$projector"
-cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
   /private/tmp/lfm3-audio validation/fixtures/lfm3/audio-gguf-sources.json \
   "$audio_dir/publisher-depth-parity.json" --gguf-backbone "$backbone" \
   --gguf-projector "$projector" --gguf-depth-scores "$audio_dir/publisher-depth/depth-scores.f32" \
@@ -1787,7 +1787,7 @@ cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_aud
 The decoder-only reference supplies ten deterministic twelve-codebook frames
 in chunks of 1, 3 and 6 frames, followed by an empty final flush. This crosses
 the 30-position decoder window and compares all 19,200 output samples from the
-same released Q4_K_M projector. Eredu widens its GGUF weights for F32 CPU
+same released Q4_K_M projector. oi-kit-inference widens its GGUF weights for F32 CPU
 execution. The pinned llama.cpp revision is
 `7c2653acc749258dc62067da62d07024d971ccd2`.
 
@@ -1810,11 +1810,11 @@ Build the pinned llama.cpp checkout with Metal and the `mtmd` target enabled.
 The text GGUF used by the C++ runner is the pinned Q4_K_M artifact from
 [same-artifact text acceptance](#same-artifact-gguf-evidence), loaded in
 vocabulary-only mode to initialize the projector interface. The Audio backbone
-header is used by Eredu to validate the projector pairing.
+header is used by oi-kit-inference to validate the projector pairing.
 
 ```sh
-llama_dir=/private/tmp/eredu-llama-audio-reference
-audio_dir=/private/tmp/eredu-audio-gguf
+llama_dir=/private/tmp/oi-kit-inference-llama-audio-reference
+audio_dir=/private/tmp/oi-kit-inference-audio-gguf
 cmake -S "$llama_dir" -B "$llama_dir/build-metal" -DGGML_METAL=ON \
   -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON \
   -DLLAMA_BUILD_SERVER=OFF -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release
@@ -1823,9 +1823,9 @@ c++ -std=c++17 -O2 -I "$llama_dir/include" -I "$llama_dir/ggml/include" \
   -I "$llama_dir/tools/mtmd" validation/lfm3_liquid_gguf_reference.cpp \
   -L "$llama_dir/build-metal/bin" -Wl,-rpath,"$llama_dir/build-metal/bin" \
   -lmtmd -lllama -o "$llama_dir/liquid-reference"
-"$llama_dir/liquid-reference" /private/tmp/eredu-lfm3-gguf/LFM3-1.7B-Q4_K_M.gguf \
+"$llama_dir/liquid-reference" /private/tmp/oi-kit-inference-lfm3-gguf/LFM3-1.7B-Q4_K_M.gguf \
   "$audio_dir/mmproj-LFM3-Audio-2B-Q4_K_M.gguf" "$llama_dir/codec.f32" --metal
-cargo run -p eredu --no-default-features --features mlx,audio \
+cargo run -p oi-kit-inference --no-default-features --features mlx,audio \
   --example lfm3_liquid_gguf_reference -- \
   validation/fixtures/lfm3/audio-gguf-sources.json \
   "$audio_dir/LFM3-Audio-2B-Q4_K_M.gguf.header" \
@@ -1838,7 +1838,7 @@ cargo run -p eredu --no-default-features --features mlx,audio \
 
 Each row uses the published backbone/projector pair whose payload SHA-256
 digests match the [source manifest](../validation/fixtures/lfm3/audio-gguf-sources.json).
-The pinned llama.cpp Metal runners and Eredu's CPU F32 realization of the
+The pinned llama.cpp Metal runners and oi-kit-inference's CPU F32 realization of the
 same encoded weights run the mixed prefill and eight cached positions, the
 three depth refinement passes, and streaming PCM with the final flush. The
 BF16 and F16 rows measure widening from their respective published layouts.
@@ -1859,29 +1859,29 @@ comparison passes the 0.05 maximum absolute and 0.08 relative L2 limits for
 
 Build the pinned Metal runners as above. Use the same pair for each
 comparison, with the corresponding verified Audio backbone header for the
-decoder-only Eredu runner.
+decoder-only oi-kit-inference runner.
 
 ```sh
 assets=/private/tmp/lfm3-audio
-audio_dir=/private/tmp/eredu-audio-gguf
-llama_dir=/private/tmp/eredu-llama-audio-reference
+audio_dir=/private/tmp/oi-kit-inference-audio-gguf
+llama_dir=/private/tmp/oi-kit-inference-llama-audio-reference
 manifest=validation/fixtures/lfm3/audio-gguf-sources.json
 for variant in BF16 F16 Q4_0 Q8_0; do
   backbone="$audio_dir/LFM3-Audio-2B-$variant.gguf"
   projector="$audio_dir/mmproj-LFM3-Audio-2B-$variant.gguf"
   "$llama_dir/audio-reference" "$backbone" "$projector" "$audio_dir/$variant-scores.f32"
   "$llama_dir/audio-reference" "$backbone" "$projector" "$audio_dir/$variant-depth.f32" --depth
-  "$llama_dir/liquid-reference" /private/tmp/eredu-lfm3-gguf/LFM3-1.7B-Q4_K_M.gguf \
+  "$llama_dir/liquid-reference" /private/tmp/oi-kit-inference-lfm3-gguf/LFM3-1.7B-Q4_K_M.gguf \
     "$projector" "$audio_dir/$variant-pcm.f32" --metal
-  cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
+  cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
     "$assets" "$manifest" "$audio_dir/$variant-scores.json" --device cpu \
     --gguf-backbone "$backbone" --gguf-projector "$projector" \
     --gguf-scores "$audio_dir/$variant-scores.f32"
-  cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
+  cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference -- \
     "$assets" "$manifest" "$audio_dir/$variant-depth.json" --device cpu \
     --gguf-backbone "$backbone" --gguf-projector "$projector" \
     --gguf-depth-scores "$audio_dir/$variant-depth.f32"
-  cargo run -p eredu --no-default-features --features mlx,audio --example lfm3_liquid_gguf_reference -- \
+  cargo run -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_liquid_gguf_reference -- \
     "$manifest" "$backbone.header" "$projector" "$assets/config.json" \
     "$assets/audio_tokenizer/config.json" "$audio_dir/$variant-pcm.f32"
 done
@@ -1941,8 +1941,8 @@ these same bindings.
 
 
 ```sh
-audio_dir=/private/tmp/eredu-audio-gguf
-cargo build -p eredu --no-default-features --features mlx,audio --example lfm3_audio_reference
+audio_dir=/private/tmp/oi-kit-inference-audio-gguf
+cargo build -p oi-kit-inference --no-default-features --features mlx,audio --example lfm3_audio_reference
 python3 validation/lfm3_audio_tensor_replay.py \
   target/debug/examples/lfm3_audio_reference /private/tmp/lfm3-audio \
   validation/fixtures/lfm3/audio-gguf-sources.json \
@@ -1995,7 +1995,7 @@ image and PCM path. Publisher numerical parity remains unverified.
 The synchronized video replay pairs four decoded 64 × 64 frames at 4 FPS
 with 16,000 mono PCM samples at 16 kHz. The pinned Python prompt expansion
 places six audio positions after the first frame group and seven after the
-second for a 13-position soundtrack. Eredu reproduces that split and the outer
+second for a 13-position soundtrack. oi-kit-inference reproduces that split and the outer
 video framing. The released resident CPU session runs the paired request through
 `PreparedMultimodalAudioTask::new_with_soundtracks` and returns 9,600 finite PCM
 samples at 24 kHz with seed 42 and a five-slot speech budget. This checks
@@ -2061,7 +2061,7 @@ jq -r '.variants[] | (.backbone, .projector) | [.file, .header_bytes] | @tsv' "$
       "https://huggingface.co/$repo/resolve/$revision/$member?header=$bytes" \
       -o "$headers/$member.header"
   done
-cargo run -p eredu-architectures --example inspect_lfm3_omni_gguf_headers -- \
+cargo run -p oi-kit-inference-architectures --example inspect_lfm3_omni_gguf_headers -- \
   "$manifest" "$headers" /private/tmp/lfm3-omni-source
 ```
 
@@ -2381,7 +2381,7 @@ clips with (rate, sample count) equal to (16000, 319), (16000, 1681),
 `media.Reader.encode`, then use `prompt.prefix_text` and
 `attention.pack_set` with state `There are four audio clips.` and the
 single-choice question `Is there audio?` with options `yes` and `no`.
-Eredu and the pinned processor produce 1, 10, 14, and 9 mel frames
+oi-kit-inference and the pinned processor produce 1, 10, 14, and 9 mel frames
 respectively and identical framed IDs. All 53 packed IDs and the
 answer slot at position 52 match. The maximum absolute mel feature
 difference across the four clips is `4.30e-5`.
@@ -2435,7 +2435,7 @@ answer positions match. All full-vocabulary argmax IDs and calibrated
 top choices agree. The maximum absolute logit and probability
 differences are `7.25e-5` and `1.97e-6`, above the `5e-5` and `1e-6`
 thresholds used for the visual and mixed-state fixtures. Giving Python
-Eredu's mel features still leaves a `7.44e-5` logit difference on the
+oi-kit-inference's mel features still leaves a `7.44e-5` logit difference on the
 first row. Controlled and convenience evaluation agree exactly. The
 controlled session publishes after the second row, and cancellation
 after the first row publishes no answer.
@@ -2445,7 +2445,7 @@ resident weights on CPU and Metal, setting `MLX_ENABLE_TF32=0` on Metal.
 Both devices match all packed IDs, answer positions, and the five
 highest-scoring vocabulary IDs at each of the 17 slots.
 
-| Eredu device | Maximum absolute logit difference | Worst slot relative L2 | Maximum calibrated probability difference |
+| oi-kit-inference device | Maximum absolute logit difference | Worst slot relative L2 | Maximum calibrated probability difference |
 | --- | ---: | ---: | ---: |
 | CPU, four-lane RMSNorm | 7.25e-5 | 4.18e-6 | 1.97e-6 |
 | CPU, eight-lane RMSNorm | 1.11e-4 | 5.51e-6 | 1.48e-6 |
@@ -2457,11 +2457,11 @@ thresholds. The Metal replay uses the same pinned Python CPU reference.
 The identical-audio decoder comparison injects Python's projected audio
 into the same Rust rows without changing their packed IDs. The first row
 still differs by `1.02e-4`. Python's audio projections differ from
-Eredu's by at most `1.14e-6` across these inputs. Python's own F32 head
+oi-kit-inference's by at most `1.14e-6` across these inputs. Python's own F32 head
 differs from the same head accumulated in F64 by up to `4.20e-5`.
 These measurements leave the decoder arithmetic gap open.
 
-The default Python reference and Eredu agree on all five top IDs at
+The default Python reference and oi-kit-inference agree on all five top IDs at
 each slot. The largest per-slot relative L2 difference is `4.18e-6`.
 The pinned Python model also shows sensitivity to the CPU attention
 kernel with the same weights, inputs and masks. In `Sees.attend`, force
@@ -2494,7 +2494,7 @@ the default Python execution. The 43-token row has identical scores.
 | Global attention over visible key ranges | 8.01e-5 | 3.03e-6 | 1.13e-6 |
 | Sliding attention with a full-row window mask | 5.72e-5 | 2.05e-6 | 1.76e-6 |
 
-Using the same global key ranges in Python and Eredu still leaves a
+Using the same global key ranges in Python and oi-kit-inference still leaves a
 maximum logit difference of `7.25e-5` on CPU. The two layouts show
 that changing the matrix shapes alone can exceed the recorded absolute
 thresholds on the longer row.
@@ -2522,7 +2522,7 @@ the same public adapters used by SafeTensors.
 
 The text replay uses the release README's billing-team question with
 its state and three described options. Export the 63 packed IDs from
-Eredu, then pass the same IDs to the repository's
+oi-kit-inference, then pass the same IDs to the repository's
 `validation/gguf_reference.cpp` against llama.cpp
 `7c2653acc749258dc62067da62d07024d971ccd2`. Use the Q4_K_M file in both
 runners, CPU execution, and an empty decode-ID argument. The single
@@ -2805,7 +2805,7 @@ ranges measure 0.02097. All three runs return the same pointer argmax
 positions and extracted values.
 
 For the same 430-token row, replace the loaded Python short convolutions'
-`_conv` calls with the declared Eredu reduction. In FP32, put taps 0–3
+`_conv` calls with the declared oi-kit-inference reduction. In FP32, put taps 0–3
 in separate lanes, accumulate taps 4–6 into lane 0, then add lanes 1–3
 to lane 0 in order and cast to BF16. Compare each result against the
 publisher's bound `_causal_depthwise` on the same input before passing
@@ -2839,7 +2839,7 @@ using an HTTP Range request. Save each exact prefix as
 run the portable inventory checker.
 
 ```sh
-cargo run -p eredu-architectures --example inspect_lfm3_decision_gguf_headers -- \
+cargo run -p oi-kit-inference-architectures --example inspect_lfm3_decision_gguf_headers -- \
   validation/fixtures/lfm3/d1-gguf-sources.json "$headers" "$d1_assets" "$omni_assets"
 ```
 
@@ -2922,7 +2922,7 @@ Use the state and first question from the
 The fixture's solid RGB image remains 256×256 after processing and
 expands to 64 image rows. Use resident CPU execution with
 `RecipeDtype::F32` and the published Q8_0 projector for each backbone.
-On the Eredu side, export the IDs and answer position from
+On the oi-kit-inference side, export the IDs and answer position from
 `TextChoicePreparation::pack_media_decisions` and evaluate
 `Lfm3Input::Decision` with the projected image rows. The reference
 uses the same packed IDs and substitutes its own projected rows at

@@ -1,16 +1,18 @@
 //! Teacher-forced released scores through cold selection and ordinary public sessions.
 //! Inputs are token IDs, without tokenizer, host-media or assistant-session claims.
 use clap::Parser;
-use eredu_backend_mlx::{backend::runtime::media::input::token_ids_part, MlxBackendFactory};
-use eredu_core::{
+use oi_kit_inference_backend_mlx::{
+    backend::runtime::media::input::token_ids_part, MlxBackendFactory,
+};
+use oi_kit_inference_core::{
     DevicePlan, ExecutionPlan, ObservationValue, ResidencyPlan, TensorObservationData,
 };
-use eredu_runtime::text_session_driver::{PreparedTextPrompt, TextPromptView};
+use oi_kit_inference_runtime::text_session_driver::{PreparedTextPrompt, TextPromptView};
 use safemlx::Array;
 use serde_json::{json, Value};
 use std::{error::Error, path::PathBuf, time::Instant};
 
-use eredu_evaluation::checkpoint_reference::{sha256, validator_sha256, verify_payload};
+use oi_kit_inference_evaluation::checkpoint_reference::{sha256, validator_sha256, verify_payload};
 
 #[derive(Parser)]
 struct Args {
@@ -37,9 +39,9 @@ struct Args {
     select_only: bool,
 }
 
-type LoadedSession = eredu_runtime::text_session_driver::PreparedTextDriver<
-    eredu_backend_mlx::backend::MlxBackend<'static>,
-    eredu_backend_mlx::native::MlxSessionMechanisms,
+type LoadedSession = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<
+    oi_kit_inference_backend_mlx::backend::MlxBackend<'static>,
+    oi_kit_inference_backend_mlx::native::MlxSessionMechanisms,
 >;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -86,9 +88,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .with_max_cached_shards(args.readers);
     let started = Instant::now();
     println!("Inspecting and selecting the complete checkpoint through the execution-plan API");
-    let inspection = eredu_architectures::configuration::inspect_artifact(&args.checkpoint)?;
+    let inspection =
+        oi_kit_inference_architectures::configuration::inspect_artifact(&args.checkpoint)?;
     let factory = MlxBackendFactory::default();
-    let selected = eredu_core::select_execution_plan_target(&factory, &plan, inspection, None)?;
+    let selected =
+        oi_kit_inference_core::select_execution_plan_target(&factory, &plan, inspection, None)?;
     let mut report = json!({
         "repository": repository, "revision": revision, "plan": plan,
         "payload_proof_sha256": proof_hash,
@@ -109,8 +113,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     println!("Realizing the retained target with bounded weight residency");
-    let mut runtime = eredu_core::realize_execution_plan_target(&factory, &plan, selected)?
-        .install::<LoadedSession>()?;
+    let mut runtime =
+        oi_kit_inference_core::realize_execution_plan_target(&factory, &plan, selected)?
+            .install::<LoadedSession>()?;
     report["realization_seconds"] =
         json!(started.elapsed().as_secs_f64() - report["selection_seconds"].as_f64().unwrap());
     let mut frontier = 0_u64;
@@ -174,10 +179,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             let parts = [token_ids_part(&tokens)?];
             let input = PreparedTextPrompt::from(TextPromptView::new(&parts))
                 .with_semantic_content_fingerprint(
-                    eredu_core::cache::prompt_cache_token_fingerprint(&ids),
+                    oi_kit_inference_core::cache::prompt_cache_token_fingerprint(&ids),
                     |array| {
-                        eredu_core::input::PreparedInputInspector::identity(
-                            &eredu_backend_mlx::backend::runtime::media::input::MlxInputInspector,
+                        oi_kit_inference_core::input::PreparedInputInspector::identity(
+                            &oi_kit_inference_backend_mlx::backend::runtime::media::input::MlxInputInspector,
                             array,
                         )
                     },
@@ -188,7 +193,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         };
         let observations = runtime.observe_output(&output)?;
         let Some(ObservationValue::Tensor(logits)) =
-            observations.get(eredu_core::MODEL_LOGITS_OBSERVATION_PATH)
+            observations.get(oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH)
         else {
             return Err("target owns no output logits".into());
         };

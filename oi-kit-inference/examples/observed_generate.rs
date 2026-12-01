@@ -1,12 +1,12 @@
 //! Complete facade workflow: cold discovery, bounded admission, ordinary sampling,
 //! attributed streaming, and cancellation. No native tensors or custom generation loop.
-use eredu::api::{
+use oi_kit_inference::api::{
     inspect_architecture, LoadedModel, ObservedGenerationEvent, PreparedChatGenerationSettings,
     TraceLimits,
 };
-use eredu::runtime::chat::ChatTemplateRequest;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::{
+use oi_kit_inference::runtime::chat::ChatTemplateRequest;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::{
     capture::*, ExecutionPlan, GenerationCancellationToken, GenerationConfigOverrides,
     ObservationSupportStatus, SessionCapabilities,
 };
@@ -31,8 +31,9 @@ fn main() -> anyhow::Result<()> {
         descriptor.observations.points.len()
     );
 
-    let execution = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "cpu:0")?)
-        .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
+    let execution =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0")?)
+            .with_required_session_capabilities(SessionCapabilities::new(true, true, true));
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), path, &execution, None)?
             .into_parts();
@@ -42,7 +43,7 @@ fn main() -> anyhow::Result<()> {
         .points
         .iter()
         .find(|point| {
-            point.path != eredu_core::MODEL_LOGITS_OBSERVATION_PATH
+            point.path != oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH
                 && discovery.support.points.iter().any(|support| {
                     support.path == point.path
                         && support.prefill == ObservationSupportStatus::Supported
@@ -64,7 +65,7 @@ fn main() -> anyhow::Result<()> {
     };
     let plan = CapturePlan {
         schema_version: CAPTURE_SCHEMA_VERSION,
-        provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+        provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
         selections: [
             CaptureTransform::Summary,
             CaptureTransform::Preview { max_elements: 16 },
@@ -127,7 +128,7 @@ fn main() -> anyhow::Result<()> {
             cancellation.cancel();
         }
         ControlFlow::Continue(())
-    }, eredu::api::OutputMode::Semantic)?;
+    }, oi_kit_inference::api::OutputMode::Semantic)?;
     eprintln!(
         "Stopped: {:?}; {} generated tokens",
         outcome.finish_reason,

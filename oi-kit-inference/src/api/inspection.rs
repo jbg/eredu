@@ -1,11 +1,11 @@
 //! Backend-independent tokenizer, chat-template, and semantic inspection enrichment.
 
-pub use eredu_architectures::ModelInspectionOutcome;
-pub use eredu_core::artifact::SafetensorsHeader;
-pub use eredu_core::artifact::{
+pub use oi_kit_inference_architectures::ModelInspectionOutcome;
+pub use oi_kit_inference_core::artifact::SafetensorsHeader;
+pub use oi_kit_inference_core::artifact::{
     ArtifactMetadata, CheckpointMetadata, GgufCompanionMetadata, MetadataProvenance,
 };
-pub use eredu_gguf::CheckpointHeader as GgufHeader;
+pub use oi_kit_inference_gguf::CheckpointHeader as GgufHeader;
 
 use std::path::Path;
 
@@ -13,12 +13,15 @@ use std::path::Path;
 /// Available with no backend feature; no native device or tensor is created.
 pub fn inspect_architecture(
     path: impl AsRef<Path>,
-) -> Result<eredu_core::ArchitectureDescriptor, eredu_core::artifact::ArtifactError> {
-    let artifact = eredu_architectures::configuration::inspect_artifact(path)?;
+) -> Result<
+    oi_kit_inference_core::ArchitectureDescriptor,
+    oi_kit_inference_core::artifact::ArtifactError,
+> {
+    let artifact = oi_kit_inference_architectures::configuration::inspect_artifact(path)?;
     Ok(artifact.architecture_plan().architecture_descriptor())
 }
 
-use eredu_core::{
+use oi_kit_inference_core::{
     InspectionIssueCode, InspectionReadiness, InspectionSeverity, ModelInspectionReport,
 };
 use serde_json::json;
@@ -29,7 +32,7 @@ use crate::runtime::chat::{
     constraints::ConstraintCompiler, ChatTemplateRequest, NativeToolSupport, PreparedChat,
     SemanticSupport, ToolChoice,
 };
-use eredu_text::tokenizer::{ModelChatTemplate, Tokenizer as ChatTokenizer};
+use oi_kit_inference_text::tokenizer::{ModelChatTemplate, Tokenizer as ChatTokenizer};
 
 /// Optional behavioral probes over the exact text state retained for loading.
 #[derive(Debug, Clone, Default)]
@@ -115,7 +118,7 @@ fn inspect_chat_behavior(
     }
 
     let semantic_request = ChatTemplateRequest {
-        messages: vec![json!({"role": "user", "content": "__eredu_inspection_probe__"})],
+        messages: vec![json!({"role": "user", "content": "__oi_kit_inference_inspection_probe__"})],
         tool_choice: ToolChoice::None,
         add_generation_prompt: true,
         ..ChatTemplateRequest::default()
@@ -154,11 +157,11 @@ fn inspect_chat_behavior(
     }
 
     let tool_request = ChatTemplateRequest {
-        messages: vec![json!({"role": "user", "content": "__eredu_tool_probe__"})],
+        messages: vec![json!({"role": "user", "content": "__oi_kit_inference_tool_probe__"})],
         tools: vec![json!({
             "type": "function",
             "function": {
-                "name": "eredu_probe",
+                "name": "oi_kit_inference_probe",
                 "description": "inspection probe",
                 "parameters": {
                     "type": "object",

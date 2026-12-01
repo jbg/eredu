@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use eredu_core::InputModalities;
+use oi_kit_inference_core::InputModalities;
 use serde::Deserialize;
 
 use crate::gemma4::{ModelArgs, VisionConfig, VisionOwner, VisionPolicy};
@@ -197,11 +197,10 @@ impl FamilyConfig {
     pub fn routed(
         &self,
         layer: usize,
-    ) -> Result<Option<&crate::gemma4::text::routed::Declaration>, eredu_nn::Error> {
-        self.routed
-            .get(layer)
-            .map(|s| s.as_ref())
-            .ok_or_else(|| eredu_nn::Error::backend("routed layer outside declared stack"))
+    ) -> Result<Option<&crate::gemma4::text::routed::Declaration>, oi_kit_inference_nn::Error> {
+        self.routed.get(layer).map(|s| s.as_ref()).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("routed layer outside declared stack")
+        })
     }
     pub(crate) fn routed_scopes(&self) -> &[Option<crate::gemma4::text::routed::Declaration>] {
         &self.routed
@@ -218,10 +217,10 @@ impl FamilyConfig {
     pub fn attention(
         &self,
         layer: usize,
-    ) -> Result<&crate::gemma4::text::specs::AttentionSpec, eredu_nn::Error> {
-        self.attention
-            .get(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("attention outside the declared Gemma stack"))
+    ) -> Result<&crate::gemma4::text::specs::AttentionSpec, oi_kit_inference_nn::Error> {
+        self.attention.get(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("attention outside the declared Gemma stack")
+        })
     }
     pub(crate) fn attention_scopes(&self) -> &[crate::gemma4::text::specs::AttentionSpec] {
         &self.attention
@@ -230,10 +229,10 @@ impl FamilyConfig {
     pub fn dense(
         &self,
         layer: usize,
-    ) -> Result<&crate::gemma4::text::specs::DenseSpec, eredu_nn::Error> {
-        self.dense
-            .get(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("dense layer outside the declared Gemma stack"))
+    ) -> Result<&crate::gemma4::text::specs::DenseSpec, oi_kit_inference_nn::Error> {
+        self.dense.get(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("dense layer outside the declared Gemma stack")
+        })
     }
     pub(crate) fn dense_scopes(&self) -> &[crate::gemma4::text::specs::DenseSpec] {
         &self.dense
@@ -242,10 +241,10 @@ impl FamilyConfig {
     pub fn block(
         &self,
         layer: usize,
-    ) -> Result<&crate::gemma4::text::specs::BlockSpec, eredu_nn::Error> {
-        self.blocks
-            .get(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("block outside the declared Gemma stack"))
+    ) -> Result<&crate::gemma4::text::specs::BlockSpec, oi_kit_inference_nn::Error> {
+        self.blocks.get(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("block outside the declared Gemma stack")
+        })
     }
     pub(crate) fn blocks(&self) -> &[crate::gemma4::text::specs::BlockSpec] {
         &self.blocks
@@ -258,9 +257,11 @@ impl FamilyConfig {
     pub fn encoder_scalar(
         &self,
         layer: usize,
-    ) -> Result<&crate::gemma4::text::specs::ResidualScaleSpec, eredu_nn::Error> {
+    ) -> Result<&crate::gemma4::text::specs::ResidualScaleSpec, oi_kit_inference_nn::Error> {
         self.encoder_scales.get(layer).ok_or_else(|| {
-            eredu_nn::Error::backend("encoder scale outside the declared diffusion stack")
+            oi_kit_inference_nn::Error::backend(
+                "encoder scale outside the declared diffusion stack",
+            )
         })
     }
     /// Retained shared vocabulary/readout owners, distinct from invocation state.
@@ -283,7 +284,7 @@ impl FamilyConfig {
     /// Applies exact selected matrix encodings to shared text and image modules.
     pub fn with_checkpoint_formats(
         &self,
-        formats: std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: std::collections::HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self, ConfigError> {
         let mut policy = self.policy.clone();
         policy.text.weight_quantization = None;
@@ -301,7 +302,7 @@ impl FamilyConfig {
     /// Selects text execution formats while retaining independently admitted tower scopes.
     pub(crate) fn with_text_formats(
         &self,
-        formats: std::collections::HashMap<String, eredu_checkpoint::WeightQuantization>,
+        formats: std::collections::HashMap<String, oi_kit_inference_checkpoint::WeightQuantization>,
     ) -> Result<Self, ConfigError> {
         let mut policy = self.policy.clone();
         policy.text.weight_quantization = None;
@@ -518,9 +519,9 @@ impl FamilyConfig {
     /// stack and whose diffusion metadata describes a bidirectional canvas.
     pub fn from_gguf_metadata<C: crate::GgufTensorCatalog + ?Sized>(
         catalog: &C,
-        metadata: &std::collections::HashMap<String, eredu_gguf::MetadataValue>,
+        metadata: &std::collections::HashMap<String, oi_kit_inference_gguf::MetadataValue>,
     ) -> Result<Self, ConfigError> {
-        use eredu_gguf::MetadataValue;
+        use oi_kit_inference_gguf::MetadataValue;
         if metadata
             .get("general.architecture")
             .and_then(MetadataValue::as_str)
@@ -575,10 +576,10 @@ impl FamilyConfig {
         if text.hidden_size_per_layer_input != 0
             || text.num_experts.is_none_or(|count| count <= 0)
             || text.layer_schedule.iter().any(|policy| {
-                policy.key_value == eredu_nn::AttentionStateSource::Shared
-                    || (policy.attention == eredu_core::AttentionPolicy::Full
+                policy.key_value == oi_kit_inference_nn::AttentionStateSource::Shared
+                    || (policy.attention == oi_kit_inference_core::AttentionPolicy::Full
                         && policy.key_value.value()
-                            != Some(eredu_nn::AttentionValueSource::ReuseKey))
+                            != Some(oi_kit_inference_nn::AttentionValueSource::ReuseKey))
             })
         {
             return Err(ConfigError::Invalid(
@@ -603,7 +604,7 @@ impl FamilyConfig {
 
     /// Cache identity includes invocation visibility and the shared arithmetic.
     pub fn architecture_fingerprint(&self) -> String {
-        eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+        oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
             "diffusion_gemma",
             [
                 ("text", self.text.architecture_fingerprint()),
@@ -683,8 +684,8 @@ fn validate_static_topology(
     attention: &[crate::gemma4::text::specs::AttentionSpec],
     routed: &[Option<crate::gemma4::text::routed::Declaration>],
 ) -> Result<(), ConfigError> {
-    use eredu_nn::DeclareLogicalParameters;
-    let declarations = || -> Result<_, eredu_nn::Error> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
+    let declarations = || -> Result<_, oi_kit_inference_nn::Error> {
         let mut parameters = pinned.logical_parameters()?;
         parameters.extend(conditioning.logical_parameters()?);
         parameters.extend(scales.logical_parameters()?);
@@ -715,6 +716,6 @@ fn validate_static_topology(
     }));
     crate::gemma4::text::specs::validate_format_references(&parameters, routed, references)
         .map_err(|e| ConfigError::Invalid(e.to_string()))?;
-    eredu_nn::validate_logical_parameter_topology(&parameters)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
         .map_err(|e| ConfigError::Invalid(e.to_string()))
 }

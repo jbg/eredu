@@ -2,11 +2,11 @@
 
 use super::*;
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{ArtifactCatalog, DerivedWeightRecipe, RecipeDtype},
     store::TensorSelection,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ModalityProcessorRequirements, ProcessorExecutionRequirements, ProcessorPrimitive,
 };
 
@@ -199,11 +199,17 @@ pub fn lfm3_vl_requirements(
             .map_err(invalid)?
             .stored_dtype;
         match dtype {
-            eredu_checkpoint::StoredDtype::F16 => eredu_core::checkpoint::TensorDtype::F16,
-            eredu_checkpoint::StoredDtype::BF16 => eredu_core::checkpoint::TensorDtype::Bf16,
-            eredu_checkpoint::StoredDtype::F32
-            | eredu_checkpoint::StoredDtype::U8
-            | eredu_checkpoint::StoredDtype::U32 => eredu_core::checkpoint::TensorDtype::F32,
+            oi_kit_inference_checkpoint::StoredDtype::F16 => {
+                oi_kit_inference_core::checkpoint::TensorDtype::F16
+            }
+            oi_kit_inference_checkpoint::StoredDtype::BF16 => {
+                oi_kit_inference_core::checkpoint::TensorDtype::Bf16
+            }
+            oi_kit_inference_checkpoint::StoredDtype::F32
+            | oi_kit_inference_checkpoint::StoredDtype::U8
+            | oi_kit_inference_checkpoint::StoredDtype::U32 => {
+                oi_kit_inference_core::checkpoint::TensorDtype::F32
+            }
             _ => {
                 return Err(invalid(
                     "VL GGUF embedding has no floating-point representation",
@@ -236,7 +242,7 @@ pub fn lfm3_vl_requirements(
         requirements
             .with_chunked_prefill(true)
             .with_prefill_input_retention(
-                eredu_runtime::memory_forecast::PrefillInputRetention::PreparedProducts,
+                oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::PreparedProducts,
             )
             .with_floating_state_source(floating)
             .with_execution_topology(Some(topology))
@@ -246,7 +252,8 @@ pub fn lfm3_vl_requirements(
                     .into_iter()
                     .flat_map(|plan| &plan.checkpoint().common_tensors)
                     .filter(|tensor| {
-                        tensor.role == eredu_checkpoint::schema::TensorRole::ArtifactMetadata
+                        tensor.role
+                            == oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata
                     })
                     .map(|tensor| crate::lfm3::translate_gguf_weight_name(&tensor.key))
                     .collect(),

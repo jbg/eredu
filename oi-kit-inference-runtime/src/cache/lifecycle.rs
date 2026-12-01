@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use eredu_core::{
+use oi_kit_inference_core::{
     cache::{CacheBlockId, CacheStreamId},
     residency::CacheEvictionPolicy,
 };
@@ -383,7 +383,7 @@ pub enum CacheLifecycleError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::cache::CacheRepresentation;
+    use oi_kit_inference_core::cache::CacheRepresentation;
 
     fn stream(layer: usize) -> CacheStreamId {
         CacheStreamId::new(layer, CacheRepresentation::KeyValue)

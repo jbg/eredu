@@ -10,10 +10,10 @@ use crate::lfm3::{
     vision::{MediaTokens, PolicyVision, VisionModule, VisionPromptAdmission},
 };
 use crate::processor_execution::PreparedProcessor;
-use eredu_core::input::MediaInputLowering;
-use eredu_core::{Media, MultimodalRequest, MultimodalSegment, RgbImage};
-use eredu_nn::Tensor;
-use eredu_runtime::ParameterUnitMechanisms;
+use oi_kit_inference_core::input::MediaInputLowering;
+use oi_kit_inference_core::{Media, MultimodalRequest, MultimodalSegment, RgbImage};
+use oi_kit_inference_nn::Tensor;
+use oi_kit_inference_runtime::ParameterUnitMechanisms;
 
 use super::{
     AttentionCache, BackendFailure, ComponentRankMechanisms, DecisionDistribution, DecisionError,
@@ -29,7 +29,7 @@ type SpeechEncoder<B, M> =
 
 pub(super) struct VisualRuntime<B, M>
 where
-    B: eredu_nn::NeuralBackend + 'static,
+    B: oi_kit_inference_nn::NeuralBackend + 'static,
     B::Tensor: 'static,
     M: ParameterUnitMechanisms<B>,
 {
@@ -153,7 +153,7 @@ where
         state: Option<&str>,
         media: &[Media],
         questions: &[DecisionQuestion],
-        spoken: &[Option<&eredu_core::Audio>],
+        spoken: &[Option<&oi_kit_inference_core::Audio>],
     ) -> Result<DecisionSession<'_, B, S, M, C, I>, DecisionExecutionError> {
         if spoken.len() != questions.len() {
             return self.start_prepared(
@@ -175,7 +175,7 @@ where
         state: Option<&str>,
         media: &[Media],
         questions: &[DecisionQuestion],
-        spoken: &[Option<&eredu_core::Audio>],
+        spoken: &[Option<&oi_kit_inference_core::Audio>],
     ) -> Result<DecisionEvaluation, DecisionExecutionError> {
         self.start_with_spoken_questions(state, media, questions, spoken)?
             .run()
@@ -187,7 +187,7 @@ where
         state: Option<&str>,
         media: &[Media],
         questions: &[DecisionQuestion],
-        spoken: &[Option<&eredu_core::Audio>],
+        spoken: &[Option<&oi_kit_inference_core::Audio>],
     ) -> Result<DecisionSession<'_, B, S, M, C, I>, DecisionExecutionError> {
         let prepared = self.prepare_omni(state, media, questions, spoken);
         self.start_prepared(prepared, questions.len(), PackedChoiceSet::decisions)
@@ -199,7 +199,7 @@ where
         state: Option<&str>,
         media: &[Media],
         questions: &[DecisionQuestion],
-        spoken: &[Option<&eredu_core::Audio>],
+        spoken: &[Option<&oi_kit_inference_core::Audio>],
     ) -> Result<PreparedDecisionRows<B::Tensor>, DecisionExecutionError> {
         let runtime = self.vision.as_mut().ok_or(DecisionError::Request(
             "decision model has no media binding",
@@ -364,7 +364,7 @@ where
 
 impl<B, M> VisualRuntime<B, M>
 where
-    B: eredu_nn::NeuralBackend + 'static,
+    B: oi_kit_inference_nn::NeuralBackend + 'static,
     B::Tensor: 'static,
     M: ParameterUnitMechanisms<B>,
 {
@@ -446,12 +446,13 @@ where
         let request = request
             .tokenize(&mut encode)
             .map_err(BackendFailure::from_error)?;
-        let (prepared, identity) = eredu_runtime::processor_binding::prepare_graph_input(
-            input_lowering,
-            &self.processor,
-            &request,
-            &mut encode,
-        )?;
+        let (prepared, identity) =
+            oi_kit_inference_runtime::processor_binding::prepare_graph_input(
+                input_lowering,
+                &self.processor,
+                &request,
+                &mut encode,
+            )?;
         let prompt = self
             .admission
             .admit_with_identity(&prepared, input_lowering.inspector(), Some(&identity))
@@ -468,11 +469,11 @@ where
 fn project_clip<B, S, M>(
     encoder: &mut SpeechEncoder<B, M>,
     processor: DecisionAudioProcessor,
-    clip: &eredu_core::Audio,
+    clip: &oi_kit_inference_core::Audio,
     stream: &<B::Tensor as Tensor>::Context,
 ) -> Result<(Vec<i32>, B::Tensor), DecisionExecutionError>
 where
-    B: eredu_nn::NeuralBackend + 'static,
+    B: oi_kit_inference_nn::NeuralBackend + 'static,
     B::Tensor: 'static,
     S: DecoderPipelineState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,

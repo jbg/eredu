@@ -5,14 +5,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use eredu_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype, WeightQuantization};
+use oi_kit_inference_checkpoint::{
+    LinearFormat, SourceTensorEncoding, StoredDtype, WeightQuantization,
+};
 #[cfg(test)]
-use eredu_core::cache::StateTensorDtype;
-use eredu_core::{
+use oi_kit_inference_core::cache::StateTensorDtype;
+use oi_kit_inference_core::{
     cache::StateComponentPolicy, checkpoint::TensorDtype, ParallelTopology, QuantizationRequest,
     SessionCapabilities,
 };
-use eredu_nn::{NeuralBackend, NeuralOperatorCapabilities};
+use oi_kit_inference_nn::{NeuralBackend, NeuralOperatorCapabilities};
 
 use crate::{
     ArchitectureGroupTransport, ArchitectureParameterDescription, ArchitecturePartition,
@@ -48,10 +50,11 @@ where
         tokens: &'a B::Tensor,
         feedback: Option<&'a B::Tensor>,
         mask: Option<&'a B::Tensor>,
-        invocation: eredu_core::decoding::AttentionInvocation,
+        invocation: oi_kit_inference_core::decoding::AttentionInvocation,
     ) -> Option<Self::Input<'a>> {
-        (invocation == eredu_core::decoding::AttentionInvocation::CAUSAL && feedback.is_none())
-            .then(|| Self::text_input(tokens, mask))
+        (invocation == oi_kit_inference_core::decoding::AttentionInvocation::CAUSAL
+            && feedback.is_none())
+        .then(|| Self::text_input(tokens, mask))
     }
 
     /// Whether consecutive causal text passes preserve the same state and
@@ -145,9 +148,9 @@ impl WeightLoweringCapability {
     }
 }
 
-pub use eredu_checkpoint::lowering::WeightLoweringDescriptor;
+pub use oi_kit_inference_checkpoint::lowering::WeightLoweringDescriptor;
 
-pub use eredu_core::preparation::{
+pub use oi_kit_inference_core::preparation::{
     StateComponentPlacement, StateStorageDtype, WeightResidencyMechanism,
 };
 
@@ -579,12 +582,12 @@ pub struct ReplicatedTextParameterRequirement {
     /// Exact encoded-linear primary relationship for a physical companion.
     // Exact schema-admitted redundant sources superseded by this logical value.
     admitted_redundant_sources: BTreeSet<String>,
-    linear_companion: Option<(eredu_nn::LinearCompanionRole, String)>,
+    linear_companion: Option<(oi_kit_inference_nn::LinearCompanionRole, String)>,
     /// Exact architecture output names used when this weight is transformed.
     transform_companions: Option<(String, String)>,
     /// Exact stored dtypes which the architecture permits a native companion
     /// slot to accept during binding.
-    permitted_native_source_dtypes: Vec<eredu_checkpoint::recipe::RecipeDtype>,
+    permitted_native_source_dtypes: Vec<oi_kit_inference_checkpoint::recipe::RecipeDtype>,
 }
 
 impl ReplicatedTextParameterRequirement {
@@ -730,7 +733,7 @@ impl ReplicatedTextParameterRequirement {
     /// Explicitly permits exact source dtypes for this architecture parameter.
     pub fn with_permitted_native_source_dtypes(
         mut self,
-        dtypes: Vec<eredu_checkpoint::recipe::RecipeDtype>,
+        dtypes: Vec<oi_kit_inference_checkpoint::recipe::RecipeDtype>,
     ) -> Self {
         self.permitted_native_source_dtypes =
             dtypes.into_iter().fold(Vec::new(), |mut out, dtype| {
@@ -745,7 +748,7 @@ impl ReplicatedTextParameterRequirement {
     /// Attaches the exact encoded-linear primary relationship selected by the architecture.
     pub fn with_linear_companion(
         mut self,
-        role: eredu_nn::LinearCompanionRole,
+        role: oi_kit_inference_nn::LinearCompanionRole,
         primary: impl Into<String>,
     ) -> Result<Self, ReplicatedTextContractError> {
         let primary = primary.into();
@@ -903,7 +906,7 @@ impl ReplicatedTextParameterRequirement {
     }
 
     /// Returns the exact encoded-linear primary relationship.
-    pub fn linear_companion(&self) -> Option<(eredu_nn::LinearCompanionRole, &str)> {
+    pub fn linear_companion(&self) -> Option<(oi_kit_inference_nn::LinearCompanionRole, &str)> {
         self.linear_companion
             .as_ref()
             .map(|(role, primary)| (*role, primary.as_str()))
@@ -917,7 +920,9 @@ impl ReplicatedTextParameterRequirement {
     }
 
     /// Returns explicitly permitted native source dtypes.
-    pub fn permitted_native_source_dtypes(&self) -> &[eredu_checkpoint::recipe::RecipeDtype] {
+    pub fn permitted_native_source_dtypes(
+        &self,
+    ) -> &[oi_kit_inference_checkpoint::recipe::RecipeDtype] {
         &self.permitted_native_source_dtypes
     }
 
@@ -946,8 +951,11 @@ impl ReplicatedTextParameterRequirement {
                 let group_size = i32::try_from(group_size).map_err(|_| {
                     ReplicatedTextContractError::invalid("affine group size exceeds i32")
                 })?;
-                let format = eredu_checkpoint::AffineQuantization::new(group_size, i32::from(bits))
-                    .map_err(|error| ReplicatedTextContractError::invalid(error.to_string()))?;
+                let format = oi_kit_inference_checkpoint::AffineQuantization::new(
+                    group_size,
+                    i32::from(bits),
+                )
+                .map_err(|error| ReplicatedTextContractError::invalid(error.to_string()))?;
                 let group_size = usize::try_from(format.group_size).map_err(|_| {
                     ReplicatedTextContractError::invalid("affine group size is negative")
                 })?;
@@ -1128,7 +1136,7 @@ pub struct ReplicatedTextRequirements {
     pipeline_boundaries: crate::PipelineBoundaries,
     /// Complete architecture-owned mutable-state geometry.
     state_layout: StateLayout,
-    append_streams: Vec<eredu_core::cache::append_stream::AppendStreamBinding>,
+    append_streams: Vec<oi_kit_inference_core::cache::append_stream::AppendStreamBinding>,
     /// Static state-access semantics used by architecture traversal.
     state_access: ReplicatedTextStateAccess,
     /// Canonical logical parameter requirements.
@@ -1136,8 +1144,8 @@ pub struct ReplicatedTextRequirements {
     /// Exact additive prediction/auxiliary parameters selected with this target.
     auxiliary_parameters: Vec<ReplicatedTextParameterRequirement>,
     replicated_static_roles: Vec<String>,
-    derived_recipes: BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-    derived_recipe_outputs: BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+    derived_recipes: BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    derived_recipe_outputs: BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
     shared_source_keys: BTreeSet<String>,
     nonparameter_sources: BTreeSet<String>,
     grouped_operations: Vec<GroupedOperationRequirement>,
@@ -1172,7 +1180,7 @@ impl ReplicatedTextRequirements {
     /// Retains complete finite stream bounds before mechanism selection.
     pub fn with_append_streams(
         mut self,
-        bindings: Vec<eredu_core::cache::append_stream::AppendStreamBinding>,
+        bindings: Vec<oi_kit_inference_core::cache::append_stream::AppendStreamBinding>,
     ) -> Result<Self, ReplicatedTextContractError> {
         crate::validate_append_stream_layout(&self.state_layout, &bindings)
             .map_err(|error| ReplicatedTextContractError::invalid(error.to_string()))?;
@@ -1181,7 +1189,9 @@ impl ReplicatedTextRequirements {
     }
 
     /// Exact architecture-owned stream identities, lanes and finite allowances.
-    pub fn append_streams(&self) -> &[eredu_core::cache::append_stream::AppendStreamBinding] {
+    pub fn append_streams(
+        &self,
+    ) -> &[oi_kit_inference_core::cache::append_stream::AppendStreamBinding] {
         &self.append_streams
     }
 
@@ -1451,8 +1461,8 @@ impl ReplicatedTextRequirements {
     pub fn with_auxiliary_parameters(
         mut self,
         parameters: Vec<ReplicatedTextParameterRequirement>,
-        recipes: BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-        outputs: BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+        recipes: BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+        outputs: BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
     ) -> Result<Self, ReplicatedTextContractError> {
         if parameters
             .iter()
@@ -1502,8 +1512,8 @@ impl ReplicatedTextRequirements {
     /// Attaches the exact architecture-owned derivations selected for this artifact.
     pub fn with_derived_recipes(
         mut self,
-        recipes: BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-        outputs: BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+        recipes: BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+        outputs: BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
     ) -> Result<Self, ReplicatedTextContractError> {
         self.set_derived_recipes(recipes, outputs, BTreeSet::new())?;
         Ok(self)
@@ -1513,8 +1523,8 @@ impl ReplicatedTextRequirements {
     /// sources which intentionally feed more than one logical destination.
     pub fn with_derived_recipes_and_shared_sources(
         mut self,
-        recipes: BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-        outputs: BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+        recipes: BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+        outputs: BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
         shared_source_keys: BTreeSet<String>,
     ) -> Result<Self, ReplicatedTextContractError> {
         self.set_derived_recipes(recipes, outputs, shared_source_keys)?;
@@ -1523,8 +1533,8 @@ impl ReplicatedTextRequirements {
 
     fn set_derived_recipes(
         &mut self,
-        recipes: BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>,
-        outputs: BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata>,
+        recipes: BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+        outputs: BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
         shared_source_keys: BTreeSet<String>,
     ) -> Result<(), ReplicatedTextContractError> {
         if recipes
@@ -1709,13 +1719,13 @@ impl ReplicatedTextRequirements {
     /// Returns exact derivations that are part of the selected artifact contract.
     pub fn derived_recipes(
         &self,
-    ) -> &BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe> {
+    ) -> &BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe> {
         &self.derived_recipes
     }
     /// Returns admission-time output metadata for every exact derivation.
     pub fn derived_recipe_outputs(
         &self,
-    ) -> &BTreeMap<String, eredu_checkpoint::recipe::RecipeMetadata> {
+    ) -> &BTreeMap<String, oi_kit_inference_checkpoint::recipe::RecipeMetadata> {
         &self.derived_recipe_outputs
     }
     /// Returns physical sources explicitly declared as shared by the architecture.
@@ -1761,7 +1771,7 @@ impl ReplicatedTextRequirements {
 impl ReplicatedTextStateAccess {
     /// Infers the exact access capability from declared state roles, without native resources.
     pub fn from_layout(layout: &StateLayout) -> Result<Self, ReplicatedTextContractError> {
-        use eredu_core::cache::StateComponentRole;
+        use oi_kit_inference_core::cache::StateComponentRole;
         let mut ordinary = false;
         let mut compressed = false;
         let mut fixed = false;
@@ -1819,9 +1829,11 @@ fn validate_state_access_profile(
     )))
 }
 
-pub use eredu_nn::GroupedOperationRequirement;
+pub use oi_kit_inference_nn::GroupedOperationRequirement;
 
-pub use eredu_core::residency::{AddressableStorageCapabilities, AddressableStorageTiers};
+pub use oi_kit_inference_core::residency::{
+    AddressableStorageCapabilities, AddressableStorageTiers,
+};
 
 /// Family- and execution-class-neutral backend mechanism report.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -1957,7 +1969,7 @@ impl BackendMechanismCapabilities {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ReplicatedTextSelectionRequest {
     parameter_conversion_retention:
-        Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+        Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     max_cached_shards: usize,
     /// Requested execution topology.
     topology: Option<ParallelTopology>,
@@ -1979,7 +1991,7 @@ impl ReplicatedTextSelectionRequest {
     /// Requested conversion-retention policy. `None` selects the finite managed default.
     pub const fn parameter_conversion_retention(
         &self,
-    ) -> Option<eredu_core::residency::ParameterConversionRetentionPolicy> {
+    ) -> Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy> {
         self.parameter_conversion_retention
     }
 
@@ -1989,7 +2001,7 @@ impl ReplicatedTextSelectionRequest {
     /// allocator caching, or total memory. Bounded residency disables retention.
     pub fn with_parameter_conversion_retention(
         mut self,
-        policy: Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+        policy: Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     ) -> Self {
         self.parameter_conversion_retention = policy;
         self
@@ -2110,10 +2122,10 @@ pub struct ReplicatedTextMaterializationTask {
     executable: LinearFormat,
     lowering: WeightLoweringKind,
     lowering_descriptor: WeightLoweringDescriptor,
-    derived_recipe: Option<eredu_checkpoint::recipe::DerivedWeightRecipe>,
-    derived_output: Option<eredu_checkpoint::recipe::RecipeMetadata>,
+    derived_recipe: Option<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
+    derived_output: Option<oi_kit_inference_checkpoint::recipe::RecipeMetadata>,
     shared_source_keys: BTreeSet<String>,
-    permitted_native_source_dtypes: Vec<eredu_checkpoint::recipe::RecipeDtype>,
+    permitted_native_source_dtypes: Vec<oi_kit_inference_checkpoint::recipe::RecipeDtype>,
     output_companions: Vec<ReplicatedTextOutputCompanion>,
 }
 
@@ -2189,13 +2201,13 @@ impl ReplicatedTextMaterializationPartitionPlan {
 /// One executable-format group of transforming task indices.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ReplicatedTextTransformGroup {
-    quantization: eredu_checkpoint::WeightQuantization,
+    quantization: oi_kit_inference_checkpoint::WeightQuantization,
     task_indices: Vec<usize>,
 }
 
 impl ReplicatedTextTransformGroup {
     /// Returns the packed output format shared by every task in this group.
-    pub const fn quantization(&self) -> eredu_checkpoint::WeightQuantization {
+    pub const fn quantization(&self) -> oi_kit_inference_checkpoint::WeightQuantization {
         self.quantization
     }
 
@@ -2226,7 +2238,7 @@ impl ReplicatedTextTransformGroup {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ReplicatedTextOutputCompanion {
     name: String,
-    role: eredu_nn::LinearCompanionRole,
+    role: oi_kit_inference_nn::LinearCompanionRole,
     logical_shape: Vec<usize>,
     owner: ParameterGroupOwner,
     source: CompanionSource,
@@ -2237,8 +2249,8 @@ enum CompanionSource {
     Generated,
     Catalog(ReplicatedTextPhysicalSource),
     Recipe {
-        recipe: eredu_checkpoint::recipe::DerivedWeightRecipe,
-        output: eredu_checkpoint::recipe::RecipeMetadata,
+        recipe: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        output: oi_kit_inference_checkpoint::recipe::RecipeMetadata,
     },
     Task(Box<ReplicatedTextMaterializationTask>),
 }
@@ -2248,7 +2260,7 @@ impl ReplicatedTextOutputCompanion {
     /// An empty shape denotes a scalar, including an ungrouped NVFP4 global scale.
     pub fn new(
         name: impl Into<String>,
-        role: eredu_nn::LinearCompanionRole,
+        role: oi_kit_inference_nn::LinearCompanionRole,
         logical_shape: Vec<usize>,
         owner: ParameterGroupOwner,
     ) -> Result<Self, ReplicatedTextContractError> {
@@ -2269,8 +2281,8 @@ impl ReplicatedTextOutputCompanion {
 
     pub(crate) fn with_derived_recipe(
         mut self,
-        recipe: eredu_checkpoint::recipe::DerivedWeightRecipe,
-        output: eredu_checkpoint::recipe::RecipeMetadata,
+        recipe: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        output: oi_kit_inference_checkpoint::recipe::RecipeMetadata,
     ) -> Self {
         self.source = CompanionSource::Recipe { recipe, output };
         self
@@ -2282,7 +2294,7 @@ impl ReplicatedTextOutputCompanion {
     }
 
     /// Returns the companion's role in the encoded linear parameter.
-    pub const fn role(&self) -> eredu_nn::LinearCompanionRole {
+    pub const fn role(&self) -> oi_kit_inference_nn::LinearCompanionRole {
         self.role
     }
 
@@ -2347,7 +2359,9 @@ impl ReplicatedTextOutputCompanion {
     }
 
     /// Projects the architecture-owned derivation from the retained source authority.
-    pub fn derived_recipe(&self) -> Option<&eredu_checkpoint::recipe::DerivedWeightRecipe> {
+    pub fn derived_recipe(
+        &self,
+    ) -> Option<&oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe> {
         match &self.source {
             CompanionSource::Recipe { recipe, .. } => Some(recipe),
             CompanionSource::Task(task) => task.derived_recipe(),
@@ -2356,7 +2370,7 @@ impl ReplicatedTextOutputCompanion {
     }
 
     /// Projects exact inferred output metadata from the retained source authority.
-    pub fn derived_output(&self) -> Option<&eredu_checkpoint::recipe::RecipeMetadata> {
+    pub fn derived_output(&self) -> Option<&oi_kit_inference_checkpoint::recipe::RecipeMetadata> {
         match &self.source {
             CompanionSource::Recipe { output, .. } => Some(output),
             CompanionSource::Task(task) => task.derived_output(),
@@ -2394,8 +2408,8 @@ impl ReplicatedTextMaterializationTask {
         lowering: WeightLoweringKind,
         lowering_descriptor: WeightLoweringDescriptor,
         derived: Option<(
-            eredu_checkpoint::recipe::DerivedWeightRecipe,
-            eredu_checkpoint::recipe::RecipeMetadata,
+            oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+            oi_kit_inference_checkpoint::recipe::RecipeMetadata,
         )>,
     ) -> Result<Self, ReplicatedTextContractError> {
         let name = name.into();
@@ -2527,22 +2541,22 @@ impl ReplicatedTextMaterializationTask {
         } else {
             match self.executable {
                 LinearFormat::GgufIQuant {
-                    ggml_type: eredu_gguf::GgmlType::NvFp4,
+                    ggml_type: oi_kit_inference_gguf::GgmlType::NvFp4,
                     ..
                 } => {
-                    vec![eredu_nn::LinearCompanionRole::GlobalScale]
+                    vec![oi_kit_inference_nn::LinearCompanionRole::GlobalScale]
                 }
                 LinearFormat::Dense | LinearFormat::GgufIQuant { .. } => Vec::new(),
                 LinearFormat::MxFp4 | LinearFormat::E4M3BlockFp8(_) => {
-                    vec![eredu_nn::LinearCompanionRole::Scale]
+                    vec![oi_kit_inference_nn::LinearCompanionRole::Scale]
                 }
                 LinearFormat::NvFp4 => vec![
-                    eredu_nn::LinearCompanionRole::Scale,
-                    eredu_nn::LinearCompanionRole::GlobalScale,
+                    oi_kit_inference_nn::LinearCompanionRole::Scale,
+                    oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
                 ],
                 LinearFormat::Affine(_) => vec![
-                    eredu_nn::LinearCompanionRole::Scale,
-                    eredu_nn::LinearCompanionRole::AffineBias,
+                    oi_kit_inference_nn::LinearCompanionRole::Scale,
+                    oi_kit_inference_nn::LinearCompanionRole::AffineBias,
                 ],
             }
         };
@@ -2600,7 +2614,7 @@ impl ReplicatedTextMaterializationTask {
         let owner = parameter_group_owner(self.owner())?;
         let mut outputs = vec![ReplicatedTextOutputCompanion::new(
             scale,
-            eredu_nn::LinearCompanionRole::Scale,
+            oi_kit_inference_nn::LinearCompanionRole::Scale,
             shape.clone(),
             owner.clone(),
         )?];
@@ -2613,7 +2627,7 @@ impl ReplicatedTextMaterializationTask {
             })?;
             outputs.push(ReplicatedTextOutputCompanion::new(
                 affine_bias,
-                eredu_nn::LinearCompanionRole::AffineBias,
+                oi_kit_inference_nn::LinearCompanionRole::AffineBias,
                 shape,
                 owner,
             )?);
@@ -2656,7 +2670,9 @@ impl ReplicatedTextMaterializationTask {
     }
 
     /// Returns exact source dtypes explicitly permitted for native binding.
-    pub fn permitted_native_source_dtypes(&self) -> &[eredu_checkpoint::recipe::RecipeDtype] {
+    pub fn permitted_native_source_dtypes(
+        &self,
+    ) -> &[oi_kit_inference_checkpoint::recipe::RecipeDtype] {
         &self.permitted_native_source_dtypes
     }
 
@@ -2706,12 +2722,16 @@ impl ReplicatedTextMaterializationTask {
     }
 
     /// Returns the architecture-owned derivation, when this output is derived.
-    pub const fn derived_recipe(&self) -> Option<&eredu_checkpoint::recipe::DerivedWeightRecipe> {
+    pub const fn derived_recipe(
+        &self,
+    ) -> Option<&oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe> {
         self.derived_recipe.as_ref()
     }
 
     /// Returns admission-time metadata for the derived output.
-    pub const fn derived_output(&self) -> Option<&eredu_checkpoint::recipe::RecipeMetadata> {
+    pub const fn derived_output(
+        &self,
+    ) -> Option<&oi_kit_inference_checkpoint::recipe::RecipeMetadata> {
         self.derived_output.as_ref()
     }
 
@@ -2727,7 +2747,8 @@ impl ReplicatedTextMaterializationTask {
     /// without reconstructing it from a checkpoint catalog.
     pub fn source_recipe(
         &self,
-    ) -> Result<eredu_checkpoint::recipe::DerivedWeightRecipe, ReplicatedTextContractError> {
+    ) -> Result<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe, ReplicatedTextContractError>
+    {
         let expects_recipe = matches!(
             self.lowering,
             WeightLoweringKind::Derived | WeightLoweringKind::DerivedTransform
@@ -2755,10 +2776,12 @@ impl ReplicatedTextMaterializationTask {
                         self.name
                     )));
                 };
-                Ok(eredu_checkpoint::recipe::DerivedWeightRecipe::source(
-                    source.clone(),
-                    eredu_checkpoint::store::TensorSelection::Full,
-                ))
+                Ok(
+                    oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
+                        source.clone(),
+                        oi_kit_inference_checkpoint::store::TensorSelection::Full,
+                    ),
+                )
             }
             (true, None) => Err(ReplicatedTextContractError::invalid(format!(
                 "derived materialization task {:?} has no exact recipe",
@@ -2963,7 +2986,7 @@ pub fn selected_materialization_task_bytes(
     let dtype = task
         .source_encoding()
         .scalar_dtype()
-        .map(eredu_checkpoint::recipe::RecipeDtype::from)
+        .map(oi_kit_inference_checkpoint::recipe::RecipeDtype::from)
         .ok_or_else(|| {
             ReplicatedTextContractError::invalid(format!(
                 "materialization task {:?} transforms a non-scalar source",
@@ -2984,7 +3007,7 @@ pub fn selected_materialization_task_bytes(
                 task.name()
             ))
         })?;
-    let metadata = eredu_checkpoint::recipe::RecipeMetadata {
+    let metadata = oi_kit_inference_checkpoint::recipe::RecipeMetadata {
         shape: task.logical_shape().to_vec(),
         dtype,
         byte_len: source_bytes,
@@ -3085,9 +3108,9 @@ fn build_materialization_tasks(
                     )));
                 };
                 derived_recipe = Some(
-                    eredu_checkpoint::recipe::DerivedWeightRecipe::source(
+                    oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::source(
                         source.clone(),
-                        eredu_checkpoint::store::TensorSelection::Full,
+                        oi_kit_inference_checkpoint::store::TensorSelection::Full,
                     ),
                 );
             }
@@ -3442,7 +3465,7 @@ pub struct StateRealizationRequirements {
     layout: StateLayout,
     access: ReplicatedTextStateAccess,
     floating_source: Option<TensorDtype>,
-    append_streams: Vec<eredu_core::cache::append_stream::AppendStreamBinding>,
+    append_streams: Vec<oi_kit_inference_core::cache::append_stream::AppendStreamBinding>,
 }
 impl StateRealizationRequirements {
     /// Validates access semantics and finite stream geometry before cold selection.
@@ -3450,7 +3473,7 @@ impl StateRealizationRequirements {
         layout: StateLayout,
         access: ReplicatedTextStateAccess,
         floating_source: Option<TensorDtype>,
-        append_streams: Vec<eredu_core::cache::append_stream::AppendStreamBinding>,
+        append_streams: Vec<oi_kit_inference_core::cache::append_stream::AppendStreamBinding>,
     ) -> Result<Self, ReplicatedTextContractError> {
         validate_state_access_profile(&layout, access)?;
         crate::validate_append_stream_layout(&layout, &append_streams)
@@ -3475,7 +3498,9 @@ impl StateRealizationRequirements {
         self.floating_source.as_ref()
     }
     /// Required streams, lanes and finite allowances.
-    pub fn append_streams(&self) -> &[eredu_core::cache::append_stream::AppendStreamBinding] {
+    pub fn append_streams(
+        &self,
+    ) -> &[oi_kit_inference_core::cache::append_stream::AppendStreamBinding] {
         &self.append_streams
     }
 }
@@ -3569,7 +3594,7 @@ pub fn select_state_realization(
                 ReplicatedTextStateAccess::KeyValue | ReplicatedTextStateAccess::AttentionWithFixed
             )
             || !requirements.layout.layers().iter().all(|layer| {
-                use eredu_core::cache::LayerCachePolicy;
+                use oi_kit_inference_core::cache::LayerCachePolicy;
                 match layer {
                     LayerCachePolicy::KeyValue { attention, .. }
                     | LayerCachePolicy::KeyValueWithState { attention, .. } => {
@@ -3628,8 +3653,8 @@ pub struct SelectedStateRealization {
     policy: CacheResidencyPolicy,
     components: Vec<SelectedStateComponentRealization>,
     append_streams: Vec<(
-        eredu_core::cache::append_stream::AppendStreamBinding,
-        eredu_core::cache::append_stream::AppendStreamBacking,
+        oi_kit_inference_core::cache::append_stream::AppendStreamBinding,
+        oi_kit_inference_core::cache::append_stream::AppendStreamBacking,
     )>,
     checkpoint: bool,
     rollback: bool,
@@ -3642,7 +3667,8 @@ impl SelectedStateRealization {
     /// Complete retained stream bindings; native construction cannot replace them.
     pub fn append_streams(
         &self,
-    ) -> impl ExactSizeIterator<Item = &eredu_core::cache::append_stream::AppendStreamBinding> {
+    ) -> impl ExactSizeIterator<Item = &oi_kit_inference_core::cache::append_stream::AppendStreamBinding>
+    {
         self.append_streams.iter().map(|(binding, _)| binding)
     }
 
@@ -3650,8 +3676,8 @@ impl SelectedStateRealization {
     pub fn append_stream_allocations(
         &self,
     ) -> &[(
-        eredu_core::cache::append_stream::AppendStreamBinding,
-        eredu_core::cache::append_stream::AppendStreamBacking,
+        oi_kit_inference_core::cache::append_stream::AppendStreamBinding,
+        oi_kit_inference_core::cache::append_stream::AppendStreamBacking,
     )] {
         &self.append_streams
     }
@@ -3667,8 +3693,8 @@ impl SelectedStateRealization {
         partition: &crate::PartitionState,
     ) -> Result<
         Vec<(
-            eredu_core::cache::append_stream::AppendStreamBinding,
-            eredu_core::cache::append_stream::AppendStreamBacking,
+            oi_kit_inference_core::cache::append_stream::AppendStreamBinding,
+            oi_kit_inference_core::cache::append_stream::AppendStreamBacking,
         )>,
         ReplicatedTextContractError,
     > {
@@ -3887,16 +3913,18 @@ impl SelectedStateRealization {
     }
 
     /// Creates the portable live cache when the selected state uses paging.
-    pub fn create_live_cache<M: eredu_core::cache::mechanisms::LiveCacheBackend>(
+    pub fn create_live_cache<M: oi_kit_inference_core::cache::mechanisms::LiveCacheBackend>(
         &self,
-    ) -> Result<Option<crate::cache::live::CacheResidencyManager<M>>, eredu_core::BackendFailure>
-    {
+    ) -> Result<
+        Option<crate::cache::live::CacheResidencyManager<M>>,
+        oi_kit_inference_core::BackendFailure,
+    > {
         self.paging_options()
-            .map_err(eredu_core::BackendFailure::from_error)?
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?
             .cloned()
             .map(crate::cache::live::CacheResidencyManager::new)
             .transpose()
-            .map_err(eredu_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 
     /// Returns the paging allocation inputs for this selected state realization.
@@ -3928,7 +3956,7 @@ impl SelectedStateRealization {
     /// Compressed, fixed and append-stream state have separate resource contracts.
     /// This is a payload coefficient, not allocation capacity or allocator overhead.
     pub fn attention_cache_bytes_per_position(&self) -> Result<u64, ReplicatedTextContractError> {
-        use eredu_core::cache::StateComponentRole;
+        use oi_kit_inference_core::cache::StateComponentRole;
         self.components
             .iter()
             .filter(|selected| {
@@ -4078,7 +4106,7 @@ pub fn validate_executable_component_projection(
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct SelectedReplicatedTextRealization {
     parameter_conversion_retention:
-        Option<eredu_core::residency::ParameterConversionRetentionPolicy>,
+        Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy>,
     backend_chunked_prefill: bool,
     max_cached_shards: usize,
     requirements: ReplicatedTextRequirements,
@@ -4113,7 +4141,7 @@ impl SelectedReplicatedTextRealization {
     /// Model-scoped policy retained from the authoritative load request.
     pub const fn parameter_conversion_retention(
         &self,
-    ) -> Option<eredu_core::residency::ParameterConversionRetentionPolicy> {
+    ) -> Option<oi_kit_inference_core::residency::ParameterConversionRetentionPolicy> {
         self.parameter_conversion_retention
     }
     /// Ordinary prefix support from retained architecture and backend facts.
@@ -4471,7 +4499,7 @@ pub(crate) fn placement_is_compatible(
     policy: &CacheResidencyPolicy,
     placement: StateComponentPlacement,
 ) -> bool {
-    use eredu_core::cache::StateResidencyClass;
+    use oi_kit_inference_core::cache::StateResidencyClass;
 
     let expected = match (policy, component.residency()) {
         (CacheResidencyPolicy::Device, _) => StateComponentPlacement::Device,
@@ -4500,8 +4528,8 @@ mod tests {
         OwnedParameterGroupSpec, ParameterGroupSpec, ParameterMemberSpec, ParameterRole,
         PartitionOwnership, StateLayout,
     };
-    use eredu_checkpoint::{AffineQuantization, StoredDtype};
-    use eredu_core::{
+    use oi_kit_inference_checkpoint::{AffineQuantization, StoredDtype};
+    use oi_kit_inference_core::{
         cache::{
             LayerCachePolicy, MutableStateResidency, StateTensorDimension, StateTensorDtype,
             StateTensorPolicy, StateTensorRole,
@@ -4532,12 +4560,12 @@ mod tests {
     #[test]
     fn native_required_projection_infers_packed_axis_without_enabling_transforms() {
         let encoding = SourceTensorEncoding::Gguf {
-            ggml_type: eredu_gguf::GgmlType::Q8_0,
-            endian: eredu_gguf::Endian::Little,
+            ggml_type: oi_kit_inference_gguf::GgmlType::Q8_0,
+            endian: oi_kit_inference_gguf::Endian::Little,
         };
         let format = LinearFormat::GgufIQuant {
-            ggml_type: eredu_gguf::GgmlType::Q8_0,
-            endian: eredu_gguf::Endian::Little,
+            ggml_type: oi_kit_inference_gguf::GgmlType::Q8_0,
+            endian: oi_kit_inference_gguf::Endian::Little,
         };
         for shape in [vec![64, 32], vec![3, 64, 32], vec![64, 31]] {
             let source = ReplicatedTextPhysicalSource::new(
@@ -4592,8 +4620,8 @@ mod tests {
     #[test]
     fn derived_native_byte_blocks_preserve_logical_projection_width() {
         let format = LinearFormat::GgufIQuant {
-            ggml_type: eredu_gguf::GgmlType::IQ4NL,
-            endian: eredu_gguf::Endian::Little,
+            ggml_type: oi_kit_inference_gguf::GgmlType::IQ4NL,
+            endian: oi_kit_inference_gguf::Endian::Little,
         };
         let requirement = ReplicatedTextParameterRequirement::new(
             "bank.weight",
@@ -4726,8 +4754,10 @@ mod tests {
 
     #[test]
     fn nonparameter_admission_cannot_hide_learned_or_recipe_inputs() {
-        use eredu_checkpoint::recipe::{DerivedWeightRecipe, RecipeDtype, RecipeMetadata};
-        use eredu_checkpoint::store::TensorSelection;
+        use oi_kit_inference_checkpoint::recipe::{
+            DerivedWeightRecipe, RecipeDtype, RecipeMetadata,
+        };
+        use oi_kit_inference_checkpoint::store::TensorSelection;
 
         assert!(requirements()
             .with_nonparameter_sources(BTreeSet::from(["blk.0.ffn.weight".into()]))
@@ -4991,14 +5021,14 @@ mod tests {
                     .cloned()
                     .map(move |component| {
                         let paged = match component.role() {
-                            eredu_core::cache::StateComponentRole::AttentionKeys
-                            | eredu_core::cache::StateComponentRole::AttentionValues
-                            | eredu_core::cache::StateComponentRole::CompressedLatent
-                            | eredu_core::cache::StateComponentRole::RotaryKeys
-                            | eredu_core::cache::StateComponentRole::AppendStream { .. } => {
-                                StateComponentPlacement::Paged
-                            }
-                            eredu_core::cache::StateComponentRole::Fixed(_) => {
+                            oi_kit_inference_core::cache::StateComponentRole::AttentionKeys
+                            | oi_kit_inference_core::cache::StateComponentRole::AttentionValues
+                            | oi_kit_inference_core::cache::StateComponentRole::CompressedLatent
+                            | oi_kit_inference_core::cache::StateComponentRole::RotaryKeys
+                            | oi_kit_inference_core::cache::StateComponentRole::AppendStream {
+                                ..
+                            } => StateComponentPlacement::Paged,
+                            oi_kit_inference_core::cache::StateComponentRole::Fixed(_) => {
                                 StateComponentPlacement::Device
                             }
                         };
@@ -5084,10 +5114,10 @@ mod tests {
             select_replicated_text_realization(&requirements(), &request, &capabilities()).unwrap();
         let graph = selected.requirements().execution_graph().clone();
         let layout = selected.requirements().execution_units().clone();
-        let format = eredu_nn::LinearFormatSpec::affine(
+        let format = oi_kit_inference_nn::LinearFormatSpec::affine(
             LinearFormat::Affine(AffineQuantization::new(64, 4).unwrap()),
-            eredu_nn::ParameterSpec::trainable("model.layers.0.mlp.scales").unwrap(),
-            eredu_nn::ParameterSpec::trainable("model.layers.0.mlp.biases").unwrap(),
+            oi_kit_inference_nn::ParameterSpec::trainable("model.layers.0.mlp.scales").unwrap(),
+            oi_kit_inference_nn::ParameterSpec::trainable("model.layers.0.mlp.biases").unwrap(),
         )
         .unwrap();
         let [physical] = crate::expand_linear_format_parameter_groups(
@@ -5268,8 +5298,10 @@ mod tests {
 
     #[test]
     fn bank_members_share_task_validation_and_reject_unadmitted_member_sources() {
-        use eredu_checkpoint::recipe::{DerivedWeightRecipe, RecipeDtype, RecipeMetadata};
-        use eredu_checkpoint::store::TensorSelection;
+        use oi_kit_inference_checkpoint::recipe::{
+            DerivedWeightRecipe, RecipeDtype, RecipeMetadata,
+        };
+        use oi_kit_inference_checkpoint::store::TensorSelection;
 
         let selected = select_replicated_text_realization(
             &requirements(),
@@ -5360,18 +5392,20 @@ mod tests {
             provenance_reads: std::sync::atomic::AtomicUsize,
             corrupt: bool,
         }
-        impl eredu_checkpoint::store::CheckpointSource for Source {
+        impl oi_kit_inference_checkpoint::store::CheckpointSource for Source {
             fn source_keys(&self) -> Vec<String> {
                 vec![self.physical.catalog_key().to_owned()]
             }
             fn source_metadata(
                 &self,
                 key: &str,
-            ) -> Result<eredu_checkpoint::store::TensorMetadata, eredu_checkpoint::store::StoreError>
-            {
+            ) -> Result<
+                oi_kit_inference_checkpoint::store::TensorMetadata,
+                oi_kit_inference_checkpoint::store::StoreError,
+            > {
                 self.metadata_reads
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                Ok(eredu_checkpoint::store::TensorMetadata {
+                Ok(oi_kit_inference_checkpoint::store::TensorMetadata {
                     name: key.to_owned(),
                     logical_shape: vec![64, 64],
                     physical_shape: vec![64, 64],
@@ -5384,12 +5418,12 @@ mod tests {
                 &self,
                 key: &str,
             ) -> Result<
-                eredu_checkpoint::store::TensorSourceProvenance,
-                eredu_checkpoint::store::StoreError,
+                oi_kit_inference_checkpoint::store::TensorSourceProvenance,
+                oi_kit_inference_checkpoint::store::StoreError,
             > {
                 self.provenance_reads
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                Ok(eredu_checkpoint::store::TensorSourceProvenance {
+                Ok(oi_kit_inference_checkpoint::store::TensorSourceProvenance {
                     catalog_key: key.to_owned(),
                     physical_tensor: self.physical.tensor().to_owned(),
                     output: self.physical.output().to_owned(),
@@ -5399,16 +5433,18 @@ mod tests {
             }
             fn acquire_lease(
                 &self,
-                _: eredu_checkpoint::store::TensorReadRequest,
-            ) -> Result<eredu_checkpoint::store::CheckpointLease, eredu_checkpoint::store::StoreError>
-            {
+                _: oi_kit_inference_checkpoint::store::TensorReadRequest,
+            ) -> Result<
+                oi_kit_inference_checkpoint::store::CheckpointLease,
+                oi_kit_inference_checkpoint::store::StoreError,
+            > {
                 panic!("cold binding read payloads")
             }
             fn source_diagnostics(
                 &self,
             ) -> Result<
-                eredu_checkpoint::store::WeightStoreDiagnostics,
-                eredu_checkpoint::store::StoreError,
+                oi_kit_inference_checkpoint::store::WeightStoreDiagnostics,
+                oi_kit_inference_checkpoint::store::StoreError,
             > {
                 unreachable!()
             }
@@ -5466,7 +5502,9 @@ mod tests {
 
     #[test]
     fn exact_tasks_are_the_authority_for_direct_derived_and_transform_sources() {
-        use eredu_checkpoint::recipe::{DerivedWeightRecipe, RecipeDtype, RecipeMetadata};
+        use oi_kit_inference_checkpoint::recipe::{
+            DerivedWeightRecipe, RecipeDtype, RecipeMetadata,
+        };
 
         let direct = select_replicated_text_realization(
             &requirements(),
@@ -5479,13 +5517,13 @@ mod tests {
             direct_tasks[0].source_recipe().unwrap(),
             DerivedWeightRecipe::source(
                 "blk.0.ffn.weight",
-                eredu_checkpoint::store::TensorSelection::Full,
+                oi_kit_inference_checkpoint::store::TensorSelection::Full,
             )
         );
 
         let recipe = DerivedWeightRecipe::source(
             "blk.0.ffn.weight",
-            eredu_checkpoint::store::TensorSelection::Full,
+            oi_kit_inference_checkpoint::store::TensorSelection::Full,
         );
         let outputs = BTreeMap::from([(
             "model.layers.0.mlp.weight".into(),
@@ -5540,7 +5578,7 @@ mod tests {
         let mut corrupt_recipe = derived_tasks[0].clone();
         corrupt_recipe.derived_recipe = Some(DerivedWeightRecipe::source(
             "unselected.weight",
-            eredu_checkpoint::store::TensorSelection::Full,
+            oi_kit_inference_checkpoint::store::TensorSelection::Full,
         ));
         assert!(corrupt_recipe.source_recipe().is_err());
 
@@ -5586,14 +5624,14 @@ mod tests {
             .set_output_companions(vec![
                 ReplicatedTextOutputCompanion::new(
                     "model.layers.0.mlp.weight_scales",
-                    eredu_nn::LinearCompanionRole::Scale,
+                    oi_kit_inference_nn::LinearCompanionRole::Scale,
                     vec![64, 1],
                     companion_owner.clone(),
                 )
                 .unwrap(),
                 ReplicatedTextOutputCompanion::new(
                     "model.layers.0.mlp.weight_biases",
-                    eredu_nn::LinearCompanionRole::AffineBias,
+                    oi_kit_inference_nn::LinearCompanionRole::AffineBias,
                     vec![64, 1],
                     companion_owner,
                 )
@@ -5609,7 +5647,7 @@ mod tests {
             member_output.clone(),
             transformed_bytes,
             Some(
-                eredu_core::residency::parameter_binding::QuantizationCompanionBindings::new(
+                oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings::new(
                     "weight_scales",
                     Some("weight_biases".into()),
                 )
@@ -5624,7 +5662,7 @@ mod tests {
             member_output.clone(),
             transformed_bytes,
             Some(
-                eredu_core::residency::parameter_binding::QuantizationCompanionBindings::new(
+                oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings::new(
                     "drifted_scales",
                     Some("weight_biases".into()),
                 )
@@ -5646,7 +5684,7 @@ mod tests {
         scale_only
             .set_output_companions(vec![ReplicatedTextOutputCompanion::new(
                 "model.layers.0.mlp.weight_scales",
-                eredu_nn::LinearCompanionRole::Scale,
+                oi_kit_inference_nn::LinearCompanionRole::Scale,
                 vec![64, 2],
                 crate::ParameterGroupOwner::ExecutionUnit {
                     group: crate::ExecutionGroupId::new("decoder").unwrap(),
@@ -5659,7 +5697,7 @@ mod tests {
         let scale_only_bytes =
             crate::selected_addressable_parameter_bytes(&scale_only, &member_output).unwrap();
         let scale_companions =
-            eredu_core::residency::parameter_binding::QuantizationCompanionBindings::new(
+            oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings::new(
                 "weight_scales",
                 None,
             )
@@ -5674,7 +5712,7 @@ mod tests {
         )
         .is_ok());
         let invented_bias =
-            eredu_core::residency::parameter_binding::QuantizationCompanionBindings::new(
+            oi_kit_inference_core::residency::parameter_binding::QuantizationCompanionBindings::new(
                 "weight_scales",
                 Some("invented_bias".into()),
             )
@@ -5836,11 +5874,11 @@ mod tests {
 
     #[test]
     fn combined_stream_profile_selects_exact_integer_storage_and_requires_complete_bindings() {
-        use eredu_core::cache::append_stream::{
+        use oi_kit_inference_core::cache::append_stream::{
             AppendStreamBinding, AppendStreamLimits, AppendStreamSpec,
         };
-        use eredu_core::cache::AppendStreamPolicy;
-        use eredu_nn::TensorElementType;
+        use oi_kit_inference_core::cache::AppendStreamPolicy;
+        use oi_kit_inference_nn::TensorElementType;
         let layout = StateLayout::new(
             LayerSchedule::new(
                 1,

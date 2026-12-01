@@ -1,8 +1,8 @@
 //! Time a fresh deferred artifact fingerprint and its memoized lookup.
 //!
-//! cargo run -p eredu-core --example artifact_fingerprint -- FILE_OR_DIRECTORY [ITERATIONS]
+//! cargo run -p oi-kit-inference-core --example artifact_fingerprint -- FILE_OR_DIRECTORY [ITERATIONS]
 
-use eredu_core::artifact::{ArtifactFile, DeferredArtifactIdentity};
+use oi_kit_inference_core::artifact::{ArtifactFile, DeferredArtifactIdentity};
 use std::{error::Error, path::PathBuf, time::Instant};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -53,8 +53,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     let mut expected = None;
     for iteration in 1..=iterations {
-        let deferred =
-            DeferredArtifactIdentity::filesystem("eredu.fingerprint-benchmark.v1", files.clone())?;
+        let deferred = DeferredArtifactIdentity::filesystem(
+            "oi-kit-inference.fingerprint-benchmark.v1",
+            files.clone(),
+        )?;
         let start = Instant::now();
         let identity = deferred.resolve()?;
         let elapsed = start.elapsed();

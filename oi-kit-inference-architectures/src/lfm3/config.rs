@@ -6,11 +6,11 @@ use std::{
 };
 
 use crate::GgufTensorCatalog;
-use eredu_checkpoint::WeightQuantization;
-use eredu_core::{
+use oi_kit_inference_checkpoint::WeightQuantization;
+use oi_kit_inference_core::{
     cache::derive_prompt_cache_architecture_fingerprint, AttentionPolicy, LayerSchedule,
 };
-use eredu_gguf::MetadataValue;
+use oi_kit_inference_gguf::MetadataValue;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -408,7 +408,9 @@ pub fn model_args_from_gguf_catalog(
     )?;
     let num_key_value_heads = unique_nonzero(&key("attention.head_count_kv"), &kv_heads)?;
     let sliding = match metadata.get(&key("attention.sliding_window_pattern")) {
-        Some(MetadataValue::Array(eredu_gguf::MetadataArray::Bool(values))) => values.clone(),
+        Some(MetadataValue::Array(oi_kit_inference_gguf::MetadataArray::Bool(values))) => {
+            values.clone()
+        }
         _ => return Err(missing(&key("attention.sliding_window_pattern"))),
     };
     if sliding.len() != num_hidden_layers as usize {
@@ -600,7 +602,7 @@ fn validate_args(args: &ModelArgs) -> Result<(), ConfigError> {
             return Err(invalid("invalid LFM3 RoPE base"));
         }
     }
-    eredu_nn::RotaryAlgorithm::ZeroTail {
+    oi_kit_inference_nn::RotaryAlgorithm::ZeroTail {
         rotary_fraction: args.rope.partial_rotary_factor,
     }
     .validate()

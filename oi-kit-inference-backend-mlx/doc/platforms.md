@@ -1,29 +1,29 @@
 # MLX backend platform setup
 
-Eredu's default MLX backend builds a native MLX C library through its
+oi-kit-inference's default MLX backend builds a native MLX C library through its
 `safemlx-sys` implementation crate. The first build can take longer because
 CMake configures and compiles the native dependency. The minimum supported
 Rust version is 1.89.
 
 ## macOS on Apple silicon
 
-The default `eredu` features enable the MLX backend with Accelerate and Metal.
+The default `oi-kit-inference` features enable the MLX backend with Accelerate and Metal.
 MLX's JIT-generated NAX kernels require Xcode 26.2 or newer. Install Xcode and
 CMake, then build normally:
 
 ```sh
 sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
 brew install cmake
-cargo build --release -p eredu
+cargo build --release -p oi-kit-inference
 ```
 
 The default desktop target is macOS 14 or newer. MLX uses unified memory: CPU,
 Metal shared, and GPU allocations compete for the same physical RAM even when
-Eredu reports separate logical residency tiers.
+oi-kit-inference reports separate logical residency tiers.
 
 ## Apple device targets
 
-Eredu's MLX backend can cross-build with Accelerate and Metal for Apple silicon
+oi-kit-inference's MLX backend can cross-build with Accelerate and Metal for Apple silicon
 devices and simulators:
 
 | Platform | Device target | Apple silicon simulator | Minimum OS |
@@ -36,7 +36,7 @@ Install the target and build on a macOS host with Xcode:
 
 ```sh
 rustup target add aarch64-apple-ios
-cargo build -p eredu --release --target aarch64-apple-ios
+cargo build -p oi-kit-inference --release --target aarch64-apple-ios
 ```
 
 Some Xcode installations provide the Metal toolchain as a separate component:
@@ -84,7 +84,7 @@ and BLAS, LAPACK, and LAPACKE development packages. On Ubuntu or Debian:
 sudo apt-get update
 sudo apt-get install git cmake build-essential \
   libblas-dev liblapack-dev liblapacke-dev
-cargo build --release -p eredu --no-default-features --features mlx
+cargo build --release -p oi-kit-inference --no-default-features --features mlx
 ```
 
 Header discovery uses optional `pkg-config` metadata for CBLAS/OpenBLAS and
@@ -102,7 +102,7 @@ Install the toolkit and cuDNN according to NVIDIA's packages for the host, then
 build:
 
 ```sh
-cargo build --release -p eredu --no-default-features --features mlx,cuda
+cargo build --release -p oi-kit-inference --no-default-features --features mlx,cuda
 ```
 
 MLX normally detects the local GPU architecture. On a build machine without an
@@ -111,7 +111,7 @@ CMake architecture list:
 
 ```sh
 SAFEMLX_CUDA_ARCHITECTURES=80 \
-  cargo build --release -p eredu --no-default-features --features mlx,cuda
+  cargo build --release -p oi-kit-inference --no-default-features --features mlx,cuda
 ```
 
 The build also honors `CMAKE_CUDA_COMPILER`, `CUDAToolkit_ROOT`,
@@ -119,7 +119,7 @@ The build also honors `CMAKE_CUDA_COMPILER`, `CUDAToolkit_ROOT`,
 must be visible to the dynamic loader when the application runs.
 
 CUDA kernel compilation also needs toolkit and CCCL headers at runtime. On
-Linux, Eredu locates the loaded NVRTC library, resolves library symlinks, and
+Linux, oi-kit-inference locates the loaded NVRTC library, resolves library symlinks, and
 checks its installation's sibling `include` directory. If those headers are
 unavailable, it checks adjacent Python-package headers and the toolkit include
 directory discovered by CMake at build time. `/usr/local/cuda` and `/opt/cuda`
@@ -141,7 +141,7 @@ NCCL is opt-in because it adds native link requirements. Enable `nccl` and use
 help:
 
 ```sh
-cargo build --release -p eredu --no-default-features --features mlx,nccl
+cargo build --release -p oi-kit-inference --no-default-features --features mlx,nccl
 ```
 
 ## Windows x86-64
@@ -164,10 +164,10 @@ $env:SAFEMLX_CUDA_ARCHITECTURES = "75"
 $env:CMAKE_GENERATOR = "Ninja"
 $env:PATH = "$env:CUDA_PATH\bin;C:\tools\cudnn\bin\x64;$env:PATH"
 
-cargo build --release -p eredu --no-default-features --features mlx,cuda
+cargo build --release -p oi-kit-inference --no-default-features --features mlx,cuda
 ```
 
-Eredu's MLX backend builds `mlx` and `mlxc` as DLLs and stages them, along with
+oi-kit-inference's MLX backend builds `mlx` and `mlxc` as DLLs and stages them, along with
 the fetched OpenBLAS DLL, next to Cargo binaries and examples. CUDA and cuDNN
 DLLs must remain discoverable through their configured directories or `PATH`.
 
@@ -195,7 +195,7 @@ configuration APIs are not exposed there even when the `metal` feature is
 enabled for build-matrix validation. Portable applications should still select
 their intended backend explicitly.
 
-The `eredu-cli` crate has its own `cuda` feature, which enables CUDA in Eredu
+The `oi-kit-inference-cli` crate has its own `cuda` feature, which enables CUDA in oi-kit-inference
 and its MLX implementation layer.
 
 At the facade layer, `mlx` selects the MLX backend. The weak `metal`, `cuda`,

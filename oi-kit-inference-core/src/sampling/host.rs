@@ -6,7 +6,7 @@ use crate::{
     sampling::{PenaltyConfig, SamplingBackend, TokenDomain},
     BackendFailure, BackendFailureKind, TokenFilter,
 };
-use eredu_nn::mechanism_memory::{
+use oi_kit_inference_nn::mechanism_memory::{
     MechanismBacking, MechanismBytes, MechanismInvocation, MechanismMemoryContract,
     MechanismPlacement, MechanismStorage, MechanismStorageRole, SamplingMode, StorageRetention,
 };
@@ -115,7 +115,7 @@ impl SamplingBackend for HostSampling {
 
     fn mechanism_memory(
         invocation: &MechanismInvocation,
-    ) -> Result<MechanismMemoryContract, eredu_nn::Error> {
+    ) -> Result<MechanismMemoryContract, oi_kit_inference_nn::Error> {
         let MechanismInvocation::Sampling {
             rows: 1,
             vocabulary,
@@ -128,7 +128,7 @@ impl SamplingBackend for HostSampling {
             ..
         } = *invocation
         else {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "host sampling expects one vocabulary row",
             ));
         };
@@ -138,10 +138,10 @@ impl SamplingBackend for HostSampling {
                            count: u64,
                            bytes: usize,
                            conditional: bool|
-         -> Result<(), eredu_nn::Error> {
-            let bytes = count
-                .checked_mul(bytes as u64)
-                .ok_or_else(|| eredu_nn::Error::backend("host sampling workspace overflows"))?;
+         -> Result<(), oi_kit_inference_nn::Error> {
+            let bytes = count.checked_mul(bytes as u64).ok_or_else(|| {
+                oi_kit_inference_nn::Error::backend("host sampling workspace overflows")
+            })?;
             storage.push(MechanismStorage {
                 name: name.into(),
                 role: MechanismStorageRole::Scratch,
@@ -158,7 +158,7 @@ impl SamplingBackend for HostSampling {
             Ok(())
         };
         scratch("host_score_row", vocabulary, size_of::<f32>(), false)?;
-        if element != eredu_nn::TensorElementType::F32 {
+        if element != oi_kit_inference_nn::TensorElementType::F32 {
             scratch("score_conversion", vocabulary, size_of::<f32>(), true)?;
         }
         // A closed token filter can copy the row even for greedy sampling.

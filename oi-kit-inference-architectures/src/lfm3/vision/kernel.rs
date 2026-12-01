@@ -2,16 +2,16 @@
 
 use std::sync::Arc;
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, DistributedNeuralBackend, Error, GroupedNeuralBackend, Parameterized, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel,
     ComponentPinnedResources, ExecutionUnitAddress, KernelParameterModules, LayerRuntimeState,
     LayeredForwardState, RuntimeStateComponents, TextComponentKernel,
 };
 
-use eredu_runtime::vision_traversal::VisionAdvance;
+use oi_kit_inference_runtime::vision_traversal::VisionAdvance;
 
 use super::{Declaration, VisionExecution, VisionInput, VisionModule, VisionPrompt};
 use crate::{
@@ -98,10 +98,10 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Error> {
-        eredu_runtime::ModelStateIdentity::new(
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Error> {
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             "lfm3",
             "lfm3_vl",
             &self.fingerprint,
@@ -115,9 +115,9 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
 
     fn output_score_kind(
         forward: &Self::ForwardContext,
-    ) -> Option<eredu_core::refinement::PredictionScoreKind> {
+    ) -> Option<oi_kit_inference_core::refinement::PredictionScoreKind> {
         matches!(forward.phase, Phase::Decoder(_))
-            .then_some(eredu_core::refinement::PredictionScoreKind::CausalConditional)
+            .then_some(oi_kit_inference_core::refinement::PredictionScoreKind::CausalConditional)
     }
 
     fn build_unit(
@@ -179,14 +179,14 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentPinnedResource
         self.decoder.pinned_modules_mut()
     }
 
-    fn visit_pinned<V: eredu_runtime::StaticParameterVisitor<B>>(
+    fn visit_pinned<V: oi_kit_inference_runtime::StaticParameterVisitor<B>>(
         &self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
         self.decoder.visit_pinned(visitor)
     }
 
-    fn visit_pinned_mut<V: eredu_runtime::StaticParameterVisitorMut<B>>(
+    fn visit_pinned_mut<V: oi_kit_inference_runtime::StaticParameterVisitorMut<B>>(
         &mut self,
         visitor: &mut V,
     ) -> Result<(), V::Error> {
@@ -232,7 +232,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _state: &mut S,
         forward: &mut Self::ForwardContext,
         _context: &<B::Tensor as Tensor>::Context,

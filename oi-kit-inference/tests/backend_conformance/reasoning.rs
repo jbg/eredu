@@ -1,7 +1,7 @@
 use super::*;
-use eredu::api::{ObservedGenerationEvent, OutputMode};
-use eredu::runtime::chat::ToolChoice;
-use eredu_core::execution_control::SnapshotLimits;
+use oi_kit_inference::api::{ObservedGenerationEvent, OutputMode};
+use oi_kit_inference::runtime::chat::ToolChoice;
+use oi_kit_inference_core::execution_control::SnapshotLimits;
 use std::ops::ControlFlow;
 
 const TEMPLATE: &str =
@@ -78,9 +78,11 @@ fn reasoning_generation_matches_controlled_and_speculative_delivery() {
                 output_mode: OutputMode::Semantic,
                 settings: PreparedChatGenerationSettings {
                     decoding_mode: Some(if method == 0 {
-                        eredu_core::decoding::DecodingMode::Autoregressive
+                        oi_kit_inference_core::decoding::DecodingMode::Autoregressive
                     } else {
-                        eredu_core::decoding::DecodingMode::SelfSpeculation(Default::default())
+                        oi_kit_inference_core::decoding::DecodingMode::SelfSpeculation(
+                            Default::default(),
+                        )
                     }),
                     ..settings()
                 },
@@ -148,7 +150,7 @@ fn reasoning_snapshot_restores_a_partial_closing_marker() {
         let (mut model, chat, ids) = setup(0, choice);
         let prepared = model.prepare_controlled_chat(&chat, settings()).unwrap();
         let mut events = vec![];
-        let mut collect = |record: eredu::api::ControlledGenerationRecord| {
+        let mut collect = |record: oi_kit_inference::api::ControlledGenerationRecord| {
             if let ObservedGenerationEvent::Semantic { event, .. } = record.generation.event {
                 events.push(event);
             }
@@ -184,10 +186,13 @@ fn reasoning_snapshot_restores_a_partial_closing_marker() {
 
 #[test]
 fn retained_text_inspection_and_loading_agree_on_reasoning_only_support() {
-    use eredu::api::{ArtifactSource, PreparedTextModel, TextInspectionOptions, TextModelOptions};
+    use oi_kit_inference::api::{
+        ArtifactSource, PreparedTextModel, TextInspectionOptions, TextModelOptions,
+    };
     let root = TestDirectory::new();
     write_loadable_text_artifact(root.path());
-    let artifact = eredu::api::inspect_artifact(&ArtifactSource::new(root.path())).unwrap();
+    let artifact =
+        oi_kit_inference::api::inspect_artifact(&ArtifactSource::new(root.path())).unwrap();
     let mut prepared = PreparedTextModel::from_artifact(
         artifact,
         TextModelOptions {
@@ -206,11 +211,11 @@ fn retained_text_inspection_and_loading_agree_on_reasoning_only_support() {
     });
     assert_eq!(
         report.semantic_streaming,
-        eredu_core::InspectionReadiness::Ready
+        oi_kit_inference_core::InspectionReadiness::Ready
     );
     assert_eq!(
         report.native_tools,
-        eredu_core::InspectionReadiness::Unsupported
+        oi_kit_inference_core::InspectionReadiness::Unsupported
     );
     let mut loaded = prepared
         .load_on::<_, super::FixtureLoadSelection>(MockBackend, Default::default())

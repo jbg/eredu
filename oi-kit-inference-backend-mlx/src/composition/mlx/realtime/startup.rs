@@ -1,7 +1,7 @@
 //! MLX random-state and completion mechanisms for portable realtime startup.
 
-use eredu_core::realtime_mechanisms::RealtimeStartupMechanisms;
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms;
+use oi_kit_inference_core::BackendFailure;
 
 use super::{MlxRealtimeCompletion, MlxRealtimeExecutionContext};
 use crate::backend::random::RandomState;

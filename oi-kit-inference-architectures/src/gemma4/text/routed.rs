@@ -1,6 +1,6 @@
 //! Sparse-branch construction and logical ownership for Gemma 4 invocations.
 use super::super::{FeedForwardPolicy, ModelArgs};
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DeclareLogicalParameters, Error, GatedProductGroupLayout, GroupedGatedProductSpec,
     LogicalParameterDeclaration, NormalizationConstructionSpec, ParameterSpec,
     SelectorInputTransformSpec, TopKGroupSelectionSpec, TopKGroupSelectorSpec,
@@ -10,11 +10,11 @@ use eredu_nn::{
 #[derive(Debug, Clone)]
 pub struct Declaration {
     /// Global selector and independently localized expert-bank parameters.
-    pub routed: eredu_nn::RoutedGatedProductSpec,
+    pub routed: oi_kit_inference_nn::RoutedGatedProductSpec,
     /// Dense output, sparse input, and sparse output normalization, in equation order.
     pub norms: [NormalizationConstructionSpec; 3],
     /// Physical split gate/up encodings; geometry and targets reference the fused bank above.
-    pub split_formats: [eredu_checkpoint::LinearFormat; 2],
+    pub split_formats: [oi_kit_inference_checkpoint::LinearFormat; 2],
 }
 impl Declaration {
     const BRANCH_GAINS: [&'static str; 3] = [
@@ -82,13 +82,13 @@ impl Declaration {
                     &gate_up,
                     None,
                     args.linear_format_for(&gate_up),
-                    eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                    oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
                 )?,
                 down: crate::linear_format::standard_expert_projection(
                     &down,
                     None,
                     args.linear_format_for(&down),
-                    eredu_nn::LinearRowLayout::Contiguous,
+                    oi_kit_inference_nn::LinearRowLayout::Contiguous,
                 )?,
             },
         )?
@@ -102,7 +102,7 @@ impl Declaration {
             ))
         };
         let declaration = Self {
-            routed: eredu_nn::RoutedGatedProductSpec {
+            routed: oi_kit_inference_nn::RoutedGatedProductSpec {
                 selector,
                 experts: bank,
             },
@@ -162,7 +162,7 @@ impl Declaration {
             || self.routed.experts.policy() != args.approximate_gelu_policy()
             || self.norms.iter().any(|norm| {
                 norm.epsilon != args.rms_norm_eps
-                    || matches!(norm.scale, eredu_nn::NormalizationScale::Unit)
+                    || matches!(norm.scale, oi_kit_inference_nn::NormalizationScale::Unit)
             })
             || self
                 .routed
@@ -348,9 +348,9 @@ impl Declaration {
         let gate = &packed.gate_up().parameter.id;
         projected.routed.experts = self.routed.experts.map_projections(|p| {
             let row_layout = if &p.weight().id == gate {
-                eredu_nn::LinearRowLayout::equal_partitions(2)?
+                oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?
             } else {
-                eredu_nn::LinearRowLayout::Contiguous
+                oi_kit_inference_nn::LinearRowLayout::Contiguous
             };
             let mut format = crate::linear_format::standard_expert_format(
                 p.weight().id.as_str(),
@@ -418,16 +418,16 @@ impl Declaration {
     }
     /// Validates identities and adjacent geometry, including retained local bank geometry.
     pub fn validate(&self) -> Result<(), Error> {
-        eredu_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
             .map_err(Error::backend_source)
     }
     fn validate_geometry(&self) -> Result<(), Error> {
         let width = self.routed.selector.input_dimensions();
         if self.routed.experts.output_dimensions() != width
             || (self.routed.experts.policy()
-                != eredu_nn::GatedProductPolicy::ordinary_gelu_approximate()
+                != oi_kit_inference_nn::GatedProductPolicy::ordinary_gelu_approximate()
                 && self.routed.experts.policy()
-                    != eredu_nn::GatedProductPolicy::gelu_approximate_f16())
+                    != oi_kit_inference_nn::GatedProductPolicy::gelu_approximate_f16())
             || self.norms.iter().any(|norm| norm.dimensions != width)
         {
             return Err(Error::backend(
@@ -458,8 +458,8 @@ impl Declaration {
     pub(crate) fn parameter_groups(
         &self,
         root: &str,
-    ) -> Result<Vec<eredu_runtime::ParameterGroupSpec>, Error> {
-        use eredu_runtime::{logical_parameter_group, MemberSharding, ParameterRole};
+    ) -> Result<Vec<oi_kit_inference_runtime::ParameterGroupSpec>, Error> {
+        use oi_kit_inference_runtime::{logical_parameter_group, MemberSharding, ParameterRole};
         let source = self.routed.experts.packed_parameters()?;
         let gate_up = source.gate_up();
         let width = self.routed.experts.intermediate_dimensions() as usize;

@@ -1,8 +1,8 @@
 //! Request-aware forecasts shared by ordinary and controlled generation.
 use super::*;
-use eredu_core::{CapabilityError, InputTokenCount};
-use eredu_runtime::memory_forecast::LoadedMemoryProfile;
-pub use eredu_runtime::memory_forecast::{
+use oi_kit_inference_core::{CapabilityError, InputTokenCount};
+use oi_kit_inference_runtime::memory_forecast::LoadedMemoryProfile;
+pub use oi_kit_inference_runtime::memory_forecast::{
     ConditionedAssistantMemoryPlan, ConditionedBlockConvolution, ConditionedContextStorage,
     ConditionedPredictionBody, ConditionedPredictionScoring, ConditionedPredictionTopology,
     ConversionRetentionGroupMemoryPlan, ConversionRetentionMemoryPlan,
@@ -16,15 +16,15 @@ mod continuation;
 pub use continuation::*;
 
 #[cfg(feature = "tensor-capture")]
-use eredu_runtime::memory_forecast::CaptureMemoryPlan;
-pub use eredu_runtime::memory_forecast::GenerationForecastOptions;
+use oi_kit_inference_runtime::memory_forecast::CaptureMemoryPlan;
+pub use oi_kit_inference_runtime::memory_forecast::GenerationForecastOptions;
 
 /// Estimate plus the exact descriptive request and execution contract used for it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GenerationForecast {
     /// Full-canvas refinement and causal-append resource facts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refinement: Option<eredu_runtime::memory_forecast::RefinementMemoryPlan>,
+    pub refinement: Option<oi_kit_inference_runtime::memory_forecast::RefinementMemoryPlan>,
     /// Selection geometry and admitted ceilings for capture horizon recomputation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg(feature = "tensor-capture")]
@@ -89,18 +89,23 @@ impl GenerationForecast {
             plan.apply(&mut self.request, tokens)?;
         }
         let mut estimate = match &self.speculative {
-            Some(plan) => eredu_runtime::memory_forecast::estimate_source_generation_memory(
-                &self.request,
-                plan,
-                self.refinement.as_ref(),
-            )?,
+            Some(plan) => {
+                oi_kit_inference_runtime::memory_forecast::estimate_source_generation_memory(
+                    &self.request,
+                    plan,
+                    self.refinement.as_ref(),
+                )?
+            }
             None => match &self.refinement {
                 Some(plan) => {
-                    eredu_runtime::memory_forecast::estimate_refinement_memory(&self.request, plan)?
+                    oi_kit_inference_runtime::memory_forecast::estimate_refinement_memory(
+                        &self.request,
+                        plan,
+                    )?
                 }
-                None => {
-                    eredu_runtime::memory_estimation::estimate_generation_memory(&self.request)?
-                }
+                None => oi_kit_inference_runtime::memory_estimation::estimate_generation_memory(
+                    &self.request,
+                )?,
             },
         };
         for assumption in &self.estimate.assumptions {
@@ -129,16 +134,16 @@ pub(super) fn speculative_forecast_settings(
 fn failure(error: impl std::fmt::Display) -> GenerationForecastError {
     CapabilityError::Observation(error.to_string()).into()
 }
-fn chunk_tokens(policy: eredu_core::PrefillChunkPolicy, positions: u64) -> u64 {
+fn chunk_tokens(policy: oi_kit_inference_core::PrefillChunkPolicy, positions: u64) -> u64 {
     match policy {
-        eredu_core::PrefillChunkPolicy::Unchunked => positions.max(1),
+        oi_kit_inference_core::PrefillChunkPolicy::Unchunked => positions.max(1),
         bounded => bounded.unresolved_limit().get() as u64,
     }
 }
 
 impl<
-        B: eredu_core::TextGenerationBackend,
-        S: GenerationForecastSession<B> + eredu_core::TextExecutionSession<B>,
+        B: oi_kit_inference_core::TextGenerationBackend,
+        S: GenerationForecastSession<B> + oi_kit_inference_core::TextExecutionSession<B>,
     > LoadedModel<B, S>
 {
     /// Forecasts a raw-token speculative lane with its actual selected drafter.
@@ -147,7 +152,7 @@ impl<
         &self,
         token_ids: &[u32],
         settings: PreparedChatGenerationSettings,
-        drafting: &eredu_core::SpeculativeDraft<'_, D>,
+        drafting: &oi_kit_inference_core::SpeculativeDraft<'_, D>,
         options: &GenerationForecastOptions,
     ) -> Result<GenerationForecast, GenerationForecastError>
     where
@@ -162,7 +167,7 @@ impl<
     pub(super) fn project_speculation<D>(
         &self,
         forecast: &mut GenerationForecast,
-        drafting: &eredu_core::SpeculativeDraft<'_, D>,
+        drafting: &oi_kit_inference_core::SpeculativeDraft<'_, D>,
         mode: DecodingMode,
         options: &GenerationForecastOptions,
         limits: Option<SpeculationOptions>,
@@ -175,9 +180,11 @@ impl<
             _ => limits.unwrap_or_default(),
         };
         if let DecodingMode::SelfSpeculation(options) = mode {
-            let shared = matches!(drafting, eredu_core::SpeculativeDraft::SharedBackbone)
-                || matches!(drafting, eredu_core::SpeculativeDraft::Target)
-                    && self.runtime.session().decoding_capabilities().speculation;
+            let shared = matches!(
+                drafting,
+                oi_kit_inference_core::SpeculativeDraft::SharedBackbone
+            ) || matches!(drafting, oi_kit_inference_core::SpeculativeDraft::Target)
+                && self.runtime.session().decoding_capabilities().speculation;
             if !shared
                 && (options.request().draft_adapter || options.request().refinement.is_some())
             {
@@ -202,7 +209,7 @@ impl<
     fn project_speculation_profile(
         &self,
         forecast: &mut GenerationForecast,
-        profile: eredu_runtime::memory_forecast::SpeculativeMemoryProfile,
+        profile: oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryProfile,
         target_profile: LoadedMemoryProfile,
         speculative: SpeculationOptions,
         mode: DecodingMode,
@@ -231,7 +238,7 @@ impl<
                 .request
                 .max_output_tokens
                 .unwrap_or(forecast.request.forecast_output_tokens),
-            eredu_core::PrefillChunkPolicy::Unchunked,
+            oi_kit_inference_core::PrefillChunkPolicy::Unchunked,
             forecast.execution.clone(),
             options,
         )?;
@@ -256,7 +263,7 @@ impl<
                         .request
                         .max_output_tokens
                         .unwrap_or(forecast.request.forecast_output_tokens),
-                    eredu_core::PrefillChunkPolicy::Unchunked,
+                    oi_kit_inference_core::PrefillChunkPolicy::Unchunked,
                     forecast.execution.clone(),
                     options,
                 )
@@ -268,34 +275,35 @@ impl<
                 .assumptions
                 .extend(draft.estimate.assumptions.clone());
         }
-        let (draft, conditioned) = match profile.conditioned {
-            Some(assistant) => {
-                if ordinary_draft.is_some() {
-                    return Err(eredu_core::CapabilityError::InvalidConfiguration {
+        let (draft, conditioned) =
+            match profile.conditioned {
+                Some(assistant) => {
+                    if ordinary_draft.is_some() {
+                        return Err(oi_kit_inference_core::CapabilityError::InvalidConfiguration {
                         field: "speculative memory",
                         detail:
                             "conditioned and autoregressive draft owners are mutually exclusive"
                                 .into(),
                     }
                     .into());
+                    }
+                    let (request, plan) = assistant.into_request(
+                        forecast.request.input,
+                        forecast
+                            .request
+                            .max_output_tokens
+                            .unwrap_or(forecast.request.forecast_output_tokens),
+                        options,
+                    )?;
+                    (Some(request), Some(plan))
                 }
-                let (request, plan) = assistant.into_request(
-                    forecast.request.input,
-                    forecast
-                        .request
-                        .max_output_tokens
-                        .unwrap_or(forecast.request.forecast_output_tokens),
-                    options,
-                )?;
-                (Some(request), Some(plan))
-            }
-            None => (ordinary_draft.map(|f| f.request), None),
-        };
+                None => (ordinary_draft.map(|f| f.request), None),
+            };
         let mut embedded = profile
             .embedded
             .as_ref()
             .map(|topology| {
-                eredu_runtime::memory_forecast::EmbeddedPredictionMemoryPlan::from_topology(
+                oi_kit_inference_runtime::memory_forecast::EmbeddedPredictionMemoryPlan::from_topology(
                     topology,
                     &forecast.request,
                     &options.calibration,
@@ -304,7 +312,7 @@ impl<
             .transpose()?;
         if let Some(embedded) = embedded.as_mut() {
             forecast.estimate.assumptions.extend(
-                eredu_runtime::memory_forecast::apply_embedded_parameter_conversion_credit(
+                oi_kit_inference_runtime::memory_forecast::apply_embedded_parameter_conversion_credit(
                     &mut forecast.request,
                     embedded,
                     profile.parameter_conversions.as_deref(),
@@ -319,7 +327,7 @@ impl<
             auxiliary_bytes_per_position: profile.auxiliary_bytes_per_position,
             sampling_bytes_per_vocabulary_entry: profile.sampling_bytes_per_vocabulary_entry,
             max_draft_tokens: if matches!(mode, DecodingMode::SelfSpeculation(_)) { speculative.request().max_draft_tokens.get() as u64 } else { 0 },
-            scheduler: eredu_core::GenerationRequestConfig { decoding_mode: mode, ..Default::default() }.scheduler_options(speculative.request().scheduler),
+            scheduler: oi_kit_inference_core::GenerationRequestConfig { decoding_mode: mode, ..Default::default() }.scheduler_options(speculative.request().scheduler),
             shared_allocator: profile.shared_allocator,
         });
         if let DecodingMode::Diffusion { policy } = mode {
@@ -454,7 +462,7 @@ impl<
                         .is_none_or(|prompt| S::plain_text_prefill_tokens(prompt).is_some()) =>
             {
                 let tokens = usize::try_from(input.text_tokens).map_err(failure)?;
-                eredu_core::PrefillChunkPolicy::Bounded(S::automatic_prefill_chunk(
+                oi_kit_inference_core::PrefillChunkPolicy::Bounded(S::automatic_prefill_chunk(
                     &self.runtime,
                     tokens,
                     0,
@@ -544,19 +552,21 @@ pub(super) fn loaded_forecast(
     profile: LoadedMemoryProfile,
     input: InputTokenCount,
     output: u64,
-    prefill: eredu_core::PrefillChunkPolicy,
+    prefill: oi_kit_inference_core::PrefillChunkPolicy,
     contract: ForecastExecutionContract,
     options: &GenerationForecastOptions,
 ) -> Result<GenerationForecast, GenerationForecastError> {
-    let (request, assumptions) = eredu_runtime::memory_forecast::loaded_generation_request(
-        profile,
-        input,
-        output,
-        prefill,
-        contract.clone(),
-        options,
-    )?;
-    let mut estimate = eredu_runtime::memory_estimation::estimate_generation_memory(&request)?;
+    let (request, assumptions) =
+        oi_kit_inference_runtime::memory_forecast::loaded_generation_request(
+            profile,
+            input,
+            output,
+            prefill,
+            contract.clone(),
+            options,
+        )?;
+    let mut estimate =
+        oi_kit_inference_runtime::memory_estimation::estimate_generation_memory(&request)?;
     estimate.assumptions.extend(assumptions);
     estimate.assumptions.push("Loaded request: loading is excluded; only declared resident parameter bytes are deducted, never process-global active allocation counters.".into());
     Ok(GenerationForecast {
@@ -576,7 +586,7 @@ mod tests;
 
 /// Forecasts retained cold selection with the library's shared calibration.
 pub fn forecast_inspected_generation(
-    inspection: &eredu_architectures::ModelInspectionOutcome,
+    inspection: &oi_kit_inference_architectures::ModelInspectionOutcome,
     options: &GenerationMemoryOptions,
     calibration: &ForecastCalibration,
 ) -> Result<GenerationForecast, GenerationForecastError> {
@@ -597,7 +607,7 @@ pub fn forecast_inspected_generation(
                     .text_realization()
                     .requirements()
                     .prefill_input_retention()
-                    == eredu_runtime::memory_forecast::PrefillInputRetention::TokenIds)
+                    == oi_kit_inference_runtime::memory_forecast::PrefillInputRetention::TokenIds)
                 .then(|| "prepared media input requires a complete prefill pass".into())
         });
     let modeled_final_position = full_pass_reason.is_none()
@@ -626,9 +636,10 @@ pub fn forecast_inspected_generation(
         }
     }
     calibration.apply(&mut request)?;
-    let mut estimate = eredu_runtime::memory_estimation::estimate_generation_memory(&request)?;
+    let mut estimate =
+        oi_kit_inference_runtime::memory_estimation::estimate_generation_memory(&request)?;
     estimate.assumptions.extend(
-        eredu_architectures::memory_estimation::generation_memory_geometry(
+        oi_kit_inference_architectures::memory_estimation::generation_memory_geometry(
             selected.inspection().architecture_plan(),
         )?
         .assumptions,

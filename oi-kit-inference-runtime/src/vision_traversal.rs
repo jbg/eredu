@@ -3,7 +3,7 @@
 use crate::{
     ExecutionUnitAddressMap, LayerwiseAcquireError, LayerwisePolicy, LayerwisePolicyForward,
 };
-use eredu_nn::{Error, NeuralBackend, Tensor};
+use oi_kit_inference_nn::{Error, NeuralBackend, Tensor};
 
 /// One encoder invocation's architecture-owned continuation.
 pub trait VisionContinuation<B: NeuralBackend, U>: Sized {

@@ -9,10 +9,10 @@ use super::{
     PreparedPartitionPredictionResources, PreparedPartitionResources, ReplicatedRoute, RoutedRoute,
     SharedReplicatedTextVisitor, Unavailable,
 };
-use eredu_core::checkpoint_mechanisms::{
+use oi_kit_inference_core::checkpoint_mechanisms::{
     LocalTextPlacement, RankedTextPlacement, TextBindingContext, TextBindingResources,
 };
-use eredu_nn::{BlockwiseAttentionBackend, NeuralBackend, Tensor};
+use oi_kit_inference_nn::{BlockwiseAttentionBackend, NeuralBackend, Tensor};
 use std::collections::BTreeSet;
 
 mod local;
@@ -134,7 +134,7 @@ impl<'a, M: TextBindingContext<'a>> TextRankRoutes<'a, M> for RankedTextPlacemen
 where
     M::Neural: BlockwiseAttentionBackend,
     M::CacheStorage: crate::state::HybridCacheStorage<Value = <M::Neural as NeuralBackend>::Tensor>
-        + eredu_core::cache::mechanisms::PoolingCacheStorage,
+        + oi_kit_inference_core::cache::mechanisms::PoolingCacheStorage,
     M::Communication: 'a,
 {
     type Dense = DensePartition<'a, M>;
@@ -176,7 +176,7 @@ fn bind_partitions<'a, M: TextBindingContext<'a>>(
 where
     M::Neural: BlockwiseAttentionBackend,
     M::CacheStorage: crate::state::HybridCacheStorage<Value = <M::Neural as NeuralBackend>::Tensor>
-        + eredu_core::cache::mechanisms::PoolingCacheStorage,
+        + oi_kit_inference_core::cache::mechanisms::PoolingCacheStorage,
     M::Communication: 'a,
 {
     let mechanisms = native.clone();
@@ -241,7 +241,7 @@ where
 
 type Neural<M> = <M as TextBindingResources>::Neural;
 type Communication<M> =
-    <M as eredu_core::checkpoint_mechanisms::ModelBindingResources>::Communication;
+    <M as oi_kit_inference_core::checkpoint_mechanisms::ModelBindingResources>::Communication;
 type Local<'a, M> = <M as TextBindingContext<'a>>::TextResources;
 type Profiles<M> =
     super::profiles::PortableReplicatedStateProfiles<<M as TextBindingResources>::CacheStorage>;
@@ -296,7 +296,7 @@ where
     M: TextBindingContext<'a, RankPlacement: TextRankRoutes<'a, M>>,
     M::Neural: BlockwiseAttentionBackend,
     M::CacheStorage: crate::state::HybridCacheStorage<Value = <M::Neural as NeuralBackend>::Tensor>
-        + eredu_core::cache::mechanisms::PoolingCacheStorage,
+        + oi_kit_inference_core::cache::mechanisms::PoolingCacheStorage,
 {
     let execution = native.text_execution();
     let weights = native.text_weights();

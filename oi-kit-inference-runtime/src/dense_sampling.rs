@@ -1,6 +1,6 @@
 //! Dense random draws and supplied-draw categorical sampling over retained session randomness.
 
-use eredu_core::sampling::{
+use oi_kit_inference_core::sampling::{
     validate_dense_draw_shape, DenseSamplingBackend, DenseSamplingPolicyError,
 };
 

@@ -1,11 +1,11 @@
 //! Exact physical artifact declarations, independent of logical source roles.
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     expert::ExpertSourceProjection,
     recipe::ArtifactCatalog,
     store::{CompositeCheckpointSource, RestrictedCheckpointSource, SharedCheckpointSource},
     validation::ResolvedCheckpointPlan,
 };
-use eredu_core::{artifact::ArtifactError, ArtifactCompanionRole};
+use oi_kit_inference_core::{artifact::ArtifactError, ArtifactCompanionRole};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -19,9 +19,9 @@ pub enum PhysicalArtifactPreparation {
     /// Exact admitted SafeTensors headers, shard identities and chosen aliases.
     Safetensors {
         /// Admitted physical tensor headers.
-        catalog: BTreeMap<String, eredu_checkpoint::store::TensorMetadata>,
+        catalog: BTreeMap<String, oi_kit_inference_checkpoint::store::TensorMetadata>,
         /// Retained shard file identities.
-        shards: eredu_checkpoint::safetensors::SafetensorsShards,
+        shards: oi_kit_inference_checkpoint::safetensors::SafetensorsShards,
         /// Exact chosen alias and layout resolution.
         resolution: ResolvedCheckpointPlan,
     },
@@ -33,9 +33,9 @@ pub enum PhysicalArtifactPreparation {
     /// Exact admitted GGUF headers and canonical physical-to-logical mapping.
     Gguf {
         /// Admitted container headers and file identities.
-        checkpoint: eredu_gguf::Checkpoint,
+        checkpoint: oi_kit_inference_gguf::Checkpoint,
         /// Canonical outputs of each physical tensor.
-        mapping: Vec<eredu_gguf::TranslatedTensorLayout>,
+        mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
         /// Exact chosen layout resolution.
         resolution: ResolvedCheckpointPlan,
     },
@@ -58,7 +58,7 @@ impl PhysicalArtifactPreparation {
             return false;
         };
         fn location<'a>(
-            shards: &'a eredu_checkpoint::safetensors::SafetensorsShards,
+            shards: &'a oi_kit_inference_checkpoint::safetensors::SafetensorsShards,
             key: &str,
         ) -> Option<&'a std::path::Path> {
             shards
@@ -96,7 +96,9 @@ impl PhysicalArtifactPreparation {
     pub(crate) fn open(
         &self,
         cache: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<SharedCheckpointSource, ArtifactError> {
         match self {
             Self::MetadataOnly { .. } => Err(ArtifactError::MetadataOnly),
@@ -104,7 +106,7 @@ impl PhysicalArtifactPreparation {
                 catalog,
                 shards,
                 resolution,
-            } => eredu_checkpoint::store::open_prepared_safetensors_source(
+            } => oi_kit_inference_checkpoint::store::open_prepared_safetensors_source(
                 shards.clone(),
                 catalog.clone(),
                 resolution.clone(),
@@ -117,8 +119,9 @@ impl PhysicalArtifactPreparation {
                 mapping,
                 resolution,
             } => {
-                let mut builder = eredu_checkpoint::gguf_store::GgufWeightStore::builder()
-                    .max_cached_readers(cache)?;
+                let mut builder =
+                    oi_kit_inference_checkpoint::gguf_store::GgufWeightStore::builder()
+                        .max_cached_readers(cache)?;
                 if let Some(policy) = prepared_cache {
                     builder = builder.cache_decoded_outputs(policy.clone());
                 }
@@ -191,7 +194,7 @@ impl ArtifactSourceDeclarations {
 
     pub(crate) fn projected_expert_bytes(
         &self,
-    ) -> Result<Option<u64>, eredu_checkpoint::store::StoreError> {
+    ) -> Result<Option<u64>, oi_kit_inference_checkpoint::store::StoreError> {
         if self.projections.is_empty() {
             return Ok(None);
         }
@@ -205,8 +208,10 @@ impl ArtifactSourceDeclarations {
                     .try_fold(total, |total, key| {
                         total
                             .checked_add(projection.output.source_metadata(&key)?.encoded_byte_len)
-                            .ok_or_else(|| eredu_checkpoint::store::StoreError::Overflow {
-                                context: "projected expert parameter bytes".into(),
+                            .ok_or_else(|| {
+                                oi_kit_inference_checkpoint::store::StoreError::Overflow {
+                                    context: "projected expert parameter bytes".into(),
+                                }
                             })
                     })
             })
@@ -215,7 +220,9 @@ impl ArtifactSourceDeclarations {
     pub(crate) fn bind(
         &self,
         cache: usize,
-        prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        prepared_cache: Option<
+            &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+        >,
     ) -> Result<BoundArtifactSources, ArtifactError> {
         let physical = self
             .artifacts
@@ -271,7 +278,9 @@ pub(crate) struct BoundArtifactSources {
 }
 
 pub(crate) fn source_declarations(
-    inspection: &eredu_core::ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
+    inspection: &oi_kit_inference_core::ArtifactInspection<
+        crate::processor_plan::ArtifactArchitecturePlan,
+    >,
 ) -> Result<Arc<ArtifactSourceDeclarations>, crate::replicated_text::ReplicatedTextRequirementsError>
 {
     use crate::replicated_text::ReplicatedTextRequirementsError as Error;
@@ -280,7 +289,7 @@ pub(crate) fn source_declarations(
         let plan = inspection.architecture_plan();
         let mut declarations = ArtifactSourceDeclarations::default();
         match inspection.format() {
-            eredu_core::ArtifactFormat::SafeTensors => {
+            oi_kit_inference_core::ArtifactFormat::SafeTensors => {
                 let target = plan.safetensors_architecture().ok_or_else(|| invalid("SafeTensors artifact omitted its architecture plan".into()))?;
                 let complete = plan.prediction_extension().map(|e| e.complete_architecture()).unwrap_or(target);
                 let resolution = complete.checkpoint_resolution().ok_or_else(|| invalid("SafeTensors source omitted its admitted checkpoint resolution".into()))?.clone();
@@ -308,14 +317,14 @@ pub(crate) fn source_declarations(
                     PhysicalArtifactPreparation::MetadataOnly { resolution }
                 } else {
                     PhysicalArtifactPreparation::Safetensors {
-                        catalog: eredu_core::artifact::prepared_safetensors_metadata(inspection.tensors()).map_err(|e| invalid(e.to_string()))?,
+                        catalog: oi_kit_inference_core::artifact::prepared_safetensors_metadata(inspection.tensors()).map_err(|e| invalid(e.to_string()))?,
                         shards: inspection.safetensors_shards().ok_or_else(|| invalid("SafeTensors artifact has no admitted shards".into()))?.clone(),
                         resolution,
                     }
                 };
                 declarations.artifacts.insert(PhysicalArtifactId::Primary, physical);
             }
-            eredu_core::ArtifactFormat::Gguf => {
+            oi_kit_inference_core::ArtifactFormat::Gguf => {
                 let primary = plan.gguf_plan().ok_or_else(|| invalid("GGUF artifact omitted its architecture plan".into()))?;
                 let validated = inspection.validated_gguf().ok_or_else(|| invalid("GGUF artifact omitted its validated headers".into()))?;
                 if validated.companions().any(|(role, _)| *role != ArtifactCompanionRole::MediaProjector) { return Err(invalid("GGUF artifact retained an unsupported companion role".into())); }
@@ -324,9 +333,9 @@ pub(crate) fn source_declarations(
                     _ => None,
                 });
                 let checkpoint = vl.map_or_else(|| primary.prepared_checkpoint(validated.checkpoint()), |(backbone, _)| backbone);
-                let resolution = eredu_checkpoint::validation::resolve_gguf_plan(checkpoint, primary.checkpoint()).map_err(|e| invalid(format!("{e:?}")))?;
+                let resolution = oi_kit_inference_checkpoint::validation::resolve_gguf_plan(checkpoint, primary.checkpoint()).map_err(|e| invalid(format!("{e:?}")))?;
                 let mapping = plan.gguf_media_projector().map_or(primary.tensor_mapping(), |p| p.primary_tensor_mapping());
-                let catalog = eredu_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(checkpoint, &resolution, mapping).map_err(|e| invalid(e.to_string()))?;
+                let catalog = oi_kit_inference_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(checkpoint, &resolution, mapping).map_err(|e| invalid(e.to_string()))?;
                 let keys = catalog.keys().into_iter().collect::<BTreeSet<_>>();
                 if vl.is_some() {
                     declarations.roles.insert(ArtifactSourceRole::Component(crate::lfm3::vision::DECODER_ROLE), BTreeMap::from([(PhysicalArtifactId::Primary, keys.clone())]));
@@ -350,8 +359,8 @@ pub(crate) fn source_declarations(
                             crate::gguf_companion::GgufMediaProjectorConfig::Inkling2Loop(prepared) => prepared.as_ref(),
                             _ => checkpoint,
                         };
-                        let resolution = eredu_checkpoint::validation::resolve_gguf_plan(checkpoint, projector.checkpoint()).map_err(|e| invalid(format!("{e:?}")))?;
-                        let catalog = eredu_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(checkpoint, &resolution, projector.tensor_mapping()).map_err(|e| invalid(e.to_string()))?;
+                        let resolution = oi_kit_inference_checkpoint::validation::resolve_gguf_plan(checkpoint, projector.checkpoint()).map_err(|e| invalid(format!("{e:?}")))?;
+                        let catalog = oi_kit_inference_checkpoint::gguf_store::GgufCatalog::from_resolved_checkpoint(checkpoint, &resolution, projector.tensor_mapping()).map_err(|e| invalid(e.to_string()))?;
                         let keys = catalog.keys().into_iter().collect::<BTreeSet<_>>();
                         let id = PhysicalArtifactId::Companion(ArtifactCompanionRole::MediaProjector);
                         declarations.roles.get_mut(&ArtifactSourceRole::Target).expect("target role").insert(id.clone(), keys.clone());

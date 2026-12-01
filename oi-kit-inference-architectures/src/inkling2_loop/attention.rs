@@ -1,7 +1,7 @@
 //! Learned relative attention and visit-local causal convolutions.
 
-use eredu_checkpoint::store::TensorSelection;
-use eredu_core::{
+use oi_kit_inference_checkpoint::store::TensorSelection;
+use oi_kit_inference_core::{
     cache::{
         LayerCachePolicy, MutableStateResidency, StateTensorDimension, StateTensorDtype,
         StateTensorPolicy, StateTensorRole,
@@ -9,12 +9,12 @@ use eredu_core::{
     checkpoint_mechanisms::CheckpointParameterBackend,
     AttentionPolicy, LayerSchedule,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     publish_parameter_replacements, AttentionArithmetic, Error, L2ClipArithmetic, LinearOperator,
     NeuralBackend, NormalizationConstructionSpec, NormalizationOperator, NormalizationReduction,
     NormalizationScale, RelativeAttentionInput, Tensor, TensorElementType,
 };
-use eredu_runtime::{FixedShapeRegion, StateLayout};
+use oi_kit_inference_runtime::{FixedShapeRegion, StateLayout};
 
 use super::{artifact::DecoderLayout, DecoderArithmetic, PreparedDecoder, Text};
 
@@ -53,7 +53,7 @@ pub(super) enum BoundProjection<B: NeuralBackend> {
 impl<B: NeuralBackend> BoundProjection<B> {
     pub(super) fn bind(
         weight: B::Tensor,
-        packed: Option<eredu_nn::LinearSpec>,
+        packed: Option<oi_kit_inference_nn::LinearSpec>,
         q8_dot_input: bool,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
@@ -112,7 +112,7 @@ impl<T: Tensor> Projection<T> {
 
     pub(super) fn apply(&self, input: &T, context: &T::Context) -> Result<T, Error> {
         if self.gguf_q8_dot {
-            let rounded = eredu_nn::arithmetic::gguf_q8_dot_input(input, context)?;
+            let rounded = oi_kit_inference_nn::arithmetic::gguf_q8_dot_input(input, context)?;
             project(&rounded, &self.weight, context)
         } else {
             project(input, &self.weight, context)
@@ -441,7 +441,8 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
         context: &T::Context,
     ) -> Result<T, Error>
     where
-        C: eredu_nn::AttentionCache<T> + eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_nn::AttentionCache<T>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         self.forward_with_channels::<C>(
             [query_input, key_input, value_input],
@@ -459,7 +460,8 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
         context: &T::Context,
     ) -> Result<T, Error>
     where
-        C: eredu_nn::AttentionCache<T> + eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_nn::AttentionCache<T>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         let channels = (self.heads.query_heads * self.heads.dimensions) as usize;
         let gated = complete_channels(
@@ -561,7 +563,8 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
         context: &T::Context,
     ) -> Result<T, Error>
     where
-        C: eredu_nn::AttentionCache<T> + eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_nn::AttentionCache<T>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         let [batch, tokens, _] = *query_input.shape() else {
             return Err(Error::backend(
@@ -734,7 +737,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
         context: &T::Context,
     ) -> Result<T, Error>
     where
-        C: eredu_runtime::RuntimeStateComponents<B>,
+        C: oi_kit_inference_runtime::RuntimeStateComponents<B>,
     {
         self.mlp_convolution.apply(
             output,
@@ -759,7 +762,9 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> Convolution<B> {
         state: &mut Option<T>,
         context: &T::Context,
     ) -> Result<T, Error> {
-        use eredu_nn::arithmetic::{ResidualDepthwiseFilter, ResidualScale, TapModulation};
+        use oi_kit_inference_nn::arithmetic::{
+            ResidualDepthwiseFilter, ResidualScale, TapModulation,
+        };
 
         let [batch, rows, _] = *input.shape() else {
             return Err(Error::backend(

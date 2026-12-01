@@ -3,7 +3,7 @@ use crate::RoutedUnitObserver;
 mod preflight;
 mod provider;
 use crate::intervention::PartitionRoutedActivationMember;
-use eredu_core::component::RoutedComponentCoordinateMap;
+use oi_kit_inference_core::component::RoutedComponentCoordinateMap;
 const GEOMETRY: RoutedUnitGeometry = RoutedUnitGeometry {
     experts: 5,
     units_per_expert: 7,
@@ -142,7 +142,7 @@ fn admission_at(
         }),
     };
     let discovery = InterventionDiscovery {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         artifact_identity: "artifact-exact".into(),
         session_identity: Some(format!("session-{rank}")),
         points: vec![point],
@@ -169,7 +169,7 @@ fn admission_at(
         ]
     };
     let plan = InterventionPlan {
-        schema_version: eredu_core::intervention::INTERVENTION_SCHEMA_VERSION,
+        schema_version: oi_kit_inference_core::intervention::INTERVENTION_SCHEMA_VERSION,
         operations: actions
             .into_iter()
             .enumerate()
@@ -203,7 +203,7 @@ fn invoke(
     owned: &RoutedUnitCaptureOwnership,
     all_keep: bool,
     fault: Option<&str>,
-) -> Result<(), eredu_nn::Error> {
+) -> Result<(), oi_kit_inference_nn::Error> {
     let mut tags = vec![];
     let mut experts = vec![];
     for token in 0..3 {
@@ -265,7 +265,7 @@ fn invoke(
                 );
                 let coefficients = value(vec![end - start, 1], vec![]);
                 let batch = crate::RoutedUnitBatch {
-                    units: eredu_nn::GroupedUnitBatch {
+                    units: oi_kit_inference_nn::GroupedUnitBatch {
                         values: &values,
                         group_indices: &groups,
                         token_indices: &groups,

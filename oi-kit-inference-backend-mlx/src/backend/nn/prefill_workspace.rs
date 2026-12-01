@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 
-use eredu_core::{backend::PrefillWorkspace, capability::MemoryDomain};
+use oi_kit_inference_core::{backend::PrefillWorkspace, capability::MemoryDomain};
 use safemlx::{error::Exception, transforms, Array, Event, Stream};
 
 struct GrantRetention {
@@ -36,8 +36,8 @@ pub(crate) fn bind(
     stream: &Stream,
     grant: Rc<dyn PrefillWorkspace>,
 ) -> Option<Box<dyn std::any::Any>> {
-    if eredu_core::host_memory::apple_metal_semantics()
-        != eredu_core::PhysicalMemorySemantics::Unified
+    if oi_kit_inference_core::host_memory::apple_metal_semantics()
+        != oi_kit_inference_core::PhysicalMemorySemantics::Unified
         || stream.get_device().ok()?.get_type().ok()? != safemlx::DeviceType::Gpu
     {
         return None;

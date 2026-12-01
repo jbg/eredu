@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use eredu_core::cache::{
+use oi_kit_inference_core::cache::{
     mechanisms::{
         CacheHostDemotionOperation, CacheIoOperation, CacheIoOperationKey, CacheIoOperationKind,
     },
@@ -487,7 +487,7 @@ pub enum CacheStorageError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_core::cache::CacheRepresentation;
+    use oi_kit_inference_core::cache::CacheRepresentation;
 
     #[derive(Debug, Clone, Eq, PartialEq)]
     struct HostOp {

@@ -1,5 +1,5 @@
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::{LayerRuntimeState, SelectedReplicatedTextRealization};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{LayerRuntimeState, SelectedReplicatedTextRealization};
 
 use super::*;
 use crate::{
@@ -22,7 +22,7 @@ pub struct RetainedPredictionBinding {
 
 impl RetainedPredictionBinding {
     pub(crate) fn new(
-        selected: eredu_runtime::SelectedSpeculativeRealization,
+        selected: oi_kit_inference_runtime::SelectedSpeculativeRealization,
         capability: CapabilityEstimate,
         placement: crate::prediction_extension::PredictionPlacementSlot,
         topology: ParallelRankTopology,
@@ -71,10 +71,10 @@ fn materialize<B, M, E>(
     context: &<B::Tensor as Tensor>::Context,
 ) -> Result<(MaterializedPredictionExtension<B, M>, PredictionBinding), PreparedExecutionError<E>>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::GroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::GroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B, Error = E>,
 {
     let prepared = crate::prediction_extension::prepare::<B>(
@@ -104,17 +104,18 @@ where
 impl<B, M, VF, V, C, E, F> PredictionConstruction<B, SelectedReplicatedTextRealization, C, E, F>
     for PredictionMechanisms<M, (), VF>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B, Error = F>,
     VF: FnOnce(PredictionBinding) -> V,
     V: ReplicatedPredictionProfileDispatcher<B, M, Output = E, Error = F>,
     <V::State as LayerRuntimeState<B>>::LayerState:
-        eredu_nn::AttentionCache<B::Tensor> + eredu_runtime::RuntimeStateComponents<B>,
+        oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>,
 {
     fn construct(
         self,
@@ -139,19 +140,19 @@ where
 impl<B, M, S, PS, VF, V, C, E, F> PredictionConstruction<B, SelectedRoutedTextRealization, C, E, F>
     for PredictionMechanisms<M, (S, PS), VF>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B, Error = F>,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     PS: LayerRuntimeState<B>,
-    PS::LayerState: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    PS::LayerState: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
     VF: FnOnce(PredictionBinding) -> V,
     V: RoutedPredictionProfileDispatcher<
         B,
@@ -186,18 +187,18 @@ where
 impl<B, M, S, VF, V, C, E, F> PredictionConstruction<B, SelectedCompositeTextRealization, C, E, F>
     for PredictionMechanisms<M, S, VF>
 where
-    B: eredu_core::SubmissionBackend<
-            Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
-        > + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_core::SubmissionBackend<
+            Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
+        > + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + Clone,
     M: PredictionExtensionMaterializer<B, Error = F>,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     VF: FnOnce(PredictionBinding) -> V,
     V: CompositePredictionTargetVisitor<
         B,
@@ -235,15 +236,15 @@ where
 impl<B, M, S, VF, V, C, E, F> PredictionConstruction<B, SelectedDensePartitionedExecution, C, E, F>
     for PredictionMechanisms<M, S, VF>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B, Error = F>,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     VF: FnOnce(PreparedPartitionPredictionResources<C>) -> V,
     V: PartitionedPredictionTargetVisitor<B, S, M, Output = E, Error = F>,
 {
@@ -274,17 +275,17 @@ impl<B, M, S, PS, VF, V, C, E, F>
     PredictionConstruction<B, SelectedRoutedPartitionedExecution, C, E, F>
     for PredictionMechanisms<M, (S, PS), VF>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B, Error = F>,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_nn::CompressedAttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_nn::CompressedAttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>,
     PS: LayerRuntimeState<B>,
-    PS::LayerState: eredu_nn::PoolingAttentionCache<B::Tensor>,
+    PS::LayerState: oi_kit_inference_nn::PoolingAttentionCache<B::Tensor>,
     VF: FnOnce(PreparedPartitionPredictionResources<C>) -> V,
     V: RoutedPartitionedPredictionTargetProductionVisitor<
             B,
@@ -344,15 +345,15 @@ impl<B, M, S, VF, V, C, E, F>
     PredictionConstruction<B, SelectedCompositePartitionedExecution, C, E, F>
     for PredictionMechanisms<M, S, VF>
 where
-    B: eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+    B: oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     M: PredictionExtensionMaterializer<B, Error = F>,
     S: LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_nn::AuxiliaryConvolutionState<B::Tensor>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_nn::AuxiliaryConvolutionState<B::Tensor>,
     VF: FnOnce(PreparedPartitionPredictionResources<C>) -> V,
     V: AuthoritativeCompositePartitionPredictionTargetVisitor<
         B,

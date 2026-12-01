@@ -1,6 +1,6 @@
 # Speculative decoding and multi-token prediction
 
-`eredu` supports lossless speculative decoding with an external assistant,
+`oi-kit-inference` supports lossless speculative decoding with an external assistant,
 embedded multi-token-prediction (MTP) heads, or a masked draft over a shared backbone. The target model always verifies proposals; accepted output has
 the same target distribution as the corresponding non-speculative path.
 
@@ -105,7 +105,7 @@ composition constructs each `SpeculativeExecutor`; the selected backend binds
 its generic caches, sampling state, queues, transfers, and completions, then
 lends the paired executor through `SpeculativeGenerationVisitor`. The
 facade-selected
-`eredu-runtime::SpeculativeScheduler` owns token or semantic publication,
+`oi-kit-inference-runtime::SpeculativeScheduler` owns token or semantic publication,
 request lifecycles, fair action selection, verification resolution, and final
 statistics. Embedded heads do not maintain a second acceptance loop or a
 parallel set of generation wrappers.

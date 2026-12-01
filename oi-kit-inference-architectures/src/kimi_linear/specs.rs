@@ -1,6 +1,6 @@
 //! Typed parameter declarations for Kimi's recurrent and latent attention units.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolutionSpec, ConvolutionActivation, DeclareLogicalParameters, Error,
     GatedDeltaHeadGeometry, LinearSpec, LogicalParameterDeclaration, LogicalParameterRole,
     LowRankProjectionSpec, NormalizationConstructionSpec, ParameterSpec,
@@ -47,8 +47,8 @@ pub(crate) fn dense_parameters(
     args: &ModelArgs,
     prefix: &str,
     intermediate: i32,
-) -> Result<eredu_nn::SplitGatedProductSpec, Error> {
-    eredu_nn::SplitGatedProductSpec::new(
+) -> Result<oi_kit_inference_nn::SplitGatedProductSpec, Error> {
+    oi_kit_inference_nn::SplitGatedProductSpec::new(
         linear_spec(
             args,
             &format!("{prefix}.gate_proj.weight"),
@@ -67,7 +67,7 @@ pub(crate) fn dense_parameters(
             intermediate,
             args.hidden_size,
         )?,
-        eredu_nn::GatedProductPolicy::default(),
+        oi_kit_inference_nn::GatedProductPolicy::default(),
     )
 }
 
@@ -98,8 +98,8 @@ impl KdaSpec {
         [self.geometry.value_width()]
     }
     /// Three independent causal histories and one FP32 recurrent matrix per head.
-    pub fn state_policy(&self) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
-        use eredu_core::cache::{
+    pub fn state_policy(&self) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
+        use oi_kit_inference_core::cache::{
             LayerCachePolicy, MutableStateResidency, StateTensorDimension as D, StateTensorDtype,
             StateTensorPolicy, StateTensorRole,
         };
@@ -180,7 +180,7 @@ impl DeclareLogicalParameters for KdaSpec {
                     || c.kernel_size != self.convolutions[0].kernel_size
                     || c.bias.is_some()
                     || c.activation != ConvolutionActivation::Silu
-                    || c.arithmetic != eredu_nn::ConvolutionArithmetic::Native
+                    || c.arithmetic != oi_kit_inference_nn::ConvolutionArithmetic::Native
             })
         {
             return Err(Error::backend(
@@ -205,7 +205,7 @@ impl DeclareLogicalParameters for KdaSpec {
             &self.transition_shape(),
             LogicalParameterRole::RecurrentTransition,
         )?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
@@ -227,7 +227,7 @@ pub(crate) fn kda_spec(args: &ModelArgs, root: &str, heads: i32) -> Result<KdaSp
         |field: &str| ParameterSpec::trainable(format!("{root}.{field}")).map_err(Error::backend);
     let convolution = |field: &str| -> Result<_, Error> {
         Ok(CausalDepthwiseConvolutionSpec {
-            arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
             dilation: 1,
             channels: projection,
             kernel_size: args.kda_config.short_conv_kernel_size,
@@ -299,7 +299,7 @@ pub(crate) struct MlaSpec {
     pub kv_norm: NormalizationConstructionSpec,
     pub kv_b: LatentSpec,
     pub output: LinearSpec,
-    pub geometry: eredu_nn::LatentAttentionGeometry,
+    pub geometry: oi_kit_inference_nn::LatentAttentionGeometry,
     pub scale: f32,
 }
 
@@ -346,14 +346,14 @@ impl DeclareLogicalParameters for MlaSpec {
         parameters.extend(self.kv_norm.logical_parameters()?);
         parameters.extend(self.kv_b.logical_parameters()?);
         parameters.extend(self.output.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 }
 
 pub(crate) fn mla_spec(args: &ModelArgs, root: &str, heads: i32) -> Result<MlaSpec, Error> {
-    let geometry = eredu_nn::LatentAttentionGeometry::new(
+    let geometry = oi_kit_inference_nn::LatentAttentionGeometry::new(
         heads,
         args.qk_nope_head_dim,
         args.qk_rope_head_dim,

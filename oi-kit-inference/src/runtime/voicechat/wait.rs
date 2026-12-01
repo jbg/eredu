@@ -8,7 +8,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     channel_decision::ChannelDecisionPolicy,
     tts_feedback::{OutputPolicy, WaveformSilence},
 };
@@ -78,7 +78,7 @@ pub struct VoiceChatReminderStep {
 }
 
 impl VoiceChatReminderStep {
-    pub(super) fn with_request(self, request: eredu_core::scheduler::RequestId) -> Self {
+    pub(super) fn with_request(self, request: oi_kit_inference_core::scheduler::RequestId) -> Self {
         Self {
             ticket: self.ticket.with_request(request),
             ..self
@@ -124,7 +124,7 @@ pub struct VoiceChatReminderPlayback {
 }
 
 impl VoiceChatReminderPlayback {
-    pub(super) fn with_request(self, request: eredu_core::scheduler::RequestId) -> Self {
+    pub(super) fn with_request(self, request: oi_kit_inference_core::scheduler::RequestId) -> Self {
         Self {
             ticket: self.ticket.with_request(request),
             ..self
@@ -213,7 +213,7 @@ impl VoiceChatToolWait {
         self.playback
     }
 
-    pub(super) fn rekey_for_fork(&mut self, request: eredu_core::scheduler::RequestId) {
+    pub(super) fn rekey_for_fork(&mut self, request: oi_kit_inference_core::scheduler::RequestId) {
         self.ticket = self.ticket.with_request(request);
         self.turn = self.turn.with_request(request);
         self.pending = self.pending.map(|step| step.with_request(request));
@@ -222,8 +222,11 @@ impl VoiceChatToolWait {
 
     pub(super) fn estimate_snapshot(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, eredu_core::BackendFailure> {
-        use eredu_runtime::execution_control::snapshot_value_estimate;
+    ) -> Result<
+        oi_kit_inference_core::execution_control::SnapshotEstimate,
+        oi_kit_inference_core::BackendFailure,
+    > {
+        use oi_kit_inference_runtime::execution_control::snapshot_value_estimate;
         let mut phrases = snapshot_value_estimate::<usize>(
             self.phrases
                 .iter()
@@ -235,15 +238,15 @@ impl VoiceChatToolWait {
             .retained_bytes
             .checked_add((2 * std::mem::size_of::<usize>()) as u64)
             .ok_or_else(|| {
-                eredu_core::BackendFailure::from_error(
-                    eredu_core::execution_control::ExecutionControlError::Overflow,
+                oi_kit_inference_core::BackendFailure::from_error(
+                    oi_kit_inference_core::execution_control::ExecutionControlError::Overflow,
                 )
             })?;
         phrases.copy_bytes = 0;
         snapshot_value_estimate::<Self>([Ok(phrases), self.timeout_response.snapshot_retention()])
     }
 
-    pub(super) fn copy_snapshot(&self) -> Result<Self, eredu_core::BackendFailure> {
+    pub(super) fn copy_snapshot(&self) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         Ok(self.branch_candidate())
     }
 

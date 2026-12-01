@@ -1,8 +1,8 @@
 //! Rank-local text construction shared by dense, routed and composite routes.
 
 use crate::replicated_session::{ReplicatedTextSnapshotPrimitives, ReplicatedUnitBinding};
-use eredu_checkpoint::store::SharedCheckpointSource;
-use eredu_core::{
+use oi_kit_inference_checkpoint::store::SharedCheckpointSource;
+use oi_kit_inference_core::{
     cache::PromptCacheTopology,
     communication::{
         CommunicationAuthority, CommunicationBackend, PartitionTensorAllocator, RankCommunication,
@@ -10,7 +10,9 @@ use eredu_core::{
     speculative::GenerationExecutorTypes,
     CollectiveGroupId,
 };
-use eredu_nn::{NeuralBackend, Parameterized, Tensor, TensorParallelGroupedNeuralBackend};
+use oi_kit_inference_nn::{
+    NeuralBackend, Parameterized, Tensor, TensorParallelGroupedNeuralBackend,
+};
 
 use super::{
     embedded_erasure::EmbeddedTextBinding,
@@ -28,7 +30,7 @@ use crate::{
     PreparedPartitionedSessionRuntime, ReplicatedTextExecutionStrategy, ReplicatedTextSession,
     ReplicatedTextSessionError, ReplicatedTextSessionMechanisms, SelectedReplicatedTextRealization,
 };
-use eredu_core::backend::TextExecutableTypes;
+use oi_kit_inference_core::backend::TextExecutableTypes;
 
 /// Exact collective groups to resolve for the selected rank.
 pub struct PartitionRankGroups {
@@ -398,8 +400,8 @@ where
         + Send
         + Sync
         + 'static
-        + From<eredu_core::parameters::ParameterError>
-        + From<eredu_core::BackendFailure>;
+        + From<oi_kit_inference_core::parameters::ParameterError>
+        + From<oi_kit_inference_core::BackendFailure>;
     /// Failure in native parameter and state operations.
     type MechanismError: std::error::Error + Send + Sync + 'static;
     /// Realized rank communication.
@@ -445,11 +447,11 @@ where
     S: crate::LayerRuntimeState<B>
         + crate::state::PortableTextState<
             B,
-            <N::Values as eredu_core::backend::NativeTextValues>::Cache,
+            <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Cache,
         > + 'static,
-    N: eredu_core::checkpoint_mechanisms::TextRankResources<
+    N: oi_kit_inference_core::checkpoint_mechanisms::TextRankResources<
             B,
-            Values: eredu_core::checkpoint_mechanisms::NativeTextWeights<
+            Values: oi_kit_inference_core::checkpoint_mechanisms::NativeTextWeights<
                 Neural = B,
                 Tensor = B::Tensor,
                 Context = B::Executor,
@@ -458,11 +460,11 @@ where
                     Parallel = B::ParallelContext,
                     Group = <PartitionTypes<N> as TextExecutableTypes>::Group,
                 >,
-                Error: From<eredu_core::parameters::ParameterError>,
+                Error: From<oi_kit_inference_core::parameters::ParameterError>,
             > + super::TextPredictionPrimitives,
             Components: crate::ParameterUnitMechanisms<
                 B,
-                UnitError = <N::Values as eredu_core::backend::NativeTextValues>::Error,
+                UnitError = <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Error,
             > + 'static,
         > + super::LocalTextResources<
             LocalResources: TextErasureResources<
@@ -470,19 +472,19 @@ where
                     Tensor = B::Tensor,
                     Context = B::Executor,
                     Group: std::borrow::Borrow<B::CommunicationGroup>,
-                    Error = <N::Values as eredu_core::backend::NativeTextValues>::Error,
+                    Error = <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Error,
                     PredictionState: TextPredictionLane<
                         S,
-                        Error = <N::Values as eredu_core::backend::NativeTextValues>::Error,
+                        Error = <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Error,
                     >,
                 >,
             > + 'static,
         >,
 {
-    type Error = <N::Values as eredu_core::backend::NativeTextValues>::Error;
+    type Error = <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Error;
     type MechanismError = Self::Error;
-    type WeightStorage = <N::Components as eredu_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>>::ResidencyMechanisms;
-    type Communication = <N::Values as eredu_core::backend::NativeTextValues>::Communication;
+    type WeightStorage = <N::Components as oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ParameterStorageBinding<B>>::ResidencyMechanisms;
+    type Communication = <N::Values as oi_kit_inference_core::backend::NativeTextValues>::Communication;
     type Allocator = N::Allocator;
     type Mechanisms<U>
         = super::route_assembly::weights::Weights<B, S, N>
@@ -523,7 +525,7 @@ pub trait PartitionPredictionResources<B, S>:
     PartitionTextMechanisms<
         B,
         S,
-        WeightStorage = <Self::Materializer as eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
+        WeightStorage = <Self::Materializer as oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::ResidencyMechanisms,
         LocalResources: TextInvocationResources<Types: EmbeddedTextBinding<
             PredictionMaterializer = Self::Materializer,
             EmbeddedExecutor: GenerationExecutorTypes<
@@ -537,9 +539,9 @@ pub trait PartitionPredictionResources<B, S>:
 where
     B: CommunicationBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
         + TensorParallelGroupedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     B::ParallelContext: Sized,
     S: crate::LayerRuntimeState<B>,
 {
@@ -557,7 +559,7 @@ where
     fn prediction_context(
         &self,
         store: SharedCheckpointSource,
-    ) -> <Self::Materializer as eredu_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::Context<'_>;
+    ) -> <Self::Materializer as oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization<B>>::Context<'_>;
 
 
 }
@@ -566,13 +568,13 @@ impl<B, S, N, V, M, F, T, G> PartitionPredictionResources<B, S> for N
 where
     B: CommunicationBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
         + TensorParallelGroupedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::HyperNeuralBackend,
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::HyperNeuralBackend,
     B::ParallelContext: Sized,
     S: crate::LayerRuntimeState<B>,
-    F: std::error::Error + Send + Sync + From<eredu_core::BackendFailure> + 'static,
-    V: eredu_core::checkpoint_mechanisms::NativePredictionRead<Context = B::Executor>
+    F: std::error::Error + Send + Sync + From<oi_kit_inference_core::BackendFailure> + 'static,
+    V: oi_kit_inference_core::checkpoint_mechanisms::NativePredictionRead<Context = B::Executor>
         + super::TextPredictionPrimitives<Materializer = M>,
     T: SpeculativeTensorMechanisms<Tensor = B::Tensor>,
     G: GenerationExecutorTypes<
@@ -584,7 +586,7 @@ where
     M: for<'a> PredictionExtensionMaterializer<B, Error = F, Context<'a> = V::Reader<'a>>
         + ReplicatedPredictionNative<B, S, T, ExecutorTypes = G>
         + 'static,
-    N: eredu_core::checkpoint_mechanisms::TextComponentResources<Values = V>
+    N: oi_kit_inference_core::checkpoint_mechanisms::TextComponentResources<Values = V>
         + PartitionTextMechanisms<
             B,
             S,

@@ -1,8 +1,8 @@
 //! Complete DSpark unit placement with sharded body and replicated scoring heads.
 use super::{Equation, MuseAssistantDefinition, MuseAssistantPlacement};
-use eredu_core::ParallelRankTopology;
-use eredu_nn::Error;
-use eredu_runtime::{
+use oi_kit_inference_core::ParallelRankTopology;
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::{
     derive_partitioned_local_layout, ArchitectureParameterDescription, ExecutionGraph,
 };
 
@@ -28,9 +28,10 @@ impl MuseAssistantDefinition {
     /// normalized definitions conservatively admit all supported precisions.
     pub fn tensor_parallel_requirements(
         &self,
-    ) -> Result<Option<eredu_core::communication::CommunicationGroupRequirements>, Error> {
-        use eredu_core::communication::CommunicationOperation;
-        use eredu_core::communication::{
+    ) -> Result<Option<oi_kit_inference_core::communication::CommunicationGroupRequirements>, Error>
+    {
+        use oi_kit_inference_core::communication::CommunicationOperation;
+        use oi_kit_inference_core::communication::{
             CommunicationGroupRequirements, CommunicationOperationRequirement,
             CommunicationTensorLimits,
         };

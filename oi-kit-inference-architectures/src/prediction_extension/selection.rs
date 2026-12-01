@@ -1,8 +1,10 @@
 //! Cold executable parameter selection for independently owned prediction modules.
 use super::{invalid, prediction_topology};
 use crate::configuration::{PredictionExtensionPlan, PredictionScopes, SafetensorsModelConfig};
-use eredu_core::{artifact::ArtifactError, ParallelRankTopology};
-use eredu_runtime::{ComponentDefinition, LocalModelLayout, ReplicatedTextMaterializationTask};
+use oi_kit_inference_core::{artifact::ArtifactError, ParallelRankTopology};
+use oi_kit_inference_runtime::{
+    ComponentDefinition, LocalModelLayout, ReplicatedTextMaterializationTask,
+};
 use std::{collections::HashMap, sync::Arc};
 
 /// Exact prediction construction and placement retained before backend allocation.
@@ -132,10 +134,15 @@ impl SelectedPredictionParameters {
             }
         };
         let definition = scopes.definition();
-        eredu_runtime::validate_executable_component_projection(source, definition, tasks)
-            .map_err(|error| invalid(error.to_string()))?;
-        let layout = eredu_runtime::derive_partitioned_local_layout(definition.parameters(), rank)
-            .map_err(invalid)?;
+        oi_kit_inference_runtime::validate_executable_component_projection(
+            source, definition, tasks,
+        )
+        .map_err(|error| invalid(error.to_string()))?;
+        let layout = oi_kit_inference_runtime::derive_partitioned_local_layout(
+            definition.parameters(),
+            rank,
+        )
+        .map_err(invalid)?;
         Ok(Self {
             extension: extension.clone(),
             model,
@@ -158,8 +165,8 @@ impl SelectedPredictionParameters {
             .filter(|group| {
                 matches!(
                     group.group().role(),
-                    eredu_runtime::ParameterRole::ExpertIntermediate
-                        | eredu_runtime::ParameterRole::ExpertOutput
+                    oi_kit_inference_runtime::ParameterRole::ExpertIntermediate
+                        | oi_kit_inference_runtime::ParameterRole::ExpertOutput
                 )
             })
             .flat_map(|group| group.members())

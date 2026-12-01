@@ -5,7 +5,7 @@
 //! vector quantizer, and the non-streaming SEANet/transformer encoder and
 //! decoder used to map between PCM and Mimi codebook tokens.
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     recipe::{DerivedWeightRecipe, RecipeCatalog, RecipeDtype, RecipeError, RecipeMetadata},
     safetensors::{SafetensorsMetadataCatalog, SafetensorsShardError},
     schema::{
@@ -20,12 +20,14 @@ use eredu_checkpoint::{
     validation::{resolve_safetensors_plan, CheckpointValidation, ResolvedCheckpointPlan},
     SourceTensorEncoding, StoredDtype,
 };
-use eredu_core::checkpoint_mechanisms::CheckpointParameterBackend;
-use eredu_core::residency::parameter_binding::{ResidencyDeclarationError, WeightBinding};
-use eredu_nn::{
+use oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend;
+use oi_kit_inference_core::residency::parameter_binding::{
+    ResidencyDeclarationError, WeightBinding,
+};
+use oi_kit_inference_nn::{
     AttentionMask, Index, LayerNorm, Linear, NeuralBackend, Parameter, Parameterized, Rope, Tensor,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     bind_materialized_unit, materialize_selected_bindings, select_bindings,
     ParameterOrchestrationError, SelectedBindingPlan,
 };
@@ -733,7 +735,7 @@ fn validate_requirement_recipes(
 fn parameter_topology(
     declaration: &MimiSpec,
 ) -> Result<BTreeMap<String, Vec<usize>>, MimiArtifactError> {
-    use eredu_nn::DeclareLogicalParameters;
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     Ok(declaration
         .logical_parameters()
         .map_err(Error::from)?

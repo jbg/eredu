@@ -1,7 +1,7 @@
 use super::*;
-use eredu_core::cache::StateTensorDimension;
-use eredu_core::preparation::StateComponentPlacement;
-use eredu_core::preparation::{
+use oi_kit_inference_core::cache::StateTensorDimension;
+use oi_kit_inference_core::preparation::StateComponentPlacement;
+use oi_kit_inference_core::preparation::{
     BackendMechanismFacts, ReplicatedTextMechanismSupport, StateLifecycleCapabilities,
     StateStorageDtype,
 };
@@ -35,11 +35,13 @@ impl ReplicatedTextMechanismSupport for MlxReplicatedTextSupport {
                 .with_prompt_cache(true)
                 .with_observation_retention(true),
         )
-        .with_session(eredu_core::SessionCapabilities::new(true, true, true))
+        .with_session(oi_kit_inference_core::SessionCapabilities::new(
+            true, true, true,
+        ))
         .with_grouped_operations(GROUPED_OPERATION_CAPABILITIES)
         .with_indexed_movement(true)
         .with_addressable_storage(
-            eredu_core::preparation::rows::NativeRowLookupSupport::row_storage(
+            oi_kit_inference_core::preparation::rows::NativeRowLookupSupport::row_storage(
                 &crate::backend::runtime::residency::parameter_bank::MlxRowLookupSupport,
             ),
         )
@@ -53,7 +55,7 @@ impl ReplicatedTextMechanismSupport for MlxReplicatedTextSupport {
     }
 
     fn prefers_original_encoding(&self, descriptor: &WeightLoweringDescriptor) -> bool {
-        if descriptor.executable() == eredu_checkpoint::LinearFormat::NvFp4 {
+        if descriptor.executable() == oi_kit_inference_checkpoint::LinearFormat::NvFp4 {
             return cfg!(all(feature = "metal", not(feature = "cuda")))
                 && self.metal
                 && descriptor.has_valid_direct_geometry()
@@ -64,11 +66,11 @@ impl ReplicatedTextMechanismSupport for MlxReplicatedTextSupport {
             && descriptor.logical_shape().len() == 2
             && matches!(
                 descriptor.executable(),
-                eredu_checkpoint::LinearFormat::GgufIQuant {
+                oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
                     ggml_type,
-                    endian: eredu_gguf::Endian::Little,
-                } if ggml_type != eredu_gguf::GgmlType::NvFp4
-                    && eredu_gguf::packed_dot::supports_packed_dot(ggml_type)
+                    endian: oi_kit_inference_gguf::Endian::Little,
+                } if ggml_type != oi_kit_inference_gguf::GgmlType::NvFp4
+                    && oi_kit_inference_gguf::packed_dot::supports_packed_dot(ggml_type)
             )
     }
 
@@ -78,7 +80,7 @@ impl ReplicatedTextMechanismSupport for MlxReplicatedTextSupport {
 
     fn floating_state_dtype(
         &self,
-        source: &eredu_core::checkpoint::TensorDtype,
+        source: &oi_kit_inference_core::checkpoint::TensorDtype,
     ) -> Option<StateStorageDtype> {
         StateStorageDtype::from_floating_source(source, |_| true)
     }

@@ -9,10 +9,10 @@ use crate::{
     },
     MlxTensor,
 };
-use eredu_core::communication::pipeline::ComponentPipelineMechanisms;
-use eredu_core::communication::CommunicationAuthority;
-use eredu_core::communication::CommunicationOperation;
-use eredu_core::{
+use oi_kit_inference_core::communication::pipeline::ComponentPipelineMechanisms;
+use oi_kit_inference_core::communication::CommunicationAuthority;
+use oi_kit_inference_core::communication::CommunicationOperation;
+use oi_kit_inference_core::{
     BackendFailure, BoundedCompletion, BoundedCompletionOutcome, BoundedCompletionWait,
 };
 use safemlx::Stream;
@@ -76,7 +76,7 @@ pub(crate) trait PipelineCommunication {
     fn session(
         &self,
         prepared: Option<
-            eredu_core::communication::WorldCommunicationBinding<
+            oi_kit_inference_core::communication::WorldCommunicationBinding<
                 crate::native::NativeWorldManifestTransport<'_>,
             >,
         >,
@@ -91,7 +91,7 @@ impl PipelineCommunication for safemlx::distributed::Group {
     fn session(
         &self,
         prepared: Option<
-            eredu_core::communication::WorldCommunicationBinding<
+            oi_kit_inference_core::communication::WorldCommunicationBinding<
                 crate::native::NativeWorldManifestTransport<'_>,
             >,
         >,
@@ -113,7 +113,7 @@ impl PipelineCommunication for MlxDistributedSession {
     fn session(
         &self,
         prepared: Option<
-            eredu_core::communication::WorldCommunicationBinding<
+            oi_kit_inference_core::communication::WorldCommunicationBinding<
                 crate::native::NativeWorldManifestTransport<'_>,
             >,
         >,

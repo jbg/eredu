@@ -1,5 +1,5 @@
 use super::*;
-use eredu_runtime::execution_control::{
+use oi_kit_inference_runtime::execution_control::{
     GenerationBoundary, SnapshotBudget, SnapshotTokenController, TextContinuationSnapshot,
     TextSnapshotBackend,
 };
@@ -46,9 +46,9 @@ pub struct GenerationSnapshotMetadata {
     /// Prepared, paused, or normally completed state preserved by restoration.
     pub status: GenerationStatus,
     /// Logical execution coordinates restored with the complete continuation.
-    pub position: eredu_core::refinement::GenerationPosition,
+    pub position: oi_kit_inference_core::refinement::GenerationPosition,
     /// Active policy, queued transition and last settled acknowledgement.
-    pub decoding: eredu_core::decoding::DecodingState,
+    pub decoding: oi_kit_inference_core::decoding::DecodingState,
     /// Delivered prefix paired with incremental semantic buffers.
     pub output: GenerationOutputCheckpoint,
     /// Complete charged logical native/controller/host state, excluding shared
@@ -62,7 +62,8 @@ pub struct GenerationSnapshotMetadata {
 /// run, but cannot authorize restoration into a new model or process.
 pub struct ControlledGenerationSnapshot<
     B: TextSnapshotBackend<S>,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::execution_control::NativeTextStateSession<B>,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
 > {
     pub(super) continuation: TextContinuationSnapshot<B, ControlConstraints, S>,
     pub(super) cursor: CommittedGenerationCursor,
@@ -74,8 +75,8 @@ pub struct ControlledGenerationSnapshot<
 }
 impl<
         B: TextSnapshotBackend<S>,
-        S: eredu_core::TextExecutionSession<B>
-            + eredu_core::execution_control::NativeTextStateSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
     > ControlledGenerationSnapshot<B, S>
 {
     /// Exact immutable canonical prompt, shared safely by the branch tree.
@@ -92,7 +93,7 @@ impl<
     }
 }
 
-impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
+impl<B: TextGenerationBackend, S: oi_kit_inference_core::TextExecutionSession<B>>
     ControlledGenerationSession<'_, B, S>
 {
     /// Current consumer checkpoint; capturing it alone does not save native state.
@@ -112,8 +113,8 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>>
 
 impl<
         B: TextSnapshotBackend<S>,
-        S: eredu_core::TextExecutionSession<B>
-            + eredu_core::execution_control::NativeTextStateSession<B>,
+        S: oi_kit_inference_core::TextExecutionSession<B>
+            + oi_kit_inference_core::execution_control::NativeTextStateSession<B>,
     > ControlledGenerationSession<'_, B, S>
 {
     pub(super) fn snapshot_result<T>(
@@ -123,7 +124,9 @@ impl<
         if matches!(
             &result,
             Err(ControlledGenerationError::Snapshot(
-                eredu_runtime::execution_control::TextSnapshotError::<eredu_core::BackendFailure>::Backend(_)
+                oi_kit_inference_runtime::execution_control::TextSnapshotError::<
+                    oi_kit_inference_core::BackendFailure,
+                >::Backend(_)
             ))
         ) && !matches!(
             S::estimate_native_text_state(self.driver.runtime(), None),
@@ -165,13 +168,25 @@ impl<
         let boundary = self.state.boundary(&mut self.driver)?;
         let (runtime, state, pending) = boundary.parts();
         S::estimate_native_text_state(runtime, None)
-            .map_err(|error| eredu_runtime::execution_control::TextSnapshotError::<eredu_core::BackendFailure>::Backend(eredu_core::BackendFailure::from_error(error)))?
+            .map_err(|error| {
+                oi_kit_inference_runtime::execution_control::TextSnapshotError::<
+                    oi_kit_inference_core::BackendFailure,
+                >::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
+            })?
             .ok_or(ExecutionControlError::UnknownEstimate)?;
         B::estimate_sampling_state(runtime, B::sampling_state(state))
-            .map_err(|error| eredu_runtime::execution_control::TextSnapshotError::<eredu_core::BackendFailure>::Backend(eredu_core::BackendFailure::from_error(error)))?
+            .map_err(|error| {
+                oi_kit_inference_runtime::execution_control::TextSnapshotError::<
+                    oi_kit_inference_core::BackendFailure,
+                >::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
+            })?
             .ok_or(ExecutionControlError::UnknownEstimate)?;
         B::estimate_pending_input(runtime, pending)
-            .map_err(|error| eredu_runtime::execution_control::TextSnapshotError::<eredu_core::BackendFailure>::Backend(eredu_core::BackendFailure::from_error(error)))?
+            .map_err(|error| {
+                oi_kit_inference_runtime::execution_control::TextSnapshotError::<
+                    oi_kit_inference_core::BackendFailure,
+                >::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
+            })?
             .ok_or(ExecutionControlError::UnknownEstimate)?;
         drop(boundary);
         self.snapshot_budget = Some(SnapshotBudget::new(limits));
@@ -260,7 +275,9 @@ impl<
             Some(host_bytes),
         )?;
         let pipeline = self.pipeline.fork().map_err(
-            eredu_runtime::execution_control::TextSnapshotError::<eredu_core::BackendFailure>::Host,
+            oi_kit_inference_runtime::execution_control::TextSnapshotError::<
+                oi_kit_inference_core::BackendFailure,
+            >::Host,
         )?;
         let cursor = self.cursor.clone();
         metadata.retained_bytes = continuation.retained_bytes();
@@ -343,10 +360,12 @@ impl<
             || snapshot.metadata.tokenizer_identity != self.tokenizer_identity
             || snapshot.metadata.configuration_identity != self.delivery.configuration_identity
         {
-            return Err(eredu_runtime::execution_control::TextSnapshotError::<
-                eredu_core::BackendFailure,
-            >::IncompatibleRun
-                .into());
+            return Err(
+                oi_kit_inference_runtime::execution_control::TextSnapshotError::<
+                    oi_kit_inference_core::BackendFailure,
+                >::IncompatibleRun
+                    .into(),
+            );
         }
         let budget = self.require_snapshot_budget()?;
         let (pipeline, cursor, semantic_prefix) = snapshot.continuation.restore_with(

@@ -35,7 +35,7 @@ tree, pinned to revision `87e768fbfa03994095f3d14527c80c5ae70c5758` of
 [mlx-community/Qwen3.5-0.8B-8bit](https://huggingface.co/mlx-community/Qwen3.5-0.8B-8bit/tree/87e768fbfa03994095f3d14527c80c5ae70c5758).
 The `model.safetensors` SHA-256 matches the publisher's LFS metadata:
 `9a887c5731520e33bbd324378ecb7b560c1f750af16a6dc28229d500304e656c`.
-The offline fixture in `eredu-architectures/tests/fixtures/configs/` records the
+The offline fixture in `oi-kit-inference-architectures/tests/fixtures/configs/` records the
 published configuration and all 847 tensor names, shapes and dtypes; it contains
 no weight payloads.
 
@@ -57,19 +57,19 @@ tensor catalog rather than configuration alone.
 Reproduce on macOS with Metal access:
 
 ```sh
-export CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/eredu"
+export CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/oi-kit-inference"
 export QWEN35_CHECKPOINT="$HOME/.cache/huggingface/hub/models--mlx-community--Qwen3.5-0.8B-8bit/snapshots/87e768fbfa03994095f3d14527c80c5ae70c5758"
 shasum -a 256 "$QWEN35_CHECKPOINT/model.safetensors"
-cargo run -p eredu --example chat_probe --features metal,tensor-capture -- \
-  "$QWEN35_CHECKPOINT" /private/tmp/eredu-qwen35 32 0 metal
-python3 -m venv /private/tmp/eredu-qwen35-reference
-/private/tmp/eredu-qwen35-reference/bin/pip install \
+cargo run -p oi-kit-inference --example chat_probe --features metal,tensor-capture -- \
+  "$QWEN35_CHECKPOINT" /private/tmp/oi-kit-inference-qwen35 32 0 metal
+python3 -m venv /private/tmp/oi-kit-inference-qwen35-reference
+/private/tmp/oi-kit-inference-qwen35-reference/bin/pip install \
   mlx-lm==0.31.3 mlx==0.32.2 transformers==5.17.0
-/private/tmp/eredu-qwen35-reference/bin/python \
-  eredu-backend-mlx/validation/qwen35_mlx_reference.py \
-  /private/tmp/eredu-qwen35-ordinary.json \
-  --output /private/tmp/eredu-qwen35-reference.json
-cargo run -p eredu-cli --features metal -- \
+/private/tmp/oi-kit-inference-qwen35-reference/bin/python \
+  oi-kit-inference-backend-mlx/validation/qwen35_mlx_reference.py \
+  /private/tmp/oi-kit-inference-qwen35-ordinary.json \
+  --output /private/tmp/oi-kit-inference-qwen35-reference.json
+cargo run -p oi-kit-inference-cli --features metal -- \
   --model mlx-community/Qwen3.5-0.8B-8bit \
   --revision 87e768fbfa03994095f3d14527c80c5ae70c5758 \
   --no-auto --temperature 0 --max-tokens 16 --thinking off 'What is 2 + 2?'
@@ -101,10 +101,10 @@ fixture coverage; this report contains no separate released-checkpoint compariso
 for those formats.
 
 ```sh
-export CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/eredu"
-cargo test -p eredu --no-default-features \
+export CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/oi-kit-inference"
+cargo test -p oi-kit-inference --no-default-features \
   --test portable_facade --test backend_conformance
-cargo test -p eredu-cli --features metal
+cargo test -p oi-kit-inference-cli --features metal
 ```
 
 ## Official header-only inspection

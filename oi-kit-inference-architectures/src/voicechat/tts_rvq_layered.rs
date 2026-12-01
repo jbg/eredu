@@ -1,6 +1,6 @@
 //! Independently leased feedback bank and shared projection over ordinary traversal.
 
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::SubmissionBackend;
 
 use super::{
     tts_mog::{f32_shape, TtsError},
@@ -8,9 +8,11 @@ use super::{
     tts_rvq::{RefinementPolicy, RefinementState, RvqBank, RvqDimensions, RvqProjection},
     tts_rvq_specs::{Declaration, RvqDeclaration},
 };
-use eredu_core::BackendFailure;
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Parameterized, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{
+    DistributedNeuralBackend, NeuralBackend, Parameterized, Tensor, TensorElementType,
+};
+use oi_kit_inference_runtime::{
     ArchitectureGroupKind, ArchitectureGroupPlacement, ArchitectureGroupTransport,
     ArchitectureMergeDestination, ArchitectureParameterDescription, ArchitectureStatePartitionPlan,
     ArchitectureStatePartitionRule, ComponentAdapter, ComponentDefinition, ComponentEquations,
@@ -57,13 +59,13 @@ pub(crate) fn declared_local_dimensions(
         .tensor(declaration.bank.table.id.as_str())
         .ok_or(TtsError::Configuration("RVQ layout omits codebook bank"))?
         .expanded_logical_range(dimensions.latent as usize)?;
-    eredu_runtime::validate_parameter_layout(
+    oi_kit_inference_runtime::validate_parameter_layout(
         description.groups().iter().map(|owned| owned.group()),
         layout,
         |_| {
-            Ok::<_, TtsError>(eredu_runtime::ParameterGroupSelection::Logical(Some(
-                range.clone(),
-            )))
+            Ok::<_, TtsError>(oi_kit_inference_runtime::ParameterGroupSelection::Logical(
+                Some(range.clone()),
+            ))
         },
     )?;
     let local = RvqLocalDimensions {
@@ -635,14 +637,14 @@ pub(super) fn declared_parameters(
 ) -> Result<ArchitectureParameterDescription, TtsError> {
     let graph = rvq_graph()?;
     let layout = ExecutionUnitLayout::new(&graph, [1, 1])?;
-    let bank = eredu_runtime::logical_parameter_group(
+    let bank = oi_kit_inference_runtime::logical_parameter_group(
         BANK,
         ParameterRole::Channels,
         Some(declaration.bank.dimensions.latent as usize),
         &declaration.bank,
         |_| MemberSharding::Partitioned { axis: 2 },
     )?;
-    let projection = eredu_runtime::logical_parameter_group(
+    let projection = oi_kit_inference_runtime::logical_parameter_group(
         PROJECTION,
         ParameterRole::RowProjection,
         Some(declaration.projection.embedding.input as usize),
@@ -679,9 +681,9 @@ impl<B: NeuralBackend> ComponentKernel<B> for RvqKernel<B> {
 
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, TtsError> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, TtsError> {
         if state.global_layer_offset() != 0
             || *state.layout() != StatelessComponentState::state_layout()?
         {
@@ -689,7 +691,7 @@ impl<B: NeuralBackend> ComponentKernel<B> for RvqKernel<B> {
                 "RVQ stateless layout differs from selected identity",
             ));
         }
-        Ok(eredu_runtime::ModelStateIdentity::new(
+        Ok(oi_kit_inference_runtime::ModelStateIdentity::new(
             "nemotron_voicechat",
             "voicechat_rvq",
             format!(
@@ -747,7 +749,7 @@ impl<B: NeuralBackend> ComponentEquations<B, StatelessComponentState> for RvqKer
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut StatelessComponentState,
         _: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -809,7 +811,7 @@ impl<B: DistributedNeuralBackend> RvqKernel<B> {
             "parallel RVQ requires rank-local construction",
         ))?;
         let description = self.definition.parameters();
-        eredu_runtime::validate_tensor_parallel_layout(
+        oi_kit_inference_runtime::validate_tensor_parallel_layout(
             "voicechat.tts.rvq",
             description,
             selected,
@@ -959,8 +961,8 @@ impl<B: DistributedNeuralBackend> RvqKernel<B> {
         }
     }
 }
-impl<B: DistributedNeuralBackend> ParallelComponentKernel<B, eredu_runtime::StatelessComponentState>
-    for RvqKernel<B>
+impl<B: DistributedNeuralBackend>
+    ParallelComponentKernel<B, oi_kit_inference_runtime::StatelessComponentState> for RvqKernel<B>
 {
     fn begin_parallel<'a>(
         &mut self,
@@ -1010,16 +1012,16 @@ fn validate_codes<T: Tensor>(codes: &T) -> Result<(), TtsError> {
 }
 
 fn runtime_error<P: std::error::Error + Send + Sync + 'static>(
-    error: eredu_runtime::LayerwiseRuntimeError<TtsError, P>,
+    error: oi_kit_inference_runtime::LayerwiseRuntimeError<TtsError, P>,
 ) -> TtsError {
     match error {
-        eredu_runtime::LayerwiseRuntimeError::Architecture(error) => error,
-        eredu_runtime::LayerwiseRuntimeError::State(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
-        eredu_runtime::LayerwiseRuntimeError::Policy(error) => {
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Architecture(error) => error,
+        oi_kit_inference_runtime::LayerwiseRuntimeError::State(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Layout(error) => error.into(),
+        oi_kit_inference_runtime::LayerwiseRuntimeError::Policy(error) => {
             BackendFailure::from_error(error).into()
         }
-        error @ eredu_runtime::LayerwiseRuntimeError::Submission(_) => {
+        error @ oi_kit_inference_runtime::LayerwiseRuntimeError::Submission(_) => {
             BackendFailure::from_error(error).into()
         }
     }
@@ -1183,7 +1185,7 @@ where
 }
 
 /// Bound Rvq units and their optional tensor cohort.
-pub type BoundRvq<B, P, C> = eredu_runtime::BoundStatelessComponent<
+pub type BoundRvq<B, P, C> = oi_kit_inference_runtime::BoundStatelessComponent<
     ComponentAdapter<ComponentDefinition, RvqKernel<B>>,
     B,
     P,
@@ -1200,7 +1202,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, RvqUnit<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     let (runtime, cohort) = bound.parts_mut();
     if let Some(cohort) = cohort {
@@ -1226,7 +1228,7 @@ where
         + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
     P: LayerwisePolicy<B, RvqUnit<B>>,
     P::Error: std::error::Error + Send + Sync + 'static,
-    C: eredu_runtime::LayeredTensorCohort<B>,
+    C: oi_kit_inference_runtime::LayeredTensorCohort<B>,
 {
     fn dimensions(&self) -> RvqDimensions {
         self.architecture().kernel().dimensions()

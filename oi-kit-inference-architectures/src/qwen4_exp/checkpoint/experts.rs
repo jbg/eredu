@@ -1,5 +1,5 @@
 //! Physical expert layouts projected from the canonical neural bank declaration.
-use eredu_nn::{GroupedGatedProductSpec, PackedGatedProductParameters, ParameterId};
+use oi_kit_inference_nn::{GroupedGatedProductSpec, PackedGatedProductParameters, ParameterId};
 
 /// Released source organization, independent of runtime residency and invocation ownership.
 #[derive(Clone, Copy)]

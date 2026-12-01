@@ -1,7 +1,7 @@
 """Generate independent cached and full-prefix Gemma 2 logits.
 
 Requires torch==2.14.0, transformers==4.48.3 and safetensors.
-Usage: python transformers_reference.py /private/tmp/eredu-gemma2
+Usage: python transformers_reference.py /private/tmp/oi-kit-inference-gemma2
 """
 
 import json

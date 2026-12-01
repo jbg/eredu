@@ -1,6 +1,6 @@
 use super::*;
-use eredu_core::resources::ResourceLifetime;
-use eredu_core::{resources::*, Observed};
+use oi_kit_inference_core::resources::ResourceLifetime;
+use oi_kit_inference_core::{resources::*, Observed};
 use std::collections::BTreeMap;
 
 fn id(key: &str) -> ResourceIdentity {

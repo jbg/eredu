@@ -2,10 +2,10 @@ mod device_selection;
 
 use std::{path::PathBuf, time::Instant};
 
-use eredu::api::LoadedModel;
-use eredu_backend_mlx::MlxBackendFactory;
-use eredu_core::TokenOutput as _;
-use eredu_core::{
+use oi_kit_inference::api::LoadedModel;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_core::TokenOutput as _;
+use oi_kit_inference_core::{
     ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig, WeightTransformationPlan,
 };
 
@@ -51,7 +51,7 @@ fn main() -> anyhow::Result<()> {
             group_size: 64,
         });
     }
-    eredu_backend_mlx::reset_allocator_peak()?;
+    oi_kit_inference_backend_mlx::reset_allocator_peak()?;
     let load_start = Instant::now();
     let planned =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &model_dir, &plan, None)?;
@@ -59,7 +59,7 @@ fn main() -> anyhow::Result<()> {
     model.synchronize()?;
     let load_elapsed = load_start.elapsed();
     model.synchronize()?;
-    let allocator = eredu_backend_mlx::allocator_memory()?;
+    let allocator = oi_kit_inference_backend_mlx::allocator_memory()?;
     println!("load_s={:.3}", load_elapsed.as_secs_f64());
     println!("mlx_active_memory_bytes={}", allocator.active_bytes());
     println!("mlx_peak_memory_bytes={}", allocator.peak_bytes());
@@ -118,8 +118,9 @@ struct BenchResult {
 }
 
 fn run_case<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     prompt: &str,
@@ -173,8 +174,9 @@ fn run_case<
 }
 
 fn prompt_near_token_count<
-    B: eredu_core::TextGenerationBackend,
-    S: eredu_core::TextExecutionSession<B> + eredu_core::AutomaticPromptCacheSession<B>,
+    B: oi_kit_inference_core::TextGenerationBackend,
+    S: oi_kit_inference_core::TextExecutionSession<B>
+        + oi_kit_inference_core::AutomaticPromptCacheSession<B>,
 >(
     model: &mut LoadedModel<B, S>,
     target_tokens: usize,

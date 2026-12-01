@@ -1,9 +1,9 @@
 //! Live parameter operations with separately admitted rejection/commit control.
 use super::*;
-use eredu_core::communication::CommunicationSessionIdentity;
-use eredu_core::parameters::ParameterOperationTransport;
+use oi_kit_inference_core::communication::CommunicationSessionIdentity;
+use oi_kit_inference_core::parameters::ParameterOperationTransport;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     parameters::{
         ParameterCoordinationError as Error, ParameterCoordinationStage as Stage,
         ParameterCoordinationUsage,
@@ -68,7 +68,7 @@ impl ParameterOperationBinding {
         version: u64,
     ) -> Result<Self, ParameterError> {
         let mut digest = Sha256::new();
-        digest.update(b"eredu-parameter-operation-binding-v1\0");
+        digest.update(b"oi-kit-inference-parameter-operation-binding-v1\0");
         for value in [artifact, execution, branch] {
             if value.is_empty() || value.len() > 4096 {
                 return Err(Error::Admission("loaded binding identity").into());
@@ -99,7 +99,7 @@ impl ParameterModelIdentity {
     /// fully resolved artifact/execution binding returned by `binding`.
     pub fn catalog_binding(&self, version: u64) -> ParameterOperationBinding {
         let mut digest = Sha256::new();
-        digest.update(b"eredu-parameter-model-catalog-v1\0");
+        digest.update(b"oi-kit-inference-parameter-model-catalog-v1\0");
         digest.update(self.setup.bytes());
         digest.update(self.ordinal.to_le_bytes());
         digest.update(version.to_le_bytes());
@@ -117,7 +117,7 @@ impl ParameterModelIdentity {
         version: u64,
     ) -> Result<ParameterOperationBinding, ParameterError> {
         let mut digest = Sha256::new();
-        digest.update(b"eredu-parameter-model-binding-v1\0");
+        digest.update(b"oi-kit-inference-parameter-model-binding-v1\0");
         digest.update(self.setup.bytes());
         digest.update(self.ordinal.to_le_bytes());
         for value in [artifact, execution] {
@@ -407,7 +407,7 @@ impl ParameterOperationCoordinator {
         };
         state.usage = ParameterCoordinationUsage { attempts, reserved };
         let mut digest = Sha256::new();
-        digest.update(b"eredu-live-parameter-operation-v1\0");
+        digest.update(b"oi-kit-inference-live-parameter-operation-v1\0");
         digest.update(binding.digest);
         digest.update([u8::from(binding.catalog_only)]);
         digest.update(intent);

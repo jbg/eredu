@@ -1,6 +1,6 @@
 //! Complete typed target and prediction block parameter authority.
 use super::{HybridConfig, HybridLayerPolicy};
-use eredu_nn::{DeclareLogicalParameters, Error, NormalizationConstructionSpec};
+use oi_kit_inference_nn::{DeclareLogicalParameters, Error, NormalizationConstructionSpec};
 
 #[derive(Debug, Clone)]
 pub(crate) enum MixerParameters {
@@ -11,7 +11,7 @@ pub(crate) enum MixerParameters {
 }
 #[derive(Debug, Clone)]
 pub(crate) enum FeedForwardParameters {
-    Dense(eredu_nn::SplitGatedProductSpec),
+    Dense(oi_kit_inference_nn::SplitGatedProductSpec),
     Routed(crate::shared_routed::SharedRoutedGatedProductParameters),
 }
 /// Exact residual, mixer and feed-forward slots for one canonical block owner.
@@ -64,7 +64,7 @@ impl BlockParameters {
         {
             (
                 Self::prediction(config, depth)?,
-                HybridLayerPolicy::SelfAttention(eredu_core::AttentionPolicy::Full),
+                HybridLayerPolicy::SelfAttention(oi_kit_inference_core::AttentionPolicy::Full),
             )
         } else {
             return Err(Error::backend("unresolved hybrid block identity"));
@@ -78,12 +78,12 @@ impl BlockParameters {
     }
     pub(crate) fn with_experts(
         mut self,
-        bank: eredu_nn::GroupedGatedProductSpec,
+        bank: oi_kit_inference_nn::GroupedGatedProductSpec,
     ) -> Result<Self, Error> {
         let FeedForwardParameters::Routed(parameters) = &mut self.feed_forward else {
             return Err(Error::backend("dense block cannot bind an expert bank"));
         };
-        let identities=|spec:&eredu_nn::GroupedGatedProductSpec|->Result<Vec<eredu_nn::ParameterSpec>,Error>{Ok(spec.logical_parameters()?.iter().map(|p|p.parameter.clone()).collect())};
+        let identities=|spec:&oi_kit_inference_nn::GroupedGatedProductSpec|->Result<Vec<oi_kit_inference_nn::ParameterSpec>,Error>{Ok(spec.logical_parameters()?.iter().map(|p|p.parameter.clone()).collect())};
         if identities(&parameters.routed.experts)? != identities(&bank)? {
             return Err(Error::backend(
                 "selected expert bank changes declared identities",
@@ -140,13 +140,15 @@ impl BlockParameters {
             mixer,
             feed_forward,
         };
-        eredu_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 }
 impl DeclareLogicalParameters for BlockParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut p = self.norms.as_slice().logical_parameters()?;
         p.extend(match &self.mixer {
             MixerParameters::Recurrent(s) => s.logical_parameters()?,

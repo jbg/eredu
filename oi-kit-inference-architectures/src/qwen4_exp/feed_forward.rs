@@ -6,14 +6,14 @@ use crate::{
         SharedRoutedGatedProduct, SharedRoutedGatedProductParameters, SharedRoutedGatedProductSpec,
     },
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     residual_streams::{GatedResidual, GatedResidualSpec},
     DeclareLogicalParameters, DistributedNeuralBackend, Error, GatedProductPolicy, GroupReduction,
     GroupScoring, GroupedGatedProductSpec, GroupedNeuralBackend, LinearFormatSpec, LinearSpec,
     OutputGateActivation, ParameterSpec, RoutingArithmetic, RoutingPrecision, Tensor,
     TopKGroupSelectionSpec, TopKGroupSelectorSpec,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ParameterProvider, RoutedBankId, RoutedObservationPoints, TensorParallelParameterProvider,
 };
 
@@ -23,13 +23,16 @@ use eredu_runtime::{
 pub fn expert_spec(
     config: &Config,
     root: &str,
-    mut format: impl FnMut(&str, eredu_nn::LinearRowLayout) -> Result<LinearFormatSpec, Error>,
+    mut format: impl FnMut(
+        &str,
+        oi_kit_inference_nn::LinearRowLayout,
+    ) -> Result<LinearFormatSpec, Error>,
 ) -> Result<GroupedGatedProductSpec, Error> {
     let mut projection = |suffix: &str, row_layout| {
         let name = format!("{root}.{suffix}");
         let mut parameter = ParameterSpec::trainable(&name).map_err(Error::backend)?;
         parameter.group = Some(root.into());
-        eredu_nn::GroupedProjectionSpec::new(parameter, None, format(&name, row_layout)?)
+        oi_kit_inference_nn::GroupedProjectionSpec::new(parameter, None, format(&name, row_layout)?)
     };
     GroupedGatedProductSpec::new(
         config.experts.count,
@@ -37,12 +40,15 @@ pub fn expert_spec(
         config.experts.intermediate,
         config.hidden_size,
         GatedProductPolicy::ordinary_silu(),
-        eredu_nn::GatedProductGroupLayout::Packed {
+        oi_kit_inference_nn::GatedProductGroupLayout::Packed {
             gate_up: projection(
                 "gate_up_proj",
-                eredu_nn::LinearRowLayout::equal_partitions(2)?,
+                oi_kit_inference_nn::LinearRowLayout::equal_partitions(2)?,
             )?,
-            down: projection("down_proj", eredu_nn::LinearRowLayout::Contiguous)?,
+            down: projection(
+                "down_proj",
+                oi_kit_inference_nn::LinearRowLayout::Contiguous,
+            )?,
         },
     )
 }
@@ -98,12 +104,12 @@ pub fn feed_forward_parameters(
         })
     };
     let spec = SharedRoutedGatedProductParameters {
-        routed: eredu_nn::RoutedGatedProductSpec {
+        routed: oi_kit_inference_nn::RoutedGatedProductSpec {
             selector: router,
             // The reference accumulates expert writes in increasing expert-ID order.
             experts: experts.with_reduction(GroupReduction::SequentialGroupOrder),
         },
-        shared: eredu_nn::SplitGatedProductSpec::new(
+        shared: oi_kit_inference_nn::SplitGatedProductSpec::new(
             linear(
                 "shared_expert.gate_proj",
                 config.hidden_size,
@@ -198,18 +204,20 @@ impl FeedForwardSublayerSpec {
 }
 
 impl DeclareLogicalParameters for FeedForwardSublayerSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         self.validate_geometry()?;
         let mut parameters = self.residual.logical_parameters()?;
         parameters.extend(self.feed_forward.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(Error::backend_source)?;
         Ok(parameters)
     }
 }
 
 /// Uses the common residency provider for resident, bounded and exchanged experts.
-#[derive(Debug, eredu_nn::Parameterized)]
+#[derive(Debug, oi_kit_inference_nn::Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
 pub struct FeedForwardSublayer<B: GroupedNeuralBackend + DistributedNeuralBackend> {
     residual: GatedResidual<B>,
@@ -276,7 +284,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> FeedForwardSublayer<B> 
                 .forward_tensor_parallel_observed_with_provider(
                     points, &input, parallel, context, provider, observer,
                 )?,
-            None => eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(
+            None => oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
                 self.feed_forward
                     .forward_tensor_parallel_with_provider(&input, parallel, context, provider)?,
                 parallel,

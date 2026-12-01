@@ -3,11 +3,11 @@ fn main() -> anyhow::Result<()> {
     let path = std::env::args()
         .nth(1)
         .ok_or_else(|| anyhow::anyhow!("usage: architecture_discovery <artifact>"))?;
-    let architecture = eredu::api::inspect_architecture(path)?;
+    let architecture = oi_kit_inference::api::inspect_architecture(path)?;
     for group in &architecture.layer_groups {
         let sharing = match group.weight_sharing {
-            eredu_core::LayerWeightSharing::SharedAcrossPasses => " · shared weights",
-            eredu_core::LayerWeightSharing::None => "",
+            oi_kit_inference_core::LayerWeightSharing::SharedAcrossPasses => " · shared weights",
+            oi_kit_inference_core::LayerWeightSharing::None => "",
         };
         println!(
             "{}: {} layers × {} passes{}",

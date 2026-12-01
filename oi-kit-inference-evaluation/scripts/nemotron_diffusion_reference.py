@@ -50,7 +50,7 @@ def main():
     if args.gguf:
         import gguf
         import numpy as np
-        records=json.loads((Path(__file__).resolve().parents[2]/"eredu-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
+        records=json.loads((Path(__file__).resolve().parents[2]/"oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
         record=next(item for item in records if item.get("format")=="gguf" and item["weight_files"][0]["rfilename"]==args.gguf.name)
         artifact=record["weight_files"][0]
         assert args.gguf.stat().st_size==artifact["size"]
@@ -78,7 +78,7 @@ def main():
             weights[target]=torch.from_numpy(np.ascontiguousarray(decoded))
         print(f"independently decoded pinned GGUF {record['repo']}@{record['revision']}",flush=True)
     elif args.mlx_affine:
-        records = json.loads((Path(__file__).resolve().parents[2] / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
+        records = json.loads((Path(__file__).resolve().parents[2] / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
         record = next(item for item in records if item["repo"] == "mlx-community/Nemotron-Labs-Diffusion-3B-4bit")
         manifest = json.loads((args.mlx_affine / "manifest.json").read_text())
         assert manifest["sha"] == record["revision"] and manifest["id"] == record["repo"]

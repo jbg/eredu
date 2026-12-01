@@ -1,7 +1,7 @@
 //! Typed target equations and request resources for the shared runtime adapter.
 use super::*;
-use eredu_nn::{EmbeddingOperator, RotaryPosition};
-use eredu_runtime::{
+use oi_kit_inference_nn::{EmbeddingOperator, RotaryPosition};
+use oi_kit_inference_runtime::{
     ComponentEquations, ComponentKernel, ComponentPinnedResources, LayerRuntimeState,
     LayeredForwardState, ResidentExpertProvider, RoutedComponentKernel, StaticParameterVisitor,
     StaticParameterVisitorMut, TextComponentKernel,
@@ -13,7 +13,7 @@ pub struct TargetInput<'a, T> {
     /// `None` uses the exact persisted offset (zero for a fresh text request).
     pub position_delta: Option<i32>,
     /// Original IDs before media embedding replacement; required for every pass.
-    pub ids: Option<eredu_runtime::OriginalTokenIds<'a, T>>,
+    pub ids: Option<oi_kit_inference_runtime::OriginalTokenIds<'a, T>>,
     /// Positive batch lanes.
     pub batch: i32,
     /// Current tokens per lane.
@@ -21,7 +21,7 @@ pub struct TargetInput<'a, T> {
     /// Optional prepared embeddings in `[batch,tokens,hidden]` order.
     pub embeddings: Option<&'a T>,
     /// Optional row-major padding visibility.
-    pub visible: Option<eredu_runtime::TokenVisibility<'a, T>>,
+    pub visible: Option<oi_kit_inference_runtime::TokenVisibility<'a, T>>,
     /// Text offsets or prepared media products for current tokens.
     pub rotary: Option<RotaryPosition<'a, T>>,
 }
@@ -197,9 +197,9 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
     type Error = Error;
     fn state_identity(
         &self,
-        state: &eredu_runtime::PartitionState,
-        topology: eredu_core::cache::PromptCacheTopology,
-    ) -> Result<eredu_runtime::ModelStateIdentity, Error> {
+        state: &oi_kit_inference_runtime::PartitionState,
+        topology: oi_kit_inference_core::cache::PromptCacheTopology,
+    ) -> Result<oi_kit_inference_runtime::ModelStateIdentity, Error> {
         let global = self.definition.state_layout();
         let begin = state.global_layer_offset();
         if begin
@@ -220,7 +220,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
             ));
         }
         let fingerprint = self.state_fingerprint().to_owned();
-        eredu_runtime::ModelStateIdentity::new(
+        oi_kit_inference_runtime::ModelStateIdentity::new(
             "qwen4_exp",
             "qwen4_exp_text",
             fingerprint,
@@ -233,8 +233,9 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
     }
     fn static_parameter_recipes(
         &self,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
-    ) -> Result<BTreeMap<String, eredu_checkpoint::recipe::DerivedWeightRecipe>, String> {
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+    ) -> Result<BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>, String>
+    {
         super::super::checkpoint::recipes::parameter_recipes(
             source.source_keys(),
             &self.spec.config,
@@ -246,7 +247,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
     }
     fn build_unit(
         &self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Unit<B>, Error> {
         self.construct_unit(address.index(), context)
@@ -257,7 +258,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
     fn retained_values<'a>(
         &'a self,
         forward: &'a Self::ForwardContext,
-        _: eredu_runtime::ExecutionUnitAddress,
+        _: oi_kit_inference_runtime::ExecutionUnitAddress,
     ) -> Self::RetainedContextValues<'a> {
         forward
             .request
@@ -271,8 +272,8 @@ where
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
 {
-    fn observation_hooks(&self) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    fn observation_hooks(&self) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn begin<'a>(
@@ -291,7 +292,7 @@ where
         observer: &mut O,
     ) -> Result<LayeredForwardState<B::Tensor, Self::ForwardContext>, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         ComponentInstrumentation::apply_embedding(self.begin(input, state, context)?, observer)
     }
@@ -299,7 +300,7 @@ where
         &mut self,
         group: usize,
         initial: &B::Tensor,
-        dependencies: &eredu_runtime::GroupDependencies<'_, B::Tensor>,
+        dependencies: &oi_kit_inference_runtime::GroupDependencies<'_, B::Tensor>,
         _: &mut S,
         _: &mut Self::ForwardContext,
         _: &<B::Tensor as Tensor>::Context,
@@ -309,7 +310,7 @@ where
     }
     fn execute(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -332,7 +333,7 @@ where
     }
     fn execute_observed<O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
@@ -341,7 +342,7 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         self.execute_routed_observed(
             address,
@@ -349,7 +350,7 @@ where
             hidden,
             state,
             forward,
-            eredu_runtime::ExpertPass::Prefill,
+            oi_kit_inference_runtime::ExpertPass::Prefill,
             &mut ResidentExpertProvider,
             context,
             observer,
@@ -402,9 +403,9 @@ where
         observer: &mut O,
     ) -> Result<B::Tensor, Error>
     where
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let mut b = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut b = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         self.statics.finish_instrumented(
             hidden,
             context,
@@ -426,12 +427,12 @@ where
     }
     fn execute_routed<P>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut TargetForward<B::Tensor>,
-        _: eredu_runtime::ExpertPass,
+        _: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error>
@@ -455,12 +456,12 @@ where
     }
     fn execute_routed_observed<P, O>(
         &mut self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         unit: &mut Unit<B>,
         hidden: &B::Tensor,
         state: &mut S,
         forward: &mut TargetForward<B::Tensor>,
-        _: eredu_runtime::ExpertPass,
+        _: oi_kit_inference_runtime::ExpertPass,
         provider: &mut P,
         context: &<B::Tensor as Tensor>::Context,
         observer: &mut O,
@@ -468,10 +469,10 @@ where
     where
         P: ParameterProvider<B>,
         P::Error: std::fmt::Display,
-        O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
+        O: oi_kit_inference_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
         let index = address.index();
-        let mut b = eredu_runtime::BorrowedActivationObserver(observer);
+        let mut b = oi_kit_inference_runtime::BorrowedActivationObserver(observer);
         // Lexical component observations use the original decoder layer prefix.
         let path = format!("model.layers.{}", self.spec.units[index].layer());
         self.run_equation(
@@ -498,11 +499,11 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TextComponentKernel<B>
         };
         TargetInput {
             position_delta: None,
-            ids: Some(eredu_runtime::OriginalTokenIds::Tensor(tokens)),
+            ids: Some(oi_kit_inference_runtime::OriginalTokenIds::Tensor(tokens)),
             batch,
             tokens: sequence,
             embeddings: None,
-            visible: mask.map(eredu_runtime::TokenVisibility::Tensor),
+            visible: mask.map(oi_kit_inference_runtime::TokenVisibility::Tensor),
             rotary: None,
         }
     }

@@ -4,7 +4,7 @@ use super::*;
 use crate::backend::runtime::distributed::boundary::MlxPartitionTensorAllocator;
 use crate::composition::mlx::distributed::expert::MlxExpertRouteTensorMovement;
 
-impl eredu_core::checkpoint_mechanisms::TextRankResources<MlxNeuralBackend>
+impl oi_kit_inference_core::checkpoint_mechanisms::TextRankResources<MlxNeuralBackend>
     for MlxLocalTextBinding<'_>
 {
     type Allocator = MlxPartitionTensorAllocator;

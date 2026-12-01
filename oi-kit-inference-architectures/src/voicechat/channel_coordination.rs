@@ -1,9 +1,9 @@
 //! Selected owner authority for one unpublished agent/function decision.
 
-use eredu_core::sampling::SamplingBackend;
-use eredu_core::{BackendFailure, BackendFailureKind};
-use eredu_nn::{Tensor, TensorElementType};
-use eredu_runtime::replicated_execution::ReplicatedCoordinator;
+use oi_kit_inference_core::sampling::SamplingBackend;
+use oi_kit_inference_core::{BackendFailure, BackendFailureKind};
+use oi_kit_inference_nn::{Tensor, TensorElementType};
+use oi_kit_inference_runtime::replicated_execution::ReplicatedCoordinator;
 
 use super::{ChannelDecision, FeedbackTokens};
 

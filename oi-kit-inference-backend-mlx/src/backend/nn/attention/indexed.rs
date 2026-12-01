@@ -1,7 +1,7 @@
 //! Bounded selected-position attention. One query's selected rows are live at a
 //! time; gathering never broadcasts or copies the full history per query.
 use crate::MlxTensor;
-use eredu_nn::IndexedAttentionInput;
+use oi_kit_inference_nn::IndexedAttentionInput;
 use safemlx::{
     error::Exception,
     ops::{
@@ -52,8 +52,10 @@ pub(crate) fn positions(
             Ok(row.evaluated()?.as_slice::<bool>().to_vec())
         })
         .transpose()?;
-    eredu_nn::decode_indexed_positions(raw, |slot| valid.as_ref().is_none_or(|row| row[slot]))
-        .map_err(|error| Exception::custom(error.to_string()))
+    oi_kit_inference_nn::decode_indexed_positions(raw, |slot| {
+        valid.as_ref().is_none_or(|row| row[slot])
+    })
+    .map_err(|error| Exception::custom(error.to_string()))
 }
 
 fn mask_row(
@@ -278,7 +280,7 @@ fn resident_selected_attention(
         let mut outputs = Vec::new();
         for query in 0..q.dim(2) {
             let positions = positions(input, batch, query, stream)?;
-            let (unique, slots) = eredu_nn::compact_indexed_positions(&positions);
+            let (unique, slots) = oi_kit_inference_nn::compact_indexed_positions(&positions);
             let gathered = if unique.is_empty() {
                 None
             } else {

@@ -1,6 +1,6 @@
 //! Host sampling and shared text sampler commitment.
 
-use eredu_core::{
+use oi_kit_inference_core::{
     sampling::{
         host::{HostSampling, HostScores},
         host_random::HostRandomState,

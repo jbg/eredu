@@ -4,13 +4,15 @@ use super::HybridConfig;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::rotary::RopeValue;
-use eredu_checkpoint::{BlockFp8Format, BlockFp8ScaleEncoding, LinearFormat, WeightQuantization};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{
+    BlockFp8Format, BlockFp8ScaleEncoding, LinearFormat, WeightQuantization,
+};
+use oi_kit_inference_core::{
     attention::{AttentionPolicy, LayerSchedule},
     cache::derive_prompt_cache_architecture_fingerprint,
 };
-use eredu_gguf::MetadataValue;
-use eredu_runtime::{StateLayout, StateSegmentLifetime, StateSegmentSpec};
+use oi_kit_inference_gguf::MetadataValue;
+use oi_kit_inference_runtime::{StateLayout, StateSegmentLifetime, StateSegmentSpec};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
@@ -172,8 +174,8 @@ pub struct HybridPolicy {
 impl HybridPolicy {
     pub(crate) fn attention_head_geometry(
         &self,
-    ) -> Result<eredu_nn::AttentionHeadGeometry, eredu_nn::Error> {
-        eredu_nn::AttentionHeadGeometry::new(
+    ) -> Result<oi_kit_inference_nn::AttentionHeadGeometry, oi_kit_inference_nn::Error> {
+        oi_kit_inference_nn::AttentionHeadGeometry::new(
             self.num_attention_heads,
             self.num_key_value_heads,
             self.head_dim,
@@ -182,8 +184,8 @@ impl HybridPolicy {
     }
     pub(crate) fn recurrent_head_geometry(
         &self,
-    ) -> Result<eredu_nn::GatedDeltaHeadGeometry, eredu_nn::Error> {
-        eredu_nn::GatedDeltaHeadGeometry::new(
+    ) -> Result<oi_kit_inference_nn::GatedDeltaHeadGeometry, oi_kit_inference_nn::Error> {
+        oi_kit_inference_nn::GatedDeltaHeadGeometry::new(
             self.linear_num_key_heads,
             self.linear_num_value_heads,
             self.linear_key_head_dim,
@@ -1142,7 +1144,7 @@ pub fn state_layout_with_block_configs<'a>(
                     super::specs::MixerParameters::Recurrent(spec),
                     HybridLayerPolicy::LinearAttention,
                 ) => spec.state_policy(),
-                _ => Err(eredu_nn::Error::backend(
+                _ => Err(oi_kit_inference_nn::Error::backend(
                     "state invocation differs from declared mixer",
                 )),
             }
@@ -1156,7 +1158,7 @@ pub fn state_layout_with_block_configs<'a>(
                     super::specs::MixerParameters::Attention(parameters) => {
                         parameters.state_policy(AttentionPolicy::Full)
                     }
-                    _ => Err(eredu_nn::Error::backend(
+                    _ => Err(oi_kit_inference_nn::Error::backend(
                         "prediction state requires declared attention",
                     )),
                 })

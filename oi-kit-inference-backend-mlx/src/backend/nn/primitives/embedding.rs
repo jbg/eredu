@@ -4,7 +4,7 @@ use crate::module::Module;
 use crate::module::PhysicalParam;
 use crate::ops::indexing::TryIndexOp;
 use crate::{Array, Dtype, Stream};
-use eredu_backend_mlx_macros::PhysicalParameters;
+use oi_kit_inference_backend_mlx_macros::PhysicalParameters;
 use safemlx::error::Exception;
 
 /// Implements a simple lookup table that maps each input integer to a high-dimensional vector.

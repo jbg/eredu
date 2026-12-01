@@ -1,6 +1,6 @@
 // Independent multimodal GGUF acceptance through llama.cpp and mtmd.
-// Define EREDU_MTMD_VIDEO_API for the pinned mtmd API with temporal frame merging.
-// Define EREDU_MTMD_AUDIO_API to enable mono float32 PCM input.
+// Define OI_KIT_INFERENCE_MTMD_VIDEO_API for the pinned mtmd API with temporal frame merging.
+// Define OI_KIT_INFERENCE_MTMD_AUDIO_API to enable mono float32 PCM input.
 #include <llama.h>
 #include "gguf_visit_trace.h"
 #include <mtmd.h>
@@ -69,7 +69,7 @@ static std::vector<llama_token> parse_decode_tokens(std::string_view text) {
     }
 }
 
-#ifdef EREDU_MTMD_VIDEO_API
+#ifdef OI_KIT_INFERENCE_MTMD_VIDEO_API
 struct ClipFrames {
     int width;
     int height;
@@ -103,7 +103,7 @@ struct ClipFrames {
 
 #endif
 
-#ifdef EREDU_MTMD_AUDIO_API
+#ifdef OI_KIT_INFERENCE_MTMD_AUDIO_API
 static mtmd::bitmap_ptr read_audio(const char * path, int sample_rate, mtmd_context * media) {
     if (mtmd_get_audio_sample_rate(media) != sample_rate) {
         throw std::runtime_error("PCM sample rate differs from the projector sample rate");
@@ -187,7 +187,7 @@ int main(int argc, char ** argv) {
         size_t expected_media_chunks = 1;
         mtmd::bitmap_ptr bitmap;
         if (audio) {
-#ifdef EREDU_MTMD_AUDIO_API
+#ifdef OI_KIT_INFERENCE_MTMD_AUDIO_API
             if (argc >= 10) throw std::runtime_error("FPS is only supported for video");
             bitmap = read_audio(argv[3], height, media.get());
 #else
@@ -197,7 +197,7 @@ int main(int argc, char ** argv) {
             std::ifstream rgb_file(argv[3], std::ios::binary);
             const std::vector<unsigned char> rgb((std::istreambuf_iterator<char>(rgb_file)), {});
             const size_t frame_bytes = size_t(width) * size_t(height) * 3;
-#ifdef EREDU_MTMD_VIDEO_API
+#ifdef OI_KIT_INFERENCE_MTMD_VIDEO_API
             const double fps = argc >= 10 ? std::stod(argv[9]) : 0;
             ClipFrames clip{width, height, fps, rgb, frame_bytes};
             if (argc >= 10) {
@@ -223,7 +223,7 @@ int main(int argc, char ** argv) {
         std::ifstream prompt_file(argv[6], std::ios::binary);
         const std::string rendered((std::istreambuf_iterator<char>(prompt_file)), {});
         if (rendered.empty()) throw std::runtime_error("missing rendered prompt");
-#ifdef EREDU_MTMD_VIDEO_API
+#ifdef OI_KIT_INFERENCE_MTMD_VIDEO_API
         const mtmd_input_text input{rendered.c_str(), rendered.size(), false, true};
 #else
         const mtmd_input_text input{rendered.c_str(), false, true};

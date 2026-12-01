@@ -7,12 +7,12 @@ use crate::{
     LayerwiseAcquireError, LayerwisePolicy, ResidencyReport, ResidentLayerGroup,
     ResidentLayerGroupReport, UnitResidencyTelemetry,
 };
-use eredu_checkpoint::store::{CheckpointSource, SharedCheckpointSource};
-use eredu_core::residency::{
+use oi_kit_inference_checkpoint::store::{CheckpointSource, SharedCheckpointSource};
+use oi_kit_inference_core::residency::{
     OffloadUnitId, ParameterConversionRetentionTrimReport, ParameterConversionTrimError,
 };
-use eredu_core::BackendFailure;
-use eredu_nn::{NeuralBackend, Parameterized, Tensor};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_nn::{NeuralBackend, Parameterized, Tensor};
 use std::{
     marker::PhantomData,
     ops::{Deref, DerefMut},
@@ -114,8 +114,8 @@ where
     pub fn trim_parameter_conversions(
         &self,
     ) -> Result<
-        Vec<eredu_core::residency::ParameterConversionRetentionTrimReport>,
-        eredu_core::residency::ParameterConversionTrimError,
+        Vec<oi_kit_inference_core::residency::ParameterConversionRetentionTrimReport>,
+        oi_kit_inference_core::residency::ParameterConversionTrimError,
     > {
         self.residency.trim_parameter_conversions()
     }
@@ -200,7 +200,7 @@ where
     ) -> Result<bool, E> {
         Ok(<Self as LayerwisePolicy<B, U>>::visit_resident_units(
             self,
-            &mut |unit| eredu_nn::publish_parameter_replacements(unit, values),
+            &mut |unit| oi_kit_inference_nn::publish_parameter_replacements(unit, values),
         ))
     }
 

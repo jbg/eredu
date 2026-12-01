@@ -1,6 +1,8 @@
 //! Source-free physical topology for the shared Gemma vision equations.
 use super::VisionConfig;
-use eredu_runtime::{MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_runtime::{
+    MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole,
+};
 
 /// Patch projection, position table and optional pooled standardization.
 pub(crate) fn static_groups(
@@ -26,10 +28,10 @@ pub(crate) fn layer_groups(
 }
 
 fn groups(
-    spec: &impl eredu_nn::DeclareLogicalParameters,
+    spec: &impl oi_kit_inference_nn::DeclareLogicalParameters,
     root: &str,
 ) -> Result<Vec<ParameterGroupSpec>, ParallelPlanError> {
-    Ok(vec![eredu_runtime::logical_parameter_group(
+    Ok(vec![oi_kit_inference_runtime::logical_parameter_group(
         root,
         ParameterRole::Replicated,
         None,

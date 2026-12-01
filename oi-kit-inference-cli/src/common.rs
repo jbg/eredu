@@ -1,8 +1,8 @@
 //! Arguments and portable normalization shared by text and speech commands.
 use super::{CliDevice, LoadQuantizationMode};
 use anyhow::{bail, Result};
-use eredu_core::{QuantizationRequest, WeightTransformationPlan};
-use eredu_runtime::NormalizedLoadRequest;
+use oi_kit_inference_core::{QuantizationRequest, WeightTransformationPlan};
+use oi_kit_inference_runtime::NormalizedLoadRequest;
 
 #[derive(Debug, Clone, PartialEq, clap::Args)]
 pub struct CommonOptions {
@@ -80,7 +80,7 @@ pub struct CommonOptions {
 impl CommonOptions {
     pub fn apply_allocator_cache_limit(
         &self,
-        factory: &impl eredu::api::BackendInspection,
+        factory: &impl oi_kit_inference::api::BackendInspection,
     ) -> Result<()> {
         if let Some(bytes) = self.allocator_cache_limit_bytes {
             factory.set_allocator_cache_limit(bytes)?;
@@ -144,8 +144,11 @@ impl CommonOptions {
         })
     }
     #[cfg(feature = "realtime")]
-    pub fn weight_quantization(&self) -> Result<Option<eredu_checkpoint::WeightQuantization>> {
-        let request = eredu_runtime::execution_plan_quantization(self.weight_transformation()?)?;
+    pub fn weight_quantization(
+        &self,
+    ) -> Result<Option<oi_kit_inference_checkpoint::WeightQuantization>> {
+        let request =
+            oi_kit_inference_runtime::execution_plan_quantization(self.weight_transformation()?)?;
         request
             .map(|q| NormalizedLoadRequest::with_quantization(q).weight_quantization())
             .transpose()
@@ -177,7 +180,7 @@ pub(crate) struct PreparedCacheArgs {
 
 impl PreparedCacheArgs {
     pub(crate) fn from_policy(
-        policy: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+        policy: Option<&oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     ) -> Self {
         Self {
             prepared_cache_dir: policy.map(|policy| policy.directory.clone()),
@@ -185,7 +188,9 @@ impl PreparedCacheArgs {
         }
     }
 
-    pub(crate) fn policy(&self) -> eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
+    pub(crate) fn policy(
+        &self,
+    ) -> oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
         use std::{env, path::PathBuf};
 
         let directory = self.prepared_cache_dir.clone().unwrap_or_else(|| {
@@ -209,9 +214,9 @@ impl PreparedCacheArgs {
                     })
             };
             root.unwrap_or_else(env::temp_dir)
-                .join("eredu/prepared-checkpoints-v1")
+                .join("oi-kit-inference/prepared-checkpoints-v1")
         });
-        eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
+        oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy {
             directory,
             max_bytes: self.prepared_cache_bytes.unwrap_or(32 * 1024 * 1024 * 1024),
         }

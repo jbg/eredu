@@ -10,8 +10,8 @@ use crate::{
         SelectedRoutedTextRealization,
     },
 };
-use eredu_nn::{AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_nn::{AttentionCache, DistributedNeuralBackend, GroupedNeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     BackendMechanismCapabilities, LayerRuntimeState, RuntimeAppendStreams, RuntimeStateComponents,
 };
 
@@ -22,10 +22,10 @@ pub struct TargetExecutionPlan {
     pub(super) target: PreparedTarget,
     pub(super) prediction: Option<(
         super::prediction::PreparedPrediction,
-        eredu_runtime::StateRealizationRequirements,
+        oi_kit_inference_runtime::StateRealizationRequirements,
     )>,
     pub(super) requirements: RoutedTextRequirements,
-    pub(super) row_sources: eredu_runtime::PreparedRowLookups,
+    pub(super) row_sources: oi_kit_inference_runtime::PreparedRowLookups,
     pub(super) capability: CapabilityEstimate,
     pub(super) load_selection: Option<RoutedTextSelectionRequest>,
 }
@@ -40,7 +40,7 @@ pub enum TargetSelectionError {
     ProcessorRequestMismatch,
     /// Requested media representations or processor primitives are unavailable.
     #[error(transparent)]
-    Processor(#[from] eredu_runtime::ProcessorSelectionError),
+    Processor(#[from] oi_kit_inference_runtime::ProcessorSelectionError),
     /// Target weights, state or provider mechanisms are unavailable.
     #[error(transparent)]
     Target(#[from] RoutedTextSelectionError),
@@ -49,13 +49,13 @@ pub enum TargetSelectionError {
     Contract(String),
     /// Independent prediction state is not covered by the supplied mechanisms.
     #[error("prediction state: {0}")]
-    PredictionState(#[from] eredu_runtime::ReplicatedTextSelectionError),
+    PredictionState(#[from] oi_kit_inference_runtime::ReplicatedTextSelectionError),
     /// Every prepared prediction requires its own exact state mechanism facts.
     #[error("prediction state capability presence differs from the prepared roles")]
     PredictionStatePresence,
     /// Independently selected owners cannot form a valid aggregate resource contract.
     #[error("combined state resources: {0}")]
-    Resources(#[from] eredu_core::resources::ResourceDescriptionError),
+    Resources(#[from] oi_kit_inference_core::resources::ResourceDescriptionError),
 }
 impl TargetExecutionPlan {
     /// Exact metadata contracts supplied to generic mechanism selection.
@@ -73,7 +73,7 @@ impl TargetExecutionPlan {
     /// Independent prediction geometry for exact backend capability queries.
     pub fn prediction_state_requirements(
         &self,
-    ) -> Option<&eredu_runtime::StateRealizationRequirements> {
+    ) -> Option<&oi_kit_inference_runtime::StateRealizationRequirements> {
         self.prediction.as_ref().map(|(_, state)| state)
     }
     /// Selects without a native context or any ordinary/expert/table payload read.
@@ -81,7 +81,7 @@ impl TargetExecutionPlan {
         self,
         request: &RoutedTextSelectionRequest,
         mechanisms: &BackendMechanismCapabilities,
-        prediction_mechanisms: Option<&eredu_runtime::StateMechanismCapabilities>,
+        prediction_mechanisms: Option<&oi_kit_inference_runtime::StateMechanismCapabilities>,
     ) -> Result<SelectedTargetExecution, TargetSelectionError> {
         if self
             .load_selection
@@ -91,11 +91,13 @@ impl TargetExecutionPlan {
             return Err(TargetSelectionError::LoadRequestMismatch);
         }
         let prediction_state = match (self.prediction_state_requirements(), prediction_mechanisms) {
-            (Some(state), Some(mechanisms)) => Some(eredu_runtime::select_state_realization(
-                state,
-                request.text(),
-                mechanisms,
-            )?),
+            (Some(state), Some(mechanisms)) => {
+                Some(oi_kit_inference_runtime::select_state_realization(
+                    state,
+                    request.text(),
+                    mechanisms,
+                )?)
+            }
             (None, None) => None,
             _ => return Err(TargetSelectionError::PredictionStatePresence),
         };
@@ -106,7 +108,7 @@ impl TargetExecutionPlan {
     pub(super) fn bind_selected(
         self,
         selected: SelectedRoutedTextRealization,
-        prediction_state: Option<eredu_runtime::SelectedStateRealization>,
+        prediction_state: Option<oi_kit_inference_runtime::SelectedStateRealization>,
     ) -> Result<SelectedTargetExecution, TargetSelectionError> {
         validate_selected_routed_handoff(&self.requirements, &selected)
             .map_err(|e| TargetSelectionError::Contract(e.to_string()))?;
@@ -134,20 +136,24 @@ impl TargetExecutionPlan {
 
 pub(super) fn selected_stream_allowances(
     selected: &SelectedRoutedTextRealization,
-    prediction_state: Option<&eredu_runtime::SelectedStateRealization>,
-) -> Result<eredu_runtime::AppendStreamAllowances, TargetSelectionError> {
-    let mut states = vec![eredu_runtime::execution_resources::PreparedStateResource {
-        owner: "target",
-        state: selected.text().state(),
-    }];
+    prediction_state: Option<&oi_kit_inference_runtime::SelectedStateRealization>,
+) -> Result<oi_kit_inference_runtime::AppendStreamAllowances, TargetSelectionError> {
+    let mut states = vec![
+        oi_kit_inference_runtime::execution_resources::PreparedStateResource {
+            owner: "target",
+            state: selected.text().state(),
+        },
+    ];
     if let Some(state) = prediction_state {
-        states.push(eredu_runtime::execution_resources::PreparedStateResource {
-            owner: "prediction",
-            state,
-        });
+        states.push(
+            oi_kit_inference_runtime::execution_resources::PreparedStateResource {
+                owner: "prediction",
+                state,
+            },
+        );
     }
     Ok(
-        eredu_runtime::execution_resources::PreparedStateResource::append_stream_allowances(
+        oi_kit_inference_runtime::execution_resources::PreparedStateResource::append_stream_allowances(
             &states,
         )?,
     )
@@ -159,8 +165,8 @@ pub(super) fn selected_stream_allowances(
 pub struct SelectedTargetExecution {
     pub(super) plan: TargetExecutionPlan,
     pub(super) selected: SelectedRoutedTextRealization,
-    pub(super) prediction_state: Option<eredu_runtime::SelectedStateRealization>,
-    pub(super) stream_allowances: eredu_runtime::AppendStreamAllowances,
+    pub(super) prediction_state: Option<oi_kit_inference_runtime::SelectedStateRealization>,
+    pub(super) stream_allowances: oi_kit_inference_runtime::AppendStreamAllowances,
 }
 impl SelectedTargetExecution {
     /// Literal-aware state identity after the retained parameter transforms.
@@ -177,7 +183,7 @@ impl SelectedTargetExecution {
     }
 
     /// Exact independent prediction placement and lifecycle guarantees.
-    pub fn prediction_state(&self) -> Option<&eredu_runtime::SelectedStateRealization> {
+    pub fn prediction_state(&self) -> Option<&oi_kit_inference_runtime::SelectedStateRealization> {
         self.prediction_state.as_ref()
     }
     /// Actual retained state, weight, grouped-bank and row mechanisms.
@@ -196,15 +202,15 @@ impl SelectedTargetExecution {
         visitor: V,
     ) -> Result<V::Output, RoutedTextDispatchError<V::Error>>
     where
-        B: eredu_core::SubmissionBackend<
-                Executor = <<B as eredu_nn::NeuralBackend>::Tensor as eredu_nn::Tensor>::Context,
+        B: oi_kit_inference_core::SubmissionBackend<
+                Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
             > + GroupedNeuralBackend
             + DistributedNeuralBackend,
         S: LayerRuntimeState<B>,
         S::LayerState:
             AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
         V: RoutedTextArchitectureVisitor<B, S, crate::SelectedRoutedBank>,
-    {
+{
         let (prepared, source) = self
             .prepare::<B, S>(context)
             .map_err(|e| RoutedTextDispatchError::Architecture(e.to_string()))?;
@@ -231,10 +237,10 @@ impl SelectedTargetExecution {
         let Self { plan, selected, .. } = self;
         validate_selected_routed_handoff(&plan.requirements, &selected)
             .map_err(|e| PreparationError::Contract(e.to_string()))?;
-        let execution_source = eredu_runtime::restrict_checkpoint_handoff(
+        let execution_source = oi_kit_inference_runtime::restrict_checkpoint_handoff(
             plan.requirements.text(),
             plan.target.artifact.clone(),
-            eredu_runtime::SourceHandoffScope::Primary,
+            oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
         .map_err(|handoff| PreparationError::Contract(handoff.to_string()))?;
         let spec = plan
@@ -303,7 +309,7 @@ impl PreparedTarget {
 /// One format projection for cold inspection and source-bound construction.
 pub(super) fn target_spec_from_parameters(
     config: Config,
-    rows: &BTreeMap<usize, eredu_runtime::RowLookupSpec>,
+    rows: &BTreeMap<usize, oi_kit_inference_runtime::RowLookupSpec>,
     limits: TargetLimits,
     source: &TargetParameters,
     selected: Option<&SelectedRoutedTextRealization>,
@@ -316,7 +322,7 @@ pub(super) fn target_spec_from_parameters(
     let experts = selected
         .map(|selected| {
             let bank = selected
-                .bank(eredu_runtime::RoutedBankId::new(0))
+                .bank(oi_kit_inference_runtime::RoutedBankId::new(0))
                 .ok_or_else(|| Error::backend("selected target is missing its expert bank"))?;
             let RoutedGroupedPlan::Gated(experts) = bank.plan() else {
                 return Err(Error::backend(
@@ -365,12 +371,12 @@ pub(super) fn target_parameters_from_formats(
 }
 
 pub(super) fn packed_bank_from_formats(
-    bank: &eredu_nn::GroupedGatedProductSpec,
+    bank: &oi_kit_inference_nn::GroupedGatedProductSpec,
     formats: &ParameterFormats,
-) -> Result<eredu_nn::GroupedGatedProductSpec, Error> {
+) -> Result<oi_kit_inference_nn::GroupedGatedProductSpec, Error> {
     if !matches!(
         bank.layout(),
-        eredu_nn::GatedProductGroupLayout::Packed { .. }
+        oi_kit_inference_nn::GatedProductGroupLayout::Packed { .. }
     ) {
         return Err(Error::backend(
             "Qwen4 source requires a packed logical expert bank",

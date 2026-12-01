@@ -1,7 +1,9 @@
 //! Portable input admission and chunk advancement for embedded prediction.
 
-use eredu_core::{observation::ObserverTensorMapping, BackendFailure, BackendFailureKind};
-use eredu_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_core::{
+    observation::ObserverTensorMapping, BackendFailure, BackendFailureKind,
+};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
 use std::marker::PhantomData;
 
 use super::{
@@ -53,7 +55,7 @@ impl<A, B, S, M> ReplicatedPredictionInput<A, B, S, NativeError<M>> for Predicti
 where
     B: NeuralBackend,
     S: RuntimeState<B>,
-    A: ReplicatedTextArchitecture<B, S, Error = eredu_nn::Error>,
+    A: ReplicatedTextArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     M: EmbeddedTextBinding<Tensor = B::Tensor, Context = <B::Tensor as Tensor>::Context>,
 {
     type Input = crate::text_session_driver::PreparedTextPrompt<M::InputTensor>;
@@ -114,7 +116,7 @@ impl<A, B, S, M> ReplicatedPredictionInput<A, B, S, NativeError<M>>
 where
     B: NeuralBackend,
     S: RuntimeState<B>,
-    A: CompositeArchitecture<B, S, Error = eredu_nn::Error>,
+    A: CompositeArchitecture<B, S, Error = oi_kit_inference_nn::Error>,
     M: EmbeddedTextBinding<Tensor = B::Tensor, Context = <B::Tensor as Tensor>::Context>,
 {
     type Input = crate::text_session_driver::PreparedTextPrompt<M::InputTensor>;

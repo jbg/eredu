@@ -1,17 +1,17 @@
 //! Native lowering and observation of portable processor products.
 
-use eredu_core::communication::pipeline::NativePipelineWorld;
-use eredu_core::input::{
+use oi_kit_inference_core::communication::pipeline::NativePipelineWorld;
+use oi_kit_inference_core::input::{
     MediaInputLowering, OptionalProcessorMechanism, PreparedInputInspector, ProcessorMechanisms,
     ProcessorPreparationScope,
 };
-use eredu_core::realtime_mechanisms::RealtimeStartupMechanisms;
-use eredu_core::SubmissionBackend;
+use oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms;
+use oi_kit_inference_core::SubmissionBackend;
 
-use eredu_core::{
+use oi_kit_inference_core::{
     checkpoint::TensorDtype, InputTensorIdentity, PreparedInputError, TokenizedMultimodalRequest,
 };
-use eredu_nn::{
+use oi_kit_inference_nn::{
     DistributedNeuralBackend, NeuralBackend, RetainedTensorRoots, Tensor,
     TensorParallelGroupedNeuralBackend,
 };
@@ -20,8 +20,8 @@ use crate::{
     observe_and_intervene, processor_resources::ProcessorResourceError, ActivationObserver,
     ComponentRankMechanisms, LocalComponentMechanisms, RealtimeGraphMechanisms,
 };
-use eredu_core::sampling::SamplingBackend;
-use eredu_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
+use oi_kit_inference_core::sampling::SamplingBackend;
+use oi_kit_inference_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
 
 /// Signals failure across the erased tokenizer callback while its caller retains the error value.
 #[derive(Debug, thiserror::Error)]
@@ -90,14 +90,14 @@ pub fn prepare_media<T, M, E>(
     encode_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,
 ) -> Result<
     (PreparedModelInput<T>, crate::PreparedInputCacheIdentity),
-    eredu_core::MultimodalPreparationFailure<M::Error, E>,
+    oi_kit_inference_core::MultimodalPreparationFailure<M::Error, E>,
 >
 where
     M: ProcessorPreparationScope<Tensor = T>,
-    M::Error: From<eredu_core::BackendFailure>,
+    M::Error: From<oi_kit_inference_core::BackendFailure>,
     E: std::error::Error + 'static,
 {
-    use eredu_core::{BackendFailure, MultimodalPreparationFailure as Failure};
+    use oi_kit_inference_core::{BackendFailure, MultimodalPreparationFailure as Failure};
     let result = execute_processor(
         processor,
         request,
@@ -139,12 +139,15 @@ pub fn prepare_graph_input<T, M, E>(
     processor: &impl PreparedProcessorProgram<M::ProcessorTensor, M::ProcessorError>,
     request: &TokenizedMultimodalRequest,
     encode_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,
-) -> Result<(PreparedModelInput<T>, crate::PreparedInputCacheIdentity), eredu_core::BackendFailure>
+) -> Result<
+    (PreparedModelInput<T>, crate::PreparedInputCacheIdentity),
+    oi_kit_inference_core::BackendFailure,
+>
 where
     M: MediaInputLowering<T>,
     E: std::error::Error + Send + Sync + 'static,
 {
-    use eredu_core::BackendFailure;
+    use oi_kit_inference_core::BackendFailure;
     let scope = lowering.begin().map_err(BackendFailure::from_error)?;
     let (prepared, identity) = prepare_media(processor, request, scope, encode_text)
         .map_err(BackendFailure::from_error)?;
@@ -208,12 +211,12 @@ pub trait MediaGraphMechanisms {
     /// Opens the native world and constructs portable rank placement from observed identity.
     fn open_pipeline(
         &self,
-    ) -> Result<(crate::PlacementRank, Self::Transport), eredu_core::BackendFailure>;
+    ) -> Result<(crate::PlacementRank, Self::Transport), oi_kit_inference_core::BackendFailure>;
 }
 
 impl<M> MediaGraphMechanisms for M
 where
-    M: eredu_core::realtime_mechanisms::MediaGraphNative,
+    M: oi_kit_inference_core::realtime_mechanisms::MediaGraphNative,
     M::Graph: RealtimeGraphMechanisms<
             M::Neural,
             State: RetainedTensorRoots<<M::Neural as NeuralBackend>::Tensor>,
@@ -247,11 +250,12 @@ where
 
     fn open_pipeline(
         &self,
-    ) -> Result<(crate::PlacementRank, Self::Transport), eredu_core::BackendFailure> {
+    ) -> Result<(crate::PlacementRank, Self::Transport), oi_kit_inference_core::BackendFailure>
+    {
         let world = M::pipeline_world(self).open_world()?;
         let (size, rank) = M::World::identity(&world);
         let placement = crate::PlacementRank::new(size, rank)
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         Ok((placement, world))
     }
 }
@@ -379,7 +383,7 @@ where
     Plan(String),
     /// Architecture rejected final host products before native allocation.
     #[error(transparent)]
-    Admission(eredu_core::CapabilityError),
+    Admission(oi_kit_inference_core::CapabilityError),
     /// Request buffer budget or arithmetic failed before media execution.
     #[error(transparent)]
     Resources(#[from] ProcessorResourceError),
@@ -422,7 +426,7 @@ where
     for (index, part) in prepared.parts().iter().enumerate() {
         let path = format!(
             "{}.{}",
-            eredu_core::PROCESSOR_OUTPUT_OBSERVATION_PATH,
+            oi_kit_inference_core::PROCESSOR_OUTPUT_OBSERVATION_PATH,
             index
         );
         let payload_value = observe_and_intervene(observer, &path, part.payload().value())?;
@@ -437,7 +441,7 @@ where
             .map(|(key, value)| {
                 let path = format!(
                     "{}.{}.metadata.{key:?}",
-                    eredu_core::PROCESSOR_OUTPUT_OBSERVATION_PATH,
+                    oi_kit_inference_core::PROCESSOR_OUTPUT_OBSERVATION_PATH,
                     index
                 );
                 observe_and_intervene(observer, &path, value).map(|value| (*key, value))

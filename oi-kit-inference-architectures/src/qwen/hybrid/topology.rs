@@ -1,7 +1,7 @@
 //! Allocation-free projections of the same specs consumed by ordinary modules.
 use super::{HybridConfig, HybridLayerPolicy};
-use eredu_nn::Error;
-use eredu_runtime::execution_topology::*;
+use oi_kit_inference_nn::Error;
+use oi_kit_inference_runtime::execution_topology::*;
 
 fn layer(
     config: &HybridConfig,
@@ -122,7 +122,7 @@ pub(crate) fn prediction(config: &HybridConfig) -> Result<TextExecutionTopology,
             let mut layer = layer(
                 config,
                 &format!("mtp.layers.{index}"),
-                HybridLayerPolicy::SelfAttention(eredu_core::AttentionPolicy::Full),
+                HybridLayerPolicy::SelfAttention(oi_kit_inference_core::AttentionPolicy::Full),
             )?;
             layer.input_projections.push(fusion.clone());
             layer.normalization_count += shared.normalizations().len() as u64;

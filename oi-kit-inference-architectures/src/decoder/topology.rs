@@ -1,6 +1,6 @@
 //! Shared construction specifications used by module builders and cold preparation.
 use super::*;
-use eredu_runtime::execution_topology::*;
+use oi_kit_inference_runtime::execution_topology::*;
 
 pub(super) fn linear<C: Config>(
     config: &C,
@@ -33,7 +33,7 @@ pub(crate) use super::attention_parameters::{AttentionInputParameters, Attention
 pub(crate) fn gated_parameters<C: Config>(
     config: &C,
     layer: usize,
-) -> Result<eredu_nn::GatedProductSpec, Error> {
+) -> Result<oi_kit_inference_nn::GatedProductSpec, Error> {
     let f = config.block_parameter_fields().validate()?;
     let prefix = format!(
         "{}.layers.{layer}.{}",
@@ -50,8 +50,8 @@ pub(crate) fn gated_parameters<C: Config>(
     )?;
     let policy = config.gated_product_policy().unwrap_or_default();
     let parameters = match config.gated_projection_layout() {
-        GatedProjectionLayout::Split => {
-            eredu_nn::GatedProductSpec::Split(eredu_nn::SplitGatedProductSpec {
+        GatedProjectionLayout::Split => oi_kit_inference_nn::GatedProductSpec::Split(
+            oi_kit_inference_nn::SplitGatedProductSpec {
                 gate: affine(
                     f.feed_forward_gate,
                     config.hidden_size(),
@@ -64,26 +64,28 @@ pub(crate) fn gated_parameters<C: Config>(
                 )?,
                 down,
                 policy,
-            })
-        }
+            },
+        ),
         GatedProjectionLayout::Fused { field } => {
             if field.trim().is_empty() {
                 return Err(Error::backend(
                     "fused gate/up projection field must not be empty",
                 ));
             }
-            eredu_nn::GatedProductSpec::Fused(eredu_nn::FusedGatedProductSpec {
-                gate_up: affine(
-                    field,
-                    config.hidden_size(),
-                    config
-                        .intermediate_size()
-                        .checked_mul(2)
-                        .ok_or_else(|| Error::backend("fused gate width overflow"))?,
-                )?,
-                down,
-                policy,
-            })
+            oi_kit_inference_nn::GatedProductSpec::Fused(
+                oi_kit_inference_nn::FusedGatedProductSpec {
+                    gate_up: affine(
+                        field,
+                        config.hidden_size(),
+                        config
+                            .intermediate_size()
+                            .checked_mul(2)
+                            .ok_or_else(|| Error::backend("fused gate width overflow"))?,
+                    )?,
+                    down,
+                    policy,
+                },
+            )
         }
     };
     parameters.logical_parameters()?;
@@ -153,9 +155,9 @@ pub(crate) fn text_with_scopes(
                     key_width: positive(geometry.key_dimensions())?,
                     value_width: positive(geometry.value_dimensions())?,
                     input_scores: config.attention_arithmetic()
-                        == eredu_nn::AttentionArithmetic::InputScores,
+                        == oi_kit_inference_nn::AttentionArithmetic::InputScores,
                     float32_attention: config.attention_arithmetic()
-                        == eredu_nn::AttentionArithmetic::Float32,
+                        == oi_kit_inference_nn::AttentionArithmetic::Float32,
                     softcap: config.attention_softcap().is_some(),
                     sinks: config.learned_attention_sinks(),
                     projections: attention
@@ -232,7 +234,7 @@ pub(crate) fn terminal_normalization_spec(
 pub(crate) fn attention_normalizations(
     config: &impl Config,
     layer: usize,
-    geometry: eredu_nn::AttentionHeadGeometry,
+    geometry: oi_kit_inference_nn::AttentionHeadGeometry,
 ) -> Result<[Option<NormalizationConstructionSpec>; 2], Error> {
     let Some(epsilon) = config.query_key_norm_epsilon() else {
         return Ok([None, None]);
@@ -320,18 +322,20 @@ pub(crate) struct AttentionSinkSpec {
     pub heads: i32,
 }
 impl DeclareLogicalParameters for AttentionSinkSpec {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
-        Ok(vec![eredu_nn::LogicalParameterDeclaration::new(
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
+        Ok(vec![oi_kit_inference_nn::LogicalParameterDeclaration::new(
             &self.weight,
             &[self.heads],
-            eredu_nn::LogicalParameterRole::AttentionSink,
+            oi_kit_inference_nn::LogicalParameterRole::AttentionSink,
         )?])
     }
 }
 pub(crate) fn attention_sink(
     config: &impl Config,
     layer: usize,
-    geometry: eredu_nn::AttentionHeadGeometry,
+    geometry: oi_kit_inference_nn::AttentionHeadGeometry,
 ) -> Result<Option<AttentionSinkSpec>, Error> {
     if !config.learned_attention_sinks() {
         return Ok(None);
@@ -355,7 +359,7 @@ pub(crate) fn attention_sink(
 #[derive(Debug, Clone)]
 pub(crate) struct BlockParameters {
     pub attention: AttentionParameters,
-    pub feed_forward: Option<eredu_nn::GatedProductSpec>,
+    pub feed_forward: Option<oi_kit_inference_nn::GatedProductSpec>,
     pub normalizations: BlockNormalizations,
     pub query_key: [Option<NormalizationConstructionSpec>; 2],
     pub sinks: Option<AttentionSinkSpec>,
@@ -365,7 +369,7 @@ impl BlockParameters {
     /// Projects selected widths through retained identities and arithmetic contracts.
     pub(crate) fn with_geometry(
         &self,
-        geometry: eredu_nn::AttentionHeadGeometry,
+        geometry: oi_kit_inference_nn::AttentionHeadGeometry,
         intermediate: Option<i32>,
         per_head_normalization: bool,
     ) -> Result<Self, Error> {
@@ -443,7 +447,7 @@ impl BlockParameters {
                 ));
             }
         }
-        eredu_nn::validate_logical_parameter_scope(&local.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_scope(&local.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(local)
     }
@@ -454,7 +458,7 @@ impl BlockParameters {
     pub fn with_feed_forward(
         config: &impl Config,
         layer: usize,
-        feed_forward: Option<eredu_nn::GatedProductSpec>,
+        feed_forward: Option<oi_kit_inference_nn::GatedProductSpec>,
     ) -> Result<Self, Error> {
         let attention = AttentionParameters::new(config, layer)?;
         let geometry = attention.geometry;
@@ -469,7 +473,9 @@ impl BlockParameters {
     }
 }
 impl DeclareLogicalParameters for BlockParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut p = Vec::new();
         p.extend(self.attention.logical_parameters()?);
         if let Some(spec) = &self.feed_forward {
@@ -507,7 +513,7 @@ impl EmbeddedParameters {
                 .collect::<Result<_, _>>()?,
             normalization: final_normalization_spec(config)?,
         };
-        eredu_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(spec)
     }
@@ -532,7 +538,7 @@ impl EmbeddedParameters {
                 .collect::<Result<_, _>>()?,
             normalization: self.normalization.clone(),
         };
-        eredu_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
             .map_err(Error::backend_source)?;
         Ok(selected)
     }
@@ -546,7 +552,9 @@ impl EmbeddedParameters {
     }
 }
 impl DeclareLogicalParameters for EmbeddedParameters {
-    fn logical_parameters(&self) -> Result<Vec<eredu_nn::LogicalParameterDeclaration<'_>>, Error> {
+    fn logical_parameters(
+        &self,
+    ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
         let mut p = self.blocks[..].logical_parameters()?;
         p.extend(self.normalization.logical_parameters()?);
         Ok(p)

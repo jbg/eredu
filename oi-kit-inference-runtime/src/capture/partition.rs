@@ -3,7 +3,7 @@
 
 use super::*;
 
-use eredu_core::capture::PartitionCaptureNativeEstimate;
+use oi_kit_inference_core::capture::PartitionCaptureNativeEstimate;
 
 mod assembly;
 mod discovery;
@@ -344,7 +344,7 @@ fn capture_fragment_combined<B: CaptureBackend>(
 
 fn fragment_metadata_usage(
     selection: &CaptureSelection,
-    point: &eredu_core::ObservationPoint,
+    point: &oi_kit_inference_core::ObservationPoint,
     rank: usize,
 ) -> Result<CaptureUsage, CaptureError> {
     metadata_reservation(selection, point)?.checked_add(CaptureUsage {
@@ -363,7 +363,7 @@ fn fragment_metadata_usage(
 pub fn capture_generated_fragment<B: CaptureBackend, E>(
     backend: &mut B,
     prototype: &B::Tensor,
-    source: &eredu_core::capture::GeneratedCaptureSource,
+    source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
     generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     request: PartitionCaptureRequest<'_>,
     ledger: &mut dyn CaptureReservation,
@@ -385,7 +385,7 @@ pub fn capture_generated_fragment<B: CaptureBackend, E>(
 fn capture_generated_fragment_combined<B: CaptureBackend, E>(
     backend: &mut B,
     prototype: &B::Tensor,
-    source: &eredu_core::capture::GeneratedCaptureSource,
+    source: &oi_kit_inference_core::capture::GeneratedCaptureSource,
     generate: &mut dyn FnMut() -> Result<B::Tensor, E>,
     request: PartitionCaptureRequest<'_>,
     ledger: &mut dyn CaptureReservation,
@@ -434,11 +434,13 @@ pub enum PartitionCaptureMergeError {
     },
 }
 
-pub use eredu_core::capture::{PartitionCaptureHookTransport, PartitionCaptureTransport};
+pub use oi_kit_inference_core::capture::{
+    PartitionCaptureHookTransport, PartitionCaptureTransport,
+};
 
 pub(crate) fn capture_wait(
     transport: &impl PartitionCaptureTransport,
-) -> Result<eredu_core::BoundedCompletionWait, CaptureError> {
+) -> Result<oi_kit_inference_core::BoundedCompletionWait, CaptureError> {
     transport.capture_wait().ok_or_else(|| {
         CaptureError::Unsupported("capture transport needs selected bounded completion".into())
     })

@@ -4,14 +4,14 @@ use super::*;
 use crate::lfm3::audio::{
     encoder::STRIDE, realtime::Transition, AudioSchedule, AudioSnapshotError,
 };
-use eredu_core::execution_control::{
+use oi_kit_inference_core::execution_control::{
     ExecutionControlError, SnapshotLimits, SnapshotResourceKind, SnapshotUsage,
 };
-use eredu_media::{
+use oi_kit_inference_media::{
     audio::power_mel::{PowerMel, PowerMelState},
     MediaError,
 };
-use eredu_runtime::execution_control::{
+use oi_kit_inference_runtime::execution_control::{
     IsolatedStateError, IsolatedStateSnapshot, SnapshotBudget, SnapshotRetainedGrowth,
 };
 use std::{cell::RefCell, rc::Rc};

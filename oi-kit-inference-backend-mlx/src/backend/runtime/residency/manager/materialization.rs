@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::backend::submission_recovery::{Recovery, Retention, Status};
-use eredu_core::checkpoint_mechanisms::ParameterReadInput;
+use oi_kit_inference_core::checkpoint_mechanisms::ParameterReadInput;
 
 struct HostMaterialization {
     array: Array,

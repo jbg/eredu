@@ -1,9 +1,9 @@
 //! Native storage, transfer ordering and consumer completion for bounded units.
 
 use super::*;
-use eredu_core::residency::NativeBoundedUnits;
-use eredu_core::residency::ResidencyTransferOrdering;
-use eredu_core::{Completion, SubmissionBackend};
+use oi_kit_inference_core::residency::NativeBoundedUnits;
+use oi_kit_inference_core::residency::ResidencyTransferOrdering;
+use oi_kit_inference_core::{Completion, SubmissionBackend};
 
 impl NativeBoundedUnits for MlxUnitOperations {
     type Tensor = MlxTensor;

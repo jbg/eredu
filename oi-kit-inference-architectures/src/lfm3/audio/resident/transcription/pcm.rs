@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::lfm3::audio::encoder::MEL_BINS;
-use eredu_core::execution_control::SnapshotRetention;
-use eredu_media::audio::power_mel::{PowerMel, PowerMelState};
+use oi_kit_inference_core::execution_control::SnapshotRetention;
+use oi_kit_inference_media::audio::power_mel::{PowerMel, PowerMelState};
 
 const BINS: usize = MEL_BINS as usize;
 

@@ -1,7 +1,7 @@
 //! Validated independently leased bank entry declarations.
 use crate::ParameterBankKey;
-use eredu_core::residency::parameter_binding::OffloadUnit;
-use eredu_core::residency::OffloadUnitId;
+use oi_kit_inference_core::residency::parameter_binding::OffloadUnit;
+use oi_kit_inference_core::residency::OffloadUnitId;
 
 /// Invalid independent parameter storage identity or admitted byte extent.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -84,7 +84,9 @@ pub enum AddressableBankCatalogError {
     },
     /// A binding plan cannot form a valid residency unit.
     #[error(transparent)]
-    Declaration(#[from] eredu_core::residency::parameter_binding::ResidencyDeclarationError),
+    Declaration(
+        #[from] oi_kit_inference_core::residency::parameter_binding::ResidencyDeclarationError,
+    ),
     /// A selected independent entry declaration is invalid.
     #[error(transparent)]
     Entry(#[from] AddressableBankEntryError),
@@ -166,7 +168,7 @@ pub enum AddressableBankResidencyError {
     EmptyCatalog,
     /// Member geometry, namespace overlap or configured budgets are invalid.
     #[error(transparent)]
-    Plan(#[from] eredu_core::residency::OffloadError),
+    Plan(#[from] oi_kit_inference_core::residency::OffloadError),
 }
 
 /// Admits exact member extents and compact row namespaces without reading payloads.
@@ -175,11 +177,11 @@ pub enum AddressableBankResidencyError {
 pub fn plan_addressable_bank_residency(
     entries: impl IntoIterator<Item = (ParameterBankKey, u64)>,
     rows: &[crate::RowResidencyRange],
-    config: eredu_core::residency::OffloadConfig,
-    policy: eredu_core::residency::ResidencyPolicy,
-    initial_tier: eredu_core::residency::MemoryTier,
-) -> Result<eredu_core::residency::OffloadPlan, AddressableBankResidencyError> {
-    use eredu_core::residency::{OffloadPlan, OffloadUnitSpec};
+    config: oi_kit_inference_core::residency::OffloadConfig,
+    policy: oi_kit_inference_core::residency::ResidencyPolicy,
+    initial_tier: oi_kit_inference_core::residency::MemoryTier,
+) -> Result<oi_kit_inference_core::residency::OffloadPlan, AddressableBankResidencyError> {
+    use oi_kit_inference_core::residency::{OffloadPlan, OffloadUnitSpec};
     let mut keys = std::collections::BTreeSet::new();
     let mut specs = Vec::new();
     for (key, bytes) in entries {
@@ -209,7 +211,7 @@ pub struct PreparedAddressableBankResidency {
     catalog: std::collections::BTreeMap<ParameterBankKey, u64>,
     definitions: Vec<OffloadUnit>,
     rows: Vec<crate::RowResidencyRange>,
-    plan: eredu_core::residency::OffloadPlan,
+    plan: oi_kit_inference_core::residency::OffloadPlan,
 }
 
 impl PreparedAddressableBankResidency {
@@ -217,9 +219,9 @@ impl PreparedAddressableBankResidency {
     pub fn new(
         entries: impl IntoIterator<Item = AddressableBankEntry>,
         rows: Vec<crate::RowResidencyRange>,
-        config: eredu_core::residency::OffloadConfig,
-        policy: eredu_core::residency::ResidencyPolicy,
-        initial_tier: eredu_core::residency::MemoryTier,
+        config: oi_kit_inference_core::residency::OffloadConfig,
+        policy: oi_kit_inference_core::residency::ResidencyPolicy,
+        initial_tier: oi_kit_inference_core::residency::MemoryTier,
     ) -> Result<Self, AddressableBankResidencyError> {
         let entries = entries.into_iter();
         let mut catalog = std::collections::BTreeMap::new();
@@ -251,7 +253,7 @@ impl PreparedAddressableBankResidency {
         std::collections::BTreeMap<ParameterBankKey, u64>,
         Vec<OffloadUnit>,
         Vec<crate::RowResidencyRange>,
-        eredu_core::residency::OffloadPlan,
+        oi_kit_inference_core::residency::OffloadPlan,
     ) {
         (self.catalog, self.definitions, self.rows, self.plan)
     }

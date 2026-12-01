@@ -1,11 +1,11 @@
 //! Shared text parameters with independent context and refinement invocations.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     AttentionCache, EmbeddingOperator, Error, GroupedNeuralBackend, LinearOperator,
     NormalizationOperator, Parameter, Parameterized, ReadOnlyAttentionCache, ReadOnlyCache, Tensor,
     TensorElementType,
 };
-use eredu_runtime::{ExpertPass, ParameterProvider, VocabularyModulePlacement};
+use oi_kit_inference_runtime::{ExpertPass, ParameterProvider, VocabularyModulePlacement};
 
 use super::FamilyConfig;
 use crate::{
@@ -16,7 +16,8 @@ use crate::{
 /// Diffusion feedback equations over soft token embeddings.
 #[derive(Debug, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct SelfConditioning<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct SelfConditioning<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
+{
     /// Learned normalization of the previous iteration's soft embedding.
     pub pre_norm: B::Normalization,
     /// GELU-tanh gate projection.
@@ -29,7 +30,9 @@ pub struct SelfConditioning<B: GroupedNeuralBackend + eredu_nn::DistributedNeura
     epsilon: f32,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Clone for SelfConditioning<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Clone
+    for SelfConditioning<B>
+{
     fn clone(&self) -> Self {
         Self {
             pre_norm: self.pre_norm.clone(),
@@ -41,7 +44,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Clone for Sel
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SelfConditioning<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> SelfConditioning<B> {
     /// Builds unloaded feedback modules from the retained decoder-only declaration.
     pub fn new(
         config: &FamilyConfig,
@@ -138,14 +141,14 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> SelfCondition
 /// One materialization of shared matrices and two independently stored scales.
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct TextLayer<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct TextLayer<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Shared attention, dense branch, routed bank and normalization weights.
     pub block: DenseBlock<B>,
     /// Encoder invocation's independent released residual scale.
     pub encoder_scalar: Parameter<B::Tensor>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TextLayer<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> TextLayer<B> {
     /// Builds one independently materializable layer unit.
     pub fn new(
         config: &FamilyConfig,
@@ -173,7 +176,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TextLayer<B> 
         attention: &crate::gemma4::text::specs::AttentionSpec,
         routed: Option<&crate::gemma4::text::routed::Declaration>,
         index: usize,
-        experts: Option<eredu_nn::GroupedGatedProductSpec>,
+        experts: Option<oi_kit_inference_nn::GroupedGatedProductSpec>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         Ok(Self {
@@ -254,9 +257,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TextLayer<B> 
         instrumentation: &mut ComponentInstrumentation<'_, B::Tensor>,
     ) -> Result<B::Tensor, Error>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
         C: AttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         self.block.forward_parallel_with_layer_scalar(
@@ -281,9 +284,9 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TextLayer<B> 
         instrumentation: &mut ComponentInstrumentation<'_, B::Tensor>,
     ) -> Result<B::Tensor, Error>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
         C: ReadOnlyAttentionCache<B::Tensor>,
-        P: eredu_runtime::TensorParallelParameterProvider<B>,
+        P: oi_kit_inference_runtime::TensorParallelParameterProvider<B>,
         P::Error: std::fmt::Display,
     {
         let owner = input
@@ -311,7 +314,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TextLayer<B> 
 /// Shared vocabulary and readout plus decoder-only feedback parameters.
 #[derive(Debug, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
-pub struct TextStatic<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> {
+pub struct TextStatic<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> {
     /// Shared encoder/decoder token table and tied output projection.
     pub embeddings: Option<B::Embedding>,
     /// Shared final learned normalization.
@@ -326,7 +329,9 @@ pub struct TextStatic<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBacke
     softcap: Option<f32>,
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Clone for TextStatic<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Clone
+    for TextStatic<B>
+{
     fn clone(&self) -> Self {
         Self {
             embeddings: self.embeddings.clone(),
@@ -339,7 +344,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> Clone for Tex
     }
 }
 
-impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TextStatic<B> {
+impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> TextStatic<B> {
     /// Declares pinned text parameters independently from layer residency.
     pub fn new(
         config: &FamilyConfig,
@@ -435,7 +440,7 @@ impl<B: GroupedNeuralBackend + eredu_nn::DistributedNeuralBackend> TextStatic<B>
                 .as_mut()
                 .ok_or_else(|| Error::backend("this stage does not own token ingress"))?,
             tokens,
-            eredu_nn::EmbeddingLookupPolicy::Strict,
+            oi_kit_inference_nn::EmbeddingLookupPolicy::Strict,
             parallel,
             context,
         )?;

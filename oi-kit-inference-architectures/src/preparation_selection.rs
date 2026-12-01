@@ -2,13 +2,13 @@
 
 use std::num::NonZeroUsize;
 
-use eredu_core::communication::CommunicationCapabilities;
-use eredu_core::{
+use oi_kit_inference_core::communication::CommunicationCapabilities;
+use oi_kit_inference_core::{
     admit_preparation, ArchitecturePreparationCapabilities, ArtifactFormat, ArtifactInspection,
     ParallelRankTopology, ParallelTopology, PreparationAdmissionError, PreparationAdmissionRequest,
     PreparationMechanismCapabilities, SessionCapabilities,
 };
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     DraftingLoadRequest, GroupedOperationRequirement, NormalizedLoadRequest,
     NormalizedLoadRequestError, ProcessorSelectionError, ReplicatedTextRequirements,
     ReplicatedTextSelectionError, ReplicatedTextSelectionRequest, SelectedProcessorExecution,
@@ -50,7 +50,7 @@ use crate::{
     SelectedExecution, SelectedPreparation, SelectedRoutedTextRealization,
 };
 
-pub use eredu_runtime::PreparationMechanismProvider;
+pub use oi_kit_inference_runtime::PreparationMechanismProvider;
 
 /// Projects preparation facts into the shared metadata-only row selector.
 /// The borrowed provider can record every query for cached-selection agreement.
@@ -65,25 +65,30 @@ impl<'a, P: PreparationMechanismProvider + ?Sized> PreparationRowLookupMechanism
     }
 }
 
-impl<P: PreparationMechanismProvider + ?Sized> eredu_runtime::RowLookupMechanismSupport
+impl<P: PreparationMechanismProvider + ?Sized> oi_kit_inference_runtime::RowLookupMechanismSupport
     for PreparationRowLookupMechanisms<'_, P>
 {
-    fn storage(&self) -> Option<eredu_runtime::AddressableStorageCapabilities> {
+    fn storage(&self) -> Option<oi_kit_inference_runtime::AddressableStorageCapabilities> {
         self.provider.row_lookup_storage()
     }
 
     fn workspace(
         &self,
-        descriptor: &eredu_runtime::RowLookupDescriptor,
-    ) -> Result<Option<eredu_runtime::RowLookupWorkspace>, eredu_runtime::RowLookupError> {
+        descriptor: &oi_kit_inference_runtime::RowLookupDescriptor,
+    ) -> Result<
+        Option<oi_kit_inference_runtime::RowLookupWorkspace>,
+        oi_kit_inference_runtime::RowLookupError,
+    > {
         self.provider.row_lookup_workspace(descriptor)
     }
 
     fn decode_memory(
         &self,
-        descriptor: &eredu_runtime::RowLookupDescriptor,
-    ) -> Result<eredu_nn::mechanism_memory::MechanismMemoryContract, eredu_runtime::RowLookupError>
-    {
+        descriptor: &oi_kit_inference_runtime::RowLookupDescriptor,
+    ) -> Result<
+        oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract,
+        oi_kit_inference_runtime::RowLookupError,
+    > {
         self.provider.row_lookup_decode_memory(descriptor)
     }
 }
@@ -111,7 +116,7 @@ pub enum PreparationSelectionError {
     PredictionSourceUnsupported,
     /// The separately supplied prediction artifact failed header admission.
     #[error(transparent)]
-    PredictionSource(#[from] std::sync::Arc<eredu_core::artifact::ArtifactError>),
+    PredictionSource(#[from] std::sync::Arc<oi_kit_inference_core::artifact::ArtifactError>),
     /// The normalized request is internally contradictory.
     #[error(transparent)]
     Request(#[from] NormalizedLoadRequestError),
@@ -141,13 +146,13 @@ pub enum PreparationSelectionError {
     MissingGroupedOperations(Vec<GroupedOperationRequirement>),
     /// Architecture-owned target/extension projection failed.
     #[error("prediction target projection failed: {0}")]
-    PredictionProjection(#[source] std::sync::Arc<eredu_core::artifact::ArtifactError>),
+    PredictionProjection(#[source] std::sync::Arc<oi_kit_inference_core::artifact::ArtifactError>),
     /// Embedded drafting was requested for an artifact without an extension.
     #[error("embedded drafting requires an admitted prediction extension")]
     MissingPredictionExtension,
     /// Architecture-owned embedded prediction selection failed.
     #[error("embedded prediction selection failed: {0}")]
-    Prediction(#[source] std::sync::Arc<eredu_core::artifact::ArtifactError>),
+    Prediction(#[source] std::sync::Arc<oi_kit_inference_core::artifact::ArtifactError>),
     /// Generic speculative mechanism selection rejected embedded prediction.
     #[error(transparent)]
     Speculative(#[from] SpeculativeSelectionError),
@@ -223,7 +228,7 @@ where
         let capabilities = self
             .mechanisms
             .replicated_text_capabilities(&requirements, &request);
-        let selected = eredu_runtime::select_replicated_text_realization(
+        let selected = oi_kit_inference_runtime::select_replicated_text_realization(
             &requirements,
             &request,
             &capabilities,
@@ -252,7 +257,7 @@ where
     ) -> Result<Self::Composite, Self::Error> {
         if matches!(
             self.request.media_execution(),
-            eredu_runtime::MediaLoadRequest::Disabled
+            oi_kit_inference_runtime::MediaLoadRequest::Disabled
         ) && self.inspection.architecture_plan().model_kind() != crate::ModelKind::Inkling2Loop
         {
             return Err(PreparationSelectionError::MediaDisabledForComposite);
@@ -310,7 +315,7 @@ where
             self.inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop
                 && processor
                     .modalities()
-                    .contains(&eredu_core::InputModality::Image)
+                    .contains(&oi_kit_inference_core::InputModality::Image)
         });
         let selected = self.base.routed(requirements.execution().clone())?;
         let selected =
@@ -367,7 +372,7 @@ impl<P: PreparationMechanismProvider> ArchitectureLoadAdmission<P> {
     pub fn candidate_admission(
         self,
         inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    ) -> eredu_core::CandidateAdmission {
+    ) -> oi_kit_inference_core::CandidateAdmission {
         let rejection = project_text_inspection(inspection.clone(), &self.mechanisms)
             .map_err(|error| error.to_string())
             .and_then(|inspection| {
@@ -375,7 +380,7 @@ impl<P: PreparationMechanismProvider> ArchitectureLoadAdmission<P> {
                     .map_err(|error| error.to_string())
             })
             .err();
-        eredu_core::CandidateAdmission {
+        oi_kit_inference_core::CandidateAdmission {
             supported: rejection.is_none(),
             rejection,
         }
@@ -385,33 +390,37 @@ impl<P: PreparationMechanismProvider> ArchitectureLoadAdmission<P> {
     pub fn bounded_residency_requirement(
         self,
         inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    ) -> Result<eredu_core::BoundedResidencyRequirement, eredu_core::AutomaticPlanningError> {
+    ) -> Result<
+        oi_kit_inference_core::BoundedResidencyRequirement,
+        oi_kit_inference_core::AutomaticPlanningError,
+    > {
         let inspection =
             project_text_inspection(inspection.clone(), &self.mechanisms).map_err(|error| {
-                eredu_core::AutomaticPlanningError::Backend {
+                oi_kit_inference_core::AutomaticPlanningError::Backend {
                     operation: "select_checkpoint_representation",
                     message: error.to_string(),
                 }
             })?;
         let selected =
             select_preparation(&inspection, &self.request, &self.mechanisms).map_err(|error| {
-                eredu_core::AutomaticPlanningError::Backend {
+                oi_kit_inference_core::AutomaticPlanningError::Backend {
                     operation: "select_model_preparation",
                     message: error.to_string(),
                 }
             })?;
         let (text, excluded) = selected.selected_bounded_residency();
-        eredu_runtime::selected_text_bounded_requirement(&text, &excluded).map_err(|error| {
-            eredu_core::AutomaticPlanningError::Backend {
+        oi_kit_inference_runtime::selected_text_bounded_requirement(&text, &excluded).map_err(
+            |error| oi_kit_inference_core::AutomaticPlanningError::Backend {
                 operation: "selected_text_residency",
                 message: error.to_string(),
-            }
-        })
+            },
+        )
     }
 }
 
-impl<P: PreparationMechanismProvider> eredu_core::ModelLoadAdmission<ArtifactArchitecturePlan>
-    for eredu_runtime::ModelLoadFacts<P>
+impl<P: PreparationMechanismProvider>
+    oi_kit_inference_core::ModelLoadAdmission<ArtifactArchitecturePlan>
+    for oi_kit_inference_runtime::ModelLoadFacts<P>
 {
     type SourcePreparation = SelectedPreparation;
     type Error = PreparationSelectionError;
@@ -419,8 +428,10 @@ impl<P: PreparationMechanismProvider> eredu_core::ModelLoadAdmission<ArtifactArc
     fn project_inspection(
         &self,
         inspection: ArtifactInspection<ArtifactArchitecturePlan>,
-    ) -> Result<ArtifactInspection<ArtifactArchitecturePlan>, eredu_core::artifact::ArtifactError>
-    {
+    ) -> Result<
+        ArtifactInspection<ArtifactArchitecturePlan>,
+        oi_kit_inference_core::artifact::ArtifactError,
+    > {
         project_text_inspection(inspection, &self.mechanisms)
     }
 
@@ -435,14 +446,17 @@ impl<P: PreparationMechanismProvider> eredu_core::ModelLoadAdmission<ArtifactArc
 pub(crate) fn project_text_inspection(
     mut inspection: ArtifactInspection<ArtifactArchitecturePlan>,
     mechanisms: &impl PreparationMechanismProvider,
-) -> Result<ArtifactInspection<ArtifactArchitecturePlan>, eredu_core::artifact::ArtifactError> {
+) -> Result<
+    ArtifactInspection<ArtifactArchitecturePlan>,
+    oi_kit_inference_core::artifact::ArtifactError,
+> {
     let Some(gguf) = inspection.validated_gguf() else {
         inspection
             .architecture_plan_mut()
             .select_expert_representation(mechanisms.replicated_text_support());
         return Ok(inspection);
     };
-    let names = eredu_runtime::select_packed_gguf_tensors(
+    let names = oi_kit_inference_runtime::select_packed_gguf_tensors(
         mechanisms,
         gguf.checkpoint(),
         gguf.requested_representation().is_none(),
@@ -459,7 +473,9 @@ pub(crate) fn project_text_inspection(
             .architecture_plan_mut()
             .bind_gguf_special_token_ids(ids)
             .map_err(|error| {
-                eredu_core::artifact::ArtifactError::InvalidArchitecturePlan(error.to_string())
+                oi_kit_inference_core::artifact::ArtifactError::InvalidArchitecturePlan(
+                    error.to_string(),
+                )
             })?;
     }
     Ok(projected)
@@ -542,7 +558,7 @@ where
     let kind = inspection.architecture_plan().model_kind();
     if matches!(
         request.media_execution(),
-        eredu_runtime::MediaLoadRequest::Required(_)
+        oi_kit_inference_runtime::MediaLoadRequest::Required(_)
     ) && !matches!(
         kind,
         crate::ModelKind::Qwen4Exp | crate::ModelKind::Lfm3Vl | crate::ModelKind::Inkling2Loop
@@ -625,36 +641,44 @@ where
         execution_inspection.architecture_plan().model_kind() == crate::ModelKind::Inkling2Loop;
     let media = request.media_execution();
     let mini_media = mini
-        && !matches!(media, eredu_runtime::MediaLoadRequest::Disabled)
+        && !matches!(media, oi_kit_inference_runtime::MediaLoadRequest::Disabled)
         && (execution_inspection.architecture_plan().has_processor()
-            || (execution_inspection.format() == eredu_core::ArtifactFormat::SafeTensors
-                && matches!(media, eredu_runtime::MediaLoadRequest::Required(_))));
+            || (execution_inspection.format()
+                == oi_kit_inference_core::ArtifactFormat::SafeTensors
+                && matches!(
+                    media,
+                    oi_kit_inference_runtime::MediaLoadRequest::Required(_)
+                )));
     let mini_assistant =
         mini && parallel.is_none() && request.drafting() == DraftingLoadRequest::ExternalTarget;
     let (processor, routed_ingress) = if mini_media || mini_assistant {
         let composite = crate::replicated_text::composite_text_requirements(execution_inspection)
             .map_err(PreparationSelectionError::ProcessorRequirements)?;
         let processor = match media {
-            eredu_runtime::MediaLoadRequest::Required(media) => media
+            oi_kit_inference_runtime::MediaLoadRequest::Required(media) => media
                 .processor()
                 .clone()
-                .with_additional_modalities([eredu_core::InputModality::Text]),
-            _ if mini_media => eredu_runtime::ProcessorSelectionRequest::new([
-                eredu_core::InputModality::Text,
-                eredu_core::InputModality::Image,
+                .with_additional_modalities([oi_kit_inference_core::InputModality::Text]),
+            _ if mini_media => oi_kit_inference_runtime::ProcessorSelectionRequest::new([
+                oi_kit_inference_core::InputModality::Text,
+                oi_kit_inference_core::InputModality::Image,
             ])
             .with_prepared_tensors(true)
             .with_available_raw_media(execution_inspection.architecture_plan().has_processor()),
-            _ => eredu_runtime::ProcessorSelectionRequest::new([eredu_core::InputModality::Text])
-                .with_prepared_tensors(true),
+            _ => oi_kit_inference_runtime::ProcessorSelectionRequest::new([
+                oi_kit_inference_core::InputModality::Text,
+            ])
+            .with_prepared_tensors(true),
         };
-        let selected = eredu_runtime::select_processor_execution(
+        let selected = oi_kit_inference_runtime::select_processor_execution(
             composite.processor_execution(),
             &processor,
             &mechanisms.processor_capabilities(),
         )?;
         let selected = match media {
-            eredu_runtime::MediaLoadRequest::Required(media) => match media.processor_budget() {
+            oi_kit_inference_runtime::MediaLoadRequest::Required(media) => match media
+                .processor_budget()
+            {
                 Some(budget) if selected.raw_media() => selected.with_request_budget(budget),
                 Some(_) => {
                     return Err(PreparationSelectionError::ExecutionClass(
@@ -668,7 +692,7 @@ where
         let routed_ingress = if parallel.is_some()
             && selected
                 .modalities()
-                .contains(&eredu_core::InputModality::Image)
+                .contains(&oi_kit_inference_core::InputModality::Image)
         {
             composite.routed_execution().cloned()
         } else {
@@ -679,7 +703,7 @@ where
         if mini
             && matches!(
                 request.media_execution(),
-                eredu_runtime::MediaLoadRequest::Required(_)
+                oi_kit_inference_runtime::MediaLoadRequest::Required(_)
             )
         {
             return Err(PreparationSelectionError::ExecutionClass(
@@ -764,8 +788,9 @@ where
     };
     if let Some(extension) = prediction_extension.as_ref() {
         let rank = request.parallel_topology().unwrap_or(
-            eredu_core::ParallelRankTopology::new(
-                eredu_core::ParallelTopology::new(1, 1, 1, 1).map_err(prediction_error)?,
+            oi_kit_inference_core::ParallelRankTopology::new(
+                oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
+                    .map_err(prediction_error)?,
                 0,
             )
             .map_err(prediction_error)?,
@@ -796,10 +821,10 @@ fn select_lfm3_vl(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     load: &NormalizedLoadRequest,
     mechanisms: &impl PreparationMechanismProvider,
-    admission: eredu_core::PreparationAdmission,
+    admission: oi_kit_inference_core::PreparationAdmission,
 ) -> Result<SelectedPreparation, PreparationSelectionError> {
-    use eredu_core::InputModality;
-    use eredu_runtime::{MediaLoadRequest, ProcessorSelectionRequest};
+    use oi_kit_inference_core::InputModality;
+    use oi_kit_inference_runtime::{MediaLoadRequest, ProcessorSelectionRequest};
 
     if !matches!(
         load.drafting(),
@@ -851,7 +876,7 @@ fn select_lfm3_vl(
                     .pipeline_wire_contract()
                     .expect("parallel wire")
                     .activation_dtype()
-                    != eredu_core::communication::PipelineActivationDtype::Float32
+                    != oi_kit_inference_core::communication::PipelineActivationDtype::Float32
             {
                 return Err(invalid(
                     "VL distributed generation requires batch one and an F32 wire",
@@ -906,9 +931,9 @@ fn select_lfm3_vl(
 
 fn admit_inspected_preparation(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    policy: eredu_core::PreparationPolicy,
+    policy: oi_kit_inference_core::PreparationPolicy,
     mechanisms: PreparationMechanismCapabilities,
-) -> Result<eredu_core::PreparationAdmission, PreparationSelectionError> {
+) -> Result<oi_kit_inference_core::PreparationAdmission, PreparationSelectionError> {
     let capabilities = match inspection.format() {
         ArtifactFormat::SafeTensors => prepared_safetensors_capabilities(
             inspection
@@ -955,8 +980,8 @@ fn architecture_admission_capabilities(
 
 fn select_processor<P>(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    policy: &eredu_core::PreparationPolicy,
-    media: &eredu_runtime::MediaLoadRequest,
+    policy: &oi_kit_inference_core::PreparationPolicy,
+    media: &oi_kit_inference_runtime::MediaLoadRequest,
     mechanisms: &P,
 ) -> Result<Option<SelectedProcessorExecution>, PreparationSelectionError>
 where
@@ -965,14 +990,14 @@ where
     composite_processor_execution_requirements(inspection.architecture_plan())
         .map_err(PreparationSelectionError::ProcessorRequirements)?
         .map(|requirements| {
-            if matches!(media, eredu_runtime::MediaLoadRequest::Disabled) {
+            if matches!(media, oi_kit_inference_runtime::MediaLoadRequest::Disabled) {
                 return Err(PreparationSelectionError::MediaDisabledForComposite);
             }
-            let request = eredu_runtime::ProcessorSelectionRequest::new(
+            let request = oi_kit_inference_runtime::ProcessorSelectionRequest::new(
                 requirements
                     .modalities()
                     .iter()
-                    .map(eredu_runtime::ModalityProcessorRequirements::modality),
+                    .map(oi_kit_inference_runtime::ModalityProcessorRequirements::modality),
             )
             .with_prepared_tensors(true)
             .with_projected_modalities(
@@ -980,7 +1005,7 @@ where
                     .modalities()
                     .iter()
                     .filter(|requirement| requirement.projected_embeddings())
-                    .map(eredu_runtime::ModalityProcessorRequirements::modality),
+                    .map(oi_kit_inference_runtime::ModalityProcessorRequirements::modality),
             )
             .with_available_raw_media(
                 policy
@@ -988,7 +1013,7 @@ where
                     .is_none_or(ParallelTopology::is_replicated)
                     && inspection.architecture_plan().has_processor(),
             );
-            eredu_runtime::select_processor_execution(
+            oi_kit_inference_runtime::select_processor_execution(
                 &requirements,
                 &request,
                 &mechanisms.processor_capabilities(),
@@ -1003,12 +1028,13 @@ fn select_embedded_prediction_realization<P>(
     extension: &PredictionExtensionPlan,
     request: &NormalizedLoadRequest,
     mechanisms: &P,
-) -> Result<eredu_runtime::SelectedSpeculativeRealization, PreparationSelectionError>
+) -> Result<oi_kit_inference_runtime::SelectedSpeculativeRealization, PreparationSelectionError>
 where
     P: PreparationMechanismProvider,
 {
-    let identity =
-        |value: String| eredu_runtime::SpeculativeIdentity::new(value).map_err(prediction_error);
+    let identity = |value: String| {
+        oi_kit_inference_runtime::SpeculativeIdentity::new(value).map_err(prediction_error)
+    };
     let topology = request.parallel_topology().map_or_else(
         || {
             ParallelTopology::new(1, 1, 1, 1)
@@ -1073,9 +1099,9 @@ where
         ),
     )
     .map_err(|error| PreparationSelectionError::Prediction(error.into()))?;
-    eredu_runtime::select_speculative_realization(
+    oi_kit_inference_runtime::select_speculative_realization(
         contract.requirements(),
-        &contract.selection_request(eredu_runtime::SpeculativePlacementRequest::Single),
+        &contract.selection_request(oi_kit_inference_runtime::SpeculativePlacementRequest::Single),
         &mechanisms.speculative_capabilities(),
     )
     .map_err(Into::into)
@@ -1093,7 +1119,8 @@ fn positive_bound(
 
 fn prediction_error(error: impl std::fmt::Display) -> PreparationSelectionError {
     PreparationSelectionError::Prediction(
-        eredu_core::artifact::ArtifactError::InvalidArchitecturePlan(error.to_string()).into(),
+        oi_kit_inference_core::artifact::ArtifactError::InvalidArchitecturePlan(error.to_string())
+            .into(),
     )
 }
 

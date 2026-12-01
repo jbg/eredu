@@ -2,8 +2,8 @@
 use super::*;
 use std::collections::BTreeMap;
 
-use eredu_nn::DeclareLogicalParameters;
-use eredu_runtime::{AuxiliaryModuleResidency, ParameterGroupOwner};
+use oi_kit_inference_nn::DeclareLogicalParameters;
+use oi_kit_inference_runtime::{AuxiliaryModuleResidency, ParameterGroupOwner};
 
 /// Physical identities used by cold admission and the consuming construction driver.
 #[derive(Clone, Copy)]
@@ -15,7 +15,7 @@ pub(crate) enum PredictionModuleNamespace {
 pub(crate) fn module_residency(
     namespace: PredictionModuleNamespace,
     ordinal: Option<usize>,
-) -> Result<AuxiliaryModuleResidency, eredu_core::artifact::ArtifactError> {
+) -> Result<AuxiliaryModuleResidency, oi_kit_inference_core::artifact::ArtifactError> {
     let id = match (namespace, ordinal) {
         (PredictionModuleNamespace::Embedded, Some(ordinal)) => {
             format!("prediction.unit.{ordinal}")
@@ -32,13 +32,16 @@ pub(crate) fn module_residency(
 pub(crate) fn parameter_residencies(
     architecture: &crate::configuration::SafetensorsArchitecturePlan,
     depth: usize,
-    definition: &eredu_runtime::ComponentDefinition,
-) -> Result<BTreeMap<String, AuxiliaryModuleResidency>, eredu_core::artifact::ArtifactError> {
+    definition: &oi_kit_inference_runtime::ComponentDefinition,
+) -> Result<
+    BTreeMap<String, AuxiliaryModuleResidency>,
+    oi_kit_inference_core::artifact::ArtifactError,
+> {
     let declared = definition.parameters().members_by_target();
     let mut residencies = BTreeMap::new();
-    let mut assign = |member: &eredu_runtime::ParameterMemberSpec,
+    let mut assign = |member: &oi_kit_inference_runtime::ParameterMemberSpec,
                       ordinal: Option<usize>|
-     -> Result<(), eredu_core::artifact::ArtifactError> {
+     -> Result<(), oi_kit_inference_core::artifact::ArtifactError> {
         if declared.get(member.target()).copied() != Some(member) {
             return Err(invalid(format!(
                 "prediction module parameter {:?} differs from its retained declaration",
@@ -68,12 +71,12 @@ pub(crate) fn parameter_residencies(
             ));
         }
         let scope = |spec: &dyn DeclareLogicalParameters| {
-            eredu_runtime::logical_parameter_group(
+            oi_kit_inference_runtime::logical_parameter_group(
                 "model.mtp",
-                eredu_runtime::ParameterRole::Replicated,
+                oi_kit_inference_runtime::ParameterRole::Replicated,
                 None,
                 spec,
-                |_| eredu_runtime::MemberSharding::Replicated,
+                |_| oi_kit_inference_runtime::MemberSharding::Replicated,
             )
             .map_err(|error| invalid(error.to_string()))
         };

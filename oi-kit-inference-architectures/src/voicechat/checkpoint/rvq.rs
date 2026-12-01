@@ -1,8 +1,8 @@
 //! Published RVQ feedback aliases and physical encodings over declared owners.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::tts_rvq_specs::RvqDeclaration;
-use eredu_gguf::GgmlType;
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 use std::collections::BTreeMap;
 
 pub(super) fn released(

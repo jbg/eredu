@@ -1,11 +1,11 @@
 # Architecture and observation discovery
 
-`eredu::api::inspect_architecture(path)` returns a serializable
-`eredu_core::ArchitectureDescriptor` with no backend feature enabled. It reads
+`oi_kit_inference::api::inspect_architecture(path)` returns a serializable
+`oi_kit_inference_core::ArchitectureDescriptor` with no backend feature enabled. It reads
 artifact headers and the admitted family plan. It does not create a device,
 read tensor payloads, or initialize an accelerator.
 
-For selected execution, use `eredu::api::inspect_execution` with the selected backend factory and the exact
+For selected execution, use `oi_kit_inference::api::inspect_execution` with the selected backend factory and the exact
 execution plan.
 `ModelInspectionReport.architecture_descriptor` contains the same logical
 graph, even when execution selection is rejected.
@@ -888,21 +888,21 @@ acceptance passes all 63 ordinary-residency cases.
 Run the portable example:
 
 ```sh
-cargo run -p eredu --no-default-features --example architecture_discovery -- /path/to/artifact
+cargo run -p oi-kit-inference --no-default-features --example architecture_discovery -- /path/to/artifact
 ```
 
 The native example selects an advertised path, loads the model on CPU,
 and uses `CapturePlan` with `FullTensor` for prefill and decode.
 
 ```sh
-cargo run -p eredu --no-default-features --features mlx,tensor-capture --example capture_discovery -- /path/to/artifact 1 2 3
+cargo run -p oi-kit-inference --no-default-features --features mlx,tensor-capture --example capture_discovery -- /path/to/artifact 1 2 3
 ```
 
 Provide valid token IDs for the artifact. Native resources are created after
 cold discovery. Join the observation catalog and selected support by exact
 `path`. Pass the path and explicit schedules to `CapturePlan`, then use
 `prepare_observed_chat` and `generate_observed`. An empty plan collects no
-tensors. The complete [`observed_generate`](../eredu/examples/observed_generate.rs)
+tensors. The complete [`observed_generate`](../oi-kit-inference/examples/observed_generate.rs)
 example includes prompt alignment, ordinary sampling, bounded capture and cancellation.
 
 Mixed V3 independently cached expert variants pass all 63 CPU Ring TP/PP/EP and

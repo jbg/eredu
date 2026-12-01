@@ -1,7 +1,7 @@
 //! Ownership and submission of an erased, already-bound text executable.
 
 use crate::executable_binding::ErasedTextExecutable;
-use eredu_core::backend::{TextExecutableTypes, TextSessionNative};
+use oi_kit_inference_core::backend::{TextExecutableTypes, TextSessionNative};
 use std::{
     any::Any,
     cell::RefCell,
@@ -52,21 +52,23 @@ pub use request::{TextRequestFor, TextRequestState, TextSamplingFor, TextSamplin
 pub use snapshot::{SnapshotPendingGeometry, SnapshotRefinementFacts, TextSnapshotMechanisms};
 /// Dispatch for installed non-causal text modes.
 pub mod specialized;
-use eredu_core::backend::{TextSubmissionScope, TextTransactionError, TextTransactionMechanisms};
-use eredu_core::capture::CaptureRequestShape;
-use eredu_core::observation::ObserverTensorMapping;
-use eredu_core::parameters::ParameterError;
-use eredu_core::run_preparation::{
+pub use mode::TextModeState;
+use oi_kit_inference_core::backend::{
+    TextSubmissionScope, TextTransactionError, TextTransactionMechanisms,
+};
+use oi_kit_inference_core::capture::CaptureRequestShape;
+use oi_kit_inference_core::observation::ObserverTensorMapping;
+use oi_kit_inference_core::parameters::ParameterError;
+use oi_kit_inference_core::run_preparation::{
     TextPreparationOutcome, TextPreparationStage, TextPreparationStatus, TextPreparationUsage,
 };
-use eredu_core::session_authority::SessionRetirement;
-use eredu_core::TextSessionLifecycle;
-use eredu_core::{
+use oi_kit_inference_core::session_authority::SessionRetirement;
+use oi_kit_inference_core::TextSessionLifecycle;
+use oi_kit_inference_core::{
     BackendFailure, BackendFailureKind, BackendProvider, BackendSession, Completion,
     ObservationSet, PreparedModel, SessionAdmission, SessionAuthority, SessionAuthorityError,
     SessionCapabilities, Submission, SubmissionLease,
 };
-pub use mode::TextModeState;
 
 /// Selected mutable-state placement and realized precision for an installed text model.
 pub struct TextSessionLayout {
@@ -99,7 +101,7 @@ impl TextSessionLayout {
 
 /// The selected text session. It owns a single executable for all execution
 /// and state operations.
-pub struct TextSessionDriver<R, N, G = eredu_core::backend::AdvancedTextGeneration> {
+pub struct TextSessionDriver<R, N, G = oi_kit_inference_core::backend::AdvancedTextGeneration> {
     generation: std::marker::PhantomData<fn() -> G>,
     /// The resource root shared only with outstanding native work.
     payload: Rc<R>,
@@ -110,7 +112,7 @@ pub struct TextSessionDriver<R, N, G = eredu_core::backend::AdvancedTextGenerati
     authority: RefCell<SessionAuthority>,
     preparation: Option<Arc<TextPreparationCoordinator>>,
     parameter_control: Option<(Arc<ParameterOperationCoordinator>, ParameterModelIdentity)>,
-    parameter_usage: Rc<std::cell::Cell<eredu_core::capture::CaptureUsage>>,
+    parameter_usage: Rc<std::cell::Cell<oi_kit_inference_core::capture::CaptureUsage>>,
     parameter_epoch: u64,
     parameter_overlay: Option<parameters::ActiveParameterOverlay>,
     layout: TextSessionLayout,
@@ -255,12 +257,12 @@ pub trait PlainTextPrefill<B: BackendProvider>: Sized {
     ) -> Result<(Self, Self), B::Error>;
 }
 
-use eredu_core::speculative::{
+use oi_kit_inference_core::speculative::{
     SpeculativeCapability, SpeculativeDraftSource, SpeculativeTargetFacts,
 };
 
 /// The erased model entry points used by the portable text driver.
-pub trait TextExecutable<M: eredu_core::backend::TextExecutableTypes> {
+pub trait TextExecutable<M: oi_kit_inference_core::backend::TextExecutableTypes> {
     /// Prepared cached token positions.
     type Decode;
     /// Tensor values exposed to portable observers.
@@ -299,7 +301,7 @@ pub trait TextExecutable<M: eredu_core::backend::TextExecutableTypes> {
         input: TextPromptView<'_, M::InputTensor>,
     ) -> Result<
         Vec<crate::executable_binding::retained_session::PreparedInputPartPlan>,
-        eredu_core::CapabilityError,
+        oi_kit_inference_core::CapabilityError,
     > {
         crate::executable_binding::erased_text::text_input_plans::<M>(
             self.effective_model_type(),
@@ -357,7 +359,9 @@ pub trait TextExecutable<M: eredu_core::backend::TextExecutableTypes> {
     ) -> Result<Self::Scores, Self::Error>;
 
     /// Retained cache identity for the state owned by this executable.
-    fn prompt_cache_model_identity(&self) -> Option<&eredu_core::cache::PromptCacheModelIdentity> {
+    fn prompt_cache_model_identity(
+        &self,
+    ) -> Option<&oi_kit_inference_core::cache::PromptCacheModelIdentity> {
         None
     }
 
@@ -376,7 +380,7 @@ pub trait TextExecutable<M: eredu_core::backend::TextExecutableTypes> {
         input: Option<&crate::PreparedInputCacheIdentity>,
     ) -> String {
         input.map_or_else(
-            || eredu_core::cache::prompt_cache_token_fingerprint(prefix),
+            || oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix),
             |identity| identity.prefix_content_fingerprint().to_owned(),
         )
     }
@@ -474,7 +478,7 @@ pub trait TextExecutable<M: eredu_core::backend::TextExecutableTypes> {
         &mut self,
         _canvas: &<Self::ObserverMapping as ObserverTensorMapping>::InvocationTensor,
         _feedback: Option<&<Self::ObserverMapping as ObserverTensorMapping>::InvocationTensor>,
-        _invocation: eredu_core::decoding::AttentionInvocation,
+        _invocation: oi_kit_inference_core::decoding::AttentionInvocation,
         _state: Option<&mut Self::AttentionState>,
         _prefill: bool,
         _context: &Self::Context,
@@ -556,11 +560,11 @@ where
     /// Rejects stale generation state before an operation can mutate the model.
     pub fn validate_parameter_epoch(&self, saved: &mut Option<u64>) -> Result<(), N::Error>
     where
-        N::Error: From<eredu_core::BackendError>,
+        N::Error: From<oi_kit_inference_core::BackendError>,
     {
         let current = self.parameter_epoch;
         if saved.is_some_and(|epoch| epoch != current) {
-            return Err(eredu_core::BackendError::Execution {
+            return Err(oi_kit_inference_core::BackendError::Execution {
                 session: "text-generation".into(),
                 operation: "validate parameter version".into(),
                 message: "generation state belongs to an earlier parameter version; prepare a fresh exact-token prefill".into(),
@@ -572,7 +576,7 @@ where
 
     /// Advances a plain prefix and commits the suffix only after exact completion.
     fn advance_plain_prefill_prefix<B, P>(
-        runtime: &mut eredu_core::ModelRuntime<B, Self>,
+        runtime: &mut oi_kit_inference_core::ModelRuntime<B, Self>,
         input: &mut P,
         max_tokens: std::num::NonZeroUsize,
         epoch: &mut Option<u64>,
@@ -581,7 +585,7 @@ where
         B: BackendProvider<Error = N::Error>,
         Self: BackendSession<B, PrefillInput = P>,
         P: PlainTextPrefill<B>,
-        B::Error: From<eredu_core::BackendError>,
+        B::Error: From<oi_kit_inference_core::BackendError>,
     {
         if !input
             .plain_token_count()
@@ -658,7 +662,7 @@ pub enum TextDecodeInput<Prepared, Sampled, E> {
 
 /// Portable prepared prompt over the backend's native input tensor.
 pub type TextPromptFor<B> =
-    PreparedTextPrompt<<B as eredu_core::TextGenerationBackend>::InputTensor>;
+    PreparedTextPrompt<<B as oi_kit_inference_core::TextGenerationBackend>::InputTensor>;
 
 /// The resident executable and the native resources that must retire with it.
 pub struct TextSessionResources<E, N, V, P> {
@@ -686,7 +690,7 @@ pub enum InstalledTextParameterOverlay<V> {
         /// Published values needed to roll back an interrupted removal.
         published: std::collections::BTreeMap<String, V>,
         /// Admitted resource bound for the replacement execution state.
-        reset_estimate: eredu_core::execution_control::SnapshotEstimate,
+        reset_estimate: oi_kit_inference_core::execution_control::SnapshotEstimate,
     },
 }
 
@@ -706,8 +710,8 @@ pub type SessionTextTypes<B, N> =
 /// Resource root assembled by portable installation for one backend and mechanism set.
 pub type TextSessionResourcesFor<B, N> = TextSessionResources<
     <N as TextSessionMechanisms<B>>::Model,
-    <N as eredu_core::backend::TextSessionNative<B>>::Retained,
-    <N as eredu_core::backend::TextSessionNative<B>>::ParameterValue,
+    <N as oi_kit_inference_core::backend::TextSessionNative<B>>::Retained,
+    <N as oi_kit_inference_core::backend::TextSessionNative<B>>::ParameterValue,
     crate::executable_binding::PreparedTextProcessor<SessionTextTypes<B, N>>,
 >;
 
@@ -767,7 +771,7 @@ where
 pub type PreparedTextDriver<B, M> = TextSessionDriver<
     <M as TextSessionMechanisms<B>>::Resources,
     M,
-    <M as eredu_core::backend::TextSessionNative<B>>::Generation,
+    <M as oi_kit_inference_core::backend::TextSessionNative<B>>::Generation,
 >;
 
 struct ActiveTextInvocation<'a, R, S, T, E>
@@ -804,7 +808,7 @@ type TextObserver<'a, B, N> = dyn ActivationObserver<
 
 fn invocation_observer<
     'a,
-    M: eredu_core::backend::TextExecutableTypes,
+    M: oi_kit_inference_core::backend::TextExecutableTypes,
     E: TextExecutable<M> + ?Sized,
 >(
     observer: &'a mut dyn ActivationObserver<E::ObservationTensor, E::Error>,
@@ -815,8 +819,10 @@ fn invocation_observer<
 > {
     crate::inspection::MappedActivationObserver::new(observer)
 }
-type RawTextSubmission<B, N> =
-    Submission<TextScores<B, N>, <N as eredu_core::backend::TextSessionNative<B>>::Completion>;
+type RawTextSubmission<B, N> = Submission<
+    TextScores<B, N>,
+    <N as oi_kit_inference_core::backend::TextSessionNative<B>>::Completion,
+>;
 
 impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
     fn context_positions<B>(&self) -> Option<u64>
@@ -906,8 +912,8 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
     /// Agrees a portable decoding command through this session's retained transport.
     fn coordinate_decoding_control<B>(
         &self,
-        local: eredu_core::decoding::DecodingCoordination,
-    ) -> Result<eredu_core::decoding::DecodingCoordination, TextPreparationAgreementError>
+        local: oi_kit_inference_core::decoding::DecodingCoordination,
+    ) -> Result<oi_kit_inference_core::decoding::DecodingCoordination, TextPreparationAgreementError>
     where
         B: BackendProvider,
         N: TextSessionMechanisms<B, Resources = R>,
@@ -1128,7 +1134,7 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
         let output = executable.attention_forward_with_observer(
             Mapping::<B, N>::borrow_invocation_tensor(canvas),
             feedback.map(Mapping::<B, N>::borrow_invocation_tensor),
-            eredu_core::decoding::AttentionInvocation::DIFFUSION,
+            oi_kit_inference_core::decoding::AttentionInvocation::DIFFUSION,
             None,
             false,
             N::context(backend),
@@ -1313,7 +1319,7 @@ where
     }
 }
 
-impl<B, N, G> eredu_core::backend::ModelSessionInstaller<B>
+impl<B, N, G> oi_kit_inference_core::backend::ModelSessionInstaller<B>
     for TextSessionDriver<N::Resources, N, G>
 where
     B: BackendProvider,
@@ -1384,7 +1390,8 @@ where
             parameter_overlay: None,
             layout,
             speculative_capture_layouts: Default::default(),
-            intervention_identity: eredu_core::intervention::new_intervention_session_identity(),
+            intervention_identity:
+                oi_kit_inference_core::intervention::new_intervention_session_identity(),
         };
         session.reset(backend)?;
         Ok(session)
@@ -1402,7 +1409,7 @@ where
     type Completion = N::Completion;
 
     fn speculative_capability(&self) -> SpeculativeCapability {
-        use eredu_core::refinement::PredictionScoreKind;
+        use oi_kit_inference_core::refinement::PredictionScoreKind;
         let executable = self.resources().model.as_ref();
         let capability = executable.capability_estimate();
         let facts = SpeculativeTargetFacts {
@@ -1426,8 +1433,8 @@ where
             },
             (
                 _,
-                score_kind @ (eredu_core::refinement::PredictionScoreKind::RefinementPosition
-                | eredu_core::refinement::PredictionScoreKind::ConstrainedFinalization),
+                score_kind @ (oi_kit_inference_core::refinement::PredictionScoreKind::RefinementPosition
+                | oi_kit_inference_core::refinement::PredictionScoreKind::ConstrainedFinalization),
                 _,
             ) => SpeculativeCapability::IncompatibleScores { score_kind },
             (_, _, true) => SpeculativeCapability::Ready {
@@ -1486,8 +1493,8 @@ where
         if let Some(value) = values.into_iter().next() {
             observations
                 .insert(
-                    eredu_core::MODEL_LOGITS_OBSERVATION_PATH,
-                    eredu_core::ObservationValue::Tensor(value),
+                    oi_kit_inference_core::MODEL_LOGITS_OBSERVATION_PATH,
+                    oi_kit_inference_core::ObservationValue::Tensor(value),
                 )
                 .map_err(|error| N::preparation_error(BackendFailure::from_error(error)))?;
         }
@@ -1565,7 +1572,7 @@ pub enum TextAdvanceRoute {
     /// Ordinary causal prefill, cached decode, or retained score continuation.
     Causal,
     /// A block-refinement step in its installed phase.
-    Block(eredu_core::refinement::GenerationPhase),
+    Block(oi_kit_inference_core::refinement::GenerationPhase),
     /// Propose and verify a tentative shared-backbone suffix.
     SharedProposal,
     /// Select the next target token from retained verification.
@@ -1575,12 +1582,14 @@ pub enum TextAdvanceRoute {
 impl TextAdvanceRoute {
     /// Chooses the exact next route from the installed mode and retained work.
     pub fn select<P, T>(
-        mode: eredu_core::decoding::DecodingMode,
-        phase: Option<eredu_core::refinement::GenerationPhase>,
+        mode: oi_kit_inference_core::decoding::DecodingMode,
+        phase: Option<oi_kit_inference_core::refinement::GenerationPhase>,
         verification_pending: bool,
-        input: &eredu_core::PendingTextInput<P, T>,
+        input: &oi_kit_inference_core::PendingTextInput<P, T>,
     ) -> Self {
-        use eredu_core::{decoding::DecodingMode, refinement::GenerationPhase, PendingTextInput};
+        use oi_kit_inference_core::{
+            decoding::DecodingMode, refinement::GenerationPhase, PendingTextInput,
+        };
 
         match mode {
             DecodingMode::Diffusion { .. } => {
@@ -1595,8 +1604,8 @@ impl TextAdvanceRoute {
     }
 
     /// Declares the controller input required by this route.
-    pub const fn operation_kind(self) -> eredu_core::TextOperationKind {
-        use eredu_core::{
+    pub const fn operation_kind(self) -> oi_kit_inference_core::TextOperationKind {
+        use oi_kit_inference_core::{
             refinement::{GenerationPhase, PredictionScoreKind},
             TextOperationKind,
         };
@@ -1615,11 +1624,12 @@ impl TextAdvanceRoute {
     }
 }
 
-impl<B, N, G> eredu_core::DistributedModelSession<B> for TextSessionDriver<N::Resources, N, G>
+impl<B, N, G> oi_kit_inference_core::DistributedModelSession<B>
+    for TextSessionDriver<N::Resources, N, G>
 where
     B: BackendProvider,
     N: TextSessionMechanisms<B>,
-    N::ControlTransport: eredu_core::DistributedSession<Error = B::Error>,
+    N::ControlTransport: oi_kit_inference_core::DistributedSession<Error = B::Error>,
     N::Model: 'static,
     N::Retained: 'static,
     Self: BackendSession<B>,
@@ -1631,30 +1641,32 @@ where
     }
 }
 
-impl<B, N, T, G> eredu_core::MultimodalPreparationSession<B>
+impl<B, N, T, G> oi_kit_inference_core::MultimodalPreparationSession<B>
     for TextSessionDriver<N::Resources, N, G>
 where
-    B: eredu_core::TextGenerationBackend<InputTensor = T>,
+    B: oi_kit_inference_core::TextGenerationBackend<InputTensor = T>,
     B::Error: From<BackendFailure>,
-    N: TextSessionMechanisms<B, TextValues: eredu_core::backend::NativeTextValues<InputTensor = T>>
-        + eredu_core::backend::TextMediaNative<B>,
-    Self: eredu_core::backend::TextOperationDriver<
+    N: TextSessionMechanisms<
+            B,
+            TextValues: oi_kit_inference_core::backend::NativeTextValues<InputTensor = T>,
+        > + oi_kit_inference_core::backend::TextMediaNative<B>,
+    Self: oi_kit_inference_core::backend::TextOperationDriver<
         B,
         Prompt = crate::text_session_driver::TextPromptFor<B>,
     >,
 {
     fn prepare_multimodal_input<E>(
         &self,
-        request: &eredu_core::TokenizedMultimodalRequest,
+        request: &oi_kit_inference_core::TokenizedMultimodalRequest,
         encode_text: &mut dyn FnMut(&str) -> Result<Vec<u32>, E>,
     ) -> Result<
         crate::text_session_driver::TextPromptFor<B>,
-        eredu_core::MultimodalPreparationFailure<B::Error, E>,
+        oi_kit_inference_core::MultimodalPreparationFailure<B::Error, E>,
     >
     where
         E: std::error::Error + Send + Sync + 'static,
     {
-        use eredu_core::MultimodalPreparationFailure as Failure;
+        use oi_kit_inference_core::MultimodalPreparationFailure as Failure;
         let resources = self.resources();
         let processor = resources.processor.as_deref();
         resources

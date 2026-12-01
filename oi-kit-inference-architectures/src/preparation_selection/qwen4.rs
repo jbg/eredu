@@ -1,13 +1,13 @@
 //! Request-specific header authority; never retained in a request-independent cache.
 use super::*;
 use crate::selected_execution::SelectedQwen4Construction;
-use eredu_runtime::StateStorageDtype;
+use oi_kit_inference_runtime::StateStorageDtype;
 
 pub(super) fn select(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     request: &NormalizedLoadRequest,
     mechanisms: &impl PreparationMechanismProvider,
-    admission: eredu_core::PreparationAdmission,
+    admission: oi_kit_inference_core::PreparationAdmission,
 ) -> Result<SelectedPreparation, PreparationSelectionError> {
     let normalized = normalized_target(inspection)?;
     let mut request = request.clone();
@@ -22,30 +22,32 @@ pub(super) fn select(
         .is_some_and(|header| header.configuration().vision.is_some());
     if gguf_projector || safetensors_vision {
         match request.media_execution() {
-            eredu_runtime::MediaLoadRequest::Disabled if gguf_projector => {
+            oi_kit_inference_runtime::MediaLoadRequest::Disabled if gguf_projector => {
                 return Err(PreparationSelectionError::MediaDisabledForComposite)
             }
-            eredu_runtime::MediaLoadRequest::Disabled => {}
-            eredu_runtime::MediaLoadRequest::ArchitectureDefault => {
-                let processor = eredu_runtime::ProcessorSelectionRequest::new([
-                    eredu_core::InputModality::Image,
-                    eredu_core::InputModality::Video,
+            oi_kit_inference_runtime::MediaLoadRequest::Disabled => {}
+            oi_kit_inference_runtime::MediaLoadRequest::ArchitectureDefault => {
+                let processor = oi_kit_inference_runtime::ProcessorSelectionRequest::new([
+                    oi_kit_inference_core::InputModality::Image,
+                    oi_kit_inference_core::InputModality::Video,
                 ])
                 .with_projected_embeddings(true)
                 .with_available_raw_media(true);
-                request = request.with_media_execution(eredu_runtime::MediaLoadRequest::Required(
-                    eredu_runtime::MediaExecutionPolicy::new(processor)
-                        .expect("default image/video intent includes media"),
-                ));
+                request = request.with_media_execution(
+                    oi_kit_inference_runtime::MediaLoadRequest::Required(
+                        oi_kit_inference_runtime::MediaExecutionPolicy::new(processor)
+                            .expect("default image/video intent includes media"),
+                    ),
+                );
             }
-            eredu_runtime::MediaLoadRequest::Required(_) => {}
+            oi_kit_inference_runtime::MediaLoadRequest::Required(_) => {}
         }
     }
     let source = crate::preparation::prepared_floating_state_dtype_source(inspection)?;
     let element = match mechanisms.floating_state_dtype(source.dtype()) {
-        Some(StateStorageDtype::F32) => eredu_nn::TensorElementType::F32,
-        Some(StateStorageDtype::F16) => eredu_nn::TensorElementType::F16,
-        Some(StateStorageDtype::Bf16) => eredu_nn::TensorElementType::Bf16,
+        Some(StateStorageDtype::F32) => oi_kit_inference_nn::TensorElementType::F32,
+        Some(StateStorageDtype::F16) => oi_kit_inference_nn::TensorElementType::F16,
+        Some(StateStorageDtype::Bf16) => oi_kit_inference_nn::TensorElementType::Bf16,
         _ => {
             return Err(std::sync::Arc::new(
                 crate::qwen4_exp::prepared::TargetLoadError::StateRepresentation,
@@ -90,7 +92,7 @@ pub(super) fn select(
     } else {
         request.clone()
     }
-    .with_media_execution(eredu_runtime::MediaLoadRequest::Disabled);
+    .with_media_execution(oi_kit_inference_runtime::MediaLoadRequest::Disabled);
     let mut plan = normalized
         .target
         .clone()
@@ -116,7 +118,7 @@ pub(super) fn select(
         .map_err(|e| load_error(e.into()))?;
     }
     let vision = normalized.vision.clone();
-    if let eredu_runtime::MediaLoadRequest::Required(media) = request.media_execution() {
+    if let oi_kit_inference_runtime::MediaLoadRequest::Required(media) = request.media_execution() {
         let vision = vision.ok_or_else(|| {
             PreparationSelectionError::ExecutionClass(
                 "required Flash-Next media has no bound projector declaration".into(),
@@ -214,7 +216,7 @@ fn finish_conditional_partition(
         std::sync::Arc<crate::prepared_sources::prediction::InspectedPredictionSource>,
     >,
     mechanisms: &impl PreparationMechanismProvider,
-    admission: eredu_core::PreparationAdmission,
+    admission: oi_kit_inference_core::PreparationAdmission,
 ) -> Result<SelectedPreparation, PreparationSelectionError> {
     let partition = crate::qwen4_exp::prepared::load_partition_request(load)
         .map_err(|error| PreparationSelectionError::Qwen4TargetLoad(std::sync::Arc::new(error)))?;
@@ -225,7 +227,7 @@ fn finish_conditional_partition(
         .load_selection_request()
         .expect("normalized conditional partition retains policy")
         .clone();
-    let eredu_runtime::MediaLoadRequest::Required(media) = load.media_execution() else {
+    let oi_kit_inference_runtime::MediaLoadRequest::Required(media) = load.media_execution() else {
         return Err(PreparationSelectionError::MediaDisabledForComposite);
     };
     let facts = mechanisms
@@ -293,7 +295,7 @@ fn finish_partition(
         std::sync::Arc<crate::prepared_sources::prediction::InspectedPredictionSource>,
     >,
     mechanisms: &impl PreparationMechanismProvider,
-    admission: eredu_core::PreparationAdmission,
+    admission: oi_kit_inference_core::PreparationAdmission,
 ) -> Result<SelectedPreparation, PreparationSelectionError> {
     let request = plan
         .load_selection_request()
@@ -355,9 +357,11 @@ fn select_prediction(
     load: &NormalizedLoadRequest,
     format: ArtifactFormat,
     mechanisms: &impl PreparationMechanismProvider,
-) -> Result<eredu_runtime::SelectedSpeculativeRealization, PreparationSelectionError> {
+) -> Result<oi_kit_inference_runtime::SelectedSpeculativeRealization, PreparationSelectionError> {
     let identity = selected.text().requirements().architecture_identity();
-    let id = |value: &str| eredu_runtime::SpeculativeIdentity::new(value).map_err(prediction_error);
+    let id = |value: &str| {
+        oi_kit_inference_runtime::SpeculativeIdentity::new(value).map_err(prediction_error)
+    };
     let topology = match load.parallel_execution() {
         Some(parallel) => parallel.rank(),
         None => ParallelRankTopology::new(
@@ -382,9 +386,9 @@ fn select_prediction(
         ),
     )
     .map_err(|error| PreparationSelectionError::Prediction(error.into()))?;
-    eredu_runtime::select_speculative_realization(
+    oi_kit_inference_runtime::select_speculative_realization(
         contract.requirements(),
-        &contract.selection_request(eredu_runtime::SpeculativePlacementRequest::Single),
+        &contract.selection_request(oi_kit_inference_runtime::SpeculativePlacementRequest::Single),
         &mechanisms.speculative_capabilities(),
     )
     .map_err(Into::into)
@@ -396,12 +400,12 @@ fn finish_conditional(
     plan: crate::qwen4_exp::prepared::ConditionalHeaderExecutionPlan,
     load: &NormalizedLoadRequest,
     limits: crate::qwen4_exp::target::TargetLimits,
-    inputs: &eredu_runtime::ProcessorSelectionRequest,
+    inputs: &oi_kit_inference_runtime::ProcessorSelectionRequest,
     prediction: Option<
         std::sync::Arc<crate::prepared_sources::prediction::InspectedPredictionSource>,
     >,
     mechanisms: &impl PreparationMechanismProvider,
-    admission: eredu_core::PreparationAdmission,
+    admission: oi_kit_inference_core::PreparationAdmission,
 ) -> Result<SelectedPreparation, PreparationSelectionError> {
     let request = plan
         .load_selection_request()
@@ -465,7 +469,7 @@ fn retain_processor(
 
 fn prediction_limits(
     limits: crate::qwen4_exp::target::TargetLimits,
-    element: eredu_nn::TensorElementType,
+    element: oi_kit_inference_nn::TensorElementType,
 ) -> crate::qwen4_exp::mtp::PredictionLimits {
     crate::qwen4_exp::mtp::PredictionLimits {
         qsa: limits.qsa,
@@ -479,7 +483,7 @@ fn prediction_streams(
     spec: &crate::qwen4_exp::mtp::PredictionSpec,
     request: &NormalizedLoadRequest,
     limits: crate::qwen4_exp::mtp::PredictionLimits,
-) -> Vec<eredu_core::cache::append_stream::AppendStreamBinding> {
+) -> Vec<oi_kit_inference_core::cache::append_stream::AppendStreamBinding> {
     let append = request
         .bounded_execution()
         .expect("normalized policy")
@@ -493,7 +497,7 @@ fn prediction_streams(
                 .streams()
                 .into_iter()
                 .map(
-                    |spec| eredu_core::cache::append_stream::AppendStreamBinding {
+                    |spec| oi_kit_inference_core::cache::append_stream::AppendStreamBinding {
                         layer,
                         lanes: limits.qsa.batch as u32,
                         spec,
@@ -558,12 +562,12 @@ fn normalized_target(
                         crate::replicated_text::stored_dtype(&tensor.dtype).map_err(|error| {
                             PreparationSelectionError::ExecutionClass(error.to_string())
                         })?;
-                    let physical = eredu_runtime::ReplicatedTextPhysicalSource::new(
+                    let physical = oi_kit_inference_runtime::ReplicatedTextPhysicalSource::new(
                         key,
                         key,
                         std::path::PathBuf::from(&storage.member),
                         key,
-                        eredu_checkpoint::SourceTensorEncoding::Safetensors(dtype),
+                        oi_kit_inference_checkpoint::SourceTensorEncoding::Safetensors(dtype),
                         storage.length,
                     )
                     .map_err(|error| {
@@ -627,7 +631,9 @@ fn normalized_target(
             use crate::artifact_preparation::{ArtifactSourceRole, PhysicalArtifactId};
             if let Some(vision) = &vision {
                 let id = if vision.gguf_source().is_some() {
-                    PhysicalArtifactId::Companion(eredu_core::ArtifactCompanionRole::MediaProjector)
+                    PhysicalArtifactId::Companion(
+                        oi_kit_inference_core::ArtifactCompanionRole::MediaProjector,
+                    )
                 } else {
                     PhysicalArtifactId::Primary
                 };

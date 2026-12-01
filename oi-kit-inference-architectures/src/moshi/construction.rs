@@ -2,9 +2,9 @@
 
 use std::borrow::Borrow;
 
-use eredu_core::communication::{CommunicationBackend, CommunicationTensorMetadata};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::{CommunicationBackend, CommunicationTensorMetadata};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend, Tensor};
+use oi_kit_inference_runtime::{
     construct_realtime_execution, ConstructedRealtimeExecution, ExecutionResidency,
     LayeredArchitecture, LayerwisePolicy, LayerwiseRuntime, LayerwiseTraversalPartitionExecutor,
     LayerwiseTraversalRuntime, NoBoundaryTransport, NoCommitAgreement, NoOutputPublisher,
@@ -54,35 +54,35 @@ where
     TensorBounded(MoshiTensorTraversal<A, B, M::State, M::BoundedPolicy, G, R, I>),
 }
 
-impl<A, B, M, G, R, I> eredu_runtime::UnitResidencyTelemetry
+impl<A, B, M, G, R, I> oi_kit_inference_runtime::UnitResidencyTelemetry
     for MoshiRealtimeTraversal<A, B, M, G, R, I>
 where
     B: CommunicationBackend<Executor = Context<B>>,
     M: RealtimeModelConstructionMechanisms<A, B>,
-    A: eredu_runtime::ParallelLayeredArchitecture<B, M::State>,
+    A: oi_kit_inference_runtime::ParallelLayeredArchitecture<B, M::State>,
     B::ParallelContext: Sized,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
     I: CommunicationTensorMetadata<B>,
     M::PolicyError: std::fmt::Display,
-    M::ResidentPolicy: eredu_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
-    M::BoundedPolicy: eredu_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
+    M::ResidentPolicy: oi_kit_inference_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
+    M::BoundedPolicy: oi_kit_inference_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
 {
     type Error = M::PolicyError;
 
-    fn residency_report(&self) -> Result<eredu_runtime::ResidencyReport, Self::Error> {
+    fn residency_report(&self) -> Result<oi_kit_inference_runtime::ResidencyReport, Self::Error> {
         self.active_telemetry().residency_report()
     }
 
     fn dense_stream_report(
         &self,
-    ) -> Result<Option<eredu_runtime::DenseDiskStreamReport>, Self::Error> {
+    ) -> Result<Option<oi_kit_inference_runtime::DenseDiskStreamReport>, Self::Error> {
         self.active_telemetry().dense_stream_report()
     }
 
     fn execution_group_reports(
         &self,
-    ) -> Result<Vec<eredu_runtime::ResidentLayerGroupReport>, Self::Error> {
+    ) -> Result<Vec<oi_kit_inference_runtime::ResidentLayerGroupReport>, Self::Error> {
         self.active_telemetry().execution_group_reports()
     }
 }
@@ -91,18 +91,18 @@ impl<A, B, M, G, R, I> MoshiRealtimeTraversal<A, B, M, G, R, I>
 where
     B: CommunicationBackend<Executor = Context<B>>,
     M: RealtimeModelConstructionMechanisms<A, B>,
-    A: eredu_runtime::ParallelLayeredArchitecture<B, M::State>,
+    A: oi_kit_inference_runtime::ParallelLayeredArchitecture<B, M::State>,
     B::ParallelContext: Sized,
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
     I: CommunicationTensorMetadata<B>,
     M::PolicyError: std::fmt::Display,
-    M::ResidentPolicy: eredu_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
-    M::BoundedPolicy: eredu_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
+    M::ResidentPolicy: oi_kit_inference_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
+    M::BoundedPolicy: oi_kit_inference_runtime::UnitResidencyTelemetry<Error = M::PolicyError>,
 {
     fn active_telemetry(
         &self,
-    ) -> &dyn eredu_runtime::UnitResidencyTelemetry<Error = M::PolicyError> {
+    ) -> &dyn oi_kit_inference_runtime::UnitResidencyTelemetry<Error = M::PolicyError> {
         match self {
             Self::Replicated(execution) => match execution.execution() {
                 RealtimeLayerwiseRuntime::Resident(runtime) => runtime.policy(),
@@ -114,7 +114,8 @@ where
     }
 }
 
-impl<A, B, M, G, R, I, SB, S> eredu_runtime::PreparedRealtimeFrameExecutor<SB, S, M::State>
+impl<A, B, M, G, R, I, SB, S>
+    oi_kit_inference_runtime::PreparedRealtimeFrameExecutor<SB, S, M::State>
     for MoshiRealtimeTraversal<A, B, M, G, R, I>
 where
     B: CommunicationBackend<Executor = Context<B>> + DistributedNeuralBackend,
@@ -124,17 +125,18 @@ where
     G: Borrow<B::CommunicationGroup>,
     R: Borrow<B::CommunicationRoute>,
     I: CommunicationTensorMetadata<B>,
-    M::State: eredu_runtime::LayerRuntimeState<B> + eredu_runtime::ResettableRuntimeState<B>,
-    <M::State as eredu_runtime::LayerRuntimeState<B>>::LayerState:
-        eredu_nn::AttentionCache<B::Tensor>,
+    M::State: oi_kit_inference_runtime::LayerRuntimeState<B>
+        + oi_kit_inference_runtime::ResettableRuntimeState<B>,
+    <M::State as oi_kit_inference_runtime::LayerRuntimeState<B>>::LayerState:
+        oi_kit_inference_nn::AttentionCache<B::Tensor>,
     M::PolicyError: std::fmt::Display,
-    SB: eredu_core::sampling::SamplingBackend<
+    SB: oi_kit_inference_core::sampling::SamplingBackend<
         Logits = B::Tensor,
         Token = B::Tensor,
         Context = Context<B>,
     >,
     SB::Error: std::fmt::Display,
-    S: eredu_runtime::Sampler<SB>,
+    S: oi_kit_inference_runtime::Sampler<SB>,
 {
     type Error = super::realtime::MoshiRealtimeExecutionError<M::PolicyError>;
     type Retained = (B::Tensor, super::ForwardContext<B::Tensor>);
@@ -143,7 +145,7 @@ where
         &mut self,
         state: &mut M::State,
         temporal: &[B::Tensor],
-        driver: &mut eredu_runtime::SequentialDecisionDriver<SB, S>,
+        driver: &mut oi_kit_inference_runtime::SequentialDecisionDriver<SB, S>,
         context: &Context<B>,
     ) -> Result<Self::Retained, Self::Error> {
         use super::realtime::{
@@ -175,18 +177,18 @@ where
     pub(super) fn construct<M, E>(
         self,
         context: &Context<B>,
-        source: eredu_checkpoint::store::SharedCheckpointSource,
-        transform: Option<eredu_checkpoint::WeightQuantization>,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+        transform: Option<oi_kit_inference_checkpoint::WeightQuantization>,
         materializer: &M,
     ) -> Result<
         (
             MoshiRealtimeTraversal<A, B, M, G, R, I>,
-            eredu_runtime::LayerwiseModelMetadata,
+            oi_kit_inference_runtime::LayerwiseModelMetadata,
         ),
         MoshiRealtimeDispatchError<E>,
     >
     where
-        B: eredu_core::checkpoint_mechanisms::CheckpointParameterBackend,
+        B: oi_kit_inference_core::checkpoint_mechanisms::CheckpointParameterBackend,
         M: RealtimeModelConstructionMechanisms<A, B>,
         A: LayeredArchitecture<B, M::State> + RealtimeArchitectureIdentity,
         A::Error: std::fmt::Display,
@@ -235,10 +237,13 @@ fn construct_tensor<A, B, S, P, G, R, I>(
     runtime: LayerwiseRuntime<A, B, S, P>,
     residency: ExecutionResidency,
     bounded: bool,
-) -> Result<MoshiTensorTraversal<A, B, S, P, G, R, I>, eredu_runtime::PartitionExecutionError>
+) -> Result<
+    MoshiTensorTraversal<A, B, S, P, G, R, I>,
+    oi_kit_inference_runtime::PartitionExecutionError,
+>
 where
     B: CommunicationBackend<Executor = Context<B>> + DistributedNeuralBackend,
-    S: eredu_runtime::RuntimeState<B>,
+    S: oi_kit_inference_runtime::RuntimeState<B>,
     A: LayeredArchitecture<B, S>,
     P: LayerwisePolicy<B, A::Unit>,
     B::ParallelContext: Sized,

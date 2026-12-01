@@ -14,15 +14,16 @@ impl PreparedTargetPartition {
     /// through the ordinary family-neutral partition visitor.
     pub fn visit<B, S, V>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         visitor: V,
     ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         V: RoutedPartitionedProductionVisitor<B, S, crate::SelectedRoutedBank>,
     {
         self.visit_with::<B, S, _>(context, OrdinaryFamilyRoutedPartitionVisitor(visitor))
@@ -30,15 +31,16 @@ impl PreparedTargetPartition {
 
     fn visit_with<B, S, V>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         visitor: V,
     ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend + eredu_nn::DistributedNeuralBackend,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         V: FamilyRoutedPartitionVisitor<B, S, TargetModel<B>>,
     {
         let target = self.prepared_target().clone();
@@ -85,7 +87,8 @@ impl PreparedTargetPartition {
                 rank.expert_parallel_size(),
             )
             .map_err(invalid)?;
-        eredu_runtime::validate_retained_parameter_layout(&parameters, &layout).map_err(invalid)?;
+        oi_kit_inference_runtime::validate_retained_parameter_layout(&parameters, &layout)
+            .map_err(invalid)?;
         parameters = parameters
             .with_partition_layout(rank, layout.clone())
             .map_err(invalid)?;
@@ -162,7 +165,7 @@ impl PreparedTargetPartition {
 
         let rows = match selected.base().row_lookups() {
             Some(plan) => {
-                let sources = eredu_runtime::PreparedRowLookups::new(
+                let sources = oi_kit_inference_runtime::PreparedRowLookups::new(
                     rows.entries()
                         .values()
                         .filter(|row| owned_units.contains(&row.spec().unit))
@@ -185,10 +188,10 @@ impl PreparedTargetPartition {
                 ));
             }
         };
-        let source = eredu_runtime::restrict_checkpoint_handoff(
+        let source = oi_kit_inference_runtime::restrict_checkpoint_handoff(
             selected.base().text().requirements(),
             target.artifact().clone(),
-            eredu_runtime::SourceHandoffScope::Primary,
+            oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
         .map_err(|handoff| invalid(handoff.to_string()))?;
         // Tasks contain global canonical recipes; the native loader applies the
@@ -214,10 +217,10 @@ impl PreparedTargetPartition {
 /// Keeps target-owned shared parameters while retaining a separate predictor's
 /// non-overlapping physical source keys in the joint provider view.
 pub(crate) fn prediction_provider_source(
-    requirements: &eredu_runtime::ReplicatedTextRequirements,
-    target: eredu_checkpoint::store::SharedCheckpointSource,
-    prediction: eredu_checkpoint::store::SharedCheckpointSource,
-) -> Result<eredu_checkpoint::store::SharedCheckpointSource, String> {
+    requirements: &oi_kit_inference_runtime::ReplicatedTextRequirements,
+    target: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    prediction: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+) -> Result<oi_kit_inference_checkpoint::store::SharedCheckpointSource, String> {
     let target_keys = target.source_keys().into_iter().collect::<BTreeSet<_>>();
     let prediction_keys = prediction
         .source_keys()
@@ -227,23 +230,26 @@ pub(crate) fn prediction_provider_source(
     let complete = if prediction_keys.is_empty() {
         target
     } else {
-        let prediction: eredu_checkpoint::store::SharedCheckpointSource = std::sync::Arc::new(
-            eredu_checkpoint::store::RestrictedCheckpointSource::including(
-                prediction,
-                "prediction-only physical parameters",
-                prediction_keys,
-            )
-            .map_err(|error| error.to_string())?,
-        );
-        std::sync::Arc::new(
-            eredu_checkpoint::store::CompositeCheckpointSource::new([target, prediction])
+        let prediction: oi_kit_inference_checkpoint::store::SharedCheckpointSource =
+            std::sync::Arc::new(
+                oi_kit_inference_checkpoint::store::RestrictedCheckpointSource::including(
+                    prediction,
+                    "prediction-only physical parameters",
+                    prediction_keys,
+                )
                 .map_err(|error| error.to_string())?,
+            );
+        std::sync::Arc::new(
+            oi_kit_inference_checkpoint::store::CompositeCheckpointSource::new([
+                target, prediction,
+            ])
+            .map_err(|error| error.to_string())?,
         )
     };
-    eredu_runtime::restrict_checkpoint_handoff(
+    oi_kit_inference_runtime::restrict_checkpoint_handoff(
         requirements,
         complete,
-        eredu_runtime::SourceHandoffScope::Complete,
+        oi_kit_inference_runtime::SourceHandoffScope::Complete,
     )
     .map_err(|error| error.to_string())
 }
@@ -253,12 +259,15 @@ pub(crate) fn prediction_provider_source(
 pub(crate) fn prediction_banks(
     selected: &SelectedRoutedTextRealization,
     spec: &crate::qwen4_exp::mtp::PredictionSpec,
-    layout: &eredu_runtime::LocalModelLayout,
-    tasks: &[eredu_runtime::ReplicatedTextMaterializationTask],
-    rank: eredu_core::ParallelRankTopology,
-) -> Result<BTreeMap<eredu_runtime::RoutedBankId, crate::routed_text::SelectedRoutedBank>, String> {
-    let topology = eredu_core::ParallelRankTopology::new(
-        eredu_core::ParallelTopology::new(rank.tensor_parallel_size(), 1, 1, 1)
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
+    tasks: &[oi_kit_inference_runtime::ReplicatedTextMaterializationTask],
+    rank: oi_kit_inference_core::ParallelRankTopology,
+) -> Result<
+    BTreeMap<oi_kit_inference_runtime::RoutedBankId, crate::routed_text::SelectedRoutedBank>,
+    String,
+> {
+    let topology = oi_kit_inference_core::ParallelRankTopology::new(
+        oi_kit_inference_core::ParallelTopology::new(rank.tensor_parallel_size(), 1, 1, 1)
             .map_err(|error| error.to_string())?,
         rank.tensor_parallel_rank(),
     )
@@ -301,20 +310,20 @@ impl PreparedTargetPartition {
     /// Pairs retained prediction owners with the same target partition constructor.
     pub fn visit_prediction<B, S, V>(
         self,
-        context: &<B::Tensor as eredu_nn::Tensor>::Context,
+        context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
         visitor: V,
         binding: crate::prepared_execution::RetainedPredictionBinding,
     ) -> Result<V::Output, DenseDecoderPartitionedDispatchError<V::Error>>
     where
-        B: eredu_nn::TensorParallelGroupedNeuralBackend
-            + eredu_nn::DistributedNeuralBackend
-            + eredu_nn::BlockwiseAttentionBackend
-            + eredu_nn::HyperNeuralBackend
+        B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+            + oi_kit_inference_nn::DistributedNeuralBackend
+            + oi_kit_inference_nn::BlockwiseAttentionBackend
+            + oi_kit_inference_nn::HyperNeuralBackend
             + 'static,
-        S: eredu_runtime::LayerRuntimeState<B>,
-        S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-            + eredu_runtime::RuntimeStateComponents<B>
-            + eredu_runtime::RuntimeAppendStreams<B>,
+        S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+        S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+            + oi_kit_inference_runtime::RuntimeStateComponents<B>
+            + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
         V: RoutedPartitionedProductionVisitor<B, S, crate::SelectedRoutedBank>,
     {
         let prediction = self
@@ -355,22 +364,22 @@ struct RetainedPredictionVisitor<V, P> {
     visitor: V,
     prediction: P,
     spec: crate::qwen4_exp::mtp::PredictionSpec,
-    layout: eredu_runtime::LocalModelLayout,
-    source: eredu_checkpoint::store::SharedCheckpointSource,
+    layout: oi_kit_inference_runtime::LocalModelLayout,
+    source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     binding: crate::prepared_execution::PredictionBinding,
 }
 impl<B, S, V, P> FamilyRoutedPartitionVisitor<B, S, TargetModel<B>>
     for RetainedPredictionVisitor<V, P>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend
-        + eredu_nn::DistributedNeuralBackend
-        + eredu_nn::BlockwiseAttentionBackend
-        + eredu_nn::HyperNeuralBackend
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend
+        + oi_kit_inference_nn::DistributedNeuralBackend
+        + oi_kit_inference_nn::BlockwiseAttentionBackend
+        + oi_kit_inference_nn::HyperNeuralBackend
         + 'static,
-    S: eredu_runtime::LayerRuntimeState<B>,
-    S::LayerState: eredu_nn::AttentionCache<B::Tensor>
-        + eredu_runtime::RuntimeStateComponents<B>
-        + eredu_runtime::RuntimeAppendStreams<B>,
+    S: oi_kit_inference_runtime::LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::AttentionCache<B::Tensor>
+        + oi_kit_inference_runtime::RuntimeStateComponents<B>
+        + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     V: RoutedPartitionedProductionVisitor<B, S, crate::SelectedRoutedBank>,
     P: crate::prediction_extension::PreparedRoutedPrediction<B, TargetModel<B>>,
 {
@@ -382,9 +391,9 @@ where
             B,
             TargetModel<B>,
             G,
-            <TargetModel<B> as eredu_runtime::PartitionedLayeredArchitecture<B, S>>::Boundary,
+            <TargetModel<B> as oi_kit_inference_runtime::PartitionedLayeredArchitecture<B, S>>::Boundary,
         >,
-        source: eredu_checkpoint::store::SharedCheckpointSource,
+        source: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
     ) -> Result<Self::Output, Self::Error>
     where
         G: 'static,

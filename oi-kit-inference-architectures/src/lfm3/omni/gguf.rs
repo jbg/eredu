@@ -1,7 +1,7 @@
 //! Physical admission for the released Omni backbone and combined media projector.
 
-use eredu_checkpoint::validation::ResolvedCheckpointPlan;
-use eredu_gguf::Checkpoint;
+use oi_kit_inference_checkpoint::validation::ResolvedCheckpointPlan;
+use oi_kit_inference_gguf::Checkpoint;
 use serde_json::Value;
 
 use super::{vision_declaration, ArtifactError};
@@ -22,7 +22,7 @@ impl AdmittedOmniGguf {
         backbone: Checkpoint,
         projector: Checkpoint,
         config: &Value,
-        codec: &eredu_codec::liquid::Declaration,
+        codec: &oi_kit_inference_codec::liquid::Declaration,
     ) -> Result<Self, ArtifactError> {
         let mut vision = vision_declaration(config)?;
         let pair =

@@ -2,14 +2,14 @@
 
 use std::path::Path;
 
-use eredu_core::backend::ModelSessionInstaller;
-use eredu_core::{
+use oi_kit_inference_core::backend::ModelSessionInstaller;
+use oi_kit_inference_core::{
     DraftingPlan, ExecutionPlan, ExecutionPlanBackendFactory, ExternalDraftArtifact,
     ModelLoadingBackend, ModelRuntime, RealizedDrafting, SelectedExecutionPlanDrafting,
     SelectedExecutionPlanTargetFor, TextExecutionSession, TextGenerationBackend,
     TokenizerCompatibilityProof,
 };
-use eredu_text::tokenizer::Tokenizer;
+use oi_kit_inference_text::tokenizer::Tokenizer;
 
 use crate::api::{
     ArtifactError, ArtifactInspection, ArtifactSource, LoadedModel, LoadedModelLoadError,
@@ -30,40 +30,45 @@ pub trait TextSessionComposition: TextGenerationBackend {
 
 impl<B, N> TextSessionComposition for B
 where
-    B: eredu_core::backend::SharedTextNative<Native = N>,
-    N: eredu_runtime::text_session_driver::TextSessionMechanisms<B>,
-    eredu_runtime::text_session_driver::PreparedTextDriver<B, N>: TextExecutionSession<B>
+    B: oi_kit_inference_core::backend::SharedTextNative<Native = N>,
+    N: oi_kit_inference_runtime::text_session_driver::TextSessionMechanisms<B>,
+    oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<B, N>: TextExecutionSession<B>
         + ModelSessionInstaller<
             B,
-            Session = eredu_runtime::text_session_driver::PreparedTextDriver<B, N>,
+            Session = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<B, N>,
         >,
 {
     type Model = <Self::Installer as ModelSessionInstaller<B>>::Model;
-    type Installed = eredu_runtime::text_session_driver::PreparedTextDriver<B, N>;
+    type Installed = oi_kit_inference_runtime::text_session_driver::PreparedTextDriver<B, N>;
     type Installer = Self::Installed;
 }
 
-pub(crate) type PreparedTextProduct<B, S> = eredu_core::backend::LoadedModelFor<
+pub(crate) type PreparedTextProduct<B, S> = oi_kit_inference_core::backend::LoadedModelFor<
     B,
-    eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     S,
 >;
 
 pub(crate) fn inspect(source: &ArtifactSource) -> Result<ArtifactInspection, ArtifactError> {
-    eredu_architectures::configuration::inspect_artifact_source(source)
+    oi_kit_inference_architectures::configuration::inspect_artifact_source(source)
 }
 
 pub(crate) fn inspect_path(path: &Path) -> Result<ArtifactInspection, ArtifactError> {
-    eredu_architectures::configuration::inspect_artifact(path)
+    oi_kit_inference_architectures::configuration::inspect_artifact(path)
 }
 
 pub(crate) fn inspect_execution(
-    backend: &impl eredu_runtime::BackendInspection,
+    backend: &impl oi_kit_inference_runtime::BackendInspection,
     path: &Path,
     plan: &ExecutionPlan,
-    parallel: Option<eredu_runtime::ParallelLoadRequest>,
-) -> Result<eredu_architectures::ModelInspectionOutcome, eredu_core::BackendFailure> {
-    use eredu_runtime::execution_plan::{execution_plan_world_rank, ExecutionPlanPreparation};
+    parallel: Option<oi_kit_inference_runtime::ParallelLoadRequest>,
+) -> Result<
+    oi_kit_inference_architectures::ModelInspectionOutcome,
+    oi_kit_inference_core::BackendFailure,
+> {
+    use oi_kit_inference_runtime::execution_plan::{
+        execution_plan_world_rank, ExecutionPlanPreparation,
+    };
 
     let request = ExecutionPlanPreparation {
         diagnostics: backend.residency_diagnostics(),
@@ -74,9 +79,9 @@ pub(crate) fn inspect_execution(
     }
     .normalize(plan)
     .map_err(|error| {
-        eredu_core::BackendFailure::from_error(error).with_operation("model inspection")
+        oi_kit_inference_core::BackendFailure::from_error(error).with_operation("model inspection")
     })?;
-    Ok(eredu_architectures::inspect_model(
+    Ok(oi_kit_inference_architectures::inspect_model(
         path,
         &request,
         &backend.preparation_mechanisms(Some(plan.device())),
@@ -87,23 +92,24 @@ pub(crate) fn inspect_execution(
 pub(crate) fn load_on<B, A>(
     backend: B,
     inspection: ArtifactInspection,
-    options: eredu_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
+    options: oi_kit_inference_core::ModelLoadOptions<A::Request, B::LoadPlacement>,
 ) -> Result<ModelRuntime<B, B::Installed>, LoadedModelLoadError>
 where
     B: ModelLoadingBackend + TextSessionComposition,
-    A: eredu_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
-        + eredu_core::ModelLoadAdmission<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-            SourcePreparation: eredu_core::ModelSourcePreparation<
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-                Prepared: eredu_core::BindModelSources<B, Model = B::Model>,
+    A: oi_kit_inference_core::backend::DirectLoadFacts<Mechanisms = B::LoadMechanisms>
+        + oi_kit_inference_core::ModelLoadAdmission<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+            SourcePreparation: oi_kit_inference_core::ModelSourcePreparation<
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+                Prepared: oi_kit_inference_core::BindModelSources<B, Model = B::Model>,
             >,
         >,
 {
-    let prepared = eredu_core::prepare_inspected_model::<B, _, A>(&backend, inspection, options)
-        .map_err(map_model_load_error)?;
+    let prepared =
+        oi_kit_inference_core::prepare_inspected_model::<B, _, A>(&backend, inspection, options)
+            .map_err(map_model_load_error)?;
     ModelRuntime::install::<B::Installer>(backend, prepared).map_err(|error| {
-        LoadedModelLoadError::Backend(eredu_core::BackendFailure::from_error(error))
+        LoadedModelLoadError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
     })
 }
 
@@ -118,12 +124,12 @@ pub(crate) fn select_text<F>(
     (
         SelectedExecutionPlanTargetFor<
             F,
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         >,
         SelectedExecutionPlanDrafting<
-            eredu_core::DraftSelectionFor<
+            oi_kit_inference_core::DraftSelectionFor<
                 F,
-                eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+                oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             >,
         >,
     ),
@@ -131,21 +137,22 @@ pub(crate) fn select_text<F>(
 >
 where
     F: ExecutionPlanBackendFactory<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
-        DraftFacts: eredu_core::ExecutionPlanDraftAdmission<
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+        DraftFacts: oi_kit_inference_core::ExecutionPlanDraftAdmission<
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
             F::Backend,
-            Inspection = eredu_architectures::ExternalDraftPreparation,
+            Inspection = oi_kit_inference_architectures::ExternalDraftPreparation,
         >,
     >,
 {
     let external = match plan.drafting() {
         DraftingPlan::External { model, .. } => {
-            let mut preparation = eredu_architectures::prepare_external_draft(model)
+            let mut preparation = oi_kit_inference_architectures::prepare_external_draft(model)
                 .map_err(LoadedModelLoadError::Artifact)?;
             let compatibility = prove_draft_tokenizer(tokenizer, &preparation)?;
-            if let eredu_architectures::ExternalDraftPreparation::Autoregressive(artifact) =
-                &mut preparation
+            if let oi_kit_inference_architectures::ExternalDraftPreparation::Autoregressive(
+                artifact,
+            ) = &mut preparation
             {
                 // The exact vocabulary proof permits the same media token IDs
                 // to be resolved for this independent artifact.
@@ -160,19 +167,21 @@ where
         DraftingPlan::Disabled | DraftingPlan::Embedded { .. } => None,
         _ => return Err(LoadedModelLoadError::UnsupportedDraftingPlan.into()),
     };
-    let target = eredu_core::select_execution_plan_target(factory, plan, artifact, parallel)?;
-    let drafting = eredu_core::select_execution_plan_drafting(factory, plan, &target, external)?;
+    let target =
+        oi_kit_inference_core::select_execution_plan_target(factory, plan, artifact, parallel)?;
+    let drafting =
+        oi_kit_inference_core::select_execution_plan_drafting(factory, plan, &target, external)?;
     Ok((target, drafting))
 }
 
 pub(crate) fn bind_gguf_special_token_ids(
-    inspection: &mut eredu_core::ArtifactInspection<
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+    inspection: &mut oi_kit_inference_core::ArtifactInspection<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >,
     tokenizer: &Tokenizer,
 ) -> Result<(), crate::api::tokenizer::TextMetadataError> {
     use crate::api::tokenizer::TextMetadataError;
-    use eredu_architectures::processor_plan::{
+    use oi_kit_inference_architectures::processor_plan::{
         GgufSpecialTokenIds, GgufSpecialTokenKind, QwenMediaTokenIds,
     };
 
@@ -209,17 +218,17 @@ pub(crate) fn bind_gguf_special_token_ids(
 
 fn prove_draft_tokenizer(
     tokenizer: &Tokenizer,
-    preparation: &eredu_architectures::ExternalDraftPreparation,
+    preparation: &oi_kit_inference_architectures::ExternalDraftPreparation,
 ) -> Result<TokenizerCompatibilityProof, PlannedModelLoadError> {
     use crate::api::tokenizer::{
         gguf_sidecar_dir, load_gguf_tokenizer_from_metadata, load_optional_gguf_tokenizer,
         load_optional_tokenizer_json, load_tokenizer_for_model_type,
     };
-    use eredu_architectures::{
+    use oi_kit_inference_architectures::{
         external_assistant::ExternalAssistantCheckpoint,
         external_draft::ExternalDraftTokenizerSource, ExternalDraftPreparation,
     };
-    use eredu_text::tokenizer::vocabulary_fingerprint;
+    use oi_kit_inference_text::tokenizer::vocabulary_fingerprint;
 
     let (path, gguf) = match preparation {
         ExternalDraftPreparation::Autoregressive(artifact) => {
@@ -264,20 +273,21 @@ fn prove_draft_tokenizer(
     let draft = draft_tokenizer
         .as_ref()
         .map_or(target, vocabulary_fingerprint);
-    TokenizerCompatibilityProof::prove(target, draft)
-        .map_err(|error| eredu_core::AutomaticPlanningError::Invalid(error.to_string()).into())
+    TokenizerCompatibilityProof::prove(target, draft).map_err(|error| {
+        oi_kit_inference_core::AutomaticPlanningError::Invalid(error.to_string()).into()
+    })
 }
 
 pub(crate) fn realize_text<F>(
     factory: &F,
     target: SelectedExecutionPlanTargetFor<
         F,
-        eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
     >,
     drafting: SelectedExecutionPlanDrafting<
-        eredu_core::DraftSelectionFor<
+        oi_kit_inference_core::DraftSelectionFor<
             F,
-            eredu_architectures::processor_plan::ArtifactArchitecturePlan,
+            oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         >,
     >,
     tokenizer: Tokenizer,
@@ -291,41 +301,53 @@ pub(crate) fn realize_text<F>(
     PlannedModelLoadError,
 >
 where
-    F: ExecutionPlanBackendFactory<eredu_architectures::processor_plan::ArtifactArchitecturePlan>,
+    F: ExecutionPlanBackendFactory<
+        oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
+    >,
     F::Backend:
         TextSessionComposition<Model = PreparedTextProduct<F::Backend, F::SourcePreparation>>,
 {
     let plan = target.execution_plan().clone();
-    let realized = eredu_core::realize_execution_plan_target(factory, &plan, target)?;
+    let realized = oi_kit_inference_core::realize_execution_plan_target(factory, &plan, target)?;
     let runtime = realized
         .install::<<F::Backend as TextSessionComposition>::Installer>()
         .map_err(map_model_load_error)?;
     let model = LoadedModel::from_runtime(runtime, tokenizer, config);
-    let drafting =
-        eredu_core::realize_execution_plan_drafting(factory, &plan, model.runtime(), drafting)?;
+    let drafting = oi_kit_inference_core::realize_execution_plan_drafting(
+        factory,
+        &plan,
+        model.runtime(),
+        drafting,
+    )?;
     Ok(PlannedModel::new(model, drafting, plan.drafting().clone()))
 }
 
 pub(crate) fn map_model_load_error<E: std::error::Error + Send + Sync + 'static>(
-    error: eredu_core::ModelLoadError<E>,
+    error: oi_kit_inference_core::ModelLoadError<E>,
 ) -> LoadedModelLoadError {
     match error {
-        eredu_core::ModelLoadError::Artifact(error) => LoadedModelLoadError::Artifact(error),
-        eredu_core::ModelLoadError::Selection(error) => LoadedModelLoadError::Selection(error),
-        eredu_core::ModelLoadError::SourcePreparation(error) => {
+        oi_kit_inference_core::ModelLoadError::Artifact(error) => {
+            LoadedModelLoadError::Artifact(error)
+        }
+        oi_kit_inference_core::ModelLoadError::Selection(error) => {
+            LoadedModelLoadError::Selection(error)
+        }
+        oi_kit_inference_core::ModelLoadError::SourcePreparation(error) => {
             LoadedModelLoadError::SourcePreparation(error)
         }
-        eredu_core::ModelLoadError::Backend(error) => {
-            LoadedModelLoadError::Backend(eredu_core::BackendFailure::from_error(error))
+        oi_kit_inference_core::ModelLoadError::Backend(error) => {
+            LoadedModelLoadError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
         }
-        eredu_core::ModelLoadError::Construction(error) => LoadedModelLoadError::Backend(error),
-        eredu_core::ModelLoadError::SessionCapability(error) => {
+        oi_kit_inference_core::ModelLoadError::Construction(error) => {
+            LoadedModelLoadError::Backend(error)
+        }
+        oi_kit_inference_core::ModelLoadError::SessionCapability(error) => {
             LoadedModelLoadError::SessionCapability(error)
         }
-        error => {
-            LoadedModelLoadError::Artifact(eredu_core::artifact::ArtifactError::InvalidArtifact(
-                format!("unsupported model-loading failure: {error}"),
-            ))
-        }
+        error => LoadedModelLoadError::Artifact(
+            oi_kit_inference_core::artifact::ArtifactError::InvalidArtifact(format!(
+                "unsupported model-loading failure: {error}"
+            )),
+        ),
     }
 }

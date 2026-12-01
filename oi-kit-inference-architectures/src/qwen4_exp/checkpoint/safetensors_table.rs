@@ -1,7 +1,7 @@
 //! Header-only table contracts and deferred, bounded literal acquisition.
 use super::*;
-use eredu_checkpoint::validation::{CatalogTensorMetadata, SafetensorsCatalog};
-use eredu_checkpoint::{recipe::RecipeCatalog, store::TensorMetadata};
+use oi_kit_inference_checkpoint::validation::{CatalogTensorMetadata, SafetensorsCatalog};
+use oi_kit_inference_checkpoint::{recipe::RecipeCatalog, store::TensorMetadata};
 
 /// One admitted injection table. Header admission needs no readable source;
 /// binding pins physical metadata and provenance before acquiring any literals.
@@ -256,9 +256,9 @@ impl SafetensorsTableSourcePlan {
         bank: usize,
         unit: usize,
         output_type: TensorElementType,
-        limits: eredu_runtime::RowLookupLimits,
-        policy: eredu_core::residency::ResidencyPolicy,
-    ) -> Result<eredu_runtime::RowLookupDescriptor, NGramArtifactError> {
+        limits: oi_kit_inference_runtime::RowLookupLimits,
+        policy: oi_kit_inference_core::residency::ResidencyPolicy,
+    ) -> Result<oi_kit_inference_runtime::RowLookupDescriptor, NGramArtifactError> {
         self.normalized()?
             .row_descriptor(bank, unit, output_type, limits, policy)
     }

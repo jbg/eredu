@@ -18,9 +18,9 @@ use super::{
     rnnt_predictor::RnntPredictorRuntimeState,
     rnnt_predictor_stage::{RnntPredictorPipeline, RnntPredictorPipelineArchitecture},
 };
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::{NeuralBackend, Tensor, TensorElementType};
-use eredu_runtime::{
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::{NeuralBackend, Tensor, TensorElementType};
+use oi_kit_inference_runtime::{
     replicated_execution::ReplicatedCoordinator, BoundComponentPipeline, LayerWeightResidency,
     LayerwiseModelMetadata, ResidencyReport, UnitPolicyResidency,
 };
@@ -100,7 +100,7 @@ impl<B: NeuralBackend, P, R, J, D> PerceptionRnntPipeline<B, P, R, J, D> {
     /// Reads the three independently configured physical reports.
     pub fn residency_reports(&self) -> Result<PerceptionRnntResidencyReports, BackendFailure>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
         P: BoundComponentPipeline<
             PerceptionPipelineArchitecture<B>,
             B,

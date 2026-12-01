@@ -1,6 +1,6 @@
 use super::*;
 
-impl eredu_core::speculative::SpeculativeQueueMechanisms
+impl oi_kit_inference_core::speculative::SpeculativeQueueMechanisms
     for super::autoregressive::MlxAutoregressiveMechanisms
 {
     type Queue = Stream;

@@ -81,7 +81,7 @@ impl OrderedBf16Attention {
     ) -> Result<(), Exception> {
         #[cfg(all(feature = "metal", not(feature = "cuda")))]
         {
-            use eredu_nn::arithmetic::Bf16DotGeometry;
+            use oi_kit_inference_nn::arithmetic::Bf16DotGeometry;
             use safemlx::{fast::CustomKernelConfig, Dtype};
 
             let mass = self.mass.as_ref().ok_or_else(unsupported)?;

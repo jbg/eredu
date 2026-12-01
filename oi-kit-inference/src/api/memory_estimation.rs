@@ -1,13 +1,13 @@
 //! Cold request memory planning composed from retained architecture selection.
 
-use eredu_architectures::{ModelInspectionOutcome, PreparationMechanismProvider};
-use eredu_core::{CapabilityError, MediaFeatureAvailability};
-pub use eredu_runtime::memory_estimation::*;
-use eredu_runtime::NormalizedLoadRequest;
+use oi_kit_inference_architectures::{ModelInspectionOutcome, PreparationMechanismProvider};
+use oi_kit_inference_core::{CapabilityError, MediaFeatureAvailability};
+pub use oi_kit_inference_runtime::memory_estimation::*;
+use oi_kit_inference_runtime::NormalizedLoadRequest;
 use std::path::Path;
 
-use eredu_architectures::cold_memory::inspected_generation_memory_request_for_target;
-pub use eredu_architectures::cold_memory::{
+use oi_kit_inference_architectures::cold_memory::inspected_generation_memory_request_for_target;
+pub use oi_kit_inference_architectures::cold_memory::{
     inspected_generation_memory_request, GenerationMemoryOptions, GenerationMemoryPlacement,
 };
 
@@ -20,7 +20,8 @@ pub fn inspect_generation_memory<P: PreparationMechanismProvider>(
     media: MediaFeatureAvailability,
     options: &GenerationMemoryOptions,
 ) -> Result<GenerationMemoryEstimate, CapabilityError> {
-    let inspection = eredu_architectures::inspect_model(path, request, mechanisms, media);
+    let inspection =
+        oi_kit_inference_architectures::inspect_model(path, request, mechanisms, media);
     estimate_inspected_generation_memory(&inspection, options)
 }
 
@@ -46,11 +47,12 @@ pub fn estimate_inspected_generation_memory(
             .get() as u64;
         let (request, plan) = inspected_speculative_generation_memory_plan(
             inspection, options, capacity,
-            eredu_core::generation::SpeculativeSchedulerOptions::default(),
+            oi_kit_inference_core::generation::SpeculativeSchedulerOptions::default(),
             MemoryBytes::unknown("cold speculative sampling scratch has no backend calibration; supply an explicit sampling bound through inspected_speculative_generation_memory_plan"),
         )?;
-        let estimate =
-            eredu_runtime::memory_forecast::estimate_speculative_memory(&request, &plan)?;
+        let estimate = oi_kit_inference_runtime::memory_forecast::estimate_speculative_memory(
+            &request, &plan,
+        )?;
         (request, estimate)
     } else {
         let request = inspected_generation_memory_request(inspection, options)?;
@@ -70,7 +72,7 @@ pub fn estimate_inspected_generation_memory(
             report.uncertainties.push("rank-local persistent state and workspace are unavailable; zero persistent bytes is only the known lower contribution".into());
         }
         report.assumptions.extend(
-            eredu_architectures::memory_estimation::generation_memory_geometry(
+            oi_kit_inference_architectures::memory_estimation::generation_memory_geometry(
                 selected.inspection().architecture_plan(),
             )?
             .assumptions,
@@ -86,16 +88,16 @@ pub fn inspected_speculative_generation_memory_plan(
     inspection: &ModelInspectionOutcome,
     options: &GenerationMemoryOptions,
     max_draft_tokens: u64,
-    scheduler: eredu_core::generation::SpeculativeSchedulerOptions,
+    scheduler: oi_kit_inference_core::generation::SpeculativeSchedulerOptions,
     sampling_bytes_per_vocabulary_entry: MemoryBytes,
 ) -> Result<
     (
         GenerationMemoryRequest,
-        eredu_runtime::memory_forecast::SpeculativeMemoryPlan,
+        oi_kit_inference_runtime::memory_forecast::SpeculativeMemoryPlan,
     ),
     CapabilityError,
 > {
-    use eredu_runtime::memory_forecast::{
+    use oi_kit_inference_runtime::memory_forecast::{
         EmbeddedPredictionMemoryPlan, ForecastCalibration, SpeculativeMemoryPlan,
     };
     let selected = inspection.selected().ok_or_else(|| {

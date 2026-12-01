@@ -66,7 +66,7 @@ synchronization return active bytes to `1722149056`.
 | Frozen Pico tool prompt | 2739 | 128 | 2095669448 | 1.95 |
 | Repeated/truncated frozen token IDs, synthetic stress input | 4096 | 512 | 2500894460 | 2.33 |
 
-The frozen prompt comes from `/tmp/pico-eredu-update-replay.json`, combining its
+The frozen prompt comes from `/tmp/pico-oi-kit-inference-update-replay.json`, combining its
 shared messages with the first case. These diagnostics never execute a tool.
 The unchunked, 512 and 128 runs have identical eight-token outputs. Independent
 MLX-LM (`0.31.3`, MLX `0.32.2`, Transformers `5.17.0`) matches all eight tokens
@@ -139,11 +139,11 @@ The result is one measured latency, not a deadline. Metal work already submitted
 must finish safely before resources are released.
 
 Repeated rendering of identical ordered messages and schemas produces identical
-prompt bytes in Eredu. Reversing only object-key insertion order in the frozen tool
-schemas changes Eredu's token count from 2739 to 2749. Twelve deterministic key-order
+prompt bytes in oi-kit-inference. Reversing only object-key insertion order in the frozen tool
+schemas changes oi-kit-inference's token count from 2739 to 2749. Twelve deterministic key-order
 variants in the independent tokenizer range from 2738 to 2749. The array order,
 messages and schema values remain the same. Pico's unsorted `JSONEncoder` output,
-Eredu's order-preserving JSON representation and the template's `tojson` filter
+oi-kit-inference's order-preserving JSON representation and the template's `tojson` filter
 explain how semantically identical schemas can yield different prompt bytes.
 The historical journal contains no exact serialized requests or rendered prompts,
 so this does **not** establish the specific cause of its 2740→2754 difference.
@@ -172,13 +172,13 @@ Neither Mac success nor the reduced peaks establishes that the iPhone Air fits t
 Run native commands outside the sandbox. The shared Cargo cache is project-scoped:
 
 ```sh
-export CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/eredu"
+export CARGO_BUILD_BUILD_DIR="$HOME/Library/Caches/cargo-build/oi-kit-inference"
 export QWEN35_CHECKPOINT=/Users/jbg/dev/pico/Build/ModelValidation/qwen35-2b-4bit
-cargo build -p eredu --example prefill_memory_probe --features metal,tensor-capture
+cargo build -p oi-kit-inference --example prefill_memory_probe --features metal,tensor-capture
 python3 - <<'PYTHON'
 import json
 from pathlib import Path
-replay = json.loads(Path("/tmp/pico-eredu-update-replay.json").read_text())
+replay = json.loads(Path("/tmp/pico-oi-kit-inference-update-replay.json").read_text())
 request = {"messages": replay["messages"] + replay["cases"][0]["messages"],
            "tools": replay["tools"], "output_tokens": 8}
 Path("/tmp/qwen35-probe-tool.json").write_text(json.dumps(request))
@@ -187,11 +187,11 @@ PYTHON
 target/debug/examples/prefill_memory_probe "$QWEN35_CHECKPOINT" /tmp/qwen35-probe-tool.json 512
 # Cooperative cancellation, milliseconds after entering generation:
 target/debug/examples/prefill_memory_probe "$QWEN35_CHECKPOINT" /tmp/qwen35-probe-tool.json 512 100
-cargo run -p eredu-backend-mlx --features metal --example recurrent_workspace_probe -- 2739 16 128 128 4
+cargo run -p oi-kit-inference-backend-mlx --features metal --example recurrent_workspace_probe -- 2739 16 128 128 4
 target/debug/examples/prefill_memory_probe "$QWEN35_CHECKPOINT" /tmp/qwen35-probe-tool.json 128 > /tmp/qwen35-final-tool-128.json
-python eredu-backend-mlx/validation/qwen35_mlx_reference.py /tmp/qwen35-final-tool-128.json --output /tmp/qwen35-reference.json
+python oi-kit-inference-backend-mlx/validation/qwen35_mlx_reference.py /tmp/qwen35-final-tool-128.json --output /tmp/qwen35-reference.json
 
-cargo test -p eredu-runtime --lib recurrent_workspace_retains_known_output_and_unknown_scan_tail
+cargo test -p oi-kit-inference-runtime --lib recurrent_workspace_retains_known_output_and_unknown_scan_tail
 ```
 
 Nonzero native fixtures cover text and composite adapters, resident/host/disk

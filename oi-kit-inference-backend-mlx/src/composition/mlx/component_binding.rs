@@ -5,14 +5,14 @@ use crate::backend::{
     runtime::generation::MlxSamplingBackend,
     submission_recovery::{MlxComponentPreparationScope, Recovery, Retention, Status},
 };
-use eredu_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend;
-use eredu_core::checkpoint_mechanisms::unit_binding::{
+use oi_kit_inference_core::checkpoint_mechanisms::bounded_quantization::BoundedQuantizationBackend;
+use oi_kit_inference_core::checkpoint_mechanisms::unit_binding::{
     ComponentPreparation, LocalComponentBinding, NativeParameterUnitBinding,
     ParameterStorageBinding,
 };
-use eredu_core::execution_control::SnapshotRetention;
-use eredu_core::residency::parameter_binding::WeightBinding;
-use eredu_core::BackendFailure;
+use oi_kit_inference_core::execution_control::SnapshotRetention;
+use oi_kit_inference_core::residency::parameter_binding::WeightBinding;
+use oi_kit_inference_core::BackendFailure;
 
 use crate::{
     backend::{
@@ -47,12 +47,12 @@ impl MlxComponentBinder {
     /// Adopts the entire native group for tensor-parallel execution.
     pub fn tensor_group(
         group: &safemlx::distributed::Group,
-    ) -> <MlxNeuralBackend as eredu_nn::NeuralBackend>::ParallelContext {
+    ) -> <MlxNeuralBackend as oi_kit_inference_nn::NeuralBackend>::ParallelContext {
         crate::backend::runtime::distributed::Group::uncontracted(group)
     }
 }
 
-impl eredu_core::decision::DecisionBinding for MlxComponentBinder {
+impl oi_kit_inference_core::decision::DecisionBinding for MlxComponentBinder {
     type Backend = MlxNeuralBackend;
     type Parallel = crate::backend::distributed::MlxDistributedSession;
     #[cfg(feature = "image")]
@@ -91,7 +91,7 @@ impl ComponentPreparation for MlxComponentBinder {
 
     fn allocator_cache_defaults(
         &self,
-    ) -> Option<&dyn eredu_core::capability::NativeAllocatorCacheDefaults> {
+    ) -> Option<&dyn oi_kit_inference_core::capability::NativeAllocatorCacheDefaults> {
         Some(&crate::MlxAllocatorCacheDefaults)
     }
 
@@ -163,7 +163,7 @@ impl LocalComponentBinding<MlxNeuralBackend> for MlxComponentBinder {
 }
 
 impl<C: PipelineCommunication>
-    eredu_core::communication::pipeline::NativeComponentRank<MlxNeuralBackend, C>
+    oi_kit_inference_core::communication::pipeline::NativeComponentRank<MlxNeuralBackend, C>
     for MlxComponentBinder
 {
     fn supports_independent_agreement(&self, world_size: usize, members: &[usize]) -> bool {
@@ -193,7 +193,9 @@ impl<C: PipelineCommunication>
         &'a self,
         communication: &'a C,
         prepared: Option<
-            eredu_core::communication::WorldCommunicationBinding<Self::PipelineSetup<'a>>,
+            oi_kit_inference_core::communication::WorldCommunicationBinding<
+                Self::PipelineSetup<'a>,
+            >,
         >,
     ) -> Result<Self::PipelineRank, BackendFailure> {
         communication.session(prepared)
@@ -222,7 +224,7 @@ fn failure(error: impl std::error::Error + Send + Sync + 'static) -> BackendFail
     BackendFailure::from_error(error)
 }
 
-impl eredu_core::realtime_mechanisms::RealtimeGraphResources for MlxComponentBinder {
+impl oi_kit_inference_core::realtime_mechanisms::RealtimeGraphResources for MlxComponentBinder {
     type Backend = MlxNeuralBackend;
     type Sampling = MlxSamplingBackend;
 
@@ -244,7 +246,7 @@ impl eredu_core::realtime_mechanisms::RealtimeGraphResources for MlxComponentBin
     }
 }
 
-impl eredu_core::realtime_mechanisms::RealtimeStartupMechanisms for MlxComponentBinder {
+impl oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms for MlxComponentBinder {
     type Random = RandomState;
     type Completion = super::realtime::MlxRealtimeCompletion;
 
@@ -254,14 +256,16 @@ impl eredu_core::realtime_mechanisms::RealtimeStartupMechanisms for MlxComponent
 }
 
 /// Backend-specific lowering and conversion of a portable addressable bank plan.
-impl eredu_core::checkpoint_mechanisms::CheckpointEncodingMaterializer for MlxComponentBinder {
+impl oi_kit_inference_core::checkpoint_mechanisms::CheckpointEncodingMaterializer
+    for MlxComponentBinder
+{
     type Parameters = MlxNeuralBackend;
 
     fn lower_mxfp4(
         &self,
-        recipe: eredu_checkpoint::recipe::DerivedWeightRecipe,
-        source: &dyn eredu_checkpoint::store::CheckpointSource,
-    ) -> Result<eredu_checkpoint::recipe::DerivedWeightRecipe, BackendFailure> {
+        recipe: oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe,
+        source: &dyn oi_kit_inference_checkpoint::store::CheckpointSource,
+    ) -> Result<oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe, BackendFailure> {
         recipe
             .lower_mxfp4_words(source)
             .map_err(BackendFailure::from_error)

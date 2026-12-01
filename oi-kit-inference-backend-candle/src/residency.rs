@@ -5,8 +5,8 @@ use std::{
     sync::Arc,
 };
 
-use eredu_checkpoint::{recipe::EncodedRecipeRead, store::CheckpointSource};
-use eredu_core::{
+use oi_kit_inference_checkpoint::{recipe::EncodedRecipeRead, store::CheckpointSource};
+use oi_kit_inference_core::{
     checkpoint_mechanisms::{
         bounded_quantization::BoundedQuantizationBackend,
         unit_binding::{
@@ -32,7 +32,7 @@ use eredu_core::{
     },
     BackendFailure, BackendFailureKind,
 };
-use eredu_nn::{ParameterStorageLayout, Tensor};
+use oi_kit_inference_nn::{ParameterStorageLayout, Tensor};
 
 use crate::{CandleContext, CandleNeuralBackend, CandleTensor, ParameterReadError};
 
@@ -46,7 +46,9 @@ impl CandleWeightTransfer {
     }
 }
 
-impl eredu_core::residency::ResidencyTransferOrdering<CandleContext> for CandleWeightTransfer {
+impl oi_kit_inference_core::residency::ResidencyTransferOrdering<CandleContext>
+    for CandleWeightTransfer
+{
     type Error = ParameterReadError;
 
     fn order_after(&self, _: &CandleContext) -> Result<(), Self::Error> {
@@ -429,7 +431,7 @@ impl DenseResidencyMechanisms for CandleWeightResidency {
     fn allocator_memory(
         &self,
         storage: &Self::Storage,
-    ) -> Result<eredu_core::AllocatorTelemetry, Self::Error> {
+    ) -> Result<oi_kit_inference_core::AllocatorTelemetry, Self::Error> {
         Ok(crate::memory::telemetry(crate::memory::context_facts(
             &storage.context,
         )))
@@ -678,7 +680,7 @@ impl From<ParameterReadError> for BackendFailure {
     }
 }
 
-impl eredu_core::residency::NativeBankMechanisms for CandleWeightResidency {
+impl oi_kit_inference_core::residency::NativeBankMechanisms for CandleWeightResidency {
     type Backend = CandleNeuralBackend;
     type BankError = BackendFailure;
     type Loan = CandleParameterLoan;
@@ -687,7 +689,7 @@ impl eredu_core::residency::NativeBankMechanisms for CandleWeightResidency {
         matches!(
             error,
             ParameterReadError::Residency(
-                eredu_core::residency::ResidencyLedgerError::BudgetExhausted {
+                oi_kit_inference_core::residency::ResidencyLedgerError::BudgetExhausted {
                     tier: MemoryTier::Host,
                     ..
                 }
@@ -717,7 +719,7 @@ impl eredu_core::residency::NativeBankMechanisms for CandleWeightResidency {
             .checked_add(1)
             .ok_or_else(|| invalid("parameter bank row exceeds i32"))?;
         value
-            .index(&[eredu_nn::Index::Range(row, end)], context)
+            .index(&[oi_kit_inference_nn::Index::Range(row, end)], context)
             .map_err(BackendFailure::from_error)
     }
 
@@ -765,7 +767,9 @@ impl CandleParameterLoan {
     }
 }
 
-impl eredu_core::residency::ParameterLoan<CandleTensor, CandleContext> for CandleParameterLoan {
+impl oi_kit_inference_core::residency::ParameterLoan<CandleTensor, CandleContext>
+    for CandleParameterLoan
+{
     type Error = BackendFailure;
 
     fn copy_binding(
@@ -773,7 +777,7 @@ impl eredu_core::residency::ParameterLoan<CandleTensor, CandleContext> for Candl
         name: &str,
         context: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
-        use eredu_core::residency::NativeBankMechanisms;
+        use oi_kit_inference_core::residency::NativeBankMechanisms;
         self.check_queue(context)?;
         let value = CandleWeightResidency::member(self, 0, name)?
             .compact(context)
@@ -792,21 +796,23 @@ impl eredu_core::residency::ParameterLoan<CandleTensor, CandleContext> for Candl
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::unit_binding::LocalComponentBinding<CandleNeuralBackend>
-    for CandleContext
+impl
+    oi_kit_inference_core::checkpoint_mechanisms::unit_binding::LocalComponentBinding<
+        CandleNeuralBackend,
+    > for CandleContext
 {
     fn local_executor(&self) -> CandleContext {
         self.clone()
     }
 }
 
-impl eredu_core::backend::LocalComponentStorage for CandleNeuralBackend {
+impl oi_kit_inference_core::backend::LocalComponentStorage for CandleNeuralBackend {
     type CacheStorage = crate::CandleCacheStorage;
 
     fn settle_local_values<'a>(
         values: impl Iterator<Item = &'a CandleTensor>,
     ) -> Result<(), BackendFailure> {
-        use eredu_core::backend::NativeTextValues as _;
+        use oi_kit_inference_core::backend::NativeTextValues as _;
         let mut settled = Ok(());
         for value in values {
             // Every borrowed value must settle or enter native retirement.
@@ -816,7 +822,9 @@ impl eredu_core::backend::LocalComponentStorage for CandleNeuralBackend {
     }
 }
 
-impl eredu_core::checkpoint_mechanisms::unit_binding::ComponentPreparation for CandleContext {
+impl oi_kit_inference_core::checkpoint_mechanisms::unit_binding::ComponentPreparation
+    for CandleContext
+{
     type Context = CandleContext;
     type Scope = CandleUnitScope;
 

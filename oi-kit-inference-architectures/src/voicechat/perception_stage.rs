@@ -8,10 +8,10 @@ use super::{
     },
     perception_rnnt_pipeline::PerceptionPipelineExecution,
 };
-use eredu_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
-use eredu_nn::{NeuralBackend, Tensor};
-use eredu_runtime::StateLayout;
-use eredu_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
+use oi_kit_inference_core::{BackendFailure, DistributedCommitEpoch, DistributedCommitOutcome};
+use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_runtime::StateLayout;
+use oi_kit_inference_runtime::{BoundComponentPipeline, ComponentAdapter, ComponentDefinition};
 
 /// Typed architecture retained by a selected stage.
 pub type PerceptionPipelineArchitecture<B> =
@@ -29,7 +29,7 @@ pub struct PerceptionPipeline<B: NeuralBackend, P> {
 
 impl<B, P> PerceptionPipelineExecution<B> for PerceptionPipeline<B, P>
 where
-    B: eredu_nn::DistributedNeuralBackend,
+    B: oi_kit_inference_nn::DistributedNeuralBackend,
     P: BoundComponentPipeline<
         PerceptionPipelineArchitecture<B>,
         B,
@@ -118,7 +118,7 @@ where
         stream: &<B::Tensor as Tensor>::Context,
     ) -> Result<(B::Tensor, B::Tensor, DistributedCommitOutcome), BackendFailure>
     where
-        B: eredu_nn::DistributedNeuralBackend,
+        B: oi_kit_inference_nn::DistributedNeuralBackend,
         P: BoundComponentPipeline<
             PerceptionPipelineArchitecture<B>,
             B,

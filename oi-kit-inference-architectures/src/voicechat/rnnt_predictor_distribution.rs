@@ -7,11 +7,11 @@ use super::{
     },
     rnnt_predictor_preparation::PreparedRnntPredictorBindings,
 };
-use eredu_core::communication::CommunicationManifest;
-use eredu_core::communication::PipelineActivationDtype;
-use eredu_core::{BackendFailure, CollectiveGroupId};
-use eredu_nn::{DistributedNeuralBackend, NeuralBackend};
-use eredu_runtime::{
+use oi_kit_inference_core::communication::CommunicationManifest;
+use oi_kit_inference_core::communication::PipelineActivationDtype;
+use oi_kit_inference_core::{BackendFailure, CollectiveGroupId};
+use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend};
+use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureGroupKind, ArchitecturePartition,
     ComponentPipelinePreparationError, ComponentRankMechanisms, LayerWeightResidency,
     LayerwiseModelMetadata, PartitionedExecutionPlan, PipelineBindingError,
@@ -19,7 +19,8 @@ use eredu_runtime::{
 
 use super::rnnt_predictor_stage::{RnntPredictorPipeline, RnntPredictorPipelineArchitecture};
 
-type Pipeline<B> = eredu_runtime::PreparedComponentPipeline<RnntPredictorPipelineArchitecture<B>>;
+type Pipeline<B> =
+    oi_kit_inference_runtime::PreparedComponentPipeline<RnntPredictorPipelineArchitecture<B>>;
 
 /// Exact source recipes, global cuts and distributed authority for one streaming stage.
 /// This does not select the surrounding transcription policy or conversational scheduler.
@@ -57,7 +58,7 @@ impl PreparedRnntPredictorPipelineBindings {
                 "predictor cuts or F32 activation precision differ",
             ));
         }
-        eredu_runtime::validate_component_pipeline_ranges(
+        oi_kit_inference_runtime::validate_component_pipeline_ranges(
             bindings.dimensions().predictor_layers,
             partition.groups()[0].global_units(),
             0,
@@ -67,7 +68,7 @@ impl PreparedRnntPredictorPipelineBindings {
             tensor_group,
         )
         .map_err(|error| error.into_preparation("RNNT predictor"))?;
-        eredu_runtime::validate_component_pipeline(
+        oi_kit_inference_runtime::validate_component_pipeline(
             bindings.definition().parameters(),
             &partition,
             bindings.unit_bindings().map(|(address, _)| address),
@@ -96,14 +97,14 @@ impl PreparedRnntPredictorPipelineBindings {
             .iter()
             .find(|group| group.id() == publication.group)
             .expect("validated predictor publication group");
-        let capabilities = eredu_core::communication::CommunicationCapabilities::new(
+        let capabilities = oi_kit_inference_core::communication::CommunicationCapabilities::new(
             group.requirements().operations().iter().cloned(),
         )?;
         capabilities.validate_requirement(
-            &eredu_core::communication::CommunicationOperationRequirement::tensors(
-                eredu_core::communication::CommunicationOperation::Broadcast,
-                [eredu_core::checkpoint::TensorDtype::F32],
-                eredu_core::communication::CommunicationTensorLimits::new(
+            &oi_kit_inference_core::communication::CommunicationOperationRequirement::tensors(
+                oi_kit_inference_core::communication::CommunicationOperation::Broadcast,
+                [oi_kit_inference_core::checkpoint::TensorDtype::F32],
+                oi_kit_inference_core::communication::CommunicationTensorLimits::new(
                     1,
                     2,
                     bindings.dimensions().predictor_width as usize,
@@ -164,13 +165,13 @@ impl PreparedRnntPredictorPipelineBindings {
     /// Builds the typed stage from its retained source, ownership and communication plan.
     fn into_pipeline<B: NeuralBackend>(
         self,
-        residency: eredu_runtime::LayerWeightResidency,
-    ) -> Result<(Pipeline<B>, eredu_runtime::StateLayout), BackendFailure> {
+        residency: oi_kit_inference_runtime::LayerWeightResidency,
+    ) -> Result<(Pipeline<B>, oi_kit_inference_runtime::StateLayout), BackendFailure> {
         let layout = self
             .partition
             .state()
             .ok_or_else(|| {
-                BackendFailure::from_error(eredu_nn::Error::backend(
+                BackendFailure::from_error(oi_kit_inference_nn::Error::backend(
                     "pipeline stage has no retained state layout",
                 ))
             })?
@@ -180,7 +181,7 @@ impl PreparedRnntPredictorPipelineBindings {
         let architecture =
             RnntPredictorKernel::<B>::new_partition(declaration, &self.partition, &self.cuts)
                 .map_err(BackendFailure::from_error)?;
-        let pipeline = eredu_runtime::PreparedComponentPipeline {
+        let pipeline = oi_kit_inference_runtime::PreparedComponentPipeline {
             architecture,
             source,
             invocations,

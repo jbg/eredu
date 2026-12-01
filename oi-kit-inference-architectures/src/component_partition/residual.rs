@@ -1,6 +1,6 @@
 //! Replicated channelwise residual cycles on their invocation owners.
 use super::*;
-use eredu_core::{
+use oi_kit_inference_core::{
     capture::CaptureError,
     component::{ComponentResidualCombination, ComponentResidualCycle},
     SymbolicDimension,
@@ -81,7 +81,9 @@ pub(super) fn register(
             if point.axes.as_deref() != Some(axes) {
                 return Err(invalid().into());
             }
-            let original = if point.position == eredu_core::ObservationPosition::AfterIntervention {
+            let original = if point.position
+                == oi_kit_inference_core::ObservationPosition::AfterIntervention
+            {
                 path.strip_suffix(".effective").ok_or_else(&invalid)?
             } else {
                 path.as_str()

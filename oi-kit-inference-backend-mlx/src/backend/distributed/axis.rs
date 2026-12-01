@@ -8,7 +8,7 @@ pub fn all_gather_axis(
     stream: impl AsRef<Stream>,
 ) -> Result<Array, Exception> {
     all_gather_axis_for(
-        eredu_core::communication::CommunicationOperation::AllGatherEven,
+        oi_kit_inference_core::communication::CommunicationOperation::AllGatherEven,
         input,
         axis,
         group,
@@ -17,7 +17,7 @@ pub fn all_gather_axis(
 }
 
 fn all_gather_axis_for(
-    operation: eredu_core::communication::CommunicationOperation,
+    operation: oi_kit_inference_core::communication::CommunicationOperation,
     input: &Array,
     axis: i32,
     group: &Group,
@@ -151,7 +151,7 @@ fn uneven_axis_layout(
             "uneven all-gather requires at least one non-empty shard",
         ));
     }
-    let operation = eredu_core::communication::CommunicationOperation::AllGatherUneven;
+    let operation = oi_kit_inference_core::communication::CommunicationOperation::AllGatherUneven;
     group.validate_tensor(operation, input, false)?;
     let output_width = widths.iter().try_fold(0usize, |total, width| {
         total
@@ -213,7 +213,7 @@ pub fn all_gather_uneven_axis(
         max_width,
         output_width,
     } = uneven_axis_layout(input, axis, widths, group)?;
-    let operation = eredu_core::communication::CommunicationOperation::AllGatherUneven;
+    let operation = oi_kit_inference_core::communication::CommunicationOperation::AllGatherUneven;
     let padded = if local_width == max_width {
         input.clone()
     } else {

@@ -1,6 +1,6 @@
 //! Composite policy and retained text and vision parameter authority.
 use super::ModelArgs;
-use eredu_nn::Error;
+use oi_kit_inference_nn::Error;
 use std::{ops::Deref, sync::Arc};
 
 /// Validated VL invocation policy with immutable text construction scopes.
@@ -10,7 +10,7 @@ pub struct Declaration {
     args: ModelArgs,
     text_scope: Arc<crate::qwen::Declaration>,
     vision_scope: Arc<crate::qwen::vision::Declaration>,
-    state: eredu_runtime::StateLayout,
+    state: oi_kit_inference_runtime::StateLayout,
 }
 impl Declaration {
     /// Declares the text component once at its composite architecture boundary.
@@ -61,7 +61,7 @@ impl Declaration {
         &self.vision_scope
     }
     /// Global cache and persisted media-position state.
-    pub fn state_layout(&self) -> &eredu_runtime::StateLayout {
+    pub fn state_layout(&self) -> &oi_kit_inference_runtime::StateLayout {
         &self.state
     }
     /// Projects encodings after rejecting changes to non-format composite policy.

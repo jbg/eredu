@@ -1,12 +1,12 @@
 # Model loading, quantization, and memory
 
-`eredu` separates static weight placement from per-request runtime state.
+`oi-kit-inference` separates static weight placement from per-request runtime state.
 Choose and budget them independently: moving model layers does not move the KV
 cache, and paging a cache does not change where model weights live.
 
 ## Preflight
 
-Applications admit a local `ArtifactSource` with `eredu::api::inspect_artifact`,
+Applications admit a local `ArtifactSource` with `oi_kit_inference::api::inspect_artifact`,
 then resolve text policy once with `PreparedTextModel::from_artifact`.
 `PreparedTextModel::inspect` probes the retained tokenizer, template, and EOS
 policy without selecting a backend. Its requested-load readiness remains
@@ -31,7 +31,7 @@ ambiguous candidates.
 
 `inspect_safetensors_snapshot` is available without any backend feature. It checks
 complete headers, file lengths, and exact index membership using canonical
-`eredu-checkpoint` admission. Directory checkpoints use `model.safetensors`, or
+`oi-kit-inference-checkpoint` admission. Directory checkpoints use `model.safetensors`, or
 `model.safetensors.index.json` for a sharded set; filenames alone cannot prove
 completeness. This check does not establish payload checksums, supported model
 architecture, text readiness, or native backend availability.
@@ -90,10 +90,10 @@ ambiguity without allocating model tensors:
 
 ### Fully resident
 
-`eredu_runtime::WeightResidency::fully_resident()` materializes the complete
+`oi_kit_inference_runtime::WeightResidency::fully_resident()` materializes the complete
 selected model or rank-local shard before execution. This is the simplest and
 usually fastest policy when it fits. Infrastructure clients configure this
-policy through the owning `eredu-runtime` crate.
+policy through the owning `oi-kit-inference-runtime` crate.
 
 ### Host-layerwise
 
@@ -121,7 +121,7 @@ resident parameter bytes at the cost of checkpoint reads and conversion during
 execution.
 
 SafeTensors shard buffers and GGUF readers are bounded separately. Logical read
-counters describe Eredu's checkpoint access rather than physical storage
+counters describe oi-kit-inference's checkpoint access rather than physical storage
 traffic.
 
 ### Independent expert cache
@@ -152,7 +152,7 @@ missing optional source without rejecting text loading.
 Use the execution plan to select independent vision and audio sources.
 
 ```rust,no_run
-use eredu::api::MediaCompanionSources;
+use oi_kit_inference::api::MediaCompanionSources;
 
 let companions = MediaCompanionSources::default()
     .with_vision("/path/to/spark-bf16-vision")
@@ -171,7 +171,7 @@ and `--audio-companion DIRECTORY`, including planning and exact-plan replay.
 
 ## Load-time quantization
 
-Eredu can convert eligible dense F32/F16/BF16 weights to an affine or MXFP4
+oi-kit-inference can convert eligible dense F32/F16/BF16 weights to an affine or MXFP4
 layout while loading. Conversion is driven by the architecture's parameter
 plan, not by blindly quantizing every matrix. Norms, convolutions, routers,
 position tables, and specialized modality parameters remain dense unless that
@@ -238,7 +238,7 @@ request. Supply the exact checkpoint fingerprint when attaching the store and
 the full prompt on every request. The facade shares eligible
 prefix lookup, restore, and publication across Candle and MLX. See
 [automatic prompt-cache reuse](execution-control.md#automatic-prompt-cache-reuse).
-Portable identity and manifest types live in `eredu_core::cache`.
+Portable identity and manifest types live in `oi_kit_inference_core::cache`.
 
 Callers obtain one complete `PromptCacheModelIdentity` from the prepared
 session and pass it to `PromptCacheDescriptor::from_model_identity`. Only the
@@ -296,4 +296,4 @@ separate because they have different budgets and lifetimes.
 Static parameter estimates do not include activations, KV or recurrent state,
 kernel memory, allocator caches, buffered checkpoint shards, all temporary workspaces,
 or opaque backend-driver allocations. Use backend allocator statistics and
-process memory observation alongside Eredu reports when sizing an application.
+process memory observation alongside oi-kit-inference reports when sizing an application.

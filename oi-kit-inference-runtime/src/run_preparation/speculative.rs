@@ -1,8 +1,8 @@
 //! Fixed-size, confirmed scheduler facts over the session's admitted transport.
 
 use super::*;
-use eredu_core::run_preparation::TextPreparationTransport;
-use eredu_core::{SpeculativeRequestStatus, SpeculativeScheduleState};
+use oi_kit_inference_core::run_preparation::TextPreparationTransport;
+use oi_kit_inference_core::{SpeculativeRequestStatus, SpeculativeScheduleState};
 
 const SCHEDULE_MAGIC: u32 = 0x4552_5350;
 const CANCEL: u32 = 1 << 8;

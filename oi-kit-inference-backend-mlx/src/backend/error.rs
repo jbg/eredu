@@ -22,27 +22,27 @@ fn format_keys(keys: &[String]) -> String {
 pub enum Error {
     /// Backend capability discovery, preparation, execution, or completion failed.
     #[error(transparent)]
-    Backend(#[from] eredu_core::BackendError),
+    Backend(#[from] oi_kit_inference_core::BackendError),
 
     /// Backend-neutral artifact inspection or preparation planning failed.
     #[error(transparent)]
-    Artifact(#[from] eredu_core::artifact::ArtifactError),
+    Artifact(#[from] oi_kit_inference_core::artifact::ArtifactError),
 
     /// Portable architecture, artifact, request, and mechanism admission failed.
     #[error(transparent)]
-    PreparationAdmission(#[from] eredu_core::PreparationAdmissionError),
+    PreparationAdmission(#[from] oi_kit_inference_core::PreparationAdmissionError),
 
     /// The selected realtime session lacks a required capability.
     #[error(transparent)]
-    SessionCapability(#[from] eredu_core::SessionCapabilityError),
+    SessionCapability(#[from] oi_kit_inference_core::SessionCapabilityError),
 
     /// Invalid backend-neutral cache identity, geometry, or state policy.
     #[error(transparent)]
-    CachePolicy(#[from] eredu_core::cache::CachePolicyError),
+    CachePolicy(#[from] oi_kit_inference_core::cache::CachePolicyError),
 
     /// Invalid reusable prompt-cache identity, schema, or catalog.
     #[error(transparent)]
-    PromptCache(#[from] eredu_core::cache::PromptCacheError),
+    PromptCache(#[from] oi_kit_inference_core::cache::PromptCacheError),
 
     /// Invalid composed architecture configuration or state usage.
     #[error("architecture model error: {0}")]
@@ -50,22 +50,22 @@ pub enum Error {
 
     /// An operation reported a neutral failure with its exact cause.
     #[error("{0}")]
-    Operation(#[from] eredu_core::BackendFailure),
+    Operation(#[from] oi_kit_inference_core::BackendFailure),
 
     /// Backend-neutral neural operator or parameter-topology failure.
     #[error(transparent)]
-    Neural(#[from] eredu_nn::Error),
+    Neural(#[from] oi_kit_inference_nn::Error),
 
     /// Invalid backend-neutral weight binding or offload-unit declaration.
     #[error(transparent)]
     ResidencyDeclaration(
-        #[from] eredu_core::residency::parameter_binding::ResidencyDeclarationError,
+        #[from] oi_kit_inference_core::residency::parameter_binding::ResidencyDeclarationError,
     ),
 
     /// Invalid backend-neutral bounded selection for a weight binding.
     #[error(transparent)]
     WeightBindingSelection(
-        #[from] eredu_core::residency::parameter_binding::WeightBindingSelectionError,
+        #[from] oi_kit_inference_core::residency::parameter_binding::WeightBindingSelectionError,
     ),
 
     /// Invalid module-to-checkpoint or resident-lease binding.
@@ -74,11 +74,11 @@ pub enum Error {
 
     /// Backend-neutral checkpoint catalog, mapping, or I/O failure.
     #[error(transparent)]
-    CheckpointStore(#[from] eredu_checkpoint::store::StoreError),
+    CheckpointStore(#[from] oi_kit_inference_checkpoint::store::StoreError),
 
     /// Backend-neutral SafeTensors shard discovery or path admission failed.
     #[error(transparent)]
-    CheckpointShards(#[from] eredu_checkpoint::safetensors::SafetensorsShardError),
+    CheckpointShards(#[from] oi_kit_inference_checkpoint::safetensors::SafetensorsShardError),
 
     /// MLX checkpoint tensor conversion or materialization failure.
     #[error(transparent)]
@@ -92,7 +92,7 @@ pub enum Error {
 
     /// Invalid architecture-independent offload planning request.
     #[error(transparent)]
-    Offload(#[from] eredu_core::residency::OffloadError),
+    Offload(#[from] oi_kit_inference_core::residency::OffloadError),
 
     /// Invalid or failed weight residency operation.
     #[error(transparent)]
@@ -118,7 +118,7 @@ pub enum Error {
 
     /// Invalid backend-neutral generation configuration or lifecycle state.
     #[error(transparent)]
-    Generation(#[from] eredu_core::generation::GenerationError),
+    Generation(#[from] oi_kit_inference_core::generation::GenerationError),
 
     /// Invalid or unsupported checkpoint quantization request.
     #[error("checkpoint quantization error: {0}")]
@@ -174,7 +174,7 @@ impl Error {
     pub(crate) fn before_model_mutation(
         error: impl Into<Box<dyn std::error::Error + Send + Sync>>,
     ) -> Self {
-        eredu_core::BackendFailure::from_boxed_error(error.into())
+        oi_kit_inference_core::BackendFailure::from_boxed_error(error.into())
             .with_model_state_preserved(true)
             .into()
     }
@@ -184,14 +184,14 @@ impl Error {
     }
 }
 
-impl From<eredu_core::parameters::ParameterError> for Error {
-    fn from(error: eredu_core::parameters::ParameterError) -> Self {
-        eredu_nn::Error::backend_source(error).into()
+impl From<oi_kit_inference_core::parameters::ParameterError> for Error {
+    fn from(error: oi_kit_inference_core::parameters::ParameterError) -> Self {
+        oi_kit_inference_nn::Error::backend_source(error).into()
     }
 }
 
-impl From<eredu_checkpoint::validation::StrictLoadFailure> for Error {
-    fn from(error: eredu_checkpoint::validation::StrictLoadFailure) -> Self {
+impl From<oi_kit_inference_checkpoint::validation::StrictLoadFailure> for Error {
+    fn from(error: oi_kit_inference_checkpoint::validation::StrictLoadFailure) -> Self {
         Self::StrictLoadValidation {
             missing: error.missing,
             unused: error.unused,
@@ -199,34 +199,34 @@ impl From<eredu_checkpoint::validation::StrictLoadFailure> for Error {
     }
 }
 
-impl From<eredu_checkpoint::recipe::RecipeError> for Error {
-    fn from(error: eredu_checkpoint::recipe::RecipeError) -> Self {
+impl From<oi_kit_inference_checkpoint::recipe::RecipeError> for Error {
+    fn from(error: oi_kit_inference_checkpoint::recipe::RecipeError) -> Self {
         Self::WeightRecipe(
             crate::backend::runtime::checkpoint::recipe::WeightRecipeError::Neutral(error),
         )
     }
 }
 
-impl From<eredu_checkpoint::Error> for Error {
-    fn from(error: eredu_checkpoint::Error) -> Self {
+impl From<oi_kit_inference_checkpoint::Error> for Error {
+    fn from(error: oi_kit_inference_checkpoint::Error) -> Self {
         Self::Quantization(error.to_string())
     }
 }
 
-impl From<eredu_core::TopologyError> for Error {
-    fn from(error: eredu_core::TopologyError) -> Self {
+impl From<oi_kit_inference_core::TopologyError> for Error {
+    fn from(error: oi_kit_inference_core::TopologyError) -> Self {
         Self::Parallel(error.to_string())
     }
 }
 
-impl From<eredu_core::scheduler::SchedulerError> for Error {
-    fn from(error: eredu_core::scheduler::SchedulerError) -> Self {
+impl From<oi_kit_inference_core::scheduler::SchedulerError> for Error {
+    fn from(error: oi_kit_inference_core::scheduler::SchedulerError) -> Self {
         Self::Parallel(error.to_string())
     }
 }
 
-impl From<eredu_core::speculative::SpeculativeDriverError<Exception>> for Error {
-    fn from(error: eredu_core::speculative::SpeculativeDriverError<Exception>) -> Self {
+impl From<oi_kit_inference_core::speculative::SpeculativeDriverError<Exception>> for Error {
+    fn from(error: oi_kit_inference_core::speculative::SpeculativeDriverError<Exception>) -> Self {
         Self::Exception(Exception::from_source(error))
     }
 }

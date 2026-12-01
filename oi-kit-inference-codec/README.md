@@ -1,7 +1,7 @@
-# eredu-codec
+# oi-kit-inference-codec
 
-`eredu-codec` contains backend-neutral neural-audio architectures used with
-Eredu's realtime speech models. Mimi checkpoint preparation validates the
+`oi-kit-inference-codec` contains backend-neutral neural-audio architectures used with
+oi-kit-inference's realtime speech models. Mimi checkpoint preparation validates the
 released SafeTensors catalog and produces exact neutral parameter recipes.
 `construct` materializes and atomically binds those recipes through any
 general `ParameterBackend`, returning the ordinary `Mimi<B::Tensor>` type.
@@ -18,14 +18,14 @@ decoder used by Moshi-family speech models. It supports:
 - stateful one-frame decoding for realtime playback.
 
 ```rust,no_run
-use eredu_codec::mimi::Mimi;
-use eredu_nn::Tensor;
+use oi_kit_inference_codec::mimi::Mimi;
+use oi_kit_inference_nn::Tensor;
 
 fn round_trip<T: Tensor>(
     mimi: &mut Mimi<T>,
     pcm: &T,
     context: &T::Context,
-) -> Result<T, eredu_codec::Error> {
+) -> Result<T, oi_kit_inference_codec::Error> {
     let tokens = mimi.encode(pcm, context)?;
     mimi.decode(&tokens, context)
 }
@@ -45,7 +45,7 @@ Executable Mimi benchmarks and PersonaPlex evaluation entry points select a
 backend's general parameter mechanisms and use this crate's neutral
 constructor. This crate has no concrete-backend feature or accelerator
 dependency. See the [PersonaPlex quantization evaluation
-guide](https://github.com/jbg/eredu/blob/main/eredu-evaluation/doc/personaplex-quantization.md).
+guide](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-evaluation/doc/personaplex-quantization.md).
 
 ## License
 

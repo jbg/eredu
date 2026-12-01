@@ -1,6 +1,6 @@
 //! Single-step selective recurrence; family equations remain in portable architectures.
 use crate::MlxTensor;
-use eredu_nn::{Error, SelectiveStateSpaceScanInput, SelectiveStateSpaceScanOutput};
+use oi_kit_inference_nn::{Error, SelectiveStateSpaceScanInput, SelectiveStateSpaceScanOutput};
 use safemlx::Stream;
 
 pub(crate) fn single_step(
@@ -9,7 +9,7 @@ pub(crate) fn single_step(
 ) -> Result<Option<SelectiveStateSpaceScanOutput<MlxTensor>>, Error> {
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     {
-        use eredu_nn::Tensor;
+        use oi_kit_inference_nn::Tensor;
         use safemlx::{
             fast::{CustomKernelConfig, MetalKernel},
             ops::{sum_axis, zeros},

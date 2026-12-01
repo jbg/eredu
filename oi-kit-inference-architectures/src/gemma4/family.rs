@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use eredu_core::InputModalities;
+use oi_kit_inference_core::InputModalities;
 use serde::Deserialize;
 
 use super::{
@@ -331,11 +331,10 @@ impl FamilyConfig {
     pub fn routed(
         &self,
         layer: usize,
-    ) -> Result<Option<&crate::gemma4::text::routed::Declaration>, eredu_nn::Error> {
-        self.routed
-            .get(layer)
-            .map(|s| s.as_ref())
-            .ok_or_else(|| eredu_nn::Error::backend("routed layer outside declared stack"))
+    ) -> Result<Option<&crate::gemma4::text::routed::Declaration>, oi_kit_inference_nn::Error> {
+        self.routed.get(layer).map(|s| s.as_ref()).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("routed layer outside declared stack")
+        })
     }
     pub(crate) fn routed_scopes(&self) -> &[Option<crate::gemma4::text::routed::Declaration>] {
         &self.routed
@@ -352,10 +351,10 @@ impl FamilyConfig {
     pub fn attention(
         &self,
         layer: usize,
-    ) -> Result<&crate::gemma4::text::specs::AttentionSpec, eredu_nn::Error> {
-        self.attention
-            .get(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("attention outside the declared Gemma stack"))
+    ) -> Result<&crate::gemma4::text::specs::AttentionSpec, oi_kit_inference_nn::Error> {
+        self.attention.get(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("attention outside the declared Gemma stack")
+        })
     }
     pub(crate) fn attention_scopes(&self) -> &[crate::gemma4::text::specs::AttentionSpec] {
         &self.attention
@@ -364,10 +363,10 @@ impl FamilyConfig {
     pub fn dense(
         &self,
         layer: usize,
-    ) -> Result<&crate::gemma4::text::specs::DenseSpec, eredu_nn::Error> {
-        self.dense
-            .get(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("dense layer outside the declared Gemma stack"))
+    ) -> Result<&crate::gemma4::text::specs::DenseSpec, oi_kit_inference_nn::Error> {
+        self.dense.get(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("dense layer outside the declared Gemma stack")
+        })
     }
     pub(crate) fn dense_scopes(&self) -> &[crate::gemma4::text::specs::DenseSpec] {
         &self.dense
@@ -376,10 +375,10 @@ impl FamilyConfig {
     pub fn block(
         &self,
         layer: usize,
-    ) -> Result<&crate::gemma4::text::specs::BlockSpec, eredu_nn::Error> {
-        self.blocks
-            .get(layer)
-            .ok_or_else(|| eredu_nn::Error::backend("block outside the declared Gemma stack"))
+    ) -> Result<&crate::gemma4::text::specs::BlockSpec, oi_kit_inference_nn::Error> {
+        self.blocks.get(layer).ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend("block outside the declared Gemma stack")
+        })
     }
     pub(crate) fn blocks(&self) -> &[crate::gemma4::text::specs::BlockSpec] {
         &self.blocks
@@ -709,13 +708,13 @@ impl FamilyConfig {
         self.pinned
             .validate_for(&self.text)
             .map_err(|e| FamilyConfigError::Invalid(e.to_string()))?;
-        use eredu_nn::DeclareLogicalParameters;
+        use oi_kit_inference_nn::DeclareLogicalParameters;
         let parameters = self
             .projectors
             .as_slice()
             .logical_parameters()
             .map_err(|e| FamilyConfigError::Invalid(e.to_string()))?;
-        eredu_nn::validate_logical_parameter_topology(&parameters)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
             .map_err(|e| FamilyConfigError::Invalid(e.to_string()))?;
         Ok(())
     }
@@ -755,7 +754,7 @@ impl FamilyConfig {
                 )
             },
         );
-        eredu_core::cache::derive_prompt_cache_architecture_fingerprint(
+        oi_kit_inference_core::cache::derive_prompt_cache_architecture_fingerprint(
             "gemma4-family",
             [
                 ("model_type", self.model_type.clone()),
@@ -832,8 +831,8 @@ fn validate_family_scopes(
     routed: &[Option<super::text::routed::Declaration>],
     projectors: &[super::media::ProjectionSpec],
 ) -> Result<(), FamilyConfigError> {
-    use eredu_nn::DeclareLogicalParameters;
-    let declarations = || -> Result<_, eredu_nn::Error> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
+    let declarations = || -> Result<_, oi_kit_inference_nn::Error> {
         let mut parameters = pinned.logical_parameters()?;
         parameters.extend(blocks.logical_parameters()?);
         parameters.extend(dense.logical_parameters()?);
@@ -872,6 +871,6 @@ fn validate_family_scopes(
     }));
     super::text::specs::validate_format_references(&parameters, routed, references)
         .map_err(|e| FamilyConfigError::Invalid(e.to_string()))?;
-    eredu_nn::validate_logical_parameter_topology(&parameters)
+    oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
         .map_err(|e| FamilyConfigError::Invalid(e.to_string()))
 }

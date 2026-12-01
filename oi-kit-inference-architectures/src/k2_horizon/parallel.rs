@@ -1,12 +1,14 @@
 //! K2 head, routed-bank, and shared-expert placement in the common decoder.
 use super::ModelArgs;
-use eredu_runtime::{MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole};
+use oi_kit_inference_runtime::{
+    MemberSharding, ParallelPlanError, ParameterGroupSpec, ParameterRole,
+};
 
 /// Complete physical parameter topology derived before any backend allocation.
 pub fn parameter_description(
     declaration: &super::Declaration,
-) -> Result<eredu_runtime::ArchitectureParameterDescription, ParallelPlanError> {
-    use eredu_nn::DeclareLogicalParameters;
+) -> Result<oi_kit_inference_runtime::ArchitectureParameterDescription, ParallelPlanError> {
+    use oi_kit_inference_nn::DeclareLogicalParameters;
     let args = declaration.args();
     let blocks = declaration
         .blocks()
@@ -25,13 +27,21 @@ pub fn parameter_description(
             role: ParameterRole,
             units: Option<usize>,
             spec: &dyn DeclareLogicalParameters,
-            sharding: impl FnMut(&eredu_nn::LogicalParameterDeclaration<'_>) -> MemberSharding,
+            sharding: impl FnMut(
+                &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+            ) -> MemberSharding,
         ) -> Result<ParameterGroupSpec, ParallelPlanError> {
             let mut declarations = spec
                 .logical_parameters()
                 .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
             declarations.sort_by(|a, b| a.parameter.id.as_str().cmp(b.parameter.id.as_str()));
-            eredu_runtime::logical_parameter_group(name, role, units, &declarations, sharding)
+            oi_kit_inference_runtime::logical_parameter_group(
+                name,
+                role,
+                units,
+                &declarations,
+                sharding,
+            )
         }
         let mut groups = vec![group(
             format!("{prefix}.mlp.gate"),
@@ -41,7 +51,7 @@ pub fn parameter_description(
             |_| MemberSharding::Replicated,
         )?];
         let experts = format!("{prefix}.mlp.experts");
-        let eredu_nn::GatedProductGroupLayout::Packed { gate_up, down } =
+        let oi_kit_inference_nn::GatedProductGroupLayout::Packed { gate_up, down } =
             routed.parameters.experts.layout()
         else {
             return Err(ParallelPlanError::InvalidGroup(
@@ -121,7 +131,7 @@ pub fn parameter_description(
 }
 
 impl crate::decoder::PartitionedConfig for ModelArgs {
-    fn restore_global_geometry(&mut self, global: &Self) -> Result<(), eredu_nn::Error> {
+    fn restore_global_geometry(&mut self, global: &Self) -> Result<(), oi_kit_inference_nn::Error> {
         self.retained_scopes = global.retained_scopes.clone();
         self.fields.num_attention_heads = global.num_attention_heads;
         self.fields.num_key_value_heads = global.num_key_value_heads;
@@ -134,7 +144,7 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
         Ok(())
     }
 
-    fn routed_bank_order(&self, layer: usize) -> Vec<eredu_runtime::RoutedBankId> {
+    fn routed_bank_order(&self, layer: usize) -> Vec<oi_kit_inference_runtime::RoutedBankId> {
         let mut order = Vec::new();
         if self.is_mova_layer(layer) {
             order.push(super::ExpertBank::AttentionValue.id());
@@ -148,8 +158,8 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
     fn routed_bank_tensor_reductions(
         &self,
         layer: usize,
-        bank: eredu_runtime::RoutedBankId,
-    ) -> Result<(usize, usize), eredu_nn::Error> {
+        bank: oi_kit_inference_runtime::RoutedBankId,
+    ) -> Result<(usize, usize), oi_kit_inference_nn::Error> {
         if bank == super::ExpertBank::AttentionValue.id() && self.is_mova_layer(layer) {
             // Value projections are complete output shards; only the subsequent
             // attention output projection is summed across tensor ranks.
@@ -161,7 +171,7 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
                 1 + usize::from(self.num_shared_experts > 0),
             ))
         } else {
-            Err(eredu_nn::Error::backend(
+            Err(oi_kit_inference_nn::Error::backend(
                 "K2 block does not invoke the selected bank",
             ))
         }
@@ -172,13 +182,13 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
         query_heads: i32,
         key_value_heads: i32,
         intermediate: i32,
-    ) -> Result<(), eredu_nn::Error> {
+    ) -> Result<(), oi_kit_inference_nn::Error> {
         if query_heads <= 0
             || key_value_heads <= 0
             || intermediate <= 0
             || query_heads % key_value_heads != 0
         {
-            return Err(eredu_nn::Error::backend(
+            return Err(oi_kit_inference_nn::Error::backend(
                 "local K2 geometry must contain complete positive GQA groups",
             ));
         }
@@ -192,17 +202,19 @@ impl crate::decoder::PartitionedConfig for ModelArgs {
     fn local_block_config(
         &self,
         layer: usize,
-        layout: &eredu_runtime::LocalModelLayout,
-    ) -> Result<Self, eredu_nn::Error> {
+        layout: &oi_kit_inference_runtime::LocalModelLayout,
+    ) -> Result<Self, oi_kit_inference_nn::Error> {
         let declaration = super::Declaration::new(self.clone())?;
         local_block_args(self, &declaration.block(layer)?, layer, layout)
-            .map_err(eredu_nn::Error::backend)
+            .map_err(oi_kit_inference_nn::Error::backend)
     }
 
     fn partition_parameter_description(
         &self,
-    ) -> Result<eredu_runtime::ArchitectureParameterDescription, eredu_runtime::ParallelPlanError>
-    {
+    ) -> Result<
+        oi_kit_inference_runtime::ArchitectureParameterDescription,
+        oi_kit_inference_runtime::ParallelPlanError,
+    > {
         parameter_description(
             &super::Declaration::new(self.clone())
                 .map_err(|e| ParallelPlanError::InvalidGroup(e.to_string()))?,
@@ -215,7 +227,7 @@ pub fn local_block_args(
     args: &ModelArgs,
     declaration: &super::specs::BlockSpec,
     layer: usize,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
 ) -> Result<ModelArgs, ParallelPlanError> {
     let prefix = format!("model.layers.{layer}");
     let tensor = |suffix: &str| {
@@ -288,13 +300,13 @@ pub fn local_block_args(
         local.value_output_start = 0;
         for placement in std::iter::once(values.placement()).chain(values.additional_placements()) {
             match placement {
-                eredu_runtime::TensorPlacement::Range { axis: 1, start, .. } => {
+                oi_kit_inference_runtime::TensorPlacement::Range { axis: 1, start, .. } => {
                     local.value_output_start = *start as i32
                 }
-                eredu_runtime::TensorPlacement::Shard { axis: 1, index, .. } => {
+                oi_kit_inference_runtime::TensorPlacement::Shard { axis: 1, index, .. } => {
                     local.value_output_start = *index as i32 * dimension
                 }
-                eredu_runtime::TensorPlacement::Indices { axis: 1, .. } => {
+                oi_kit_inference_runtime::TensorPlacement::Indices { axis: 1, .. } => {
                     return Err(ParallelPlanError::InvalidTensor(
                         "K2 value output rows must be contiguous complete heads".into(),
                     ));
@@ -310,24 +322,29 @@ pub fn local_block_args(
 /// A value expert retains the full hidden input and owns only its KV-head rows.
 pub fn expert_realization_plans(
     declaration: &super::Declaration,
-    topology: eredu_core::ParallelRankTopology,
-    layout: Option<&eredu_runtime::LocalModelLayout>,
+    topology: oi_kit_inference_core::ParallelRankTopology,
+    layout: Option<&oi_kit_inference_runtime::LocalModelLayout>,
 ) -> Result<
-    std::collections::BTreeMap<eredu_runtime::RoutedBankId, crate::routed_text::RoutedGroupedPlan>,
-    eredu_nn::Error,
+    std::collections::BTreeMap<
+        oi_kit_inference_runtime::RoutedBankId,
+        crate::routed_text::RoutedGroupedPlan,
+    >,
+    oi_kit_inference_nn::Error,
 > {
     let args = declaration.args();
     let blocks = declaration.blocks()?;
     use super::ExpertBank;
-    use eredu_nn::Error;
+    use oi_kit_inference_nn::Error;
     use std::collections::BTreeMap;
     if topology.tensor_parallel_size() > 1 && layout.is_none() {
         return Err(Error::backend(
             "tensor-parallel K2 expert planning requires its retained layout",
         ));
     }
-    let owner = eredu_runtime::ExecutionGroupId::new(crate::decoder::TEXT_DECODER_EXECUTION_GROUP)
-        .map_err(Error::backend)?;
+    let owner = oi_kit_inference_runtime::ExecutionGroupId::new(
+        crate::decoder::TEXT_DECODER_EXECUTION_GROUP,
+    )
+    .map_err(Error::backend)?;
     let mut plans = BTreeMap::new();
     for bank in [ExpertBank::FeedForward, ExpertBank::AttentionValue] {
         let count = |block: &super::specs::BlockSpec| match bank {
@@ -352,7 +369,7 @@ pub fn expert_realization_plans(
                 "K2 bank declarations have incompatible expert counts",
             ));
         }
-        let local_count = eredu_core::balanced_contiguous_range(
+        let local_count = oi_kit_inference_core::balanced_contiguous_range(
             global_count as usize,
             topology.expert_parallel_size(),
             topology.expert_parallel_rank(),
@@ -414,11 +431,11 @@ pub fn expert_realization_plans(
 /// Localizes both independent expert banks while retaining global routers.
 pub fn partition_local_routed_geometry(
     declaration: &super::Declaration,
-    layout: &eredu_runtime::LocalModelLayout,
+    layout: &oi_kit_inference_runtime::LocalModelLayout,
     owned_units: std::ops::Range<usize>,
-    topology: eredu_core::ParallelRankTopology,
+    topology: oi_kit_inference_core::ParallelRankTopology,
     plans: &std::collections::BTreeMap<
-        eredu_runtime::RoutedBankId,
+        oi_kit_inference_runtime::RoutedBankId,
         crate::routed_text::RoutedGroupedPlan,
     >,
 ) -> Result<crate::decoder::PartitionLocalGeometry<ModelArgs>, ParallelPlanError> {
@@ -439,7 +456,7 @@ pub fn partition_local_routed_geometry(
         owned_units,
         |args, layer, layout| {
             let mut local = local_block_args(args, &declaration.block(layer)?, layer, layout)
-                .map_err(eredu_nn::Error::backend)?;
+                .map_err(oi_kit_inference_nn::Error::backend)?;
             if args.is_sparse_layer(layer) {
                 local.fields.num_experts = plans[&super::ExpertBank::FeedForward.id()]
                     .local_global_group_indices()

@@ -1,6 +1,6 @@
 //! Shard-layout-independent identity of exact GGUF metadata and encoded tensors.
 use crate::artifact::{ArtifactFile, ArtifactFingerprintError, ArtifactFingerprintSource};
-use eredu_gguf::{Checkpoint, MetadataArray, MetadataValue};
+use oi_kit_inference_gguf::{Checkpoint, MetadataArray, MetadataValue};
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -16,7 +16,7 @@ pub enum GgufFingerprintError {
     Artifact(#[from] ArtifactFingerprintError),
     /// The retained GGUF catalog is invalid.
     #[error(transparent)]
-    Catalog(#[from] eredu_gguf::Error),
+    Catalog(#[from] oi_kit_inference_gguf::Error),
     /// A bounded encoded payload read failed.
     #[error("cannot fingerprint GGUF payload {path:?}")]
     Io {
@@ -46,7 +46,7 @@ pub fn fingerprint_gguf_catalog(checkpoint: &Checkpoint) -> Result<[u8; 32], Ggu
     // The catalog can predate this call. Match current headers to the retained
     // descriptors before using their absolute encoded ranges.
     for shard in checkpoint.shards() {
-        let reader = eredu_gguf::Reader::open(shard.path())?;
+        let reader = oi_kit_inference_gguf::Reader::open(shard.path())?;
         let metadata_matches = if shard.split_no() == 0 {
             reader
                 .metadata()
@@ -79,14 +79,14 @@ pub fn fingerprint_gguf_catalog(checkpoint: &Checkpoint) -> Result<[u8; 32], Ggu
                 .eq(shard.tensors().iter().map(|tensor| tensor.descriptor()))
             || !metadata_matches
         {
-            return Err(eredu_gguf::Error::InvalidHeader(
+            return Err(oi_kit_inference_gguf::Error::InvalidHeader(
                 "GGUF source header changed since catalog admission".into(),
             )
             .into());
         }
     }
     let mut digest = Sha256::new();
-    digest.update(b"eredu.gguf.catalog.v1\0");
+    digest.update(b"oi-kit-inference.gguf.catalog.v1\0");
     let metadata: Vec<_> = checkpoint
         .metadata()
         .iter()
@@ -123,8 +123,8 @@ pub fn fingerprint_gguf_catalog(checkpoint: &Checkpoint) -> Result<[u8; 32], Ggu
             .find(|shard| shard.path() == path)
             .expect("materializer retains a catalog shard");
         digest.update([match shard.endian() {
-            eredu_gguf::Endian::Little => 0,
-            eredu_gguf::Endian::Big => 1,
+            oi_kit_inference_gguf::Endian::Little => 0,
+            oi_kit_inference_gguf::Endian::Big => 1,
         }]);
         let io_error = |source| GgufFingerprintError::Io {
             path: path.to_path_buf(),
@@ -243,7 +243,7 @@ fn array_hash(digest: &mut Sha256, value: &MetadataArray) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eredu_gguf::{GgmlType, TensorInput, Writer, WriterOptions};
+    use oi_kit_inference_gguf::{GgmlType, TensorInput, Writer, WriterOptions};
     use std::{collections::BTreeMap, path::Path};
 
     #[test]

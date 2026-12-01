@@ -1,18 +1,18 @@
 //! Native tool calling through the public semantic API.
 //!
 //! Run with a target checkpoint and, optionally, an external Gemma 4 assistant:
-//! `cargo run -p eredu --example native_tool_calling -- TARGET [DRAFTER]`.
+//! `cargo run -p oi-kit-inference --example native_tool_calling -- TARGET [DRAFTER]`.
 
 mod device_selection;
 
-use eredu_backend_mlx::MlxBackendFactory;
+use oi_kit_inference_backend_mlx::MlxBackendFactory;
 use std::env;
 
-use eredu::{
+use oi_kit_inference::{
     api::{GenerationRequest, LoadedModel, PreparedChatGenerationSettings, PreparedChatInput},
     runtime::chat::{ChatTemplateRequest, NativeToolSupport, ParallelToolCallPolicy, ToolChoice},
 };
-use eredu_core::{
+use oi_kit_inference_core::{
     DraftPlacementPlan, DraftingPlan, ExecutionPlan, GenerationCancellationToken,
     GenerationConfigOverrides, SemanticEvent,
 };
@@ -30,10 +30,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?);
     if let Some(path) = &drafter_path {
         plan = plan.with_drafting(DraftingPlan::External {
-            residency: eredu_core::ResidencyPlan::FullyResident,
+            residency: oi_kit_inference_core::ResidencyPlan::FullyResident,
             model: path.clone(),
             placement: DraftPlacementPlan::Device {
-                device: eredu_core::DevicePlan::new("mlx", "cpu:0")?,
+                device: oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0")?,
             },
             max_draft_tokens: 3,
             lookahead: true,
@@ -87,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut events = Vec::<SemanticEvent>::new();
     let output = session.generate(GenerationRequest {
-        output_mode: eredu::api::OutputMode::Semantic,
+        output_mode: oi_kit_inference::api::OutputMode::Semantic,
         control_handle: None,
         input: PreparedChatInput::rendered_prompt(&prepared),
         settings,

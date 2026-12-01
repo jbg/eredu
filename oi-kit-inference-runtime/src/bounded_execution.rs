@@ -4,7 +4,7 @@
 //! exact mechanisms and rejects insufficient byte allowances before construction.
 pub mod units;
 
-use eredu_core::cache::append_stream::AppendStreamLimits;
+use oi_kit_inference_core::cache::append_stream::AppendStreamLimits;
 
 use crate::{ParameterBankLoadOptions, RowLookupLimits};
 
@@ -307,9 +307,9 @@ impl BoundedExecutionPolicy {
 mod tests {
     use super::*;
     use crate::{NormalizedLoadRequest, ParallelLoadRequest, PipelineWireContract};
-    use eredu_core::communication::CommunicationCompletionPolicy;
-    use eredu_core::communication::PipelineActivationDtype;
-    use eredu_core::{
+    use oi_kit_inference_core::communication::CommunicationCompletionPolicy;
+    use oi_kit_inference_core::communication::PipelineActivationDtype;
+    use oi_kit_inference_core::{
         residency::OffloadConfig, CompletionCancellationMode, ParallelRankTopology,
         ParallelTopology,
     };

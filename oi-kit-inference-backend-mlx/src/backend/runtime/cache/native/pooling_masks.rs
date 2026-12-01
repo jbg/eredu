@@ -1,7 +1,7 @@
 //! MLX comparison kernels over admitted pooling visibility.
 
-use eredu_core::{cache::mechanisms::PoolingCacheStorage, BackendFailure};
-use eredu_nn::attention_mask::{LocalWindowVisibility, PooledWindowVisibility};
+use oi_kit_inference_core::{cache::mechanisms::PoolingCacheStorage, BackendFailure};
+use oi_kit_inference_nn::attention_mask::{LocalWindowVisibility, PooledWindowVisibility};
 use safemlx::{error::Exception, Array, Stream};
 
 use super::MlxCacheBackend;

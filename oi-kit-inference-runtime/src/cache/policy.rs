@@ -2,7 +2,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use eredu_core::residency::CacheEvictionPolicy;
+use oi_kit_inference_core::residency::CacheEvictionPolicy;
 
 use super::{CachePoolError, CachePoolLimits, CacheResidencyPool};
 

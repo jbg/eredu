@@ -1,13 +1,13 @@
 # NemotronLabs VoiceChat component and artifact validation
 
-`eredu_architectures::voicechat` provides portable configuration, checkpoint
+`oi_kit_inference_architectures::voicechat` provides portable configuration, checkpoint
 schemas, canonical source recipes, retained component sources, host PCM/mel
 scheduling, causal perception, RNNT neural prediction/joint execution and shared
 Nemotron input/readout components, composed cached EAR-TTS generation, character
 conditioning, fixed-Aria prompt preparation and codec residual quantization.
 Prepared speech materialization binds individual learned units and consumes them
 into the components used by the coupled executor, retaining their bound weights.
-`eredu_codec::ear` supplies finite STFT/ConvNeXt waveform encoding and the
+`oi_kit_inference_codec::ear` supplies finite STFT/ConvNeXt waveform encoding and the
 ConvNeXt/ISTFT code-to-waveform decoder. The shared architecture registry
 recognizes nested NeMo and component-based VoiceChat configurations and complete
 `nemotron_voicechat` GGUF metadata as realtime VoiceChat. Generic realtime
@@ -23,7 +23,7 @@ measurements have the explicit precision, workload and timing scope below.
 
 ## Realtime audio, WAV and recorded tool responses
 
-`eredu audio realtime` consumes mono 16 kHz WAV input through
+`oi-kit-inference audio realtime` consumes mono 16 kHz WAV input through
 `BoundVoiceChatSession`, writes mono 22.05 kHz float32 speech and records committed
 frame, agent-text, transcription, tool and turn events as JSONL. PCM and output
 delivery are bounded. Speech sample offsets are contiguous in the output WAV;
@@ -130,7 +130,7 @@ uses actual MLX mechanism facts with device storage. `device="gpu"` requires a
 compiled, available accelerator.
 
 ```sh
-CARGO_INCREMENTAL=0 cargo run -p eredu-cli --no-default-features --features mlx,realtime -- realtime --offline --no-playback --config voicechat.json --input conversation.wav \
+CARGO_INCREMENTAL=0 cargo run -p oi-kit-inference-cli --no-default-features --features mlx,realtime -- realtime --offline --no-playback --config voicechat.json --input conversation.wav \
   --output speech.wav --events events.jsonl --script responses.json \
   --chunk-samples 640 --tail-frames 200 --max-steps 100000
 ```
@@ -303,5 +303,5 @@ text/audio tokens and drained waveform output. Component equations and extracted
 NVIDIA methods do not establish that result.
 
 Pinned NVIDIA source identities are retained in
-[`sources.json`](../eredu-evaluation/fixtures/voicechat/sources.json). Checkpoint
+[`sources.json`](../oi-kit-inference-evaluation/fixtures/voicechat/sources.json). Checkpoint
 payloads, PCM, waveform outputs and score traces stay outside the tracked tree.

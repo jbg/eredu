@@ -1,7 +1,7 @@
 //! Pipeline entry and exit retain the ordinary request and global unit identities.
 use super::super::input::RequestBoundary;
 use super::*;
-use eredu_runtime::{
+use oi_kit_inference_runtime::{
     ActivationObserver, ComponentEquations, ComponentPartitionContext, LayerRuntimeState,
     LayeredForwardState, LayeredPartitionInput, LayeredPartitionOutput, ParallelComponentKernel,
     PartitionComponentKernel, PartitionState, PipelineComponentKernel, TextComponentKernel,
@@ -13,8 +13,8 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
         &self,
         unit: usize,
         routed: bool,
-    ) -> Result<eredu_runtime::RoutedTensorReductions, Error> {
-        use eredu_runtime::{
+    ) -> Result<oi_kit_inference_runtime::RoutedTensorReductions, Error> {
+        use oi_kit_inference_runtime::{
             RoutedTensorDimension as Dimension, RoutedTensorReduction as Reduction,
             RoutedTensorReductions,
         };
@@ -130,7 +130,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
 
 impl<B, S> PartitionComponentKernel<B, S> for TargetKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
 {
@@ -138,8 +138,8 @@ where
     fn partition_observation_hooks(
         &self,
         _: bool,
-    ) -> eredu_runtime::inspection::ObservationHookSupport {
-        eredu_runtime::inspection::ObservationHookSupport::internal(true, true, true)
+    ) -> oi_kit_inference_runtime::inspection::ObservationHookSupport {
+        oi_kit_inference_runtime::inspection::ObservationHookSupport::internal(true, true, true)
             .with_routed_units(true)
     }
     fn boundary_schema(&self) -> Result<Self::Boundary, Error> {
@@ -157,7 +157,7 @@ where
             mask,
             state,
             selected,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
     fn begin_partition_observed<O>(
@@ -237,13 +237,13 @@ where
             owns_output,
             parallel,
             context,
-            &mut eredu_runtime::NoopObserver,
+            &mut oi_kit_inference_runtime::NoopObserver,
         )
     }
 }
 impl<B, S> PipelineComponentKernel<B, S> for TargetKernel<B>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend + DistributedNeuralBackend,
     S: LayerRuntimeState<B>,
     S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
 {
@@ -271,7 +271,9 @@ where
         let parallel = selected.parallel;
         let context = selected.native;
         let expected = expected.ok_or_else(|| {
-            eredu_nn::Error::backend("this pipeline architecture requires selected state geometry")
+            oi_kit_inference_nn::Error::backend(
+                "this pipeline architecture requires selected state geometry",
+            )
         })?;
         self.validate_partition_entry(state, expected, first_state_ordinal, parallel)?;
         match incoming {
@@ -295,9 +297,9 @@ where
     }
     fn routed_tensor_reductions(
         &self,
-        address: eredu_runtime::ExecutionUnitAddress,
+        address: oi_kit_inference_runtime::ExecutionUnitAddress,
         routed: bool,
-    ) -> Result<eredu_runtime::RoutedTensorReductions, Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedTensorReductions, Error> {
         self.routed_tensor_reductions(address.index(), routed)
     }
 }

@@ -10,9 +10,9 @@ pub enum PlannedResidentBank {
     /// Selected activated projections with owned output rows.
     Linear {
         /// Group owning the logical invocations.
-        owner_group: eredu_runtime::ExecutionGroupId,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
         /// Selected local projection geometry.
-        plan: ExpertRealizationPlan<eredu_nn::GroupedLinearSpec>,
+        plan: ExpertRealizationPlan<oi_kit_inference_nn::GroupedLinearSpec>,
         /// Route cardinality per logical invocation.
         routes_by_unit: BTreeMap<usize, usize>,
     },
@@ -125,7 +125,7 @@ where
         bytes: BTreeMap<ParameterBankKey, u64>,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
     ) -> Result<Self, RoutedTextExecutionError> {
         let routes = selected
             .plan
@@ -174,7 +174,7 @@ where
         selected: SelectedRoutedBank,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
     ) -> Result<Self, RoutedTextExecutionError> {
         let SelectedRoutedBank {
             owner_group,
@@ -246,7 +246,8 @@ where
     }
 }
 
-impl<B, Bank> eredu_runtime::executable_binding::routed_session::RoutedBankObservation<B, Bank>
+impl<B, Bank>
+    oi_kit_inference_runtime::executable_binding::routed_session::RoutedBankObservation<B, Bank>
     for PlannedResidentBank
 where
     B: GroupedNeuralBackend,
@@ -264,7 +265,7 @@ where
 }
 
 impl<B, Bank, Movement>
-    eredu_runtime::executable_binding::routed_session::RoutedBankObservation<B, Bank>
+    oi_kit_inference_runtime::executable_binding::routed_session::RoutedBankObservation<B, Bank>
     for PlannedAddressableBank<B, Bank, Movement>
 where
     B: GroupedNeuralBackend,
@@ -294,13 +295,13 @@ where
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         match self {
             Self::Gated(p) => ParameterProvider::<B>::forward_compact_grouped_uncombined(
                 p, resident, request, context,
             ),
-            _ => Err(eredu_nn::Error::backend_source(
-                eredu_nn::UncombinedGroupedOutputUnavailable,
+            _ => Err(oi_kit_inference_nn::Error::backend_source(
+                oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
     }
@@ -310,13 +311,13 @@ where
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         match self {
             Self::Gated(p) => {
                 ParameterProvider::<B>::forward_grouped_uncombined(p, resident, request, context)
             }
-            _ => Err(eredu_nn::Error::backend_source(
-                eredu_nn::UncombinedGroupedOutputUnavailable,
+            _ => Err(oi_kit_inference_nn::Error::backend_source(
+                oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
     }
@@ -413,7 +414,7 @@ where
                 }
                 if request.unit_observer.is_some() {
                     return Err(RoutedTextExecutionError::Contract(
-                        eredu_nn::GroupedUnitError::Unavailable.to_string(),
+                        oi_kit_inference_nn::GroupedUnitError::Unavailable.to_string(),
                     ));
                 }
                 resident
@@ -438,13 +439,13 @@ where
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         match self {
             Self::Gated(p) => ParameterProvider::<B>::forward_compact_grouped_uncombined(
                 p, resident, request, context,
             ),
-            _ => Err(eredu_nn::Error::backend_source(
-                eredu_nn::UncombinedGroupedOutputUnavailable,
+            _ => Err(oi_kit_inference_nn::Error::backend_source(
+                oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
     }
@@ -454,13 +455,13 @@ where
         resident: &mut B::GatedProductGroups,
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<B::Tensor, eredu_nn::Error> {
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         match self {
             Self::Gated(p) => {
                 ParameterProvider::<B>::forward_grouped_uncombined(p, resident, request, context)
             }
-            _ => Err(eredu_nn::Error::backend_source(
-                eredu_nn::UncombinedGroupedOutputUnavailable,
+            _ => Err(oi_kit_inference_nn::Error::backend_source(
+                oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
     }
@@ -539,8 +540,10 @@ where
     }
 }
 
-impl eredu_runtime::executable_binding::routed_session::RoutedBankBinding for SelectedRoutedBank {
-    fn addressable_members(&self) -> &[eredu_runtime::AddressableBankMember] {
+impl oi_kit_inference_runtime::executable_binding::routed_session::RoutedBankBinding
+    for SelectedRoutedBank
+{
+    fn addressable_members(&self) -> &[oi_kit_inference_runtime::AddressableBankMember] {
         self.addressable_members()
     }
 
@@ -560,7 +563,7 @@ impl eredu_runtime::executable_binding::routed_session::RoutedBankBinding for Se
         self,
         bank: Bank,
         movement: Movement,
-        options: eredu_runtime::ParameterBankLoadOptions,
+        options: oi_kit_inference_runtime::ParameterBankLoadOptions,
     ) -> Result<Self::Addressable<B, Bank, Movement>, RoutedTextExecutionError>
     where
         B: GroupedNeuralBackend,
@@ -576,7 +579,7 @@ impl eredu_runtime::executable_binding::routed_session::RoutedBankBinding for Se
 impl RoutedBankRequirements {
     /// Validates one bank's equation, ownership, addressable catalog, and route counts.
     pub fn new(
-        owner_group: eredu_runtime::ExecutionGroupId,
+        owner_group: oi_kit_inference_runtime::ExecutionGroupId,
         plan: RoutedGroupedPlan,
         catalog: ExpertResidencyCatalog,
         routes_by_unit: BTreeMap<usize, usize>,
@@ -614,9 +617,9 @@ impl RoutedBankRequirements {
 impl RoutedTextRequirements {
     /// Admits an identified collection against the exact text parameter topology and sources.
     pub fn new(
-        text: eredu_runtime::ReplicatedTextRequirements,
+        text: oi_kit_inference_runtime::ReplicatedTextRequirements,
         banks: impl IntoIterator<Item = (RoutedBankId, RoutedBankRequirements)>,
-        source: &(impl eredu_checkpoint::recipe::RecipeCatalog + ?Sized),
+        source: &(impl oi_kit_inference_checkpoint::recipe::RecipeCatalog + ?Sized),
     ) -> Result<Self, RoutedTextRequirementsError> {
         let mut admitted = BTreeMap::new();
         let mut operations = BTreeSet::new();
@@ -639,7 +642,9 @@ impl RoutedTextRequirements {
                         &bank.catalog,
                         source,
                     )?;
-                    operations.insert(eredu_runtime::GroupedOperationRequirement::GatedProduct);
+                    operations.insert(
+                        oi_kit_inference_runtime::GroupedOperationRequirement::GatedProduct,
+                    );
                 }
                 RoutedGroupedPlan::Relu2(plan) => {
                     validate_catalog_parameter_topology::<Relu2Operation>(
@@ -648,7 +653,7 @@ impl RoutedTextRequirements {
                         &bank.catalog,
                         source,
                     )?;
-                    operations.insert(eredu_runtime::GroupedOperationRequirement::Relu2);
+                    operations.insert(oi_kit_inference_runtime::GroupedOperationRequirement::Relu2);
                 }
                 RoutedGroupedPlan::Linear(plan) => {
                     validate_catalog_parameter_topology::<LinearOperation>(
@@ -657,7 +662,8 @@ impl RoutedTextRequirements {
                         &bank.catalog,
                         source,
                     )?;
-                    operations.insert(eredu_runtime::GroupedOperationRequirement::Linear);
+                    operations
+                        .insert(oi_kit_inference_runtime::GroupedOperationRequirement::Linear);
                 }
             }
             if admitted.insert(id, bank).is_some() {
@@ -679,9 +685,9 @@ impl RoutedTextRequirements {
     }
 }
 
-impl<B> eredu_runtime::TensorParallelParameterProvider<B> for PlannedResidentBank
+impl<B> oi_kit_inference_runtime::TensorParallelParameterProvider<B> for PlannedResidentBank
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
 {
     fn forward_compact_grouped_uncombined_tensor_parallel(
         &mut self,
@@ -689,10 +695,13 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(eredu_nn::Error::backend_source(eredu_nn::UncombinedGroupedOutputUnavailable)),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
+            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 
@@ -702,10 +711,13 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(eredu_nn::Error::backend_source(eredu_nn::UncombinedGroupedOutputUnavailable)),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
+            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 
@@ -715,15 +727,16 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         match self {
             Self::Gated(p) => {
-                eredu_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
+                oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
                     p, resident, request, partitions, context,
                 )
             }
             Self::Relu2(p) => {
-                eredu_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
+                oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
                     p, resident, request, partitions, context,
                 )
             }
@@ -738,10 +751,11 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
-            Self::Relu2(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
+            Self::Relu2(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
             Self::Linear { .. } => Err(RoutedTextExecutionError::Contract("selected linear bank received a feed-forward partial invocation".into())),
         }
     }
@@ -751,19 +765,20 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
-            Self::Relu2(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
+            Self::Relu2(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
             Self::Linear { .. } => Err(RoutedTextExecutionError::Contract("selected linear bank received a feed-forward partial invocation".into())),
         }
     }
 }
 
-impl<B, Bank, Movement> eredu_runtime::TensorParallelParameterProvider<B>
+impl<B, Bank, Movement> oi_kit_inference_runtime::TensorParallelParameterProvider<B>
     for PlannedAddressableBank<B, Bank, Movement>
 where
-    B: eredu_nn::TensorParallelGroupedNeuralBackend,
+    B: oi_kit_inference_nn::TensorParallelGroupedNeuralBackend,
     Bank: AddressableGroupedBank<B>,
     Bank::Error: std::fmt::Display,
     Movement: IndexedMovement<B>,
@@ -775,10 +790,13 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(eredu_nn::Error::backend_source(eredu_nn::UncombinedGroupedOutputUnavailable)),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
+            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 
@@ -788,10 +806,13 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, eredu_nn::Error> {
+    ) -> Result<
+        oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>,
+        oi_kit_inference_nn::Error,
+    > {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(eredu_nn::Error::backend_source(eredu_nn::UncombinedGroupedOutputUnavailable)),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
+            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 
@@ -801,15 +822,16 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         match self {
             Self::Gated(p) => {
-                eredu_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
+                oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
                     p, resident, request, partitions, context,
                 )
             }
             Self::Relu2(p) => {
-                eredu_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
+                oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_tensor_parallel(
                     p, resident, request, partitions, context,
                 )
             }
@@ -824,10 +846,11 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
-            Self::Relu2(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
+            Self::Relu2(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_tensor_parallel(p, resident, request, partitions, context),
             Self::Linear(_) => Err(RoutedTextExecutionError::Contract("selected linear bank received a feed-forward partial invocation".into())),
         }
     }
@@ -837,10 +860,11 @@ where
         request: RoutedExpertRequest<'_, '_, B::Tensor>,
         partitions: usize,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<eredu_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error> {
+    ) -> Result<oi_kit_inference_runtime::RoutedExpertTensorParallelOutput<B::Tensor>, Self::Error>
+    {
         match self {
-            Self::Gated(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
-            Self::Relu2(p) => eredu_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
+            Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
+            Self::Relu2(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_relu2_routed_tensor_parallel(p, resident, request, partitions, context),
             Self::Linear(_) => Err(RoutedTextExecutionError::Contract("selected linear bank received a feed-forward partial invocation".into())),
         }
     }

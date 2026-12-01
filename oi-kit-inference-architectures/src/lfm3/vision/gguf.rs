@@ -2,15 +2,15 @@
 
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     gguf_store::GgufWeightStore,
     recipe::{DerivedWeightRecipe, RecipeCatalog},
     schema::{CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint, GgufTypeConstraint},
     store::{SharedCheckpointSource, TensorSelection},
     validation::{resolve_gguf_plan, ResolvedCheckpointPlan},
 };
-use eredu_gguf::{Checkpoint, GgmlType, MetadataValue};
-use eredu_nn::Error;
+use oi_kit_inference_gguf::{Checkpoint, GgmlType, MetadataValue};
+use oi_kit_inference_nn::Error;
 
 use super::{Declaration, VisionUnit};
 
@@ -206,7 +206,9 @@ pub(super) fn retain_decision_projector(
     audio: Option<&crate::lfm3::audio::Declaration>,
     omni: bool,
     max_cached_readers: usize,
-    prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+    prepared_cache: Option<
+        &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+    >,
 ) -> Result<
     (
         Declaration,
@@ -249,7 +251,9 @@ fn retain_vision(
     declaration: &Declaration,
     plan: GgufCheckpointPlan,
     max_cached_readers: usize,
-    prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+    prepared_cache: Option<
+        &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+    >,
 ) -> Result<
     (
         Declaration,
@@ -366,7 +370,7 @@ pub(crate) fn vl_backbone_plan(
                 [1],
                 GgufTypeConstraint::Exact(GgmlType::F32),
             );
-            input.role = eredu_checkpoint::schema::TensorRole::ArtifactMetadata;
+            input.role = oi_kit_inference_checkpoint::schema::TensorRole::ArtifactMetadata;
             companions.push(input);
         }
     }
@@ -482,7 +486,9 @@ fn retain(
     plan: &GgufCheckpointPlan,
     translate: impl FnMut(&str) -> String,
     max_cached_readers: usize,
-    prepared_cache: Option<&eredu_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
+    prepared_cache: Option<
+        &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
+    >,
 ) -> Result<SharedCheckpointSource, Error> {
     let mapping = checkpoint
         .translated_outputs(translate)

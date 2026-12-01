@@ -1,8 +1,8 @@
 //! Published codec codebook aliases and scalar storage over codec-owned declarations.
 use super::{Component, ReleasedTensor, SplitTensor, Transform};
 use crate::voicechat::codec::CodecDeclarations;
-use eredu_gguf::GgmlType;
-use eredu_nn::DeclareLogicalParameters;
+use oi_kit_inference_gguf::GgmlType;
+use oi_kit_inference_nn::DeclareLogicalParameters;
 use std::collections::BTreeMap;
 pub(super) fn released(
     out: &mut Vec<ReleasedTensor>,

@@ -7,11 +7,15 @@ pub struct MlxRealtimeExecutionContext {
     world_group: Option<Arc<Group>>,
 }
 
-impl From<eredu_core::realtime_mechanisms::RealtimeContexts<crate::native::ExecutionContext>>
-    for MlxRealtimeExecutionContext
+impl
+    From<
+        oi_kit_inference_core::realtime_mechanisms::RealtimeContexts<
+            crate::native::ExecutionContext,
+        >,
+    > for MlxRealtimeExecutionContext
 {
     fn from(
-        contexts: eredu_core::realtime_mechanisms::RealtimeContexts<
+        contexts: oi_kit_inference_core::realtime_mechanisms::RealtimeContexts<
             crate::native::ExecutionContext,
         >,
     ) -> Self {
@@ -74,18 +78,18 @@ impl MlxRealtimeExecutionContext {
     pub fn validate_execution(
         &self,
         queue: &MlxRealtimeQueue,
-    ) -> Result<(), eredu_core::BackendFailure> {
+    ) -> Result<(), oi_kit_inference_core::BackendFailure> {
         let device = queue
             .stream
             .get_device()
-            .map_err(eredu_core::BackendFailure::from_error)?;
+            .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         crate::backend::validate_native_execution_target(
             &device,
             queue.world.as_deref().map(Group::native_group),
             &self.stream,
             self.world_group.as_deref().map(Group::native_group),
         )
-        .map_err(eredu_core::BackendFailure::from_error)
+        .map_err(oi_kit_inference_core::BackendFailure::from_error)
     }
 }
 
@@ -106,7 +110,7 @@ impl MlxRealtimeSupport {
 impl RealtimeLoadSupport for MlxRealtimeSupport {
     fn independent_state_support(
         &self,
-    ) -> &impl eredu_core::preparation::ReplicatedTextMechanismSupport {
+    ) -> &impl oi_kit_inference_core::preparation::ReplicatedTextMechanismSupport {
         &crate::composition::mlx::replicated_text::MlxReplicatedTextSupport { metal: false }
     }
 }
@@ -114,7 +118,7 @@ impl RealtimeLoadSupport for MlxRealtimeSupport {
 impl RealtimeMechanismSupport for MlxRealtimeSupport {
     fn facts(&self) -> RealtimeMechanismFacts {
         RealtimeMechanismFacts::new(
-            eredu_nn::NeuralOperatorCapabilities::NONE,
+            oi_kit_inference_nn::NeuralOperatorCapabilities::NONE,
             mlx_realtime_mechanisms(self.collectives_supported),
             [
                 WeightResidencyMechanism::Resident,
@@ -126,7 +130,7 @@ impl RealtimeMechanismSupport for MlxRealtimeSupport {
                 CompletionCancellationMode::QuarantineUntilComplete,
             ])
             .expect("MLX quarantine completion capability is valid"),
-            eredu_core::SessionCapabilities::new(true, true, false),
+            oi_kit_inference_core::SessionCapabilities::new(true, true, false),
         )
         .with_state_lifecycle(
             StateLifecycleCapabilities::new()
@@ -221,7 +225,7 @@ pub struct MlxRealtimeBinding<'a> {
 }
 
 impl<'a>
-    eredu_core::realtime_mechanisms::RealtimeBindingMechanisms<
+    oi_kit_inference_core::realtime_mechanisms::RealtimeBindingMechanisms<
         crate::backend::nn::shared::MlxNeuralBackend,
     > for MlxRealtimeBinding<'a>
 {
@@ -258,7 +262,9 @@ impl<'a>
 
     fn realize_rank(
         &self,
-        prepared: eredu_core::communication::WorldCommunicationBinding<Self::CommunicationSetup>,
+        prepared: oi_kit_inference_core::communication::WorldCommunicationBinding<
+            Self::CommunicationSetup,
+        >,
     ) -> Result<Self::Rank, Error> {
         crate::backend::MlxDistributedSession::from_prepared(prepared)
     }

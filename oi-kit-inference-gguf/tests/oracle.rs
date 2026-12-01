@@ -1,4 +1,6 @@
-use eredu_gguf::{convert_affine, ConvertedTensor, Endian, GgmlType, Reader, TensorInput, Writer};
+use oi_kit_inference_gguf::{
+    convert_affine, ConvertedTensor, Endian, GgmlType, Reader, TensorInput, Writer,
+};
 use std::collections::BTreeMap;
 use std::io::Cursor;
 
@@ -147,7 +149,7 @@ fn q5_block(ty: GgmlType, scale: f32, bias: f32, codes: &[u8; 32]) -> Vec<u8> {
     block
 }
 
-fn read_q5(ty: GgmlType, blocks: &[Vec<u8>]) -> eredu_gguf::AffineTensor {
+fn read_q5(ty: GgmlType, blocks: &[Vec<u8>]) -> oi_kit_inference_gguf::AffineTensor {
     let raw: Vec<u8> = blocks.iter().flatten().copied().collect();
     let mut file = Cursor::new(Vec::new());
     Writer::default()

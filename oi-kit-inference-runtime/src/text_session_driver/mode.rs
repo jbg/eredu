@@ -7,8 +7,8 @@ use crate::{
         SharedBackboneExecutionPolicy, SharedBackboneMechanisms, SharedBackboneTransaction,
     },
 };
-use eredu_core::refinement::RefinementBackend;
-use eredu_core::{
+use oi_kit_inference_core::refinement::RefinementBackend;
+use oi_kit_inference_core::{
     decoding::DecodingMode,
     generation::{GenerationError, SpeculativeSchedulerOptions},
     refinement::{GenerationPhase, RefinementPolicy},
@@ -68,7 +68,7 @@ impl<S: 'static, N> TextSessionDriver<S, N> {
         R: RefinementBackend,
         R::RandomState: Clone,
         M: SharedBackboneMechanisms<Model = N::Executable>
-            + eredu_core::backend::CommittedTokenReadback<T, R::Token, M::Queue, M::Error>
+            + oi_kit_inference_core::backend::CommittedTokenReadback<T, R::Token, M::Queue, M::Error>
             + 'static,
         B::Error: From<M::Error> + From<GenerationError> + From<SpeculativeDriverError<M::Error>>,
     {

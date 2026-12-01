@@ -1,12 +1,12 @@
 //! Released shared-backbone comparison against the pinned NVIDIA implementation.
-use eredu_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext;
+use oi_kit_inference_backend_mlx::backend::runtime::checkpoint::store::MlxParameterMaterializationContext;
 #[path = "support/layerwise_bindings.rs"]
 mod layerwise_bindings;
 
-use eredu_core::input::PreparedInputInspector;
 use layerwise_bindings::prepare_reference_storage;
+use oi_kit_inference_core::input::PreparedInputInspector;
 
-use eredu_architectures::{
+use oi_kit_inference_architectures::{
     decoder::{self, Config},
     nemotron_labs_diffusion::{
         self,
@@ -14,11 +14,11 @@ use eredu_architectures::{
         FamilyConfig,
     },
 };
-use eredu_backend_mlx::{
+use oi_kit_inference_backend_mlx::{
     backend::{nn::shared::MlxNeuralBackend, runtime::cache::MlxCacheBackend, ExecutionContext},
     MlxTensor,
 };
-use eredu_checkpoint::{
+use oi_kit_inference_checkpoint::{
     safetensors::SafetensorsMetadataCatalog,
     store::{
         open_prepared_safetensors_source, CheckpointSource, CompositeCheckpointSource,
@@ -26,15 +26,15 @@ use eredu_checkpoint::{
     },
     validation::resolve_safetensors_plan,
 };
-use eredu_core::decoding::AttentionInvocation;
-use eredu_nn::{AttentionCache, Parameterized, Tensor};
-use eredu_runtime::{
+use oi_kit_inference_core::decoding::AttentionInvocation;
+use oi_kit_inference_nn::{AttentionCache, Parameterized, Tensor};
+use oi_kit_inference_runtime::{
     DenseDiskStreamLoadOptions, LayerWeightResidency, LayerwiseLoadOptions, LayerwiseRuntime,
 };
 use safemlx::{Array, Device, DeviceType, Dtype, Stream};
 use std::{error::Error, path::PathBuf};
 
-use eredu_runtime::state::KeyValueState;
+use oi_kit_inference_runtime::state::KeyValueState;
 
 type Backend = MlxNeuralBackend;
 type Model = TextModel<Backend>;
@@ -45,55 +45,56 @@ fn bindings<M: Parameterized<MlxTensor>>(
     module: &M,
     source: &dyn CheckpointSource,
 ) -> Result<
-    Vec<eredu_core::residency::parameter_binding::WeightBinding>,
-    eredu_backend_mlx::backend::error::Error,
+    Vec<oi_kit_inference_core::residency::parameter_binding::WeightBinding>,
+    oi_kit_inference_backend_mlx::backend::error::Error,
 > {
     let mut recipes = nemotron_labs_diffusion::source_recipes(config, source)
-        .map_err(eredu_backend_mlx::backend::error::Error::Parallel)?;
+        .map_err(oi_kit_inference_backend_mlx::backend::error::Error::Parallel)?;
     for key in source.source_keys() {
         let canonical = nemotron_labs_diffusion::canonical_parameter_name(&key);
         if canonical == key
             && matches!(
                 source.source_metadata(&key)?.stored_dtype,
-                eredu_checkpoint::StoredDtype::F32
-                    | eredu_checkpoint::StoredDtype::F16
-                    | eredu_checkpoint::StoredDtype::BF16
+                oi_kit_inference_checkpoint::StoredDtype::F32
+                    | oi_kit_inference_checkpoint::StoredDtype::F16
+                    | oi_kit_inference_checkpoint::StoredDtype::BF16
             )
         {
             recipes.entry(canonical).or_insert_with(|| {
-                eredu_checkpoint::recipe::DerivedWeightRecipe::Source {
+                oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Source {
                     key,
-                    selection: eredu_checkpoint::store::TensorSelection::Full,
+                    selection: oi_kit_inference_checkpoint::store::TensorSelection::Full,
                 }
             });
         }
     }
     for recipe in recipes.values_mut() {
-        if let eredu_checkpoint::recipe::DerivedWeightRecipe::Source { key, .. } = recipe {
+        if let oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Source { key, .. } = recipe
+        {
             if matches!(
                 source.source_metadata(key)?.stored_dtype,
-                eredu_checkpoint::StoredDtype::F32
-                    | eredu_checkpoint::StoredDtype::F16
-                    | eredu_checkpoint::StoredDtype::BF16
+                oi_kit_inference_checkpoint::StoredDtype::F32
+                    | oi_kit_inference_checkpoint::StoredDtype::F16
+                    | oi_kit_inference_checkpoint::StoredDtype::BF16
             ) {
-                *recipe = eredu_checkpoint::recipe::DerivedWeightRecipe::Cast {
+                *recipe = oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe::Cast {
                     input: Box::new(recipe.clone()),
-                    dtype: eredu_checkpoint::recipe::RecipeDtype::F32,
+                    dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype::F32,
                 };
             }
         }
     }
-    eredu_runtime::bind_module_recipe_subset(
+    oi_kit_inference_runtime::bind_module_recipe_subset(
         module,
         source,
         &mut recipes,
         std::collections::BTreeSet::new(),
         |_| false,
-        <MlxNeuralBackend as eredu_core::checkpoint_mechanisms::ExactParameterMaterializer<
+        <MlxNeuralBackend as oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<
             MlxNeuralBackend,
         >>::parameter_target,
     )
-    .map_err(|error| eredu_core::BackendFailure::from_error(error).into())
+    .map_err(|error| oi_kit_inference_core::BackendFailure::from_error(error).into())
 }
 fn load_vision<M: Parameterized<MlxTensor>>(
     config: &FamilyConfig,
@@ -102,20 +103,22 @@ fn load_vision<M: Parameterized<MlxTensor>>(
     stream: &Stream,
 ) -> Result<(), Box<dyn Error>> {
     let bindings = bindings(config, module, source)?;
-    let arrays = eredu_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
+    let arrays = oi_kit_inference_runtime::materialize_checkpoint_bindings::<MlxNeuralBackend, _, _>(
         source,
         &bindings,
         |owners| {
-            eredu_runtime::materialize_parameter_owners(
+            oi_kit_inference_runtime::materialize_parameter_owners(
                 source,
                 owners.iter().copied(),
                 &mut MlxParameterMaterializationContext::new(stream, stream),
             )
         },
     )?;
-    eredu_runtime::bind_materialized_unit(
+    oi_kit_inference_runtime::bind_materialized_unit(
         module,
-        eredu_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(arrays)?,
+        oi_kit_inference_runtime::MaterializedUnit::<MlxNeuralBackend>::try_from_named_weights(
+            arrays,
+        )?,
     )?;
     Ok(())
 }
@@ -179,8 +182,10 @@ struct Observer<'a> {
     reference: &'a std::collections::HashMap<String, Array>,
     stream: &'a Stream,
 }
-impl eredu_runtime::ActivationObserver<MlxTensor, eredu_nn::Error> for Observer<'_> {
-    fn observe(&mut self, path: &str, value: &MlxTensor) -> Result<(), eredu_nn::Error> {
+impl oi_kit_inference_runtime::ActivationObserver<MlxTensor, oi_kit_inference_nn::Error>
+    for Observer<'_>
+{
+    fn observe(&mut self, path: &str, value: &MlxTensor) -> Result<(), oi_kit_inference_nn::Error> {
         if let Some(index) = path
             .strip_prefix("model.vision_tower.transformer.layers.")
             .and_then(|p| p.strip_suffix(".output"))
@@ -188,7 +193,7 @@ impl eredu_runtime::ActivationObserver<MlxTensor, eredu_nn::Error> for Observer<
         {
             let label = format!("vision.layer.{index}");
             return compare(&label, value, &self.reference[&label], self.stream)
-                .map_err(eredu_nn::Error::backend);
+                .map_err(oi_kit_inference_nn::Error::backend);
         }
         let Some(index) = path
             .strip_prefix("model.layers.")
@@ -199,7 +204,7 @@ impl eredu_runtime::ActivationObserver<MlxTensor, eredu_nn::Error> for Observer<
         };
         let label = format!("{}.layer.{index}", self.label);
         compare(&label, value, &self.reference[&label], self.stream)
-            .map_err(eredu_nn::Error::backend)
+            .map_err(oi_kit_inference_nn::Error::backend)
     }
 }
 
@@ -301,7 +306,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             })
             .collect();
         let text: SharedCheckpointSource = std::sync::Arc::new(
-            eredu_checkpoint::store::RestrictedCheckpointSource::excluding(
+            oi_kit_inference_checkpoint::store::RestrictedCheckpointSource::excluding(
                 source,
                 "Nemotron text source with explicit vision GGUF companion",
                 denied,
@@ -372,9 +377,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("residency: {metadata:?}");
         if residency == LayerWeightResidency::FullyResident {
             let policy = policy.into_resident_units::<MlxNeuralBackend, _>(
-                eredu_runtime::build_resident_units::<Backend, State, _>(
+                oi_kit_inference_runtime::build_resident_units::<Backend, State, _>(
                     &model,
-                    &eredu_runtime::LayeredArchitecture::<Backend, State>::execution_unit_storage_map(&model)?,
+                    &oi_kit_inference_runtime::LayeredArchitecture::<Backend, State>::execution_unit_storage_map(&model)?,
                     stream,
                 )?,
                 stream,
@@ -383,10 +388,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             validate_vlm_context(&mut runtime, &config, &reference, stream)?;
             report(&runtime.policy().residency_report()?);
         } else {
-            let policy = eredu_runtime::ParameterUnitPolicy::<
+            let policy = oi_kit_inference_runtime::ParameterUnitPolicy::<
                 Backend,
                 _,
-                eredu_backend_mlx::native::MlxComponentBinder,
+                oi_kit_inference_backend_mlx::native::MlxComponentBinder,
             >::bounded(policy);
             let mut runtime = LayerwiseRuntime::<Composite, Backend, State, _>::new(model, policy);
             validate_vlm_context(&mut runtime, &config, &reference, stream)?;
@@ -411,11 +416,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .clone()
                 .into_evaluated()?
                 .try_to_vec::<u8>()?;
-            let prepared = processor.prepare(eredu_media::image::RgbImageView::packed(
-                &rgb,
-                size[1] as u32,
-                size[0] as u32,
-            )?)?;
+            let prepared =
+                processor.prepare(oi_kit_inference_media::image::RgbImageView::packed(
+                    &rgb,
+                    size[1] as u32,
+                    size[0] as u32,
+                )?)?;
             grids.push((prepared.grid.0 as i32, prepared.grid.1 as i32));
             pixels.extend(prepared.patches);
         }
@@ -489,9 +495,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("residency: {metadata:?}");
     if residency == LayerWeightResidency::FullyResident {
         let policy = policy.into_resident_units::<MlxNeuralBackend, _>(
-            eredu_runtime::build_resident_units::<Backend, State, _>(
+            oi_kit_inference_runtime::build_resident_units::<Backend, State, _>(
                 &model,
-                &eredu_runtime::LayeredArchitecture::<Backend, State>::execution_unit_storage_map(
+                &oi_kit_inference_runtime::LayeredArchitecture::<Backend, State>::execution_unit_storage_map(
                     &model,
                 )?,
                 stream,
@@ -502,10 +508,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         validate_text(&mut runtime, &config, draft_adapter, &reference, stream)?;
         report(&runtime.policy().residency_report()?);
     } else {
-        let policy = eredu_runtime::ParameterUnitPolicy::<
+        let policy = oi_kit_inference_runtime::ParameterUnitPolicy::<
             Backend,
             _,
-            eredu_backend_mlx::native::MlxComponentBinder,
+            oi_kit_inference_backend_mlx::native::MlxComponentBinder,
         >::bounded(policy);
         let mut runtime = LayerwiseRuntime::<Model, Backend, State, _>::new(model, policy);
         validate_text(&mut runtime, &config, draft_adapter, &reference, stream)?;
@@ -514,7 +520,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn report(report: &eredu_runtime::ResidencyReport) {
+fn report(report: &oi_kit_inference_runtime::ResidencyReport) {
     println!(
         "residency telemetry: planned={:?} current={:?} peak={:?} evictions={:?}",
         report.offload().planned_bytes(),
@@ -532,10 +538,10 @@ fn validate_text<P>(
     stream: &Stream,
 ) -> Result<(), Box<dyn Error>>
 where
-    P: eredu_runtime::LayerwisePolicy<
+    P: oi_kit_inference_runtime::LayerwisePolicy<
         Backend,
         nemotron_labs_diffusion::model::TextLayer<Backend>,
-        Error = eredu_backend_mlx::backend::error::Error,
+        Error = oi_kit_inference_backend_mlx::backend::error::Error,
     >,
 {
     let mut state = State::device(decoder::state_layout(config)?)?;
@@ -602,12 +608,13 @@ where
 
 fn vlm_text_input(
     tokens: MlxTensor,
-) -> Result<eredu_core::PreparedModelInput<MlxTensor>, Box<dyn Error>> {
-    use eredu_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
-    let inspector = eredu_backend_mlx::backend::runtime::media::input::MlxTensorInputInspector;
+) -> Result<oi_kit_inference_core::PreparedModelInput<MlxTensor>, Box<dyn Error>> {
+    use oi_kit_inference_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
+    let inspector =
+        oi_kit_inference_backend_mlx::backend::runtime::media::input::MlxTensorInputInspector;
     Ok(PreparedModelInput::new(
         vec![PreparedInputPart::new(
-            eredu_core::InputModality::Text,
+            oi_kit_inference_core::InputModality::Text,
             PreparedInputPayload::TokenIds(tokens),
             [],
         )?],
@@ -618,9 +625,9 @@ fn vlm_prompt(
     config: &FamilyConfig,
     reference: &std::collections::HashMap<String, Array>,
     stream: &Stream,
-) -> Result<eredu_core::PreparedModelInput<MlxTensor>, Box<dyn Error>> {
-    use eredu_core::{InputExtent, InputMetadataKey, InputModality};
-    use eredu_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
+) -> Result<oi_kit_inference_core::PreparedModelInput<MlxTensor>, Box<dyn Error>> {
+    use oi_kit_inference_core::{InputExtent, InputMetadataKey, InputModality};
+    use oi_kit_inference_core::{PreparedInputPart, PreparedInputPayload, PreparedModelInput};
     let text = |ids: &[i32]| {
         PreparedInputPart::new(
             InputModality::Text,
@@ -642,7 +649,7 @@ fn vlm_prompt(
             .clone()
             .into_evaluated()?
             .try_to_vec::<u8>()?;
-        let prepared = processor.prepare(eredu_media::image::RgbImageView::packed(
+        let prepared = processor.prepare(oi_kit_inference_media::image::RgbImageView::packed(
             &rgb,
             size[1] as u32,
             size[0] as u32,
@@ -675,7 +682,8 @@ fn vlm_prompt(
             text(&[7])?
         });
     }
-    let inspector = eredu_backend_mlx::backend::runtime::media::input::MlxTensorInputInspector;
+    let inspector =
+        oi_kit_inference_backend_mlx::backend::runtime::media::input::MlxTensorInputInspector;
     Ok(PreparedModelInput::new(parts, |tensor| {
         inspector.identity(tensor)
     })?)
@@ -692,15 +700,18 @@ fn validate_vlm_context<P>(
     stream: &Stream,
 ) -> Result<(), Box<dyn Error>>
 where
-    P: eredu_runtime::LayerwisePolicy<
+    P: oi_kit_inference_runtime::LayerwisePolicy<
         Backend,
         nemotron_labs_diffusion::composite::Unit<Backend>,
-        Error = eredu_backend_mlx::backend::error::Error,
+        Error = oi_kit_inference_backend_mlx::backend::error::Error,
     >,
 {
-    use eredu_architectures::composite_execution::{CompositeArchitecture, PreparedCompositeInput};
+    use oi_kit_inference_architectures::composite_execution::{
+        CompositeArchitecture, PreparedCompositeInput,
+    };
     type Composite = nemotron_labs_diffusion::composite::Model<Backend>;
-    let inspector = eredu_backend_mlx::backend::runtime::media::input::MlxTensorInputInspector;
+    let inspector =
+        oi_kit_inference_backend_mlx::backend::runtime::media::input::MlxTensorInputInspector;
     let mut state = State::device(decoder::state_layout(config)?)?;
     let cases: [&[i32]; 4] = [&[], &[17], &[31], &[421]];
     for (step, ids) in cases.into_iter().enumerate() {

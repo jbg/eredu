@@ -1,7 +1,9 @@
 //! Portable queue assignment and observation binding for one speculative invocation.
 
 use crate::capture::SpeculativePartitionBinding;
-use eredu_core::{speculative::SpeculativeQueueMechanisms, SpeculativeExecutionTopology};
+use oi_kit_inference_core::{
+    speculative::SpeculativeQueueMechanisms, SpeculativeExecutionTopology,
+};
 
 /// Portable assignment of exact queues, capture binding, and target observer.
 pub struct SpeculativeExecutionContext<'a, Q: SpeculativeQueueMechanisms, T, O: ?Sized> {

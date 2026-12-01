@@ -5,12 +5,12 @@
 //! render_only checks repeated rendering without generation. capture_paths emits
 //! bounded activation summaries on the original chat (not the synthetic IDs).
 //! Each invocation is a fresh process; the request peak is reset after loading.
-use eredu::{
+use oi_kit_inference::{
     api::{GenerationRequest, LoadedModel, PreparedChatGenerationSettings, PreparedChatInput},
     runtime::chat::ChatTemplateRequest,
 };
-use eredu_backend_mlx::{allocator_memory, reset_allocator_peak, MlxBackendFactory};
-use eredu_core::{
+use oi_kit_inference_backend_mlx::{allocator_memory, reset_allocator_peak, MlxBackendFactory};
+use oi_kit_inference_core::{
     ExecutionPlan, GenerationCancellationToken, GenerationConfigOverrides, PrefillChunkPolicy,
 };
 use serde_json::{json, Value};
@@ -30,7 +30,8 @@ fn main() -> anyhow::Result<()> {
     anyhow::ensure!(args.len() >= 4, "CHECKPOINT REQUEST_JSON CHUNK [CANCEL_MS]");
     let chunk: usize = args[3].parse()?;
     let input: Value = serde_json::from_slice(&std::fs::read(&args[2])?)?;
-    let plan = ExecutionPlan::fully_resident(eredu_core::DevicePlan::new("mlx", "metal:0")?);
+    let plan =
+        ExecutionPlan::fully_resident(oi_kit_inference_core::DevicePlan::new("mlx", "metal:0")?);
     let (mut model, _) =
         LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &args[1], &plan, None)?
             .into_parts();
@@ -46,7 +47,7 @@ fn main() -> anyhow::Result<()> {
     let chat = model.prepare_chat(chat_request.clone())?;
 
     if let Some(paths) = input["capture_paths"].as_array() {
-        use eredu_core::capture::*;
+        use oi_kit_inference_core::capture::*;
         let usage = CaptureUsage {
             captures: 16,
             retained_bytes: 8 << 30,
@@ -55,7 +56,7 @@ fn main() -> anyhow::Result<()> {
         };
         let capture = CapturePlan {
             schema_version: CAPTURE_SCHEMA_VERSION,
-            provenance: eredu_core::capture::CaptureProvenance::ContentExact,
+            provenance: oi_kit_inference_core::capture::CaptureProvenance::ContentExact,
             selections: paths
                 .iter()
                 .enumerate()
@@ -85,7 +86,7 @@ fn main() -> anyhow::Result<()> {
                 ..Default::default()
             },
             capture,
-            eredu::api::TraceLimits {
+            oi_kit_inference::api::TraceLimits {
                 per_record_bytes: 1 << 20,
                 total_bytes: 4 << 20,
             },
@@ -98,7 +99,7 @@ fn main() -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string(&record).unwrap());
                 std::ops::ControlFlow::Continue(())
             },
-            eredu::api::OutputMode::Semantic,
+            oi_kit_inference::api::OutputMode::Semantic,
         )?;
         return Ok(());
     }
@@ -139,7 +140,7 @@ fn main() -> anyhow::Result<()> {
         ..Default::default()
     };
     let request = GenerationRequest {
-        output_mode: eredu::api::OutputMode::Semantic,
+        output_mode: oi_kit_inference::api::OutputMode::Semantic,
         control_handle: None,
         input: PreparedChatInput::TokenIds {
             prepared_chat: &chat,
@@ -170,7 +171,7 @@ fn main() -> anyhow::Result<()> {
     });
     let output = {
         let mut request = request;
-        request.output_mode = eredu::api::OutputMode::Semantic;
+        request.output_mode = oi_kit_inference::api::OutputMode::Semantic;
         model.session().generate(request)
     };
     let generation_seconds = start.elapsed().as_secs_f64();

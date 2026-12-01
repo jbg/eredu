@@ -2,11 +2,13 @@
 
 use std::sync::Arc;
 
-use eredu_architectures::voicechat::{
+use oi_kit_inference_architectures::voicechat::{
     host::TextControls, observation::OwnedHostOutput, schedule::Step,
 };
-use eredu_core::BackendFailure;
-use eredu_runtime::execution_control::{snapshot_value_estimate, SnapshotRetention, SnapshotValue};
+use oi_kit_inference_core::BackendFailure;
+use oi_kit_inference_runtime::execution_control::{
+    snapshot_value_estimate, SnapshotRetention, SnapshotValue,
+};
 
 use crate::api::TextDecoder;
 
@@ -69,7 +71,7 @@ pub(super) struct VoiceChatAgentDecoder {
 impl SnapshotValue for VoiceChatAgentDecoder {
     fn estimate_snapshot_value(
         &self,
-    ) -> Result<eredu_core::execution_control::SnapshotEstimate, BackendFailure> {
+    ) -> Result<oi_kit_inference_core::execution_control::SnapshotEstimate, BackendFailure> {
         snapshot_value_estimate::<Self>([
             super::conversation::host_storage::<Vec<u32>>(
                 self.decoder.ids.capacity(),

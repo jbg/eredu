@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use eredu_architectures::ModelKind;
-use eredu_gguf::MetadataValue as GgufMetadataValue;
-use eredu_text::gguf::{self as gguf_tokenizer, GgufTokenizer};
-use eredu_text::tokenizer::{
+use oi_kit_inference_architectures::ModelKind;
+use oi_kit_inference_gguf::MetadataValue as GgufMetadataValue;
+use oi_kit_inference_text::gguf::{self as gguf_tokenizer, GgufTokenizer};
+use oi_kit_inference_text::tokenizer::{
     chat_template_kwargs as inspect_chat_template_kwargs, load_model_chat_template_from_file,
     ModelChatTemplate,
 };
@@ -16,8 +16,8 @@ use super::TextModelOptions;
 
 /// Closed generation domain, including holes and added/special tokens. Empty
 /// vocabularies remain closed and fail at the sampler's executable-domain check.
-pub(crate) fn tokenizer_token_filter(tokenizer: &Tokenizer) -> eredu_core::TokenFilter {
-    let vocabulary = eredu_text::tokenizer::token_id_vocabulary(tokenizer);
+pub(crate) fn tokenizer_token_filter(tokenizer: &Tokenizer) -> oi_kit_inference_core::TokenFilter {
+    let vocabulary = oi_kit_inference_text::tokenizer::token_id_vocabulary(tokenizer);
     let width = vocabulary
         .last_key_value()
         .map_or(0, |(&id, _)| id as usize + 1);
@@ -25,7 +25,7 @@ pub(crate) fn tokenizer_token_filter(tokenizer: &Tokenizer) -> eredu_core::Token
     for id in vocabulary.into_keys() {
         allowed[id as usize] = true;
     }
-    eredu_core::TokenFilter::Allowed(allowed)
+    oi_kit_inference_core::TokenFilter::Allowed(allowed)
 }
 
 /// Backend-independent tokenizer, chat-template, and text-sidecar failure.
@@ -33,7 +33,7 @@ pub(crate) fn tokenizer_token_filter(tokenizer: &Tokenizer) -> eredu_core::Token
 pub enum TextMetadataError {
     /// Artifact identity or model-kind normalization failed.
     #[error(transparent)]
-    Artifact(#[from] eredu_core::artifact::ArtifactError),
+    Artifact(#[from] oi_kit_inference_core::artifact::ArtifactError),
     /// Filesystem metadata could not be read.
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -45,10 +45,10 @@ pub enum TextMetadataError {
     Tokenizer(#[from] Box<dyn std::error::Error + Send + Sync>),
     /// Chat-template parsing or rendering metadata was invalid.
     #[error(transparent)]
-    Template(#[from] eredu_text::error::Error),
+    Template(#[from] oi_kit_inference_text::error::Error),
     /// Portable GGUF parsing failed.
     #[error(transparent)]
-    Gguf(#[from] eredu_gguf::Error),
+    Gguf(#[from] oi_kit_inference_gguf::Error),
     /// Embedded GGUF tokenizer metadata was invalid.
     #[error("GGUF tokenizer error: {0}")]
     GgufTokenizer(String),
@@ -94,7 +94,7 @@ pub(crate) fn load_tokenizer_for_model_type(
             if converted.exists() {
                 Ok(Tokenizer::from_file(converted)?)
             } else {
-                eredu_text::tiktoken::load_kimi_k2(model_dir)
+                oi_kit_inference_text::tiktoken::load_kimi_k2(model_dir)
                     .map_err(|error| TextMetadataError::TokenizerConfiguration(error.to_string()))
             }
         }
@@ -103,7 +103,7 @@ pub(crate) fn load_tokenizer_for_model_type(
             if converted.exists() {
                 Ok(Tokenizer::from_file(converted)?)
             } else {
-                eredu_text::tiktoken::load_muse_spark(model_dir)
+                oi_kit_inference_text::tiktoken::load_muse_spark(model_dir)
                     .map_err(|error| TextMetadataError::TokenizerConfiguration(error.to_string()))
             }
         }
@@ -153,13 +153,12 @@ pub fn chat_template_kwargs(model_dir: impl AsRef<Path>) -> Result<Vec<String>, 
 
 pub(super) fn read_model_configuration(
     model_dir: &Path,
-) -> Result<eredu_architectures::configuration::ResolvedModelIdentity, TextMetadataError> {
+) -> Result<oi_kit_inference_architectures::configuration::ResolvedModelIdentity, TextMetadataError>
+{
     let config_path = model_dir.join("config.json");
     let file = std::fs::File::open(config_path)?;
     let json = serde_json::from_reader(file)?;
-    Ok(eredu_architectures::configuration::resolve_model_identity(
-        &json,
-    )?)
+    Ok(oi_kit_inference_architectures::configuration::resolve_model_identity(&json)?)
 }
 
 pub(crate) fn is_gguf_file(path: &Path) -> bool {
@@ -180,7 +179,7 @@ pub(super) fn load_gguf_tokenizer(gguf_file: &Path) -> Result<GgufTokenizer, Tex
 fn portable_gguf_metadata(
     gguf_file: &Path,
 ) -> Result<std::collections::HashMap<String, GgufMetadataValue>, TextMetadataError> {
-    Ok(eredu_gguf::Reader::open(gguf_file)?
+    Ok(oi_kit_inference_gguf::Reader::open(gguf_file)?
         .metadata()
         .iter()
         .map(|(key, value)| (key.clone(), value.clone()))
@@ -307,7 +306,7 @@ mod vocabulary_fingerprint_tests {
     use tokenizers::AddedToken;
 
     use super::Tokenizer;
-    use eredu_text::tokenizer::vocabulary_fingerprint;
+    use oi_kit_inference_text::tokenizer::vocabulary_fingerprint;
 
     fn tokenizer(tokens: &[&str]) -> Tokenizer {
         let mut tokenizer = Tokenizer::new(WordLevel::default());

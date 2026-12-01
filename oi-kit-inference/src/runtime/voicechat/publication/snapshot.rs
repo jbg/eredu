@@ -1,7 +1,7 @@
 //! Full saved publication state without a second live ingress/delivery owner.
 
-use eredu_core::execution_control::{ExecutionControlError, SnapshotResourceKind};
-use eredu_runtime::execution_control::{
+use oi_kit_inference_core::execution_control::{ExecutionControlError, SnapshotResourceKind};
+use oi_kit_inference_runtime::execution_control::{
     snapshot_value_estimate, IsolatedStateCopy, SnapshotBudget, SnapshotReservation, SnapshotValue,
 };
 
@@ -13,7 +13,7 @@ use super::*;
 pub enum VoiceChatSnapshotError {
     /// Fork requests cannot reuse any ID admitted in the same session lineage.
     #[error("VoiceChat fork request {0:?} was already admitted in this lineage")]
-    RequestReused(eredu_core::scheduler::RequestId),
+    RequestReused(oi_kit_inference_core::scheduler::RequestId),
     /// Rekeyed output does not fit the admitted queue or invocation limits.
     #[error(transparent)]
     Publication(#[from] VoiceChatPublicationError),

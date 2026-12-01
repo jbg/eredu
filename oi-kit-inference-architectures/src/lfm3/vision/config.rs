@@ -1,6 +1,6 @@
 //! Exact released vision geometry, independent of a language-model task.
 
-use eredu_nn::{
+use oi_kit_inference_nn::{
     multimodal::{MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec},
     Error,
 };

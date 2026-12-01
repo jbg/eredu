@@ -5,7 +5,7 @@ media and embedded prediction. The coverage below includes public integration,
 behavioral tests and documentation.
 The integration guide records exact loaded capabilities and protocol limitations.
 
-- [x] Reassess Eredu and Inspector integration; read paper §§2–4, §6 and Appendix D.
+- [x] Reassess oi-kit-inference and Inspector integration; read paper §§2–4, §6 and Appendix D.
 - [x] Stable component topology, parameter joins, equations and actual loaded support.
 - [x] Normalized-input, FFN-unit, attention-channel, residual and effective-value hooks.
 - [x] Compact component selection and keep-only interventions at selected positions.
@@ -23,13 +23,13 @@ The integration guide records exact loaded capabilities and protocol limitations
 
 | Required outcome | Public path and behavioral evidence |
 | --- | --- |
-| Stable topology and equations | `inspect_architecture`, [component IDs and equations](../eredu-core/src/component.rs), and loaded capture/intervention discovery; architecture unit/numerical suites and family-native matrices |
-| Actual component capture and causal masks | [Exact-token observed/intervened preparation](../eredu/src/api/observed.rs) and shared controlled drivers; [shared execution conformance](../validation/VALIDATION.md#shared-execution-conformance) covers snapshot isolation and consumed budgets; numerical localization runs outside the tracked tree |
-| Effective reads and bounded projections | [`parameter_discovery`, `query_parameter`, `project_parameter`](../eredu/src/api/parameters.rs); independent packed-source decoding, selected geometry and reservation failures |
+| Stable topology and equations | `inspect_architecture`, [component IDs and equations](../oi-kit-inference-core/src/component.rs), and loaded capture/intervention discovery; architecture unit/numerical suites and family-native matrices |
+| Actual component capture and causal masks | [Exact-token observed/intervened preparation](../oi-kit-inference/src/api/observed.rs) and shared controlled drivers; [shared execution conformance](../validation/VALIDATION.md#shared-execution-conformance) covers snapshot isolation and consumed budgets; numerical localization runs outside the tracked tree |
+| Effective reads and bounded projections | [`parameter_discovery`, `query_parameter`, `project_parameter`](../oi-kit-inference/src/api/parameters.rs); independent packed-source decoding, selected geometry and reservation failures |
 | Fixed-prefix scoring and repeatable trials | Exact-token replay, controlled snapshots/forks and full-vocabulary `TokenScores`; public reference consumers and neutral lifecycle conformance |
-| Reversible coordinated edits | [Overlay admission, activation and removal](../eredu/src/api/parameters.rs); independent edited references, [peer transaction tests](../eredu-runtime/src/parameter_operations/coordination/tests.rs), cache-version rejection and restoration |
+| Reversible coordinated edits | [Overlay admission, activation and removal](../oi-kit-inference/src/api/parameters.rs); independent edited references, [peer transaction tests](../oi-kit-inference-runtime/src/parameter_operations/coordination/tests.rs), cache-version rejection and restoration |
 | Accounting and safe failure | Cumulative capture/query/edit budgets and typed outcomes; neutral admission/coordination tests, native completion tests and observed/unobserved provider failures |
-| Released models and Inspector integration | [Public dense consumer](../eredu/examples/component_reference_probe.rs) and [controlled sparse consumer](../eredu/examples/component_sparse_probe.rs); refreshed pinned SmolLM2/LFM2 references, source hashes and the integration guide |
+| Released models and Inspector integration | [Public dense consumer](../oi-kit-inference/examples/component_reference_probe.rs) and [controlled sparse consumer](../oi-kit-inference/examples/component_sparse_probe.rs); refreshed pinned SmolLM2/LFM2 references, source hashes and the integration guide |
 | Applicable execution matrix | Resident/host/disk and TP/PP/EP evidence below; all 51 larger Muse projector placements pass, completing the native acceptance matrix |
 
 

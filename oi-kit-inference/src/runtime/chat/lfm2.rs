@@ -57,7 +57,7 @@ impl Lfm2Dialect {
         }
 
         if tool_choice == ToolChoice::None {
-            return Ok("start: \"__eredu_lfm2_tools_disabled__\"\n".into());
+            return Ok("start: \"__oi_kit_inference_lfm2_tools_disabled__\"\n".into());
         }
 
         let (_, maximum) = tool_call_bounds(tool_choice, parallel_tool_calls, tools)?;
@@ -98,7 +98,8 @@ impl Lfm2Dialect {
             structural(TOOL_CALL_END)?,
         );
         if alternatives.is_empty() {
-            grammar.push_str("python_call: \"__eredu_unreachable_lfm2_function_call__\"\n");
+            grammar
+                .push_str("python_call: \"__oi_kit_inference_unreachable_lfm2_function_call__\"\n");
         } else {
             grammar.push_str(&format!(
                 "python_call: {}\n",
@@ -1039,7 +1040,7 @@ mod tests {
         runtime::chat::dialect::DialectParameters,
         runtime::chat::{ParallelToolCallPolicy, ToolChoice},
     };
-    use eredu_core::generation::{FinishReason, SemanticEvent};
+    use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
 
     fn parameters() -> DialectParameters {
         DialectParameters::Custom(&LFM2_PARAMETERS)

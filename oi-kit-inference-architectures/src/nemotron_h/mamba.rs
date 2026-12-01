@@ -1,13 +1,13 @@
 //! Nemotron-H Mamba2 over neutral convolution and selective-scan contracts.
 
-use eredu_core::cache::StateTensorRole;
-use eredu_nn::{
+use oi_kit_inference_core::cache::StateTensorRole;
+use oi_kit_inference_nn::{
     CausalDepthwiseConvolution, CausalDepthwiseConvolutionSpec, ConvolutionActivation,
     DeclareLogicalParameters, Error, Index, LinearOperator, LinearSpec,
     LogicalParameterDeclaration, LogicalParameterRole, NeuralBackend, Parameter, ParameterSpec,
     Parameterized, SelectiveStateSpaceScanInput, Tensor,
 };
-use eredu_runtime::RuntimeStateComponents;
+use oi_kit_inference_runtime::RuntimeStateComponents;
 
 use super::ModelArgs;
 
@@ -18,7 +18,7 @@ pub(crate) struct Mamba2Geometry {
     groups: i32,
     head_dim: i32,
     state_dim: i32,
-    input: eredu_nn::FusedProjectionLayout,
+    input: oi_kit_inference_nn::FusedProjectionLayout,
 }
 
 impl Mamba2Geometry {
@@ -37,7 +37,7 @@ impl Mamba2Geometry {
         let grouped = groups
             .checked_mul(state_dim)
             .ok_or_else(|| Error::backend("Mamba grouped state width overflowed"))?;
-        let input = eredu_nn::FusedProjectionLayout::new(
+        let input = oi_kit_inference_nn::FusedProjectionLayout::new(
             [
                 ("gate", intermediate),
                 ("value", intermediate),
@@ -46,7 +46,7 @@ impl Mamba2Geometry {
                 ("time_step", heads),
             ]
             .into_iter()
-            .map(|(name, width)| eredu_nn::FusedProjectionSegment::new(name, width))
+            .map(|(name, width)| oi_kit_inference_nn::FusedProjectionSegment::new(name, width))
             .collect::<Result<Vec<_>, _>>()?,
         )?;
         Ok(Self {
@@ -143,7 +143,7 @@ impl Mamba2Spec {
             || self.in_proj.input != self.out_proj.output
             || self.convolution.dilation != 1
             || self.convolution.activation != ConvolutionActivation::Silu
-            || self.convolution.arithmetic != eredu_nn::ConvolutionArithmetic::Native
+            || self.convolution.arithmetic != oi_kit_inference_nn::ConvolutionArithmetic::Native
             || self.chunk_size == 0
         {
             return Err(Error::backend(
@@ -161,8 +161,10 @@ impl Mamba2Spec {
         self.geometry.convolution_segments()
     }
     /// Exact mutable state associated with this invocation, independent of parameter sharing.
-    pub(crate) fn state_policy(&self) -> Result<eredu_core::cache::LayerCachePolicy, Error> {
-        use eredu_core::cache::{
+    pub(crate) fn state_policy(
+        &self,
+    ) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
+        use oi_kit_inference_core::cache::{
             LayerCachePolicy, MutableStateResidency, StateTensorDimension as D, StateTensorDtype,
             StateTensorPolicy,
         };
@@ -217,7 +219,7 @@ impl DeclareLogicalParameters for Mamba2Spec {
             D::new(&self.norm_weight, &[self.out_proj.input], R::Normalization)?,
         ]);
         declarations.extend(self.out_proj.logical_parameters()?);
-        eredu_nn::validate_logical_parameter_topology(&declarations)
+        oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
             .map_err(Error::backend_source)?;
         Ok(declarations)
     }
@@ -242,7 +244,7 @@ pub(crate) fn mixer_spec(
             args.use_bias,
         )?,
         convolution: CausalDepthwiseConvolutionSpec {
-            arithmetic: eredu_nn::ConvolutionArithmetic::Native,
+            arithmetic: oi_kit_inference_nn::ConvolutionArithmetic::Native,
             dilation: 1,
             channels: geometry.convolution_width(),
             kernel_size: args.conv_kernel,
@@ -505,7 +507,7 @@ impl<B: NeuralBackend> Mamba2<B> {
     }
 }
 
-impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Mamba2<B> {
+impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Mamba2<B> {
     /// Executes the same recurrence with a row-parallel output projection.
     pub fn forward_parallel<S>(
         &mut self,

@@ -5,7 +5,7 @@ use std::sync::{
     OnceLock,
 };
 
-use eredu_core::{
+use oi_kit_inference_core::{
     residency::{
         conversion_claim::{
             ConversionRetentionBudget, ConversionRetentionError, ConversionRetentionRegistry,

@@ -20,8 +20,8 @@ def main():
     repository = Path(__file__).resolve().parents[2]
     if args.output.resolve().is_relative_to(repository) or args.maximum_bytes <= 0:
         parser.error("select positive shard geometry and an output outside tracked source")
-    records = json.loads((repository / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
-    records.append(json.loads((repository / "eredu-architectures/tests/fixtures/nemotron_labs_diffusion/vlm-gguf-conversion.json").read_text()))
+    records = json.loads((repository / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/conversions.json").read_text())
+    records.append(json.loads((repository / "oi-kit-inference-architectures/tests/fixtures/nemotron_labs_diffusion/vlm-gguf-conversion.json").read_text()))
     candidates = [(record, member) for record in records for member in record["weight_files"] if member["rfilename"] == args.artifact.name]
     assert len(candidates) == 1
     pin, member = candidates[0]
