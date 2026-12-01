@@ -53,28 +53,31 @@ The table describes high-level dispatch. “SafeTensors” means a supported
 Hugging Face-style model directory with the required configuration, tokenizer,
 and processor files. “GGUF” means the canonical architecture metadata and
 tensor layout expected by Eredu; multimodal families may require a sibling
-projector.
+projector. Linked validation records specify the checkpoint, backend and workloads
+for which numerical acceptance has been measured. The [validation guide](../validation/VALIDATION.md#compare-checkpoint-scores)
+describes the independent score comparison. Manifest entries alone establish the
+inputs for a run.
 
 | Family | Inputs | SafeTensors | GGUF | Notable support |
 | --- | --- | :---: | :---: | --- |
 | Llama / Mistral | text | yes | yes | full or sliding attention, tied or untied head |
 | Phi-4 (original 14B) | text | `phi3` | `phi3` | fused QKV and gate/up projections, full-head RoPE; [validation](phi4-validation.md) |
-| Nanbeige 4.2 | text | yes | `nanbeige` | shared-weight repeated GQA/SwiGLU stack; independent KV caches for each pass |
+| Nanbeige 4.2 | text | yes | `nanbeige` | shared-weight repeated GQA/SwiGLU stack; independent KV caches for each pass; [validation](nanbeige-validation.md) |
 | Qwen2 / Qwen2.5 | text | yes | `qwen2` | dense text models; exact full/sliding schedules |
-| Qwen3 | text | yes | `qwen3`, `qwen3moe` | dense and MoE |
-| Qwen3-VL | text, image, video | yes | `qwen3vl`, `qwen3vlmoe` + projector | dense and MoE text decoders, MRoPE and DeepStack |
-| Qwen3-Next / Qwen3.5 / Qwen3.6 / Qwen3.8 using `qwen3_5` | text; image/video where present | yes | `qwen3next`, `qwen35`, `qwen35moe` | shared Qwen3.5 hybrid recurrent/full-attention contract; dense and MoE, projector and embedded-MTP support; official Qwen3.6/3.8 chat and tagged-parameter tools |
+| Qwen3 | text | yes | `qwen3`, `qwen3moe` | dense and MoE; [dense and MoE GGUF fixtures](candle-cpu-validation.md#qwen3-06b-q4_k_m-gguf) |
+| Qwen3-VL | text, image, video | yes | `qwen3vl`, `qwen3vlmoe` + projector | dense and MoE text decoders, MRoPE and DeepStack; [dense GGUF image and video fixtures](candle-cpu-validation.md#qwen3-vl-2b-instruct-q4_k_m-video). Released MoE vision parity is unvalidated |
+| Qwen3-Next / Qwen3.5 / Qwen3.6 / Qwen3.8 using `qwen3_5` | text; image/video where present | yes | `qwen3next`, `qwen35`, `qwen35moe` | shared Qwen3.5 hybrid recurrent/full-attention contract; dense and MoE, projector and embedded-MTP support; official Qwen3.6/3.8 chat and tagged-parameter tools; [Qwen3.5 MLX validation](qwen35-mlx-validation.md) |
 | Qwen3.8-Flash-Next (`qwen4_exp`) | text, image, video | `qwen4_exp`, `qwen4_exp_text` | `qwen4exp` | distinct family route; resident/host/disk, image/video MTP, chunked media capture/control and snapshot fixtures; ordinary text and media TP/PP/EP native conformance; released-payload parity pending |
 | DeepSeek-V3 / R1 | text | yes | `deepseek2` | compressed MLA, dense-to-MoE schedules, native block FP8 |
 | DeepSeek-V4 | text | yes | `deepseek4` | mHC compressed sparse attention, routed/shared experts, native FP8 and mixed FP4; SafeTensors embedded MTP and fused DSpark; base GGUF target only |
 | GPT-OSS | text | yes | `gpt-oss` | Harmony chat, scheduled attention, native MXFP4 experts |
 | Gemma 2 | text | yes | `gemma2` | alternating sliding/full GQA, four RMSNorms, GELU and attention/output soft caps; [validation status](gemma2-validation.md) |
-| Gemma 4 | text, image, video, audio | yes | `gemma4` + projector | dense and MoE variants, shared-KV and media towers |
-| Gemma 4 assistant | text draft model | yes | `gemma4_assistant` | external multi-token prediction |
+| Gemma 4 | text, image, video, audio | yes | `gemma4` + projector | dense and MoE variants, shared-KV and media towers; [E2B audio and vision fixtures](candle-cpu-validation.md#gemma-4-e2b-audio-safetensors) |
+| Gemma 4 assistant | text draft model | yes | `gemma4_assistant` | external multi-token prediction; [execution control fixture](candle-cpu-validation.md#embedded-prediction-and-conditioned-assistants) |
 | DiffusionGemma | text, image, video | yes | `diffusion-gemma` (text only) | shared context/refinement stack, soft feedback, controlled block generation and constrained finalization; [validation](diffusion-gemma-validation.md) |
 | K2 Horizon | text | yes | `k2-horizon` | dense, MoE and MoVA; independently addressable value/feed-forward experts, grouped RMSNorm, YaRN, IFM reasoning/tools and external drafting; [validation](k2-horizon-validation.md) |
 | Kimi Linear | text | yes | `kimi-linear` | KDA/MLA hybrid layers, dense and routed/shared experts |
-| LFM2 / LFM2.5 | text | yes | `lfm2`, `lfm2moe` | causal-convolution/attention hybrid, dense and MoE |
+| LFM2 / LFM2.5 | text | yes | `lfm2`, `lfm2moe` | causal-convolution/attention hybrid, dense and MoE; [350M F32 prefill fixture](lfm2-prefill-validation.md) |
 | LFM3 text/base | text | `lfm3` | `lfm3` | experimental text route: gated global/sliding attention, width-seven convolutions and sandwich norms; [validation and family coverage](lfm3-validation.md) |
 | LFM3 VL | text, image, video | `lfm3_vl` | backbone + projector with publisher sidecars | experimental MLX generation via the Rust facade and the CLI's shared image and video-frame input. The ordinary loader selects resident, host-layerwise, and disk-streamed TP, PP, and combined TP/PP for batch one with F32 transport. SafeTensors includes resident, host-layerwise and disk-streamed weights and shared controlled generation. All eight released GGUF backbones execute the pre-sized fixture. The Q4_K_M backbone and Q8_0 projector have host-layerwise and disk-streamed execution evidence. [SafeTensors validation](lfm3-validation.md#mixed-image-and-video-conditioning) and [GGUF validation](lfm3-validation.md#vl-gguf-paired-execution) |
 | LFM3 Audio | text and streaming PCM output, finite or streamed audio prompts, English LiveASR from PCM or mel blocks | `lfm3_audio` + LiquidCodec | backbone + projector | experimental MLX sessions via the shared realtime loader, with resident, host-layerwise and disk-streamed parameter policies in Rust. The native API accepts finite prompts with TP, PP or combined TP/PP language placement and replicated speech components. Turn-based `eredu audio` tasks use resident weights. Includes F32 widening, controlled depth advancement, and snapshots, restore and forks for prompt ingress, response generation and LiveASR. [Scope and validation](lfm3-validation.md#resident-audio-sessions) |
@@ -83,7 +86,7 @@ projector.
 | d1-Omni-2B | text, image, video, and mono PCM decision state with written or spoken instructions | `D1Model` with `lfm3_omni` backbone | SafeTensors and GGUF with processor, tokenizer, and calibration sidecars | experimental Rust `api::decision` with packed-row advancement, calibrated answers, and [distributed Ring execution](lfm3-validation.md#d1-distributed-controlled-facade). [Visual validation](lfm3-validation.md#d1-omni-visual-decision-execution) · [Mixed audio and image validation](lfm3-validation.md#d1-omni-audio-state-execution) · [Spoken question validation](lfm3-validation.md#d1-omni-spoken-question-execution) · [GGUF validation](lfm3-validation.md#d1-omni-gguf-decision-admission) |
 | Nemotron-H | text | yes | `nemotron_h`, `nemotron_h_moe` | Mamba, attention, dense MLP, and MoE layers |
 | Inkling | text, image, audio | yes | `inkling` + projector | multimodal hMLP ingress and dense/MoE text execution |
-| Inkling 2 Mini | text, image | `inkling2_loop` | `inkling2_loop` + Q8_0 image projector | looped MoE decoder, structured chat, resident/host-layerwise/disk-streamed weights, TP/PP/EP and publisher DSpark sidecar. Single-device Metal passes text and RGB prefill, four cached decode steps for each, and text DSpark on both releases at 2%. [Released checkpoint acceptance](family-acceptance.md#inkling-2-mini-reference-inputs) · [Metal results](family-acceptance.md#inkling-2-mini-metal) |
+| Inkling 2 Mini | text, image | `inkling2_loop` | `inkling2_loop` + Q8_0 image projector | looped MoE decoder, structured chat, resident/host-layerwise/disk-streamed weights, TP/PP/EP and publisher DSpark sidecar. Single-device Metal passes the standard text, RGB prefill and cached decode, and text DSpark fixtures on both releases at 2%. [Fixtures, results and reference limits](inkling2-mini-validation.md) |
 | Muse-Glimmer | text, image, video | yes | `muse-glimmer`; optional image-only projector | vision tower, mixed attention, ATEM/DFlash paths |
 | Muse Spark Open | text; image, audio, video where present | yes: official BF16/NVFP4, MLX 3/4-bit and oQ3e/oQ4e | `muse-spark` + selected media companions | compressed MoE, scheduled attention, ATEM, DSpark/DFlash2; [validation scope](#muse-spark-evidence-and-support-status) |
 | Moshi | realtime codec tokens | yes | no | temporal/depth generation without a codec dependency |

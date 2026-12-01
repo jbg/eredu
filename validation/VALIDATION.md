@@ -1,11 +1,6 @@
 # Checkpoint validation tools
 
-The [family acceptance index](../doc/family-acceptance.md) maps every model
-family to retained reference routes and precise validation gaps. Manifests pin
-workloads; they do not by themselves establish passing numerical evidence.
-Store checkpoints, full score tensors and detailed run artifacts outside the
-repository, for example under `/private/tmp/eredu-acceptance` or a mounted
-artifact volume. Retain only compact provenance and measured result summaries.
+Choose a checkpoint, modality and placement from the [model support matrix](../doc/model-support.md#family-matrix). Each linked family validation record identifies the reference revision and the cases actually measured. Use the local Hugging Face cache or a mounted volume for checkpoints and a separate output directory outside the repository for score tensors.
 
 The text-checkpoint path uses three artifacts:
 
@@ -24,6 +19,23 @@ Install the reference dependencies in a CUDA-enabled Python environment:
 ```bash
 python -m pip install -r validation/requirements.txt
 ```
+
+## Compare checkpoint scores
+
+Use the same checkpoint, prompt IDs and cache-feed IDs for both runs. For quantized weights, use a reference that reads the same encoded artifact or decodes its exact bytes. The family record supplies the device, reference exporter and tolerance. Given two exports called `native.json` and `reference.json` in `$SCORES`, run the shared comparator from the workspace root. This example uses a 2% relative L2 limit and a minimum top-five overlap of four.
+
+```sh
+cargo run --locked -p eredu-evaluation --bin eredu-parity -- \
+  --actual "$SCORES/native.json" --reference "$SCORES/reference.json" \
+  --relative-l2-max 0.02 --cosine-similarity-min 0.999 \
+  --top-k 5 --top-k-overlap-min 4 --output "$SCORES/comparison.json"
+```
+
+The report covers the final prefill score row and cached decode rows. Check the family record for any additional greedy-ID, media or speculative acceptance criteria. The comparator exits 0 on success, 1 for a comparison failure, and 2 for an invalid invocation or artifact.
+
+## Shared execution conformance
+
+Use the [portable facade conformance suite](../eredu/tests/backend_conformance.rs) for controlled advancement, snapshots, rollback and resource budgets. Use the [native Ring suite](../eredu/tests/native_ring.rs) for rank placement and collective agreement. Select a case for the changed contract. Use an independent checkpoint reference for numerical claims.
 
 ## Pinned CUDA image
 
@@ -65,39 +77,18 @@ docker run --rm --gpus all \
 This is an image/runtime qualification check, so individual checkpoint pilots
 do not repeat it.
 
-Run Eredu:
+To run a local CUDA text comparison, set `SCORES` to an external output directory and use a locally available model directory. From the workspace root:
 
-```bash
+```sh
+mkdir -p "$SCORES"
 cargo run -p eredu --no-default-features --features mlx,cuda --example checkpoint_probe -- \
-  --model /models/tinyllama \
-  --input-ids 1,2,3,4 \
-  --teacher-forced-ids 5,6,7,8 \
-  --output validation/results/tinyllama_eredu
+  --model /models/tinyllama --input-ids 1,2,3,4 --teacher-forced-ids 5,6,7,8 \
+  --output "$SCORES/native"
+python validation/reference_runner.py --probe "$SCORES/native.json" \
+  --output "$SCORES/reference" --device cuda:0 --dtype bfloat16
 ```
 
-Run the reference along the exact same token path:
-
-```bash
-python validation/reference_runner.py \
-  --probe validation/results/tinyllama_eredu.json \
-  --output validation/results/tinyllama_transformers \
-  --device cuda:0 --dtype bfloat16
-```
-
-Compare using the case's tolerance profile from the manifest:
-
-```bash
-eredu-parity \
-  --actual validation/results/tinyllama_eredu.json \
-  --reference validation/results/tinyllama_transformers.json \
-  --relative-l2-max 0.02 \
-  --cosine-similarity-min 0.999 \
-  --top-k 5 --top-k-overlap-min 4 \
-  --output validation/results/tinyllama_comparison.json
-```
-
-The comparator exits `0` on success, `1` for a correctness failure, and `2`
-for an invalid invocation or artifact. The reference runner selects
+[Compare the score exports](#compare-checkpoint-scores) using the case's tolerance profile in the manifest. The reference runner selects
 `AutoModelForImageTextToText` for Qwen3-VL and `AutoModelForCausalLM` for
 text-only families. A Qwen3-VL run through this interface validates only the
 text decoder; image and video inputs still need a modality-specific probe and

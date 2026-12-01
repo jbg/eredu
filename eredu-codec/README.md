@@ -38,8 +38,7 @@ playback, resampling, and device selection remain application concerns.
 
 Codec numerical acceptance uses the complete released codec and an independent
 reference over the same encoded weights, code IDs and streaming PCM. See the
-[family acceptance index](../doc/family-acceptance.md) for current evidence and
-gaps. Component equations and captured tensor fixtures are temporary diagnostics
+[LiquidCodec validation record](../doc/liquid-codec-validation.md) for covered workloads and reference revisions. Component equations and captured tensor fixtures are temporary diagnostics
 outside the tracked tree.
 
 Executable Mimi benchmarks and PersonaPlex evaluation entry points select a

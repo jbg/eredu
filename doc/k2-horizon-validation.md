@@ -37,7 +37,7 @@ The dense publisher modeling source SHA-256 is
 
 Execution state, controlled advancement, cancellation, speculation, snapshot
 isolation and consumed budgets use the shared conformance drivers described in
-[family acceptance](family-acceptance.md). Numerical acceptance uses a complete
+[shared execution conformance](../validation/VALIDATION.md#shared-execution-conformance). Numerical acceptance uses a complete
 model and an independent pinned reference. Native distributed released-checkpoint
 parity is unvalidated unless explicitly recorded below.
 
@@ -227,7 +227,7 @@ cargo test -p eredu --no-default-features --lib ifm_ --offline
 
 Execution state, controlled advancement, cancellation, speculation, snapshot
 isolation and consumed budgets use the shared conformance drivers described in
-[family acceptance](family-acceptance.md). Numerical acceptance uses a complete
+[shared execution conformance](../validation/VALIDATION.md#shared-execution-conformance). Numerical acceptance uses a complete
 model and an independent pinned reference. Native distributed released-checkpoint
 parity is unvalidated unless explicitly recorded below.
 
