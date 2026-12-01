@@ -582,15 +582,12 @@ impl eredu_core::cache::mechanisms::ResidentKeyValueStorage for MlxCacheBackend 
         Self::Prefix::new(tensor, capacity, -2, queue).map_err(BackendFailure::from_error)
     }
 
-    fn append_prefix(
-        prefix: &Self::Prefix,
-        update: &Array,
+    fn append_prefixes<const N: usize>(
+        appends: [(&Self::Prefix, &Array); N],
         capacity: i32,
         queue: &Stream,
-    ) -> Result<Self::Prefix, BackendFailure> {
-        prefix
-            .appended(update, capacity, queue)
-            .map_err(BackendFailure::from_error)
+    ) -> Result<[Self::Prefix; N], BackendFailure> {
+        Self::Prefix::appended(appends, capacity, queue).map_err(BackendFailure::from_error)
     }
 
     fn prefix_view(prefix: &Self::Prefix, queue: &Stream) -> Result<Array, BackendFailure> {

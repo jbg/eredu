@@ -239,14 +239,14 @@ impl NativeQuantizedTensor {
         transpose: bool,
         stream: &Stream,
     ) -> Result<Array, Exception> {
-        self.linear_with_block_reduction(input, transpose, false, stream)
+        self.linear_with_block_reduction(input, transpose, None, stream)
     }
 
     pub(crate) fn linear_with_block_reduction(
         &self,
         input: &Array,
         transpose: bool,
-        q8_block_pairs: bool,
+        q8_reduction: Option<eredu_nn::Q8BlockReduction>,
         stream: &Stream,
     ) -> Result<Array, Exception> {
         if self.matrix_count != 1 {
@@ -257,7 +257,7 @@ impl NativeQuantizedTensor {
         let backend = native_execution_backend(stream)?;
         // Prefer dedicated Metal contractions. Their row-aware dispatch
         // preserves the format's validated floating arithmetic.
-        if backend == NativeExecutionBackend::Metal && transpose && !q8_block_pairs {
+        if backend == NativeExecutionBackend::Metal && transpose && q8_reduction.is_none() {
             let little_endian = self.storage.endian == GgufEndian::Little;
             match self.format() {
                 NativeQuantizationFormat::GgufNvFp4 => {
@@ -281,7 +281,7 @@ impl NativeQuantizedTensor {
                 _ => {}
             }
         }
-        if q8_block_pairs
+        if q8_reduction.is_some()
             && backend == NativeExecutionBackend::GenericFallback
             && stream.get_device()?.get_type()? != DeviceType::Cpu
             && transpose
@@ -297,7 +297,7 @@ impl NativeQuantizedTensor {
                 bytes: self.storage.bytes.copy(&cpu)?,
             });
             return view
-                .linear_with_block_reduction(&input.copy(&cpu)?, transpose, q8_block_pairs, &cpu)?
+                .linear_with_block_reduction(&input.copy(&cpu)?, transpose, q8_reduction, &cpu)?
                 .copy(stream);
         }
         if let Some(encoding) = self.format().ggml_type().filter(|ty| {
@@ -316,6 +316,7 @@ impl NativeQuantizedTensor {
             if input.shape().last() != Some(&self.columns) {
                 return Err(Exception::custom("packed projection input width mismatch"));
             }
+            let q8_block_pairs = q8_reduction == Some(eredu_nn::Q8BlockReduction::Pairs);
             return match backend {
                 NativeExecutionBackend::Metal => {
                     super::packed_metal::linear(input, self, encoding, q8_block_pairs, stream)
@@ -325,9 +326,9 @@ impl NativeQuantizedTensor {
                 }
             };
         }
-        if q8_block_pairs {
+        if q8_reduction.is_some() {
             return Err(Exception::custom(
-                "paired Q8_0 dots require an FP32 integer-dot projection",
+                "ordered Q8_0 dots require an FP32 integer-dot projection",
             ));
         }
         if backend == NativeExecutionBackend::Metal && transpose {

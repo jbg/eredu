@@ -69,6 +69,7 @@ pub(super) fn parameter_topology(
     format: &LinearFormatSpec,
 ) -> Result<BTreeMap<String, ParameterSpec>, ComputeError> {
     weight.linear_row_layout = format.row_layout();
+    weight.nvfp4_outer_factor = format.nvfp4_outer_factor();
     format.validate_for_weight(&weight)?;
     module
         .parameters()

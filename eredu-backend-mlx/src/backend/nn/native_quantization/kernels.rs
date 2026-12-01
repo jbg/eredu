@@ -606,7 +606,7 @@ fn qk_matmul_header(
         concat!(
             "#include <metal_simdgroup_matrix>\n",
             "constant uint QK_BLOCK_BYTES = {block_bytes}u;\n",
-            "float qk_half(const device uint8_t* weight, uint offset) {{",
+            "float qk_half(const device uint8_t* weight, size_t offset) {{",
             " uint bits = uint(weight[offset]) | (uint(weight[offset + 1u]) << 8u);",
             " return float(as_type<half>(ushort(bits)));",
             "}}\n",
@@ -987,31 +987,7 @@ pub(super) fn q8_0_batch_kernel() -> Result<MetalKernel, Exception> {
         "native_q8_0_batch",
         ["input", "weight"],
         ["out"],
-        concat!(
-            "uint lane = thread_position_in_grid.x;",
-            "uint out_col = thread_position_in_grid.y;",
-            "uint first_row = thread_position_in_grid.z * BATCH_TILE;",
-            "float acc[BATCH_TILE];",
-            "for (uint r = 0; r < BATCH_TILE; ++r) acc[r] = 0.0f;",
-            "if (out_col < OUT_DIM) {",
-            " uint physical_row = ROW_START + out_col;",
-            " uint matrix_base = physical_row * BLOCKS * 34;",
-            " for (uint block = 0; block < BLOCKS; ++block) {",
-            "  uint base = matrix_base + block * 34;",
-            "  float w = q8_0_scale(weight, base) * float(q8_0_quant(weight, base + 2 + lane));",
-            "  uint input_col = block * 32 + lane;",
-            "  for (uint r = 0; r < BATCH_TILE; ++r) {",
-            "   uint row = first_row + r;",
-            "   if (row < ROWS) acc[r] += float(input[row * IN_DIM + input_col]) * w;",
-            "  }",
-            " }",
-            "}",
-            "for (uint r = 0; r < BATCH_TILE; ++r) {",
-            " float total = simd_sum(acc[r]);",
-            " uint row = first_row + r;",
-            " if (lane == 0 && row < ROWS && out_col < OUT_DIM) out[row * OUT_DIM + out_col] = T(total);",
-            "}"
-        ),
+        include_str!("q8_0_batch.metal"),
         Q8_0_METAL_HEADER,
         true,
         false,
@@ -1113,11 +1089,11 @@ const Q5_1_METAL_HEADER: &str = concat!(
 // Q8_0 layout follows llama.cpp's ggml-quants reference implementation
 // (MIT) and MLX's GGUF converter (MIT).
 const Q8_0_METAL_HEADER: &str = concat!(
-    "float q8_0_scale(const device uint8_t* weight, uint base) {",
+    "template <typename Offset> float q8_0_scale(const device uint8_t* weight, Offset base) {",
     " uint d_bits = uint(weight[base]) | (uint(weight[base + 1]) << 8);",
     " return float(as_type<half>(ushort(d_bits)));",
     "}\n",
-    "int q8_0_quant(const device uint8_t* weight, uint offset) {",
+    "template <typename Offset> int q8_0_quant(const device uint8_t* weight, Offset offset) {",
     " return int(as_type<char>(weight[offset]));",
     "}\n"
 );

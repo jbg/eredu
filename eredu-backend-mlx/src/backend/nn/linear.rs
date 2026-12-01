@@ -213,8 +213,10 @@ pub struct PhysicalLinear {
     pub gguf: Option<WeightQuantization>,
     /// Portable exact-zero input hint; permits no approximate pruning.
     pub exact_zero_inputs: bool,
+    /// Applies the NVFP4 global factor after block dequantization.
+    pub(crate) nvfp4_outer_factor: bool,
     /// Retains the selected Q8_0 block reduction when the weight is packed.
-    pub(crate) q8_block_pairs: bool,
+    pub(crate) q8_reduction: Option<eredu_nn::Q8BlockReduction>,
 }
 
 impl PhysicalLinear {
@@ -381,7 +383,8 @@ impl PhysicalLinear {
             mode,
             gguf: quantization.filter(|value| value.gguf_iquant().is_some()),
             exact_zero_inputs: false,
-            q8_block_pairs: false,
+            nvfp4_outer_factor: false,
+            q8_reduction: None,
         })
     }
 
@@ -446,7 +449,7 @@ impl PhysicalLinear {
                     .multiply(scale, stream)?
                     .as_dtype(input_dtype, stream)?
             } else {
-                native.linear_with_block_reduction(input, true, self.q8_block_pairs, stream)?
+                native.linear_with_block_reduction(input, true, self.q8_reduction, stream)?
             }
         } else if let Some(global) = self.global_scale.as_ref() {
             super::nvfp4::linear(
@@ -458,6 +461,7 @@ impl PhysicalLinear {
                     .ok_or_else(|| Exception::custom("NVFP4 block scales are absent"))?,
                 global,
                 eredu_nn::LinearRowLayout::Contiguous,
+                self.nvfp4_outer_factor,
                 stream,
             )?
         } else if let Some(scales) = self.scales.as_ref() {

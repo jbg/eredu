@@ -41,6 +41,25 @@ impl LinearOperator<MlxTensor> for MlxLinear {
                 .arithmetic();
         Ok(())
     }
+    fn fixed_shape_replay_weight(&self, input: &MlxTensor, context: &Stream) -> Option<&MlxTensor> {
+        use eredu_checkpoint::{Endian, GgmlType};
+        let module = &self.module;
+        if !matches!(
+            self.arithmetic,
+            eredu_nn::LinearArithmetic::Native
+                | eredu_nn::LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Serial)
+        ) || !MlxTensor::supports_fixed_shape_replay(context)
+            || input.as_array().dtype() != Dtype::Float32
+            || module.weight.as_ref().dtype() != Dtype::Uint8
+            || module.bias.as_ref().is_some()
+            || module.global_scale.as_ref().is_some()
+            || module.gguf.and_then(|format| format.gguf_iquant())
+                != Some((GgmlType::Q8_0, Endian::Little))
+        {
+            return None;
+        }
+        Some(MlxTensor::ref_cast(module.weight.as_ref()))
+    }
     fn forward(&mut self, input: &MlxTensor, context: &Stream) -> Result<MlxTensor, ComputeError> {
         self.forward_observed_input(input, context, None)
     }
@@ -475,9 +494,11 @@ impl NormalizationOperator<MlxTensor> for MlxRmsNorm {
                 context,
             ));
         }
-        if self.reduction == eredu_nn::NormalizationReduction::ChannelMajor {
+        if let eredu_nn::NormalizationReduction::ChannelMajor { grouped_channels } = self.reduction
+        {
             if let Some(value) = compute(super::super::normalization::channel_major_rms(
                 input,
+                grouped_channels,
                 self.module.as_ref().map(|module| module.weight.as_ref()),
                 self.offset,
                 self.epsilon,
@@ -672,6 +693,11 @@ impl GroupSelectionOperator<MlxTensor> for MlxTopKGroupSelector {
             original: original.map(convert),
             effective: convert(effective),
         })
+    }
+
+    fn supports_selection_replay(&self, input: &MlxTensor, context: &Stream) -> bool {
+        MlxTensor::supports_fixed_shape_replay(context)
+            && self.module.supports_selection_replay(input.as_array())
     }
 
     fn select(

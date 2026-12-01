@@ -6,7 +6,7 @@ pub mod attention;
 pub(crate) mod codebooks;
 /// Architecture-neutral block-scaled FP8 projections.
 pub mod fp8;
-mod gated_arithmetic;
+pub(crate) mod gated_arithmetic;
 pub(crate) mod gated_convolution;
 /// Gated-delta recurrent scans shared by linear-attention architectures.
 pub mod gated_delta;
@@ -27,8 +27,10 @@ pub(crate) mod normalization;
 /// Bounded execution of retained NVFP4 values and exact scale companions.
 pub(crate) mod nvfp4;
 pub(crate) mod ordered_bf16_attention;
-mod ordered_f32;
+pub(crate) mod ordered_f32;
 pub(crate) mod parameter_conversion;
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(crate) mod prefill_workspace;
 pub(crate) mod primitives;
 /// Opt-in capture and isolated replay for native projection diagnostics.
 #[cfg(feature = "projection-profiling")]

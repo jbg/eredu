@@ -78,6 +78,12 @@ pub(crate) fn gated_product(
         .validate()
         .map_err(|error| Exception::custom(error.to_string()))?;
     if policy.softcaps().is_some() {
+        #[cfg(all(feature = "metal", not(feature = "cuda")))]
+        if let Some(output) =
+            super::gated_arithmetic::bf16_softcapped_silu(&gate, &up, policy, stream)?
+        {
+            return Ok(output);
+        }
         return policy
             .apply_softcapped::<super::shared::MlxNeuralBackend>(
                 &crate::MlxTensor::from_array(gate),

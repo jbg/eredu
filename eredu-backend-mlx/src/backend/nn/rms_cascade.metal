@@ -126,3 +126,33 @@ inline float parallel_cascade_sum_f32(Pointer values, size_t size, uint lane_id)
   }
   return sum;
 }
+
+// One SIMD group per complete first-level chunk. Join the chunk sums in
+// order before the parallel chains and feature lanes are folded together.
+template <uint Lanes, uint Chunks, typename Pointer>
+inline float chunked_cascade_sum_f32(Pointer values, threadgroup float* partial,
+                                     uint lane, uint chunk) {
+  constexpr uint chains = 4 * Lanes;
+  static_assert(chains <= 32 && Chunks < 16, "complete first-level chunks");
+  if (lane < chains) {
+    float sum = 0.0f;
+    #pragma unroll
+    for (uint step = 0; step < 16; ++step)
+      sum += values[(chunk * 16 + step) * chains + lane];
+    partial[chunk * chains + lane] = sum;
+  }
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  float chain = 0.0f;
+  if (lane < chains) {
+    #pragma unroll
+    for (uint c = 0; c < Chunks; ++c) chain += partial[c * chains + lane];
+  }
+  uint component = lane % Lanes;
+  float merged = simd_shuffle(chain, component);
+  #pragma unroll
+  for (uint p = 1; p < 4; ++p) merged += simd_shuffle(chain, p * Lanes + component);
+  float total = 0.0f;
+  #pragma unroll
+  for (uint i = 0; i < Lanes; ++i) total += simd_shuffle(merged, i);
+  return total;
+}

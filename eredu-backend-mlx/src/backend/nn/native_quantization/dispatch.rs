@@ -1,15 +1,17 @@
 use super::*;
 use super::{decode::*, kernels::*, storage::*};
+use crate::backend::nn::grouping::GroupedProjectionRows;
+use eredu_checkpoint::WeightQuantization;
 
 /// Applies retained GGUF storage or its admitted floating replacement.
 /// The caller supplies the logical bank geometry independently of byte layout.
-pub fn native_grouped_linear_from_array(
+pub(crate) fn native_grouped_linear_from_array(
     input: &Array,
     weight: &Array,
     shape: &[i32; 3],
     ty: GgmlType,
     endian: GgufEndian,
-    group_ids: &Array,
+    groups: &mut GroupedProjectionRows<'_>,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     if matches!(
@@ -24,22 +26,74 @@ pub fn native_grouped_linear_from_array(
         return crate::backend::nn::grouping::grouped_matmul(
             input,
             &weight.swap_axes(-1, -2, stream)?,
-            group_ids,
+            groups.ids,
             true,
             stream,
         );
     }
     let native = NativeQuantizedTensor::from_iq_array(weight.clone(), shape, ty, endian)?;
-    native_grouped_linear(input, &native, group_ids, stream)
+    native_grouped_linear(input, &native, groups, stream)
 }
 
-/// Applies an group-major native quantized matrix bank.
-pub fn native_grouped_linear(
+pub(crate) fn packed_routed_encoding(quantization: WeightQuantization) -> Option<GgmlType> {
+    match quantization.gguf_iquant() {
+        Some((encoding @ (GgmlType::IQ4NL | GgmlType::Q8_0), GgufEndian::Little)) => Some(encoding),
+        _ => None,
+    }
+}
+
+/// Tries the packed Metal route using original token rows or fused gate/up activation.
+pub(crate) fn try_packed_grouped_projection(
+    input: &Array,
+    weight: &Array,
+    shape: [i32; 3],
+    quantization: WeightQuantization,
+    groups: &mut GroupedProjectionRows<'_>,
+    activation: super::packed_metal::ProjectionActivation<'_>,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
+    use super::packed_metal::ProjectionActivation;
+    let Some(encoding) = packed_routed_encoding(quantization) else {
+        return Ok(None);
+    };
+    if weight.dtype() != Dtype::Uint8
+        || input.dtype() != Dtype::Float32
+        || native_execution_backend(stream)? != NativeExecutionBackend::Metal
+    {
+        return Ok(None);
+    }
+    let fits = input.ndim() == 2
+        && (input.dim(0) > 0 || groups.ids.size() == 0)
+        && match activation {
+            ProjectionActivation::Indexed(rows) => {
+                input.dim(1) == shape[2]
+                    && rows.ndim() == 1
+                    && rows.dtype() == Dtype::Int32
+                    && rows.shape() == groups.ids.shape()
+            }
+            ProjectionActivation::Softcapped { .. } => {
+                shape[2].checked_mul(2) == Some(input.dim(1)) && input.dim(0) == groups.ids.dim(0)
+            }
+            _ => false,
+        };
+    if !fits {
+        return Err(Exception::custom(
+            "packed grouped projection geometry mismatch",
+        ));
+    }
+    let view =
+        NativeQuantizedTensor::from_iq_array(weight.clone(), &shape, encoding, GgufEndian::Little)?;
+    super::packed_metal::grouped(input, &view, encoding, groups, activation, stream).map(Some)
+}
+
+/// Applies a group-major native quantized matrix bank.
+fn native_grouped_linear(
     input: &Array,
     weight: &NativeQuantizedTensor,
-    group_ids: &Array,
+    groups: &mut GroupedProjectionRows<'_>,
     stream: &Stream,
 ) -> Result<Array, Exception> {
+    let group_ids = groups.ids;
     if input.ndim() != 2
         || group_ids.ndim() != 1
         || input.dim(0) != group_ids.dim(0)
@@ -64,7 +118,14 @@ pub fn native_grouped_linear(
                 if weight.storage.endian == GgufEndian::Little =>
             {
                 let encoding = format.ggml_type().expect("packed group encoding");
-                super::packed_metal::grouped(input, weight, encoding, group_ids, stream)
+                super::packed_metal::grouped(
+                    input,
+                    weight,
+                    encoding,
+                    groups,
+                    super::packed_metal::ProjectionActivation::Rows,
+                    stream,
+                )
             }
             _ => iq_grouped_metal(input, weight, group_ids, stream),
         };
@@ -873,11 +934,17 @@ pub(super) fn q8_0_linear_metal(
         )));
     }
     let dtype = validate_activation_dtype(input)?;
-    let outer = input.size() as i32 / view.columns;
+    let outer = i32::try_from(input.size() / view.columns as usize)
+        .map_err(|_| Exception::custom("Q8_0 activation row count overflows"))?;
     let flat = input.reshape(&[outer, view.columns], stream)?;
     let out_tile = q8_0_out_tile(view.rows);
-    let out_grid = ((view.rows + out_tile - 1) / out_tile) * out_tile;
-    let batch_tile = native_batch_tile(outer);
+    let (batch_tile, column_tile) = if dtype == Dtype::Float32 && outer >= 32 && view.rows >= 256 {
+        (8, 2)
+    } else {
+        (native_batch_tile(outer), 1)
+    };
+    let columns = (view.rows - 1) / column_tile + 1;
+    let out_grid = ((columns - 1) / out_tile + 1) * out_tile;
     let mut config = q8_0_config(view, outer, view.rows, dtype, batch_tile);
     let output = if outer == 1 {
         config = config.with_grid([REDUCTION_TILE, out_grid, 1]);
@@ -891,8 +958,19 @@ pub(super) fn q8_0_linear_metal(
                 .apply_one_device([&flat, view.storage.bytes()], &config, stream)
         })?
     } else {
-        let batch_tiles = (outer + batch_tile - 1) / batch_tile;
-        config = config.with_grid([REDUCTION_TILE, out_grid, batch_tiles]);
+        let offset_type = if input.size() as u64 <= u64::from(u32::MAX)
+            && u64::from(outer as u32) * u64::from(view.rows as u32) <= u64::from(u32::MAX)
+            && view.storage.bytes().size() as u64 <= u64::from(u32::MAX)
+        {
+            Dtype::Uint32
+        } else {
+            Dtype::Uint64
+        };
+        let batch_tiles = outer / batch_tile + i32::from(outer % batch_tile != 0);
+        config = config
+            .with_template_arg_dtype("Offset", offset_type)
+            .with_template_arg_int("COLUMN_TILE", column_tile)
+            .with_grid([REDUCTION_TILE, out_grid, batch_tiles]);
         Q8_0_BATCH_KERNEL.with(|cell| -> Result<_, Exception> {
             if cell.borrow().is_none() {
                 *cell.borrow_mut() = Some(q8_0_batch_kernel()?);

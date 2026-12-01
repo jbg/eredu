@@ -238,8 +238,10 @@ fn describe_selected(
             weight_element,
         } => {
             if reduction == eredu_nn::NormalizationReduction::Cascaded
-                || (reduction == eredu_nn::NormalizationReduction::ChannelMajor
-                    && time > 1
+                || (matches!(
+                    reduction,
+                    eredu_nn::NormalizationReduction::ChannelMajor { .. }
+                ) && time > 1
                     && width > 1)
             {
                 for (name, dimensions, scalar) in [
@@ -1436,8 +1438,17 @@ fn describe_group_indices(
         && selected <= 16
         && groups <= 1024;
     if native_metal {
-        scratch("selection_thread_indices", bytes(&[rows, groups], 4)?, MechanismPlacement::Execution,
+        if super::grouped::selection::cooperative_partition(rows, groups) {
+            scratch(
+                "selection_threadgroup_partition",
+                12 * groups + 8,
+                MechanismPlacement::Execution,
+                "one on-chip score row, index row, exchange positions and two pivot words",
+            );
+        } else {
+            scratch("selection_thread_indices", bytes(&[rows, groups], 4)?, MechanismPlacement::Execution,
             "one bounded thread-local index row per dispatched row; compiler registers and spills are not native heap capacity facts");
+        }
         result.missing.push(
             "median-partition kernel-private register/spill capacity and output donation".into(),
         );

@@ -110,6 +110,7 @@ pub(crate) fn ordered_layer_norm(
 /// Channel-major RMS traversal without depending on the realized input strides.
 pub(crate) fn channel_major_rms(
     input: &Array,
+    grouped_channels: bool,
     weight: Option<&Array>,
     offset: Option<f32>,
     epsilon: f32,
@@ -145,7 +146,8 @@ pub(crate) fn channel_major_rms(
         let mut output = Vec::with_capacity(values.len());
         for (row, values) in values.chunks_exact(width).enumerate() {
             let variance =
-                eredu_nn::arithmetic::channel_major_rms_sum(values, time, row) / width as f32;
+                eredu_nn::arithmetic::channel_major_rms_sum(values, time, row, grouped_channels)
+                    / width as f32;
             let inverse = 1.0 / (variance + epsilon).sqrt();
             for (column, value) in values.iter().enumerate() {
                 let normalized = value * inverse;
@@ -173,6 +175,7 @@ pub(crate) fn channel_major_rms(
         let config = CustomKernelConfig::new()
             .with_template_arg_int("WIDTH", width as i32)
             .with_template_arg_int("TIME", time as i32)
+            .with_template_arg_bool("GROUPED", grouped_channels)
             .with_template_arg_int("HAS_WEIGHT", i32::from(has_weight))
             .with_grid([
                 rows.checked_mul(32)
@@ -187,7 +190,7 @@ pub(crate) fn channel_major_rms(
                 *cell.borrow_mut() = Some(MetalKernel::new("channel_major_rms", ["input", "square", "weight", "constants"], ["output"],
                     concat!("uint row=threadgroup_position_in_grid.x; uint lane=thread_index_in_simdgroup;",
                         "size_t base=size_t(row)*WIDTH; threadgroup float inverse;",
-                        "if(lane==0) { float sum=(row%TIME < (TIME/16)*16) ? cascade_sum_f32<1,1>(square+base,WIDTH) : cascade_sum_f32<1,4>(square+base,WIDTH);",
+                        "if(lane==0) { float sum=(!GROUPED && row%TIME < (TIME/16)*16) ? cascade_sum_f32<1,1>(square+base,WIDTH) : cascade_sum_f32<1,4>(square+base,WIDTH);",
                         " inverse=1.0f/metal::precise::sqrt(sum/float(WIDTH)+constants[0]); }",
                         "threadgroup_barrier(mem_flags::mem_threadgroup);",
                         "for(uint col=lane;col<WIDTH;col+=32) { float value=input[base+col]*inverse;",
@@ -210,6 +213,7 @@ pub(crate) fn channel_major_rms(
     let host_weight = weight.map(|value| value.copy(&cpu)).transpose()?;
     channel_major_rms(
         &host_input,
+        grouped_channels,
         host_weight.as_ref(),
         Some(offset),
         epsilon,
@@ -262,7 +266,7 @@ pub(crate) fn input_precision_rms(
         && input.size() != 0
         && super::ordered_f32::supported(stream)?
     {
-        return wide_square_rms(input, weight, epsilon, stream);
+        return wide_square_rms(input, Some(weight), epsilon, stream);
     }
     if matches!(
         input.dtype(),
@@ -281,15 +285,15 @@ pub(crate) fn input_precision_rms(
     safemlx::fast::rms_norm(input, weight, epsilon, stream)
 }
 
-fn wide_square_rms(
+pub(crate) fn wide_square_rms(
     input: &Array,
-    weight: &Array,
+    weight: Option<&Array>,
     epsilon: f32,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     use safemlx::transforms::eval;
     let width = input.dim(-1);
-    if width <= 0 || weight.shape() != [width] {
+    if width <= 0 || weight.is_some_and(|weight| weight.shape() != [width]) {
         return Err(Exception::custom("invalid ordered RMS width"));
     }
     let rows = input.size() / width as usize;
@@ -306,43 +310,44 @@ fn wide_square_rms(
         const SIMD_WIDTH: i32 = 32;
         let config = CustomKernelConfig::new()
             .with_template_arg_int("WIDTH", width)
+            .with_template_arg_bool("WEIGHTED", weight.is_some())
             .with_output_arg(input.shape(), Dtype::Float32);
-        let (slot, name, source, config) = if width == 2048 && rows == 1 {
-            // A single wide row has no row-level parallelism. Cooperate across
-            // SIMD groups within the row, retaining the same rounding certificate.
-            const SIMD_GROUPS: i32 = 8;
-            let threads = SIMD_WIDTH * SIMD_GROUPS;
-            (
-                &MULTI_KERNEL,
-                "wide_square_rms_multi",
-                include_str!("ordered_f32_rms_multi.metal"),
-                config
-                    .with_template_arg_int("SIMD_GROUPS", SIMD_GROUPS)
-                    .with_grid([threads, 1, 1])
-                    .with_thread_group([threads, 1, 1]),
-            )
-        } else {
-            // Batch rows independently once staging would use too much scratch
-            // across the grid. Each staged row uses at most 32 KiB.
-            const STAGED_MAX_WIDTH: i32 = 8192;
-            const STAGED_MAX_ROWS: i32 = 512;
-            let staged = width <= STAGED_MAX_WIDTH && rows <= STAGED_MAX_ROWS;
-            let (grid, group) = if staged {
-                ([SIMD_WIDTH, rows, 1], [SIMD_WIDTH, 1, 1])
+        let (slot, name, source, config) =
+            if (2048..=4096).contains(&width) && (1..=4).contains(&rows) {
+                // Small batches have little row-level parallelism. Wide rows share
+                // work across groups with at most 16 KiB of staged squares.
+                const SIMD_GROUPS: i32 = 8;
+                let threads = SIMD_WIDTH * SIMD_GROUPS;
+                (
+                    &MULTI_KERNEL,
+                    "wide_square_rms_multi",
+                    include_str!("ordered_f32_rms_multi.metal"),
+                    config
+                        .with_template_arg_int("SIMD_GROUPS", SIMD_GROUPS)
+                        .with_grid([threads, rows, 1])
+                        .with_thread_group([threads, 1, 1]),
+                )
             } else {
-                ([rows, 1, 1], [64, 1, 1])
+                // Batch rows independently once staging would use too much scratch
+                // across the grid. Each staged row uses at most 32 KiB.
+                const STAGED_MAX_WIDTH: i32 = 8192;
+                const STAGED_MAX_ROWS: i32 = 512;
+                let staged = width <= STAGED_MAX_WIDTH && rows <= STAGED_MAX_ROWS;
+                let (grid, group) = if staged {
+                    ([SIMD_WIDTH, rows, 1], [SIMD_WIDTH, 1, 1])
+                } else {
+                    ([rows, 1, 1], [64, 1, 1])
+                };
+                (
+                    &KERNEL,
+                    "wide_square_rms",
+                    include_str!("ordered_f32_rms.metal"),
+                    config
+                        .with_template_arg_bool("STAGED", staged)
+                        .with_grid(grid)
+                        .with_thread_group(group),
+                )
             };
-            (
-                &KERNEL,
-                "wide_square_rms",
-                include_str!("ordered_f32_rms.metal"),
-                config
-                    .with_template_arg_bool("STAGED", staged)
-                    .with_template_arg_bool("PARALLEL", staged && (width as u32).is_power_of_two())
-                    .with_grid(grid)
-                    .with_thread_group(group),
-            )
-        };
         return slot.with(|cell| {
             if cell.borrow().is_none() {
                 *cell.borrow_mut() = Some(MetalKernel::new(
@@ -358,16 +363,24 @@ fn wide_square_rms(
             cell.borrow()
                 .as_ref()
                 .expect("RMS kernel initialized")
-                .apply_one_device([input, weight, &epsilon], &config, stream)
+                .apply_one_device(
+                    [input, weight.unwrap_or(&epsilon), &epsilon],
+                    &config,
+                    stream,
+                )
         });
     }
     let contiguous = input.contiguous(false, stream)?;
-    eval([&contiguous, weight])?;
+    eval(std::iter::once(&contiguous).chain(weight))?;
     let x = contiguous.evaluated()?;
     let gain = weight
-        .evaluated()?
-        .try_to_vec::<f32>()
-        .map_err(|error| Exception::custom(error.to_string()))?;
+        .map(|weight| {
+            weight
+                .evaluated()?
+                .try_to_vec::<f32>()
+                .map_err(|error| Exception::custom(error.to_string()))
+        })
+        .transpose()?;
     let x = x
         .try_as_slice::<f32>()
         .map_err(|error| Exception::custom(error.to_string()))?;
@@ -376,9 +389,26 @@ fn wide_square_rms(
         let sum: f64 = row.iter().map(|&x| f64::from(x * x)).sum();
         let mean = (sum / f64::from(width)) as f32;
         let inverse = (mean + epsilon).sqrt().recip();
-        output.extend(row.iter().zip(&gain).map(|(&x, &w)| (x * inverse) * w));
+        if let Some(gain) = &gain {
+            output.extend(row.iter().zip(gain).map(|(&x, &w)| (x * inverse) * w));
+        } else {
+            output.extend(row.iter().map(|&x| x * inverse));
+        }
     }
     Array::from_slice(&output, input.shape()).copy(stream)
+}
+
+/// Complete first-level chunks can run independently until the cascade carries
+/// into its next level after sixteen chunks.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+fn rms_cascade_chunks(width: i32, lanes: i32) -> i32 {
+    let chunk_width = 16 * 4 * lanes;
+    let chunks = width / chunk_width;
+    if width % chunk_width == 0 && (2..16).contains(&chunks) {
+        chunks
+    } else {
+        1
+    }
 }
 
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
@@ -410,8 +440,11 @@ fn fused_bf16_rms(
     }
     let rows = i32::try_from(input.size() / width as usize)
         .map_err(|_| Exception::custom("normalization row count overflow"))?;
-    // This geometry has four complete 16-step chunks in each of its 32 chains.
-    let chunks = if lanes == 8 && width == 2048 { 4 } else { 1 };
+    let chunks = if rows <= 4 || (lanes == 8 && width == 2048) {
+        rms_cascade_chunks(width, lanes)
+    } else {
+        1
+    };
     let epsilon = Array::from_slice(&[epsilon], &[1]);
     let config = CustomKernelConfig::new()
         .with_template_arg_int("WIDTH", width)
@@ -458,16 +491,31 @@ fn f32_weightless_rms(
     lanes: i32,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
+    f32_cascade_rms(input, None, epsilon, lanes, Dtype::Float32, stream)
+}
+
+/// Cascaded FP32 RMS with the optional gain applied before output rounding.
+pub(crate) fn f32_cascade_rms(
+    input: &Array,
+    gain: Option<&Array>,
+    epsilon: f32,
+    lanes: i32,
+    output: Dtype,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     {
         use safemlx::{
             fast::{CustomKernelConfig, MetalKernel},
-            DeviceType, Dtype,
+            DeviceType,
         };
         use std::cell::RefCell;
         thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
-        if input.dtype() != Dtype::Float32
-            || input.size() == 0
+        let floating = |dtype| matches!(dtype, Dtype::Float32 | Dtype::Bfloat16 | Dtype::Float16);
+        if input.size() == 0
+            || !floating(input.dtype())
+            || !floating(output)
+            || gain.is_some_and(|gain| gain.shape() != [input.dim(-1)] || !floating(gain.dtype()))
             || stream.get_device()?.get_type()? != DeviceType::Gpu
         {
             return Ok(None);
@@ -475,50 +523,50 @@ fn f32_weightless_rms(
         let width = input.dim(-1);
         let rows = i32::try_from(input.size() / width as usize)
             .map_err(|_| Exception::custom("normalization row count overflow"))?;
+        let chunks = if rows <= 4 && lanes == 4 {
+            rms_cascade_chunks(width, lanes)
+        } else {
+            1
+        };
         let grid = if lanes == 4 {
-            [32, rows, 1]
+            [32, rows, chunks]
         } else {
             [rows, 1, 1]
         };
-        let squared = input.square(stream)?;
         let epsilon = Array::from_slice(&[epsilon], &[1]);
         let config = CustomKernelConfig::new()
             .with_template_arg_int("WIDTH", width)
             .with_template_arg_int("LANES", lanes)
-            .with_grid(grid)
-            .with_thread_group([32, 1, 1])
             .with_template_arg_int("ROWS", rows)
-            .with_output_arg(input.shape(), Dtype::Float32);
-        let mut output = KERNEL.with(|cell| -> Result<Vec<Array>, Exception> {
+            .with_template_arg_int("CHUNKS", chunks)
+            .with_template_arg_dtype("Output", output)
+            .with_template_arg_bool("WEIGHTED", gain.is_some())
+            .with_grid(grid)
+            .with_thread_group([32, 1, chunks])
+            .with_output_arg(input.shape(), output);
+        KERNEL.with(|cell| {
             if cell.borrow().is_none() {
                 *cell.borrow_mut() = Some(MetalKernel::new(
-                    "f32_weightless_rms",
-                    ["input", "squared", "epsilon"],
+                    "f32_cascade_rms",
+                    ["input", "gain", "epsilon"],
                     ["output"],
-                    r#"
-                        if (LANES == 4) {
-                            uint row = threadgroup_position_in_grid.y;
-                            uint lane = thread_position_in_threadgroup.x;
-                            size_t base = size_t(row) * WIDTH;
-                            float sum = parallel_cascade_sum_f32(squared + base, WIDTH, lane);
-                            float variance = sum / float(WIDTH);
-                            float inverse = 1.0f / metal::precise::sqrt(variance + epsilon[0]);
-                            for (uint i = lane; i < WIDTH; i += 32) {
-                                output[base + i] = input[base + i] * inverse;
+                    include_str!("rms_f32_cascade.metal"),
+                    concat!(
+                        include_str!("rms_cascade.metal"),
+                        r#"
+                        template <typename Pointer> struct SquaredRmsRows {
+                            Pointer values;
+                            float operator[](size_t index) const thread {
+                                float value = float(values[index]);
+                                return value * value;
                             }
-                        } else {
-                            uint row = thread_position_in_grid.x;
-                            if (row >= ROWS) return;
-                            size_t base = size_t(row) * WIDTH;
-                            float variance =
-                                cascade_sum_f32<LANES, 4>(squared + base, WIDTH) / float(WIDTH);
-                            float inverse = 1.0f / metal::precise::sqrt(variance + epsilon[0]);
-                            for (uint i = 0; i < WIDTH; ++i) {
-                                output[base + i] = input[base + i] * inverse;
-                            }
+                        };
+                        template <typename Pointer>
+                        inline SquaredRmsRows<Pointer> squared_rms_rows(Pointer values) {
+                            return {values};
                         }
                         "#,
-                    include_str!("rms_cascade.metal"),
+                    ),
                     true,
                     false,
                 )?);
@@ -526,13 +574,13 @@ fn f32_weightless_rms(
             cell.borrow()
                 .as_ref()
                 .expect("normalization kernel initialized")
-                .apply_device([input, &squared, &epsilon], &config, stream)
-        })?;
-        Ok(output.pop())
+                .apply_one_device([input, gain.unwrap_or(input), &epsilon], &config, stream)
+                .map(Some)
+        })
     }
     #[cfg(not(all(feature = "metal", not(feature = "cuda"))))]
     {
-        let _ = (input, epsilon, lanes, stream);
+        let _ = (input, gain, epsilon, lanes, output, stream);
         Ok(None)
     }
 }
@@ -767,4 +815,92 @@ pub(crate) fn eight_lane_rms(
         Some(gain) => normalized.multiply(gain, stream),
         None => Ok(normalized),
     }
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(super) fn tanh_gated_rms(
+    input: &Array,
+    message: &Array,
+    gates: &Array,
+    gain: &Array,
+    epsilon: f32,
+    profile: eredu_nn::arithmetic::GatedRmsArithmetic,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
+    use eredu_nn::arithmetic::GatedRmsArithmetic;
+    use safemlx::fast::{CustomKernelConfig, MetalKernel};
+    use std::cell::RefCell;
+    let output = match profile {
+        GatedRmsArithmetic::PairedBf16 => Dtype::Bfloat16,
+        GatedRmsArithmetic::OrderedF32 => Dtype::Float32,
+    };
+    let [banks, 1, 1, width] = *input.shape() else {
+        return Ok(None);
+    };
+    if banks <= 0
+        || width <= 0
+        || width > 3072
+        || !epsilon.is_finite()
+        || epsilon <= 0.0
+        || !matches!(
+            gain.dtype(),
+            Dtype::Float32 | Dtype::Bfloat16 | Dtype::Float16
+        )
+        || input.shape() != message.shape()
+        || gates.shape() != [banks.saturating_mul(2), 1, 1, width]
+        || gain.shape() != [banks, width]
+        || [input, message, gates]
+            .iter()
+            .any(|v| v.dtype() != Dtype::Float32)
+        || stream.get_device()?.get_type()? != safemlx::DeviceType::Gpu
+    {
+        return Ok(None);
+    }
+    let paired = output == Dtype::Bfloat16;
+    let chunks = if paired {
+        rms_cascade_chunks(width, 4)
+    } else {
+        1
+    };
+    let threads = if chunks > 1 { chunks * 32 } else { 128 };
+    let config = CustomKernelConfig::new()
+        .with_template_arg_dtype("Output", output)
+        .with_template_arg_int("BANKS", banks)
+        .with_template_arg_int("WIDTH", width)
+        .with_template_arg_bool("PAIRED", paired)
+        .with_template_arg_int("CHUNKS", chunks)
+        .with_template_arg_int("THREADS", threads)
+        .with_grid([threads, banks, 1])
+        .with_thread_group([threads, 1, 1])
+        .with_output_arg(input.shape(), output);
+    thread_local! {
+        static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
+    }
+    let epsilon = Array::from_slice(&[epsilon], &[1]);
+    KERNEL.with_borrow_mut(|slot| {
+        if slot.is_none() {
+            let header = [
+                super::arithmetic::metal_arithmetic_header(),
+                super::arithmetic::ordered_sigmoid_header(),
+                include_str!("ordered_f32_tanh.metal"),
+                include_str!("paired_f32_tanh.metal"),
+                include_str!("ordered_f32_rms_guard.metal"),
+                include_str!("rms_cascade.metal"),
+            ]
+            .concat();
+            *slot = Some(MetalKernel::new(
+                "tanh_gated_rms",
+                ["input", "message", "gates", "gain", "epsilon"],
+                ["out"],
+                include_str!("tanh_gated_rms.metal"),
+                header,
+                true,
+                false,
+            )?);
+        }
+        slot.as_ref()
+            .unwrap()
+            .apply_one_device([input, message, gates, gain, &epsilon], &config, stream)
+            .map(Some)
+    })
 }

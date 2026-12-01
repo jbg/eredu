@@ -5,6 +5,10 @@ inline float packed_half(device const uchar* p) {
     return float(as_type<half>(bits));
 }
 
+inline float4 packed_signed4(device const void* p) {
+    return float4(char4(*reinterpret_cast<device const packed_char4*>(p)));
+}
+
 inline int4 q5_dots(device const int8_t* codes, device const uchar* w) {
     const uint high = uint(w[2]) | (uint(w[3]) << 8) | (uint(w[4]) << 16) | (uint(w[5]) << 24);
     int4 dots = 0;

@@ -1,10 +1,13 @@
 //! Device-side grouped-selection helpers.
 
 use safemlx::{
-    error::Result,
+    error::{Exception, Result},
     ops::{argsort, gather_mm, indexing::take_axis},
     Array, Dtype, Stream,
 };
+
+/// Base workspace for sorted expert projections before any additional prefill grant.
+pub(super) const GROUPED_PREFILL_WORK_BYTES: usize = 64 << 20;
 
 /// Device-side selection plan for grouped execution.
 ///
@@ -42,6 +45,15 @@ pub fn group_by_id(
         .reshape(&[-1], stream)?
         .as_dtype(Dtype::Int32, stream)?;
     let order = argsort(&flat_group_ids, stream)?;
+    plan_from_order(&flat_group_ids, order, top_k, stream)
+}
+
+fn plan_from_order(
+    flat_group_ids: &Array,
+    order: Array,
+    top_k: i32,
+    stream: &Stream,
+) -> Result<GroupedSelectionPlan> {
     let sorted_group_ids = flat_group_ids.take(&order, stream)?;
     let selection_indices = order.as_dtype(Dtype::Int32, stream)?;
     let token_indices = selection_indices.floor_divide(Array::from_int(top_k), stream)?;
@@ -53,11 +65,57 @@ pub fn group_by_id(
     })
 }
 
+/// Sort several token windows in one batched device operation. Indices stay
+/// local to each window for both the indexed projection and the slot reduction.
+pub(super) fn plan_selection_windows(
+    group_ids: &Array,
+    window: i32,
+    stream: &Stream,
+) -> Result<Vec<GroupedSelectionPlan>> {
+    use safemlx::ops::{argsort_axis, concatenate_axis, full, indexing::TryIndexOp, minimum};
+    let tokens = group_ids.dim(0);
+    let slots = group_ids.dim(1);
+    if tokens <= window {
+        return Ok(vec![group_by_id(group_ids, stream)?]);
+    }
+    let domains = 1 + (tokens - 1) / window;
+    let rows = window
+        .checked_mul(slots)
+        .ok_or_else(|| Exception::custom("route window overflow"))?;
+    let flat = group_ids
+        .reshape(&[-1], stream)?
+        .as_dtype(Dtype::Int32, stream)?;
+    let tail = tokens % window;
+    let keys = if tail == 0 {
+        flat.clone()
+    } else {
+        // Reserve the final sort key for padding even if the caller supplied
+        // an invalid maximum ID. The projection still validates the original ID.
+        let bounded = minimum(&flat, Array::from_int(i32::MAX - 1), stream)?;
+        let padding = full::<i32>(
+            &[(window - tail) * slots],
+            Array::from_int(i32::MAX),
+            stream,
+        )?;
+        concatenate_axis(&[bounded, padding], 0, stream)?
+    };
+    let orders = argsort_axis(keys.reshape(&[domains, rows], stream)?, 1, stream)?;
+    (0..domains)
+        .map(|domain| {
+            let start = domain * window;
+            let count = window.min(tokens - start) * slots;
+            let ids = flat.try_index_device(start * slots..start * slots + count, stream)?;
+            let order = orders.try_index_device((domain, ..count), stream)?;
+            plan_from_order(&ids, order, slots, stream)
+        })
+        .collect()
+}
+
 /// Matrix multiplication for rows assigned to variable-sized groups.
 ///
 /// `inputs` has shape `[selections, in_dim]`, `weights` has shape
 /// `[num_groups, in_dim, out_dim]`, and `group_ids` has shape `[selections]`. When `group_ids` are
-/// already sorted, pass `sorted_indices = true` so MLX can use its sorted gather-matmul path.
+/// already sorted, pass `sorted_indices = true` to allow kernels to reuse weights across rows.
 pub fn grouped_matmul(
     inputs: impl AsRef<Array>,
     weights: impl AsRef<Array>,
@@ -68,15 +126,17 @@ pub fn grouped_matmul(
     let stream = stream.as_ref();
     let inputs = inputs.as_ref();
     let weights = weights.as_ref();
-    if stream.get_device()?.get_type()? == safemlx::DeviceType::Cpu
+    let group_ids = group_ids.as_ref();
+    let device = stream.get_device()?.get_type()?;
+    if device == safemlx::DeviceType::Cpu
         && matches!(inputs.dtype(), Dtype::Bfloat16 | Dtype::Float16)
     {
-        return grouped_matmul_cpu(inputs, weights, group_ids.as_ref(), stream);
+        return grouped_matmul_cpu(inputs, weights, group_ids, stream);
     }
     if let Some(output) = super::matrix::bf16_row_projection(
         inputs,
         &weights.swap_axes(-1, -2, stream)?,
-        Some(group_ids.as_ref()),
+        Some((group_ids, sorted_indices)),
         stream,
     )? {
         return Ok(output);
@@ -89,11 +149,119 @@ pub fn grouped_matmul(
         &inputs,
         weights,
         None::<&Array>,
-        group_ids.as_ref(),
+        group_ids,
         sorted_indices,
         stream,
     )?
     .reshape(&[selections, out_dim], stream)
+}
+
+/// Sorted rows shared by the projections of one grouped batch.
+pub(crate) struct GroupedProjectionRows<'a> {
+    pub(super) ids: &'a Array,
+    pub(super) funded_panel: bool,
+    tiles: Option<((i32, i32), Array)>,
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    validated: Option<(i32, Array)>,
+}
+
+impl<'a> GroupedProjectionRows<'a> {
+    pub(crate) fn new(sorted_ids: &'a Array) -> Self {
+        Self {
+            ids: sorted_ids,
+            funded_panel: false,
+            tiles: None,
+            #[cfg(all(feature = "metal", not(feature = "cuda")))]
+            validated: None,
+        }
+    }
+    pub(super) fn tiles(&mut self, banks: i32, rows: i32, stream: &Stream) -> Result<Array> {
+        let key = (banks, rows);
+        if let Some((old, tiles)) = &self.tiles {
+            if *old == key {
+                return Ok(tiles.clone());
+            }
+        }
+        let ids = self.ids.as_dtype(Dtype::Int32, stream)?;
+        let tiles = plan_group_tiles(&ids, banks, rows, stream)?;
+        self.tiles = Some((key, tiles.clone()));
+        Ok(tiles)
+    }
+
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    pub(super) fn validated_ids(&mut self, banks: i32, stream: &Stream) -> Result<Array> {
+        if let Some((old, ids)) = &self.validated {
+            if *old == banks {
+                return Ok(ids.clone());
+            }
+        }
+        let ids =
+            super::matrix::validate_projection_groups(self.ids, self.ids.dim(0), banks, stream)?;
+        self.validated = Some((banks, ids.clone()));
+        Ok(ids)
+    }
+}
+
+/// Builds device descriptors for tiles of consecutive rows of each sorted group.
+pub(crate) fn plan_group_tiles(
+    group_ids: &Array,
+    matrix_count: i32,
+    tile_rows: i32,
+    stream: &Stream,
+) -> Result<Array> {
+    use safemlx::fast::{CustomKernelConfig, MetalKernel};
+    use std::cell::RefCell;
+
+    thread_local! {
+        static GROUP_PLAN: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
+    }
+    let rows = group_ids.dim(0);
+    let bins = matrix_count + 2;
+    // ceil(n / TILE_ROWS) uses at most TILE_ROWS - 1 units of padding
+    // for each nonempty run.
+    let capacity = i32::try_from(
+        (i64::from(rows) + i64::from(rows.min(bins)) * i64::from(tile_rows - 1))
+            / i64::from(tile_rows),
+    )
+    .map_err(|_| Exception::custom("group tile count overflows"))?;
+    const THREADS: i32 = 128;
+    let config = CustomKernelConfig::new()
+        .with_template_arg_int("ROWS", rows)
+        .with_template_arg_int("BINS", bins)
+        .with_template_arg_int("CAPACITY", capacity)
+        .with_template_arg_int("THREADS", THREADS)
+        .with_template_arg_int("TILE_ROWS", tile_rows)
+        .with_grid([THREADS, 1, 1])
+        .with_thread_group([THREADS, 1, 1])
+        .with_output_arg([capacity + 1, 3], Dtype::Int32);
+    GROUP_PLAN.with(|cell| {
+        if cell.borrow().is_none() {
+            *cell.borrow_mut() = Some(MetalKernel::new(
+                "group_tiles",
+                ["group_ids"],
+                ["tiles"],
+                include_str!("group_tiles.metal"),
+                r#"
+                inline int group_lower_bound(const device int* ids, int length, int group) {
+                    int start = 0;
+                    int end = length;
+                    while (start < end) {
+                        int middle = start + (end - start) / 2;
+                        if (ids[middle] < group) start = middle + 1;
+                        else end = middle;
+                    }
+                    return start;
+                }
+                "#,
+                true,
+                false,
+            )?);
+        }
+        cell.borrow()
+            .as_ref()
+            .expect("initialized group tile planner")
+            .apply_one_device([group_ids], &config, stream)
+    })
 }
 
 // CPU GatherMM accepts F32 only. Ordinary CPU matmul supports reduced precision;

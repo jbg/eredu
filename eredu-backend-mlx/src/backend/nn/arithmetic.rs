@@ -11,16 +11,45 @@ pub(crate) fn metal_arithmetic_header() -> &'static str {
     })
 }
 
+pub(super) fn ordered_sigmoid_header() -> &'static str {
+    static HEADER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HEADER.get_or_init(|| {
+        let mut header = String::from(include_str!("paired_f32.metal"));
+        header.push_str("constant float2 sigmoid_exp2_table[128] = {\n");
+        for index in 0..128 {
+            let power = (f64::from(index) / 128.0).exp2();
+            let high = power as f32;
+            let low = (power - f64::from(high)) as f32;
+            header.push_str(&format!("float2({high:.9e}f, {low:.9e}f),\n"));
+        }
+        header.push_str("};\n");
+        header.push_str(include_str!("ordered_f32_sigmoid.metal"));
+        header
+    })
+}
+
 #[derive(Clone, Copy)]
-pub(crate) enum Pointwise {
-    Sigmoid = 1,
-    Silu = 2,
+pub(crate) enum Pointwise<'a> {
+    Sigmoid,
+    Silu,
+    PairedTanh,
+    SigmoidProduct(&'a Array),
+    OrderedSigmoid,
+    OrderedTanh,
 }
 pub(crate) fn f32_pointwise(
     input: &Array,
-    operation: Pointwise,
+    operation: Pointwise<'_>,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
+    let (opcode, factor) = match operation {
+        Pointwise::Sigmoid => (1, None),
+        Pointwise::Silu => (2, None),
+        Pointwise::PairedTanh => (3, None),
+        Pointwise::SigmoidProduct(values) => (4, Some(values)),
+        Pointwise::OrderedSigmoid => (5, None),
+        Pointwise::OrderedTanh => (6, None),
+    };
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     {
         use safemlx::{
@@ -30,6 +59,9 @@ pub(crate) fn f32_pointwise(
         use std::cell::RefCell;
         thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
         if input.dtype() != Dtype::Float32
+            || factor.is_some_and(|factor| {
+                factor.dtype() != Dtype::Float32 || factor.shape() != input.shape()
+            })
             || input.size() == 0
             || stream.get_device()?.get_type()? != DeviceType::Gpu
         {
@@ -44,9 +76,14 @@ pub(crate) fn f32_pointwise(
             .then(|| input.reshape(&[1], stream))
             .transpose()?;
         let kernel_input = scalar_input.as_ref().unwrap_or(input);
+        let scalar_factor = factor
+            .filter(|factor| factor.ndim() == 0)
+            .map(|factor| factor.reshape(&[1], stream))
+            .transpose()?;
+        let kernel_factor = scalar_factor.as_ref().or(factor).unwrap_or(kernel_input);
         let config = CustomKernelConfig::new()
             .with_template_arg_int("SIZE", size)
-            .with_template_arg_int("OP", operation as i32)
+            .with_template_arg_int("OP", opcode)
             .with_grid([size, 1, 1])
             .with_thread_group([256, 1, 1])
             .with_output_arg(input.shape(), Dtype::Float32);
@@ -54,7 +91,7 @@ pub(crate) fn f32_pointwise(
             if cell.borrow().is_none() {
                 *cell.borrow_mut() = Some(MetalKernel::new(
                     "f32_pointwise",
-                    ["input"],
+                    ["input", "factor"],
                     ["output"],
                     r#"
                     uint i = thread_position_in_grid.x;
@@ -62,11 +99,25 @@ pub(crate) fn f32_pointwise(
                     float x = input[i];
                     if (OP == 1) {
                         output[i] = metal::precise::divide(1.0f, 1.0f + stable_exp_f32(-x));
-                    } else {
+                    } else if (OP == 2) {
                         output[i] = x / (1.0f + stable_exp_f32(-x));
+                    } else if (OP == 3) {
+                        output[i] = paired_tanh_f32(x);
+                    } else if (OP == 4) {
+                        output[i] = ordered_sigmoid_product(x, factor[i]);
+                    } else if (OP == 5) {
+                        output[i] = ordered_sigmoid_f32(x);
+                    } else {
+                        output[i] = ordered_tanh_f32(x);
                     }
                     "#,
-                    metal_arithmetic_header(),
+                    &[
+                        metal_arithmetic_header(),
+                        ordered_sigmoid_header(),
+                        include_str!("ordered_f32_tanh.metal"),
+                        include_str!("paired_f32_tanh.metal"),
+                    ]
+                    .concat(),
                     true,
                     false,
                 )?);
@@ -74,13 +125,13 @@ pub(crate) fn f32_pointwise(
             cell.borrow()
                 .as_ref()
                 .expect("pointwise kernel initialized")
-                .apply_device([kernel_input], &config, stream)
+                .apply_device([kernel_input, kernel_factor], &config, stream)
         })?;
         Ok(output.pop())
     }
     #[cfg(not(all(feature = "metal", not(feature = "cuda"))))]
     {
-        let _ = (input, operation, stream);
+        let _ = (input, opcode, factor, stream);
         Ok(None)
     }
 }

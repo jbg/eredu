@@ -4,7 +4,7 @@ use safemlx::{error::Exception, Array, Stream};
 pub(super) fn repair(
     descending: &Array,
     indices: &Array,
-    tied: &Array,
+    tied: Option<&Array>,
     count: i32,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
@@ -22,10 +22,14 @@ pub(super) fn repair(
         }
         thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
         let rows = descending.dim(0);
+        let local = tied.is_none();
+        let no_tie = Array::from(false);
+        let tied = tied.unwrap_or(&no_tie);
         let config = CustomKernelConfig::new()
             .with_template_arg_int("WIDTH", descending.dim(-1))
             .with_template_arg_int("COUNT", count)
             .with_template_arg_int("ROWS", rows)
+            .with_template_arg_bool("CHECK_LOCAL", local)
             .with_grid([rows, 1, 1])
             .with_thread_group([1, 1, 1])
             .with_output_arg([rows, count], Dtype::Uint32);
@@ -38,13 +42,23 @@ pub(super) fn repair(
                     r#"
                     uint row = thread_position_in_grid.x;
                     if (row >= ROWS) return;
-                    if (!tied) {
+                    auto values = scores + row*WIDTH;
+                    bool repair_tie = tied;
+                    if (CHECK_LOCAL) {
+                        float cutoff = -INFINITY;
+                        for (int i=0; i<COUNT; ++i) cutoff = max(cutoff, values[indices[row*COUNT+i]]);
+                        int all_ties = 0;
+                        for (int i=0; i<WIDTH; ++i) all_ties += values[i] == cutoff;
+                        int selected_ties = 0;
+                        for (int i=0; i<COUNT; ++i) selected_ties += values[indices[row*COUNT+i]] == cutoff;
+                        repair_tie = all_ties > selected_ties;
+                    }
+                    if (!repair_tie) {
                         for (int i=0; i<COUNT; ++i) out[row*COUNT+i] = indices[row*COUNT+i];
                         return;
                     }
                     thread uint ids[WIDTH];
                     for (int i=0; i<WIDTH; ++i) ids[i] = i;
-                    auto values = scores + row*WIDTH;
                     route_partition(values, ids, COUNT-1, WIDTH);
                     for (int i=0; i<COUNT; ++i) out[row*COUNT+i]=ids[i];
                     "#,
@@ -103,20 +117,33 @@ pub(super) fn unranked(scores: &Array, count: i32, stream: &Stream) -> Result<Ar
         use safemlx::fast::{CustomKernelConfig, MetalKernel};
         use std::cell::RefCell;
         thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
+        let width = scores.dim(1);
+        let cooperative = super::cooperative_partition(scores.dim(0) as u64, width as u64);
+        let lanes = if cooperative { 32 } else { 1 };
         let config = CustomKernelConfig::new()
             .with_template_arg_int("WIDTH", scores.dim(1))
             .with_template_arg_int("COUNT", count)
             .with_template_arg_int("ROWS", scores.dim(0))
-            .with_grid([scores.dim(0), 1, 1])
-            .with_thread_group([1, 1, 1])
+            .with_template_arg_bool("COOPERATIVE", cooperative)
+            .with_grid([scores.dim(0) * lanes, 1, 1])
+            .with_thread_group([lanes, 1, 1])
             .with_output_arg([scores.dim(0), count], Dtype::Uint32);
         return KERNEL.with(|cell| {
             if cell.borrow().is_none() {
-                *cell.borrow_mut() = Some(MetalKernel::new("unranked_value_partition", ["scores"], ["out"],
-                    "uint row=thread_position_in_grid.x; if(row>=ROWS) return; thread uint ids[WIDTH]; for(int i=0;i<WIDTH;++i) ids[i]=i; route_partition(scores+row*WIDTH,ids,COUNT-1,WIDTH); for(int i=0;i<COUNT;++i) out[row*COUNT+i]=ids[i];",
-                    include_str!("partition.metal"), true, false)?);
+                *cell.borrow_mut() = Some(MetalKernel::new(
+                    "unranked_value_partition",
+                    ["scores"],
+                    ["out"],
+                    include_str!("unranked.metal"),
+                    include_str!("partition.metal"),
+                    true,
+                    false,
+                )?);
             }
-            cell.borrow().as_ref().expect("unranked partition initialized").apply_one_device([&descending], &config, stream)
+            cell.borrow()
+                .as_ref()
+                .expect("unranked partition initialized")
+                .apply_one_device([&descending], &config, stream)
         });
     }
     let cpu = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));

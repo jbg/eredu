@@ -15,7 +15,10 @@ pub(crate) const GROUPED_OPERATION_CAPABILITIES: [GroupedOperationRequirement; 5
 ];
 
 /// Exact, side-effect-free MLX mechanism facts.
-pub(crate) struct MlxReplicatedTextSupport;
+#[derive(Default)]
+pub(crate) struct MlxReplicatedTextSupport {
+    pub(crate) metal: bool,
+}
 
 impl ReplicatedTextMechanismSupport for MlxReplicatedTextSupport {
     fn facts(&self, _: StateComponentPlacement) -> BackendMechanismFacts {
@@ -50,6 +53,13 @@ impl ReplicatedTextMechanismSupport for MlxReplicatedTextSupport {
     }
 
     fn prefers_original_encoding(&self, descriptor: &WeightLoweringDescriptor) -> bool {
+        if descriptor.executable() == eredu_checkpoint::LinearFormat::NvFp4 {
+            return cfg!(all(feature = "metal", not(feature = "cuda")))
+                && self.metal
+                && descriptor.has_valid_direct_geometry()
+                && matches!(descriptor.logical_shape(), [_, rows, columns]
+                    if rows.is_multiple_of(4) && columns.is_multiple_of(32));
+        }
         !cfg!(feature = "cuda")
             && descriptor.logical_shape().len() == 2
             && matches!(

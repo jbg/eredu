@@ -8,7 +8,7 @@ threadgroup float masses[GROUP_CAPACITY];
 threadgroup float maxima[THREADS / 32];
 threadgroup float row_inverse;
 
-float peak = -INFINITY;
+float peak = ZERO_SINK ? 0.0f : -INFINITY;
 for (uint i = lane; i < width; i += THREADS) {
     peak = max(peak, input[base + i]);
 }
@@ -20,28 +20,33 @@ if (THREADS > 32) {
     for (uint group = 1; group < THREADS / 32; ++group) peak = max(peak, maxima[group]);
 }
 
-for (uint group = lane; group < groups; group += THREADS) {
-    uint i = group * 4;
-    float4 values = 0.0f;
-    for (uint j = 0; j < 4 && i + j < width; ++j) {
-        values[j] = vector_exp_f32(input[base + i + j] - peak);
-        out[base + i + j] = values[j];
+float high = 0.0f, low = 0.0f;
+for (uint begin = 0; begin < groups; begin += GROUP_CAPACITY) {
+    uint count = min(groups - begin, uint(GROUP_CAPACITY));
+    for (uint slot = lane; slot < count; slot += THREADS) {
+        uint i = (begin + slot) * 4;
+        float4 values = 0.0f;
+        for (uint j = 0; j < 4 && i + j < width; ++j) {
+            values[j] = vector_exp_f32(input[base + i + j] - peak);
+            out[base + i + j] = values[j];
+        }
+        masses[slot] = softmax_mass(values);
     }
-    masses[group] = softmax_mass(values);
-}
-if (THREADS == 32) {
-    simdgroup_barrier(mem_flags::mem_threadgroup);
-} else {
-    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (THREADS == 32) simdgroup_barrier(mem_flags::mem_threadgroup);
+    else threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (lane == 0) {
+        for (uint slot = 0; slot < count; ++slot)
+            add_softmax_mass(masses[slot], high, low);
+    }
+    if (groups - begin > GROUP_CAPACITY) {
+        if (THREADS == 32) simdgroup_barrier(mem_flags::mem_threadgroup);
+        else threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
 }
 
 float inverse = 0.0f;
 if (lane == 0) {
-    float high = 0.0f;
-    float low = 0.0f;
-    for (uint group = 0; group < groups; ++group) {
-        add_softmax_mass(masses[group], high, low);
-    }
+    if (ZERO_SINK) add_softmax_mass(ordered_exp_f32(-peak), high, low);
     inverse = softmax_inverse(high, low);
     if (THREADS > 32) row_inverse = inverse;
 }

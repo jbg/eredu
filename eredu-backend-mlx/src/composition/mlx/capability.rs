@@ -1,6 +1,6 @@
 //! MLX model capability derivation, resource observation, and admission adapter.
 
-use eredu_core::{AvailableMemory, CapabilityError, ObservationKind, Observed};
+use eredu_core::{ObservationKind, Observed};
 
 fn unavailable_counter(error: safemlx::error::Exception) -> Observed<u64> {
     Observed::Unavailable {
@@ -44,23 +44,7 @@ fn native_memory_facts() -> eredu_core::capability::NativeMemoryFacts {
     }
 }
 
-/// Queries system memory that can be used as an admission signal.
-///
-/// Apple Silicon reports one unified physical capacity; logical host/device
-/// residency tiers must not be added as independent physical capacities.
-pub fn available_memory() -> Result<AvailableMemory, CapabilityError> {
-    let memory = eredu_core::host_memory::observe(eredu_core::host_memory::apple_metal_semantics());
-    #[cfg(any(target_os = "ios", target_os = "tvos", target_os = "visionos"))]
-    let memory = AvailableMemory {
-        available_memory_bytes: Observed::Available {
-            value: safemlx::system::app_memory_headroom(),
-            kind: ObservationKind::Estimated,
-            source: "point-in-time app allocation headroom from os_proc_available_memory".into(),
-        },
-        ..memory
-    };
-    Ok(memory)
-}
+pub use crate::backend::residency::available_memory;
 
 /// Observations on the device retained by a model execution stream.
 pub(super) fn placement_memory(

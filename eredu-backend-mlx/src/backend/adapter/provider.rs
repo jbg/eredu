@@ -130,7 +130,12 @@ impl<Dispatch> ModelLoadingBackend for MlxBackend<'_, Dispatch> {
     type LoadMechanisms = crate::composition::mlx::loading::MlxPreparationMechanisms;
 
     fn load_mechanisms(&self) -> crate::composition::mlx::loading::MlxPreparationMechanisms {
-        crate::composition::mlx::loading::MlxPreparationMechanisms
+        let metal = self
+            .stream
+            .get_device()
+            .and_then(|device| device.get_type())
+            .is_ok_and(crate::native_quantization::uses_metal_device);
+        crate::composition::mlx::loading::MlxPreparationMechanisms::for_metal(metal)
     }
 
     fn bind_load_placement(

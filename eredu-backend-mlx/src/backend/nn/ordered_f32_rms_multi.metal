@@ -61,5 +61,6 @@ if (lane == 0) {
 }
 threadgroup_barrier(mem_flags::mem_threadgroup);
 for (uint i = lane; i < WIDTH; i += lanes) {
-    out[offset + i] = (input[offset + i] * shared_inverse) * gain[i];
+    float normalized = input[offset + i] * shared_inverse;
+    out[offset + i] = WEIGHTED ? normalized * gain[i] : normalized;
 }
