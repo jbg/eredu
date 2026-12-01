@@ -14,8 +14,8 @@ use eredu_runtime::{
     ComponentPinnedResources, ExecutionUnitAddress, ExpertPass, KernelParameterModules,
     LayerRuntimeState, LayeredForwardState, LocalComponentPolicy, ModelStateIdentity,
     ParameterMemberSpec, ParameterProvider, ParameterStorageId, PartitionState, PreparedComponent,
-    PreparedLocalComponent, RoutedBankId, RoutedComponentKernel, RoutedExpertRequest,
-    StaticParameterVisitor, StaticParameterVisitorMut, TextComponentKernel,
+    PreparedLocalComponent, PreparedParameterUnit, RoutedBankId, RoutedComponentKernel,
+    RoutedExpertRequest, StaticParameterVisitor, StaticParameterVisitorMut, TextComponentKernel,
 };
 
 use crate::decoder::LayeredInput;
@@ -64,10 +64,19 @@ pub struct Pinned<T: 'static> {
     vision: Option<BoundParameters<T>>,
 }
 
+/// Visit operators bound to one physical set of decoder parameters.
+pub struct DecoderOperators<B: GroupedNeuralBackend> {
+    attention: super::DecoderAttention<B>,
+    router: B::Selector,
+    routing: eredu_runtime::FixedShapeRegion<B::Tensor>,
+    resident_bank: Option<B::GatedProductGroups>,
+}
+
 struct Slot {
     key: String,
     shape: Vec<i32>,
     packed: Option<LinearSpec>,
+    storage_layout: eredu_nn::ParameterStorageLayout,
 }
 
 /// One separately leased set of immutable decoder parameters.
@@ -90,18 +99,39 @@ impl<T: Tensor> BoundParameters<T> {
                 if let Some(spec) = &slot.packed {
                     let operator = B::linear(spec.clone(), context)?;
                     let mut weight = LinearParameter {
-                        spec: &spec.weight,
+                        key: &slot.key,
                         value: None,
                     };
                     operator.visit_parameters(&mut weight);
                     let value = weight.value.ok_or_else(|| {
                         Error::backend(format!("packed parameter slot {} is absent", slot.key))
                     })?;
-                    let value = value.broadcast_to(&slot.shape, context)?;
-                    return Ok((slot.key.clone(), Parameter::new(spec.weight.clone(), value)));
+                    let scalar = value
+                        .reshape(&[-1], context)?
+                        .index(&[Index::Range(0, 1)], context)?;
+                    let value = scalar.broadcast_to(&slot.shape, context)?;
+                    let binding = if slot.key == spec.weight.id.as_str() {
+                        let mut weight = spec.weight.clone();
+                        weight.linear_row_layout = spec.format.row_layout();
+                        weight.nvfp4_outer_factor = spec.format.nvfp4_outer_factor();
+                        weight
+                    } else {
+                        let mut companion = spec
+                            .format
+                            .scale()
+                            .into_iter()
+                            .chain(spec.format.global_scale())
+                            .find(|p| p.id.as_str() == slot.key)
+                            .cloned()
+                            .ok_or_else(|| Error::backend("missing packed companion"))?;
+                        companion.linear_companion_of = Some(spec.weight.id.clone());
+                        companion
+                    };
+                    return Ok((slot.key.clone(), Parameter::new(binding, value)));
                 }
-                let spec =
+                let mut spec =
                     ParameterSpec::trainable(slot.key.clone()).map_err(Error::backend_source)?;
+                spec.storage_layout = slot.storage_layout;
                 let value = placeholder.broadcast_to(&slot.shape, context)?;
                 Ok((slot.key.clone(), Parameter::new(spec, value)))
             })
@@ -149,13 +179,13 @@ impl<T: Tensor> BoundParameters<T> {
 }
 
 struct LinearParameter<'a, T> {
-    spec: &'a ParameterSpec,
+    key: &'a str,
     value: Option<T>,
 }
 
 impl<'a, T: Tensor> ParameterVisitor<'a, T> for LinearParameter<'_, T> {
     fn visit(&mut self, metadata: ParameterMetadata, value: &'a T) {
-        if metadata.id == self.spec.id {
+        if metadata.id.as_str() == self.key {
             self.value = Some(value.clone());
         }
     }
@@ -267,13 +297,25 @@ impl<T: Tensor> TextKernel<T> {
             .map(|bindings| slots(bindings, &members, component.local_layout()))
             .transpose()?
             .unwrap_or_default();
+        let mut projection_rows = std::collections::BTreeSet::new();
+        if text.arithmetic == super::DecoderArithmetic::Bfloat16 {
+            for block in 0..text.num_hidden_layers {
+                for suffix in super::attention::ROW_PROJECTIONS {
+                    let name = format!("model.llm.layers.{block}.{suffix}");
+                    projection_rows.insert(layout.parameter_key(&name)?.into_owned());
+                }
+            }
+        }
         let units = component
             .addressed_unit_bindings()
             .map(|(address, bindings)| {
-                Ok((
-                    address.index(),
-                    slots(bindings, &members, component.local_layout())?,
-                ))
+                let mut slots = slots(bindings, &members, component.local_layout())?;
+                for slot in &mut slots {
+                    if slot.packed.is_none() && projection_rows.contains(&slot.key) {
+                        slot.storage_layout = eredu_nn::ParameterStorageLayout::ProjectionRows;
+                    }
+                }
+                Ok((address.index(), slots))
             })
             .collect::<Result<_, Error>>()?;
         Ok(TextKernel {
@@ -377,18 +419,34 @@ fn slots(
                 .iter()
                 .map(|&dimension| i32::try_from(dimension).map_err(Error::backend_source))
                 .collect::<Result<Vec<_>, _>>()?;
-            let packed = member
+            let primary = member
+                .linear_companion_of()
+                .and_then(|owner| members.get(owner.as_str()))
+                .copied()
+                .unwrap_or(member);
+            let packed = primary
                 .logical_linear_format()
                 .map(|format| {
-                    let eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } =
-                        format.encoding()
-                    else {
-                        return Err(Error::backend(format!(
-                            "packed parameter slot {key} has an unsupported encoding"
-                        )));
+                    let (block, bytes) = match format.encoding() {
+                        eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
+                            ggml_type.block_and_bytes().map_err(Error::backend_source)?
+                        }
+                        eredu_checkpoint::LinearFormat::NvFp4 => {
+                            return Ok(LinearSpec {
+                                input: 16,
+                                output: format.row_layout().partitions() as i32,
+                                weight: ParameterSpec::trainable(primary.target())
+                                    .map_err(Error::backend_source)?,
+                                bias: None,
+                                format: format.clone(),
+                            });
+                        }
+                        _ => {
+                            return Err(Error::backend(format!(
+                                "unsupported encoded parameter slot {key}"
+                            )))
+                        }
                     };
-                    let (block, bytes) =
-                        ggml_type.block_and_bytes().map_err(Error::backend_source)?;
                     let width = u64::try_from(*shape.last().ok_or_else(|| {
                         Error::backend(format!("packed parameter slot {key} has no encoded axis"))
                     })?)
@@ -412,6 +470,7 @@ fn slots(
                 key: key.to_owned(),
                 shape,
                 packed,
+                storage_layout: eredu_nn::ParameterStorageLayout::Canonical,
             })
         })
         .collect()
@@ -419,7 +478,7 @@ fn slots(
 
 impl<B: GroupedNeuralBackend> ComponentKernel<B> for TextKernel<B::Tensor> {
     type Input<'a> = image::ModelInput<'a, B::Tensor>;
-    type Unit = BoundParameters<B::Tensor>;
+    type Unit = PreparedParameterUnit<BoundParameters<B::Tensor>, DecoderOperators<B>>;
     type ForwardContext = DecoderChunk<B::Tensor>;
     type RetainedContextValues<'a> = super::forward::DecoderRetainedValues<'a, B::Tensor>;
     type Error = Error;
@@ -451,7 +510,7 @@ impl<B: GroupedNeuralBackend> ComponentKernel<B> for TextKernel<B::Tensor> {
             .get(&address.index())
             .filter(|_| address.group() == 0)
             .ok_or_else(|| Error::backend("Inkling 2 has no physical resource for this unit"))?;
-        BoundParameters::new::<B>(slots, self.layout, context)
+        BoundParameters::new::<B>(slots, self.layout, context).map(PreparedParameterUnit::new)
     }
 
     fn bind_auxiliary_units<M: eredu_runtime::ParameterUnitMechanisms<B>>(
@@ -523,6 +582,10 @@ impl<B: GroupedNeuralBackend> ComponentPinnedResources<B> for TextKernel<B::Tens
 }
 
 impl<B: GroupedNeuralBackend> TextComponentKernel<B> for TextKernel<B::Tensor> {
+    fn supports_chunked_prefill() -> bool {
+        true
+    }
+
     fn text_input<'a>(tokens: &'a B::Tensor, mask: Option<&'a B::Tensor>) -> Self::Input<'a> {
         LayeredInput { tokens, mask }.into()
     }
@@ -605,7 +668,7 @@ where
             context,
             |visit, input| observer.observe(&super::assistant::decoder_input_capture(visit), input),
             |value, _| value,
-            |_, bank, rows, routes| bank.forward_uncombined(rows, routes, context, None),
+            |_, bank, rows, routes| bank.forward_grouped(rows, routes, context),
         )
     }
 
@@ -625,6 +688,20 @@ where
         )
     }
 
+    fn projects_final_text_position() -> bool {
+        true
+    }
+
+    fn finish_text(
+        &mut self,
+        _: &B::Tensor,
+        _: &mut S,
+        forward: &Self::ForwardContext,
+        context: &<B::Tensor as Tensor>::Context,
+    ) -> Result<B::Tensor, Error> {
+        forward.scores_observed::<B>(&mut self.readout::<B>(context)?, true, context, |_| Ok(()))
+    }
+
     fn finish_observed<O>(
         &mut self,
         _: &B::Tensor,
@@ -636,16 +713,25 @@ where
     where
         O: eredu_runtime::ActivationObserver<B::Tensor, Error> + ?Sized,
     {
-        let readout = self.text.bind_readout(self.layout, |name, selection| {
-            self.output()?.select(name, selection, context)
-        })?;
-        forward.scores_observed::<B>(&readout, context, |hidden| {
+        forward.scores_observed::<B>(&mut self.readout::<B>(context)?, false, context, |hidden| {
             observer.observe(super::assistant::FINAL_NORMALIZED_CAPTURE, hidden)
         })
     }
 }
 
 impl<T: Tensor> TextKernel<T> {
+    fn readout<B: NeuralBackend<Tensor = T>>(
+        &self,
+        context: &T::Context,
+    ) -> Result<super::forward::DecoderReadout<B>, Error> {
+        let output = self.output()?;
+        self.text.bind_readout::<B>(
+            self.layout,
+            |name, selection| output.select(name, selection, context),
+            context,
+        )
+    }
+
     fn output(&self) -> Result<&BoundParameters<T>, Error> {
         self.pinned
             .output
@@ -697,10 +783,65 @@ impl<T: Tensor> TextKernel<T> {
         super::forward::norm::<B>(&embedded, gain, self.text.rms_norm_eps, dtype, context)
     }
 
+    fn build_expert_bank<B: GroupedNeuralBackend<Tensor = T>>(
+        &self,
+        physical: usize,
+        context: &T::Context,
+    ) -> Result<B::GatedProductGroups, Error> {
+        B::grouped_gated_product(
+            Text::local_expert_spec(
+                self.text.grouped_expert_spec(self.layout, physical)?,
+                self.local_experts,
+                self.text.expert_tensor_partitions(self.tensor_size),
+            )?,
+            context,
+        )
+    }
+
+    fn bind_decoder_operators<B: GroupedNeuralBackend<Tensor = T>>(
+        &self,
+        physical: usize,
+        parameters: &BoundParameters<T>,
+        context: &T::Context,
+    ) -> Result<DecoderOperators<B>, Error> {
+        let root = format!("model.llm.layers.{physical}");
+        let attention = self.text.bind_attention::<B>(
+            physical,
+            self.layout,
+            self.tensor_size,
+            |suffix| parameters.get(&format!("{root}.{suffix}")).cloned(),
+            context,
+        )?;
+        let router =
+            self.text
+                .bind_router::<B>(physical, |key| parameters.get(&key).cloned(), context)?;
+        let resident_bank = if self.independent_experts {
+            None
+        } else {
+            let mut bank = self.build_expert_bank::<B>(physical, context)?;
+            let weights =
+                Text::expert_bindings(&self.text.grouped_expert_spec(self.layout, physical)?)?
+                    .into_iter()
+                    .map(|(_, key)| {
+                        let value = parameters.get_target(&key)?.clone();
+                        Ok((key, value))
+                    })
+                    .collect::<Result<BTreeMap<_, _>, Error>>()?;
+            publish_parameter_replacements(&mut bank, &weights);
+            Some(bank)
+        };
+        Ok(DecoderOperators {
+            attention,
+            router,
+            routing: eredu_runtime::FixedShapeRegion::Unrecorded,
+            resident_bank,
+        })
+    }
+
     fn run_grouped_block<B, S>(
         &self,
         address: ExecutionUnitAddress,
-        unit: &BoundParameters<T>,
+        unit: &mut PreparedParameterUnit<BoundParameters<T>, DecoderOperators<B>>,
         state: &mut S,
         forward: &mut DecoderChunk<T>,
         cached_decode: bool,
@@ -723,14 +864,6 @@ impl<T: Tensor> TextKernel<T> {
             .next_step()
             .filter(|step| address.group() == 0 && step.logical == address.index())
             .ok_or_else(|| Error::backend("Inkling 2 logical visit is out of order"))?;
-        let root = format!("model.llm.layers.{}", step.physical);
-        let mut attention = self.text.bind_attention::<B>(
-            step.physical,
-            self.layout,
-            self.tensor_size,
-            |suffix| unit.get(&format!("{root}.{suffix}")).cloned(),
-            context,
-        )?;
         let residual = self.text.bind_residual_block(
             step.physical,
             self.layout,
@@ -741,72 +874,72 @@ impl<T: Tensor> TextKernel<T> {
                     })?;
                     messages.select(&key, selection, context)
                 } else {
-                    unit.select(&key, selection, context)
+                    unit.parameters().select(&key, selection, context)
                 }
             },
             context,
         )?;
-        let mut router =
-            self.text
-                .bind_router::<B>(step.physical, |key| unit.get(&key).cloned(), context)?;
         let ordinal = self
             .partition_state
             .local_layer(step.logical)
             .ok_or_else(|| Error::backend("Inkling 2 visit does not own rank-local state"))?;
         let layer = state.layer(ordinal).map_err(Error::backend_source)?;
-        forward.advance_block_with_channels::<B, _>(
-            &residual,
-            &mut attention,
-            layer,
-            complete_channels,
-            |hidden| {
-                let rows = hidden.reshape(&[-1, hidden.dim(2)], context)?;
-                let routes = if cached_decode
-                    && self.text.arithmetic == super::DecoderArithmetic::Bfloat16
-                {
-                    router.select_independent_rows(&rows, context)?
-                } else {
-                    router.select(&rows, context)?
-                };
-                let spec = Text::local_expert_spec(
-                    self.text.grouped_expert_spec(self.layout, step.physical)?,
-                    self.local_experts,
-                    self.text.expert_tensor_partitions(self.tensor_size),
-                )?;
-                let mut bank = B::grouped_gated_product(spec, context)?;
-                if !self.independent_experts {
-                    let weights = ["gate_up_proj", "down_proj"]
-                        .into_iter()
-                        .map(|part| {
-                            let key = self.text.expert_cache_name(step.physical, part);
-                            let weight = unit.get_target(&key)?.clone();
-                            Ok((key, weight))
-                        })
-                        .collect::<Result<BTreeMap<_, _>, Error>>()?;
-                    publish_parameter_replacements(&mut bank, &weights);
-                }
-                let rows = if self
-                    .text
-                    .expert_linear_format(self.layout, step.physical, "w13")?
-                    == eredu_checkpoint::LinearFormat::Dense
-                    && self.text.uses_q8_input(
-                        self.layout,
-                        &self.text.expert_projection_name(step.physical, "w13"),
-                    )? {
-                    eredu_nn::arithmetic::gguf_q8_dot_input(&rows, context)?
-                } else {
-                    rows
-                };
-                let outputs = grouped(step, &mut bank, &rows, &routes)?;
-                let dtype = hidden
-                    .element_type()
-                    .ok_or_else(|| Error::backend("expert activation dtype unavailable"))?;
-                bank.combine_outputs(&outputs, &routes, context)?
-                    .reshape(hidden.shape(), context)?
-                    .cast_float(dtype, context)
-            },
+        unit.with_prepared::<T, _>(
             context,
-            observe_input,
+            |parameters| self.bind_decoder_operators::<B>(step.physical, parameters, context),
+            |DecoderOperators {
+                 attention,
+                 router,
+                 routing,
+                 resident_bank,
+             }| {
+                forward.advance_block_with_channels::<B, _>(
+                    &residual,
+                    attention,
+                    layer,
+                    complete_channels,
+                    |hidden| {
+                        let rows = hidden.reshape(&[-1, hidden.dim(2)], context)?;
+                        let routes = if cached_decode
+                            && self.text.arithmetic == super::DecoderArithmetic::Bfloat16
+                            && rows.dim(0) > 1
+                        {
+                            router.select_independent_rows(&rows, context)?
+                        } else {
+                            eredu_runtime::select_with_replay(routing, router, &rows, context)?
+                        };
+                        let mut transient;
+                        let bank = if let Some(bank) = resident_bank {
+                            bank
+                        } else {
+                            transient = self.build_expert_bank::<B>(step.physical, context)?;
+                            &mut transient
+                        };
+                        let rows =
+                            if self
+                                .text
+                                .expert_linear_format(self.layout, step.physical, "w13")?
+                                == eredu_checkpoint::LinearFormat::Dense
+                                && self.text.uses_q8_input(
+                                    self.layout,
+                                    &self.text.expert_projection_name(step.physical, "w13"),
+                                )?
+                            {
+                                eredu_nn::arithmetic::gguf_q8_dot_input(&rows, context)?
+                            } else {
+                                rows
+                            };
+                        let dtype = hidden
+                            .element_type()
+                            .ok_or_else(|| Error::backend("expert activation dtype unavailable"))?;
+                        grouped(step, bank, &rows, &routes)?
+                            .reshape(hidden.shape(), context)?
+                            .cast_float(dtype, context)
+                    },
+                    context,
+                    observe_input,
+                )
+            },
         )?;
         Ok(forward.hidden().clone())
     }
@@ -873,18 +1006,22 @@ where
             |visit, input| observer.observe(&super::assistant::decoder_input_capture(visit), input),
             |value, _| value,
             |step, bank, rows, routes| {
-                provider.forward_grouped_uncombined(
-                    bank,
-                    RoutedExpertRequest {
-                        bank: RoutedBankId::new(0),
-                        layer: step.parameter_owner,
-                        input: rows,
-                        routes,
-                        pass,
-                        unit_observer: None,
-                    },
-                    context,
-                )
+                let request = RoutedExpertRequest {
+                    bank: RoutedBankId::new(0),
+                    layer: step.parameter_owner,
+                    input: rows,
+                    routes,
+                    pass,
+                    unit_observer: None,
+                };
+                if self.independent_experts {
+                    let outputs = provider.forward_grouped_uncombined(bank, request, context)?;
+                    bank.combine_outputs(&outputs, routes, context)
+                } else {
+                    provider
+                        .forward_grouped(bank, request, context)
+                        .map_err(Error::backend_source)
+                }
             },
         )
     }

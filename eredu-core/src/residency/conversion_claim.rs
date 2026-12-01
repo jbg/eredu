@@ -243,7 +243,10 @@ impl BudgetInner {
             .ok_or(ConversionRetentionError::Overflow)?;
         match self.policy.effective {
             ParameterConversionRetentionPolicy::Disabled => Err(ConversionRetentionError::Disabled),
-            ParameterConversionRetentionPolicy::Bounded { max_bytes } if total > max_bytes => {
+            ParameterConversionRetentionPolicy::Bounded { max_bytes }
+            | ParameterConversionRetentionPolicy::PrecomputeLayouts { max_bytes }
+                if total > max_bytes =>
+            {
                 Err(ConversionRetentionError::Capacity)
             }
             _ => Ok(()),

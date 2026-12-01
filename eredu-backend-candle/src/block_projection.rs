@@ -17,7 +17,7 @@ use crate::{
 #[derive(Debug, Clone, Copy)]
 enum Encoding {
     Fp8(BlockFp8Format),
-    NvFp4,
+    NvFp4 { outer_factor: bool },
     GgufNvFp4,
 }
 
@@ -52,7 +52,9 @@ impl BlockProjection {
                 let geometry = NvFp4MatrixFormat::new(rows, columns, partitions)
                     .map_err(Error::backend_source)?;
                 (
-                    Encoding::NvFp4,
+                    Encoding::NvFp4 {
+                        outer_factor: spec.nvfp4_outer_factor(),
+                    },
                     Some((geometry.block_scale_shape(), DType::U8)),
                 )
             }
@@ -183,7 +185,7 @@ impl BlockProjection {
                     quantized::project_row_tiles(source, self.rows, self.columns, |flat, rows| {
                         let decoded = self.decode_rows(&weight.value, scales, &globals, rows)?;
                         match encoding {
-                            Encoding::NvFp4 => {
+                            Encoding::NvFp4 { .. } => {
                                 crate::matmul::project(flat, &decoded.to_dtype(dtype)?)
                             }
                             _ => flat.matmul(&decoded.t()?),
@@ -260,7 +262,12 @@ impl BlockProjection {
             .unwrap_or_default();
         if self.global.is_some()
             && (global.len() != self.rows / self.rows_per_partition
-                || global.iter().any(|x| !x.is_finite() || *x <= 0.))
+                || global.iter().any(|x| {
+                    !x.is_finite()
+                        || *x < 0.
+                        || (*x == 0.
+                            && !matches!(self.encoding, Encoding::NvFp4 { outer_factor: true }))
+                }))
         {
             candle_core::bail!("invalid block projection global scale");
         }
@@ -277,7 +284,7 @@ impl BlockProjection {
         let tile = weight.narrow(0, rows.start, rows.len())?;
         let values = match self.encoding {
             Encoding::Fp8(format) => self.decode_fp8(&tile, scale, format, rows.clone())?,
-            Encoding::NvFp4 => {
+            Encoding::NvFp4 { outer_factor } => {
                 let bytes: Vec<_> = read_tile::<u32>(&tile)?
                     .into_iter()
                     .flat_map(u32::to_le_bytes)
@@ -292,17 +299,28 @@ impl BlockProjection {
                     let slice = |width| local.start * width..local.end * width;
                     let geometry = NvFp4MatrixFormat::new(local.len(), self.columns, 1)
                         .map_err(candle_core::Error::wrap)?;
-                    values.extend(
-                        geometry
-                            .decode_rows(
-                                &bytes[slice(self.columns / 2)],
-                                &scales[slice(self.columns / 16)],
-                                &globals[partition..=partition],
-                                0..local.len(),
-                                local.len() * self.columns * 4,
-                            )
-                            .map_err(candle_core::Error::wrap)?,
-                    );
+                    let packed = &bytes[slice(self.columns / 2)];
+                    let blocks = &scales[slice(self.columns / 16)];
+                    let limit = local.len() * self.columns * 4;
+                    let decoded = if outer_factor {
+                        geometry.decode_amax_rows(
+                            packed,
+                            blocks,
+                            globals[partition],
+                            1.,
+                            0..local.len(),
+                            limit,
+                        )
+                    } else {
+                        geometry.decode_rows(
+                            packed,
+                            blocks,
+                            &globals[partition..=partition],
+                            0..local.len(),
+                            limit,
+                        )
+                    };
+                    values.extend(decoded.map_err(candle_core::Error::wrap)?);
                     start = end;
                 }
                 values

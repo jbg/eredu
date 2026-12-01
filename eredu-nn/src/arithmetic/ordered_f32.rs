@@ -40,14 +40,124 @@ pub fn scalar_sigmoid(value: f32) -> f32 {
     1.0 / (1.0 + (-value).exp())
 }
 
-/// Applies the direct FP32 sigmoid while retaining the input shape.
-pub fn sigmoid<T: crate::Tensor>(input: &T, context: &T::Context) -> Result<T, crate::Error> {
-    map_scalar(input, context, scalar_sigmoid)
+/// Clips each final-axis vector with the selected FP32 norm and scaling order.
+pub fn l2_clip<T: crate::Tensor>(
+    input: &T,
+    gain: Option<&T>,
+    threshold: f32,
+    epsilon: f32,
+    arithmetic: crate::L2ClipArithmetic,
+    output: crate::TensorElementType,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    let input = input.cast_float(crate::TensorElementType::F32, context)?;
+    let input = match gain {
+        Some(gain) => input.multiply(
+            &gain.cast_float(crate::TensorElementType::F32, context)?,
+            context,
+        )?,
+        None => input,
+    };
+    if arithmetic != crate::L2ClipArithmetic::Blocked {
+        let width = input
+            .shape()
+            .last()
+            .copied()
+            .filter(|&w| w > 0)
+            .ok_or_else(|| crate::Error::backend("L2 clipping requires a positive final axis"))?;
+        let mut values = input.to_f32_vec(context)?;
+        for row in values.chunks_exact_mut(width as usize) {
+            let mut sum = 0.0f32;
+            let mut tail = &row[..];
+            if arithmetic == crate::L2ClipArithmetic::FourLane {
+                let (vectors, remainder) = row.as_chunks::<4>();
+                let mut lanes = [0.0; 4];
+                for vector in vectors {
+                    for (lane, value) in lanes.iter_mut().zip(vector) {
+                        *lane += value * value;
+                    }
+                }
+                sum = lanes.into_iter().sum();
+                tail = remainder;
+            }
+            for value in tail {
+                sum += value * value;
+            }
+            let factor = ((sum.sqrt() + epsilon).recip() * threshold).clamp(0.0, 1.0);
+            for value in row {
+                *value *= factor;
+            }
+        }
+        return T::from_f32_slice(&values, input.shape(), context)?.cast_float(output, context);
+    }
+    let scalar = |value| T::full_f32(value, &[1], context);
+    let norm = T::ordered_f32_sum_last(&input.square(context)?, context)?
+        .sqrt(context)?
+        .add(&scalar(epsilon)?, context)?;
+    let scale =
+        scalar(threshold)?
+            .divide(&norm, context)?
+            .clip(&scalar(0.0)?, &scalar(1.0)?, context)?;
+    input.multiply(&scale, context)?.cast_float(output, context)
 }
 
-/// Applies scalar FP32 tanh while retaining the input shape.
-pub fn tanh<T: crate::Tensor>(input: &T, context: &T::Context) -> Result<T, crate::Error> {
-    map_scalar(input, context, f32::tanh)
+/// Applies input-precision RMS with an implicit unit gain.
+pub fn unit_rms<B: crate::NeuralBackend>(
+    input: &B::Tensor,
+    epsilon: f32,
+    context: &<B::Tensor as crate::Tensor>::Context,
+) -> Result<B::Tensor, crate::Error> {
+    use crate::Tensor;
+    let width = input
+        .shape()
+        .last()
+        .copied()
+        .filter(|&width| width > 0)
+        .ok_or_else(|| crate::Error::backend("ordered RMS requires a positive final axis"))?;
+    let gain = B::Tensor::full_f32(1.0, &[width], context)?;
+    B::rms_norm_with_weight(input, &gain, epsilon, context)
+}
+
+/// Applies an ordered FP32 sigmoid followed by a separate product.
+pub fn sigmoid_product<T: crate::Tensor>(
+    logits: &T,
+    values: &T,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    let gate = T::scalar_f32_activation(logits, super::ScalarF32Activation::Sigmoid, context)?;
+    values.multiply(&gate, context)
+}
+
+/// Applies FP32 SwiGLU softcaps using rounded reciprocal scales.
+pub fn softcapped_silu<T: crate::Tensor>(
+    gate: &T,
+    up: &T,
+    gate_cap: f32,
+    up_cap: f32,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    if gate.shape() != up.shape()
+        || [gate, up]
+            .into_iter()
+            .any(|tensor| tensor.element_type() != Some(crate::TensorElementType::F32))
+        || [gate_cap, up_cap]
+            .into_iter()
+            .any(|cap| !cap.is_finite() || cap <= 0.0)
+    {
+        return Err(crate::Error::backend(
+            "ordered softcaps require matching FP32 projections and positive finite caps",
+        ));
+    }
+    let gate_inverse = gate_cap.recip();
+    let up_inverse = up_cap.recip();
+    let mut values = gate.to_f32_vec(context)?;
+    for (gate, up) in values.iter_mut().zip(up.to_f32_vec(context)?) {
+        let raw = *gate;
+        let capped_gate = (raw * gate_inverse).tanh() * gate_cap;
+        let capped_up = (up * up_inverse).tanh() * up_cap;
+        *gate = (capped_gate * scalar_sigmoid(raw)) * capped_up;
+    }
+    T::from_f32_slice(&values, gate.shape(), context)
 }
 
 /// Applies the FP32 divide, scalar tanh and multiply of a tanh softcap.
@@ -184,7 +294,7 @@ pub fn rotate_interleaved<T: crate::Tensor>(
     T::from_f32_slice(&values, input.shape(), context)
 }
 
-fn map_scalar<T: crate::Tensor>(
+pub(crate) fn map_scalar<T: crate::Tensor>(
     input: &T,
     context: &T::Context,
     operation: impl Fn(f32) -> f32,
@@ -292,13 +402,27 @@ pub fn unpacked_dot(a: &[f32], b: &[f32]) -> f32 {
     dot::<16>(a, b, false)
 }
 
-/// Projects rows with the sixteen-lane fused FP32 dot.
+/// A single full FP32 matrix accumulates features in order. Short matrices
+/// and independent batches use the sixteen-lane vector dot.
+pub fn uses_matrix_dot(input_shape: &[i32], outputs: i32) -> bool {
+    matches!(input_shape, [batch @ .., rows, width]
+        if (*rows).min(*width).min(outputs) >= 32 && batch.iter().all(|&extent| extent == 1))
+}
+
+/// Projects rows with the ordered matrix or vector reduction for their geometry.
 pub fn project_rows<T: crate::Tensor>(
     input: &T,
     weights: &T,
     context: &T::Context,
 ) -> Result<T, crate::Error> {
-    project_rows_with(input, weights, context, unpacked_dot)
+    let matrix =
+        matches!(weights.shape(), [outputs, _] if uses_matrix_dot(input.shape(), *outputs));
+    let dot = if matrix {
+        |a: &[f32], b: &[f32]| a.iter().zip(b).fold(0.0, |sum, (&a, &b)| a.mul_add(b, sum))
+    } else {
+        unpacked_dot
+    };
+    project_rows_with(input, weights, context, dot)
 }
 
 /// Projects binary16-rounded samples against FP32 weights. Each 64-value
@@ -482,20 +606,23 @@ pub fn unmasked_self_attention<T: crate::Tensor>(
     T::from_f32_slice(&output, shape, context)
 }
 
-/// Queries an FP32 bank of rows independently at each batch and token position.
-/// `values` has shape `[batch, tokens, rows, features]` and `queries`
-/// has shape `[query_count, features]`, with a vector allowed for one query.
-pub fn mix_rows<T: crate::Tensor>(
+/// Validates the row bank and returns its batch, position, entry and feature dimensions.
+pub fn row_mix_shape<T: crate::Tensor>(
     values: &T,
     queries: &T,
     query_count: i32,
     scale: f32,
-    context: &T::Context,
-) -> Result<T, crate::Error> {
+) -> Result<[i32; 4], crate::Error> {
     let [batch, tokens, rows, features] = *values.shape() else {
         return Err(crate::Error::backend("expected a row bank for mixing"));
     };
-    if rows <= 0
+    if batch < 0
+        || tokens < 0
+        || !scale.is_finite()
+        || [values, queries]
+            .into_iter()
+            .any(|value| value.element_type() != Some(crate::TensorElementType::F32))
+        || rows <= 0
         || features <= 0
         || query_count <= 0
         || !(queries.shape() == [query_count, features]
@@ -503,6 +630,18 @@ pub fn mix_rows<T: crate::Tensor>(
     {
         return Err(crate::Error::backend("invalid row mixture geometry"));
     }
+    Ok([batch, tokens, rows, features])
+}
+
+/// Queries an FP32 bank of rows independently at each batch and token position.
+pub fn mix_rows<T: crate::Tensor>(
+    values: &T,
+    queries: &T,
+    query_count: i32,
+    scale: f32,
+    context: &T::Context,
+) -> Result<T, crate::Error> {
+    let [batch, tokens, rows, features] = row_mix_shape(values, queries, query_count, scale)?;
     let values = values.to_f32_vec(context)?;
     let queries = queries.to_f32_vec(context)?;
     let width = features as usize;

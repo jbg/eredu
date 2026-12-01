@@ -110,6 +110,7 @@ where
 
     fn target_inputs(
         factory: &F,
+        device: Option<&eredu_core::DevicePlan>,
         parallel: Self::TargetOptions,
         support: Result<(), AutomaticPlanningError>,
     ) -> <Self::TargetFacts as eredu_core::backend::AdmissionFacts>::Inputs {
@@ -119,7 +120,7 @@ where
                 parallel,
                 native_support: support,
             },
-            factory.preparation_mechanisms(),
+            factory.preparation_mechanisms(device),
             factory.media_features(),
         )
     }
@@ -135,7 +136,7 @@ where
             DraftingPlan::External { placement, .. } => {
                 factory.draft_preparation_mechanisms(placement.execution_device(plan.device()))
             }
-            _ => Ok(factory.preparation_mechanisms()),
+            _ => Ok(factory.preparation_mechanisms(Some(plan.device()))),
         }
     }
 }

@@ -469,7 +469,7 @@ fn ordered_rms(
 
     let time = match reduction {
         NormalizationReduction::Native => return Ok(None),
-        NormalizationReduction::ChannelMajor => {
+        NormalizationReduction::ChannelMajor { .. } => {
             let &[batch, time, width] = input.shape() else {
                 return Err(Error::backend(
                     "channel-major RMS requires [batch, time, channel]",
@@ -525,7 +525,9 @@ fn ordered_rms(
         let mut output = Vec::with_capacity(values.len());
         for (row, values) in values.chunks_exact(width).enumerate() {
             let sum = match reduction {
-                NormalizationReduction::ChannelMajor => channel_major_rms_sum(values, time, row),
+                NormalizationReduction::ChannelMajor { grouped_channels } => {
+                    channel_major_rms_sum(values, time, row, grouped_channels)
+                }
                 NormalizationReduction::Cascaded => cascaded_sum_squares::<4>(values),
                 NormalizationReduction::EightLaneInputPrecision => {
                     cascaded_sum_squares::<8>(values)

@@ -109,6 +109,7 @@ impl Catalog {
             EffectiveLayout::new(eredu_checkpoint::LinearFormat::Dense, actual_shape.clone())
         });
         layout.physical.row_layout = metadata.linear_row_layout;
+        layout.physical.nvfp4_outer_factor = metadata.nvfp4_outer_factor;
         self.slots.push(LoadedParameter {
             shared_id: metadata
                 .alias_of

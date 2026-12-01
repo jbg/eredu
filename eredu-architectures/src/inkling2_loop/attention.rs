@@ -10,15 +10,26 @@ use eredu_core::{
     AttentionPolicy, LayerSchedule,
 };
 use eredu_nn::{
-    publish_parameter_replacements, AttentionArithmetic, Error, Index, LinearOperator,
+    publish_parameter_replacements, AttentionArithmetic, Error, L2ClipArithmetic, LinearOperator,
     NeuralBackend, NormalizationConstructionSpec, NormalizationOperator, NormalizationReduction,
-    NormalizationScale, PadMode, RelativeAttentionInput, Tensor, TensorElementType,
+    NormalizationScale, RelativeAttentionInput, Tensor, TensorElementType,
 };
-use eredu_runtime::StateLayout;
+use eredu_runtime::{FixedShapeRegion, StateLayout};
 
 use super::{artifact::DecoderLayout, DecoderArithmetic, PreparedDecoder, Text};
 
+const QUERY: &str = "attn.wq_du.weight";
+const KEY: &str = "attn.wk_dv.weight";
+const VALUE: &str = "attn.wv_dv.weight";
+const OUTPUT: &str = "attn.wo_ud.weight";
+const HEAD_GATE: &str = "attn.gate_attn.weight";
+const SINK: &str = "attn.attn_sink_proj.weight";
+const RELATIVE: &str = "attn.wr_du.weight";
+pub(super) const ROW_PROJECTIONS: [&str; 7] =
+    [QUERY, KEY, VALUE, OUTPUT, HEAD_GATE, SINK, RELATIVE];
+
 struct HeadGeometry {
+    grouped_value_channels: bool,
     query_heads: i32,
     kv_heads: i32,
     dimensions: i32,
@@ -29,18 +40,52 @@ enum Convolution<B: NeuralBackend> {
     Static(B::Tensor),
     Dynamic {
         weights: B::Tensor,
-        controller: AttentionProjection<B>,
+        controller: BoundProjection<B>,
         heads: i32,
     },
 }
 
-enum AttentionProjection<B: NeuralBackend> {
+pub(super) enum BoundProjection<B: NeuralBackend> {
     Decoded(Projection<B::Tensor>),
     Packed(B::Linear),
 }
 
-impl<B: NeuralBackend> AttentionProjection<B> {
-    fn apply(
+impl<B: NeuralBackend> BoundProjection<B> {
+    pub(super) fn bind(
+        weight: B::Tensor,
+        packed: Option<eredu_nn::LinearSpec>,
+        q8_dot_input: bool,
+        context: &<B::Tensor as Tensor>::Context,
+    ) -> Result<Self, Error> {
+        if let Some(spec) = packed {
+            let key = spec.weight.id.as_str().to_owned();
+            let mut projection = B::linear(spec, context)?;
+            publish_parameter_replacements(&mut projection, &[(key, weight)].into());
+            return Ok(Self::Packed(projection));
+        }
+        Ok(Self::Decoded(Projection::new(weight, q8_dot_input)))
+    }
+
+    fn replay_weight(
+        &self,
+        input: &B::Tensor,
+        context: &<B::Tensor as Tensor>::Context,
+    ) -> Option<B::Tensor> {
+        match self {
+            Self::Packed(operator) => operator.fixed_shape_replay_weight(input, context).cloned(),
+            Self::Decoded(projection)
+                if !projection.gguf_q8_dot
+                    && projection.weight.element_type() == Some(TensorElementType::Bf16)
+                    && input.element_type() == Some(TensorElementType::Bf16)
+                    && B::Tensor::supports_fixed_shape_replay(context) =>
+            {
+                Some(projection.weight.clone())
+            }
+            Self::Decoded(_) => None,
+        }
+    }
+
+    pub(super) fn apply(
         &mut self,
         input: &B::Tensor,
         context: &<B::Tensor as Tensor>::Context,
@@ -79,13 +124,15 @@ impl<T: Tensor> Projection<T> {
 pub struct DecoderAttention<B: NeuralBackend> {
     pub(super) physical: usize,
     arithmetic: DecoderArithmetic,
-    query: AttentionProjection<B>,
-    key: AttentionProjection<B>,
-    value: AttentionProjection<B>,
-    output: AttentionProjection<B>,
-    head_gate: AttentionProjection<B>,
-    sink: AttentionProjection<B>,
-    relative: AttentionProjection<B>,
+    query: BoundProjection<B>,
+    key: BoundProjection<B>,
+    value: BoundProjection<B>,
+    output: BoundProjection<B>,
+    head_gate: BoundProjection<B>,
+    sink: BoundProjection<B>,
+    relative: BoundProjection<B>,
+    input_projections: FixedShapeRegion<B::Tensor>,
+    pub(super) input_spans: std::collections::BTreeMap<usize, [FixedShapeRegion<B::Tensor>; 2]>,
     profile: B::Tensor,
     query_gain: B::Tensor,
     relative_gain: B::Tensor,
@@ -261,6 +308,7 @@ impl Text {
                 .map_err(|_| Error::backend("Inkling 2 attention dimension exceeds i32"))
         };
         Ok(HeadGeometry {
+            grouped_value_channels: kv_heads > 1,
             query_heads: dimension(query_heads / partitions)?,
             kv_heads: dimension(kv_heads / partitions)?,
             dimensions: dimension(dimensions)?,
@@ -295,23 +343,17 @@ impl Text {
             let weight = load(suffix)?;
             let name = format!("model.llm.layers.{physical}.{suffix}");
             let key = layout.parameter_key(&name)?;
-            if let Some(spec) = self.packed_attention_spec(&key, input, output)? {
-                let mut projection = B::linear(spec, context)?;
-                publish_parameter_replacements(
-                    &mut projection,
-                    &[(key.into_owned(), weight)].into(),
-                );
-                return Ok(AttentionProjection::Packed(projection));
-            }
-            Ok::<_, Error>(AttentionProjection::Decoded(Projection::new(
+            BoundProjection::bind(
                 weight,
+                self.packed_projection_spec(&key, input, output)?,
                 self.q8_input_projections.contains(key.as_ref()),
-            )))
+                context,
+            )
         };
         let static_weights = |suffix: &str| {
             let weights = load(suffix)?;
-            if weights.shape().len() == 2 {
-                weights.expand_dims(1, context)
+            if weights.shape().len() == 3 {
+                weights.squeeze_axes(&[1], context)
             } else {
                 Ok(weights)
             }
@@ -323,11 +365,13 @@ impl Text {
                 ))?))
             } else {
                 let mut weights = load(&format!("{name}.static_w"))?;
-                if weights.shape() == [heads.kv_heads * heads.dimensions, kernel] {
-                    let indices = (0..weights.dim(1)).rev().collect::<Vec<_>>();
-                    let indices = B::Tensor::from_i32_slice(&indices, &[weights.dim(1)], context)?;
+                // The publisher stores [newest-first tap, channel]. The GGUF
+                // schema already declares [channel, chronological tap].
+                if matches!(layout, DecoderLayout::Safetensors) {
+                    let reversed = (0..kernel).rev().collect::<Vec<_>>();
+                    let indices = B::Tensor::from_i32_slice(&reversed, &[kernel], context)?;
                     weights = weights
-                        .take_axis(&indices, 1, context)?
+                        .take_axis(&indices, 0, context)?
                         .transpose(context)?;
                 }
                 Ok::<_, Error>(Convolution::Dynamic {
@@ -356,37 +400,15 @@ impl Text {
         Ok(DecoderAttention {
             physical,
             arithmetic: self.arithmetic,
-            query: matrix(
-                "attn.wq_du.weight",
-                width,
-                heads.query_heads * heads.dimensions,
-            )?,
-            key: matrix(
-                "attn.wk_dv.weight",
-                width,
-                heads.kv_heads * heads.dimensions,
-            )?,
-            value: matrix(
-                "attn.wv_dv.weight",
-                width,
-                heads.kv_heads * heads.dimensions,
-            )?,
-            output: matrix(
-                "attn.wo_ud.weight",
-                self.attention_feature_width(physical, 1)?,
-                width,
-            )?,
-            head_gate: matrix(
-                "attn.gate_attn.weight",
-                width,
-                heads.query_heads * heads.dimensions,
-            )?,
-            sink: matrix("attn.attn_sink_proj.weight", width, heads.query_heads)?,
-            relative: matrix(
-                "attn.wr_du.weight",
-                width,
-                heads.query_heads * heads.relative,
-            )?,
+            query: matrix(QUERY, width, heads.query_heads * heads.dimensions)?,
+            key: matrix(KEY, width, heads.kv_heads * heads.dimensions)?,
+            value: matrix(VALUE, width, heads.kv_heads * heads.dimensions)?,
+            output: matrix(OUTPUT, self.attention_feature_width(physical, 1)?, width)?,
+            head_gate: matrix(HEAD_GATE, width, heads.query_heads * heads.dimensions)?,
+            sink: matrix(SINK, width, heads.query_heads)?,
+            relative: matrix(RELATIVE, width, heads.query_heads * heads.relative)?,
+            input_projections: FixedShapeRegion::Unrecorded,
+            input_spans: Default::default(),
             profile,
             query_gain: load("attn.q_l2_clip.scale")?,
             relative_gain: load("attn.rel_l2_clip.scale")?,
@@ -457,6 +479,81 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
         )
     }
 
+    fn project_inputs(
+        &mut self,
+        [query, key, value]: [&T; 3],
+        [batch, tokens]: [i32; 2],
+        context: &T::Context,
+    ) -> Result<[T; 4], Error> {
+        let weights = if query.dim(1) == 1
+            && !matches!(self.input_projections, FixedShapeRegion::Unsupported)
+        {
+            [
+                self.query.replay_weight(query, context),
+                self.relative.replay_weight(query, context),
+                self.key.replay_weight(key, context),
+                self.value.replay_weight(value, context),
+            ]
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+        } else {
+            None
+        };
+        let inputs: Option<Vec<_>> = weights.as_ref().map(|weights| {
+            [query, key, value, &self.query_gain, &self.relative_gain]
+                .into_iter()
+                .chain(weights.iter())
+                .collect()
+        });
+        if let Some(inputs) = &inputs {
+            if let Some(outputs) = self.input_projections.apply(inputs, context)? {
+                return outputs
+                    .try_into()
+                    .map_err(|_| Error::backend("expected four prepared attention inputs"));
+            }
+        }
+        let h = &self.heads;
+        let relative = self
+            .relative
+            .apply(query, context)?
+            .reshape(&[batch, tokens, h.query_heads, h.relative], context)?;
+        let query = self
+            .query
+            .apply(query, context)?
+            .reshape(&[batch, tokens, h.query_heads, h.dimensions], context)?;
+        let clip = match self.arithmetic {
+            DecoderArithmetic::OrderedFloat32 => L2ClipArithmetic::Blocked,
+            DecoderArithmetic::Bfloat16 => L2ClipArithmetic::FourLane,
+        };
+        let outputs = [
+            T::ordered_f32_l2_clip(
+                &query,
+                Some(&self.query_gain),
+                self.qk_clip,
+                1e-6,
+                clip,
+                float_type(&query)?,
+                context,
+            )?,
+            T::ordered_f32_l2_clip(
+                &relative,
+                Some(&self.relative_gain),
+                self.relative_clip,
+                1e-6,
+                clip,
+                float_type(&relative)?,
+                context,
+            )?,
+            self.key.apply(key, context)?,
+            self.value.apply(value, context)?,
+        ];
+        if let Some(inputs) = &inputs {
+            self.input_projections
+                .record(inputs, &outputs.each_ref(), context)?;
+        }
+        Ok(outputs)
+    }
+
     fn local_channels<C>(
         &mut self,
         [query_input, key_input, value_input]: [&T; 3],
@@ -484,30 +581,12 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
             .filter(|_| query_offset >= 0)
             .ok_or_else(|| Error::backend("Inkling 2 position overflow"))?;
         let dtype = float_type(query_input)?;
+        let [query, relative, k, v] = self.project_inputs(
+            [query_input, key_input, value_input],
+            [batch, tokens],
+            context,
+        )?;
         let h = &self.heads;
-        let query = self
-            .query
-            .apply(query_input, context)?
-            .reshape(&[batch, tokens, h.query_heads, h.dimensions], context)?;
-        let relative = self
-            .relative
-            .apply(query_input, context)?
-            .reshape(&[batch, tokens, h.query_heads, h.relative], context)?;
-        let ordered_clip = self.arithmetic == DecoderArithmetic::OrderedFloat32;
-        let query = scaled_clip(
-            &query,
-            &self.query_gain,
-            self.qk_clip,
-            ordered_clip,
-            context,
-        )?;
-        let relative = scaled_clip(
-            &relative,
-            &self.relative_gain,
-            self.relative_clip,
-            ordered_clip,
-            context,
-        )?;
         let (query, relative) = if self.window.is_none() {
             let (floor, alpha) = self.log_scaling;
             let scale = (query_offset..end)
@@ -529,7 +608,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
         let keys = self
             .key_convolution
             .apply(
-                &self.key.apply(key_input, context)?,
+                &k,
                 key_input,
                 self.kernel_size,
                 self.arithmetic,
@@ -539,18 +618,22 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
                 context,
             )?
             .reshape(&[batch, tokens, h.kv_heads, h.dimensions], context)?;
-        let keys = clip_l2(
-            &keys.cast_float(TensorElementType::F32, context)?,
-            self.qk_clip,
-            ordered_clip,
-            context,
-        )?
-        .cast_float(dtype, context)?
-        .swap_axes(1, 2, context)?;
+        let key_clip = match self.arithmetic {
+            DecoderArithmetic::OrderedFloat32 => L2ClipArithmetic::Blocked,
+            DecoderArithmetic::Bfloat16
+                if tokens > 1 && matches!(self.key_convolution, Convolution::Static(_)) =>
+            {
+                L2ClipArithmetic::Serial
+            }
+            DecoderArithmetic::Bfloat16 => L2ClipArithmetic::FourLane,
+        };
+        let keys =
+            T::ordered_f32_l2_clip(&keys, None, self.qk_clip, 1e-6, key_clip, dtype, context)?
+                .swap_axes(1, 2, context)?;
         let values = self
             .value_convolution
             .apply(
-                &self.value.apply(value_input, context)?,
+                &v,
                 value_input,
                 self.kernel_size,
                 self.arithmetic,
@@ -560,10 +643,15 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
                 context,
             )?
             .reshape(&[batch, tokens, h.kv_heads, h.dimensions], context)?;
-        let values = if dtype == TensorElementType::Bf16 && tokens > 1 {
+        let values = if dtype == TensorElementType::Bf16
+            && tokens > 1
+            && matches!(self.value_convolution, Convolution::Static(_))
+        {
             let values = values.swap_axes(1, 2, context)?;
             let norm = NormalizationConstructionSpec {
-                reduction: NormalizationReduction::ChannelMajor,
+                reduction: NormalizationReduction::ChannelMajor {
+                    grouped_channels: h.grouped_value_channels,
+                },
                 groups: Some(1),
                 dimensions: h.dimensions,
                 epsilon: self.epsilon,
@@ -574,8 +662,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
                 .forward(&rows, context)?
                 .reshape(values.shape(), context)?
         } else if self.arithmetic == DecoderArithmetic::OrderedFloat32 {
-            super::forward::rms_norm_f32::<B>(&values, self.epsilon, context)?
-                .swap_axes(1, 2, context)?
+            B::ordered_f32_unit_rms(&values, self.epsilon, context)?.swap_axes(1, 2, context)?
         } else {
             B::rms_norm_without_weight(&values, self.epsilon, context)?.swap_axes(1, 2, context)?
         };
@@ -595,6 +682,18 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
             .apply(query_input, context)?
             .swap_axes(1, 2, context)?
             .expand_dims(3, context)?;
+        let gate_logits = self
+            .head_gate
+            .apply(query_input, context)?
+            .cast_float(TensorElementType::F32, context)?;
+        let ordered = self.arithmetic == DecoderArithmetic::OrderedFloat32;
+        let output_gate_logits = ordered
+            .then(|| {
+                gate_logits
+                    .reshape(&[batch, tokens, h.query_heads, h.dimensions], context)?
+                    .swap_axes(1, 2, context)
+            })
+            .transpose()?;
         let attended = state.relative_attention::<B>(
             RelativeAttentionInput {
                 queries: &queries,
@@ -602,6 +701,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
                 values: &values,
                 profiles: &profiles,
                 sinks: Some(&sinks),
+                output_gate_logits: output_gate_logits.as_ref(),
                 scale: (h.dimensions as f32).sqrt().recip(),
                 arithmetic: AttentionArithmetic::InputScores,
                 query_offset,
@@ -612,22 +712,18 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
             },
             context,
         )?;
-        let gate_logits = self
-            .head_gate
-            .apply(query_input, context)?
-            .cast_float(TensorElementType::F32, context)?;
-        let gate = if self.arithmetic == DecoderArithmetic::OrderedFloat32 {
-            eredu_nn::arithmetic::ordered_f32::sigmoid(&gate_logits, context)?
-        } else {
-            B::sigmoid(gate_logits, context)?
-        };
         let channels = attended
             .swap_axes(1, 2, context)?
-            .reshape(&[batch, tokens, gate.dim(2)], context)?
-            .cast_float(TensorElementType::F32, context)?;
-        channels
-            .multiply(&gate, context)?
-            .cast_float(dtype, context)
+            .reshape(gate_logits.shape(), context)?;
+        if ordered {
+            Ok(channels)
+        } else {
+            let gate = B::sigmoid(gate_logits, context)?;
+            channels
+                .cast_float(TensorElementType::F32, context)?
+                .multiply(&gate, context)?
+                .cast_float(dtype, context)
+        }
     }
 
     /// Applies the last visit-local convolution to the routed feed-forward output.
@@ -663,134 +759,46 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> Convolution<B> {
         state: &mut Option<T>,
         context: &T::Context,
     ) -> Result<T, Error> {
-        let dtype = float_type(input)?;
-        let input = input.cast_float(TensorElementType::F32, context)?;
-        let [batch, tokens, width] = *input.shape() else {
+        use eredu_nn::arithmetic::{ResidualDepthwiseFilter, ResidualScale, TapModulation};
+
+        let [batch, rows, _] = *input.shape() else {
             return Err(Error::backend(
                 "Inkling 2 convolution input must have three axes",
             ));
         };
-        let history = kernel - 1;
-        let extent = tokens
-            .checked_add(history)
-            .ok_or_else(|| Error::backend("Inkling 2 convolution span overflow"))?;
-        let padded = match state {
-            Some(previous) if previous.shape() == [batch, history, width] => {
-                T::concatenate(&[previous.clone(), input.clone()], 1, context)?
-            }
-            Some(_) => {
-                return Err(Error::backend(
-                    "Inkling 2 convolution state geometry differs",
-                ))
-            }
-            None => T::pad(
-                &input,
-                &[(0, 0), (history, 0), (0, 0)],
-                PadMode::Constant,
-                context,
-            )?,
-        };
         let ordered = arithmetic == DecoderArithmetic::OrderedFloat32;
-        let static_sum = |weight: &T| {
-            let mut sum = T::zeros_like(&input, context)?;
-            for product in
-                eredu_nn::arithmetic::depthwise_tap_products(&padded, weight, tokens, 1, context)
-            {
-                sum = sum.add(&product?, context)?;
-            }
-            Ok::<_, Error>(sum)
-        };
-        let convolved = match self {
-            Self::Static(weight) => {
-                let weight = weight
-                    .cast_float(TensorElementType::F32, context)?
-                    .swap_axes(1, 2, context)?;
-                if ordered {
-                    static_sum(&weight)?
-                } else {
-                    T::conv1d(&padded, &weight, 1, 0, 1, width, context)?
-                }
-            }
+        let offsets;
+        let (weights, modulation, terms) = match self {
+            Self::Static(weights) => (weights, None, f64::from(kernel)),
             Self::Dynamic {
                 weights,
                 controller,
                 heads,
             } => {
-                let dynamic = controller
+                offsets = controller
                     .apply(controller_input, context)?
-                    .cast_float(TensorElementType::F32, context)?
-                    .reshape(&[batch, tokens, *heads, 1, kernel], context)?;
-                let taps = weights.cast_float(TensorElementType::F32, context)?;
-                let mut terms = (0..kernel).map(|lag| {
-                    let start = history - lag;
-                    let signal = padded
-                        .index(&[Index::Full, Index::Range(start, start + tokens)], context)?
-                        .reshape(&[batch, tokens, *heads, width / *heads], context)?;
-                    let coefficient = dynamic.index(
-                        &[
-                            Index::Full,
-                            Index::Full,
-                            Index::Full,
-                            Index::Full,
-                            Index::At(lag),
-                        ],
-                        context,
-                    )?;
-                    let coefficient = if ordered {
-                        coefficient
-                    } else {
-                        coefficient.add(
-                            &taps
-                                .index(&[Index::At(lag)], context)?
-                                .reshape(&[1, 1, *heads, width / *heads], context)?,
-                            context,
-                        )?
-                    };
-                    signal.multiply(&coefficient, context)
-                });
-                let first = if ordered {
-                    // Static taps reduce oldest to newest. Dynamic taps then add
-                    // their products newest to oldest.
-                    let reversed = (0..kernel).rev().collect::<Vec<_>>();
-                    let indices = T::from_i32_slice(&reversed, &[kernel], context)?;
-                    let weights = taps
-                        .take_axis(&indices, 0, context)?
-                        .transpose(context)?
-                        .expand_dims(2, context)?;
-                    static_sum(&weights)?
-                        .reshape(&[batch, tokens, *heads, width / *heads], context)?
+                    .reshape(&[batch, rows, *heads, kernel], context)?;
+                let mode = if ordered {
+                    TapModulation::AddProducts
                 } else {
-                    terms
-                        .next()
-                        .ok_or_else(|| Error::backend("empty convolution kernel"))??
+                    TapModulation::AddToWeight
                 };
-                terms
-                    .try_fold(first, |sum, term| sum.add(&term?, context))?
-                    .reshape(&[batch, tokens, width], context)?
+                (weights, Some((&offsets, mode)), 2.0 * f64::from(kernel))
             }
         };
-        let normalization = match self {
-            Self::Static(_) => (f64::from(kernel) + 1.0).sqrt(),
-            Self::Dynamic { .. } => (2.0 * f64::from(kernel) + 1.0).sqrt(),
-        };
-        let residual = input.add(&convolved, context)?;
-        let normalization = normalization as f32;
-        let output = if ordered {
-            residual.multiply_scalar(normalization.recip(), context)?
+        let denominator = (terms + 1.0).sqrt() as f32;
+        let scale = if ordered {
+            ResidualScale::Multiply(denominator.recip())
         } else {
-            let normalization = T::full_f32(normalization, &[1], context)?;
-            residual.divide(&normalization, context)?
+            ResidualScale::Divide(denominator)
+        };
+        let (output, history) = ResidualDepthwiseFilter {
+            weights,
+            modulation,
+            scale,
         }
-        .cast_float(dtype, context)?;
-        *state = if history > 0 {
-            Some(
-                padded
-                    .index(&[Index::Full, Index::Range(tokens, extent)], context)?
-                    .compact(context)?,
-            )
-        } else {
-            None
-        };
+        .apply(input, state.as_ref(), context)?;
+        *state = history;
         Ok(output)
     }
 }
@@ -803,43 +811,4 @@ fn float_type<T: Tensor>(input: &T) -> Result<TensorElementType, Error> {
     input
         .element_type()
         .ok_or_else(|| Error::backend("Inkling 2 activation dtype is unavailable"))
-}
-
-fn scaled_clip<T: Tensor>(
-    input: &T,
-    gain: &T,
-    threshold: f32,
-    ordered_sum: bool,
-    context: &T::Context,
-) -> Result<T, Error> {
-    let input_f32 = input.cast_float(TensorElementType::F32, context)?;
-    let gain = gain.cast_float(TensorElementType::F32, context)?;
-    clip_l2(
-        &input_f32.multiply(&gain, context)?,
-        threshold,
-        ordered_sum,
-        context,
-    )?
-    .cast_float(float_type(input)?, context)
-}
-
-fn clip_l2<T: Tensor>(
-    input: &T,
-    threshold: f32,
-    ordered_sum: bool,
-    context: &T::Context,
-) -> Result<T, Error> {
-    let scalar = |value| T::full_f32(value, &[1], context);
-    let squared = input.square(context)?;
-    let sum = if ordered_sum {
-        eredu_nn::arithmetic::ordered_f32::sum_last(&squared, context)?
-    } else {
-        T::cascaded_f32_sum_last(&squared, context)?
-    };
-    let norm = sum.sqrt(context)?.add(&scalar(1e-6)?, context)?;
-    let factor =
-        scalar(threshold)?
-            .divide(&norm, context)?
-            .clip(&scalar(0.0)?, &scalar(1.0)?, context)?;
-    input.multiply(&factor, context)
 }

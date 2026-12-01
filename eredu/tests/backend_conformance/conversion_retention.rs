@@ -72,6 +72,8 @@ fn loaded_facade_preserves_policy_scope_and_independent_models() {
     for policy in [
         ParameterConversionRetentionPolicy::Disabled,
         ParameterConversionRetentionPolicy::Bounded { max_bytes: 17 },
+        ParameterConversionRetentionPolicy::PrecomputeLayouts { max_bytes: 17 },
+        ParameterConversionRetentionPolicy::PrecomputeLayouts { max_bytes: 0 },
         ParameterConversionRetentionPolicy::Bounded { max_bytes: 0 },
         ParameterConversionRetentionPolicy::Unlimited,
     ] {

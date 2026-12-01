@@ -381,24 +381,36 @@ impl<M: ResidentKeyValueStorage> ResidentKeyValueCache<M> {
             .continuation_capacity_bound(new_tokens as u64)
             .and_then(|n| i32::try_from(n).ok())
             .ok_or_else(|| invalid("cache capacity overflow"))?;
-        let candidate =
-            |buffer: &Option<M::Prefix>, previous: &Option<Storage<M>>, update: &Storage<M>| {
-                if let Some(buffer) = buffer {
-                    M::append_prefix(buffer, update, capacity, stream)
-                } else if let Some(previous) = previous {
-                    let prefix = M::new_prefix(previous, capacity, stream)?;
-                    M::append_prefix(&prefix, update, capacity, stream)
-                } else {
-                    M::new_prefix(update, capacity, stream)
-                }
-            };
-        // Publish only after both candidate constructions succeed. Reservations
-        // survive failure; another descendant then copies its immutable prefix.
-        let key_buffer = candidate(&self.key_buffer, &self.keys, &keys)?;
-        let value_buffer = if self.key_only {
-            None
-        } else {
-            Some(candidate(&self.value_buffer, &self.values, &values)?)
+        let existing = |reserved: &Option<M::Prefix>, committed: &Storage<M>| {
+            reserved.as_ref().map_or_else(
+                || M::new_prefix(committed, capacity, stream),
+                |p| Ok(p.clone()),
+            )
+        };
+        // Publish only after every candidate and its view has been built.
+        let (key_buffer, value_buffer) = match (self.keys.as_ref(), self.values.as_ref()) {
+            (None, _) => (
+                M::new_prefix(&keys, capacity, stream)?,
+                (!self.key_only)
+                    .then(|| M::new_prefix(&values, capacity, stream))
+                    .transpose()?,
+            ),
+            (Some(previous_keys), None) if self.key_only => {
+                let previous = existing(&self.key_buffer, previous_keys)?;
+                let [key] = M::append_prefixes([(&previous, &keys)], capacity, stream)?;
+                (key, None)
+            }
+            (Some(previous_keys), Some(previous_values)) => {
+                let key_prefix = existing(&self.key_buffer, previous_keys)?;
+                let value_prefix = existing(&self.value_buffer, previous_values)?;
+                let [key, value] = M::append_prefixes(
+                    [(&key_prefix, &keys), (&value_prefix, &values)],
+                    capacity,
+                    stream,
+                )?;
+                (key, Some(value))
+            }
+            _ => return Err(invalid("resident key/value cache has no value prefix")),
         };
         let keys = M::prefix_view(&key_buffer, stream)?;
         let values = match &value_buffer {

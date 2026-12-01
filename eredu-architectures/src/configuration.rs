@@ -1298,6 +1298,18 @@ impl SafetensorsArchitecturePlan {
         &self.model
     }
 
+    pub(crate) fn select_expert_representation(
+        &mut self,
+        support: Option<&dyn eredu_runtime::ReplicatedTextMechanismSupport>,
+    ) -> bool {
+        match &mut self.model {
+            SafetensorsModelConfig::Inkling2Loop(config) => {
+                config.select_expert_representation(support)
+            }
+            _ => false,
+        }
+    }
+
     /// Complete expected SafeTensors catalog derived from the normalized geometry.
     pub const fn checkpoint(&self) -> &SafetensorsCheckpointPlan {
         &self.checkpoint

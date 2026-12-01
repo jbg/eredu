@@ -1,16 +1,13 @@
 //! LFM3 normalization, residual, and token-mixing assembly.
 
-use std::sync::Arc;
-
 use eredu_core::cache::StateTensorRole;
 use eredu_nn::{
     AttentionCache, CausalDepthwiseConvolutionSpec, ConvolutionActivation,
-    DeclareLogicalParameters, Error, FixedShapeReplay, GatedShortConvolution,
-    GatedShortConvolutionSpec, GroupedNeuralBackend, LinearSpec, NeuralBackend,
-    NormalizationConstructionSpec, NormalizationOperator, ParameterSpec, Parameterized, RotarySpec,
-    Tensor,
+    DeclareLogicalParameters, Error, GatedShortConvolution, GatedShortConvolutionSpec,
+    GroupedNeuralBackend, LinearSpec, NeuralBackend, NormalizationConstructionSpec,
+    NormalizationOperator, ParameterSpec, Parameterized, RotarySpec, Tensor,
 };
-use eredu_runtime::RuntimeStateComponents;
+use eredu_runtime::{FixedShapeRegion, RuntimeStateComponents};
 
 use crate::decoder::{
     Attention, AttentionInput, ComponentInstrumentation, DecoderProjectionOperator,
@@ -86,14 +83,7 @@ pub(crate) struct ReplicatedBlock<B: NeuralBackend> {
     post_operator_norm: Option<B::Normalization>,
     post_ffn_norm: Option<B::Normalization>,
     #[parameter(skip)]
-    decode_graph: DecodeGraph<B::Tensor>,
-}
-
-#[derive(Debug, Clone)]
-enum DecodeGraph<T: Tensor> {
-    Unrecorded,
-    Unsupported,
-    Ready(Arc<dyn FixedShapeReplay<T>>),
+    decode_graph: FixedShapeRegion<B::Tensor>,
 }
 
 impl<B: NeuralBackend> ReplicatedBlock<B> {
@@ -124,7 +114,7 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
                 .post_ffn_norm
                 .map(|spec| B::normalization(spec, context))
                 .transpose()?,
-            decode_graph: DecodeGraph::Unrecorded,
+            decode_graph: FixedShapeRegion::Unrecorded,
         })
     }
 
@@ -141,7 +131,7 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
         let mut instrumentation = ComponentInstrumentation::disabled();
         if hidden.dim(1) != 1
             || state.offset() == 0
-            || matches!(self.decode_graph, DecodeGraph::Unsupported)
+            || matches!(self.decode_graph, FixedShapeRegion::Unsupported)
             || !B::Tensor::supports_fixed_shape_replay(context)
         {
             return self.forward_instrumented(hidden, mask, state, context, &mut instrumentation);
@@ -173,7 +163,8 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
             update_convolution_history::<B, C>(state, Some(carry), 1)?;
             return Ok(result);
         }
-        let history = matches!(self.decode_graph, DecodeGraph::Unrecorded).then(|| history.clone());
+        let history =
+            matches!(self.decode_graph, FixedShapeRegion::Unrecorded).then(|| history.clone());
         let result =
             self.forward_instrumented(hidden, mask, state, context, &mut instrumentation)?;
         if let Some(history) = history.as_ref() {
@@ -195,15 +186,10 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
         outputs: &[&B::Tensor],
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<(), Error> {
-        if matches!(self.decode_graph, DecodeGraph::Unrecorded) {
-            self.decode_graph = match B::Tensor::record_fixed_shape_replay(
-                &self.decode_inputs(hidden, history),
-                outputs,
-                context,
-            )? {
-                Some(graph) => DecodeGraph::Ready(graph),
-                None => DecodeGraph::Unsupported,
-            };
+        if matches!(self.decode_graph, FixedShapeRegion::Unrecorded) {
+            let mut region = FixedShapeRegion::Unrecorded;
+            region.record(&self.decode_inputs(hidden, history), outputs, context)?;
+            self.decode_graph = region;
         }
         Ok(())
     }
@@ -238,10 +224,12 @@ impl<B: NeuralBackend> ReplicatedBlock<B> {
         history: Option<&B::Tensor>,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Option<Vec<B::Tensor>>, Error> {
-        let DecodeGraph::Ready(graph) = &self.decode_graph else {
-            return Ok(None);
-        };
-        graph.apply(&self.decode_inputs(hidden, history), context)
+        if matches!(self.decode_graph, FixedShapeRegion::Ready(_)) {
+            return self
+                .decode_graph
+                .apply(&self.decode_inputs(hidden, history), context);
+        }
+        Ok(None)
     }
 
     pub(crate) fn forward_instrumented<C>(

@@ -389,6 +389,10 @@ where
         self.image.clone()
     }
 
+    fn supports_chunked_text_prefill() -> bool {
+        true
+    }
+
     fn supports_external_assistant(_: &Self::AdmissionConfig) -> bool {
         true
     }

@@ -1099,6 +1099,7 @@ fn embedded_conversion_credit_uses_authoritative_backing_bindings_without_new_re
         key: key.into(),
     };
     let conversion = |key: &str, names: &[&str], bytes: u64| ResidentParameterConversion {
+        kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
         allocation: ResourceAllocation {
             identity: identity(key),
             uses: vec![ResourceUse {
@@ -1383,6 +1384,7 @@ fn retention_fixture(group: &str, retained: u64, reserved: u64) -> ConversionRet
     };
     let conversions = (retained != 0)
         .then(|| crate::ResidentParameterConversion {
+            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: identity("shared-conversion"),
                 uses: vec![ResourceUse {

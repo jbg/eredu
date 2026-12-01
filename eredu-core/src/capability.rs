@@ -327,6 +327,19 @@ fn unreported_parameter_conversions() -> Observed<u64> {
     Observed::unavailable("resident parameter conversions were not reported")
 }
 
+/// Disjoint physical capacity pool. Shared backing belongs to one pool once.
+/// JSON uses a `kind` tag and a `device` identifier for independent devices.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "device", rename_all = "snake_case")]
+pub enum MemoryDomain {
+    /// Host and accelerators share one physical pool.
+    Unified,
+    /// Host capacity, separate from each device.
+    Host,
+    /// Independent device capacity, identified by backend device identifier.
+    Device(String),
+}
+
 /// System memory usable as an admission signal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AvailableMemory {

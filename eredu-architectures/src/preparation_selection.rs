@@ -433,10 +433,13 @@ impl<P: PreparationMechanismProvider> eredu_core::ModelLoadAdmission<ArtifactArc
 }
 
 pub(crate) fn project_text_inspection(
-    inspection: ArtifactInspection<ArtifactArchitecturePlan>,
+    mut inspection: ArtifactInspection<ArtifactArchitecturePlan>,
     mechanisms: &impl PreparationMechanismProvider,
 ) -> Result<ArtifactInspection<ArtifactArchitecturePlan>, eredu_core::artifact::ArtifactError> {
     let Some(gguf) = inspection.validated_gguf() else {
+        inspection
+            .architecture_plan_mut()
+            .select_expert_representation(mechanisms.replicated_text_support());
         return Ok(inspection);
     };
     let names = eredu_runtime::select_packed_gguf_tensors(

@@ -373,6 +373,7 @@ pub(crate) fn validate_format_projection(
             let mut logical = a.parameter.clone();
             // Independent encoded row blocks belong to the selected storage extension.
             logical.linear_row_layout = b.parameter.linear_row_layout;
+            logical.nvfp4_outer_factor = b.parameter.nvfp4_outer_factor;
             &logical != b.parameter
                 || a.shape != b.shape
                 || a.role != b.role

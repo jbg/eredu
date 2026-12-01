@@ -121,6 +121,7 @@ impl AssistantParameterDeclarations {
             let mut source_spec = source.spec.clone();
             if source.format.is_some() && selected.format.is_some() {
                 source_spec.linear_row_layout = selected.spec.linear_row_layout;
+                source_spec.nvfp4_outer_factor = selected.spec.nvfp4_outer_factor;
             }
             if source_spec != selected.spec
                 || source.shape != selected.shape

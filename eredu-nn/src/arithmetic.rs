@@ -2,18 +2,124 @@
 
 pub mod ordered_f32;
 mod paired_f32_tanh;
+mod residual_depthwise;
+pub use residual_depthwise::{ResidualDepthwiseFilter, ResidualScale, TapModulation};
 
-use crate::{Error, Index, PadMode, Tensor, TensorElementType};
+use crate::{Error, Index, NeuralBackend, PadMode, Tensor, TensorElementType};
 
-/// Projects F32 rows with the same matrix product for each individual row.
+/// Reduction used to mix a position-local bank with learned queries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowMixArithmetic {
+    /// Shared-query FP32 softmax and value product.
+    SharedQuery,
+    /// Ordered FP32 dot, softmax and value reductions.
+    Ordered,
+}
+
+/// Tanh, residual merge, RMS reduction and output precision for a gated row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GatedRmsArithmetic {
+    /// Paired tanh, (1 − forget) × input, cascade RMS and final BF16 rounding.
+    PairedBf16,
+    /// Ordered scalar tanh, input − forget × input and wide FP32 RMS.
+    OrderedF32,
+}
+
+/// Arithmetic of an independent projection within a bank of equal-shaped matrices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectionArithmetic {
+    /// The backend's normal linear projection.
+    Linear,
+    /// FP32 dot order selected from the individual matrix geometry.
+    OrderedF32,
+    /// Independent FP32 product even when projecting several positions.
+    IndependentF32,
+}
+
+/// Project each activation bank with one or more matrices. Matrix i reads
+/// activation bank i modulo the number of banks. Weights remain independently owned.
+pub fn project_banks<B: NeuralBackend>(
+    input: &B::Tensor,
+    weights: &[&B::Tensor],
+    arithmetic: ProjectionArithmetic,
+    context: &<B::Tensor as Tensor>::Context,
+) -> Result<B::Tensor, Error> {
+    let banks = input.shape().first().copied().unwrap_or(0);
+    if input.shape().len() < 2
+        || banks <= 0
+        || weights.is_empty()
+        || !weights.len().is_multiple_of(banks as usize)
+        || weights.iter().any(|w| {
+            w.shape().len() != 2
+                || w.shape().iter().any(|&dimension| dimension <= 0)
+                || w.shape() != weights[0].shape()
+                || w.shape().last() != input.shape().last()
+        })
+    {
+        return Err(Error::backend("invalid banked projection geometry"));
+    }
+    if let Some(output) = B::try_project_banks(input, weights, arithmetic, context)? {
+        return Ok(output);
+    }
+    let outputs = weights
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let x = input.index(&[Index::At((i % banks as usize) as i32)], context)?;
+            match arithmetic {
+                ProjectionArithmetic::Linear => B::Tensor::linear_projection(&x, w, true, context),
+                ProjectionArithmetic::OrderedF32 => B::ordered_f32_projection(&x, w, context),
+                ProjectionArithmetic::IndependentF32 => {
+                    B::independent_f32_projection(&x, w, context)
+                }
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    B::Tensor::stack(&outputs, 0, context)
+}
+
+/// Evaluates the independent FP32 factors of divided-tanh SwiGLU before the
+/// final product rounds to the projection dtype.
+pub fn softcapped_silu_factors<B: NeuralBackend>(
+    gate: &B::Tensor,
+    up: &B::Tensor,
+    gate_cap: f32,
+    up_cap: f32,
+    context: &<B::Tensor as Tensor>::Context,
+) -> Result<(B::Tensor, B::Tensor), Error> {
+    let gate = gate.cast_float(TensorElementType::F32, context)?;
+    let up = up.cast_float(TensorElementType::F32, context)?;
+    let gated = ordered_f32::divided_tanh_cap(&gate, gate_cap, context)?
+        .multiply(&B::sigmoid(gate, context)?, context)?;
+    Ok((gated, ordered_f32::divided_tanh_cap(&up, up_cap, context)?))
+}
+
+/// Composes weighted FP32 normalization with a single final rounding.
+pub fn rms_norm_f32_with_weight<B: NeuralBackend>(
+    input: &B::Tensor,
+    weight: &B::Tensor,
+    epsilon: f32,
+    output: TensorElementType,
+    context: &<B::Tensor as Tensor>::Context,
+) -> Result<B::Tensor, Error> {
+    let input = input.cast_float(TensorElementType::F32, context)?;
+    let weight = weight.cast_float(TensorElementType::F32, context)?;
+    B::rms_norm_without_weight(&input, epsilon, context)?
+        .multiply(&weight, context)?
+        .cast_float(output, context)
+}
+
+/// Projects rows with FP32 arithmetic and an independent product for each row.
 pub fn independent_f32_projection<T: Tensor>(
     input: &T,
     weights: &T,
     context: &T::Context,
 ) -> Result<T, Error> {
-    let shape = f32_projection_shape(input, weights)?;
+    let shape = independent_f32_projection_shape(input, weights)?;
+    let input = input.cast_float(TensorElementType::F32, context)?;
+    let weights = weights.cast_float(TensorElementType::F32, context)?;
     if shape.contains(&0) {
-        return T::matmul(input, &weights.transpose(context)?, context);
+        return T::matmul(&input, &weights.transpose(context)?, context);
     }
     let input = input.reshape(&[-1, weights.dim(1)], context)?;
     let weights = weights.transpose(context)?;
@@ -31,16 +137,39 @@ pub fn independent_f32_projection<T: Tensor>(
 
 /// Validates an F32 projection and returns its output shape.
 pub fn f32_projection_shape<T: Tensor>(input: &T, weights: &T) -> Result<Vec<i32>, Error> {
+    if [input, weights]
+        .into_iter()
+        .any(|tensor| tensor.element_type() != Some(TensorElementType::F32))
+    {
+        return Err(Error::backend("invalid FP32 projection operands"));
+    }
+    projection_shape(input, weights)
+}
+
+/// Validates an independent projection with narrow or FP32 floating storage.
+pub fn independent_f32_projection_shape<T: Tensor>(
+    input: &T,
+    weights: &T,
+) -> Result<Vec<i32>, Error> {
+    if [input, weights].into_iter().any(|tensor| {
+        !matches!(
+            tensor.element_type(),
+            Some(TensorElementType::F32 | TensorElementType::Bf16 | TensorElementType::F16)
+        )
+    }) {
+        return Err(Error::backend(
+            "invalid independent FP32 projection operands",
+        ));
+    }
+    projection_shape(input, weights)
+}
+
+fn projection_shape<T: Tensor>(input: &T, weights: &T) -> Result<Vec<i32>, Error> {
     let [outputs, features] = *weights.shape() else {
         return Err(Error::backend("FP32 projection expects matrix weights"));
     };
     let mut shape = input.shape().to_vec();
-    if shape.last() != Some(&features)
-        || features <= 0
-        || outputs <= 0
-        || input.element_type() != Some(TensorElementType::F32)
-        || weights.element_type() != Some(TensorElementType::F32)
-    {
+    if shape.last() != Some(&features) || features <= 0 || outputs <= 0 {
         return Err(Error::backend("invalid FP32 projection operands"));
     }
     *shape.last_mut().expect("validated feature axis") = outputs;
@@ -52,17 +181,30 @@ pub fn f32_projection_shape<T: Tensor>(input: &T, weights: &T) -> Result<Vec<i32
 /// scaling. The backend supplies the surrounding kernel and math intrinsics.
 pub const STABLE_EXP_SOURCE: &str = include_str!("arithmetic/stable_exp.h");
 
-/// Evaluates tanh with two-component F32 intermediates and an F32 result.
-pub fn paired_tanh_f32<T: Tensor>(input: &T, context: &T::Context) -> Result<T, Error> {
-    if input.element_type() != Some(TensorElementType::F32) {
-        return Err(Error::backend("paired tanh requires F32 input"));
+/// Scalar FP32 activations whose arithmetic is independent of tensor geometry.
+#[derive(Clone, Copy)]
+pub enum ScalarF32Activation {
+    /// Direct FP32 exponential, sum, and quotient.
+    Sigmoid,
+    /// Scalar FP32 hyperbolic tangent.
+    Tanh,
+    /// Hyperbolic tangent with two-component FP32 intermediates.
+    PairedTanh,
+}
+
+impl ScalarF32Activation {
+    /// Evaluates the scalar reference operation over an F32 tensor.
+    pub fn apply<T: Tensor>(self, input: &T, context: &T::Context) -> Result<T, Error> {
+        if input.element_type() != Some(TensorElementType::F32) {
+            return Err(Error::backend("scalar FP32 activation requires F32 input"));
+        }
+        let operation = match self {
+            Self::Sigmoid => ordered_f32::scalar_sigmoid,
+            Self::Tanh => f32::tanh,
+            Self::PairedTanh => paired_f32_tanh::tanh,
+        };
+        ordered_f32::map_scalar(input, context, operation)
     }
-    let values = input
-        .to_f32_vec(context)?
-        .into_iter()
-        .map(paired_f32_tanh::tanh)
-        .collect::<Vec<_>>();
-    T::from_f32_slice(&values, input.shape(), context)
 }
 
 /// Reconstructs the Q8_0 activation values of a GGML dot product when the
@@ -80,6 +222,20 @@ pub fn gguf_q8_dot_input<T: Tensor>(input: &T, context: &T::Context) -> Result<T
         *block = packed.values.map(|code| f32::from(code) * packed.scale);
     }
     T::from_f32_slice(&values, input.shape(), context)
+}
+
+/// Scales shared-query scores, applies four-lane softmax and mixes the bank.
+/// Backends that specialize the score product can reuse the remaining steps
+/// in the same execution context.
+pub fn apply_shared_query_f32_attention<T: Tensor>(
+    scores: &T,
+    key_values: &T,
+    scale: f32,
+    context: &T::Context,
+) -> Result<T, Error> {
+    let scores = scores.multiply_scalar(scale, context)?;
+    let probabilities = four_lane_f32_softmax(&scores, context)?;
+    T::matmul(&probabilities, key_values, context)
 }
 
 /// Softmax over F32 rows with the shared stable exponential and a rounded
@@ -256,8 +412,17 @@ pub fn bf16_channel_dot(width: usize, product: impl Fn(usize) -> f32) -> f32 {
 }
 
 /// Channel-major RMS sum for one time row of a nondegenerate tensor.
-pub fn channel_major_rms_sum(values: &[f32], time: usize, row: usize) -> f32 {
-    let lanes = if row % time < (time / 16) * 16 { 1 } else { 4 };
+pub fn channel_major_rms_sum(
+    values: &[f32],
+    time: usize,
+    row: usize,
+    grouped_channels: bool,
+) -> f32 {
+    let lanes = if !grouped_channels && row % time < (time / 16) * 16 {
+        1
+    } else {
+        4
+    };
     channel_major_sum_squares(values, lanes)
 }
 
@@ -702,18 +867,61 @@ pub fn softcap_attention_scores<T: crate::Tensor>(
         .multiply_scalar(softcap, context)
 }
 
-/// Produces one separately rounded product tensor per tap, in causal order.
-/// Input is `[batch, padded_tokens, channels]` and weights are
-/// `[channels, taps, 1]`. The caller supplies the accumulation order.
-pub fn depthwise_tap_products<'a, T: crate::Tensor>(
-    input: &'a T,
-    weight: &'a T,
-    tokens: i32,
+/// FP32 reduction order for a depthwise filter in oldest-to-newest tap order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DepthwiseTapReduction {
+    /// Accumulate the rounded products into one sum.
+    Sequential,
+    /// Accumulate complete quartets in four lanes and append leftover taps to lane zero.
+    FourLane,
+}
+
+/// Sums depthwise products from padded `[batch, time, channels]` input and
+/// `[channels, taps, 1]` weights. Both operands and the result are FP32.
+pub fn depthwise_f32_sum<T: Tensor>(
+    input: &T,
+    weight: &T,
     dilation: i32,
-    context: &'a T::Context,
-) -> impl Iterator<Item = Result<T, crate::Error>> + 'a {
-    use crate::Index;
-    (0..weight.dim(1)).map(move |tap| {
+    reduction: DepthwiseTapReduction,
+    context: &T::Context,
+) -> Result<T, Error> {
+    let ([batch, time, channels], [outputs, taps, 1]) = (input.shape(), weight.shape()) else {
+        return Err(Error::backend(
+            "depthwise FP32 sum requires rank-three input and per-channel taps",
+        ));
+    };
+    let history = taps
+        .checked_sub(1)
+        .and_then(|t| t.checked_mul(dilation))
+        .filter(|&h| h >= 0 && h < *time);
+    if *channels != *outputs
+        || *channels <= 0
+        || *batch <= 0
+        || *taps <= 0
+        || dilation <= 0
+        || input.element_type() != Some(TensorElementType::F32)
+        || weight.element_type() != input.element_type()
+    {
+        return Err(Error::backend("invalid depthwise FP32 sum operands"));
+    }
+    let tokens = time
+        - history.ok_or_else(|| Error::backend("depthwise FP32 filter exceeds padded input"))?;
+    if let Some(output) =
+        T::try_depthwise_f32_sum(input, weight, tokens, dilation, reduction, context)?
+    {
+        return Ok(output);
+    }
+    let prototype = input.index(
+        &[Index::Full, Index::Range(0, tokens), Index::Full],
+        context,
+    )?;
+    let lanes = if reduction == DepthwiseTapReduction::FourLane {
+        4
+    } else {
+        1
+    };
+    let mut sums = vec![T::zeros_like(&prototype, context)?; lanes];
+    for tap in 0..*taps {
         let start = tap * dilation;
         let values = input.index(
             &[
@@ -725,7 +933,15 @@ pub fn depthwise_tap_products<'a, T: crate::Tensor>(
         )?;
         let gain = weight
             .index(&[Index::Full, Index::At(tap), Index::At(0)], context)?
-            .reshape(&[1, 1, input.dim(2)], context)?;
-        values.multiply(&gain, context)
-    })
+            .reshape(&[1, 1, *channels], context)?;
+        let lane = if lanes == 4 && tap < taps / 4 * 4 {
+            tap as usize % 4
+        } else {
+            0
+        };
+        sums[lane] = sums[lane].add(&values.multiply(&gain, context)?, context)?;
+    }
+    let mut sums = sums.into_iter();
+    let first = sums.next().expect("at least one depthwise sum");
+    sums.try_fold(first, |sum, next| sum.add(&next, context))
 }

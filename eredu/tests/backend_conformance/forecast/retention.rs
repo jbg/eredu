@@ -21,6 +21,7 @@ pub(super) fn profile(runtime: &ModelRuntime<MockBackend, MockSession>) -> Loade
         .iter()
         .filter(|claim| claim.is_active())
         .map(|claim| ResidentParameterConversion {
+            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: claim.allocation().clone(),
                 uses: vec![ResourceUse {

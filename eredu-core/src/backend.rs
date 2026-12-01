@@ -539,6 +539,20 @@ pub enum BackendError {
     },
 }
 
+/// Optional activation workspace shared by successive operators of one prefill.
+/// The submission owner retains the grant until native retirement.
+pub trait PrefillWorkspace {
+    /// Claims extra bytes above the operator's ordinary workspace. Successive
+    /// calls reuse the high-water grant. The observation is read only when
+    /// additional capacity is needed; missing headroom permits no growth.
+    fn reserve_extra(
+        &self,
+        domain: &crate::capability::MemoryDomain,
+        requested: u64,
+        headroom: &dyn Fn() -> Option<u64>,
+    ) -> u64;
+}
+
 /// Submits backend-native work and retains values through exact completion.
 pub trait SubmissionBackend: eredu_nn::NeuralBackend {
     /// Backend executor, queue, stream, or equivalent submission context.
@@ -547,6 +561,16 @@ pub trait SubmissionBackend: eredu_nn::NeuralBackend {
     type OwnedExecutor: std::borrow::Borrow<Self::Executor>;
     /// Exact completion object for one submission.
     type Completion: Completion;
+
+    /// Binds optional activation workspace for a prefill on this executor.
+    /// Consumers submit work using enlarged buffers within the scope. The
+    /// backend retains the grant until that work retires, including on error.
+    fn bind_prefill_workspace(
+        _executor: &Self::Executor,
+        _grant: std::rc::Rc<dyn PrefillWorkspace>,
+    ) -> Option<Box<dyn std::any::Any>> {
+        None
+    }
 
     /// Creates independently schedulable executors on the same backend device.
     fn fork_executors(

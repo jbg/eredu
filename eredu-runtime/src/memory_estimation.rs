@@ -105,18 +105,7 @@ impl MemoryBytes {
     }
 }
 
-/// Disjoint physical capacity pool. Shared backing belongs to one pool once.
-/// JSON uses a `kind` tag and a `device` identifier for independent devices.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", content = "device", rename_all = "snake_case")]
-pub enum MemoryDomain {
-    /// Host and accelerators share one physical pool.
-    Unified,
-    /// Host capacity, separate from each device.
-    Host,
-    /// Independent device capacity, identified by backend device identifier.
-    Device(String),
-}
+pub use eredu_core::capability::MemoryDomain;
 
 /// Compatibility input for serialized aggregate decoder forecasts.
 ///

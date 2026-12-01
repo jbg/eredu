@@ -420,15 +420,21 @@ impl ResidentKeyValueStorage for CandleCacheStorage {
         Ok(CandleCachePrefix { backing, length })
     }
 
-    fn append_prefix(
-        prefix: &Self::Prefix,
-        update: &CandleTensor,
+    fn append_prefixes<const N: usize>(
+        appends: [(&Self::Prefix, &CandleTensor); N],
         capacity: i32,
         queue: &CandleContext,
-    ) -> Result<Self::Prefix, BackendFailure> {
-        let committed = Self::prefix_view(prefix, queue)?;
-        let joined = Self::concatenate_tokens(&[&committed, update], 2, queue)?;
-        Self::new_prefix(&joined, capacity, queue)
+    ) -> Result<[Self::Prefix; N], BackendFailure> {
+        appends
+            .into_iter()
+            .map(|(prefix, update)| {
+                let committed = Self::prefix_view(prefix, queue)?;
+                let joined = Self::concatenate_tokens(&[&committed, update], 2, queue)?;
+                Self::new_prefix(&joined, capacity, queue)
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .try_into()
+            .map_err(|_| invalid("cache append result count differs"))
     }
 
     fn prefix_view(

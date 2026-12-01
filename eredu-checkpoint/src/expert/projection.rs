@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// Encoded expert banks and explicit companions of block-scaled projections.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ExpertProjectionEncoding {
     /// E2M1 weights, block E4M3 scales, and an F32 factor derived from amax.
     NvFp4Amax {
@@ -43,9 +43,18 @@ pub enum ExpertProjectionEncoding {
     },
 }
 
+#[derive(Debug, Clone, Copy)]
+enum ProjectionOutput {
+    Matrix,
+    Words,
+    BlockScales,
+    GlobalScales(usize),
+}
+
 /// Cold recipe for one packed matrix bank with leading expert axis.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ExpertProjection {
+    output: ProjectionOutput,
     weight: String,
     encoding: ExpertProjectionEncoding,
     experts: usize,
@@ -65,6 +74,7 @@ impl ExpertProjection {
     ) -> Result<Self, StoreError> {
         let [experts, rows, columns] = shape;
         let projection = Self {
+            output: ProjectionOutput::Matrix,
             weight,
             encoding,
             experts,
@@ -177,19 +187,62 @@ impl ExpertProjection {
         std::iter::once(self.weight.as_str()).chain(companions.into_iter().flatten())
     }
 
-    /// Exact metadata of the decoded bank, inferred without acquiring a lease.
+    /// Exposes a block-scaled E2M1 bank as packed U32 words, raw E4M3 scale
+    /// bytes and per-member FP32 factors. Canonical gate/up row order applies
+    /// equally to the words and scales. Fused partitions share the source amax.
+    pub fn packed_nvfp4_members(self, partitions: usize) -> Result<[Self; 3], StoreError> {
+        if !matches!(self.encoding, ExpertProjectionEncoding::NvFp4Amax { .. })
+            || partitions == 0
+            || !self.rows.is_multiple_of(partitions)
+        {
+            return Err(StoreError::InvalidPreparation(
+                "invalid NVFP4 expert declaration".into(),
+            ));
+        }
+        Ok([
+            ProjectionOutput::Words,
+            ProjectionOutput::BlockScales,
+            ProjectionOutput::GlobalScales(partitions),
+        ]
+        .map(|output| Self {
+            output,
+            ..self.clone()
+        }))
+    }
+
     fn output_metadata(&self, key: &str, dtype: ExpertProjectionDtype) -> TensorMetadata {
-        let shape = vec![self.experts, self.rows, self.columns];
-        let (stored_dtype, element_bytes) = match dtype {
-            ExpertProjectionDtype::Bf16 => (StoredDtype::BF16, 2),
-            ExpertProjectionDtype::F32 => (StoredDtype::F32, 4),
+        let logical = vec![self.experts, self.rows, self.columns];
+        let (shape, stored_dtype, element_bytes) = match self.output {
+            ProjectionOutput::Matrix => match dtype {
+                ExpertProjectionDtype::Bf16 => (logical.clone(), StoredDtype::BF16, 2),
+                ExpertProjectionDtype::F32 => (logical.clone(), StoredDtype::F32, 4),
+            },
+            ProjectionOutput::Words => (
+                vec![self.experts, self.rows, self.columns / 8],
+                StoredDtype::U32,
+                4,
+            ),
+            ProjectionOutput::BlockScales => (
+                vec![self.experts, self.rows, self.columns / 16],
+                StoredDtype::U8,
+                1,
+            ),
+            ProjectionOutput::GlobalScales(parts) => (
+                if parts == 1 {
+                    vec![self.experts]
+                } else {
+                    vec![self.experts, parts]
+                },
+                StoredDtype::F32,
+                4,
+            ),
         };
         TensorMetadata {
             name: key.into(),
-            logical_shape: shape.clone(),
-            physical_shape: shape,
+            physical_shape: shape.clone(),
+            encoded_byte_len: shape.iter().product::<usize>() as u64 * element_bytes,
+            logical_shape: shape,
             stored_dtype,
-            encoded_byte_len: (self.experts * self.rows * self.columns * element_bytes) as u64,
             backing_shard: None,
         }
     }
@@ -198,15 +251,13 @@ impl ExpertProjection {
         &self,
         source: &dyn CheckpointSource,
         expert: usize,
-        decode_byte_limit: usize,
-    ) -> Result<(Vec<f32>, BoundedReadProof), StoreError> {
+        dtype: ExpertProjectionDtype,
+    ) -> Result<(Vec<u8>, BoundedReadProof), StoreError> {
         let invalid =
             |detail: &str| StoreError::InvalidPreparation(format!("{}: {detail}", self.weight));
         let required = self.rows * self.columns * 4;
-        if expert >= self.experts || required > decode_byte_limit {
-            return Err(invalid(
-                "expert index or output byte limit is outside the admitted projection",
-            ));
+        if expert >= self.experts {
+            return Err(invalid("expert index is outside the admitted projection"));
         }
         let mut proof = empty_read_proof();
         let mut read = |key: &str, selection| -> Result<CheckpointLease, StoreError> {
@@ -223,6 +274,49 @@ impl ExpertProjection {
             start: expert,
             end: expert + 1,
         };
+        if let ExpertProjectionEncoding::NvFp4Amax {
+            scale,
+            amax,
+            denominator,
+        } = &self.encoding
+        {
+            let data = match self.output {
+                ProjectionOutput::Words => Some(encoded(&read(&self.weight, axis())?)?.to_vec()),
+                ProjectionOutput::BlockScales => {
+                    let lease = read(scale, axis())?;
+                    let bytes = encoded(&lease)?;
+                    if bytes.iter().any(|&v| v >= 127) {
+                        return Err(invalid("invalid NVFP4 E4M3 block scale"));
+                    }
+                    Some(bytes.to_vec())
+                }
+                ProjectionOutput::GlobalScales(parts) => {
+                    let scalar = |lease: CheckpointLease| -> Result<f32, StoreError> {
+                        Ok(f32::from_le_bytes(
+                            encoded(&lease)?
+                                .try_into()
+                                .map_err(|_| invalid("invalid NVFP4 scalar"))?,
+                        ))
+                    };
+                    let amax = scalar(read(amax, axis())?)?;
+                    let denominator = scalar(read(denominator, TensorSelection::Full)?)?;
+                    let factor = amax / denominator;
+                    if !amax.is_finite()
+                        || amax < 0.0
+                        || !denominator.is_finite()
+                        || denominator <= 0.0
+                        || !factor.is_finite()
+                    {
+                        return Err(invalid("invalid NVFP4 outer scale"));
+                    }
+                    Some(factor.to_le_bytes().repeat(parts))
+                }
+                ProjectionOutput::Matrix => None,
+            };
+            if let Some(data) = data {
+                return Ok((data, proof));
+            }
+        }
         let weight = read(&self.weight, axis())?;
 
         let (rows, columns) = (self.rows, self.columns);
@@ -250,7 +344,7 @@ impl ExpertProjection {
                         scalar(&amax)?,
                         scalar(&denominator)?,
                         0..rows,
-                        decode_byte_limit,
+                        required,
                     )
                     .map_err(|e| invalid(&e.to_string()))?
             }
@@ -259,9 +353,7 @@ impl ExpertProjection {
                 let weights = encoded(&weight)?;
                 let scales = encoded(&scale)?;
                 MxFp8MatrixFormat::new(rows, columns)
-                    .and_then(|format| {
-                        format.decode_rows(weights, scales, 0..rows, decode_byte_limit)
-                    })
+                    .and_then(|format| format.decode_rows(weights, scales, 0..rows, required))
                     .map_err(|e| invalid(&e.to_string()))?
             }
             ExpertProjectionEncoding::Dense => {
@@ -315,7 +407,14 @@ impl ExpertProjection {
                 ));
             }
         };
-        Ok((values, proof))
+        let bytes = match dtype {
+            ExpertProjectionDtype::Bf16 => values
+                .into_iter()
+                .flat_map(|v| half::bf16::from_f32(v).to_le_bytes())
+                .collect(),
+            ExpertProjectionDtype::F32 => values.into_iter().flat_map(f32::to_le_bytes).collect(),
+        };
+        Ok((bytes, proof))
     }
 }
 
@@ -475,7 +574,17 @@ impl ArtifactCatalog for ExpertSourceProjection {
 
     fn source_provenance(&self, key: &str) -> Result<TensorSourceProvenance, StoreError> {
         let projection = self.projection(key)?;
-        let source = &self.inputs[&projection.weight].provenance;
+        let physical = match (&projection.encoding, projection.output) {
+            (ExpertProjectionEncoding::NvFp4Amax { scale, .. }, ProjectionOutput::BlockScales) => {
+                scale
+            }
+            (
+                ExpertProjectionEncoding::NvFp4Amax { amax, .. },
+                ProjectionOutput::GlobalScales(_),
+            ) => amax,
+            _ => &projection.weight,
+        };
+        let source = &self.inputs[physical].provenance;
         if matches!(projection.encoding, ExpertProjectionEncoding::Packed { .. }) {
             let mut provenance = source.clone();
             provenance.catalog_key = key.into();
@@ -539,11 +648,11 @@ impl CheckpointSource for PreparedExpertSource {
         let metadata = projection.output_metadata(&request.key, dtype);
         let output_shape =
             validate_selection(&request.key, &metadata.logical_shape, &request.selection)?;
-        let member_elements = projection.rows * projection.columns;
-        let element_bytes = match dtype {
-            ExpertProjectionDtype::Bf16 => 2,
-            ExpertProjectionDtype::F32 => 4,
-        };
+        let rows_per_member = metadata.logical_shape.get(1).copied().unwrap_or(1);
+        let columns = metadata.logical_shape.get(2).copied().unwrap_or(1);
+        let member_elements = rows_per_member * columns;
+        let element_bytes =
+            (metadata.encoded_byte_len as usize) / (projection.experts * member_elements);
         let output_elements = output_shape.iter().product::<usize>();
         let output_bytes =
             output_elements
@@ -556,18 +665,6 @@ impl CheckpointSource for PreparedExpertSource {
             .try_reserve_exact(output_bytes)
             .map_err(|error| StoreError::InvalidPreparation(format!("{}: {error}", request.key)))?;
         let mut proof = empty_read_proof();
-        let append = |bytes: &mut Vec<u8>, values: &[f32]| match dtype {
-            ExpertProjectionDtype::Bf16 => {
-                bytes.extend(
-                    values
-                        .iter()
-                        .flat_map(|&value| half::bf16::from_f32(value).to_le_bytes()),
-                );
-            }
-            ExpertProjectionDtype::F32 => {
-                bytes.extend(values.iter().flat_map(|value| value.to_le_bytes()))
-            }
-        };
         let selected_axis = |axis, extent| -> Box<dyn Iterator<Item = usize>> {
             match &request.selection {
                 TensorSelection::Range {
@@ -596,34 +693,35 @@ impl CheckpointSource for PreparedExpertSource {
         };
         for expert in experts {
             let (values, reads) =
-                projection.decode_with_proof(self.source.as_ref(), expert, member_elements * 4)?;
+                projection.decode_with_proof(self.source.as_ref(), expert, dtype)?;
             accumulate_read_proof(&request.key, &mut proof, &reads)?;
             let rows = match &contiguous {
                 Some(span) => {
                     let base = expert * member_elements;
-                    let start = span.start.saturating_sub(base) / projection.columns;
-                    let end = (span.end - base)
-                        .min(member_elements)
-                        .div_ceil(projection.columns);
+                    let start = span.start.saturating_sub(base) / columns;
+                    let end = (span.end - base).min(member_elements).div_ceil(columns);
                     Box::new(start..end)
                 }
-                None => selected_axis(1, projection.rows),
+                None => selected_axis(1, rows_per_member),
             };
             for row in rows {
-                let physical = if projection.alternate_gate_up {
-                    let half = projection.rows / 2;
+                let physical = if projection.alternate_gate_up
+                    && !matches!(projection.output, ProjectionOutput::GlobalScales(_))
+                {
+                    let half = rows_per_member / 2;
                     2 * (row % half) + row / half
                 } else {
                     row
                 };
-                let start = physical * projection.columns;
-                let values = &values[start..start + projection.columns];
+                let start = physical * columns * element_bytes;
+                let values = &values[start..start + columns * element_bytes];
                 match (&contiguous, &request.selection) {
                     (Some(span), _) => {
-                        let base = expert * member_elements + row * projection.columns;
+                        let base = expert * member_elements + row * columns;
                         let start = span.start.saturating_sub(base);
-                        let end = (span.end - base).min(projection.columns);
-                        append(&mut bytes, &values[start..end]);
+                        let end = (span.end - base).min(columns);
+                        bytes
+                            .extend_from_slice(&values[start * element_bytes..end * element_bytes]);
                     }
                     (
                         _,
@@ -633,14 +731,18 @@ impl CheckpointSource for PreparedExpertSource {
                             end,
                         },
                     ) => {
-                        append(&mut bytes, &values[*start..*end]);
+                        bytes.extend_from_slice(
+                            &values[*start * element_bytes..*end * element_bytes],
+                        );
                     }
                     (_, TensorSelection::Indices { axis: 2, indices }) => {
                         for &index in indices {
-                            append(&mut bytes, &values[index..index + 1]);
+                            bytes.extend_from_slice(
+                                &values[index * element_bytes..(index + 1) * element_bytes],
+                            );
                         }
                     }
-                    _ => append(&mut bytes, values),
+                    _ => bytes.extend_from_slice(values),
                 }
             }
         }
