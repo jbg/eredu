@@ -534,12 +534,14 @@ enum ParserState {
 #[derive(Debug, Clone)]
 struct Lfm2Parser {
     state: ParserState,
+    keywords: BTreeSet<String>,
 }
 
 impl Default for Lfm2Parser {
     fn default() -> Self {
         Self {
             state: ParserState::Text(text_pattern()),
+            keywords: BTreeSet::new(),
         }
     }
 }
@@ -616,6 +618,9 @@ impl Lfm2Parser {
                         validate_identifier(&name, "tool argument name")?;
                         let key = serde_json::to_string(&name)
                             .expect("Python identifiers serialize as JSON strings");
+                        if !self.keywords.insert(name) {
+                            return Err(format!("duplicate LFM2 keyword argument {key}"));
+                        }
                         sink.tool_arguments(&key);
                         sink.tool_arguments(":");
                         ParserState::Value(PythonValueNormalizer::default())
@@ -647,6 +652,7 @@ impl Lfm2Parser {
                         sink.tool_arguments(",");
                         ParserState::Keyword(String::new())
                     } else if current == ')' {
+                        self.keywords.clear();
                         sink.tool_arguments("}");
                         ParserState::AfterCall
                     } else if current.is_whitespace() {
@@ -705,7 +711,7 @@ impl Lfm2Parser {
 }
 
 use crate::runtime::generation::storage::{snapshot_fields, SnapshotStorage};
-snapshot_fields!(Lfm2Parser { state });
+snapshot_fields!(Lfm2Parser { state, keywords });
 snapshot_fields!(PythonValueNormalizer {
     mode,
     containers,
@@ -747,9 +753,11 @@ impl ProtocolParser for Lfm2Parser {
     fn continuation_storage_bytes(&self, input: u64) -> Option<u64> {
         // Raw string/word, normalized JSON (six-byte escaping), pending pattern
         // text, and at most one char-sized container frame per input byte.
+        // Each added keyword can also retain a String header and its spelling.
         input
             .checked_add(self.snapshot_bytes()?)?
             .checked_mul(8 + std::mem::size_of::<char>() as u64)?
+            .checked_add(input.checked_mul(1 + std::mem::size_of::<String>() as u64)?)?
             .checked_add(TOOL_CALL_START.len() as u64)?
             .checked_add(std::mem::size_of::<(PatternKind, String)>() as u64)
     }
@@ -1198,6 +1206,26 @@ mod tests {
         Ok(())
     }
 
+    fn assert_schema_rejection(plan: &crate::runtime::chat::GenerationRuntimePlan, output: &str) {
+        let mut parser = plan.create_parser().unwrap();
+        parser.push(output).unwrap();
+        parser.finish(FinishReason::GrammarComplete).unwrap();
+        assert!(
+            parser
+                .events()
+                .iter()
+                .any(|event| matches!(event, SemanticEvent::ToolCallRejected { .. })),
+            "{output}"
+        );
+        assert!(
+            !parser
+                .events()
+                .iter()
+                .any(|event| matches!(event, SemanticEvent::ToolCallCompleted { .. })),
+            "{output}"
+        );
+    }
+
     #[test]
     fn general_schemas_keep_python_syntax_and_validate_completed_calls() {
         let tools = [tool(
@@ -1228,12 +1256,7 @@ mod tests {
             valid.replace("count=2", "count=1"),
             valid.replace("[1, 2]", "[1, 1]"),
         ] {
-            let mut parser = plan.create_parser().unwrap();
-            assert!(parser.push(&invalid).is_err());
-            assert!(!parser
-                .events()
-                .iter()
-                .any(|event| matches!(event, SemanticEvent::ToolCallCompleted { .. })));
+            assert_schema_rejection(&plan, &invalid);
         }
     }
 
@@ -1373,7 +1396,12 @@ mod tests {
             "delegate(async='True')",
             "delegate()",
             "delegate(async=True, extra=1)",
-            "delegate(async=True, async=False)",
+        ] {
+            let output = format!("{TOOL_CALL_START}[{call}]{TOOL_CALL_END}");
+            assert_schema_rejection(&plan, &output);
+        }
+        for call in [
+            "delegate(async=False, async=True)",
             "delegate(async=await)",
             "delegate(async=True,)",
             "delegate(async=[True,])",

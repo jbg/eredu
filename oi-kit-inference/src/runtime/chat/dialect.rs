@@ -3738,7 +3738,13 @@ mod tests {
             .iter()
             .any(|event| matches!(event, SemanticEvent::ToolCallCompleted { .. })));
         let mut parser = plan.create_parser().unwrap();
-        assert!(parser.push(&output.replace("[1,2]", "[1,1]")).is_err());
+        parser.push(&output.replace("[1,2]", "[1,1]")).unwrap();
+        parser.finish(FinishReason::GrammarComplete).unwrap();
+        assert!(parser.events().iter().any(|event| matches!(
+            event,
+            SemanticEvent::ToolCallRejected { name, arguments, .. }
+                if name == "check" && arguments["value"] == json!([1, 1])
+        )));
         assert!(!parser
             .events()
             .iter()

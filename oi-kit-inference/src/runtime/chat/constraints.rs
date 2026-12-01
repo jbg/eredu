@@ -1036,6 +1036,7 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use llguidance::toktrie::TokenId;
+    use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
     use serde_json::json;
 
     use super::{ConstraintCompiler, ParallelToolCallPolicy, ToolChoice};
@@ -1384,9 +1385,11 @@ mod tests {
         state.is_complete().unwrap() && {
             let mut parser = plan.create_parser().unwrap();
             parser.push(&value.to_string()).is_ok()
-                && parser
-                    .finish(oi_kit_inference_core::generation::FinishReason::GrammarComplete)
-                    .is_ok()
+                && parser.finish(FinishReason::GrammarComplete).is_ok()
+                && !parser
+                    .events()
+                    .iter()
+                    .any(|event| matches!(event, SemanticEvent::ToolCallRejected { .. }))
         }
     }
 
@@ -1842,7 +1845,6 @@ mod tests {
 
     #[test]
     fn completion_validation_survives_parser_forks_and_never_ends_invalid_calls() {
-        use oi_kit_inference_core::generation::{FinishReason, SemanticEvent};
         let plan = compiler().compile_tool_plan(
             &DECLARATIVE_DIALECT, SYNTHETIC_PARAMETERS,
             &[tool("check", json!({"properties": {"values": {"type": "array", "uniqueItems": true}}, "required": ["values"]}))],
@@ -1854,7 +1856,13 @@ mod tests {
             .unwrap();
         parser.take_events();
         let mut fork = parser.fork().unwrap();
-        assert!(fork.push("1]}}]}").unwrap_err().contains("do not match"));
+        fork.push("1]}}]}").unwrap();
+        fork.finish(FinishReason::GrammarComplete).unwrap();
+        assert!(fork.events().iter().any(|event| matches!(
+            event,
+            SemanticEvent::ToolCallRejected { name, arguments, error, .. }
+                if name == "check" && arguments["values"] == json!([1, 1]) && error.contains("do not match")
+        )));
         assert!(!fork
             .events()
             .iter()
