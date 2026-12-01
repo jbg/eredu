@@ -55,9 +55,8 @@ fn sha256_file(path: &std::path::Path) -> Result<String, Box<dyn Error>> {
 
 fn pinned_gguf_digest(path: &std::path::Path, role: &str) -> Result<String, Box<dyn Error>> {
     let sha256 = sha256_file(path)?;
-    let sources: Value = serde_json::from_str(include_str!(
-        "support/lfm3/vision-gguf-sources.json"
-    ))?;
+    let sources: Value =
+        serde_json::from_str(include_str!("support/lfm3/vision-gguf-sources.json"))?;
     let entries = sources[role]
         .as_object()
         .ok_or("missing pinned GGUF identities")?;
@@ -535,9 +534,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         _ => return Err("unsupported vision reference dtype".into()),
     };
     if args.gguf_backbone.is_some() {
-        let sources: Value = serde_json::from_str(include_str!(
-            "support/lfm3/vision-sources.json"
-        ))?;
+        let sources: Value =
+            serde_json::from_str(include_str!("support/lfm3/vision-sources.json"))?;
         if metadata["source_sha256"] != sources["weights_sha256"] {
             return Err("comparison fixture differs from the pinned VL reference".into());
         }

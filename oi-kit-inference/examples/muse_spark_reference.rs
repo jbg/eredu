@@ -148,9 +148,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("tolerances must be finite and nonnegative".into());
     }
     let reference = read_json(args.reference.join("reference-evidence.json"))?;
-    let inventory: Value = serde_json::from_str(include_str!(
-        "support/muse-spark/inventory.json"
-    ))?;
+    let inventory: Value = serde_json::from_str(include_str!("support/muse-spark/inventory.json"))?;
     let proof_hash = checkpoint_reference::verify_payload(
         &args.checkpoint,
         &reference,

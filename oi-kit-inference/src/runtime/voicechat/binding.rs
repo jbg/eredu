@@ -110,27 +110,26 @@ pub(crate) fn bind_speech<M: SpeechRealtimeMechanisms>(
 ) -> Result<Box<dyn SpeechRealtimeSession>, VoiceChatStartError> {
     let (prepared, resources) = selected.into_startup();
     let binder = mechanisms.components();
-    let session =
-        prepared.start(
-            resources.parameters(),
-            resources.startup(),
-            mechanisms,
-            |construction, frontend, residency| {
-                let (components, input) = construction
+    let session = prepared.start(
+        resources.parameters(),
+        resources.startup(),
+        mechanisms,
+        |construction, frontend, residency| {
+            let (components, input) = construction
                     .materialize::<M::Neural, oi_kit_inference_runtime::state::HybridState<
                     M::CacheBackend,
                 >, _, std::convert::Infallible>(
                     frontend, residency, &binder
                 )?;
-                Ok((
-                    SharedRealtimeExecution::new(components, mechanisms.speech_queue()),
-                    input,
-                ))
-            },
-            |execution, inputs| SpeechExecutor::<M> {
-                execution,
-                inputs: Arc::new(inputs),
-            },
-        )?;
+            Ok((
+                SharedRealtimeExecution::new(components, mechanisms.speech_queue()),
+                input,
+            ))
+        },
+        |execution, inputs| SpeechExecutor::<M> {
+            execution,
+            inputs: Arc::new(inputs),
+        },
+    )?;
     Ok(Box::new(session))
 }

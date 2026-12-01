@@ -235,7 +235,8 @@ pub fn validate_gguf(
     let args = declaration.args();
     let plan = match gguf_plan(declaration) {
         Ok(plan) => plan,
-        Err(error) => return CheckpointValidation::Invalid(vec![
+        Err(error) => {
+            return CheckpointValidation::Invalid(vec![
             oi_kit_inference_checkpoint::validation::CheckpointIssue {
                 kind: oi_kit_inference_checkpoint::validation::CheckpointIssueKind::InvalidGeometry,
                 detail: error,
@@ -243,7 +244,8 @@ pub fn validate_gguf(
                 tensor_type_code: None,
                 metadata_key: None,
             },
-        ]),
+        ])
+        }
     };
     let mut issues = match validate_gguf_plan(checkpoint, &plan) {
         CheckpointValidation::Exact => Vec::new(),
