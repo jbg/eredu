@@ -66,6 +66,10 @@ struct Args {
     #[arg(long)]
     expert_cache_plan: Option<PathBuf>,
 
+    /// Prepare reusable projection layouts at load with this shared conversion budget in bytes.
+    #[arg(long)]
+    prepare_projection_layouts_bytes: Option<u64>,
+
     /// Optional affine load-time quantization (bits per weight).
     #[arg(long)]
     quantization_bits: Option<i32>,
@@ -110,6 +114,10 @@ struct Args {
     #[arg(long, value_delimiter = ',', num_args = 1..)]
     teacher_forced_ids: Option<Vec<u32>>,
 
+    /// Limit each shared plain-text prefill invocation to this many tokens.
+    #[arg(long, conflicts_with_all = ["image_reference", "activation_prefix"])]
+    prefill_chunk_tokens: Option<std::num::NonZeroUsize>,
+
     /// Untimed full runs before the measured run.
     #[arg(long, default_value_t = 1)]
     warmup_runs: usize,
@@ -150,6 +158,37 @@ impl DeviceKind {
 }
 
 #[derive(Debug, Serialize)]
+struct ReplayActivityReport {
+    recordings: u64,
+    hits: u64,
+    misses: u64,
+    replayed_operations: u64,
+    encoded_regions: u64,
+    scratch_allocated_bytes: u64,
+    join_commit_deferrals: u64,
+}
+
+impl From<safemlx::transforms::graph_replay::ReplayActivity> for ReplayActivityReport {
+    fn from(value: safemlx::transforms::graph_replay::ReplayActivity) -> Self {
+        Self {
+            recordings: value.recordings,
+            hits: value.hits,
+            misses: value.misses,
+            replayed_operations: value.replayed_operations,
+            encoded_regions: value.encoded_regions,
+            scratch_allocated_bytes: value.scratch_allocated_bytes,
+            join_commit_deferrals: value.join_commit_deferrals,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct ReplayReport {
+    prefill: ReplayActivityReport,
+    decode: ReplayActivityReport,
+}
+
+#[derive(Debug, Serialize)]
 struct ProbeReport {
     schema_version: u32,
     model: ModelReport,
@@ -158,6 +197,7 @@ struct ProbeReport {
     output: OutputReport,
     timings: TimingReport,
     memory: MemoryReport,
+    fixed_shape_replay: ReplayReport,
 }
 
 #[derive(Debug, Serialize)]
@@ -213,6 +253,7 @@ struct TimingReport {
     warmup_runs: usize,
     warmup_wall_seconds: f64,
     prefill_wall_seconds: f64,
+    prefill_invocations: usize,
     prefill_tokens_per_wall_second: Option<f64>,
     decode_wall_seconds: Vec<f64>,
     decode_total_wall_seconds: f64,
@@ -224,6 +265,7 @@ struct MemoryReport {
     units: &'static str,
     scope: &'static str,
     after_load: MemorySnapshot,
+    retained_conversion_bytes_after_load: Option<u64>,
     before_measured_run: MemorySnapshot,
     after_measured_run: MemorySnapshot,
     measured_run_peak_active_bytes: usize,
@@ -244,8 +286,10 @@ struct RunOutput {
     fed_token_ids: Vec<u32>,
     greedy_token_ids: Vec<u32>,
     prefill_wall: Duration,
+    prefill_invocations: usize,
     decode_wall: Vec<Duration>,
     activations: BTreeMap<String, (Vec<usize>, Vec<u8>)>,
+    fixed_shape_replay: ReplayReport,
 }
 
 struct VisitObserver<'a> {
@@ -423,6 +467,13 @@ fn main() -> Result<()> {
         )?)
         .with_residency(residency)
         .with_weight_transformation(transformation);
+    if let Some(max_bytes) = args.prepare_projection_layouts_bytes {
+        execution_plan = execution_plan.with_parameter_conversion_retention(Some(
+            eredu_core::residency::ParameterConversionRetentionPolicy::PrecomputeLayouts {
+                max_bytes,
+            },
+        ));
+    }
     if let Some(path) = &args.expert_cache_plan {
         execution_plan =
             execution_plan.with_expert_cache(Some(serde_json::from_slice(&fs::read(path)?)?));
@@ -471,14 +522,16 @@ fn main() -> Result<()> {
     .with_context(|| format!("failed to load checkpoint {}", args.model.display()))?;
     let model_family = "selected-by-architecture-plan".to_owned();
     let effective_model_type = "selected-by-architecture-plan".to_owned();
-    let mut session =
-        <LoadedSession as eredu_core::backend::ModelSessionInstaller<_>>::install_session(
-            &backend, model,
-        )?;
-    backend.synchronize()?;
+    let mut runtime = eredu_core::ModelRuntime::install::<LoadedSession>(backend, model)?;
+    runtime.backend().synchronize()?;
     weights_stream.synchronize()?;
     let load_wall = load_started.elapsed();
     let after_load = memory_snapshot()?;
+    let retained_conversion_bytes_after_load = runtime
+        .session()
+        .residency_report()?
+        .filter(|report| report.device_parameter_conversions().is_some())
+        .map(|report| report.device_parameter_conversion_bytes());
 
     let prompt = args.prompt.as_deref().unwrap_or(DEFAULT_PROMPT);
     let replay = args
@@ -517,8 +570,8 @@ fn main() -> Result<()> {
     let warmup_started = Instant::now();
     for _ in 0..args.warmup_runs {
         run_probe(
-            &backend,
-            &mut session,
+            &mut runtime,
+            args.prefill_chunk_tokens,
             prompt.clone(),
             forced_ids,
             decode_steps,
@@ -532,8 +585,8 @@ fn main() -> Result<()> {
     memory::reset_peak_memory()?;
     let before_measured_run = memory_snapshot()?;
     let run = run_probe(
-        &backend,
-        &mut session,
+        &mut runtime,
+        args.prefill_chunk_tokens,
         prompt,
         forced_ids,
         decode_steps,
@@ -601,15 +654,18 @@ fn main() -> Result<()> {
             warmup_runs: args.warmup_runs,
             warmup_wall_seconds: warmup_wall.as_secs_f64(),
             prefill_wall_seconds: run.prefill_wall.as_secs_f64(),
+            prefill_invocations: run.prefill_invocations,
             prefill_tokens_per_wall_second,
             decode_wall_seconds: durations_as_seconds(&run.decode_wall),
             decode_total_wall_seconds: decode_total_wall.as_secs_f64(),
             decode_tokens_per_wall_second,
         },
+        fixed_shape_replay: run.fixed_shape_replay,
         memory: MemoryReport {
             units: "bytes",
             scope: "MLX allocator counters; process_peak_rss_bytes is OS-wide process peak RSS",
             after_load,
+            retained_conversion_bytes_after_load,
             before_measured_run,
             after_measured_run,
             measured_run_peak_active_bytes,
@@ -626,17 +682,41 @@ fn main() -> Result<()> {
 }
 
 fn run_probe(
-    backend: &MlxBackend<'static>,
-    session: &mut LoadedSession,
-    prompt: PreparedTextPrompt<Array>,
+    runtime: &mut eredu_core::ModelRuntime<MlxBackend<'static>, LoadedSession>,
+    chunk_limit: Option<std::num::NonZeroUsize>,
+    mut prompt: PreparedTextPrompt<Array>,
     teacher_forced_ids: Option<&[u32]>,
     decode_steps: usize,
     stream: &Stream,
     activation_prefix: Option<&str>,
     split_prefill: bool,
 ) -> Result<RunOutput> {
+    use eredu_core::backend::TextOperationDriver;
+    let (backend, session) = runtime.parts_mut();
     session.reset(backend)?;
+    let mut chunk_state = chunk_limit
+        .map(|limit| -> Result<_> {
+            <LoadedSession as TextOperationDriver<MlxBackend<'static>>>::text_prefill_chunking_support(
+                session,
+            )
+                .map_err(anyhow::Error::msg)?;
+            let config = eredu_core::TextGenerationConfig::new(
+                eredu_core::resolve_generation_config(None, Default::default())?,
+            )
+            .with_prefill_chunk_policy(eredu_core::PrefillChunkPolicy::Bounded(limit));
+            Ok((limit, session.start_text_generation(backend, config)?))
+        })
+        .transpose()?;
+    use safemlx::transforms::graph_replay::replay_activity;
+    let before_prefill = replay_activity();
     let prefill_started = Instant::now();
+    let mut prefill_invocations = 1;
+    if let Some((limit, state)) = &mut chunk_state {
+        while LoadedSession::prefill_text_prefix(runtime, &mut prompt, *limit, state)? {
+            prefill_invocations += 1;
+        }
+    }
+    let (backend, session) = runtime.parts_mut();
     let mut observer = activation_prefix.map(|prefix| VisitObserver {
         prefix,
         stream,
@@ -659,6 +739,7 @@ fn run_probe(
         session.prefill(backend, prompt)?.wait()?
     };
     let prefill_wall = prefill_started.elapsed();
+    let before_decode = replay_activity();
     let (prefill_logits, vocab_size) = copy_logits(session, backend, &prefill)?;
     let mut greedy_token_ids = vec![argmax(&prefill_logits)?];
     let mut fed_token_ids = Vec::with_capacity(decode_steps);
@@ -702,12 +783,17 @@ fn run_probe(
     }
 
     Ok(RunOutput {
+        fixed_shape_replay: ReplayReport {
+            prefill: before_decode.since(before_prefill).into(),
+            decode: replay_activity().since(before_decode).into(),
+        },
         prefill_logits,
         decode_logits,
         vocab_size,
         fed_token_ids,
         greedy_token_ids,
         prefill_wall,
+        prefill_invocations,
         decode_wall,
         activations: observer
             .map(|observer| observer.activations)

@@ -5,6 +5,7 @@
 #include <ggml.h>
 #include <ggml-backend.h>
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 static std::vector<llama_token> tokens(const char * text) {
@@ -62,9 +64,27 @@ static void write_tokens(std::ostream & output, const std::vector<llama_token> &
 
 int main(int argc, char ** argv) {
     try {
-        const std::string mode = argc == 7 ? argv[6] : "";
-        if (argc < 5 || argc > 7 || (argc == 7 && mode != "--single-row" && mode != "--all-prefill" && mode != "--activations" && mode != "--greedy-activations")) {
-            throw std::runtime_error("usage: gguf_reference MODEL OUTPUT.safetensors PROMPT_IDS DECODE_IDS [cpu|gpu] [--single-row|--all-prefill|--activations|--greedy-activations]");
+        if (argc < 5) {
+            throw std::runtime_error("usage: gguf_reference MODEL OUTPUT.safetensors PROMPT_IDS DECODE_IDS [cpu|gpu] [--single-row|--all-prefill|--activations|--greedy-activations] [--context-capacity=N]");
+        }
+        std::string mode;
+        uint32_t capacity = 0;
+        for (int i = 6; i < argc; ++i) {
+            std::string_view option(argv[i]);
+            constexpr std::string_view prefix = "--context-capacity=";
+            if (option.substr(0, prefix.size()) == prefix && capacity == 0) {
+                option.remove_prefix(prefix.size());
+                const auto end = option.data() + option.size();
+                const auto parsed = std::from_chars(option.data(), end, capacity);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || capacity == 0) {
+                    throw std::runtime_error("context capacity must be a positive uint32");
+                }
+            } else if (mode.empty() && (option == "--single-row" || option == "--all-prefill" ||
+                       option == "--activations" || option == "--greedy-activations")) {
+                mode = option;
+            } else {
+                throw std::runtime_error("unknown or repeated reference option: " + std::string(option));
+            }
         }
         const bool greedy_activations = mode == "--greedy-activations";
         const bool activations = mode == "--activations" || greedy_activations;
@@ -81,6 +101,9 @@ int main(int argc, char ** argv) {
         const size_t decode_count = greedy_activations ? decode.front() : decode.size();
         if (greedy_activations) decode.clear();
         if (prompt.empty()) throw std::runtime_error("prompt must not be empty");
+        const auto positions = prompt.size() + decode_count;
+        if (capacity == 0 && positions <= UINT32_MAX - 8) capacity = static_cast<uint32_t>(positions + 8);
+        if (capacity < positions) throw std::runtime_error("context capacity is too small for the request");
         llama_backend_init();
         auto model_params = llama_model_default_params();
         model_params.n_gpu_layers = device == "gpu" ? -1 : 0;
@@ -96,7 +119,7 @@ int main(int argc, char ** argv) {
             }
         }
         auto context_params = llama_context_default_params();
-        context_params.n_ctx = static_cast<uint32_t>(prompt.size() + decode_count + 8);
+        context_params.n_ctx = capacity;
         context_params.n_batch = static_cast<uint32_t>(prompt.size());
         context_params.n_ubatch = mode == "--single-row" ? 1 : context_params.n_batch;
         context_params.n_threads = 8;
@@ -184,7 +207,9 @@ int main(int argc, char ** argv) {
         write_tokens(report, greedy);
         report << ",\"tensor_file\":" << json_string(std::filesystem::path(argv[2]).filename().string())
                << "},\"reference\":{\"implementation\":\"llama.cpp\",\"device\":"
-               << json_string(device) << ",\"kv_dtype\":\"float32\",\"flash_attention\":false}}\n";
+               << json_string(device) << ",\"requested_context_capacity\":" << capacity
+               << ",\"context_capacity\":" << llama_n_ctx(context.get())
+               << ",\"kv_dtype\":\"float32\",\"flash_attention\":false}}\n";
         report.close();
         context.reset();
         model.reset();

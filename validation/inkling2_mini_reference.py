@@ -91,6 +91,8 @@ def main():
     parser.add_argument("--decode-steps", type=int, default=4)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--activations", action="store_true")
+    parser.add_argument("--last-prefill-row", action="store_true",
+                        help="Project only the last prompt position to vocabulary scores")
     parser.add_argument("--image-rgb", type=Path)
     parser.add_argument("--image-size", type=token_ids)
     parser.add_argument("--image-after", type=int, default=0)
@@ -141,7 +143,8 @@ def main():
         image_tokens = [model.config.image_token_id] * image["pixel_values"].shape[0]
         model_prompt = prompt[:args.image_after] + image_tokens + prompt[args.image_after:]
     with torch.inference_mode():
-        result = model(input_ids=torch.tensor([model_prompt]), use_cache=True, **image)
+        result = model(input_ids=torch.tensor([model_prompt]), use_cache=True,
+                       logits_to_keep=1 if args.last_prefill_row else 0, **image)
         prefill = result.logits[0].float().contiguous()
         greedy = [int(prefill[-1].argmax())]
         fed = []
@@ -177,6 +180,8 @@ def main():
             "device": "cpu",
             "dtype": "bfloat16",
             "torch_version": str(torch.__version__),
+            "threads": torch.get_num_threads(),
+            "prefill_logits_to_keep": 1 if args.last_prefill_row else 0,
             "attention": "eager",
             "experts": "grouped_mm",
         },
