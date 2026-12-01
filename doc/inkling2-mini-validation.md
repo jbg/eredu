@@ -12,7 +12,7 @@ python -m pip install 'torch==2.13.0' 'safetensors==0.8.0' \
   'transformers @ git+https://github.com/huggingface/transformers.git@046bdb8cc2cee29d233964bb77fe6fd37cfe4aa3'
 export SCORES="$HOME/eredu-validation/inkling2-mini"
 mkdir -p "$SCORES"
-MINI=$(hf download thinkingmachines/Inkling-2-Mini --revision ed40e7da625f594fc9c4990f5f66be24873c22d7)
+MINI=$(hf download --quiet thinkingmachines/Inkling-2-Mini --revision ed40e7da625f594fc9c4990f5f66be24873c22d7)
 python validation/inkling2_mini_reference.py "$MINI" "$SCORES/reference" \
   --prompt 1,3,2 --fed-token-ids 1,68014,220,150644 --threads 8 --last-prefill-row
 cargo run --locked --release -p eredu --no-default-features --features mlx,metal,accelerate \
@@ -27,7 +27,7 @@ cargo run --locked --release -p eredu --no-default-features --features mlx,metal
 Use the ggml-org conversion at revision `e8a2cecf0e78914f07cc27b9be711a9b2c7561d9`. The target SHA-256 is `cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4`. Set `LLAMA_SOURCE` to a llama.cpp `b12606` checkout and `LLAMA_LIB` to its built shared-library directory. The CPU reference uses F32 K/V with flash attention disabled. On Apple ARM use native CPU repacking with `GGML_NATIVE=ON`, `GGML_ACCELERATE=ON`, `GGML_LLAMAFILE=OFF` and `GGML_METAL=OFF`. [Same-artifact exporter](../validation/gguf_reference.cpp)
 
 ```sh
-GGUF_DIR=$(hf download ggml-org/Inkling-2-Mini-GGUF Inkling-2-Mini-IQ4_NL.gguf \
+GGUF_DIR=$(hf download --quiet ggml-org/Inkling-2-Mini-GGUF Inkling-2-Mini-IQ4_NL.gguf \
   mmproj-Inkling-2-Mini-Q8_0.gguf --revision e8a2cecf0e78914f07cc27b9be711a9b2c7561d9)
 GGUF="$GGUF_DIR/Inkling-2-Mini-IQ4_NL.gguf"
 mkdir -p "$SCORES/iq4"
@@ -62,7 +62,7 @@ EREDU_MINI_VISION_RGB="$SCORES/image.rgb" EREDU_MINI_VISION_SAFETENSORS="$MINI" 
 
 For GGUF, build `validation/gguf_image_reference.cpp` with `-DEREDU_MTMD_VIDEO_API`, the same llama.cpp include and library paths, `-I "$LLAMA_SOURCE/tools/mtmd"` and `-lmtmd -lllama -lggml-base`. Supply the text `<|startoftext|><__media__> Describe the colors.` as a prompt file. The exporter arguments are `MODEL PROJECTOR RGB WIDTH HEIGHT PROMPT_FILE OUTPUT.safetensors 5 --image-embeddings --decode-tokens=IDS`. Use `68014,27,91,2689` for the smaller image and `68014,371,150641,151600` for the larger one. The [native RGB fixture](../eredu/tests/support/inkling2_vision.rs) consumes the same pixels and both score exports.
 
-Both targets use the publisher's `mtp.safetensors` (SHA-256 `7c3b651317f01f73bcf4e1a1eac6bc171e882e690a4b10a1d2`). The independent draft implementation is Neywa-Labs/mlx-vlm at `111ac668078e017c9db1eb3936f4d7a6e0a88f89` with MLX 0.32.4. [DSpark exporter](../validation/inkling2_mini_dspark_reference.py) · [Proposal and restore fixtures](../eredu/tests/released_reference_acceptance/inkling2_dspark.rs)
+Both targets use the publisher's `mtp.safetensors` (SHA-256 `7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2`). The independent draft implementation is Neywa-Labs/mlx-vlm at `111ac668078e017c9db1eb3936f4d7a6e0a88f89` with MLX 0.32.4. [DSpark exporter](../validation/inkling2_mini_dspark_reference.py) · [Proposal and restore fixtures](../eredu/tests/released_reference_acceptance/inkling2_dspark.rs)
 
 ```sh
 python validation/inkling2_mini_dspark_reference.py "$MINI" "$SCORES/dspark"
