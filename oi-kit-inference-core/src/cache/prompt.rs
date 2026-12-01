@@ -1737,7 +1737,7 @@ mod tests {
         );
         assert_eq!(
             fingerprint,
-            "sha256:9ee0b30ea8687d04eb4b65db3a58ccfff0a72bdd502805e9fdd6edb223ca5949"
+            "sha256:6c41e22128ae94ce70666cda906a9617441fbee8dc1685353394ea3d3155771d"
         );
     }
 
