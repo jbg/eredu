@@ -819,6 +819,34 @@ type RawTextSubmission<B, N> =
     Submission<TextScores<B, N>, <N as eredu_core::backend::TextSessionNative<B>>::Completion>;
 
 impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
+    fn context_positions<B>(&self) -> Option<u64>
+    where
+        B: BackendProvider,
+        N: TextSessionMechanisms<B, Resources = R>,
+        R: Deref<Target = TextSessionResourcesFor<B, N>>,
+    {
+        self.resources()
+            .model
+            .as_ref()
+            .capability_estimate()
+            .capabilities()
+            .effective_max_context
+            .value()
+            .copied()
+    }
+
+    fn prompt_positions<B>(&self, prompt: &N::Prefill) -> Option<u64>
+    where
+        B: BackendProvider,
+        N: TextSessionMechanisms<B, Resources = R>,
+        R: Deref<Target = TextSessionResourcesFor<B, N>>,
+    {
+        self.resources()
+            .model
+            .as_ref()
+            .prepared_input_positions(prompt.borrowed())
+    }
+
     fn shared_backbone_policy<B>(
         &self,
     ) -> Option<crate::speculative::shared_backbone::SharedBackboneExecutionPolicy>

@@ -1017,7 +1017,9 @@ impl<B: TextGenerationBackend, S: eredu_core::TextExecutionSession<B>> LoadedMod
                 return Err(CaptureError::Unsupported(reason).into());
             }
             let (config, max_tokens) = self
-                .resolve_text_generation_settings(prepared.settings)
+                .resolve_text_generation_settings(prepared.settings, || {
+                    Ok(prepared.prompt_token_ids.len() as u64)
+                })
                 .map_err(PreparedChatError::Generation)?;
             self.validate_refinement_canvas(prepared.canvas.as_deref())
                 .map_err(PreparedChatError::Generation)?;

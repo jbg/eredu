@@ -34,6 +34,9 @@ mod reasoning;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PreparedChatGenerationSettings {
     /// Typed overrides layered over checkpoint-declared generation settings.
+    /// When both omit `max_new_tokens`, causal generation uses the effective
+    /// context minus the prepared input's model positions. An unknown context
+    /// or an initial diffusion mode uses a 256-token ceiling.
     pub overrides: GenerationConfigOverrides,
     /// Sampling strategy; defaults to [`eredu_core::TextSamplingStrategy::Standard`].
     ///

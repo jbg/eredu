@@ -130,6 +130,7 @@ impl Drop for TestDirectory {
 
 struct MockBackend;
 struct MockSession {
+    effective_context: Observed<u64>,
     switchable: bool,
     mode_settlements: std::sync::Arc<std::sync::Mutex<decoding_modes::ModeAudit>>,
     iterative: bool,
@@ -256,6 +257,7 @@ impl eredu_core::backend::ModelSessionInstaller<MockBackend> for MockSession {
         eredu_core::SessionAdmission::new(model.capabilities())
             .validate(SessionCapabilities::new(true, true, false))?;
         Ok(MockSession {
+            effective_context: Observed::exact(32, "mock configuration"),
             switchable: false,
             mode_settlements: Default::default(),
             iterative: false,
@@ -482,6 +484,14 @@ impl eredu_core::backend::CausalTextSession<MockBackend, Vec<u32>, MockToken, ob
 }
 
 impl eredu_core::backend::TextOperationDriver<MockBackend> for MockSession {
+    fn effective_context_positions(&self) -> Option<u64> {
+        self.effective_context.value().copied()
+    }
+
+    fn prepared_prompt_positions(&self, prompt: &Self::Prompt) -> Option<u64> {
+        Some(prompt.len() as u64)
+    }
+
     type Prompt = Vec<u32>;
     fn prepare_text_prompt(
         _: &MockBackend,
@@ -844,12 +854,12 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
     }
 
     fn model_capabilities(
-        _: &ModelRuntime<MockBackend, Self>,
+        runtime: &ModelRuntime<MockBackend, Self>,
     ) -> Result<ModelCapabilities, CapabilityError> {
         Ok(ModelCapabilities {
             effective_model_type: "mistral".into(),
             native_max_context: Observed::exact(32, "mock configuration"),
-            effective_max_context: Observed::exact(32, "mock configuration"),
+            effective_max_context: runtime.session().effective_context.clone(),
             state_strategy: CacheStateStrategy::FullKv,
             modalities: InputModalities {
                 image: true,

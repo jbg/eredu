@@ -403,9 +403,7 @@ where
         options: &GenerationForecastOptions,
         limits: Option<SpeculationOptions>,
     ) -> Result<GenerationForecast, GenerationForecastError> {
-        let mode = settings.decoding_mode.unwrap_or_default();
-        let mut target_settings = settings;
-        target_settings.decoding_mode = None;
+        let (target_settings, mode) = super::forecast::speculative_forecast_settings(settings);
         let mut forecast = model.forecast_input(&request.input, target_settings, options, false)?;
         model.project_speculation(&mut forecast, self, mode, options, limits)?;
         Ok(forecast)
@@ -872,8 +870,11 @@ where
                     return Err(PreparedChatError::Capture(eredu_core::capture::CaptureError::Invalid(
                         "capture is supplied both as a plan and as an admitted speculative selection".into())));
                 }
+                let mut settings = request.settings;
+                settings.decoding_mode.get_or_insert_default();
+                let (_, maximum) = model.resolve_chat_input_settings(settings, &request.input)?;
                 options.speculative_capture =
-                    Some(model.prepare_speculative_capture(request.settings, options.capture)?);
+                    Some(model.admit_speculative_capture(options.capture, maximum)?);
             }
             Ok(())
         })();

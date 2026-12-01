@@ -1185,6 +1185,17 @@ pub enum GenerationError {
     /// Presence penalty is non-finite.
     #[error("presence_penalty must be finite, got {0}")]
     InvalidPresencePenalty(f32),
+    /// The prepared prefix leaves no positions for automatic causal generation.
+    #[error("prepared input consumes {positions} positions in a context of {context}")]
+    NoOutputPositions {
+        /// Full decoder prefix length, including media.
+        positions: u64,
+        /// Effective model context in positions.
+        context: u64,
+    },
+    /// A model or prompt observation required for automatic sizing failed.
+    #[error(transparent)]
+    OutputAllowance(#[from] crate::CapabilityError),
     /// An explicit token budget was zero.
     #[error("max_new_tokens must be positive when supplied")]
     ZeroTokenBudget,

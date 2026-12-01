@@ -64,12 +64,24 @@ impl<B: SpeculativeBatchBackend<S>, S: eredu_core::TextExecutionSession<B>> Load
     /// Each raw-logit observation is one vocabulary row, including target prefill;
     /// sequence slices therefore address a single row rather than the full prompt.
     /// Both roles use the admitted model.logits selection on supported routes.
+    /// Without a specific prompt, automatic causal admission covers predictions
+    /// up to the target context. Request-bound admission uses the actual prefix.
     pub fn prepare_speculative_capture(
         &self,
         settings: super::PreparedChatGenerationSettings,
         plan: eredu_core::capture::CapturePlan,
     ) -> Result<eredu_core::capture::AdmittedCapturePlan, super::PreparedChatError> {
-        let (_, maximum) = self.resolve_text_generation_settings(settings)?;
+        let mut settings = settings;
+        settings.decoding_mode.get_or_insert_default();
+        let (_, maximum) = self.resolve_text_generation_settings(settings, || Ok(0))?;
+        self.admit_speculative_capture(plan, maximum)
+    }
+
+    pub(super) fn admit_speculative_capture(
+        &self,
+        plan: eredu_core::capture::CapturePlan,
+        maximum: std::num::NonZeroUsize,
+    ) -> Result<eredu_core::capture::AdmittedCapturePlan, super::PreparedChatError> {
         let (plan, _) = self.admit_capture(
             plan,
             eredu_core::capture::CaptureRequestShape {
@@ -124,15 +136,23 @@ where
     {
         let validation = (|| -> Result<(), ControlledSpeculativeGenerationError> {
             #[cfg(feature = "tensor-capture")]
+            let maximum = || {
+                let mut settings = request.request.settings;
+                settings.decoding_mode.get_or_insert_default();
+                self.resolve_chat_input_settings(settings, &request.request.input)
+                    .map(|(_, limit)| limit.get() as u64)
+                    .map_err(PreparedChatError::from)
+            };
+            #[cfg(feature = "tensor-capture")]
             if let Some(plan) = options.activations.as_ref() {
                 B::validate_speculative_activations(&self.runtime, plan)
                     .map_err(SpeculativeControlError::from)?;
-                let (_, maximum) = self
-                    .resolve_text_generation_settings(request.request.settings)
-                    .map_err(PreparedChatError::from)?;
-                if plan.captures().invocation_bounds().is_none_or(|bounds| {
-                    bounds.batch != 1 || bounds.max_predictions < maximum.get() as u64
-                }) {
+                let maximum = maximum()?;
+                if plan
+                    .captures()
+                    .invocation_bounds()
+                    .is_none_or(|bounds| bounds.batch != 1 || bounds.max_predictions < maximum)
+                {
                     return Err(SpeculativeControlError::Capture(
                         eredu_core::capture::CaptureError::Invalid(
                             "internal activation admission does not cover this speculative request"
@@ -150,10 +170,8 @@ where
                 }
                 B::validate_speculative_capture(&self.runtime, plan)
                     .map_err(SpeculativeControlError::from)?;
-                let (_, maximum) = self
-                    .resolve_text_generation_settings(request.request.settings)
-                    .map_err(PreparedChatError::from)?;
-                if plan.request().max_predictions < maximum.get() as u64 {
+                let maximum = maximum()?;
+                if plan.request().max_predictions < maximum {
                     return Err(SpeculativeControlError::Capture(
                     eredu_core::capture::CaptureError::Invalid(
                         "capture admission does not cover the requested speculative token limit"

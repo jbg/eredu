@@ -175,9 +175,23 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         Ok(())
     }
 
+    fn tokenize_rendered_input<'a>(
+        &self,
+        input: PreparedChatInput<'a, S::Prompt>,
+    ) -> Result<PreparedChatInput<'a, S::Prompt>, PreparedChatError> {
+        match input {
+            PreparedChatInput::RenderedPrompt(chat) => Ok(PreparedChatInput::token_ids(
+                chat,
+                self.encode(chat.rendered_prompt(), false)?,
+            )),
+            input => Ok(input),
+        }
+    }
+
     pub(super) fn resolve_text_generation_settings(
         &self,
         settings: PreparedChatGenerationSettings,
+        positions: impl FnOnce() -> Result<u64, eredu_core::CapabilityError>,
     ) -> Result<
         (eredu_core::TextGenerationConfig, NonZeroUsize),
         eredu_core::generation::GenerationError,
@@ -199,14 +213,30 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         {
             return Err(eredu_core::generation::GenerationError::RequiresCausalConditionalScores);
         }
-        let resolved = resolve_generation_config(
+        let mut resolved = resolve_generation_config(
             self.checkpoint_generation_config.as_ref(),
             settings.overrides,
         )?;
-        let max_tokens = resolved
-            .max_new_tokens
-            .and_then(NonZeroUsize::new)
-            .unwrap_or_else(|| NonZeroUsize::new(256).expect("256 is non-zero"));
+        let max_tokens = match (resolved.max_new_tokens, mode) {
+            (Some(limit), _) => limit,
+            (None, eredu_core::decoding::DecodingMode::Diffusion { .. }) => 256,
+            (None, _) => match self.runtime.session().effective_context_positions() {
+                Some(context) => {
+                    let positions = positions()?;
+                    if positions >= context {
+                        return Err(eredu_core::GenerationError::NoOutputPositions {
+                            positions,
+                            context,
+                        });
+                    }
+                    usize::try_from(context - positions).unwrap_or(usize::MAX)
+                }
+                None => 256,
+            },
+        };
+        let max_tokens =
+            NonZeroUsize::new(max_tokens).ok_or(eredu_core::GenerationError::ZeroTokenBudget)?;
+        resolved.max_new_tokens = Some(max_tokens.get());
         let config = eredu_core::TextGenerationConfig::new(resolved)
             .with_seed(settings.seed)
             .with_prefill_chunk_policy(settings.prefill)
@@ -219,6 +249,30 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             }
         };
         Ok((config, max_tokens))
+    }
+
+    pub(super) fn resolve_chat_input_settings(
+        &self,
+        settings: PreparedChatGenerationSettings,
+        input: &PreparedChatInput<'_, S::Prompt>,
+    ) -> Result<(eredu_core::TextGenerationConfig, NonZeroUsize), eredu_core::GenerationError> {
+        self.resolve_text_generation_settings(settings, || match input {
+            PreparedChatInput::SessionBound { payload, .. } => Ok(payload.count().model_positions),
+            PreparedChatInput::TokenIds { token_ids, .. } => Ok(token_ids.len() as u64),
+            PreparedChatInput::PreparedInput { prompt, .. } => self
+                .runtime
+                .session()
+                .prepared_prompt_positions(prompt)
+                .ok_or_else(|| {
+                    eredu_core::CapabilityError::Observation(
+                        "prepared prompt position count is unavailable".into(),
+                    )
+                }),
+            PreparedChatInput::RenderedPrompt(chat) => self
+                .encode(chat.rendered_prompt(), false)
+                .map(|ids| ids.len() as u64)
+                .map_err(|error| eredu_core::CapabilityError::Observation(error.to_string())),
+        })
     }
 
     pub(super) fn generate_request<F>(
@@ -262,7 +316,8 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             input
                 .validate_session(&self.session_identity)
                 .map_err(PreparedChatError::Backend)?;
-            let (config, max_tokens) = self.resolve_text_generation_settings(settings)?;
+            let input = self.tokenize_rendered_input(input)?;
+            let (config, max_tokens) = self.resolve_chat_input_settings(settings, &input)?;
             self.validate_refinement_canvas(canvas.as_deref())?;
             let config = config.with_refinement_canvas(canvas);
             let control = mode
@@ -274,17 +329,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                 .map_err(map_prepared_chat_setup_error)?;
             // Tokenization is part of host readiness. Native construction follows
             // only after every rank accepted its local policy and exact prefix.
-            let input = match input.into_unbound() {
-                PreparedChatInput::RenderedPrompt(chat) => PreparedChatInput::token_ids(
-                    chat,
-                    self.tokenizer
-                        .encode(chat.rendered_prompt(), false)
-                        .map_err(TextDecoderError::Tokenizer)?
-                        .get_ids()
-                        .to_vec(),
-                ),
-                input => input,
-            };
+            let input = input.into_unbound();
             Ok::<_, PreparedChatError>(Some((config, max_tokens, control, input)))
         })();
         let prepared = self.runtime.finish_text_preparation_cancellable(
@@ -613,10 +658,9 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
                         }
                     }
                     settings.decoding_mode = Some(requested);
-                    let generation = self.resolve_text_generation_settings(settings)?;
                     let prepared = self.prepare_speculative_generation(
                         lane.input,
-                        generation,
+                        settings,
                         lane.caller_stop_sequences,
                         mode,
                     )?;
@@ -677,7 +721,7 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
     fn prepare_speculative_generation<'a>(
         &self,
         input: PreparedChatInput<'a, S::Prompt>,
-        generation: (eredu_core::TextGenerationConfig, NonZeroUsize),
+        settings: PreparedChatGenerationSettings,
         caller_stop_sequences: &[String],
         mode: OutputMode,
     ) -> Result<
@@ -693,6 +737,8 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
         input
             .validate_session(&self.session_identity)
             .map_err(PreparedChatError::Backend)?;
+        let input = self.tokenize_rendered_input(input)?;
+        let (generation, max_tokens) = self.resolve_chat_input_settings(settings, &input)?;
         let input = input.into_unbound();
         let prepared_chat = input.prepared_chat();
         let control = mode
@@ -714,16 +760,8 @@ impl<B: eredu_core::TextGenerationBackend, S: eredu_core::TextExecutionSession<B
             control.structural_tokens,
         );
         let eos_token_ids = prepared_chat.eos_token_ids().to_vec();
-        let (generation, max_tokens) = generation;
         let temperature = generation.sampling().temperature;
         let decoding_mode = generation.decoding_mode().unwrap_or_default();
-        let input = match input {
-            PreparedChatInput::RenderedPrompt(prepared_chat) => {
-                let token_ids = self.encode(prepared_chat.rendered_prompt(), false)?;
-                PreparedChatInput::token_ids(prepared_chat, token_ids)
-            }
-            input => input,
-        };
         Ok((
             input,
             generation,

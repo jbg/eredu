@@ -106,6 +106,14 @@ where
     type Prompt = crate::text_session_driver::TextPromptFor<B>;
     type TextGenerationState = super::TextRequestFor<B>;
 
+    fn effective_context_positions(&self) -> Option<u64> {
+        self.context_positions::<B>()
+    }
+
+    fn prepared_prompt_positions(&self, prompt: &Self::Prompt) -> Option<u64> {
+        self.prompt_positions::<B>(prompt)
+    }
+
     fn plain_text_prefill_tokens(prompt: &Self::Prompt) -> Option<usize> {
         prompt.plain_token_tensor().and_then(B::token_count)
     }
