@@ -370,7 +370,7 @@ def validate_downstream_consumer(
         destination.mkdir(parents=True, exist_ok=True)
         installation = destination / "installed"
         run(
-            ["cargo", "install", package["name"], "--version", f"={package['version']}",
+            ["cargo", "install", package["name"], "--locked", "--version", f"={package['version']}",
              "--registry", package["name"], "--debug", "--root", str(installation),
              "--config", str(config)],
             cwd=destination, env=environment,
@@ -408,6 +408,29 @@ def validate_downstream_consumer(
             '#[parameterized(tensor = "u32")]\n'
             "pub struct External {}\n"
         )
+    elif package["name"] == "oi-kit-inference-backend-mlx-macros":
+        # PhysicalParameters targets its caller's module contract. Exercise
+        # delegation through an explicitly qualified module in another crate.
+        consumer_source = """pub mod physical {
+    pub mod module {
+        pub type ModuleParamRef<'a> = &'a ();
+        pub type ModuleParamMut<'a> = &'a mut ();
+        pub trait PhysicalParameters {
+            fn freeze_parameters(&mut self, recursive: bool);
+            fn unfreeze_parameters(&mut self, recursive: bool);
+            fn parameters(&self) -> ModuleParamRef<'_>;
+            fn parameters_mut(&mut self) -> ModuleParamMut<'_>;
+            fn trainable_parameters(&self) -> ModuleParamRef<'_>;
+        }
+    }
+}
+
+#[derive(oi_kit_inference_backend_mlx_macros::PhysicalParameters)]
+#[module(root = crate::physical)]
+pub enum External<T: physical::module::PhysicalParameters> {
+    Layer(T),
+}
+"""
     (source / "lib.rs").write_text(consumer_source, encoding="utf-8")
     normalize_source_times(consumer)
     run(
