@@ -47,8 +47,9 @@ On supported CUDA hosts, disabling the default features and enabling `cuda`
 replaces the default Metal/Accelerate backend selection instead of combining
 native backends.
 
-The executable requires the `mlx` or `candle` feature. For a Candle CPU build,
-use:
+The executable requires the `mlx` or `candle` feature. MLX builds support Rust
+1.89 or newer. Any build that enables Candle requires Rust 1.94 or newer.
+To run a model on Candle CPU:
 
 ```sh
 cargo run -p oi-kit-inference-cli --no-default-features --features candle -- \

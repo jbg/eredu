@@ -32,8 +32,8 @@ format, modality, and execution matrix.
 
 ## Quick start
 
-The minimum supported Rust version is 1.89. The default features include the
-MLX backend; the facade can also be built without a concrete backend.
+The portable facade and its default MLX backend require Rust 1.89 or newer.
+Enabling Candle requires Rust 1.94 or newer, including for CPU-only builds.
 
 The registry dependency for the initial release is:
 

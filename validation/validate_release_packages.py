@@ -442,6 +442,10 @@ pub enum External<T: physical::module::PhysicalParameters> {
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--package-msrv", action="store_true",
+        help="compile each archive and its downstream consumer with the package's declared minimum Rust version",
+    )
     parser.add_argument("--print-order", action="store_true", help="print publishable packages in dependency order, one per line")
     parser.add_argument(
         "--packages", nargs="+", help="release roots; add unpublished workspace dependencies automatically",
@@ -564,14 +568,21 @@ def main() -> int:
         for entry in staged:
             package = packages[entry["name"]]
             archive = target_dir / "package" / f"{package['name']}-{package['version']}.crate"
+            verification_environment = environment
+            if arguments.package_msrv:
+                minimum = package["rust_version"]
+                if not minimum:
+                    raise RuntimeError(f"{package['name']} must declare rust-version for MSRV verification")
+                verification_environment = dict(environment, RUSTUP_TOOLCHAIN=minimum)
+                print(f"Verifying {package['name']} with Rust {minimum}", flush=True)
             validate_packaged_tests(
-                package, archive, root / "unit-tests", config, environment, staged,
+                package, archive, root / "unit-tests", config, verification_environment, staged,
             )
             validate_downstream_consumer(
                 package,
                 root / "downstream-consumers" / entry["index"].parent.name,
                 config,
-                environment,
+                verification_environment,
             )
 
     print("\nValidated publishable crate archives:")

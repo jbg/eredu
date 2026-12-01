@@ -179,6 +179,9 @@ same scheduler. Completed transitions commit before host output is delivered.
 
 ## Cargo features
 
+The portable facade and MLX support Rust 1.89 or newer. The `candle`,
+`candle-metal` and `candle-cuda` features require Rust 1.94 or newer.
+
 - `mlx`: the MLX execution backend; enabled by default.
 - `candle`: the unoptimised CPU backend for validating the shared backend contract.
 - `candle-metal` and `candle-cuda`: Metal or CUDA execution for Candle.
@@ -217,8 +220,6 @@ values.
 - [Parallel execution](https://github.com/aaif-goose/oi-kit-inference/blob/main/doc/parallel-execution.md)
 - [MLX backend and platform setup](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-backend-mlx/doc/README.md)
 - [oi-kit-inference CLI](https://github.com/aaif-goose/oi-kit-inference/blob/main/oi-kit-inference-cli/README.md)
-
-The minimum supported Rust version is 1.89.
 
 ## License
 

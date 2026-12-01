@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   package:
-    name: Package publishable crates (${{ matrix.rust }})
+    name: Package publishable crates (${{ matrix.rust == '1.89.0' && 'package MSRVs' || matrix.rust }})
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     strategy:
@@ -34,6 +34,14 @@ jobs:
       - uses: actions/checkout@v4
       - if: matrix.rust == '1.89.0'
         uses: dtolnay/rust-toolchain@1.89.0
+      - name: Install each public package's minimum Rust toolchain
+        if: matrix.rust == '1.89.0'
+        run: |
+          cargo metadata --format-version 1 --no-deps --locked |
+            jq -r '[.packages[] | select(.publish != []) | .rust_version] | unique[]' |
+            while IFS= read -r version; do
+              rustup toolchain install "$version" --profile minimal --component llvm-tools-preview
+            done
       - if: matrix.rust == 'stable'
         uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
@@ -62,7 +70,12 @@ jobs:
       - name: Build release archives in publication order
         env:
           RELEASE_PACKAGES: ${{ inputs.packages }}
-        run: python3 validation/validate_release_packages.py --packages-json "$RELEASE_PACKAGES" --target-dir target/release-validation
+        run: |
+          flags=()
+          if [[ "${{ matrix.rust }}" != stable ]]; then
+            flags+=(--package-msrv)
+          fi
+          python3 validation/validate_release_packages.py "${flags[@]}" --packages-json "$RELEASE_PACKAGES" --target-dir target/release-validation
       - uses: ./.github/actions/save-native-cache
         with:
           key: ${{ steps.cache.outputs.native-key }}

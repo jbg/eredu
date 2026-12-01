@@ -7,7 +7,8 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
-rust-version.workspace = true
+# Candle 0.11.1 uses x86_64 CPUID intrinsics that are safe as of Rust 1.94.
+rust-version = "1.94.0"
 description = "Candle backend mechanisms for oi-kit-inference"
 
 [lints]

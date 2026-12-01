@@ -4,6 +4,9 @@ The initial oi-kit-inference line starts at 0.1.0. After the crates.io release,
 replace the Git URL and revision in each workspace or application manifest with
 a version requirement. Preserve your explicit feature choices.
 
+Portable and MLX builds require Rust 1.89 or newer. The optional Candle
+backend requires Rust 1.94 or newer for CPU, Metal and CUDA.
+
 ```toml
 [dependencies]
 oi-kit-inference = "0.1"

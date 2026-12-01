@@ -16,7 +16,7 @@ permissions:
 jobs:
   msrv:
     if: inputs.full
-    name: Rust 1.89 compatibility
+    name: Rust 1.89 portable and MLX compatibility
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -34,7 +34,7 @@ jobs:
           python3 -m pip install --user "cmake>=3.25" "meson>=0.63" ninja
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check the portable workspace with the locked MSRV
-        run: cargo check --locked --workspace --exclude oi-kit-inference-cli --all-targets --no-default-features
+        run: cargo check --locked --workspace --exclude oi-kit-inference-cli --exclude oi-kit-inference-backend-candle --all-targets --no-default-features
       - name: Check standalone weak facade features with the locked MSRV
         run: |
           cargo check --locked -p oi-kit-inference --no-default-features --features metal
@@ -42,7 +42,7 @@ jobs:
           cargo check --locked -p oi-kit-inference --no-default-features --features nccl
           cargo check --locked -p oi-kit-inference --no-default-features --features image
           cargo check --locked -p oi-kit-inference --no-default-features --features audio
-      - name: Check every CPU-compatible optional surface with the locked MSRV
+      - name: Check portable and MLX optional features with the locked MSRV
         run: |
           cargo check --locked -p safemlx-sys --no-default-features --features "accelerate,metal,generate-bindings"
           cargo check --locked -p safemlx --all-targets --no-default-features --features "accelerate,metal,safetensors"
@@ -51,7 +51,20 @@ jobs:
           cargo check --locked -p oi-kit-inference-backend-mlx --all-targets --no-default-features --features "accelerate,metal,image"
           cargo check --locked -p oi-kit-inference --all-targets --no-default-features --features "mlx,metal,distributed,image,audio,onig,esaxx_fast"
           cargo check --locked -p oi-kit-inference-cli --all-targets
-          cargo check --locked -p oi-kit-inference -p oi-kit-inference-cli --no-default-features --features oi-kit-inference/candle,oi-kit-inference-cli/candle
+
+  candle-msrv:
+    if: inputs.full
+    name: Rust 1.94 Candle compatibility
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94.0
+      - name: Check the Candle backend, facade and CLI
+        run: >-
+          cargo +1.94.0 check --locked --all-targets --no-default-features
+          -p oi-kit-inference-backend-candle -p oi-kit-inference -p oi-kit-inference-cli
+          --features oi-kit-inference/candle,oi-kit-inference-cli/candle
 
   cpu:
     runs-on: ubuntu-22.04

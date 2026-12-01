@@ -34,17 +34,16 @@ Every publishable crate must pass the same archive validation before a release:
 python3 validation/validate_release_packages.py
 ```
 
-The validator packages with the repository's pinned Cargo. It compiles the
-extracted archives and external consumers using the invoking toolchain,
-including in temporary directories. Set `RUSTUP_TOOLCHAIN` to select the
-compiler for those checks.
-
-Validate the minimum supported Rust version explicitly with an installed
-toolchain:
+The validator creates archives with the repository's pinned Cargo. By default
+it compiles extracted archives and external consumers using the invoking
+toolchain. The `--package-msrv` option selects each package's declared minimum
+for these builds. The portable facade and MLX support Rust 1.89. The optional
+Candle backend requires Rust 1.94. To exercise both minima locally:
 
 ```bash
-rustup toolchain install 1.89.0 --profile minimal
-RUSTUP_TOOLCHAIN=1.89.0 python3 validation/validate_release_packages.py
+rustup toolchain install 1.89.0 --profile minimal --component llvm-tools-preview
+rustup toolchain install 1.94.0 --profile minimal --component llvm-tools-preview
+python3 validation/validate_release_packages.py --package-msrv
 ```
 
 Cargo packages the selected workspace members together with `cargo package --locked
@@ -57,9 +56,8 @@ doctests and downstream resolution. An explicit `--target-dir` retains compiler
 outputs and the original `.crate` files for release auditing. For development
 work on uncommitted changes, pass `--allow-dirty`.
 
-The release-package CI job runs this validation on Ubuntu with both the minimum
-supported Rust version and stable, using the CPU MLX prerequisites. Its matrix
-selects Rust 1.89.0 or stable to compile each packaged crate. To run the stable leg locally:
+The release-package workflow verifies the archives on Ubuntu at each declared
+minimum and on stable with the CPU MLX prerequisites. To run the stable leg locally:
 
 ```bash
 rustup toolchain install stable --profile minimal
@@ -89,7 +87,7 @@ The **Native release gate** runs weekly and by manual dispatch or reusable-workf
 call. Run it once for the exact release commit before publication. Its `full` input
 is enabled by default and selects workspace tests, all six Apple cross targets
 (including tvOS and visionOS device/simulator pairs), Linux CPU/MSRV/CUDA/NCCL,
-Windows CPU and CUDA 12.9.1/13.0.2, and package validation on stable and Rust 1.89.
+Windows CPU and CUDA 12.9.1/13.0.2, and package validation on stable and at each declared minimum.
 These compatibility jobs have no PR, main-push, or nightly triggers. The weekly
 sweep retains active-platform coverage, including iOS, but excludes tvOS and
 visionOS: those four device/simulator builds run only for releases. The separate
@@ -150,7 +148,7 @@ repackaged from the workspace. Registry lookup errors fail validation; they do
 not count as proof that a dependency is published. The CI plan supplies pending crate roots in publication order, comparing each
 crate with its own current-version release tag. Previously published scoped
 changes therefore do not accumulate in the next release's archive set. Full
-release checks validate every package. Both stable and Rust 1.89 archive jobs
+release checks validate every package. Both the stable and minimum-version archive jobs
 remain mandatory. The target directory can persist across runs. Each staged
 registry is identified by the archive checksum and its complete index record.
 A process lock protects staging. Temporary registries and extracted sources
