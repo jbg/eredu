@@ -192,7 +192,7 @@ impl PromptCacheStore for MemoryPromptCacheStore {
             .budget
             .lock()
             .map_err(|_| invalid("prompt-cache budget lock poisoned"))?;
-        let requested = reserved_bytes.checked_add(*used).unwrap_or(u64::MAX);
+        let requested = reserved_bytes.saturating_add(*used);
         if requested > self.max_bytes {
             return Err(Error::Budget {
                 requested,
@@ -244,10 +244,7 @@ impl PromptCacheWrite for MemoryWrite<'_> {
         if self.shards.contains_key(name) {
             return Err(invalid("duplicate prompt-cache shard"));
         }
-        let total = self
-            .bytes
-            .checked_add(bytes.len() as u64)
-            .unwrap_or(u64::MAX);
+        let total = self.bytes.saturating_add(bytes.len() as u64);
         if total > self.reserved {
             return Err(Error::Budget {
                 requested: total,
@@ -449,10 +446,7 @@ struct DirectoryWrite {
 impl PromptCacheWrite for DirectoryWrite {
     fn put_shard(&mut self, name: &str, bytes: Vec<u8>) -> Result<String, Error> {
         shard_name(name)?;
-        let total = self
-            .bytes
-            .checked_add(bytes.len() as u64)
-            .unwrap_or(u64::MAX);
+        let total = self.bytes.saturating_add(bytes.len() as u64);
         if total > self.reserved {
             return Err(Error::Budget {
                 requested: total,

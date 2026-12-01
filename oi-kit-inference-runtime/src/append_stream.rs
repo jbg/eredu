@@ -373,10 +373,15 @@ impl<T: Tensor> AppendOnlyStream<T> for ResidentAppendStream<T> {
         admit_read(&self.limits, self.entries, &range)?;
         let page = self.limits.page_entries;
         let mut parts = Vec::new();
-        for index in range.start / page..=(range.end - 1) / page {
+        let first = range.start / page;
+        for (offset, chunk) in self.chunks[first..=(range.end - 1) / page]
+            .iter()
+            .enumerate()
+        {
+            let index = first + offset;
             let start = range.start.saturating_sub(index * page);
-            let end = (range.end - index * page).min(self.chunks[index].dim(0) as usize);
-            parts.push(self.chunks[index].index(
+            let end = (range.end - index * page).min(chunk.dim(0) as usize);
+            parts.push(chunk.index(
                 &[Index::Range(start as i32, end as i32), Index::Full],
                 context,
             )?);

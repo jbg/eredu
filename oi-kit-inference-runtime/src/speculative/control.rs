@@ -1153,8 +1153,8 @@ where
             let lane = lanes.pop().expect("checked single lane");
             #[cfg(feature = "tensor-capture")]
             let mut lane = lane;
+            #[cfg(feature = "tensor-capture")]
             let local = (|| {
-                #[cfg(feature = "tensor-capture")]
                 if let Some(plan) = self.options.activations.clone() {
                     // A fresh single-lane scheduler assigns its first request index zero.
                     executor.configure_activation_capture(
@@ -1163,7 +1163,6 @@ where
                         context,
                     )?;
                 }
-                #[cfg(feature = "tensor-capture")]
                 if let Some(plan) = self.options.capture.clone() {
                     lane.runtime_mut()
                         .sampler_mut()
@@ -1171,6 +1170,8 @@ where
                 }
                 Ok(())
             })();
+            #[cfg(not(feature = "tensor-capture"))]
+            let local = Ok(());
             let stage =
                 oi_kit_inference_core::run_preparation::TextPreparationStage::Instrumentation;
             oi_kit_inference_core::run_preparation::finish_preparation(

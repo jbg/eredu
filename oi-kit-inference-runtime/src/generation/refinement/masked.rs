@@ -143,75 +143,6 @@ pub fn transfer_positions(
     Ok(mask)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn noisy_selection_and_confidence_use_distinct_distributions() {
-        let mut draws = [0.001, 0.999].into_iter();
-        let token = sample_position(&[2.0, 0.0], MaskedSampling::GumbelPower, 1.0, || {
-            draws.next().unwrap()
-        })
-        .unwrap();
-        assert_eq!(token, 1);
-        // Confidence is the raw probability of the noisy winner, not the maximum probability.
-        let mask = transfer_positions(
-            &[vec![2.0, 0.0], vec![0.0, 0.0]],
-            &[token, 0],
-            &[true, true],
-            0,
-            Some(0.9),
-        )
-        .unwrap();
-        assert_eq!(mask, [false, true]);
-    }
-
-    #[test]
-    fn transfer_preserves_fixed_positions_and_makes_threshold_progress() {
-        let logits = vec![vec![0.0, 0.0]; 4];
-        assert_eq!(
-            transfer_positions(&logits, &[0; 4], &[false, true, true, true], 2, None).unwrap(),
-            [false, true, true, false]
-        );
-        assert_eq!(
-            transfer_positions(&logits, &[0; 4], &[false, true, true, true], 0, Some(1.0)).unwrap(),
-            [false, true, false, false]
-        );
-        assert_eq!(
-            transfer_positions(&logits, &[0; 4], &[false; 4], 0, Some(1.0)).unwrap(),
-            [false; 4]
-        );
-    }
-
-    #[test]
-    fn greedy_sampling_consumes_no_noise_and_invalid_rows_are_rejected() {
-        assert_eq!(
-            sample_position(
-                &[1.0, 1.0, -1.0],
-                MaskedSampling::GumbelPower,
-                0.0,
-                || panic!("greedy draw")
-            )
-            .unwrap(),
-            0
-        );
-        assert_eq!(
-            sample_position(&[f32::NAN, 0.0], MaskedSampling::GumbelPower, 0.0, || 0.5),
-            Err(MaskedNumericalError::Scores)
-        );
-        assert_eq!(
-            sample_position(
-                &[f32::NEG_INFINITY],
-                MaskedSampling::Categorical,
-                1.0,
-                || 0.5
-            ),
-            Err(MaskedNumericalError::Scores)
-        );
-    }
-}
-
 pub(super) fn initialize_canvas<B: RefinementBackend>(
     length: NonZeroU32,
     mask_token: u32,
@@ -372,4 +303,73 @@ pub(crate) fn step<B: RefinementBackend>(
         scores: B::materialize_scores(&scores, [positions, width], context).map_err(Backend)?,
         transfer: B::materialize_mask(&transfer, context).map_err(Backend)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn noisy_selection_and_confidence_use_distinct_distributions() {
+        let mut draws = [0.001, 0.999].into_iter();
+        let token = sample_position(&[2.0, 0.0], MaskedSampling::GumbelPower, 1.0, || {
+            draws.next().unwrap()
+        })
+        .unwrap();
+        assert_eq!(token, 1);
+        // Confidence is the raw probability of the noisy winner, not the maximum probability.
+        let mask = transfer_positions(
+            &[vec![2.0, 0.0], vec![0.0, 0.0]],
+            &[token, 0],
+            &[true, true],
+            0,
+            Some(0.9),
+        )
+        .unwrap();
+        assert_eq!(mask, [false, true]);
+    }
+
+    #[test]
+    fn transfer_preserves_fixed_positions_and_makes_threshold_progress() {
+        let logits = vec![vec![0.0, 0.0]; 4];
+        assert_eq!(
+            transfer_positions(&logits, &[0; 4], &[false, true, true, true], 2, None).unwrap(),
+            [false, true, true, false]
+        );
+        assert_eq!(
+            transfer_positions(&logits, &[0; 4], &[false, true, true, true], 0, Some(1.0)).unwrap(),
+            [false, true, false, false]
+        );
+        assert_eq!(
+            transfer_positions(&logits, &[0; 4], &[false; 4], 0, Some(1.0)).unwrap(),
+            [false; 4]
+        );
+    }
+
+    #[test]
+    fn greedy_sampling_consumes_no_noise_and_invalid_rows_are_rejected() {
+        assert_eq!(
+            sample_position(
+                &[1.0, 1.0, -1.0],
+                MaskedSampling::GumbelPower,
+                0.0,
+                || panic!("greedy draw")
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            sample_position(&[f32::NAN, 0.0], MaskedSampling::GumbelPower, 0.0, || 0.5),
+            Err(MaskedNumericalError::Scores)
+        );
+        assert_eq!(
+            sample_position(
+                &[f32::NEG_INFINITY],
+                MaskedSampling::Categorical,
+                1.0,
+                || 0.5
+            ),
+            Err(MaskedNumericalError::Scores)
+        );
+    }
 }

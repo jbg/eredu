@@ -1,16 +1,11 @@
 //! Requirement-driven synthesis of exact backend mechanism capabilities.
 
 #[cfg(test)]
-use crate::{
-    AddressableStorageCapabilities, GroupedOperationRequirement, WeightLoweringDescriptor,
-    WeightResidencyMechanism,
-};
+use crate::{WeightLoweringDescriptor, WeightResidencyMechanism};
 use oi_kit_inference_checkpoint::{LinearFormat, SourceTensorEncoding, StoredDtype};
 use oi_kit_inference_core::cache::{StateComponentPolicy, StateResidencyClass};
 #[cfg(test)]
-use oi_kit_inference_core::{
-    cache::StateTensorDimension, checkpoint::TensorDtype, SessionCapabilities,
-};
+use oi_kit_inference_core::{checkpoint::TensorDtype, SessionCapabilities};
 #[cfg(test)]
 use oi_kit_inference_nn::NeuralOperatorCapabilities;
 

@@ -17,6 +17,12 @@ use crate::{
     prvq_layered::{BoundQuantizer, QuantizerKernel},
 };
 
+type LeasedQuantizer<B, H, C> = BoundQuantizer<
+    B,
+    <H as ParameterUnitMechanisms<B>>::UnitPolicy<Codebook<<B as NeuralBackend>::Tensor>>,
+    C,
+>;
+
 /// Invalid component geometry or exact retained parameter contract.
 #[derive(Debug, thiserror::Error)]
 pub enum QuantizerPreparationError {
@@ -86,13 +92,7 @@ impl PreparedQuantizerBindings {
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
-    ) -> Result<
-        (
-            BoundQuantizer<B, H::UnitPolicy<Codebook<B::Tensor>>, C>,
-            oi_kit_inference_runtime::LayerwiseModelMetadata,
-        ),
-        BackendFailure,
-    >
+    ) -> crate::ComponentBindingResult<LeasedQuantizer<B, H, C>>
     where
         B: DistributedNeuralBackend
             + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>

@@ -1778,7 +1778,7 @@ impl PartitionState {
         Ok(Self {
             layout,
             global_layers: global_layer_offset..end,
-            selected_layers: vec![global_layer_offset..end],
+            selected_layers: std::iter::once(global_layer_offset..end).collect(),
         })
     }
 
@@ -3263,7 +3263,10 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(other.global_layers(), 2..4);
-        assert_eq!(other.selected_global_layers(), &[2..4]);
+        assert_eq!(
+            other.selected_global_layers(),
+            std::slice::from_ref(&(2..4))
+        );
         // Global layer 5 keeps ordinal 5 in the first coordinate, while global
         // layer 2 is local slot 0 in the other. No unowned KV state is created.
         assert_eq!(selected.global_layer_offset() + 5, 5);

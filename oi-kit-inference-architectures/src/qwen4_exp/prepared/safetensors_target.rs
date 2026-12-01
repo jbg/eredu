@@ -125,14 +125,14 @@ impl SafetensorsTargetPlan {
             .map(|&layer| {
                 Ok((
                     layer,
-                    SafetensorsTableSourcePlan::prepare(&catalog, &config, layer)?,
+                    SafetensorsTableSourcePlan::prepare(&catalog, config, layer)?,
                 ))
             })
             .collect::<Result<BTreeMap<_, _>, PreparationError>>()?;
         let parameters = declaration.target_parameters.clone();
         let prediction_parameters = declaration.prediction_parameters.clone();
         let checkpoint = checkpoint::schema::safetensors_plan(
-            &config,
+            config,
             &encoding,
             &tables,
             &parameters,

@@ -228,7 +228,7 @@ impl SnapshotValue for AudioSchedule {
         Ok(Self {
             policy: self.policy.copy_snapshot_value(retention)?,
             pending: self.pending.copy_snapshot_value(retention)?,
-            mode: self.mode.clone(),
+            mode: self.mode,
             ..*self
         })
     }

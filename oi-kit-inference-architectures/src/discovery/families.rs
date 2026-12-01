@@ -149,7 +149,7 @@ fn dense_with_deepstack<C: Config>(
     declaration.validate_for(c).expect("admitted dense policy");
     let statics = declaration.static_construction();
     let width = statics.embedding_spec().dimensions as usize;
-    let mut previous = declared_static_input(g, &statics);
+    let mut previous = declared_static_input(g, statics);
     let fields = c.block_parameter_fields();
     let mut other_writes = Vec::new();
     for (i, policy) in c.attention_schedule().iter().enumerate() {
@@ -357,7 +357,7 @@ fn dense_with_deepstack<C: Config>(
             previous = addition;
         }
     }
-    declared_static_output(g, &previous, &statics);
+    declared_static_output(g, &previous, statics);
     super::components::readout(g, c, declaration);
     g.descriptor
         .component_readout
@@ -456,7 +456,7 @@ pub(super) fn qwen_hybrid(g: &mut Builder, parsed: &crate::qwen::hybrid::ParsedH
     let c = &parsed.text;
     let statics = c.statics();
     let width = statics.embedding_spec().dimensions as usize;
-    let mut previous = declared_static_input(g, &statics);
+    let mut previous = declared_static_input(g, statics);
     for (i, policy) in c.layer_schedule.iter().enumerate() {
         let path = format!("model.layers.{i}");
         let block = g.block(&previous, i, &path, width);
@@ -557,7 +557,7 @@ pub(super) fn qwen_hybrid(g: &mut Builder, parsed: &crate::qwen::hybrid::ParsedH
             previous = output;
         }
     }
-    declared_static_output(g, &previous, &statics);
+    declared_static_output(g, &previous, statics);
     super::components::qwen_hybrid::readout(g, c);
     if let Some(vision) = &parsed.vision {
         let readout = g
@@ -1149,7 +1149,7 @@ pub(super) fn nemotron(g: &mut Builder, declaration: &crate::nemotron_h::Declara
     let c = declaration.args();
     let statics = &declaration.statics;
     let width = statics.embedding_spec().dimensions as usize;
-    let mut previous = declared_static_input(g, &statics);
+    let mut previous = declared_static_input(g, statics);
     for (i, policy) in c.layer_schedule.iter().enumerate() {
         let path = format!("model.layers.{i}");
         let block = g.block(&previous, i, &path, width);
@@ -1231,7 +1231,7 @@ pub(super) fn nemotron(g: &mut Builder, declaration: &crate::nemotron_h::Declara
         }
         previous = output;
     }
-    declared_static_output(g, &previous, &statics);
+    declared_static_output(g, &previous, statics);
     super::components::nemotron_readout(g, declaration);
     if c.num_nextn_predict_layers > 0 {
         super::components::nemotron::prediction::declare(g, declaration, &previous);
@@ -1241,13 +1241,13 @@ pub(super) fn nemotron(g: &mut Builder, declaration: &crate::nemotron_h::Declara
 fn deepseek_v3(g: &mut Builder, c: &crate::deepseek::V3Args) {
     let statics = &c.parameters().statics;
     let width = statics.embedding_spec().dimensions as usize;
-    let mut previous = declared_static_input(g, &statics);
+    let mut previous = declared_static_input(g, statics);
     for i in 0..c.layer_schedule.len() {
         let path = format!("model.layers.{i}");
         let block = g.block(&previous, i, &path, width);
         previous = deepseek_v3_unit(g, c, i, &path, &block);
     }
-    declared_static_output(g, &previous, &statics);
+    declared_static_output(g, &previous, statics);
     super::components::deepseek_v3::readout(g, c);
     if c.num_nextn_predict_layers > 0 {
         super::components::deepseek_v3::prediction_scopes(g, c, &previous);
@@ -1333,7 +1333,7 @@ pub(super) fn deepseek_v3_unit(
 fn deepseek_v4(g: &mut Builder, c: &crate::deepseek::V4Args) {
     let statics = &c.parameters().statics;
     let width = statics.embedding_spec().dimensions as usize;
-    let mut previous = declared_static_input(g, &statics);
+    let mut previous = declared_static_input(g, statics);
     for (i, policy) in c
         .attention_schedule
         .iter()
@@ -1445,7 +1445,7 @@ fn deepseek_v4(g: &mut Builder, c: &crate::deepseek::V4Args) {
         ]);
         previous = block;
     }
-    declared_static_output(g, &previous, &statics);
+    declared_static_output(g, &previous, statics);
     super::components::deepseek_v4::readout(g, c);
     g.partial(
         "V4 compressed-history provenance and hash selection policy remain partially described",
@@ -1997,7 +1997,7 @@ fn inkling(g: &mut Builder, c: &crate::inkling::ModelArgs) {
         g,
         crate::inkling::component_graph(c).expect("admitted component geometry"),
         "model",
-        &statics,
+        statics,
     );
     super::components::inkling::media(g, c);
     for (i, policy) in text.layer_schedule.iter().enumerate() {
@@ -2038,7 +2038,7 @@ fn inkling(g: &mut Builder, c: &crate::inkling::ModelArgs) {
             i,
             &format!("decoder.{i}"),
             &format!("model.layers.{i}"),
-            &common,
+            common,
             dense,
         );
         super::components::inkling::decoder_routed(
@@ -2053,7 +2053,7 @@ fn inkling(g: &mut Builder, c: &crate::inkling::ModelArgs) {
             *policy,
             &format!("decoder.{i}"),
             &format!("model.layers.{i}"),
-            &common,
+            common,
             dense,
         );
     }

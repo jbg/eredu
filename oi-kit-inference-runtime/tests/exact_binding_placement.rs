@@ -565,7 +565,7 @@ fn exact_binding_applies_compound_member_and_tensor_placements_once() {
     read.with_slots(
         |_| None,
         |member| Ok::<_, Infallible>(member.key.member()),
-        |copies| Ok(copies),
+        Ok,
         &mut |traversal| {
             traversal(&mut slots);
             Ok(())

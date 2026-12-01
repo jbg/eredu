@@ -101,11 +101,8 @@ impl<T> SpeculativePartitionBinding<T> {
     }
 
     fn layouts(&self) -> Result<Arc<SpeculativePartitionLayout>, CaptureError> {
-        self.layouts.resolve(
-            self.prepared.clone(),
-            self.execution.as_ref(),
-            self.setup.clone(),
-        )
+        self.layouts
+            .resolve(self.prepared.clone(), self.execution.as_ref(), self.setup)
     }
 }
 
@@ -218,7 +215,7 @@ impl<T: PartitionCaptureHookTransport> SpeculativePartitionBinding<T> {
             PartitionCaptureIdentity::for_session(
                 Some(plan.artifact_identity().into()),
                 self.prepared()?.execution_identity().into(),
-                self.setup.clone(),
+                self.setup,
                 self.overlay.clone(),
             )?,
             PartitionCaptureReceiptLimits {

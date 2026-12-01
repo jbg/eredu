@@ -12,7 +12,8 @@ use oi_kit_inference_runtime::{
 impl DsparkBodyDefinition {
     pub(in crate::muse::assistant) fn partitions_heads_evenly(&self, parts: usize) -> bool {
         let heads = self.parameters.blocks[0].attention.projection.geometry;
-        heads.query_heads() as usize % parts == 0 && heads.key_value_heads() as usize % parts == 0
+        (heads.query_heads() as usize).is_multiple_of(parts)
+            && (heads.key_value_heads() as usize).is_multiple_of(parts)
     }
 
     /// Declares context, decoder and final-norm parameters at their actual unit
@@ -48,10 +49,12 @@ impl DsparkBodyDefinition {
             0,
             vec![replicated("assistant.context".to_owned(), context)?],
         )?;
-        for layer in 0..self.geometry.layers {
+        for (layer, block) in self.parameters.blocks[..self.geometry.layers]
+            .iter()
+            .enumerate()
+        {
             let root = format!("layers.{layer}");
             let feed_forward = format!("{root}.feed_forward");
-            let block = &self.parameters.blocks[layer];
             let mut groups = block.attention.parameter_groups(false)?;
             groups.push(crate::muse::text::specs::dense_parameter_group(
                 &feed_forward,

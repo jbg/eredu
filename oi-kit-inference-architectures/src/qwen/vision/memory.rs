@@ -349,8 +349,8 @@ impl super::Declaration {
             });
             Ok(())
         };
-        for layer in 0..self.layer_count() {
-            let geometry = blocks[layer].attention.geometry;
+        for (layer, block) in blocks[..self.layer_count()].iter().enumerate() {
+            let geometry = block.attention.geometry;
             let prefix = format!("blocks.{layer}");
             normalized(
                 &mut report,

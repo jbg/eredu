@@ -193,7 +193,7 @@ pub(in crate::discovery) fn unit_at(
     post_norm(
         g,
         (
-            (&block_spec.post_attention).dimensions as usize,
+            block_spec.post_attention.dimensions as usize,
             declared_norm(&block_spec.post_attention),
         ),
         &attention,
@@ -204,7 +204,7 @@ pub(in crate::discovery) fn unit_at(
     post_norm(
         g,
         (
-            (&block_spec.post_feed_forward).dimensions as usize,
+            block_spec.post_feed_forward.dimensions as usize,
             declared_norm(&block_spec.post_feed_forward),
         ),
         &ffn,
@@ -451,7 +451,7 @@ pub(in crate::discovery) fn unit_at(
         post_norm(
             g,
             (
-                (&block_spec.per_layer.as_ref().unwrap().norm).dimensions as usize,
+                block_spec.per_layer.as_ref().unwrap().norm.dimensions as usize,
                 declared_norm(&block_spec.per_layer.as_ref().unwrap().norm),
             ),
             &node,

@@ -1,8 +1,11 @@
 //! Native decision sources for the common generation request table.
+
 use super::*;
 use crate::speculative::*;
 use std::cell::{RefCell, RefMut};
 use std::marker::PhantomData;
+
+type DecisionTypes<B, C, S> = PhantomData<fn() -> (B, C, S)>;
 
 #[derive(Clone)]
 enum NoScores {}
@@ -49,7 +52,7 @@ fn unsupported<B: TextGenerationBackend, C: TokenFilterController>(
 
 struct NativeDecisionExecutor<B, C, S> {
     capabilities: crate::decoding::DecodingCapabilities,
-    types: PhantomData<fn() -> (B, C, S)>,
+    types: DecisionTypes<B, C, S>,
 }
 #[allow(unused_variables)]
 impl<B: TextGenerationBackend, C: TokenFilterController, S: TextExecutionSession<B>>
@@ -290,7 +293,7 @@ impl<B: TextGenerationBackend, C: TokenFilterController, S: TextExecutionSession
     }
 }
 // This carrier never samples: the opaque sampler and controller stay in source state.
-struct NativeDecisionSampling<B, C, S>(PhantomData<fn() -> (B, C, S)>, bool);
+struct NativeDecisionSampling<B, C, S>(DecisionTypes<B, C, S>, bool);
 impl<B, C, S> Clone for NativeDecisionSampling<B, C, S> {
     fn clone(&self) -> Self {
         Self(PhantomData, self.1)

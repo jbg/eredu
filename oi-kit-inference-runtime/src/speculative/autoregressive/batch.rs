@@ -145,7 +145,7 @@ where
     use oi_kit_inference_core::BackendFailure;
     let local: Result<_, E> = (|| {
         let policy = M::shared_backbone_policy(target)
-            .ok_or_else(|| {
+            .ok_or({
                 GenerationError::DecodingMode(DecodingModeError::Unsupported(
                     "selected execution has no shared-backbone draft declaration",
                 ))

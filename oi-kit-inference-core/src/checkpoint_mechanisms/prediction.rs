@@ -64,7 +64,10 @@ where
     /// Retains the exact immutable values protected by the module's transfer.
     fn module_weights(
         scope: &mut Self::ModuleScope,
-    ) -> Result<Vec<(String, <Self::ModuleParameters as crate::checkpoint_mechanisms::CheckpointParameterBackend>::MaterializedWeight)>, Self::Error>;
+    ) -> Result<
+        crate::checkpoint_mechanisms::MaterializedWeights<Self::ModuleParameters>,
+        Self::Error,
+    >;
 
     /// Settles the native scope, including roots changed before an equation failure.
     fn finish_module(scope: Self::ModuleScope, roots: Vec<B::Tensor>) -> Result<(), Self::Error>;

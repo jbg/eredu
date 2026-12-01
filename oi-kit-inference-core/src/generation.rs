@@ -151,7 +151,7 @@ impl GenerationCancellationToken {
         let mut parents = vec![self.cancelled.clone(), other.cancelled.clone()];
         parents.extend(self.parents.iter().cloned());
         parents.extend(other.parents.iter().cloned());
-        parents.sort_unstable_by_key(|flag| Arc::as_ptr(flag));
+        parents.sort_unstable_by_key(Arc::as_ptr);
         parents.dedup_by(|a, b| Arc::ptr_eq(a, b));
         Self {
             cancelled: Arc::default(),

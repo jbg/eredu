@@ -646,7 +646,7 @@ pub fn gguf_plan(config: &HybridConfig) -> Result<GgufCheckpointPlan, String> {
                 ] {
                     omitted.insert(projection.weight.id.as_str().to_owned());
                 }
-                for (name, shape) in fused_input_parameters(&spec, &root)? {
+                for (name, shape) in fused_input_parameters(spec, &root)? {
                     tensors.push(gguf_tensor(
                         gguf_parameter_name(&name)?,
                         shape,
@@ -989,7 +989,7 @@ fn add_linear_attention(
         variants.push(layout(
             config,
             "fused",
-            fused_input_parameters(&spec, root)?,
+            fused_input_parameters(spec, root)?,
         )?);
     }
     groups.push(AlternativeLayoutGroup {

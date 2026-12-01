@@ -336,7 +336,7 @@ fn safetensors_plan_inner(
                 ));
             }
         }
-        let vision = crate::qwen::vision::safetensors_plan(&parameters)?;
+        let vision = crate::qwen::vision::safetensors_plan(parameters)?;
         tensors.extend(vision.common_tensors);
         groups.extend(vision.layout_groups);
     }

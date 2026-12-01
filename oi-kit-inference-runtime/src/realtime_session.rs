@@ -768,6 +768,10 @@ where
     }
 }
 
+#[allow(
+    deprecated,
+    reason = "The replacement for fetch_update is unavailable on Rust 1.89"
+)]
 fn allocate_incarnation() -> Result<RealtimeSessionIncarnation, RealtimeSessionError> {
     NEXT_REALTIME_INCARNATION
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {

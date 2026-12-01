@@ -416,9 +416,9 @@ pub fn expert_unit_recipes<C: RecipeCatalog + ?Sized>(
                 .into(),
         );
     }
-    let gate = split_expert_source(catalog, &prefix, expert, &["gate_proj", "w1"])?;
-    let up = split_expert_source(catalog, &prefix, expert, &["up_proj", "w3"])?;
-    let down = split_expert_source(catalog, &prefix, expert, &["down_proj", "w2"])?;
+    let gate = split_expert_source(catalog, prefix, expert, &["gate_proj", "w1"])?;
+    let up = split_expert_source(catalog, prefix, expert, &["up_proj", "w3"])?;
+    let down = split_expert_source(catalog, prefix, expert, &["down_proj", "w2"])?;
     materialize(
         oi_kit_inference_checkpoint::expert::GatedProductExpertStorageLayout::Independent,
         DerivedWeightRecipe::Stack {

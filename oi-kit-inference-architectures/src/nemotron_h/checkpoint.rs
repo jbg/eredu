@@ -243,7 +243,7 @@ pub fn unit_recipes(
         return Ok(recipes);
     };
     let bank = &spec.experts;
-    let expert_root = expert_source_root(&bank)?;
+    let expert_root = expert_source_root(bank)?;
     if !include_experts {
         let expert_prefix = format!("{expert_root}.");
         recipes.retain(|name, _| !name.starts_with(&expert_prefix));
@@ -252,8 +252,8 @@ pub fn unit_recipes(
     // Raw packed and split names are recipe inputs. Only the typed bank's
     // canonical outputs are published, including its encoding companions.
     recipes.retain(|name, _| !name.starts_with(&format!("{expert_root}.")));
-    for (binding, recipe) in bank_recipes(&normalized, &bank, None)? {
-        let target = expert_binding_target(&bank, &binding)?;
+    for (binding, recipe) in bank_recipes(&normalized, bank, None)? {
+        let target = expert_binding_target(bank, &binding)?;
         if matches!(
             &recipe,
             DerivedWeightRecipe::Source { key, selection: TensorSelection::Full } if key == &target
@@ -296,7 +296,7 @@ pub fn expert_recipes(
     let bank = declaration
         .expert_bank(identity_layer)
         .map_err(|error| error.to_string())?;
-    expert_recipes_for_bank(store, args, identity_layer, expert, &bank)
+    expert_recipes_for_bank(store, args, identity_layer, expert, bank)
 }
 
 fn expert_recipes_for_bank(
@@ -414,7 +414,7 @@ pub fn expert_residency_catalog(
                 owner_unit: address.index(),
                 unit_path,
             },
-            &bank,
+            bank,
         )?;
     }
     crate::ExpertResidencyCatalog::new(units)

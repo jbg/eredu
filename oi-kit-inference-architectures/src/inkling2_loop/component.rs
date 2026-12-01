@@ -188,8 +188,8 @@ pub(crate) fn routed_requirements(
             })
             .map(|projector| super::gguf::packed_projector_projections(projector.checkpoint()))
             .unwrap_or_default();
-        let vision = raw
-            .source_keys()
+
+        raw.source_keys()
             .into_iter()
             .filter(|key| match layout {
                 DecoderLayout::Safetensors => key.starts_with("model.visual."),
@@ -209,8 +209,7 @@ pub(crate) fn routed_requirements(
                     MemberSharding::Replicated,
                 ))
             })
-            .collect::<Result<Vec<_>, Failure>>()?;
-        vision
+            .collect::<Result<Vec<_>, Failure>>()?
     } else {
         Vec::new()
     };

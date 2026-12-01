@@ -394,10 +394,10 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
             let tail = match (length, previous.tail.as_ref()) {
                 (0, _) | (_, None) => None,
                 (_, Some([first, second])) => {
-                    let axis = sequence_axis(stream.representation, M::shape(&first))?;
+                    let axis = sequence_axis(stream.representation, M::shape(first))?;
                     Some([
-                        M::slice_tokens(&first, axis, 0..length, queue)?,
-                        M::slice_tokens(&second, axis, 0..length, queue)?,
+                        M::slice_tokens(first, axis, 0..length, queue)?,
+                        M::slice_tokens(second, axis, 0..length, queue)?,
                     ])
                 }
             };

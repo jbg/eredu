@@ -3329,7 +3329,7 @@ where
             let SafetensorsModelConfig::DeepSeekV3(target_args) = &selected.model else {
                 return Err(invalid("prediction source and executable families differ"));
             };
-            let geometry = crate::deepseek::parallel::v3_local_geometry(&target_args, &layout)
+            let geometry = crate::deepseek::parallel::v3_local_geometry(target_args, &layout)
                 .map_err(|error| invalid(error.to_string()))?;
             let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
                 tasks.iter().map(|task| task.lowering()),
@@ -3420,7 +3420,7 @@ where
             let SafetensorsModelConfig::DeepSeekV4(target_args) = &selected.model else {
                 return Err(invalid("prediction source and executable families differ"));
             };
-            let geometry = crate::deepseek::parallel::v4_local_geometry(&target_args, &layout)
+            let geometry = crate::deepseek::parallel::v4_local_geometry(target_args, &layout)
                 .map_err(|error| invalid(error.to_string()))?;
             let state_layout = crate::deepseek::v4::state_layout(geometry.args())
                 .map_err(|error| invalid(error.to_string()))?;
@@ -3567,7 +3567,7 @@ where
             let source = crate::inkling::MtpModel::<B>::new(args, source_context)
                 .map_err(|error| invalid(error.to_string()))?
                 .ok_or_else(|| invalid("Inkling prediction extension has no configured depth"))?;
-            let local = crate::inkling::MtpModel::<B>::new(&target_args, execution_context)
+            let local = crate::inkling::MtpModel::<B>::new(target_args, execution_context)
                 .map_err(|error| invalid(error.to_string()))?
                 .ok_or_else(|| invalid("Inkling prediction extension has no configured depth"))?;
             let state = crate::inkling::mtp_state_layout(args)
@@ -3748,7 +3748,7 @@ where
                 tasks.iter().map(|task| task.lowering()),
                 || {
                     oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
-                        &source_description,
+                        source_description,
                         &description,
                         tensor_rank,
                     )

@@ -874,7 +874,7 @@ fn declare_vision(
     if vision.model_type != "inkling2_vision"
         || vision.text_hidden_size != text_width
         || vision.num_attention_heads == 0
-        || width % vision.num_attention_heads != 0
+        || !width.is_multiple_of(vision.num_attention_heads)
         || !(width / vision.num_attention_heads).is_multiple_of(4)
         || !vision.layer_norm_eps.is_finite()
         || vision.layer_norm_eps <= 0.0

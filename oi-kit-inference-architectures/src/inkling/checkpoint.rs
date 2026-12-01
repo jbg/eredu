@@ -163,7 +163,7 @@ pub(crate) fn source_linear_shapes(
     })?;
     for (layer, policy) in text.layer_schedule.iter().enumerate() {
         let common = args.common(layer).map_err(|error| error.to_string())?;
-        visit_block_parameters(&common, |_, _, parameter, _| {
+        visit_block_parameters(common, |_, _, parameter, _| {
             insert_source_matrix(&mut shapes, parameter)
         })?;
         match policy.feed_forward {
@@ -171,7 +171,7 @@ pub(crate) fn source_linear_shapes(
                 let parameters = args.dense(layer).map_err(|error| error.to_string())?;
                 project_dense_source_matrices(
                     &mut shapes,
-                    &parameters,
+                    parameters,
                     &format!("model.llm.layers.{layer}"),
                 )?;
             }
@@ -283,7 +283,7 @@ pub fn safetensors_plan(args: &ModelArgs) -> Result<SafetensorsCheckpointPlan, S
         let released = format!("model.llm.layers.{layer}");
         let canonical = format!("model.layers.{layer}");
         let parameters = args.common(layer).map_err(|error| error.to_string())?;
-        visit_block_parameters(&parameters, |source, _, parameter, _| {
+        visit_block_parameters(parameters, |source, _, parameter, _| {
             common.push(safe_alias(
                 format!("{released}.{source}"),
                 parameter.parameter.id.as_str(),
@@ -325,7 +325,7 @@ pub fn gguf_plan(args: &ModelArgs) -> Result<GgufCheckpointPlan, String> {
             .layer_policy(layer)
             .ok_or_else(|| format!("Inkling layer {layer} has no normalized policy"))?;
         let parameters = args.common(layer).map_err(|error| error.to_string())?;
-        visit_block_parameters(&parameters, |_, source, parameter, layout| {
+        visit_block_parameters(parameters, |_, source, parameter, layout| {
             let key = format!("{root}.{source}");
             let tensor = match layout {
                 BlockTensorLayout::Convolution => gguf(
@@ -410,7 +410,7 @@ pub fn gguf_plan(args: &ModelArgs) -> Result<GgufCheckpointPlan, String> {
                     )
                     .with_aliases([format!("{root}.ffn_gscale.weight")]),
                 ]);
-                for source in sparse_banks(&parameters) {
+                for source in sparse_banks(parameters) {
                     let bank = source
                         .bank
                         .packed_parameters()
@@ -737,7 +737,7 @@ fn add_feed_forward_layout(
 ) -> Result<(), String> {
     match parameters {
         super::text::FeedForwardParameters::Dense(parameters) => {
-            add_dense_layout(&parameters, released, canonical, common, groups)?;
+            add_dense_layout(parameters, released, canonical, common, groups)?;
         }
         super::text::FeedForwardParameters::Sparse(parameters) => {
             use oi_kit_inference_nn::DeclareLogicalParameters;
@@ -761,7 +761,7 @@ fn add_feed_forward_layout(
                     parameter.shape.clone(),
                 ));
             }
-            for source in sparse_banks(&parameters) {
+            for source in sparse_banks(parameters) {
                 let declared = source
                     .bank
                     .packed_parameters()
@@ -920,16 +920,16 @@ pub fn safetensors_aliases(args: &ModelArgs) -> Result<Vec<ParameterAlias>, Stri
             .layer_policy(layer)
             .ok_or_else(|| format!("Inkling checkpoint layer {layer} is out of range"))?;
         let parameters = args.common(layer).map_err(|error| error.to_string())?;
-        aliases.extend(block_aliases(&released, &parameters)?);
+        aliases.extend(block_aliases(&released, parameters)?);
         match policy.feed_forward {
             FeedForwardPolicy::Dense => {
                 let dense = args.dense(layer).map_err(|error| error.to_string())?;
-                aliases.extend(dense_aliases(&dense, &released));
+                aliases.extend(dense_aliases(dense, &released));
             }
             FeedForwardPolicy::SparseMoe => {
                 let parameters = args.sparse(layer).map_err(|error| error.to_string())?;
                 aliases.extend(router_aliases(&parameters.router, &released));
-                aliases.extend(sparse_down_aliases(&parameters, &released)?);
+                aliases.extend(sparse_down_aliases(parameters, &released)?);
             }
         }
     }
@@ -984,7 +984,7 @@ pub fn safetensors_recipes<C: RecipeCatalog + ?Sized>(
     for layer in 0..nonnegative_count(args.text_config.num_hidden_layers, "layer count")? {
         let released = format!("model.llm.layers.{layer}");
         let parameters = args.common(layer).map_err(|error| error.to_string())?;
-        add_convolution_recipes(catalog, &released, &parameters, &mut recipes)?;
+        add_convolution_recipes(catalog, &released, parameters, &mut recipes)?;
         match args
             .text_config
             .layer_policy(layer)
@@ -993,11 +993,11 @@ pub fn safetensors_recipes<C: RecipeCatalog + ?Sized>(
         {
             FeedForwardPolicy::Dense => {
                 let dense = args.dense(layer).map_err(|error| error.to_string())?;
-                add_dense_recipes(catalog, &released, &dense, &mut recipes)?;
+                add_dense_recipes(catalog, &released, dense, &mut recipes)?;
             }
             FeedForwardPolicy::SparseMoe => {
                 let parameters = args.sparse(layer).map_err(|error| error.to_string())?;
-                add_expert_recipes(catalog, &released, &parameters, &mut recipes)?;
+                add_expert_recipes(catalog, &released, parameters, &mut recipes)?;
             }
         }
     }

@@ -6,6 +6,8 @@ use std::num::NonZeroU32;
 mod native;
 pub use native::{RefinementBackend, TextRefinementNative};
 
+pub(crate) type CanvasInputs<T> = (T, Option<T>);
+
 /// One canvas position and its selected token IDs in delivery order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefinementScoreSelection {

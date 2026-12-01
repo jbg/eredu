@@ -1719,7 +1719,7 @@ impl PredictionExtensionPlan {
             crate::prediction_extension::residency::parameter_residencies(
                 &complete_architecture,
                 depth,
-                &definition,
+                definition,
             )?,
         );
         Ok(Self {

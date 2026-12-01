@@ -242,7 +242,7 @@ fn unit_with_attention(
                 input: format!("{prefix}.gate.input"),
                 projection_input: format!("{prefix}.gate.projection_input"),
                 read: read(
-                    &gate,
+                    gate,
                     &parameter_group,
                     ComponentReadRole::OutputGate,
                     ComponentRowMapping::HeadRows {
@@ -329,18 +329,16 @@ pub(in crate::discovery) fn readout(g: &mut Builder, c: &HybridConfig) {
         embedding.vocabulary as usize,
     );
     let mut other_writes = vec![];
-    for layer in 0..c.layer_schedule.len() {
-        for (present, boundary) in [(c.is_moe(), "feed_forward")] {
-            if present {
-                other_writes.push(ComponentResidualWrite {
-                    input: Some(format!("model.layers.{layer}.{boundary}.input")),
-                    layer_index: layer,
-                    node_id: format!("decoder.layers.{layer}.{boundary}"),
-                    output: format!("model.layers.{layer}.{boundary}.output"),
-                    effective_output: format!("model.layers.{layer}.{boundary}.output.effective"),
-                    residual_scale: ComponentScalar::new(1.0),
-                });
-            }
+    if c.is_moe() {
+        for layer in 0..c.layer_schedule.len() {
+            other_writes.push(ComponentResidualWrite {
+                input: Some(format!("model.layers.{layer}.feed_forward.input")),
+                layer_index: layer,
+                node_id: format!("decoder.layers.{layer}.feed_forward"),
+                output: format!("model.layers.{layer}.feed_forward.output"),
+                effective_output: format!("model.layers.{layer}.feed_forward.output.effective"),
+                residual_scale: ComponentScalar::new(1.0),
+            });
         }
     }
     g.descriptor.component_readout = Some(ComponentReadout {

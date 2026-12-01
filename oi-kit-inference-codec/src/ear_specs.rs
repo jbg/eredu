@@ -332,6 +332,10 @@ impl DeclareLogicalParameters for ConvNextSpec {
 }
 /// Parameter mechanism of one encoder invocation.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The public construction contract owns the complete unit parameter specification by value"
+)]
 pub enum EncoderParameters {
     /// Initial spectral pointwise projection.
     Input(ConvolutionSpec),
@@ -342,6 +346,10 @@ pub enum EncoderParameters {
 }
 /// Parameter mechanism of one decoder invocation.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The public construction contract owns the complete unit parameter specification by value"
+)]
 pub enum DecoderParameters {
     /// Nonoverlapping transposed convolution.
     Upsample(TransposeSpec),

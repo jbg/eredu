@@ -85,13 +85,12 @@ impl DepthDeclaration {
                 .copied()
                 .unwrap_or(oi_kit_inference_checkpoint::LinearFormat::Dense)
         };
-        for spec in [&mut self.projection] {
-            spec.format = crate::linear_format::project_matrix_format(
-                &spec.weight,
-                &spec.format,
-                format(spec.weight.id.as_str()),
-            )?;
-        }
+        let spec = &mut self.projection;
+        spec.format = crate::linear_format::project_matrix_format(
+            &spec.weight,
+            &spec.format,
+            format(spec.weight.id.as_str()),
+        )?;
         for table in self
             .codebooks
             .iter_mut()

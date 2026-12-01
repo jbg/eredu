@@ -1705,7 +1705,7 @@ impl<B: NeuralBackend> Attention<B> {
             attended
                 .reshape(&[shape[0], shape[1], self.query_heads, -1], context)?
                 .multiply(&gate.expand_dims(-1, context)?, context)?
-                .reshape(&shape, context)
+                .reshape(shape, context)
         } else {
             attended.multiply(&gate, context)
         }
@@ -3768,7 +3768,7 @@ fn parameter_description_with_encoding(
         let attention_prefix = format!("{prefix}.{}", fields.attention);
         let attention_specs = &block.attention;
         let head_partition = attention_partition::AttentionPartition::from_parameters(
-            &attention_specs,
+            attention_specs,
             config.attention_value_format(layer),
         )?;
         let attention_units = head_partition.preferred_units();

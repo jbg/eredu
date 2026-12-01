@@ -66,6 +66,11 @@ pub mod ear_spectral;
 
 use oi_kit_inference_nn::Tensor;
 
+type ComponentBindingResult<T> = Result<
+    (T, oi_kit_inference_runtime::LayerwiseModelMetadata),
+    oi_kit_inference_core::BackendFailure,
+>;
+
 /// Common interface for neural audio tokenizers.
 pub trait AudioTokenizer {
     /// Backend-native tensor handle.

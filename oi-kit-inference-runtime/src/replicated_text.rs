@@ -8,8 +8,6 @@ use std::{
 use oi_kit_inference_checkpoint::{
     LinearFormat, SourceTensorEncoding, StoredDtype, WeightQuantization,
 };
-#[cfg(test)]
-use oi_kit_inference_core::cache::StateTensorDtype;
 use oi_kit_inference_core::{
     cache::StateComponentPolicy, checkpoint::TensorDtype, ParallelTopology, QuantizationRequest,
     SessionCapabilities,

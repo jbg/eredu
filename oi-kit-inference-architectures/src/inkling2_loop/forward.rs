@@ -421,7 +421,7 @@ impl<T: Tensor> DecoderChunk<T> {
             self.frame.completed.as_slice(),
             prefix_hidden.map_or(&[], std::slice::from_ref),
             prefix_completed,
-            self.previous.as_ref().map_or(&[], std::slice::from_ref),
+            self.previous.as_slice(),
         ]
         .into_iter()
         .flatten()

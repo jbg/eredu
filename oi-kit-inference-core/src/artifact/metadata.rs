@@ -163,14 +163,16 @@ pub fn inspect_artifact_metadata<R: ModelConfigurationResolver>(
             }
             finish_gguf_inspection(
                 path,
-                checkpoint,
-                selected,
+                ValidatedGguf {
+                    checkpoint,
+                    companions: selected,
+                    sidecars: Arc::new(metadata.sidecars.clone()),
+                    requested_representation: None,
+                },
                 configuration,
                 plan,
-                Arc::new(metadata.sidecars.clone()),
                 resolver,
                 provenance,
-                None,
             )
         }
     }

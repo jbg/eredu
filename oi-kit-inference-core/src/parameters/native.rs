@@ -15,6 +15,8 @@ use super::{
     ParameterUpdate, ProjectionInputTransform,
 };
 
+type ParameterReplacement<T> = Result<(T, T), ParameterError>;
+
 #[derive(Clone)]
 /// Layout and loan requirements for one locally available parameter.
 pub struct EffectiveParameterLayout {
@@ -157,5 +159,5 @@ pub trait ParameterNative<B: TextGenerationBackend>:
         parameter: &str,
         edits: impl Iterator<Item = (&'a ParameterRegion, &'a ParameterUpdate)>,
         context: &<Self::TextValues as NativeTextValues>::Context,
-    ) -> Result<Result<(Self::ParameterValue, Self::ParameterValue), ParameterError>, B::Error>;
+    ) -> Result<ParameterReplacement<Self::ParameterValue>, B::Error>;
 }

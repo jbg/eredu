@@ -805,11 +805,11 @@ fn pooling_role(stream: u32, component: PoolingStateComponent) -> StateTensorRol
     StateTensorRole::Pooling { stream, component }
 }
 
-fn append_pooling_state_arrays<'a, M: PoolingCacheStorage>(
+fn append_pooling_state_arrays<M: PoolingCacheStorage>(
     arrays: &mut Vec<PromptCacheStateArray<M::Tensor>>,
     global_layer: usize,
     stream: u32,
-    pool: &'a PoolingCache<M>,
+    pool: &PoolingCache<M>,
 ) {
     for (component, array) in POOLING_COMPONENTS.into_iter().zip(pool.state_arrays()) {
         if let Some(array) = array {

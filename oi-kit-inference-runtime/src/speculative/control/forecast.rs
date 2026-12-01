@@ -198,7 +198,7 @@ where
                         allocator_cache_limit: observation.allocator_cache_limit,
                     },
                 placement: profile.placement.clone(),
-                residency: profile.residency.clone(),
+                residency: profile.residency,
                 parameter_bounds: profile.parameter_bounds.clone(),
                 parameter_loading: profile.parameter_loading.clone(),
                 native_workspace: profile.native_workspace.clone(),

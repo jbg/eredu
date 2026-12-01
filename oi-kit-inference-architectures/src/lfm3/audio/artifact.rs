@@ -556,12 +556,7 @@ impl PreparedAudio {
                     checkpoint(format!("no admitted language source for {}", tensor.key))
                 })?;
             let metadata = source.source_metadata(physical).map_err(checkpoint)?;
-            let shape: Vec<usize> = metadata
-                .logical_shape
-                .iter()
-                .map(|&n| usize::try_from(n))
-                .collect::<Result<_, _>>()
-                .map_err(checkpoint)?;
+            let shape = metadata.logical_shape;
             if shape != tensor.shape {
                 if !tensor.key.ends_with(".conv.conv.weight")
                     || tensor.shape.len() != 3

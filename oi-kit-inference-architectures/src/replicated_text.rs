@@ -2962,7 +2962,7 @@ impl EligibleConfig<'_> {
             Self::K2Horizon(_, declaration) => declaration.execution_topology()?,
             Self::Qwen(args, declaration) => {
                 if args.is_moe() {
-                    crate::qwen::execution_topology(&declaration)?
+                    crate::qwen::execution_topology(declaration)?
                 } else {
                     declaration.common().execution_topology(*args)?
                 }
@@ -3207,19 +3207,19 @@ impl EligibleConfig<'_> {
             Self::Qwen(_, _) => {}
             Self::Lfm2(declaration) => {
                 for layer in 0..declaration.definition().parameters().unit_layout().len() {
-                    extend(crate::lfm2::unit_recipes(source, &declaration, layer)?)?;
+                    extend(crate::lfm2::unit_recipes(source, declaration, layer)?)?;
                 }
             }
             Self::Lfm3(declaration) => {
                 for layer in 0..declaration.definition().parameters().unit_layout().len() {
-                    extend(crate::lfm3::unit_recipes(source, &declaration, layer)?)?;
+                    extend(crate::lfm3::unit_recipes(source, declaration, layer)?)?;
                 }
             }
             Self::KimiLinear(declaration) => {
                 for layer in 0..declaration.definition().parameters().unit_layout().len() {
                     extend(crate::kimi_linear::unit_recipes(
                         source,
-                        &declaration,
+                        declaration,
                         layer,
                         true,
                     )?)?;
@@ -3232,7 +3232,7 @@ impl EligibleConfig<'_> {
                 for ordinal in 0..parameters.unit_layout().len() {
                     extend(crate::nemotron_h::unit_recipes_flat(
                         source,
-                        &declaration,
+                        declaration,
                         ordinal,
                         true,
                     )?)?;
@@ -3820,13 +3820,13 @@ impl EligibleConfig<'_> {
             }
             Self::Lfm2(declaration) => {
                 let args = declaration.args();
-                let mut shapes = crate::lfm2::checkpoint::source_linear_shapes(&declaration)?;
+                let mut shapes = crate::lfm2::checkpoint::source_linear_shapes(declaration)?;
                 if args.has_sparse_moe_layers() {
                     insert_grouped_gated_linear_shapes(
                         &mut shapes,
                         &mut bank_companions,
                         &crate::lfm2::expert_realization_plan(
-                            &declaration,
+                            declaration,
                             None,
                             replicated_expert_topology()?,
                         )
@@ -3846,17 +3846,16 @@ impl EligibleConfig<'_> {
                 }
                 Ok(shapes)
             }
-            Self::Lfm3(declaration) => crate::lfm3::checkpoint::source_linear_shapes(&declaration),
+            Self::Lfm3(declaration) => crate::lfm3::checkpoint::source_linear_shapes(declaration),
             Self::KimiLinear(declaration) => {
                 let args = declaration.args();
-                let mut shapes =
-                    crate::kimi_linear::checkpoint::source_linear_shapes(&declaration)?;
+                let mut shapes = crate::kimi_linear::checkpoint::source_linear_shapes(declaration)?;
                 if args.has_sparse_moe_layers() {
                     insert_grouped_gated_linear_shapes(
                         &mut shapes,
                         &mut bank_companions,
                         &crate::kimi_linear::expert_realization_plan(
-                            &declaration,
+                            declaration,
                             None,
                             replicated_expert_topology()?,
                         )
@@ -3868,13 +3867,13 @@ impl EligibleConfig<'_> {
             }
             Self::NemotronH(declaration) => {
                 let args = declaration.args();
-                let mut shapes = crate::nemotron_h::checkpoint::source_linear_shapes(&declaration)?;
+                let mut shapes = crate::nemotron_h::checkpoint::source_linear_shapes(declaration)?;
                 if args.has_sparse_moe_layers() && args.num_nextn_predict_layers == 0 {
                     insert_grouped_relu2_linear_shapes(
                         &mut shapes,
                         &mut bank_companions,
                         &crate::nemotron_h::expert_realization_plan(
-                            &declaration,
+                            declaration,
                             None,
                             replicated_expert_topology()?,
                         )

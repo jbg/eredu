@@ -412,7 +412,17 @@ pub trait ParameterReadScope {
     }
 }
 
+/// Named materialized weights retained by a native parameter backend.
+pub type MaterializedWeights<P> = Vec<(
+    String,
+    <P as CheckpointParameterBackend>::MaterializedWeight,
+)>;
+
 /// The exact input of an ordinary parameter conversion or transfer.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The public materialization handoff transfers the lease by value for each parameter"
+)]
 pub enum ParameterReadInput<'a> {
     /// Prepared checkpoint bytes for a directly bound source tensor.
     Lease(oi_kit_inference_checkpoint::store::CheckpointLease),

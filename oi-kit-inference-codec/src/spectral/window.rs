@@ -32,6 +32,10 @@
 /// This specialization is used only for Hann arguments in `[0, 2*pi]`, within
 /// SLEEF's small-range branch. It has no arbitrary-angle fallback or native
 /// vector-ABI dependence. Products outside the explicit `mul_add`s round in F32.
+#[allow(
+    clippy::excessive_precision,
+    reason = "Keep the coefficients directly comparable to the pinned SLEEF source"
+)]
 fn cosine(mut angle: f32) -> f32 {
     let quadrant =
         2 * ((angle * (1.0 / std::f64::consts::PI) as f32 - 0.5).round_ties_even() as i32) + 1;

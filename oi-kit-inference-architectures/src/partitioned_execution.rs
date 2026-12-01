@@ -1041,7 +1041,7 @@ where
             let owner = args.block_parameter_owner(layer);
             let parameters = &common.block_parameters(owner).attention;
             let range = crate::decoder::attention_partition::AttentionPartition::from_parameters(
-                &parameters,
+                parameters,
                 args.attention_value_format(owner),
             )
             .and_then(|partition| {

@@ -770,7 +770,7 @@ fn inspect_prompt_cache_generation(
     }
     let manifest =
         serde_json::from_value(value).map_err(PromptCachePersistenceError::ManifestJson)?;
-    validate_prompt_cache_manifest(&directory, &manifest)?;
+    validate_prompt_cache_manifest(directory, &manifest)?;
     Ok(manifest)
 }
 
@@ -1029,7 +1029,7 @@ fn validate_state_metadata(
             "state array shape, dtype, or byte count does not match the manifest",
         ));
     }
-    validate_file_boundary(path, &metadata, file_len, data_start)
+    validate_file_boundary(path, metadata, file_len, data_start)
 }
 
 fn validate_file_boundary(

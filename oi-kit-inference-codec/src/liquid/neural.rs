@@ -95,6 +95,10 @@ struct AttentionSpec {
     gate: LinearSpec,
 }
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "Keep each mixer construction specification inline in the block topology"
+)]
 enum MixerSpec {
     Attention(AttentionSpec),
     Convolution(GatedShortConvolutionSpec),
@@ -676,6 +680,10 @@ impl<B: NeuralBackend> Attention<B> {
 }
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "B::Tensor")]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "Parameterized derives traverse concrete mixer fields directly"
+)]
 enum Mixer<B: NeuralBackend> {
     Attention(Attention<B>),
     Convolution(GatedShortConvolution<B>),

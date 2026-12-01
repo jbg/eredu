@@ -2493,9 +2493,7 @@ fn external_speculative_contract(
                 "assistant.proposal_logits".to_owned(),
                 "assistant.proposal_cursor".to_owned(),
             ];
-            for layer in
-                0..usize::try_from(assistant.num_hidden_layers()).map_err(invalid_assistant)?
-            {
+            for layer in 0..assistant.num_hidden_layers() {
                 state.push(format!("assistant.projected_context.{layer}.keys"));
                 state.push(format!("assistant.projected_context.{layer}.values"));
             }

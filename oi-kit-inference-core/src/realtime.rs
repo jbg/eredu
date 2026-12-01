@@ -619,11 +619,14 @@ impl RealtimeFrameScheduleState {
             coordinate: text_coordinate,
             source: text_source,
         });
-        for codebook in 0..schedule.depth_audio_codebooks {
+        for (codebook, &delay) in schedule.audio_delays()[..schedule.depth_audio_codebooks]
+            .iter()
+            .enumerate()
+        {
             let slot = RealtimeChannelId::new(1 + codebook);
             if codebook < generated {
                 let target_coordinate = frontier
-                    .checked_sub(schedule.audio_delays()[codebook])
+                    .checked_sub(delay)
                     .map(|position| coordinate(position, slot));
                 let forced = forcing.generated_audio[codebook];
                 if let Some(coordinate) = target_coordinate {

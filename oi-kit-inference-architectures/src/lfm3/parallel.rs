@@ -488,10 +488,9 @@ pub(super) fn parameter_description_from_scopes(
             OwnedParameterGroupSpec::new(owner, group)
         })
         .collect::<Vec<_>>();
-    for layer in 0..layers {
+    for (layer, scope) in blocks[..layers].iter().enumerate() {
         let mut groups = Vec::new();
         let root = format!("model.layers.{layer}");
-        let scope = &blocks[layer];
         match &scope.mixer {
             super::declarations::MixerParameters::Attention(spec, _) => {
                 let output = &spec.projection.output;

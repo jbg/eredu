@@ -459,7 +459,7 @@ pub(in crate::discovery) fn target_readout(g: &mut Builder, args: &crate::inklin
     let output = declared.output_projection_spec();
     let output_weight = output.weight.id.to_string();
     let norm = super::declared_normalization(declared.normalization_spec());
-    let embedding_norm = super::declared_normalization(&embedding_norm);
+    let embedding_norm = super::declared_normalization(embedding_norm);
     let width = declared.embedding_spec().dimensions as usize;
     let vocabulary = text
         .unpadded_vocab_size

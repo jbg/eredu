@@ -356,7 +356,7 @@ pub fn expert_recipes<C: RecipeCatalog + ?Sized>(
     let bank = declaration
         .expert_bank(layer)
         .map_err(|error| error.to_string())?;
-    expert_recipes_for_bank(catalog, &bank)
+    expert_recipes_for_bank(catalog, bank)
 }
 
 fn expert_recipes_for_bank<C: RecipeCatalog + ?Sized>(
@@ -384,7 +384,7 @@ pub fn rank_local_expert_recipes<C: RecipeCatalog + ?Sized>(
         .packed_parameters()
         .map_err(|error| error.to_string())?
         .group_count();
-    let outputs = expert_recipes_for_bank(catalog, &declared)?
+    let outputs = expert_recipes_for_bank(catalog, declared)?
         .into_outputs()
         .into_outputs();
     oi_kit_inference_runtime::select_parameter_bank_recipes(

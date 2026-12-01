@@ -805,14 +805,14 @@ impl<P> ArtifactInspection<P> {
         let (configuration, plan) = resolver.resolve_gguf(name, &checkpoint)?.into_parts();
         finish_gguf_inspection(
             &self.path,
-            checkpoint,
-            validated.companions,
+            ValidatedGguf {
+                checkpoint,
+                ..validated
+            },
             configuration,
             plan,
-            validated.sidecars,
             resolver,
             self.metadata_provenance,
-            validated.requested_representation,
         )
     }
     /// Architecture-owned state derived from the exact inspected artifact.
@@ -1238,29 +1238,29 @@ fn inspect_gguf<R: ModelConfigurationResolver>(
     let sidecars = read_artifact_sidecars(directory, resolver.gguf_sidecar_names(&resolved_plan))?;
     finish_gguf_inspection(
         path,
-        checkpoint,
-        companions,
+        ValidatedGguf {
+            checkpoint,
+            companions,
+            sidecars: Arc::new(sidecars),
+            requested_representation: source.gguf_representation,
+        },
         configuration,
         resolved_plan,
-        Arc::new(sidecars),
         resolver,
         None,
-        source.gguf_representation,
     )
 }
 
 fn finish_gguf_inspection<R: ModelConfigurationResolver>(
     path: &Path,
-    checkpoint: GgufCheckpoint,
-    companions: BTreeMap<ArtifactCompanionRole, ValidatedGgufCompanion>,
+    validated_gguf: ValidatedGguf,
     configuration: ModelConfiguration,
     resolved_plan: R::ArtifactPlan,
-    sidecars: Arc<BTreeMap<String, Vec<u8>>>,
     resolver: &R,
     metadata_provenance: Option<MetadataProvenance>,
-    requested_representation: Option<QuantizedTensorRepresentation>,
 ) -> Result<ArtifactInspection<R::ArtifactPlan>, ArtifactError> {
-    validate_gguf_container(&checkpoint)?;
+    let checkpoint = &validated_gguf.checkpoint;
+    validate_gguf_container(checkpoint)?;
     let tensors = checkpoint
         .tensors()
         .map(|tensor| {
@@ -1286,12 +1286,6 @@ fn finish_gguf_inspection<R: ModelConfigurationResolver>(
         })
         .collect::<Result<Vec<_>, ArtifactError>>()?;
     let tensors = TensorCatalog::new(tensors)?;
-    let validated_gguf = ValidatedGguf {
-        checkpoint,
-        requested_representation,
-        companions,
-        sidecars,
-    };
     let architecture_plan = resolver.artifact_plan(
         &validated_gguf.sidecars,
         ArtifactFormat::Gguf,
@@ -2241,21 +2235,26 @@ mod tests {
             GgufCompanionEncoding::DenseRequired,
         )
         .unwrap();
-        assert!(resolve_gguf_companions(&primary, &[requirement.clone()]).is_err());
+        assert!(resolve_gguf_companions(&primary, std::slice::from_ref(&requirement)).is_err());
         let exact = elsewhere.path().join("application-selected.gguf");
         write_gguf_fixture(&exact, GgmlType::F32);
         let source = ArtifactSource::new(&primary)
             .with_projector(CompanionSelection::Explicit(exact.clone()));
-        let selected = resolve_selected_gguf_companions(&source, &[requirement.clone()]).unwrap();
+        let selected =
+            resolve_selected_gguf_companions(&source, std::slice::from_ref(&requirement)).unwrap();
         assert_eq!(
             selected[&ArtifactCompanionRole::MediaProjector].path(),
             exact
         );
         // A stale explicit path cannot silently switch to a discovered file.
         std::fs::remove_file(&exact).unwrap();
-        assert!(resolve_selected_gguf_companions(&source, &[requirement.clone()]).is_err());
+        assert!(
+            resolve_selected_gguf_companions(&source, std::slice::from_ref(&requirement)).is_err()
+        );
         write_gguf_fixture(&exact, GgmlType::Q8_0);
-        assert!(resolve_selected_gguf_companions(&source, &[requirement.clone()]).is_err());
+        assert!(
+            resolve_selected_gguf_companions(&source, std::slice::from_ref(&requirement)).is_err()
+        );
         let disabled = ArtifactSource::new(&primary).with_projector(CompanionSelection::Disabled);
         assert!(resolve_selected_gguf_companions(&disabled, &[requirement])
             .unwrap()

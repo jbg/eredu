@@ -1,5 +1,6 @@
 //! Portable atomic transaction and copy admission for coupled realtime caches.
 
+use std::rc::Rc;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc,
@@ -78,8 +79,8 @@ struct CopyAccounting {
 }
 
 #[derive(Clone)]
-struct CopyPermit(Arc<CopyPermitOwner>);
-struct CopyPermitOwner(Arc<Admission>);
+struct CopyPermit(Rc<CopyPermitOwner>);
+struct CopyPermitOwner(Rc<Admission>);
 impl Drop for CopyPermitOwner {
     fn drop(&mut self) {
         self.0.active.store(false, Ordering::Release);
@@ -104,7 +105,7 @@ pub struct JointRealtimeState<M: HybridCacheStorage + CacheCopySubmission> {
     left: HybridState<M>,
     right: KeyValueState<M>,
     copy_queue: M::Queue,
-    admission: Arc<Admission>,
+    admission: Rc<Admission>,
     generation: u64,
 }
 
@@ -155,7 +156,7 @@ impl<M: HybridCacheStorage + CacheCopySubmission> JointRealtimeState<M> {
             left,
             right,
             copy_queue,
-            admission: Arc::new(Admission {
+            admission: Rc::new(Admission {
                 active: AtomicBool::new(false),
                 accounting: Arc::new(CopyAccounting {
                     consumed: AtomicU64::new(0),
@@ -253,6 +254,10 @@ impl<M: HybridCacheStorage + CacheCopySubmission> JointRealtimeState<M> {
         })
     }
 
+    #[allow(
+        deprecated,
+        reason = "The replacement for fetch_update is unavailable on Rust 1.89"
+    )]
     fn admit(&self, estimate: SnapshotEstimate) -> Result<CopyPermit, JointStateError> {
         if estimate.retained_bytes > self.admission.accounting.limits.max_branch_bytes {
             return Err(JointStateError::Budget);
@@ -260,7 +265,7 @@ impl<M: HybridCacheStorage + CacheCopySubmission> JointRealtimeState<M> {
         if self.admission.active.swap(true, Ordering::AcqRel) {
             return Err(JointStateError::Busy);
         }
-        let permit = CopyPermit(Arc::new(CopyPermitOwner(self.admission.clone())));
+        let permit = CopyPermit(Rc::new(CopyPermitOwner(self.admission.clone())));
         self.admission
             .accounting
             .consumed
@@ -375,7 +380,7 @@ impl<M: HybridCacheStorage + CacheCopySubmission> JointRealtimeState<M> {
             left,
             right,
             copy_queue: self.copy_queue.clone(),
-            admission: Arc::new(Admission {
+            admission: Rc::new(Admission {
                 active: AtomicBool::new(false),
                 accounting: self.admission.accounting.clone(),
                 _fork_retention: fork_retention,
@@ -408,7 +413,7 @@ impl<M: HybridCacheStorage + CacheCopySubmission> SemanticStateTransaction
             .generation
             .checked_add(1)
             .ok_or(JointStateError::Overflow)?;
-        if !Arc::ptr_eq(&self.admission, &branch.permit.0 .0)
+        if !Rc::ptr_eq(&self.admission, &branch.permit.0 .0)
             || self.generation != branch.generation
             || !same_layout(self.parts(), (&branch.left, &branch.right))
             || !supports_copy(&branch.left, &branch.right)

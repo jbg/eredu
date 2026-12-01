@@ -13,7 +13,7 @@ use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend};
 use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureGroupKind, ArchitecturePartition,
     ComponentPipelinePreparationError, ComponentRankMechanisms, LayerWeightResidency,
-    LayerwiseModelMetadata, PartitionedExecutionPlan, PipelineBindingError,
+    PartitionedExecutionPlan, PipelineBindingError,
 };
 
 use crate::ear_encoder_stage::{EarEncoderPipeline, EarEncoderPipelineArchitecture};
@@ -114,12 +114,8 @@ impl PreparedEncoderPipelineBindings {
         residency: LayerWeightResidency,
         communication: &C,
         mechanisms: &H,
-    ) -> Result<
-        (
-            EarEncoderPipeline<H::Pipeline<EarEncoderPipelineArchitecture<B>>>,
-            LayerwiseModelMetadata,
-        ),
-        BackendFailure,
+    ) -> crate::ComponentBindingResult<
+        EarEncoderPipeline<H::Pipeline<EarEncoderPipelineArchitecture<B>>>,
     >
     where
         B: DistributedNeuralBackend + 'static,

@@ -397,16 +397,18 @@ fn compile(
             } else {
                 recipe.clone()
             };
-            if let DerivedWeightRecipe::Source { selection, .. } = &mut selected {
-                if let TensorSelection::Contiguous {
-                    offset_elements,
-                    shape,
-                } = selection
-                {
-                    let index = *offset_elements / parameter.shape.iter().product::<usize>();
-                    *shape = member.global_shape().to_vec();
-                    *offset_elements = index * shape.iter().product::<usize>();
-                }
+            if let DerivedWeightRecipe::Source {
+                selection:
+                    TensorSelection::Contiguous {
+                        offset_elements,
+                        shape,
+                    },
+                ..
+            } = &mut selected
+            {
+                let index = *offset_elements / parameter.shape.iter().product::<usize>();
+                *shape = member.global_shape().to_vec();
+                *offset_elements = index * shape.iter().product::<usize>();
             }
             let inferred = selected
                 .infer(catalog)

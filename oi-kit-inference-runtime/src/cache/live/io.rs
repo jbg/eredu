@@ -28,6 +28,10 @@ impl From<crate::cache::PublishedLiveCacheBlock> for DiskLocation {
     }
 }
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "Keep native cache I/O requests inline when enqueuing a read or write"
+)]
 pub(super) enum DiskTask<M: LiveCacheBackend> {
     Write {
         directory: PathBuf,

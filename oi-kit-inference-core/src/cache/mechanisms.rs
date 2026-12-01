@@ -241,6 +241,11 @@ pub struct CacheProcessUsage {
     pub major_faults: u64,
 }
 
+type DeviceCopy<B> = (
+    <B as LiveCacheBackend>::Tensor,
+    <B as LiveCacheBackend>::Event,
+);
+
 /// Native memory and submission operations for the portable cache.
 ///
 /// The cache owns every page and decides when to call these operations. Native
@@ -302,7 +307,7 @@ pub trait LiveCacheBackend:
     fn copy_to_device<const N: usize>(
         buffers: [&Self::Host; N],
         queue: &Self::Queue,
-    ) -> Result<[(Self::Tensor, Self::Event); N], BackendFailure>;
+    ) -> Result<[DeviceCopy<Self>; N], BackendFailure>;
     /// Orders a consumer behind a native copy.
     fn wait_on(event: &Self::Event, queue: &Self::Queue) -> Result<(), BackendFailure>;
     /// Waits for native completion before publishing restored state.

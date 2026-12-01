@@ -805,7 +805,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
             preceding_token: last_token,
             refinement_randomness: seed.refinement_randomness.clone(),
             randomness,
-            options: seed.options.clone(),
+            options: seed.options,
         })
     }
 

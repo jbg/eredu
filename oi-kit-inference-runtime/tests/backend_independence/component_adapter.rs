@@ -257,7 +257,8 @@ fn definition(pinned: bool) -> ComponentDefinition {
         parallel_subgroup: None,
         request_optional: false,
     };
-    let definition = ComponentDefinition::new(
+
+    ComponentDefinition::new(
         "fixture",
         parameters,
         vec![
@@ -276,8 +277,7 @@ fn definition(pinned: bool) -> ComponentDefinition {
         StatelessComponentState::state_layout().unwrap(),
         ArchitectureStatePartitionPlan::new([]),
     )
-    .unwrap();
-    definition
+    .unwrap()
 }
 fn adapter() -> ComponentAdapter<ComponentDefinition, Kernel> {
     ComponentAdapter::new(definition(false), Kernel { pinned: None }).unwrap()
@@ -737,9 +737,9 @@ impl ComponentKernel<FakeBackend> for CarryKernel {
     }
 }
 impl ComponentEquations<FakeBackend, CarryState> for CarryKernel {
-    fn begin<'a>(
+    fn begin(
         &mut self,
-        input: &'a FakeTensor,
+        input: &FakeTensor,
         _: &mut CarryState,
         _: &(),
     ) -> Result<LayeredForwardState<FakeTensor, ()>, Failure> {
@@ -1267,9 +1267,9 @@ impl ComponentKernel<FakeBackend> for CaptureKernel {
     }
 }
 impl ComponentEquations<FakeBackend, StatelessComponentState> for CaptureKernel {
-    fn begin<'a>(
+    fn begin(
         &mut self,
-        input: &'a FakeTensor,
+        input: &FakeTensor,
         _: &mut StatelessComponentState,
         _: &(),
     ) -> Result<LayeredForwardState<FakeTensor, Self::ForwardContext>, Failure> {

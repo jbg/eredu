@@ -366,9 +366,9 @@ fn expert_recipes_for_bank(
     {
         return Err("split Kimi Linear experts cannot be lazily load-time quantized".into());
     }
-    let gate = expert_source(&normalized, &prefix, expert, &["w1", "gate_proj"])?;
-    let up = expert_source(&normalized, &prefix, expert, &["w3", "up_proj"])?;
-    let down = expert_source(&normalized, &prefix, expert, &["w2", "down_proj"])?;
+    let gate = expert_source(&normalized, prefix, expert, &["w1", "gate_proj"])?;
+    let up = expert_source(&normalized, prefix, expert, &["w3", "up_proj"])?;
+    let down = expert_source(&normalized, prefix, expert, &["w2", "down_proj"])?;
     recipes.insert(
         "gate_up_proj".into(),
         DerivedWeightRecipe::Stack {

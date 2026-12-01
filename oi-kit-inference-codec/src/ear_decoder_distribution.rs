@@ -13,10 +13,16 @@ use oi_kit_inference_nn::{DistributedNeuralBackend, NeuralBackend};
 use oi_kit_inference_runtime::{
     ArchitectureBoundary, ArchitectureGroupKind, ArchitecturePartition,
     ComponentPipelinePreparationError, ComponentRankMechanisms, LayerWeightResidency,
-    LayerwiseModelMetadata, PartitionedExecutionPlan, PipelineBindingError,
+    PartitionedExecutionPlan, PipelineBindingError,
 };
 
 use crate::ear_decoder_stage::{EarDecoderPipeline, EarDecoderPipelineArchitecture};
+
+type PreparedDecoderPipeline<B> = (
+    Pipeline<B>,
+    oi_kit_inference_runtime::StateLayout,
+    DecoderRuntimeState<<B as NeuralBackend>::Tensor>,
+);
 
 type Pipeline<B> =
     oi_kit_inference_runtime::PreparedComponentPipeline<EarDecoderPipelineArchitecture<B>>;
@@ -114,12 +120,8 @@ impl PreparedDecoderPipelineBindings {
         residency: LayerWeightResidency,
         communication: &C,
         mechanisms: &H,
-    ) -> Result<
-        (
-            EarDecoderPipeline<B, H::Pipeline<EarDecoderPipelineArchitecture<B>>>,
-            LayerwiseModelMetadata,
-        ),
-        BackendFailure,
+    ) -> crate::ComponentBindingResult<
+        EarDecoderPipeline<B, H::Pipeline<EarDecoderPipelineArchitecture<B>>>,
     >
     where
         B: DistributedNeuralBackend + 'static,
@@ -135,14 +137,7 @@ impl PreparedDecoderPipelineBindings {
     fn into_pipeline<B: NeuralBackend>(
         self,
         residency: oi_kit_inference_runtime::LayerWeightResidency,
-    ) -> Result<
-        (
-            Pipeline<B>,
-            oi_kit_inference_runtime::StateLayout,
-            DecoderRuntimeState<B::Tensor>,
-        ),
-        BackendFailure,
-    > {
+    ) -> Result<PreparedDecoderPipeline<B>, BackendFailure> {
         let layout = self
             .partition
             .state()

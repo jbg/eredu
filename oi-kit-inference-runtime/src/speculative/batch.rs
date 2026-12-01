@@ -146,7 +146,7 @@ where
         |status| executor.agree_text_preparation(stage, status, context),
         SpeculativeDriverError::Preparation,
     )?;
-    let prepared = (|| {
+    let prepared = {
         let verification = executor.verification_policy();
         lanes
             .into_iter()
@@ -175,7 +175,7 @@ where
                 ))
             })
             .collect::<Result<Vec<_>, _>>()
-    })();
+    };
     let stage = TextPreparationStage::Delivery;
     let prepared = finish_preparation(
         stage,

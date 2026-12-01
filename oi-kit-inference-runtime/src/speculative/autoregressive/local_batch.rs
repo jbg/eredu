@@ -107,6 +107,10 @@ type Assistant<B> = <B as HostCausalVerification>::Assistant;
 type Binder<B> = <Assistant<B> as ExternalAssistantOperators>::Binder;
 type ExecutorFor<B> = AssistantExecutorTypes<Assistant<B>>;
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "Keep selected execution state inline when preparing a speculative batch"
+)]
 enum DraftPayload<B: LocalCausalBackend> {
     Independent(
         Box<dyn IndependentDraftModel<crate::executable_binding::PortableTextTypes<B::Values>>>,

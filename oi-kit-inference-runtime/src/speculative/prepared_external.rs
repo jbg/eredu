@@ -208,6 +208,10 @@ impl<S> PreparedAutoregressiveDraft<S> {
     }
 }
 /// Portable handoff of the selected external execution mechanism.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The public handoff moves the prepared backend mechanism into the session once"
+)]
 pub enum PreparedExternalDraft<A, S> {
     /// Target-feature-conditioned assistant.
     Assistant(A),

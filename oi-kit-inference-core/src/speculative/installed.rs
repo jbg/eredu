@@ -51,7 +51,7 @@ pub trait InstalledSpeculationOperators: Sized + 'static {
         canvas_shape: &[i32],
         feedback: Option<(&Refined<Self>, &[i32])>,
         queue: &Queue<Self>,
-    ) -> Result<(InvocationTensor<Self>, Option<InvocationTensor<Self>>), Self::Error>;
+    ) -> Result<crate::refinement::CanvasInputs<InvocationTensor<Self>>, Self::Error>;
     /// Shares scores as a shaped physical refinement tensor.
     fn refinement_output(
         scores: Scores<Self>,

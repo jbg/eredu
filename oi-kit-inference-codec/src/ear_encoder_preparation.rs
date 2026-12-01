@@ -17,6 +17,12 @@ use crate::{
     ear_encoder_layered::{BoundEarEncoder, EncoderKernel},
 };
 
+type LeasedEncoder<B, H, C> = BoundEarEncoder<
+    B,
+    <H as ParameterUnitMechanisms<B>>::UnitPolicy<EncoderUnit<<B as NeuralBackend>::Tensor>>,
+    C,
+>;
+
 /// Invalid component geometry or exact retained parameter contract.
 #[derive(Debug, thiserror::Error)]
 pub enum EncoderPreparationError {
@@ -74,13 +80,7 @@ impl PreparedEncoderBindings {
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
-    ) -> Result<
-        (
-            BoundEarEncoder<B, H::UnitPolicy<EncoderUnit<B::Tensor>>, C>,
-            oi_kit_inference_runtime::LayerwiseModelMetadata,
-        ),
-        BackendFailure,
-    >
+    ) -> crate::ComponentBindingResult<LeasedEncoder<B, H, C>>
     where
         B: DistributedNeuralBackend
             + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>

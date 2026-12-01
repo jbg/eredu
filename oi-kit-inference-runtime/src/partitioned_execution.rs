@@ -3864,6 +3864,96 @@ pub enum PartitionExecutionError {
     CommunicationPolicyMismatch,
 }
 
+/// Borrows the already-selected communication resources for one static operation.
+/// It creates no group, completion policy or independent submission authority.
+struct PredictionOperationTransport<'a, B, G, R, I, U, V>
+where
+    B: CommunicationBackend,
+    G: Borrow<B::CommunicationGroup>,
+    R: Borrow<B::CommunicationRoute>,
+    I: CommunicationTensorMetadata<B>,
+{
+    phase: DistributedExecutionPhase,
+    communication: &'a PartitionCommunication<B, G, R, I>,
+    executor: &'a B::Executor,
+    publisher: &'a mut U,
+    agreement: &'a mut V,
+    publication: Option<PartitionOutputPublication>,
+    agreement_group: Option<CollectiveGroupId>,
+}
+
+impl<B, G, R, I, U, V> crate::PredictionTargetTransport<B>
+    for PredictionOperationTransport<'_, B, G, R, I, U, V>
+where
+    B: CommunicationBackend,
+    G: Borrow<B::CommunicationGroup>,
+    R: Borrow<B::CommunicationRoute>,
+    I: CommunicationTensorMetadata<B>,
+    U: PartitionOutputPublisher<B, G, R, I>,
+    V: PartitionCommitAgreement<B, G, R, I>,
+{
+    fn rank(&self) -> usize {
+        self.communication.manifest().rank()
+    }
+
+    fn agree(
+        &mut self,
+        ready: bool,
+        descriptor: [u64; 8],
+    ) -> Result<bool, oi_kit_inference_nn::Error> {
+        if !V::PHASE_FAILURE_AGREEMENT || !V::DESCRIPTOR_AGREEMENT {
+            return Err(oi_kit_inference_nn::Error::backend(
+                "prediction transport requires bounded descriptor and failure agreement",
+            ));
+        }
+        let group = self.agreement_group.ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend(
+                "prediction transport has no retained session agreement group",
+            )
+        })?;
+        self.agreement
+            .agree_descriptor(
+                self.communication,
+                group,
+                self.phase,
+                ready,
+                descriptor,
+                self.executor,
+            )
+            .map_err(oi_kit_inference_nn::Error::backend_source)
+    }
+
+    fn publish(
+        &mut self,
+        value: B::Tensor,
+        owner: usize,
+    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
+        let publication = self.publication.ok_or_else(|| {
+            oi_kit_inference_nn::Error::backend(
+                "prediction transport has no retained session publication group",
+            )
+        })?;
+        self.publisher
+            .publish(
+                self.communication,
+                value,
+                PartitionOutputPublication {
+                    group: publication.group,
+                    owner_rank: owner,
+                },
+                self.phase,
+                self.executor,
+            )
+            .map_err(oi_kit_inference_nn::Error::backend_source)
+    }
+
+    fn complete(&mut self, value: &B::Tensor) -> Result<(), oi_kit_inference_nn::Error> {
+        self.communication
+            .complete_execution_dependencies([value], self.executor)
+            .map_err(oi_kit_inference_nn::Error::backend_source)
+    }
+}
+
 #[cfg(test)]
 mod plan_tests {
     use super::*;
@@ -4088,95 +4178,5 @@ mod plan_tests {
                 ..
             })
         ));
-    }
-}
-
-/// Borrows the already-selected communication resources for one static operation.
-/// It creates no group, completion policy or independent submission authority.
-struct PredictionOperationTransport<'a, B, G, R, I, U, V>
-where
-    B: CommunicationBackend,
-    G: Borrow<B::CommunicationGroup>,
-    R: Borrow<B::CommunicationRoute>,
-    I: CommunicationTensorMetadata<B>,
-{
-    phase: DistributedExecutionPhase,
-    communication: &'a PartitionCommunication<B, G, R, I>,
-    executor: &'a B::Executor,
-    publisher: &'a mut U,
-    agreement: &'a mut V,
-    publication: Option<PartitionOutputPublication>,
-    agreement_group: Option<CollectiveGroupId>,
-}
-
-impl<B, G, R, I, U, V> crate::PredictionTargetTransport<B>
-    for PredictionOperationTransport<'_, B, G, R, I, U, V>
-where
-    B: CommunicationBackend,
-    G: Borrow<B::CommunicationGroup>,
-    R: Borrow<B::CommunicationRoute>,
-    I: CommunicationTensorMetadata<B>,
-    U: PartitionOutputPublisher<B, G, R, I>,
-    V: PartitionCommitAgreement<B, G, R, I>,
-{
-    fn rank(&self) -> usize {
-        self.communication.manifest().rank()
-    }
-
-    fn agree(
-        &mut self,
-        ready: bool,
-        descriptor: [u64; 8],
-    ) -> Result<bool, oi_kit_inference_nn::Error> {
-        if !V::PHASE_FAILURE_AGREEMENT || !V::DESCRIPTOR_AGREEMENT {
-            return Err(oi_kit_inference_nn::Error::backend(
-                "prediction transport requires bounded descriptor and failure agreement",
-            ));
-        }
-        let group = self.agreement_group.ok_or_else(|| {
-            oi_kit_inference_nn::Error::backend(
-                "prediction transport has no retained session agreement group",
-            )
-        })?;
-        self.agreement
-            .agree_descriptor(
-                self.communication,
-                group,
-                self.phase,
-                ready,
-                descriptor,
-                self.executor,
-            )
-            .map_err(oi_kit_inference_nn::Error::backend_source)
-    }
-
-    fn publish(
-        &mut self,
-        value: B::Tensor,
-        owner: usize,
-    ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
-        let publication = self.publication.ok_or_else(|| {
-            oi_kit_inference_nn::Error::backend(
-                "prediction transport has no retained session publication group",
-            )
-        })?;
-        self.publisher
-            .publish(
-                self.communication,
-                value,
-                PartitionOutputPublication {
-                    group: publication.group,
-                    owner_rank: owner,
-                },
-                self.phase,
-                self.executor,
-            )
-            .map_err(oi_kit_inference_nn::Error::backend_source)
-    }
-
-    fn complete(&mut self, value: &B::Tensor) -> Result<(), oi_kit_inference_nn::Error> {
-        self.communication
-            .complete_execution_dependencies([value], self.executor)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }

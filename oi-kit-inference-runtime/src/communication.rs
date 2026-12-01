@@ -22,9 +22,7 @@ use oi_kit_inference_core::communication::{
 use std::{collections::BTreeSet, ops::Range};
 
 #[cfg(test)]
-use oi_kit_inference_core::{
-    checkpoint::TensorDtype, CollectiveGroupDescriptor, CompletionCancellationMode,
-};
+use oi_kit_inference_core::{checkpoint::TensorDtype, CompletionCancellationMode};
 use oi_kit_inference_core::{
     consensus::ConsensusTransport, CollectiveGroupId, ParallelAxis, ParallelRankTopology,
     ParallelTopology,
@@ -679,7 +677,7 @@ pub(crate) fn route_submission_waves(manifest: &CommunicationManifest) -> Vec<Ra
 /// [`prepare_communication_realization`].
 pub fn route_world_wave_proofs(manifest: &CommunicationManifest) -> Vec<bool> {
     let mut proofs = vec![false; manifest.routes().len()];
-    for wave in route_submission_waves(&manifest) {
+    for wave in route_submission_waves(manifest) {
         let mut members = vec![false; manifest.world_size()];
         for route in &manifest.routes()[wave.clone()] {
             members[route.source()] = true;

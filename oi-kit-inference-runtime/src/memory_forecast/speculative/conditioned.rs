@@ -146,7 +146,7 @@ impl ConditionedPredictionTopology {
             return Err(invalid("conditioned assistant dimensions must be positive"));
         }
         if let Some(c) = &b.convolution {
-            if c.taps == 0 || c.group_size == 0 || b.hidden % c.group_size != 0 {
+            if c.taps == 0 || c.group_size == 0 || !b.hidden.is_multiple_of(c.group_size) {
                 return Err(invalid("invalid conditioned block convolution"));
             }
         }

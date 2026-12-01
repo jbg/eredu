@@ -311,7 +311,7 @@ fn entries(parameters: &TargetParameters) -> Result<Vec<Entry>, String> {
                 }
                 for (physical, source) in ["indexer.q_proj", "indexer.k_proj"]
                     .into_iter()
-                    .zip(indexer_sources(&parameters)?)
+                    .zip(indexer_sources(parameters)?)
                 {
                     e.push(Entry::new(
                         format!("{p}.{physical}.weight"),

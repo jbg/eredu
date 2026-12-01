@@ -1195,24 +1195,15 @@ pub(super) fn lfm3_other_writes(g: &mut Builder, declaration: &crate::lfm3::Decl
         .as_mut()
         .expect("LFM3 readout");
     for (layer, scope) in declaration.blocks.iter().enumerate() {
-        for (present, boundary) in [(matches!(scope.mixer, M::Convolution(_)), "mixer")] {
-            if present {
-                let output_suffix = if boundary == "feed_forward" {
-                    "contribution"
-                } else {
-                    "output"
-                };
-                readout.other_writes.push(ComponentResidualWrite {
-                    input: Some(format!("model.layers.{layer}.{boundary}.input")),
-                    layer_index: layer,
-                    node_id: format!("decoder.layers.{layer}.{boundary}"),
-                    output: format!("model.layers.{layer}.{boundary}.{output_suffix}"),
-                    effective_output: format!(
-                        "model.layers.{layer}.{boundary}.{output_suffix}.effective"
-                    ),
-                    residual_scale: ComponentScalar::new(1.0),
-                });
-            }
+        if matches!(scope.mixer, M::Convolution(_)) {
+            readout.other_writes.push(ComponentResidualWrite {
+                input: Some(format!("model.layers.{layer}.mixer.input")),
+                layer_index: layer,
+                node_id: format!("decoder.layers.{layer}.mixer"),
+                output: format!("model.layers.{layer}.mixer.output"),
+                effective_output: format!("model.layers.{layer}.mixer.output.effective"),
+                residual_scale: ComponentScalar::new(1.0),
+            });
         }
     }
 }

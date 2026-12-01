@@ -24,7 +24,7 @@ pub(super) fn released(
         for p in spec.logical_parameters().map_err(|e| e.to_string())? {
             out.push(ReleasedTensor {
                 component: Component::Backbone,
-                key: checkpoint_parameter_name(&args, p.parameter.id.as_str())?,
+                key: checkpoint_parameter_name(args, p.parameter.id.as_str())?,
                 shape: p.shape,
                 affine_source_format: p.linear_format.cloned(),
                 integer: false,
@@ -112,7 +112,7 @@ pub(super) fn split(out: &mut Vec<SplitTensor>, declaration: &Declaration) -> Re
         }
         out.push(SplitTensor {
             source,
-            target: checkpoint_parameter_name(&args, slot.id.as_str())?,
+            target: checkpoint_parameter_name(args, slot.id.as_str())?,
             shape,
             encoding,
             transform,

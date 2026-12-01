@@ -26,6 +26,10 @@ use std::{
 
 static NEXT_EXECUTION_PLAN_TARGET_ID: AtomicU64 = AtomicU64::new(1);
 
+#[allow(
+    deprecated,
+    reason = "The replacement for fetch_update is unavailable on Rust 1.89"
+)]
 fn next_execution_plan_target_id() -> Result<u64, AutomaticPlanningError> {
     NEXT_EXECUTION_PLAN_TARGET_ID
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {

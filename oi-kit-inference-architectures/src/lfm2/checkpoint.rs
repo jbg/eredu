@@ -171,13 +171,13 @@ pub fn unit_recipes(
         gate_up_inputs.push(DerivedWeightRecipe::Concatenate {
             axis: 0,
             inputs: vec![
-                expert_source(store, &prefix, expert as i32, &["w1", "gate_proj"])?,
-                expert_source(store, &prefix, expert as i32, &["w3", "up_proj"])?,
+                expert_source(store, prefix, expert as i32, &["w1", "gate_proj"])?,
+                expert_source(store, prefix, expert as i32, &["w3", "up_proj"])?,
             ],
         });
         down_inputs.push(expert_source(
             store,
-            &prefix,
+            prefix,
             expert as i32,
             &["w2", "down_proj"],
         )?);
@@ -315,9 +315,9 @@ fn expert_recipes_for_bank(
         {
             return Err("split LFM2 experts cannot be lazily load-time quantized".into());
         }
-        let gate = expert_source(store, &prefix, expert as i32, &["w1", "gate_proj"])?;
-        let up = expert_source(store, &prefix, expert as i32, &["w3", "up_proj"])?;
-        let down = expert_source(store, &prefix, expert as i32, &["w2", "down_proj"])?;
+        let gate = expert_source(store, prefix, expert as i32, &["w1", "gate_proj"])?;
+        let up = expert_source(store, prefix, expert as i32, &["w3", "up_proj"])?;
+        let down = expert_source(store, prefix, expert as i32, &["w2", "down_proj"])?;
         recipes.insert(
             "gate_up_proj".into(),
             DerivedWeightRecipe::Stack {

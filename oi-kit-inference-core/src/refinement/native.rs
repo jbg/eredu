@@ -34,7 +34,7 @@ pub trait TextRefinementNative: TextGenerationBackend {
         canvas: &Token<Self>,
         canvas_shape: &[i32],
         feedback: Option<(&Logits<Self>, &[i32])>,
-    ) -> Result<(Token<Self>, Option<Token<Self>>), Self::Error>;
+    ) -> Result<crate::refinement::CanvasInputs<Token<Self>>, Self::Error>;
     /// Interprets one output row as causal next-token scores.
     fn block_causal_scores(
         backend: &Self,

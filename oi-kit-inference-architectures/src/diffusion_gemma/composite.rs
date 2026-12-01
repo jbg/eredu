@@ -751,7 +751,6 @@ where
     ) -> Result<crate::composite_execution::CompositeGroupInvocation, String> {
         use crate::composite_execution::{
             CompositeContinuationGeometry, CompositeGroupInvocation, CompositeGroupUse,
-            CompositeTensorCollective,
         };
         let active = {
             group == 1
@@ -812,11 +811,7 @@ where
         } else {
             None
         };
-        let collective_waves =
-            (|| -> Result<Option<Vec<Vec<CompositeTensorCollective>>>, String> {
-                let pipeline_stages = stage_units.len();
-                Ok((group == 0).then(|| vec![Vec::new(); pipeline_stages]))
-            })()?;
+        let collective_waves = (group == 0).then(|| vec![Vec::new(); stage_units.len()]);
         Ok(CompositeGroupInvocation {
             mode,
             boundary_sequence,

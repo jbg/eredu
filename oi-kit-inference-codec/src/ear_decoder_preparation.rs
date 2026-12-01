@@ -17,6 +17,12 @@ use oi_kit_inference_runtime::{LayeredTensorCohort, ParameterUnitMechanisms};
 
 use crate::ear_decoder::DecoderConfig;
 
+type LeasedDecoder<B, H, C> = BoundEarDecoder<
+    B,
+    <H as ParameterUnitMechanisms<B>>::UnitPolicy<DecoderUnit<<B as NeuralBackend>::Tensor>>,
+    C,
+>;
+
 /// Invalid component geometry or exact retained parameter contract.
 #[derive(Debug, thiserror::Error)]
 pub enum DecoderPreparationError {
@@ -74,13 +80,7 @@ impl PreparedDecoderBindings {
         context: &<B::Tensor as Tensor>::Context,
         mechanisms: &H,
         cohort: Option<C>,
-    ) -> Result<
-        (
-            BoundEarDecoder<B, H::UnitPolicy<DecoderUnit<B::Tensor>>, C>,
-            oi_kit_inference_runtime::LayerwiseModelMetadata,
-        ),
-        BackendFailure,
-    >
+    ) -> crate::ComponentBindingResult<LeasedDecoder<B, H, C>>
     where
         B: DistributedNeuralBackend
             + SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>

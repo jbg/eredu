@@ -5,6 +5,16 @@ use super::*;
 use crate::execution_control::NativeTextStateSession;
 use std::sync::Arc;
 
+type ContinuationErrorFor<B, C> =
+    TextContinuationError<<B as BackendProvider>::Error, <C as TokenFilterController>::Error>;
+type StartContinuationResult<B, C, S> = Result<
+    TextGenerationContinuation<B, C, S>,
+    ControlledTextGenerationError<
+        <B as BackendProvider>::Error,
+        <C as TokenFilterController>::Error,
+    >,
+>;
+
 /// Unforgeable identity of one continuation, distinct from its shared driver.
 #[derive(Clone)]
 pub struct TextContinuationIdentity(Arc<()>);
@@ -149,7 +159,7 @@ where
 
     /// Requires exact completion and delivery before snapshot composition.
     /// This does not establish the facade's semantic or lifecycle boundary.
-    pub fn require_quiescent(&self) -> Result<(), TextContinuationError<B::Error, C::Error>> {
+    pub fn require_quiescent(&self) -> Result<(), ContinuationErrorFor<B, C>> {
         if self.failed {
             return Err(TextContinuationError::Failed);
         }
@@ -195,10 +205,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
         prompt: S::Prompt,
         config: TextGenerationConfig,
         controller: C,
-    ) -> Result<
-        TextGenerationContinuation<B, C, S>,
-        ControlledTextGenerationError<B::Error, C::Error>,
-    > {
+    ) -> StartContinuationResult<B, C, S> {
         Ok(TextGenerationContinuation {
             owner: Arc::clone(&self.owner),
             identity: TextContinuationIdentity(Arc::new(())),
@@ -211,7 +218,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     fn validate<C: TokenFilterController>(
         &self,
         state: &TextGenerationContinuation<B, C, S>,
-    ) -> Result<(), TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<(), ContinuationErrorFor<B, C>> {
         if !Arc::ptr_eq(&self.owner, &state.owner) {
             return Err(TextContinuationError::IncompatibleDriver);
         }
@@ -225,8 +232,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     pub fn quiescent<'d, 's, C: TokenFilterController>(
         &'d mut self,
         state: &'s mut TextGenerationContinuation<B, C, S>,
-    ) -> Result<TextContinuationBoundary<'d, 's, B, C, S>, TextContinuationError<B::Error, C::Error>>
-    {
+    ) -> Result<TextContinuationBoundary<'d, 's, B, C, S>, ContinuationErrorFor<B, C>> {
         self.validate(state)?;
         state.require_quiescent()?;
         Ok(TextContinuationBoundary {
@@ -242,7 +248,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     pub fn advance<C: TokenFilterController>(
         &mut self,
         state: &mut TextGenerationContinuation<B, C, S>,
-    ) -> Result<Option<ControlledToken<B::Token>>, TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<Option<ControlledToken<B::Token>>, ContinuationErrorFor<B, C>> {
         self.validate(state)?;
         state.require_quiescent()?;
         // A caught unwind must not make a partially advanced machine resumable.
@@ -269,7 +275,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     pub fn advance_operation<C: TokenFilterController>(
         &mut self,
         state: &mut TextGenerationContinuation<B, C, S>,
-    ) -> Result<Option<TextAdvancement<B::Token>>, TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<Option<TextAdvancement<B::Token>>, ContinuationErrorFor<B, C>> {
         self.validate(state)?;
         state.require_quiescent()?;
         state.failed = true;
@@ -295,7 +301,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     pub fn advance_prefill<C: TokenFilterController>(
         &mut self,
         state: &mut TextGenerationContinuation<B, C, S>,
-    ) -> Result<bool, TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<bool, ContinuationErrorFor<B, C>> {
         self.validate(state)?;
         state.require_quiescent()?;
         state.failed = true;
@@ -351,7 +357,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     pub fn take_completed_step<C: TokenFilterController>(
         &mut self,
         state: &mut TextGenerationContinuation<B, C, S>,
-    ) -> Result<(), TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<(), ContinuationErrorFor<B, C>> {
         self.validate(state)?;
         let was_failed = state.failed;
         state.failed = true;
@@ -371,8 +377,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     pub fn take_completed_step<C: TokenFilterController>(
         &mut self,
         state: &mut TextGenerationContinuation<B, C, S>,
-    ) -> Result<Option<crate::capture::CapturedStep>, TextContinuationError<B::Error, C::Error>>
-    {
+    ) -> Result<Option<crate::capture::CapturedStep>, ContinuationErrorFor<B, C>> {
         self.validate(state)?;
         let was_failed = state.failed;
         state.failed = true;
@@ -612,7 +617,7 @@ where
     fn validate_boundary<C: TokenFilterController>(
         &self,
         state: &TextGenerationContinuation<B, C, S>,
-    ) -> Result<(), TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<(), ContinuationErrorFor<B, C>> {
         self.validate(state)?;
         state.require_quiescent()
     }
@@ -624,10 +629,8 @@ where
         &self,
         state: &TextGenerationContinuation<B, C, S>,
         saved: Option<&<S as NativeTextStateSession<B>>::NativeTextState>,
-    ) -> Result<
-        Option<crate::execution_control::SnapshotEstimate>,
-        TextContinuationError<B::Error, C::Error>,
-    > {
+    ) -> Result<Option<crate::execution_control::SnapshotEstimate>, ContinuationErrorFor<B, C>>
+    {
         self.validate_boundary(state)?;
         S::estimate_native_text_state(self.runtime, saved)
             .map_err(|error| ControlledTextGenerationError::Backend(error).into())
@@ -638,10 +641,7 @@ where
     pub fn capture_native_state<C: TokenFilterController>(
         &mut self,
         state: &TextGenerationContinuation<B, C, S>,
-    ) -> Result<
-        <S as NativeTextStateSession<B>>::NativeTextState,
-        TextContinuationError<B::Error, C::Error>,
-    > {
+    ) -> Result<<S as NativeTextStateSession<B>>::NativeTextState, ContinuationErrorFor<B, C>> {
         self.validate_boundary(state)?;
         S::capture_native_text_state(self.runtime)
             .map_err(|error| ControlledTextGenerationError::Backend(error).into())
@@ -653,10 +653,7 @@ where
         &mut self,
         state: &TextGenerationContinuation<B, C, S>,
         saved: &<S as NativeTextStateSession<B>>::NativeTextState,
-    ) -> Result<
-        <S as NativeTextStateSession<B>>::NativeTextState,
-        TextContinuationError<B::Error, C::Error>,
-    > {
+    ) -> Result<<S as NativeTextStateSession<B>>::NativeTextState, ContinuationErrorFor<B, C>> {
         self.validate_boundary(state)?;
         S::copy_native_text_state(self.runtime, saved)
             .map_err(|error| ControlledTextGenerationError::Backend(error).into())
@@ -669,7 +666,7 @@ where
         &mut self,
         state: &TextGenerationContinuation<B, C, S>,
         slot: &mut <S as NativeTextStateSession<B>>::NativeTextState,
-    ) -> Result<(), TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<(), ContinuationErrorFor<B, C>> {
         self.validate_boundary(state)?;
         S::exchange_native_text_state(self.runtime, slot)
             .map_err(|error| ControlledTextGenerationError::Backend(error).into())
@@ -690,7 +687,7 @@ where
         &mut self,
         other: &mut TextGenerationContinuation<B, C, S>,
         native: &mut <S as NativeTextStateSession<B>>::NativeTextState,
-    ) -> Result<(), TextContinuationError<B::Error, C::Error>> {
+    ) -> Result<(), ContinuationErrorFor<B, C>> {
         if !Arc::ptr_eq(&self.state.owner, &other.owner) {
             return Err(TextContinuationError::IncompatibleDriver);
         }

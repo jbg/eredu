@@ -152,7 +152,7 @@ pub(crate) fn gguf_plan(declaration: &super::Declaration) -> Result<GgufCheckpoi
                 }
             } else {
                 tensors.push(gguf_tensor(
-                    gguf_parameter_name(name, &configured)?,
+                    gguf_parameter_name(name, configured)?,
                     declaration.shape,
                     if declaration.linear_format.is_some()
                         && declaration.role == LogicalParameterRole::LinearWeight

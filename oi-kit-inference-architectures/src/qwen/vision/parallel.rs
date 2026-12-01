@@ -196,14 +196,14 @@ impl VisionStaticSelection {
 
     /// Complete-model merger widths from the same checked native construction geometry.
     pub fn unsharded_merger_intermediates(&self) -> Result<Vec<i32>, ParallelPlanError> {
-        Ok((0..=self.declaration.config().deepstack_layer_count())
+        (0..=self.declaration.config().deepstack_layer_count())
             .map(|index| {
                 self.declaration
                     .merger(index)
                     .map(|(_, [up, _])| up.output)
                     .map_err(invalid)
             })
-            .collect::<Result<_, _>>()?)
+            .collect::<Result<_, _>>()
     }
 
     /// Resolves complete native resources from selected canonical parameter groups.

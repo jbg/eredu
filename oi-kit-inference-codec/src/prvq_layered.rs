@@ -433,21 +433,18 @@ pub(crate) fn declared_parameters(
     let graph = quantizer_graph(geometry)?;
     let layout = ExecutionUnitLayout::new(&graph, vec![1; geometry.depth])?;
     let mut owned = Vec::with_capacity(geometry.depth);
-    for depth in 0..geometry.depth {
+    for (depth, codebook) in declaration.codebooks[..geometry.depth].iter().enumerate() {
         let spec = ParameterGroupSpec::partitioned(
             format!("{prefix}.codebook.{depth}"),
             ParameterRole::Channels,
             geometry.channels as usize,
-            oi_kit_inference_runtime::logical_parameter_members(
-                &declaration.codebooks[depth],
-                |parameter| {
-                    if parameter.parameter.id == declaration.codebooks[depth].means().id {
-                        MemberSharding::Partitioned { axis: 1 }
-                    } else {
-                        MemberSharding::Replicated
-                    }
-                },
-            )?,
+            oi_kit_inference_runtime::logical_parameter_members(codebook, |parameter| {
+                if parameter.parameter.id == codebook.means().id {
+                    MemberSharding::Partitioned { axis: 1 }
+                } else {
+                    MemberSharding::Replicated
+                }
+            })?,
         )?;
         owned.push(OwnedParameterGroupSpec::new(
             ParameterGroupOwner::execution_unit(

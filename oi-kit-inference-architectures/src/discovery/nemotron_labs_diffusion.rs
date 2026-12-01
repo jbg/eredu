@@ -130,7 +130,7 @@ pub(super) fn describe(g: &mut Builder, config: &FamilyConfig) {
             &block,
             ArchitectureNodeKind::Encoder,
             Some("vision"),
-            Some(&root),
+            Some(root),
             Some(width),
         );
         g.get_mut(&block).layer_index = Some(layer);

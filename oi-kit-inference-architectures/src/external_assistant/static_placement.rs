@@ -35,9 +35,7 @@ impl TargetStaticDescription {
                 .map_err(|error| error.to_string());
         }
         match crate::replicated_text::composite_config(plan).map_err(|e| e.to_string())? {
-            Some(crate::replicated_text::CompositeConfig::Muse(args)) => {
-                Ok(Some(Self::muse(&args)))
-            }
+            Some(crate::replicated_text::CompositeConfig::Muse(args)) => Ok(Some(Self::muse(args))),
             _ => Ok(None),
         }
     }

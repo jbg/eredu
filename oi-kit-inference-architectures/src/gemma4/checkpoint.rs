@@ -368,7 +368,7 @@ pub(crate) fn shared_safetensors_plan(
             common.extend(
                 matrix_for_linear_format(
                     &source,
-                    (&source != &target).then_some(target),
+                    (source != target).then_some(target),
                     parameter.shape,
                     format.encoding(),
                     None,

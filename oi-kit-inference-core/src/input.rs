@@ -772,6 +772,81 @@ fn decode_dtype(cursor: &mut WordCursor<'_>) -> Result<TensorDtype, PreparedInpu
     }
 }
 
+/// Mechanism for describing native prepared tensors and reading bounded metadata.
+///
+/// Architecture admission owns which metadata values are semantically relevant.
+/// Implementations expose only tensor identity and evaluation of the small integer
+/// or Boolean arrays requested by that admission logic.
+pub trait PreparedInputInspector<Tensor> {
+    /// Returns the portable identity of a native tensor.
+    fn identity(&self, tensor: &Tensor) -> Result<InputTensorIdentity, PreparedInputError>;
+
+    /// Reads an evaluated signed-integer metadata tensor in row-major order.
+    fn i32_values(&self, tensor: &Tensor) -> Result<Vec<i32>, CapabilityError>;
+
+    /// Reads original token IDs in row-major order, preserving unsigned IDs.
+    fn token_ids(&self, tensor: &Tensor) -> Result<Vec<u32>, crate::BackendFailure> {
+        self.i32_values(tensor)
+            .map_err(crate::BackendFailure::from_error)?
+            .into_iter()
+            .map(|id| u32::try_from(id).map_err(crate::BackendFailure::from_error))
+            .collect()
+    }
+
+    /// Reads an evaluated Boolean metadata tensor in row-major order.
+    fn bool_values(&self, tensor: &Tensor) -> Result<Vec<bool>, CapabilityError>;
+}
+
+impl<T> PreparedInputInspector<T> for &dyn PreparedInputInspector<T> {
+    fn identity(&self, tensor: &T) -> Result<InputTensorIdentity, PreparedInputError> {
+        (**self).identity(tensor)
+    }
+
+    fn i32_values(&self, tensor: &T) -> Result<Vec<i32>, CapabilityError> {
+        (**self).i32_values(tensor)
+    }
+
+    fn token_ids(&self, tensor: &T) -> Result<Vec<u32>, crate::BackendFailure> {
+        (**self).token_ids(tensor)
+    }
+
+    fn bool_values(&self, tensor: &T) -> Result<Vec<bool>, CapabilityError> {
+        (**self).bool_values(tensor)
+    }
+}
+
+/// Native metadata and slicing for a prepared token tensor.
+pub trait PlainTextTokens<T>: crate::BackendProvider {
+    /// Converts the exact admitted host token IDs to an owned tensor.
+    fn materialize_tokens(&self, ids: &[u32]) -> Result<T, Self::Error>;
+
+    /// Side-effect-free metadata inspection for the token tensor.
+    fn token_identity(tokens: &T) -> Result<InputTensorIdentity, PreparedInputError>;
+
+    /// Length of a rank-two prepared token tensor, when supported.
+    fn token_count(tokens: &T) -> Option<usize>;
+
+    /// Splits an already admitted token tensor at the selected position.
+    fn split_tokens(&self, tokens: &T, at: std::num::NonZeroUsize) -> Result<(T, T), Self::Error>;
+}
+
+/// Native conversion of committed tokens into the exact input tensor for another invocation.
+pub trait CommittedTokenTensors: crate::TextGenerationBackend {
+    /// A retained token from a finalized block.
+    type BlockToken;
+    /// The native tensor accepted by token input parts.
+    type TokenTensor;
+
+    /// Concatenates token values into a single batch in the supplied position order.
+    fn concatenate_committed_tokens(
+        &self,
+        tokens: &[Self::BlockToken],
+    ) -> Result<Self::TokenTensor, Self::Error>;
+
+    /// Shapes one committed decode token as a single batch of length one.
+    fn decode_token_tensor(&self, token: Self::Token) -> Result<Self::TokenTensor, Self::Error>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -899,79 +974,4 @@ mod tests {
             })
         ));
     }
-}
-
-/// Mechanism for describing native prepared tensors and reading bounded metadata.
-///
-/// Architecture admission owns which metadata values are semantically relevant.
-/// Implementations expose only tensor identity and evaluation of the small integer
-/// or Boolean arrays requested by that admission logic.
-pub trait PreparedInputInspector<Tensor> {
-    /// Returns the portable identity of a native tensor.
-    fn identity(&self, tensor: &Tensor) -> Result<InputTensorIdentity, PreparedInputError>;
-
-    /// Reads an evaluated signed-integer metadata tensor in row-major order.
-    fn i32_values(&self, tensor: &Tensor) -> Result<Vec<i32>, CapabilityError>;
-
-    /// Reads original token IDs in row-major order, preserving unsigned IDs.
-    fn token_ids(&self, tensor: &Tensor) -> Result<Vec<u32>, crate::BackendFailure> {
-        self.i32_values(tensor)
-            .map_err(crate::BackendFailure::from_error)?
-            .into_iter()
-            .map(|id| u32::try_from(id).map_err(crate::BackendFailure::from_error))
-            .collect()
-    }
-
-    /// Reads an evaluated Boolean metadata tensor in row-major order.
-    fn bool_values(&self, tensor: &Tensor) -> Result<Vec<bool>, CapabilityError>;
-}
-
-impl<T> PreparedInputInspector<T> for &dyn PreparedInputInspector<T> {
-    fn identity(&self, tensor: &T) -> Result<InputTensorIdentity, PreparedInputError> {
-        (**self).identity(tensor)
-    }
-
-    fn i32_values(&self, tensor: &T) -> Result<Vec<i32>, CapabilityError> {
-        (**self).i32_values(tensor)
-    }
-
-    fn token_ids(&self, tensor: &T) -> Result<Vec<u32>, crate::BackendFailure> {
-        (**self).token_ids(tensor)
-    }
-
-    fn bool_values(&self, tensor: &T) -> Result<Vec<bool>, CapabilityError> {
-        (**self).bool_values(tensor)
-    }
-}
-
-/// Native metadata and slicing for a prepared token tensor.
-pub trait PlainTextTokens<T>: crate::BackendProvider {
-    /// Converts the exact admitted host token IDs to an owned tensor.
-    fn materialize_tokens(&self, ids: &[u32]) -> Result<T, Self::Error>;
-
-    /// Side-effect-free metadata inspection for the token tensor.
-    fn token_identity(tokens: &T) -> Result<InputTensorIdentity, PreparedInputError>;
-
-    /// Length of a rank-two prepared token tensor, when supported.
-    fn token_count(tokens: &T) -> Option<usize>;
-
-    /// Splits an already admitted token tensor at the selected position.
-    fn split_tokens(&self, tokens: &T, at: std::num::NonZeroUsize) -> Result<(T, T), Self::Error>;
-}
-
-/// Native conversion of committed tokens into the exact input tensor for another invocation.
-pub trait CommittedTokenTensors: crate::TextGenerationBackend {
-    /// A retained token from a finalized block.
-    type BlockToken;
-    /// The native tensor accepted by token input parts.
-    type TokenTensor;
-
-    /// Concatenates token values into a single batch in the supplied position order.
-    fn concatenate_committed_tokens(
-        &self,
-        tokens: &[Self::BlockToken],
-    ) -> Result<Self::TokenTensor, Self::Error>;
-
-    /// Shapes one committed decode token as a single batch of length one.
-    fn decode_token_tensor(&self, token: Self::Token) -> Result<Self::TokenTensor, Self::Error>;
 }

@@ -1052,6 +1052,9 @@ pub trait BindModelSources<B: ModelLoadingBackend> {
 pub type LoadedModelFor<B, P, S> =
     <<S as ModelSourcePreparation<P>>::Prepared as BindModelSources<B>>::Model;
 
+type PreparedLoadResult<B, P, S> =
+    Result<PreparedModel<LoadedModelFor<B, P, S>>, ModelLoadError<<B as BackendProvider>::Error>>;
+
 /// Portable source preparation paired with opaque native placement.
 #[derive(Debug, Clone)]
 pub struct SelectedModelBinding<S, N> {
@@ -1230,7 +1233,7 @@ pub fn load_model<B: ModelLoadingBackend, P, A>(
     artifact: impl AsRef<Path>,
     resolver: &impl ModelConfigurationResolver<ArtifactPlan = P>,
     options: ModelLoadOptions<A::Request, B::LoadPlacement>,
-) -> Result<PreparedModel<LoadedModelFor<B, P, A::SourcePreparation>>, ModelLoadError<B::Error>>
+) -> PreparedLoadResult<B, P, A::SourcePreparation>
 where
     P: Clone + std::fmt::Debug,
     A: DirectLoadFacts<Mechanisms = B::LoadMechanisms>
@@ -1252,7 +1255,7 @@ pub fn prepare_inspected_model<B: ModelLoadingBackend, P, A>(
     backend: &B,
     inspection: ArtifactInspection<P>,
     options: ModelLoadOptions<A::Request, B::LoadPlacement>,
-) -> Result<PreparedModel<LoadedModelFor<B, P, A::SourcePreparation>>, ModelLoadError<B::Error>>
+) -> PreparedLoadResult<B, P, A::SourcePreparation>
 where
     P: Clone + std::fmt::Debug,
     A: DirectLoadFacts<Mechanisms = B::LoadMechanisms>
@@ -1299,7 +1302,7 @@ where
 pub fn prepare_selected_model<B: ModelLoadingBackend, P, S>(
     backend: &B,
     selected: SelectedModelPreparation<B, P, S>,
-) -> Result<PreparedModel<LoadedModelFor<B, P, S>>, ModelLoadError<B::Error>>
+) -> PreparedLoadResult<B, P, S>
 where
     P: Clone + std::fmt::Debug,
     S: ModelSourcePreparation<P, Prepared: BindModelSources<B>>,
@@ -1430,6 +1433,9 @@ pub trait TextSessionLifecycle<B: BackendProvider>: BackendSession<B> {
         Ok(Default::default())
     }
 }
+
+type SampledTokenSubmission<B> =
+    Submission<<B as TextGenerationBackend>::Token, <B as TextGenerationBackend>::TextCompletion>;
 
 /// One submission produced by the selected backend session.
 pub type SessionSubmission<B, S> =
@@ -1660,9 +1666,10 @@ pub struct TextGenerationConfig {
 /// Bounds the number of prompt tokens processed together when the selected
 /// backend and request support incremental prefill. Architecture-required
 /// invocation limits apply even without a caller-imposed bound.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Default)]
 pub enum PrefillChunkPolicy {
     /// Selects a chunk for the request using installed execution and memory facts.
+    #[default]
     Automatic,
     /// Selects a chunk while reserving these bytes in each physical memory pool.
     AutomaticWithReserve {
@@ -1673,12 +1680,6 @@ pub enum PrefillChunkPolicy {
     Unchunked,
     /// Process at most this many tokens in each eligible prefill pass.
     Bounded(std::num::NonZeroUsize),
-}
-
-impl Default for PrefillChunkPolicy {
-    fn default() -> Self {
-        Self::Automatic
-    }
 }
 
 impl PrefillChunkPolicy {
@@ -2076,7 +2077,7 @@ pub trait CausalTextSession<B: BackendProvider, Prompt, Token, State>: BackendSe
         _prompt: Prompt,
         _domain: Option<crate::capture::CaptureTokenDomain<'_>>,
         _state: &mut State,
-    ) -> Result<Submission<Self::Output, Self::Completion>, TextOperationError<B::Error>> {
+    ) -> Result<SessionSubmission<B, Self>, TextOperationError<B::Error>> {
         Err(TextOperationPolicyError::UnsupportedCausalSubmission.into())
     }
 
@@ -2087,7 +2088,7 @@ pub trait CausalTextSession<B: BackendProvider, Prompt, Token, State>: BackendSe
         _token: Token,
         _domain: Option<crate::capture::CaptureTokenDomain<'_>>,
         _state: &mut State,
-    ) -> Result<Submission<Self::Output, Self::Completion>, TextOperationError<B::Error>> {
+    ) -> Result<SessionSubmission<B, Self>, TextOperationError<B::Error>> {
         Err(TextOperationPolicyError::UnsupportedCausalSubmission.into())
     }
 
@@ -2096,7 +2097,7 @@ pub trait CausalTextSession<B: BackendProvider, Prompt, Token, State>: BackendSe
         &mut self,
         _backend: &B,
         _state: &mut State,
-    ) -> Result<Submission<Self::Output, Self::Completion>, TextOperationError<B::Error>> {
+    ) -> Result<SessionSubmission<B, Self>, TextOperationError<B::Error>> {
         Err(TextOperationPolicyError::UnsupportedContinuation.into())
     }
 }
@@ -2156,7 +2157,7 @@ pub trait TextOperationDriver<B: TextGenerationBackend>: BackendSession<B> + Siz
         _submission: SessionSubmission<B, Self>,
         _filter: &TokenFilter,
         _state: &mut Self::TextGenerationState,
-    ) -> Result<Submission<B::Token, B::TextCompletion>, TextOperationError<B::Error>> {
+    ) -> Result<SampledTokenSubmission<B>, TextOperationError<B::Error>> {
         Err(TextOperationPolicyError::UnsupportedCausalSubmission.into())
     }
 
@@ -3050,6 +3051,11 @@ pub trait TextMediaNative<B: TextGenerationBackend>: TextSessionNative<B> {
     fn begin_processor(&self) -> Result<Self::ProcessorScope, B::Error>;
 }
 
+type SharedProgressSubmission<B> = Submission<
+    <<<B as SharedTextNative>::Native as TextSessionNative<B>>::TextValues as NativeTextValues>::Scores,
+    <<B as SharedTextNative>::Native as TextSessionNative<B>>::Completion,
+>;
+
 /// Native values borrowed by the portable shared-target text driver.
 pub trait SharedTextNative: TextGenerationBackend {
     /// Placement, submission, and retirement mechanisms for text.
@@ -3068,10 +3074,7 @@ pub trait SharedTextNative: TextGenerationBackend {
 
     /// Combines the exact model fence with completion of the retained progress value.
     fn finish_shared_progress(
-        submission: Submission<
-            <<Self::Native as TextSessionNative<Self>>::TextValues as NativeTextValues>::Scores,
-            <Self::Native as TextSessionNative<Self>>::Completion,
-        >,
+        submission: SharedProgressSubmission<Self>,
     ) -> Result<Self::TextCompletion, Self::Error>;
 }
 

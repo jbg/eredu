@@ -654,7 +654,7 @@ where
                     return Err(Error::backend("invalid DFlash2 raw projection geometry"));
                 }
                 let (ids, unary) =
-                    selector.prepare_candidates::<B>(raw, 0.1767766952966369, 20., context)?;
+                    selector.prepare_candidates::<B>(raw, 0.176_776_69, 20., context)?;
                 Ok(MuseAssistantProposal::DFlash2 {
                     hidden: states.clone(),
                     ids,

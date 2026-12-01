@@ -158,7 +158,6 @@ impl<R: 'static, N, G> TextSessionDriver<R, N, G> {
             .as_mut();
         let mut executor = SharedBackboneExecutor::<M>::new(model, transaction.capacity());
         let result = transaction.commit_target_token(&mut executor, token, context);
-        drop(executor);
         let result = result
             .map_err(|error| {
                 B::Error::from(oi_kit_inference_core::BackendFailure::from_error(error))

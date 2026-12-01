@@ -660,7 +660,7 @@ pub fn layer_parameter_groups(
             .dense(layer)
             .map_err(|error| invalid(error.to_string()))?;
         groups.push(
-            super::text::specs::dense_parameter_group(&prefix, &projections)
+            super::text::specs::dense_parameter_group(&prefix, projections)
                 .map_err(|error| invalid(error.to_string()))?,
         );
     }

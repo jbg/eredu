@@ -12,7 +12,7 @@ pub(in crate::discovery) fn declare(g: &mut Builder, args: &crate::inkling::Mode
     let statics = &args.pinned().ordinary;
     let embedding_weight = statics.embedding_spec().weight.id.to_string();
     let readout_weight = statics.output_projection_spec().weight.id.to_string();
-    let source_gain = super::super::declared_normalization(&source_norm_spec)
+    let source_gain = super::super::declared_normalization(source_norm_spec)
         .gain
         .expect("declared embedding normalization");
     let chain_prefix = prediction.chain_norm.as_ref().map(|spec| {
@@ -322,7 +322,7 @@ pub(in crate::discovery) fn declare(g: &mut Builder, args: &crate::inkling::Mode
                             ),
                             scale: ComponentScalar::new(1.0),
                             normalization: Some(super::super::declared_normalization(
-                                &source_norm_spec,
+                                source_norm_spec,
                             )),
                         },
                         normalization: super::super::declared_normalization(
