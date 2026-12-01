@@ -29,7 +29,10 @@ def metal_version(banner):
 
 
 def main():
+    workspace = Path.cwd().resolve()
     native = {
+        # CMake and Ninja persist absolute source and build paths.
+        "workspace": os.path.normcase(str(workspace)),
         "system": platform.system(),
         "machine": platform.machine(),
         "image": os.environ.get("ImageVersion", "local"),
@@ -66,7 +69,7 @@ def main():
                                     "libblas", "liblapack", "libopenblas")))
     native_id = digest(native)
     rust_id = digest(output("rustc", "-vV"))
-    root = (Path.cwd() / ".native-build" / native_id).as_posix()
+    root = (workspace / ".native-build" / native_id).as_posix()
     with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
         stream.write(f"native={native_id}\nrust={rust_id}\n")
     with open(os.environ["GITHUB_ENV"], "a") as stream:
