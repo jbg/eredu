@@ -581,6 +581,9 @@ pub struct RelativeAttentionInput<'a, T> {
     pub profiles: &'a T,
     /// Optional zero-value sink logits shaped `[batch, heads, query_tokens, 1]`.
     pub sinks: Option<&'a T>,
+    /// Optional FP32 output gate logits in query layout. Each FP32 value
+    /// reduction is multiplied by the ordered sigmoid of its gate logit.
+    pub output_gate_logits: Option<&'a T>,
     /// Score multiplier applied to dot products.
     pub scale: f32,
     /// Score and probability rounding boundaries.
@@ -621,6 +624,12 @@ impl<T: Tensor> RelativeAttentionInput<'_, T> {
             || self
                 .sinks
                 .is_some_and(|sinks| sinks.shape() != [query[0], query[1], query[2], 1])
+            || self.output_gate_logits.is_some_and(|gate| {
+                gate.shape() != query
+                    || gate.element_type() != Some(TensorElementType::F32)
+                    || self.queries.element_type() != Some(TensorElementType::F32)
+                    || self.values.element_type() != Some(TensorElementType::F32)
+            })
             || !self.scale.is_finite()
             || self.scale <= 0.0
             || self.query_offset < 0
@@ -637,6 +646,15 @@ impl<T: Tensor> RelativeAttentionInput<'_, T> {
             )));
         }
         Ok(())
+    }
+
+    /// Applies the output gate to a completed value reduction when it is not
+    /// already fused into that reduction.
+    pub fn apply_output_gate(&self, values: T, context: &T::Context) -> Result<T, Error> {
+        match self.output_gate_logits {
+            Some(logits) => T::ordered_f32_sigmoid_product(logits, &values, context),
+            None => Ok(values),
+        }
     }
 }
 
@@ -682,6 +700,8 @@ pub enum ParameterStorageLayout {
     Canonical,
     /// Contiguous transposed storage exposed through a logical matrix view.
     TransposedMatrix,
+    /// Row projection whose immutable weight may also have a budgeted prefill layout.
+    ProjectionRows,
 }
 
 /// Complete logical declaration for one parameter slot.
@@ -701,6 +721,8 @@ pub struct ParameterSpec {
     pub linear_companion_of: Option<ParameterId>,
     /// Exact independent row-block origins of this primary linear weight.
     pub linear_row_layout: LinearRowLayout,
+    /// The NVFP4 outer factor multiplies the decoded block value.
+    pub nvfp4_outer_factor: bool,
     /// Backend-selected immutable storage preference; never changes logical values.
     pub storage_layout: ParameterStorageLayout,
 }
@@ -716,6 +738,7 @@ impl ParameterSpec {
             linear_companion: None,
             linear_companion_of: None,
             linear_row_layout: LinearRowLayout::Contiguous,
+            nvfp4_outer_factor: false,
             storage_layout: ParameterStorageLayout::Canonical,
         })
     }
@@ -749,6 +772,8 @@ pub struct ParameterMetadata {
     pub linear_companion_of: Option<ParameterId>,
     /// Exact independent row-block origins retained from construction.
     pub linear_row_layout: LinearRowLayout,
+    /// The NVFP4 outer factor multiplies the decoded block value.
+    pub nvfp4_outer_factor: bool,
     /// Backend-selected immutable storage preference; never changes logical values.
     pub storage_layout: ParameterStorageLayout,
 }
@@ -764,6 +789,7 @@ impl ParameterMetadata {
             linear_companion: spec.linear_companion,
             linear_companion_of: spec.linear_companion_of.clone(),
             linear_row_layout: spec.linear_row_layout,
+            nvfp4_outer_factor: spec.nvfp4_outer_factor,
             storage_layout: spec.storage_layout,
         }
     }
@@ -967,6 +993,16 @@ pub struct LinearFormatSpec {
     row_layout: LinearRowLayout,
     arithmetic: LinearArithmetic,
     exact_zero_inputs: bool,
+    nvfp4_outer_factor: bool,
+}
+
+/// FP32 reduction of scaled 32-element integer dots for Q8_0 projections.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum Q8BlockReduction {
+    /// One FP32 FMA per block in ascending input order.
+    Serial,
+    /// Four independent lanes for even blocks and four for odd blocks.
+    Pairs,
 }
 
 /// Floating affine arithmetic retained independently of physical weight encoding.
@@ -987,12 +1023,19 @@ pub enum LinearArithmetic {
     /// a complete FP32 affine result before returning activation precision.
     /// Other physical encodings retain their native projection reduction.
     ChannelMajorAffine,
-    /// Packed Q8_0 integer dots with separate four-lane FP32 accumulators
-    /// for even and odd blocks. Bias is applied after the dot.
-    Q8BlockPairs,
+    /// Quantize FP32 activations to Q8 and apply bias after the packed dot.
+    Q8Blocks(Q8BlockReduction),
 }
 
 impl LinearArithmetic {
+    /// Ordered Q8 activation and weight contraction required by this projection.
+    pub const fn q8_reduction(self) -> Option<Q8BlockReduction> {
+        match self {
+            Self::Q8Blocks(reduction) => Some(reduction),
+            _ => None,
+        }
+    }
+
     /// Requested input conversion, if this policy is an ordinary native projection.
     pub const fn compute_element(self) -> Option<TensorElementType> {
         match self {
@@ -1031,6 +1074,20 @@ impl LinearFormatSpec {
         Ok(self)
     }
 
+    /// Applies the FP32 outer factor after the E2M1 value and E4M3 block scale.
+    /// NVFP4 with a direct scale combines block and global scales first.
+    pub fn with_nvfp4_outer_factor(mut self, enabled: bool) -> Result<Self, Error> {
+        if enabled && self.format != LinearFormat::NvFp4 {
+            return Err(Error::backend("outer factor requires NVFP4"));
+        }
+        self.nvfp4_outer_factor = enabled;
+        Ok(self)
+    }
+
+    /// Whether to apply the independent factor after block dequantization.
+    pub const fn nvfp4_outer_factor(&self) -> bool {
+        self.nvfp4_outer_factor
+    }
     /// Retained affine arithmetic, independently of physical weight encoding.
     pub const fn arithmetic(&self) -> LinearArithmetic {
         self.arithmetic
@@ -1070,6 +1127,7 @@ impl LinearFormatSpec {
             row_layout: LinearRowLayout::Contiguous,
             arithmetic: LinearArithmetic::Native,
             exact_zero_inputs: false,
+            nvfp4_outer_factor: false,
         };
         spec.validate()?;
         Ok(spec)
@@ -1104,6 +1162,7 @@ impl LinearFormatSpec {
             row_layout: LinearRowLayout::Contiguous,
             arithmetic: LinearArithmetic::Native,
             exact_zero_inputs: false,
+            nvfp4_outer_factor: false,
         };
         spec.validate()?;
         Ok(spec)
@@ -1129,6 +1188,7 @@ impl LinearFormatSpec {
             row_layout: LinearRowLayout::Contiguous,
             arithmetic: LinearArithmetic::Native,
             exact_zero_inputs: false,
+            nvfp4_outer_factor: false,
         };
         spec.validate()?;
         Ok(spec)
@@ -1150,6 +1210,7 @@ impl LinearFormatSpec {
             row_layout: LinearRowLayout::Contiguous,
             arithmetic: LinearArithmetic::Native,
             exact_zero_inputs: false,
+            nvfp4_outer_factor: false,
         };
         spec.validate()?;
         Ok(spec)
@@ -1190,7 +1251,7 @@ impl LinearFormatSpec {
     /// Validates that companion cardinality matches the physical encoding.
     pub fn validate(&self) -> Result<(), Error> {
         self.format.validate().map_err(Error::backend)?;
-        if self.arithmetic == LinearArithmetic::Q8BlockPairs
+        if self.arithmetic.q8_reduction().is_some()
             && !matches!(
                 self.format,
                 LinearFormat::GgufIQuant {
@@ -1200,7 +1261,7 @@ impl LinearFormatSpec {
             )
         {
             return Err(Error::backend(
-                "paired integer dots require little-endian Q8_0 weights",
+                "ordered integer dots require little-endian Q8_0 weights",
             ));
         }
         if self.row_layout != LinearRowLayout::Contiguous
@@ -1560,6 +1621,18 @@ pub struct NormalizationConstructionSpec {
     pub scale: NormalizationScale,
 }
 
+/// Reduction and scaling order for clipping a row to an L2 norm threshold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum L2ClipArithmetic {
+    /// Blocked sum of rounded squares, followed by threshold divided by norm plus epsilon.
+    Blocked,
+    /// Four independent sums, merged left to right, then a scalar tail.
+    /// Multiply the rounded inverse norm by the threshold.
+    FourLane,
+    /// Serial sum of rounded squares with the same reciprocal scaling.
+    Serial,
+}
+
 /// FP32 RMS reduction traversal, independent of parameter storage.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Default)]
 pub enum NormalizationReduction {
@@ -1572,8 +1645,12 @@ pub enum NormalizationReduction {
     EightLaneInputPrecision,
     /// Channel-major `[batch, time, channel]` traversal. Complete sixteen-row
     /// blocks use one cascaded sum per row; remaining rows use four interleaved
-    /// cascaded sums. Singleton axes retain contiguous reduction.
-    ChannelMajor,
+    /// cascaded sums. A feature axis split into multiple logical heads uses
+    /// four interleaved sums for every row. Singleton axes retain contiguous reduction.
+    ChannelMajor {
+        /// The source channel axis contains multiple independently normalized heads.
+        grouped_channels: bool,
+    },
 }
 
 /// Reduction and affine-rounding policy for final-axis layer normalization.
@@ -1623,7 +1700,7 @@ impl NormalizationConstructionSpec {
         self.reduction = reduction;
         if matches!(
             reduction,
-            NormalizationReduction::ChannelMajor | NormalizationReduction::Cascaded
+            NormalizationReduction::ChannelMajor { .. } | NormalizationReduction::Cascaded
         ) {
             self.groups = Some(1);
         }
@@ -1649,7 +1726,7 @@ impl NormalizationConstructionSpec {
                 && (self.groups.is_some() || offset.is_some()))
             || (matches!(
                 self.reduction,
-                NormalizationReduction::ChannelMajor | NormalizationReduction::Cascaded
+                NormalizationReduction::ChannelMajor { .. } | NormalizationReduction::Cascaded
             ) && self.groups != Some(1))
             || self
                 .groups
@@ -2073,6 +2150,15 @@ pub trait LinearOperator<T: Tensor>: Clone + Debug + Parameterized<T> {
         } else {
             Ok(())
         }
+    }
+
+    /// Returns the only parameter input of a replayable, lazy projection.
+    ///
+    /// A backend may certify this binding if the complete forward uses only
+    /// the input, this parameter and immutable graph constants. Host evaluation
+    /// and mutable operator state are incompatible with this binding.
+    fn fixed_shape_replay_weight(&self, _input: &T, _context: &T::Context) -> Option<&T> {
+        None
     }
 
     /// Applies the projection without host materialization.
@@ -3261,31 +3347,11 @@ impl GatedProductPolicy {
             return Err(Error::backend("gate and up projection dtypes differ"));
         }
         let activated = if self.ordered_f32_softcaps {
-            if dtype != TensorElementType::F32 || gate.shape() != up.shape() {
-                return Err(Error::backend(
-                    "ordered softcaps require matching FP32 projections",
-                ));
-            }
-            let gate_inverse = gate_cap.recip();
-            let up_inverse = up_cap.recip();
-            let mut values = gate.to_f32_vec(context)?;
-            for (gate, up) in values.iter_mut().zip(up.to_f32_vec(context)?) {
-                let raw = *gate;
-                let capped_gate = (raw * gate_inverse).tanh() * gate_cap;
-                let capped_up = (up * up_inverse).tanh() * up_cap;
-                *gate = (capped_gate * arithmetic::ordered_f32::scalar_sigmoid(raw)) * capped_up;
-            }
-            B::Tensor::from_f32_slice(&values, gate.shape(), context)?
+            B::Tensor::ordered_f32_softcapped_silu(gate, up, gate_cap, up_cap, context)?
         } else {
-            let gate = gate.cast_float(TensorElementType::F32, context)?;
-            let up = up.cast_float(TensorElementType::F32, context)?;
-            let cap = |tensor: &B::Tensor, bound: f32| {
-                arithmetic::ordered_f32::divided_tanh_cap(tensor, bound, context)
-            };
-            cap(&gate, gate_cap)?
-                .multiply(&B::sigmoid(gate, context)?, context)?
-                .multiply(&cap(&up, up_cap)?, context)?
-                .cast_float(dtype, context)?
+            let (gate, up) =
+                arithmetic::softcapped_silu_factors::<B>(gate, up, gate_cap, up_cap, context)?;
+            gate.multiply(&up, context)?.cast_float(dtype, context)?
         };
         if self.gguf_q8_down_input {
             arithmetic::gguf_q8_dot_input(&activated, context)
@@ -3372,6 +3438,13 @@ pub trait GroupSelectionOperator<T: Tensor>: Clone + Debug + Parameterized<T> {
         Err(Error::backend(
             "pre-dispatch routing interventions are unsupported",
         ))
+    }
+
+    /// Certifies that ordinary selection is replayable with the input and
+    /// all visited parameters bound explicitly. The selector must construct
+    /// lazy outputs without performing host reads or mutating execution state.
+    fn supports_selection_replay(&self, _input: &T, _context: &T::Context) -> bool {
+        false
     }
 
     /// Selects group IDs and selection weights without host materialization.
@@ -3482,6 +3555,7 @@ impl GroupedProjectionSpec {
     /// Selects storage and its row origins while preserving primary and bias ownership.
     pub fn with_format(mut self, format: LinearFormatSpec) -> Result<Self, Error> {
         self.weight.linear_row_layout = format.row_layout();
+        self.weight.nvfp4_outer_factor = format.nvfp4_outer_factor();
         self.format = format;
         self.validate()?;
         Ok(self)
@@ -3494,6 +3568,7 @@ impl GroupedProjectionSpec {
         format: LinearFormatSpec,
     ) -> Result<Self, Error> {
         weight.linear_row_layout = format.row_layout();
+        weight.nvfp4_outer_factor = format.nvfp4_outer_factor();
         let spec = Self {
             weight,
             bias,
@@ -5627,9 +5702,35 @@ pub trait NeuralBackend: Sized + 'static {
             context,
         )
     }
+    /// Optionally combine independent FP32 input and message rows using tanh
+    /// forget/gain gates and finish with learned RMS normalization. The first
+    /// dimension selects the bank. The gates contain all forget rows followed
+    /// by all gain rows, and the RMS weight has one vector per bank.
+    fn try_tanh_gated_rms(
+        _input: &Self::Tensor,
+        _message: &Self::Tensor,
+        _gates: &Self::Tensor,
+        _gain: &Self::Tensor,
+        _epsilon: f32,
+        _profile: arithmetic::GatedRmsArithmetic,
+        _context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Option<Self::Tensor>, Error> {
+        Ok(None)
+    }
+    /// Optionally execute several independent projections in one dispatch.
+    /// Called with validated bank geometry by `arithmetic::project_banks`.
+    fn try_project_banks(
+        _input: &Self::Tensor,
+        _weights: &[&Self::Tensor],
+        _arithmetic: arithmetic::ProjectionArithmetic,
+        _context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Option<Self::Tensor>, Error> {
+        Ok(None)
+    }
     /// Projects FP32 rows against `[outputs, features]` weights using an
-    /// ordered FP32 matrix product. The portable implementation uses a
-    /// sixteen-lane fused dot. Leading input axes are retained.
+    /// ordered FP32 matrix product. Full matrices accumulate in feature order.
+    /// Short and independently batched matrices use a sixteen-lane fused dot.
+    /// Leading input axes are retained.
     fn ordered_f32_projection(
         input: &Self::Tensor,
         weights: &Self::Tensor,
@@ -5637,8 +5738,9 @@ pub trait NeuralBackend: Sized + 'static {
     ) -> Result<Self::Tensor, Error> {
         arithmetic::ordered_f32::project_rows(input, weights, context)
     }
-    /// Projects F32 activations against `[outputs, features]` weights with
-    /// the same reduction for each row as for a single-row invocation.
+    /// Projects floating activations against `[outputs, features]` weights.
+    /// Uses FP32 arithmetic and output, with the same reduction for each row
+    /// as for a single-row invocation.
     fn independent_f32_projection(
         input: &Self::Tensor,
         weights: &Self::Tensor,
@@ -5682,6 +5784,24 @@ pub trait NeuralBackend: Sized + 'static {
         context: &<Self::Tensor as Tensor>::Context,
     ) -> Result<Self::Tensor, Error> {
         Self::rms_norm_without_weight(input, epsilon, context)?.multiply(weight, context)
+    }
+    /// Applies a learned RMS gain in FP32 and casts after the gain.
+    fn rms_norm_f32_with_weight(
+        input: &Self::Tensor,
+        weight: &Self::Tensor,
+        epsilon: f32,
+        output: TensorElementType,
+        context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Self::Tensor, Error> {
+        arithmetic::rms_norm_f32_with_weight::<Self>(input, weight, epsilon, output, context)
+    }
+    /// Applies the ordered FP32 RMS arithmetic with a unit gain.
+    fn ordered_f32_unit_rms(
+        input: &Self::Tensor,
+        epsilon: f32,
+        context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Self::Tensor, Error> {
+        arithmetic::ordered_f32::unit_rms::<Self>(input, epsilon, context)
     }
     /// Applies two linear projections to a common input and combines them with
     /// the selected gated-product equation.
@@ -6882,30 +7002,92 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
         let rhs = rhs.cast_float(compute, context)?;
         Self::matmul(&lhs, &rhs, context)?.cast_float(output, context)
     }
-    /// Products of shared F32 query rows and position-specific key rows.
-    /// Queries have shape `[1, 1, queries, width]` and keys
-    /// `[batch, positions, keys, width]`. Backends may use an aligned host
-    /// reduction for their F32 arithmetic profile.
-    fn shared_f32_query_scores(
+    /// Attends with shared F32 queries and position-specific keys and values.
+    /// Queries have shape `[1, 1, queries, width]` and the key/value bank has
+    /// shape `[batch, positions, entries, width]`. Scores apply the supplied
+    /// scale before four-lane FP32 softmax. Backends can keep all three
+    /// reductions in one execution context.
+    fn shared_query_f32_attention(
         queries: &Self,
-        keys: &Self,
+        key_values: &Self,
+        scale: f32,
         context: &Self::Context,
     ) -> Result<Self, Error> {
-        Self::matmul(queries, &keys.swap_axes(-1, -2, context)?, context)
+        let scores = Self::matmul(queries, &key_values.swap_axes(-1, -2, context)?, context)?;
+        arithmetic::apply_shared_query_f32_attention(&scores, key_values, scale, context)
     }
-    /// Multiplies FP32 attention weights by position-specific values using
-    /// the stable attention reduction across execution devices.
-    fn f32_attention_values(
-        probabilities: &Self,
+
+    /// Certifies that the selected row-mixing arithmetic stays lazy on-device.
+    /// Used when the surrounding span binds the query and live bank explicitly.
+    fn supports_row_mix_replay(
+        _arithmetic: arithmetic::RowMixArithmetic,
+        _query_count: i32,
+        _entries: i32,
+        _width: i32,
+        _context: &Self::Context,
+    ) -> bool {
+        false
+    }
+
+    /// Mixes a position-local F32 bank with the ordered row products and softmax.
+    fn ordered_f32_row_mix(
+        values: &Self,
+        queries: &Self,
+        query_count: i32,
+        scale: f32,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        arithmetic::ordered_f32::mix_rows(values, queries, query_count, scale, context)
+    }
+
+    /// Evaluates the selected scalar FP32 activation with explicit rounding.
+    fn scalar_f32_activation(
+        input: &Self,
+        activation: arithmetic::ScalarF32Activation,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        activation.apply(input, context)
+    }
+
+    /// Multiplies FP32 values by the separate, rounded FP32 sigmoid of logits.
+    fn ordered_f32_sigmoid_product(
+        logits: &Self,
         values: &Self,
         context: &Self::Context,
     ) -> Result<Self, Error> {
-        Self::matmul(probabilities, values, context)
+        arithmetic::ordered_f32::sigmoid_product(logits, values, context)
     }
 
-    /// Sums FP32 rows using a cascaded accumulation and retains the final axis.
-    fn cascaded_f32_sum_last(value: &Self, context: &Self::Context) -> Result<Self, Error> {
-        Self::sum_axis(value, -1, true, context)
+    /// Applies validated FP32 SwiGLU softcaps using rounded reciprocal scales.
+    fn ordered_f32_softcapped_silu(
+        gate: &Self,
+        up: &Self,
+        gate_cap: f32,
+        up_cap: f32,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        arithmetic::ordered_f32::softcapped_silu(gate, up, gate_cap, up_cap, context)
+    }
+
+    /// Sums FP32 rows using the ordered block and tail reduction.
+    fn ordered_f32_sum_last(input: &Self, context: &Self::Context) -> Result<Self, Error> {
+        arithmetic::ordered_f32::sum_last(input, context)
+    }
+
+    /// Widens inputs and optional broadcast gain to FP32, clips the gained row
+    /// using the declared reduction order, then rounds once to the output type.
+    fn ordered_f32_l2_clip(
+        input: &Self,
+        gain: Option<&Self>,
+        threshold: f32,
+        epsilon: f32,
+        arithmetic: L2ClipArithmetic,
+        output: TensorElementType,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        arithmetic::ordered_f32::l2_clip(
+            input, gain, threshold, epsilon, arithmetic, output, context,
+        )
     }
 
     /// Reduction sum.
@@ -7000,6 +7182,29 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
         mode: PadMode,
         context: &Self::Context,
     ) -> Result<Self, Error>;
+
+    /// Optional native depthwise FP32 reduction for validated padded input and taps.
+    fn try_depthwise_f32_sum(
+        _input: &Self,
+        _weight: &Self,
+        _tokens: i32,
+        _dilation: i32,
+        _reduction: arithmetic::DepthwiseTapReduction,
+        _context: &Self::Context,
+    ) -> Result<Option<Self>, Error> {
+        Ok(None)
+    }
+
+    /// Optional single-row residual depthwise filter with a validated FP32 history.
+    /// Both results are fresh logical values. The previous history remains readable.
+    fn try_residual_depthwise_step(
+        _input: &Self,
+        _history: &Self,
+        _filter: &arithmetic::ResidualDepthwiseFilter<'_, Self>,
+        _context: &Self::Context,
+    ) -> Result<Option<(Self, Self)>, Error> {
+        Ok(None)
+    }
 
     /// Optional single-token gated causal depthwise convolution with existing
     /// history, unit dilation, no bias, and identity activation.
@@ -7537,37 +7742,13 @@ impl<B: NeuralBackend> CausalDepthwiseConvolution<B> {
                 self.channels,
                 context,
             )?,
-            ConvolutionArithmetic::FourLaneFloat32Affine => {
-                let prototype = work.index(
-                    &[Index::Full, Index::Range(0, shape[1]), Index::Full],
-                    context,
-                )?;
-                let zero = B::Tensor::zeros_like(&prototype, context)?;
-                let mut sums = vec![zero; 4];
-                let kernel = execution_weight.shape()[1];
-                for (tap, product) in arithmetic::depthwise_tap_products(
-                    &work,
-                    &execution_weight,
-                    shape[1],
-                    self.dilation,
-                    context,
-                )
-                .enumerate()
-                {
-                    let tap = tap as i32;
-                    let lane = if tap < (kernel / 4) * 4 {
-                        (tap % 4) as usize
-                    } else {
-                        0
-                    };
-                    sums[lane] = sums[lane].add(&product?, context)?;
-                }
-                let mut sum = sums[0].clone();
-                for partial in &sums[1..] {
-                    sum = sum.add(partial, context)?;
-                }
-                sum
-            }
+            ConvolutionArithmetic::FourLaneFloat32Affine => arithmetic::depthwise_f32_sum(
+                &work,
+                &execution_weight,
+                self.dilation,
+                arithmetic::DepthwiseTapReduction::FourLane,
+                context,
+            )?,
         };
         if output.shape() != shape {
             return Err(Error::backend(format!(
@@ -8143,6 +8324,7 @@ mod parameter_topology_tests {
                 linear_companion: None,
                 linear_companion_of: None,
                 linear_row_layout: LinearRowLayout::Contiguous,
+                nvfp4_outer_factor: false,
                 storage_layout: ParameterStorageLayout::Canonical,
             },
             1,

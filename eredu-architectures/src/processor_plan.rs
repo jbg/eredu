@@ -857,6 +857,17 @@ impl ArtifactArchitecturePlan {
         Ok(self)
     }
 
+    pub(crate) fn select_expert_representation(
+        &mut self,
+        support: Option<&dyn eredu_runtime::ReplicatedTextMechanismSupport>,
+    ) {
+        if let ArtifactFamilyPlan::Safetensors(plan) = &mut self.family {
+            if plan.select_expert_representation(support) {
+                self.validation = Default::default();
+            }
+        }
+    }
+
     pub(crate) fn validation(
         &self,
         token: eredu_core::artifact::ArtifactAdmissionToken,

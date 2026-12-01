@@ -53,13 +53,16 @@ impl GgufDecoderConfig {
             .filter(|tensor| matches!(tensor.ggml_type, GgmlType::Q8_0 | GgmlType::IQ4NL))
             .map(|tensor| tensor.name.clone())
             .collect();
-        text.packed_attention_projections = checkpoint
+        text.packed_projections = checkpoint
             .shards()
             .iter()
             .flat_map(|shard| {
                 shard.tensors().iter().filter_map(|tensor| {
                     let tensor = tensor.descriptor();
-                    (tensor.ggml_type == GgmlType::Q8_0 && is_attention_projection(&tensor.name))
+                    (tensor.ggml_type == GgmlType::Q8_0
+                        && (is_attention_projection(&tensor.name)
+                            || (tensor.name == "output.weight"
+                                && shard.endian() == Endian::Little)))
                         .then(|| (tensor.name.clone(), shard.endian()))
                 })
             })
@@ -74,19 +77,27 @@ impl GgufDecoderConfig {
                         && matches!(tensor.ggml_type, GgmlType::IQ4NL | GgmlType::Q8_0)
                         && (tensor.name.ends_with(".ffn_gate_up_exps.weight")
                             || tensor.name.ends_with(".ffn_down_exps.weight")))
-                    .then(|| (tensor.name.clone(), (tensor.ggml_type, shard.endian())))
+                    .then(|| {
+                        (
+                            tensor.name.clone(),
+                            eredu_checkpoint::LinearFormat::GgufIQuant {
+                                ggml_type: tensor.ggml_type,
+                                endian: shard.endian(),
+                            },
+                        )
+                    })
                 })
             })
             .collect();
         let packed = text
-            .packed_attention_projections
+            .packed_projections
             .keys()
             .chain(text.packed_expert_projections.keys());
         let prepared = checkpoint
             .clone()
             .into_tensor_representation(packed.cloned(), QuantizedTensorRepresentation::Encoded)?;
         let prepared = Arc::new(decode_checkpoint_where(prepared, |tensor| {
-            !text.packed_attention_projections.contains_key(&tensor.name)
+            !text.packed_projections.contains_key(&tensor.name)
                 && !text.packed_expert_projections.contains_key(&tensor.name)
         })?);
         Ok(Self { text, prepared })
@@ -109,27 +120,37 @@ impl GgufDecoderConfig {
 }
 
 impl Text {
-    pub(super) fn packed_attention_spec(
+    pub(super) fn packed_projection_spec(
         &self,
         name: &str,
         input: i32,
         output: i32,
     ) -> Result<Option<eredu_nn::LinearSpec>, eredu_nn::Error> {
-        let Some(&endian) = self.packed_attention_projections.get(name) else {
+        let Some(&endian) = self.packed_projections.get(name) else {
             return Ok(None);
         };
+        let mut format =
+            eredu_nn::LinearFormatSpec::unscaled(eredu_checkpoint::LinearFormat::GgufIQuant {
+                ggml_type: GgmlType::Q8_0,
+                endian,
+            })?;
+        if endian == Endian::Little
+            && (name == "output.weight" || self.arithmetic == DecoderArithmetic::OrderedFloat32)
+        {
+            let reduction = if name == "output.weight" {
+                eredu_nn::Q8BlockReduction::Pairs
+            } else {
+                eredu_nn::Q8BlockReduction::Serial
+            };
+            format = format.with_arithmetic(eredu_nn::LinearArithmetic::Q8Blocks(reduction))?;
+        }
         Ok(Some(eredu_nn::LinearSpec {
             input,
             output,
             weight: eredu_nn::ParameterSpec::trainable(name)
                 .map_err(eredu_nn::Error::backend_source)?,
             bias: None,
-            format: eredu_nn::LinearFormatSpec::unscaled(
-                eredu_checkpoint::LinearFormat::GgufIQuant {
-                    ggml_type: GgmlType::Q8_0,
-                    endian,
-                },
-            )?,
+            format,
         }))
     }
 
@@ -375,8 +396,9 @@ fn decoder_config(metadata: &Metadata) -> Result<Text, CheckpointError> {
     let text = Text {
         arithmetic: DecoderArithmetic::default(),
         q8_input_projections: Default::default(),
-        packed_attention_projections: Default::default(),
+        packed_projections: Default::default(),
         packed_expert_projections: Default::default(),
+        direct_nvfp4_experts: false,
         model_type: "inkling2_loop_text".into(),
         model_max_length: metadata
             .get("inkling2_loop.context_length")
@@ -822,9 +844,9 @@ pub(super) fn packed_projector_spec(
     // The transformer always processes CLS plus whole patch groups. After
     // merging, the projection span depends on the admitted image grid.
     let arithmetic = if name.starts_with("v.blk.") || rows.is_some_and(|rows| rows % 2 != 0) {
-        LinearArithmetic::Q8BlockPairs
+        LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Pairs)
     } else {
-        LinearArithmetic::Native
+        LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Serial)
     };
     Ok(Some(LinearSpec {
         input: i32::try_from(input).map_err(Error::backend_source)?,

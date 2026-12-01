@@ -122,7 +122,7 @@ impl CandleSelector {
         );
         let projected = CandleTensor::wrap(projected.value.to_dtype(dtype))?;
         if self.spec.uses_ordered_f32_routing() {
-            return eredu_nn::arithmetic::ordered_f32::sigmoid(&projected, context);
+            return eredu_nn::arithmetic::ScalarF32Activation::Sigmoid.apply(&projected, context);
         }
         match self.spec.selection().scoring() {
             GroupScoring::Softmax => Self::softmax(&projected),

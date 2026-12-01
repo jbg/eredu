@@ -103,7 +103,7 @@ impl BackendHardware for CandleBackendFactory {
 impl PlanMechanismFacts for CandleBackendFactory {
     type Preparation = CandlePreparation;
 
-    fn preparation_mechanisms(&self) -> Self::Preparation {
+    fn preparation_mechanisms(&self, _: Option<&DevicePlan>) -> Self::Preparation {
         CandlePreparation::new(self.placement)
     }
 
@@ -119,7 +119,7 @@ impl PlanMechanismFacts for CandleBackendFactory {
     }
 
     fn media_features(&self) -> MediaFeatureAvailability {
-        self.preparation_mechanisms().media_features()
+        self.preparation_mechanisms(None).media_features()
     }
 }
 

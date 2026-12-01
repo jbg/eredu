@@ -1623,6 +1623,7 @@ pub trait ExecutionPlanComposition<F: ExecutionPlanNativeFactory>: Clone + std::
     /// Projects exact mechanism inputs into the portable target policy.
     fn target_inputs(
         factory: &F,
+        device: Option<&DevicePlan>,
         options: Self::TargetOptions,
         support: Result<(), AutomaticPlanningError>,
     ) -> <Self::TargetFacts as AdmissionFacts>::Inputs;
@@ -1661,7 +1662,10 @@ where
     > {
         let placement = self.plan_placement(plan.device(), P::target_rank(&options));
         let support = placement.as_ref().map(|_| ()).map_err(Clone::clone);
-        Ok((P::target_inputs(self, options, support), placement))
+        Ok((
+            P::target_inputs(self, Some(plan.device()), options, support),
+            placement,
+        ))
     }
 
     fn bind_target_placement(
@@ -1714,7 +1718,12 @@ where
             Some(plan) => self.plan_placement(plan.device(), None).map(|_| ()),
             None => Ok(()),
         };
-        Ok(P::target_inputs(self, P::TargetOptions::default(), support))
+        Ok(P::target_inputs(
+            self,
+            plan.map(ExecutionPlan::device),
+            P::TargetOptions::default(),
+            support,
+        ))
     }
 }
 

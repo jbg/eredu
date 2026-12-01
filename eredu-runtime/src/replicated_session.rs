@@ -4842,6 +4842,14 @@ where
         };
         self.prepare_observation_transaction(observer, epoch, pass, context)?;
         let checkpoint = self.checkpoint_observed_state(context)?;
+        let _workspace = if pass == ExpertPass::Prefill {
+            B::bind_prefill_workspace(
+                context,
+                std::rc::Rc::new(crate::prefill_workspace::PrefillWorkspaceGrant::default()),
+            )
+        } else {
+            None
+        };
         let execution = self
             .driver
             .forward_with_observer(

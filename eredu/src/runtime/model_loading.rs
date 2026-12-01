@@ -79,7 +79,7 @@ pub(crate) fn inspect_execution(
     Ok(eredu_architectures::inspect_model(
         path,
         &request,
-        &backend.preparation_mechanisms(),
+        &backend.preparation_mechanisms(Some(plan.device())),
         backend.media_features(),
     ))
 }

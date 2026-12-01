@@ -624,13 +624,14 @@ pub trait ResidentKeyValueStorage: CacheTensorStorage {
         capacity: i32,
         queue: &Self::Queue,
     ) -> Result<Self::Prefix, BackendFailure>;
-    /// Appends in a reserved suffix or allocates an independent backing.
-    fn append_prefix(
-        prefix: &Self::Prefix,
-        update: &Self::Tensor,
+    /// Binds fresh suffixes for one cache update on the same queue. The native
+    /// implementation may encode the writes together. Each prefix can acquire
+    /// independent backing if its existing reservation is unavailable.
+    fn append_prefixes<const N: usize>(
+        appends: [(&Self::Prefix, &Self::Tensor); N],
         capacity: i32,
         queue: &Self::Queue,
-    ) -> Result<Self::Prefix, BackendFailure>;
+    ) -> Result<[Self::Prefix; N], BackendFailure>;
     /// Borrows an immutable view of the committed logical prefix.
     fn prefix_view(
         prefix: &Self::Prefix,
@@ -692,7 +693,8 @@ pub trait PagedKeyValueStorage:
         queue: &Self::Queue,
     ) -> Result<impl CacheAttentionAccumulator<Self::Tensor, Self::Queue>, BackendFailure>;
 
-    /// Prepares relative attention for an already selected scan.
+    /// Prepares relative attention for an already selected scan. The caller
+    /// applies the output gate after all blocks have been reduced.
     fn paged_relative_attention(
         input: &eredu_nn::RelativeAttentionInput<'_, Self::Value>,
         geometry: PagedAttentionGeometry,

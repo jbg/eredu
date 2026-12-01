@@ -17,7 +17,9 @@ use super::{
     TextComponent, TextKernel,
 };
 use crate::inkling2_loop::{Inkling2PipelineBoundary, Inkling2PipelineBoundarySchema};
-use eredu_nn::{DistributedNeuralBackend, TensorParallelGroupedNeuralBackend};
+use eredu_nn::{
+    DistributedNeuralBackend, GroupedGatedProductOperator, TensorParallelGroupedNeuralBackend,
+};
 
 pub(super) struct Stage {
     rank: usize,
@@ -377,9 +379,7 @@ where
             |value, width| B::gather_parallel_features(value, width, parallel, context),
             |_, bank, rows, routes| {
                 if self.text.expert_tensor_partitions(self.tensor_size) == 1 {
-                    return eredu_nn::GroupedGatedProductOperator::forward_uncombined(
-                        bank, rows, routes, context, None,
-                    );
+                    return bank.forward_grouped(rows, routes, context);
                 }
                 let output = B::gated_product_groups_uncombined_tensor_parallel(
                     bank,
@@ -389,7 +389,10 @@ where
                     context,
                     None,
                 )?;
-                eredu_runtime::reduce_tensor_parallel_expert_output::<B>(output, parallel, context)
+                let output = eredu_runtime::reduce_tensor_parallel_expert_output::<B>(
+                    output, parallel, context,
+                )?;
+                bank.combine_outputs(&output, routes, context)
             },
         )
     }
@@ -519,7 +522,8 @@ where
                     unit_observer: None,
                 };
                 if self.text.expert_tensor_partitions(self.tensor_size) == 1 {
-                    return provider.forward_grouped_uncombined(bank, request, context);
+                    let output = provider.forward_grouped_uncombined(bank, request, context)?;
+                    return bank.combine_outputs(&output, routes, context);
                 }
                 let output = provider.forward_grouped_uncombined_tensor_parallel(
                     bank,
@@ -527,7 +531,10 @@ where
                     self.tensor_size,
                     context,
                 )?;
-                eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(output, parallel, context)
+                let output = eredu_runtime::reduce_routed_expert_tensor_parallel::<B>(
+                    output, parallel, context,
+                )?;
+                bank.combine_outputs(&output, routes, context)
             },
         )
     }

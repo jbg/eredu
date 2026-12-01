@@ -253,7 +253,10 @@ pub(crate) fn routed_requirements(
                 .map(|format| format.encoding());
             // GGUF catalog outputs count packed bytes, while tensor descriptors count values.
             if metadata.logical_shape != member.global_shape()
-                || (format.is_some() && metadata.physical_shape != logical_shape)
+                || (matches!(
+                    format,
+                    Some(eredu_checkpoint::LinearFormat::GgufIQuant { .. })
+                ) && metadata.physical_shape != logical_shape)
             {
                 return Err(Failure::Invalid(format!(
                     "decoder parameter {key:?} differs from its declared shape"
@@ -277,6 +280,7 @@ pub(crate) fn routed_requirements(
             .map_err(|error| invalid(&error))?;
             let role = match key {
                 "model.llm.embed.weight" | "token_embd.weight" => Role::Embedding,
+                _ if member.linear_companion().is_some() => Role::FormatCompanion,
                 _ if expert || format.is_some() => Role::LinearWeight,
                 _ => Role::Other,
             };
@@ -295,6 +299,15 @@ pub(crate) fn routed_requirements(
                 ParameterTransformConstraint::None,
             )
             .map_err(|error| invalid(&error))?;
+            let parameter = if let Some((role, primary)) =
+                member.linear_companion().zip(member.linear_companion_of())
+            {
+                parameter
+                    .with_linear_companion(role, primary.as_str())
+                    .map_err(|e| invalid(&e))?
+            } else {
+                parameter
+            };
             let parameter = if let Some(config) = image_config.as_ref().filter(|_| {
                 matches!(group.owner(), ParameterGroupOwner::StaticRole(role) if role == "vision")
             }) {
@@ -348,6 +361,7 @@ pub(crate) fn routed_requirements(
     )
     .and_then(|requirements| {
         requirements
+            .with_chunked_prefill(text.arithmetic() == super::DecoderArithmetic::OrderedFloat32)
             .with_floating_state_source(topology.dtype().clone())
             .with_component_definition(component.clone())
     })
@@ -439,19 +453,19 @@ fn definition<'a>(
             Owner::Block(_) => attention_sharding(checkpoint, name),
             _ => MemberSharding::Replicated,
         };
-        let member = if text.packed_attention_projections.contains_key(name) {
+        let member = if text.packed_projections.contains_key(name) {
             let [output, input] = shape else {
                 return Err(Error::backend(format!(
-                    "packed attention {name} is not a matrix"
+                    "packed projection {name} is not a matrix"
                 )));
             };
             let spec = text
-                .packed_attention_spec(
+                .packed_projection_spec(
                     name,
                     i32::try_from(*input).map_err(Error::backend_source)?,
                     i32::try_from(*output).map_err(Error::backend_source)?,
                 )?
-                .expect("declared packed attention");
+                .expect("declared packed projection");
             packed_weight_member(&spec, sharding)?
         } else {
             ParameterMemberSpec::new(name, shape, sharding)

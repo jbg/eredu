@@ -333,6 +333,7 @@ impl<B: NeuralBackend + eredu_nn::DistributedNeuralBackend> Attention<B> {
             values: &values,
             profiles: &profiles,
             sinks: None,
+            output_gate_logits: None,
             scale: 1.0 / self.head_dimensions as f32,
             arithmetic: eredu_nn::AttentionArithmetic::Fused,
             query_offset,

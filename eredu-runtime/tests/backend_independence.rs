@@ -255,6 +255,7 @@ fn fake_parameter_metadata(id: &str) -> eredu_nn::ParameterMetadata {
         linear_companion: None,
         linear_companion_of: None,
         linear_row_layout: eredu_nn::LinearRowLayout::Contiguous,
+        nvfp4_outer_factor: false,
         storage_layout: eredu_nn::ParameterStorageLayout::Canonical,
     }
 }

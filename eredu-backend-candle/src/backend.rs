@@ -381,7 +381,8 @@ impl NeuralBackend for CandleNeuralBackend {
         input: eredu_nn::RelativeAttentionInput<'_, CandleTensor>,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
-        crate::cache::paged::resident_relative_attention(&input, context)
+        let values = crate::cache::paged::resident_relative_attention(&input, context)?;
+        input.apply_output_gate(values, context)
     }
 
     fn indexed_attention(

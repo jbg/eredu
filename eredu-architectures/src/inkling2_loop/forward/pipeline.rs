@@ -177,23 +177,26 @@ impl Inkling2PipelineBoundarySchema {
         let valid_activation = |tensor: &T| {
             tensor.shape() == [batch, sequence, width] && tensor.element_type() == Some(self.dtype)
         };
-        let valid = self.matches(value)
-            && batch > 0
-            && sequence > 0
-            && width == self.width
-            && valid_activation(hidden)
-            && value.completed.iter().all(valid_activation)
-            && value.prefix.as_ref().is_none_or(|prefix| {
-                valid_activation(&prefix.hidden) && prefix.completed.iter().all(valid_activation)
-            })
-            && value
-                .previous
-                .as_ref()
-                .zip(self.previous_rows)
-                .is_none_or(|(previous, rows)| {
-                    previous.shape() == [batch, sequence, rows, width]
-                        && previous.element_type() == Some(TensorElementType::F32)
-                });
+        let valid_completed = |tensor: &T| {
+            tensor.shape() == [batch, sequence, width]
+                && tensor.element_type() == Some(TensorElementType::F32)
+        };
+        let valid =
+            self.matches(value)
+                && batch > 0
+                && sequence > 0
+                && width == self.width
+                && valid_activation(hidden)
+                && value.completed.iter().all(valid_completed)
+                && value.prefix.as_ref().is_none_or(|prefix| {
+                    valid_activation(&prefix.hidden) && prefix.completed.iter().all(valid_completed)
+                })
+                && value.previous.as_ref().zip(self.previous_rows).is_none_or(
+                    |(previous, rows)| {
+                        previous.shape() == [batch, sequence, rows, width]
+                            && previous.element_type() == Some(TensorElementType::F32)
+                    },
+                );
         if !valid {
             return Err(Error::backend(
                 "Inkling 2 pipeline values differ from the retained cut geometry",
@@ -227,21 +230,32 @@ impl ArchitectureBoundary for Inkling2PipelineBoundarySchema {
     }
 
     fn auxiliary_tensor_specs(&self) -> Vec<BoundaryTensorSpec> {
-        let activation = |role: String| {
+        let residual = |role: String, dtype| {
             BoundaryTensorSpec::new(
                 role,
                 [Dim::Batch, Dim::Sequence, Dim::Fixed(self.width)],
-                BoundaryTensorDtype::Activation,
+                dtype,
             )
         };
         let mut specs = (0..self.completed)
-            .map(|block| activation(format!("residual.completed.{block}")))
+            .map(|block| {
+                residual(
+                    format!("residual.normalized.{block}"),
+                    BoundaryTensorDtype::Float32,
+                )
+            })
             .collect::<Vec<_>>();
         if let Some(completed) = self.prefix_completed {
-            specs.push(activation("loop.prefix.hidden".into()));
-            specs.extend(
-                (0..completed).map(|block| activation(format!("loop.prefix.completed.{block}"))),
-            );
+            specs.push(residual(
+                "loop.prefix.hidden".into(),
+                BoundaryTensorDtype::Activation,
+            ));
+            specs.extend((0..completed).map(|block| {
+                residual(
+                    format!("loop.prefix.normalized.{block}"),
+                    BoundaryTensorDtype::Float32,
+                )
+            }));
         }
         if let Some(rows) = self.previous_rows {
             specs.push(BoundaryTensorSpec::new(

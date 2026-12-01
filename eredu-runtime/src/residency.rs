@@ -1411,6 +1411,7 @@ mod tests {
             ResourceSize, ResourceUse,
         };
         let conversion = |key: &str, bytes| ResidentParameterConversion {
+            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: ResourceIdentity {
                     scope: "test".into(),
@@ -1498,6 +1499,7 @@ mod tests {
             },
         };
         let conversion = |allocation: ResourceAllocation| ResidentParameterConversion {
+            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
             bindings: allocation
                 .uses
                 .iter()

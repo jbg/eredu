@@ -24,6 +24,8 @@ pub struct EffectiveParameterLayout {
     pub shape: Vec<u64>,
     /// Placement of logical rows within the encoded storage.
     pub row_layout: eredu_nn::LinearRowLayout,
+    /// Apply the outer factor after decoding the E2M1 block value.
+    pub nvfp4_outer_factor: bool,
     scale: Option<String>,
     affine_bias: Option<String>,
     global_scale: Option<String>,
@@ -35,6 +37,7 @@ impl EffectiveParameterLayout {
             format,
             shape,
             row_layout: eredu_nn::LinearRowLayout::Contiguous,
+            nvfp4_outer_factor: false,
             scale: None,
             affine_bias: None,
             global_scale: None,

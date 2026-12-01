@@ -437,15 +437,16 @@ pub trait PlanMechanismFacts: crate::automatic::ColdPlanPlacement {
     /// Immutable native mechanism support for the portable catalog.
     type Preparation: NativePreparation;
 
-    /// Reports mechanism support without selecting a candidate.
-    fn preparation_mechanisms(&self) -> Self::Preparation;
+    /// Reports mechanism support for the planned device, or placement-independent facts
+    /// when automatic planning has not chosen a device yet.
+    fn preparation_mechanisms(&self, device: Option<&crate::DevicePlan>) -> Self::Preparation;
     /// Validates the requested draft device and reports its exact mechanism support.
     fn draft_preparation_mechanisms(
         &self,
         device: &crate::DevicePlan,
     ) -> Result<Self::Preparation, crate::AutomaticPlanningError> {
         self.plan_placement(device, None)?;
-        Ok(self.preparation_mechanisms())
+        Ok(self.preparation_mechanisms(Some(device)))
     }
 
     /// Reports the configured diagnostic observations.

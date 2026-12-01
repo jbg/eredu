@@ -33,8 +33,14 @@ pub enum ParameterConversionRetentionPolicy {
         /// A zero-byte allowance normalizes to disabled retention.
         max_bytes: u64,
     },
-    /// Retain without a payload ceiling; requires an explicit request.
+    /// Retain on-demand promotions without a payload ceiling.
     Unlimited,
+    /// Also prepare reusable projection layouts for declared weights during load.
+    /// Layouts and on-demand conversions share this single retained-payload ceiling.
+    PrecomputeLayouts {
+        /// A zero-byte allowance disables retention.
+        max_bytes: u64,
+    },
 }
 
 impl ParameterConversionRetentionPolicy {
@@ -49,7 +55,9 @@ impl ParameterConversionRetentionPolicy {
     /// Canonicalizes a zero-byte bound without changing any other policy.
     pub const fn normalized(self) -> Self {
         match self {
-            Self::Bounded { max_bytes: 0 } => Self::Disabled,
+            Self::Bounded { max_bytes: 0 } | Self::PrecomputeLayouts { max_bytes: 0 } => {
+                Self::Disabled
+            }
             policy => policy,
         }
     }

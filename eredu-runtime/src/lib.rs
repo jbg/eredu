@@ -34,6 +34,12 @@ pub mod communication;
 /// Typed multimodal component graphs and residency accounting.
 pub mod component;
 /// Validated declarations and typed component execution adapters.
+mod fixed_shape_region;
+pub use fixed_shape_region::{select_with_replay, FixedShapeRegion};
+
+mod prepared_parameter_unit;
+pub use prepared_parameter_unit::PreparedParameterUnit;
+
 pub mod component_execution;
 pub use component_execution::{
     ComponentAdapter, ComponentDefinition, ComponentDefinitionError, ComponentEquations,
@@ -186,6 +192,8 @@ pub mod prediction_resources;
 pub mod prefetch;
 /// Request-bounded chunked prefill through shared session advancement.
 pub mod prefill;
+/// Admission of optional per-prefill activation workspace.
+pub mod prefill_workspace;
 mod preparation_mechanisms;
 /// Neutral tensor binding and observation of portable processor products.
 pub mod processor_binding;

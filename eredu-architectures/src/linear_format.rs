@@ -96,7 +96,8 @@ pub(crate) fn project_matrix_format(
     let name = weight.id.as_str();
     let mut format =
         matrix_linear_format(name, name.strip_suffix(".weight").unwrap_or(name), encoding)?
-            .with_arithmetic(old.arithmetic())?;
+            .with_arithmetic(old.arithmetic())?
+            .with_nvfp4_outer_factor(encoding == LinearFormat::NvFp4 && old.nvfp4_outer_factor())?;
     if old.exact_zero_inputs() {
         format = format.with_exact_zero_inputs();
     }
@@ -131,7 +132,10 @@ pub(crate) fn project_expert_format(
     row_layout: eredu_nn::LinearRowLayout,
 ) -> Result<GroupedProjectionSpec, Error> {
     let mut format = standard_expert_format(projection.weight().id.as_str(), encoding, row_layout)?
-        .with_arithmetic(projection.format().arithmetic())?;
+        .with_arithmetic(projection.format().arithmetic())?
+        .with_nvfp4_outer_factor(
+            encoding == LinearFormat::NvFp4 && projection.format().nvfp4_outer_factor(),
+        )?;
     if projection.format().exact_zero_inputs() {
         format = format.with_exact_zero_inputs();
     }

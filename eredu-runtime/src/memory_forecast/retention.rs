@@ -75,7 +75,10 @@ impl ConversionRetentionMemoryPlan {
                     ));
                 }
                 (Some(Policy::Disabled), _) => Some(0),
-                (Some(Policy::Bounded { max_bytes }), Some(u)) => Some(
+                (
+                    Some(Policy::Bounded { max_bytes } | Policy::PrecomputeLayouts { max_bytes }),
+                    Some(u),
+                ) => Some(
                     max_bytes
                         .checked_sub(u.retained_payload_bytes)
                         .and_then(|n| n.checked_sub(u.reserved_payload_bytes))
@@ -117,6 +120,9 @@ impl ConversionRetentionMemoryPlan {
                 (Some(Policy::Disabled), _, _) => Some(0),
                 (Some(Policy::Bounded { .. }), Some(cap), Some(bytes)) => Some(cap.min(bytes)),
                 (Some(Policy::Bounded { .. }), Some(cap), None) => Some(cap),
+                // Dynamic BF16 layouts can be admitted on first use or after trim.
+                // Promotion geometry alone cannot bound their payload.
+                (Some(Policy::PrecomputeLayouts { .. }), cap, _) => cap,
                 (Some(Policy::Unlimited), _, bytes) => bytes,
                 _ => None,
             };
@@ -177,6 +183,9 @@ pub(crate) fn credit_topology(
     }
     let mut credited = 0u64;
     for conversion in conversions {
+        if conversion.kind != eredu_core::residency::ParameterConversionKind::Float32Promotion {
+            continue;
+        }
         let eredu_core::resources::ResourceSize::Fixed { extent } = &conversion.allocation.size
         else {
             return Err(invalid("conversion payload is not fixed"));
@@ -246,8 +255,8 @@ pub(crate) fn shared_conversion_payload(
             .iter()
             .find(|right| right.allocation.identity == left.allocation.identity)
         {
-            if left.allocation.size != right.allocation.size {
-                return Err(invalid("shared conversion has conflicting extents"));
+            if left.kind != right.kind || left.allocation.size != right.allocation.size {
+                return Err(invalid("shared conversion has conflicting kind or extents"));
             }
             let eredu_core::resources::ResourceSize::Fixed { extent } = &left.allocation.size
             else {
@@ -323,6 +332,7 @@ mod tests {
         bytes: u64,
     ) -> crate::ResidentParameterConversion {
         crate::ResidentParameterConversion {
+            kind: eredu_core::residency::ParameterConversionKind::Float32Promotion,
             allocation: ResourceAllocation {
                 identity: identity("allocation"),
                 uses: vec![ResourceUse {
@@ -355,6 +365,7 @@ mod tests {
             (Policy::Bounded { max_bytes: 99 }, 0, 0, 0),
             (Policy::Bounded { max_bytes: 100 }, 0, 0, 100),
             (Policy::Bounded { max_bytes: 250 }, 0, 0, 250),
+            (Policy::PrecomputeLayouts { max_bytes: 500 }, 10, 5, 485),
             (Policy::Bounded { max_bytes: 300 }, 100, 0, 200),
             (Policy::Bounded { max_bytes: 300 }, 300, 0, 0),
             (Policy::Bounded { max_bytes: 300 }, 100, 100, 100),
@@ -419,6 +430,10 @@ mod tests {
                 100,
             )],
             vec![conversion(r.group.clone(), 50)],
+            vec![crate::ResidentParameterConversion {
+                kind: eredu_core::residency::ParameterConversionKind::ProjectionLayout,
+                ..c.clone()
+            }],
         ] {
             let mut refreshed = topology();
             assert_eq!(

@@ -1,10 +1,13 @@
 //! Portable paged key/value history and attention scheduling.
 
-use eredu_core::cache::{
-    mechanisms::{
-        LiveCacheBackend, PagedAttentionGeometry, PagedAttentionOperands, PagedKeyValueStorage,
+use eredu_core::{
+    cache::{
+        mechanisms::{
+            LiveCacheBackend, PagedAttentionGeometry, PagedAttentionOperands, PagedKeyValueStorage,
+        },
+        CacheRankIdentity, CacheRepresentation,
     },
-    CacheRankIdentity, CacheRepresentation,
+    BackendFailure,
 };
 use eredu_nn::{AttentionRequest, IndexedAttentionInput, RelativeAttentionInput, Tensor};
 
@@ -531,7 +534,7 @@ impl<M: PagedKeyValueStorage> PagedKeyValueCache<M> {
         }
         let read = self.plan_read(tokens, None)?;
         let kernel = M::paged_relative_attention(input, self.geometry(&read, false), queue)?;
-        self.manager.run_attention_scan(
+        let values = self.manager.run_attention_scan(
             &self.live_stream(),
             &self.cursor,
             read,
@@ -539,7 +542,11 @@ impl<M: PagedKeyValueStorage> PagedKeyValueCache<M> {
             self.sliding_window.map(i64::from),
             queue,
             kernel,
-        )
+        )?;
+        input
+            .apply_output_gate(M::into_value(values), queue)
+            .map(M::into_storage)
+            .map_err(|error| BackendFailure::from_error(error).into())
     }
 
     fn plan_read(

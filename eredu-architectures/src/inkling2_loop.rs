@@ -129,10 +129,11 @@ pub(crate) struct Text {
     )]
     q8_input_projections: std::collections::BTreeSet<String>,
     #[serde(skip)]
-    packed_attention_projections: std::collections::BTreeMap<String, eredu_gguf::Endian>,
+    packed_projections: std::collections::BTreeMap<String, eredu_gguf::Endian>,
     #[serde(skip)]
-    packed_expert_projections:
-        std::collections::BTreeMap<String, (eredu_gguf::GgmlType, eredu_gguf::Endian)>,
+    packed_expert_projections: std::collections::BTreeMap<String, eredu_checkpoint::LinearFormat>,
+    #[serde(skip)]
+    direct_nvfp4_experts: bool,
 }
 
 /// Decoder activation and reduction policy selected from the admitted
@@ -324,9 +325,55 @@ impl Config {
         let gain = catalog
             .metadata("model.llm.embed_norm.weight")
             .map_err(layout)?;
-        self.text_config.arithmetic = DecoderArithmetic::from_gain(&gain.stored_dtype)?;
+        let text = &mut self.text_config;
+        text.arithmetic = DecoderArithmetic::from_gain(&gain.stored_dtype)?;
+        for physical in 0..text.num_hidden_layers {
+            for projection in ["w13", "w2"] {
+                let weight = text.expert_projection_name(physical, projection);
+                if text.arithmetic == DecoderArithmetic::Bfloat16
+                    && catalog.metadata(&weight).map_err(layout)?.stored_dtype
+                        == eredu_checkpoint::StoredDtype::U8
+                {
+                    text.packed_expert_projections
+                        .insert(weight, eredu_checkpoint::LinearFormat::NvFp4);
+                }
+            }
+        }
         Ok(())
     }
+    pub(crate) fn select_expert_representation(
+        &mut self,
+        support: Option<&dyn eredu_runtime::ReplicatedTextMechanismSupport>,
+    ) -> bool {
+        use eredu_checkpoint::{
+            lowering::WeightLoweringDescriptor, LinearFormat, SourceTensorEncoding, StoredDtype,
+        };
+        let text = &mut self.text_config;
+        let direct = text
+            .packed_expert_projections
+            .values()
+            .any(|format| *format == LinearFormat::NvFp4)
+            && support.is_some_and(|support| {
+                let prefers = |rows, columns: usize| {
+                    WeightLoweringDescriptor::new(
+                        SourceTensorEncoding::RecipeOutput(StoredDtype::U32),
+                        LinearFormat::NvFp4,
+                        vec![text.n_routed_experts, rows, columns / 8],
+                        vec![text.n_routed_experts, rows, columns],
+                        Some(2),
+                    )
+                    .is_ok_and(|bank| support.prefers_original_encoding(&bank))
+                };
+                text.intermediate_size
+                    .checked_mul(2)
+                    .is_some_and(|rows| prefers(rows, text.hidden_size))
+                    && prefers(text.hidden_size, text.intermediate_size)
+            });
+        let changed = direct != text.direct_nvfp4_experts;
+        text.direct_nvfp4_experts = direct;
+        changed
+    }
+
     pub(crate) fn text(&self) -> &Text {
         &self.text_config
     }
@@ -485,10 +532,13 @@ impl Text {
     /// before subsequent routing and activation quantization.
     pub(crate) fn partitions_expert_intermediate(&self) -> bool {
         self.arithmetic == DecoderArithmetic::OrderedFloat32
-            && !self.packed_expert_projections.values().any(|(format, _)| {
+            && !self.packed_expert_projections.values().any(|format| {
                 matches!(
                     format,
-                    eredu_gguf::GgmlType::IQ4NL | eredu_gguf::GgmlType::Q8_0
+                    eredu_checkpoint::LinearFormat::GgufIQuant {
+                        ggml_type: eredu_gguf::GgmlType::IQ4NL | eredu_gguf::GgmlType::Q8_0,
+                        ..
+                    }
                 )
             })
     }

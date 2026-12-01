@@ -172,7 +172,11 @@ impl UnitSpec {
                         ParameterSpec::trainable(format!("{root}.norm.weight"))
                             .map_err(Error::backend)?,
                     )
-                    .with_reduction(eredu_nn::NormalizationReduction::ChannelMajor)?,
+                    .with_reduction(
+                        eredu_nn::NormalizationReduction::ChannelMajor {
+                            grouped_channels: false,
+                        },
+                    )?,
                     // Four ordered FP32 dot sums precede product rounding and bias.
                     network: eredu_nn::UnaryFeedForwardSpec {
                         up: linear(

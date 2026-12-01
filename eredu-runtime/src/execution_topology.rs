@@ -481,7 +481,8 @@ mod linear_arithmetic {
             }
             LinearArithmetic::RowMajorAffine => "row_major_affine",
             LinearArithmetic::ChannelMajorAffine => "channel_major_affine",
-            LinearArithmetic::Q8BlockPairs => "q8_block_pairs",
+            LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Serial) => "q8_block_serial",
+            LinearArithmetic::Q8Blocks(eredu_nn::Q8BlockReduction::Pairs) => "q8_block_pairs",
         })
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(
@@ -492,6 +493,12 @@ mod linear_arithmetic {
             "float32" => Ok(LinearArithmetic::Compute(TensorElementType::F32)),
             "float16" => Ok(LinearArithmetic::Compute(TensorElementType::F16)),
             "bfloat16" => Ok(LinearArithmetic::Compute(TensorElementType::Bf16)),
+            "q8_block_serial" => Ok(LinearArithmetic::Q8Blocks(
+                eredu_nn::Q8BlockReduction::Serial,
+            )),
+            "q8_block_pairs" => Ok(LinearArithmetic::Q8Blocks(
+                eredu_nn::Q8BlockReduction::Pairs,
+            )),
             "row_major_affine" => Ok(LinearArithmetic::RowMajorAffine),
             "channel_major_affine" => Ok(LinearArithmetic::ChannelMajorAffine),
             _ => Err(serde::de::Error::custom("unknown projection arithmetic")),

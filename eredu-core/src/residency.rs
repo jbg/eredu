@@ -92,12 +92,26 @@ pub struct ResidentParameterConversionBinding {
     pub logical_target: Option<String>,
 }
 
+/// Computation served by an immutable parameter's retained alternate representation.
+#[derive(Debug, Default, Clone, Copy, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParameterConversionKind {
+    /// FP32 values widened from a narrow floating parameter.
+    #[default]
+    Float32Promotion,
+    /// A reordered matrix for prefill with the original numerical precision.
+    ProjectionLayout,
+}
+
 /// Existing reusable parameter conversion observed without populating a cache.
 ///
 /// Shared aliases have one backing identity and all retaining owners/bindings.
 /// Capacity and physical placement remain unknown unless the backend knows them.
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ResidentParameterConversion {
+    /// Only FP32 promotions offset forecast promotion work.
+    #[serde(default)]
+    pub kind: ParameterConversionKind,
     /// The actual retained allocation, separate from its source parameters.
     pub allocation: crate::resources::ResourceAllocation,
     /// Ordinary bindings that retain this conversion; these are not extra bytes.

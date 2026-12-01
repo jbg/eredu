@@ -216,10 +216,10 @@ impl Text {
             .stored_dtype
         {
             StoredDtype::U8 => match self.packed_expert_projections.get(&weight) {
-                Some(&(ggml_type, endian)) => {
+                Some(&eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, endian }) => {
                     ExpertProjectionEncoding::Packed { ggml_type, endian }
                 }
-                None => ExpertProjectionEncoding::NvFp4Amax {
+                _ => ExpertProjectionEncoding::NvFp4Amax {
                     scale: format!("{weight}_scale"),
                     amax: format!("{weight}_amax"),
                     denominator: format!("{weight}_outer_scale_denominator"),
@@ -263,10 +263,14 @@ impl Text {
     ) -> Result<eredu_checkpoint::LinearFormat, Error> {
         let name = self.expert_projection_name(physical, projection);
         let key = layout.parameter_key(&name)?;
-        Ok(self.packed_expert_projections.get(key.as_ref()).map_or(
-            eredu_checkpoint::LinearFormat::Dense,
-            |&(ggml_type, endian)| eredu_checkpoint::LinearFormat::GgufIQuant { ggml_type, endian },
-        ))
+        Ok(self
+            .packed_expert_projections
+            .get(key.as_ref())
+            .copied()
+            .filter(|format| {
+                *format != eredu_checkpoint::LinearFormat::NvFp4 || self.direct_nvfp4_experts
+            })
+            .unwrap_or(eredu_checkpoint::LinearFormat::Dense))
     }
 
     pub(super) fn grouped_expert_spec(
@@ -279,9 +283,18 @@ impl Text {
             GroupedProjectionSpec::new(
                 ParameterSpec::trainable(&name).map_err(Error::backend_source)?,
                 None,
-                crate::linear_format::standard_linear_format(
+                crate::linear_format::standard_expert_format(
                     &name,
                     self.expert_linear_format(layout, physical, raw)?,
+                    if raw == "w13" {
+                        eredu_nn::LinearRowLayout::equal_partitions(2)?
+                    } else {
+                        eredu_nn::LinearRowLayout::Contiguous
+                    },
+                )?
+                .with_nvfp4_outer_factor(
+                    self.expert_linear_format(layout, physical, raw)?
+                        == eredu_checkpoint::LinearFormat::NvFp4,
                 )?,
             )
         };
@@ -382,6 +395,24 @@ impl Text {
 }
 
 impl Text {
+    pub(super) fn expert_bindings(
+        spec: &GroupedGatedProductSpec,
+    ) -> Result<Vec<(String, String)>, Error> {
+        let GatedProductGroupLayout::Packed { gate_up, down } = spec.layout() else {
+            return Err(Error::backend("expected packed expert bank"));
+        };
+        Ok([gate_up, down]
+            .into_iter()
+            .flat_map(|p| p.parameters())
+            .map(|parameter| {
+                let key = parameter.id.as_str();
+                (
+                    key.rsplit('.').next().unwrap_or(key).to_owned(),
+                    key.to_owned(),
+                )
+            })
+            .collect())
+    }
     pub(super) fn expert_requirements(
         &self,
         layout: DecoderLayout,
@@ -403,12 +434,9 @@ impl Text {
         }) {
             let physical = visit.physical_block;
             let owner = visit.parameter_owner;
-            specs.insert(
-                (group.clone(), owner),
-                self.grouped_expert_spec(layout, physical)?,
-            );
-            let outputs = ["gate_up_proj", "down_proj"]
-                .map(|name| (name, self.expert_cache_name(physical, name)));
+            let spec = self.grouped_expert_spec(layout, physical)?;
+            let outputs = Self::expert_bindings(&spec)?;
+            specs.insert((group.clone(), owner), spec);
             let path = format!("decoder.{owner}");
             for expert in 0..self.n_routed_experts {
                 let key = ParameterBankKey::new(0, owner, expert);
@@ -421,7 +449,7 @@ impl Text {
                             end: expert + 1,
                         };
                         ExpertParameterRecipe::new(
-                            *name,
+                            name,
                             target,
                             DerivedWeightRecipe::source(target, selection),
                             ExpertParameterRole::Preserved,
@@ -492,7 +520,21 @@ impl Text {
                 let recipe = self.admit_expert_projection(
                     catalog, layout, physical, projection, rows, columns,
                 )?;
-                outputs.insert(self.expert_cache_name(physical, part), recipe);
+                let key = self.expert_cache_name(physical, part);
+                if self.expert_linear_format(layout, physical, projection)?
+                    == eredu_checkpoint::LinearFormat::NvFp4
+                {
+                    let [words, scales, global] = recipe
+                        .packed_nvfp4_members(if projection == "w13" { 2 } else { 1 })
+                        .map_err(Error::backend_source)?;
+                    use crate::linear_format::standard_expert_companion_name as companion;
+                    use eredu_nn::LinearCompanionRole as Role;
+                    outputs.insert(companion(&key, Role::Scale), scales);
+                    outputs.insert(companion(&key, Role::GlobalScale), global);
+                    outputs.insert(key, words);
+                } else {
+                    outputs.insert(key, recipe);
+                }
             }
         }
         Ok(Arc::new(

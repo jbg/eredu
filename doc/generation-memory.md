@@ -7,10 +7,14 @@ estimation being available.
 
 ## Controlling parameter-conversion retention
 
-Eligible fully resident MLX executions retain optional F32 weight conversions
-under a **256 MiB managed default**. Use
-`ExecutionPlan::with_parameter_conversion_retention` at load time to select
-`Bounded { max_bytes }`, `Disabled`, or explicitly `Unlimited`; `None` selects
+Eligible fully resident MLX executions retain optional F32 weight promotions
+under a **256 MiB managed default**. To prepare reusable BF16 projection layouts
+during loading, choose `PrecomputeLayouts { max_bytes }`. Layouts and promotions
+then share that byte budget. Each admitted Metal layout occupies two bytes per
+weight element, including padding of the input width to a multiple of 256.
+The original matrix serves single-row decode.
+Use `ExecutionPlan::with_parameter_conversion_retention` to select this policy,
+`Bounded { max_bytes }`, `Disabled`, or explicitly `Unlimited`. `None` selects
 the managed default and a zero-byte bound normalizes to disabled. Admission is
 first-admitted, with no automatic eviction. Eligible single-row Metal projections
 read materialized row-major F16/BF16 weights directly with F32 activations,
