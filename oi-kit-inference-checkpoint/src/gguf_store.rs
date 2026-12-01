@@ -747,12 +747,13 @@ impl GgufWeightStore {
             let mut batch = EncodedReadBatch::empty(self.inner.statistics.reads.clone());
             let mut metadata = entry.metadata.clone();
             metadata.encoded_byte_len = descriptor.byte_len;
+            let range = offset..offset + buffer.len();
             batch.append_file(
                 metadata,
                 path.clone(),
                 admitted.clone(),
                 descriptor.data_offset,
-                vec![offset..offset + buffer.len()],
+                vec![range],
             )?;
             batch.read_into(buffer)
         };

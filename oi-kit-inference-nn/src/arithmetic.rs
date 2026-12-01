@@ -536,8 +536,8 @@ pub fn cascaded_sum_squares<const LANES: usize>(values: &[f32]) -> f32 {
     for &value in &values[vectors * LANES..] {
         sum += value * value;
     }
-    for lane in 0..LANES {
-        sum += sums[0][0][lane];
+    for &lane_sum in &sums[0][0] {
+        sum += lane_sum;
     }
     sum
 }

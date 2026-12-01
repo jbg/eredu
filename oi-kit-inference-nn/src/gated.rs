@@ -41,6 +41,10 @@ impl DeclareLogicalParameters for FusedGatedProductSpec {
 /// Complete affine slots and equation policy for a split or fused gated product.
 /// Sharing resolves in the enclosing logical scope; invocations remain separate.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The public declaration owns each projection specification inline."
+)]
 pub enum GatedProductSpec {
     /// Independent gate and value projections.
     Split(SplitGatedProductSpec),

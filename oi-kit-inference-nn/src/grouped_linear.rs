@@ -140,38 +140,6 @@ pub trait GroupedLinearOperator<T: Tensor>: Clone + std::fmt::Debug + Parameteri
     ) -> Result<T, Error>;
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn partition_keeps_complete_input_and_cannot_claim_a_reducible_partial() {
-        let projection = GroupedProjectionSpec::new(
-            crate::ParameterSpec::trainable("bank.weight").unwrap(),
-            None,
-            crate::LinearFormatSpec::unscaled(oi_kit_inference_checkpoint::LinearFormat::Dense)
-                .unwrap(),
-        )
-        .unwrap();
-        let global =
-            GroupedLinearSpec::new(64, 2560, 1024, GroupedLinearActivation::Silu, projection)
-                .unwrap();
-        let local = global
-            .clone()
-            .partition_output(256..512)
-            .unwrap()
-            .with_group_count(16)
-            .unwrap();
-        assert_eq!(local.input_dimensions(), 2560);
-        assert_eq!(local.output_dimensions(), 256);
-        assert_eq!(local.output_range(), 256..512);
-        assert_eq!(local.group_count(), 16);
-        assert!(global.clone().partition_output(1024..1025).is_err());
-        assert!(global.clone().partition_output(5..5).is_err());
-        assert_eq!(global.clone().with_group_count(0).unwrap().group_count(), 0);
-        assert!(global.with_group_count(-1).is_err());
-    }
-}
-
 /// Runs a packed block-diagonal projection and selects each group's own output
 /// slice. The underlying projection owns input observation and precision.
 pub fn project_group_diagonal<T: crate::Tensor>(
@@ -208,4 +176,36 @@ pub fn project_group_diagonal<T: crate::Tensor>(
         })
         .collect::<Result<Vec<_>, _>>()?;
     T::concatenate(&pieces, 1, context)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn partition_keeps_complete_input_and_cannot_claim_a_reducible_partial() {
+        let projection = GroupedProjectionSpec::new(
+            crate::ParameterSpec::trainable("bank.weight").unwrap(),
+            None,
+            crate::LinearFormatSpec::unscaled(oi_kit_inference_checkpoint::LinearFormat::Dense)
+                .unwrap(),
+        )
+        .unwrap();
+        let global =
+            GroupedLinearSpec::new(64, 2560, 1024, GroupedLinearActivation::Silu, projection)
+                .unwrap();
+        let local = global
+            .clone()
+            .partition_output(256..512)
+            .unwrap()
+            .with_group_count(16)
+            .unwrap();
+        assert_eq!(local.input_dimensions(), 2560);
+        assert_eq!(local.output_dimensions(), 256);
+        assert_eq!(local.output_range(), 256..512);
+        assert_eq!(local.group_count(), 16);
+        assert!(global.clone().partition_output(1024..1025).is_err());
+        assert!(global.clone().partition_output(5..5).is_err());
+        assert_eq!(global.clone().with_group_count(0).unwrap().group_count(), 0);
+        assert!(global.with_group_count(-1).is_err());
+    }
 }

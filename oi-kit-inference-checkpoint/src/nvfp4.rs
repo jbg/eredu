@@ -41,9 +41,9 @@ impl NvFp4MatrixFormat {
     pub fn new(rows: usize, columns: usize, scale_partitions: usize) -> Result<Self, NvFp4Error> {
         if rows == 0
             || columns == 0
-            || columns % 16 != 0
+            || !columns.is_multiple_of(16)
             || scale_partitions == 0
-            || rows % scale_partitions != 0
+            || !rows.is_multiple_of(scale_partitions)
             || rows.checked_mul(columns).is_none()
         {
             return Err(NvFp4Error::Geometry);

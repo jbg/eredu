@@ -20,7 +20,7 @@ pub(super) fn tensor_geometry<T: Tensor>(value: &T, words: &mut Vec<u64>) {
     words.extend(value.shape().iter().map(|&extent| extent as u64));
 }
 
-pub(super) fn agree_parallel_setup<B: NeuralBackend + ?Sized, T>(
+pub(super) fn agree_parallel_setup<B: NeuralBackend, T>(
     parallel: &B::ParallelContext,
     context: &<B::Tensor as Tensor>::Context,
     protocol: u64,
@@ -59,7 +59,7 @@ pub(super) fn agree_parallel_setup<B: NeuralBackend + ?Sized, T>(
     Ok(value)
 }
 
-pub(super) fn vocabulary_project<B: DistributedNeuralBackend + ?Sized>(
+pub(super) fn vocabulary_project<B: DistributedNeuralBackend>(
     prepared: Result<(B::Tensor, Vec<usize>), Error>,
     parallel: &B::ParallelContext,
     context: &<B::Tensor as Tensor>::Context,

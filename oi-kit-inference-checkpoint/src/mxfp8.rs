@@ -43,7 +43,7 @@ impl MxFp8MatrixFormat {
     pub fn new(rows: usize, columns: usize) -> Result<Self, MxFp8Error> {
         if rows == 0
             || columns == 0
-            || columns % BLOCK_COLUMNS != 0
+            || !columns.is_multiple_of(BLOCK_COLUMNS)
             || rows.checked_mul(columns).is_none()
         {
             return Err(MxFp8Error::Geometry);
