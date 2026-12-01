@@ -255,8 +255,12 @@ ownership and become stale during valid reorganizations. Keep dependency rules
 explicit in this file and manifests. If a boundary needs stronger mechanical
 enforcement, prefer introducing a crate boundary or narrowing visibility.
 
-When changing any boundary above, update `doc/backend-architecture.md` in the
-same change. Select relevant verification commands from the examples below;
+Update `doc/backend-architecture.md` when a change alters the ownership map,
+production dependency direction, or a crate's unsafe-code exception. Document
+operator behavior at its contract and implementation. Put performance experiments
+and before/after measurements in the PR description.
+
+Select relevant verification commands from the examples below;
 this list is not a mandatory checklist for every change:
 
 ```sh

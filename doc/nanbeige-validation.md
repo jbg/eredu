@@ -22,7 +22,7 @@ the group into selectable executions. See [architecture discovery](architecture-
 
 Complete-model numerical evidence uses the pinned independent routes below.
 Discovery, state and execution behavior use the [shared conformance
-contracts](family-acceptance.md#shared-execution-conformance).
+contracts](../validation/VALIDATION.md#shared-execution-conformance).
 
 ## Native tools and reasoning
 

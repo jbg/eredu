@@ -20,7 +20,7 @@ execution share preparation, advancement and lifecycle mechanisms.
 Shared execution conformance covers completion, cancellation, rollback and budget
 preservation. Per-family placement matrices and component tensor fixtures are not
 a numerical acceptance route. Released complete-model comparisons and the scope
-of each result are indexed in [family acceptance](family-acceptance.md).
+of each result are documented in the validation records linked from the [support matrix](model-support.md#family-matrix).
 
 Realtime frame protocols are outside the text-prefix experiment API. Consult
 loaded capability reports before admitting an experiment: a static declaration
@@ -159,7 +159,7 @@ CARGO_INCREMENTAL=0 cargo run -j1 -p eredu \
 ## Shared conformance and temporary investigation
 
 Completion, rollback, snapshots, state isolation and consumed budgets use the
-[shared execution drivers](family-acceptance.md#shared-execution-conformance).
+[shared execution drivers](../validation/VALIDATION.md#shared-execution-conformance).
 Component captures, signed reconstructions, rounding counterexamples and
 format/placement matrices are temporary investigations outside the tracked tree.
 The generic reference tools above operate on complete pinned checkpoints and

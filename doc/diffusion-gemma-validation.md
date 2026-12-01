@@ -210,6 +210,6 @@ EREDU_DIFFUSION_CHECKPOINT=/tmp/diffusion-gemma-official EREDU_DIFFUSION_GGUF=/t
 
 Execution state, controlled advancement, cancellation, speculation, snapshot
 isolation and consumed budgets use the shared conformance drivers described in
-[family acceptance](family-acceptance.md). Numerical acceptance uses a complete
+[shared execution conformance](../validation/VALIDATION.md#shared-execution-conformance). Numerical acceptance uses a complete
 model and an independent pinned reference. Native distributed released-checkpoint
 parity is unvalidated unless explicitly recorded below.
