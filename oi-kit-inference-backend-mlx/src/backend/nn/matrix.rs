@@ -6,7 +6,6 @@ use oi_kit_inference_nn::arithmetic::{bf16_row_block_ends, Bf16DotGeometry};
 use safemlx::Dtype;
 use safemlx::{error::Exception, Array, Stream};
 
-#[cfg(target_vendor = "apple")]
 pub(crate) fn host_compute_stream(context: &Stream) -> Result<Stream, Exception> {
     if context.get_device()?.get_type()? == safemlx::DeviceType::Cpu {
         return Ok(context.clone());
