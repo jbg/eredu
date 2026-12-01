@@ -15,6 +15,9 @@ set(stamp_file ".safemlx-${patch_name}.stamp")
 # parent repository and silently filters every MLX-relative path out. Bind the
 # work tree explicitly so archive and Git-backed sources behave identically.
 get_filename_component(patch_work_tree "." ABSOLUTE)
+# The extracted tree can exceed MAX_PATH in a Cargo target directory. Enable
+# Git for Windows' long-path handling for these invocations only.
+set(patch_git git -c core.longpaths=true "--work-tree=${patch_work_tree}")
 if(EXISTS "${stamp_file}")
   file(READ "${stamp_file}" stamped_hash)
   string(STRIP "${stamped_hash}" stamped_hash)
@@ -24,7 +27,7 @@ if(EXISTS "${stamp_file}")
 endif()
 
 execute_process(
-  COMMAND git "--work-tree=${patch_work_tree}" apply --recount --reverse --check
+  COMMAND ${patch_git} apply --recount --reverse --check
           "${PATCH_FILE}"
   RESULT_VARIABLE patch_already_applied
   OUTPUT_QUIET
@@ -35,7 +38,7 @@ if(patch_already_applied EQUAL 0)
 endif()
 
 execute_process(
-  COMMAND git "--work-tree=${patch_work_tree}" apply --recount --check
+  COMMAND ${patch_git} apply --recount --check
           --ignore-whitespace "${PATCH_FILE}"
   RESULT_VARIABLE patch_check
   ERROR_VARIABLE patch_error)
@@ -44,7 +47,7 @@ if(NOT patch_check EQUAL 0)
 endif()
 
 execute_process(
-  COMMAND git "--work-tree=${patch_work_tree}" apply --recount
+  COMMAND ${patch_git} apply --recount
           --ignore-whitespace "${PATCH_FILE}"
   RESULT_VARIABLE patch_result
   ERROR_VARIABLE patch_error)
