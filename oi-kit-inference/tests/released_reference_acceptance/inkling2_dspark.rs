@@ -65,7 +65,7 @@ fn released_inkling2_dspark_longer_request_memory() {
         PathBuf::from(std::env::var_os("OI_KIT_INFERENCE_MINI_DSPARK_CHECKPOINT").unwrap());
     let plan = ExecutionPlan::fully_resident(DevicePlan::new("mlx", "cpu:0").unwrap())
         .with_drafting(DraftingPlan::External {
-            residency: super::inkling2_vision_case::dspark_residency(),
+            residency: super::inkling2_dspark_case::dspark_residency(),
             model: checkpoint.join("mtp.safetensors").display().to_string(),
             placement: DraftPlacementPlan::Target,
             max_draft_tokens: 3,
@@ -298,7 +298,7 @@ fn capture_draft(
 ) -> CaptureRun {
     let plan = ExecutionPlan::fully_resident(DevicePlan::new("mlx", execution_device).unwrap())
         .with_drafting(DraftingPlan::External {
-            residency: super::inkling2_vision_case::dspark_residency(),
+            residency: super::inkling2_dspark_case::dspark_residency(),
             model: publisher.join("mtp.safetensors").display().to_string(),
             placement: DraftPlacementPlan::Target,
             max_draft_tokens: 3,
@@ -359,7 +359,7 @@ fn capture_draft(
     let input = if image {
         let prompt = loaded
             .model()
-            .prepare_multimodal_input(&super::inkling2_vision_case::dspark_image_prompt(false))
+            .prepare_multimodal_input(&super::inkling2_dspark_case::dspark_image_prompt(false))
             .unwrap();
         PreparedChatInput::prepared_input(&chat, prompt)
     } else {

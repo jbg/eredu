@@ -4,7 +4,6 @@ use std::{path::PathBuf, time::Instant};
 
 use oi_kit_inference::api::LoadedModel;
 use oi_kit_inference_backend_mlx::MlxBackendFactory;
-use oi_kit_inference_core::TokenOutput as _;
 use oi_kit_inference_core::{
     ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig, WeightTransformationPlan,
 };

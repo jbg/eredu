@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+#[path = "support/inkling2_dspark.rs"]
+mod inkling2_dspark_case;
 #[path = "native_ring/inkling2_mini.rs"]
 mod inkling2_mini;
 #[path = "support/inkling2_vision.rs"]

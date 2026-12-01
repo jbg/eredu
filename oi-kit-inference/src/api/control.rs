@@ -237,44 +237,40 @@ impl Delivery {
                     ]
                 }
             });
-        match token {
-            Some((token_id, score_kind, position)) => {
-                if let Some(event) = self.drafts.clear() {
-                    self.send(ObservedGenerationEvent::Draft { event, position }, emit);
-                }
-                self.prediction += 1;
+        if let Some((token_id, score_kind, position)) = token {
+            if let Some(event) = self.drafts.clear() {
+                self.send(ObservedGenerationEvent::Draft { event, position }, emit);
+            }
+            self.prediction += 1;
+            self.send(
+                ObservedGenerationEvent::Token {
+                    token_id,
+                    score_kind,
+                    position,
+                    forced,
+                    prediction_index,
+                    input_range,
+                    committed: true,
+                    rank: 0,
+                    #[cfg(feature = "tensor-capture")]
+                    captures,
+                    step_seconds: seconds,
+                },
+                emit,
+            );
+        } else {
+            #[cfg(feature = "tensor-capture")]
+            if let Some(captures) = captures {
                 self.send(
-                    ObservedGenerationEvent::Token {
-                        token_id,
-                        score_kind,
-                        position,
-                        forced,
+                    ObservedGenerationEvent::CaptureFailure {
                         prediction_index,
                         input_range,
-                        committed: true,
-                        rank: 0,
                         #[cfg(feature = "tensor-capture")]
                         captures,
                         step_seconds: seconds,
                     },
                     emit,
                 );
-            }
-            None =>
-            {
-                #[cfg(feature = "tensor-capture")]
-                if let Some(captures) = captures {
-                    self.send(
-                        ObservedGenerationEvent::CaptureFailure {
-                            prediction_index,
-                            input_range,
-                            #[cfg(feature = "tensor-capture")]
-                            captures,
-                            step_seconds: seconds,
-                        },
-                        emit,
-                    );
-                }
             }
         }
     }

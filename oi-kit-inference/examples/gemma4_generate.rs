@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use oi_kit_inference::{api::LoadedModel, runtime::chat::ChatTemplateRequest};
 use oi_kit_inference_architectures::ModelKind;
 use oi_kit_inference_backend_mlx::MlxBackendFactory;
-use oi_kit_inference_core::TokenOutput as _;
 use oi_kit_inference_core::{ExecutionPlan, GenerationConfigOverrides, TextGenerationConfig};
 
 fn main() -> anyhow::Result<()> {

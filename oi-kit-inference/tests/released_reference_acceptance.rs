@@ -2,6 +2,9 @@
 #[cfg(feature = "tensor-capture")]
 #[path = "released_reference_acceptance/inkling2_dspark.rs"]
 mod inkling2_dspark;
+#[cfg(feature = "tensor-capture")]
+#[path = "support/inkling2_dspark.rs"]
+mod inkling2_dspark_case;
 #[path = "released_reference_acceptance/inkling2_vision.rs"]
 mod inkling2_vision;
 #[path = "support/inkling2_vision.rs"]

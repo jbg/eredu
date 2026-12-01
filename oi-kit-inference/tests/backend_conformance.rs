@@ -546,7 +546,8 @@ impl oi_kit_inference_core::backend::TextOperationDriver<MockBackend> for MockSe
                 mode: config.decoding_mode().unwrap_or_default(),
                 ..Default::default()
             },
-            ..Default::default()
+            #[cfg(feature = "tensor-capture")]
+            capture: None,
         })
     }
 
@@ -2566,6 +2567,10 @@ fn automatic_planning_client_code<
     report
 }
 
+#[allow(
+    clippy::type_complexity,
+    reason = "This conformance client spells out the public associated types returned by plan_and_load"
+)]
 fn planned_loading_client_code<F>(
     factory: &F,
     model_path: &Path,

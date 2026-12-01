@@ -376,11 +376,17 @@ struct ImageReferenceOutput {
     fed_token_ids: Vec<u32>,
 }
 
+struct ReplayedImagePrompt {
+    tokens: Vec<u32>,
+    forced: Vec<u32>,
+    parts: Vec<PreparedInputPart<Array>>,
+}
+
 fn replay_image_prompt(
     path: &Path,
     stream: &Stream,
     weights_stream: &Stream,
-) -> Result<(Vec<u32>, Vec<u32>, Vec<PreparedInputPart<Array>>)> {
+) -> Result<ReplayedImagePrompt> {
     let reference: ImageReference = serde_json::from_slice(&fs::read(path)?)?;
     let mut segments = reference.input.text_segments.into_iter();
     let initial = segments.next().context("reference is missing text spans")?;
@@ -413,7 +419,11 @@ fn replay_image_prompt(
         )?);
         add_text(ids, &mut parts)?;
     }
-    Ok((token_ids, reference.output.fed_token_ids, parts))
+    Ok(ReplayedImagePrompt {
+        tokens: token_ids,
+        forced: reference.output.fed_token_ids,
+        parts,
+    })
 }
 
 fn main() -> Result<()> {
@@ -543,7 +553,7 @@ fn main() -> Result<()> {
         .map(|path| replay_image_prompt(path, stream, weights_stream))
         .transpose()?;
     let (prompt_text, input_ids) = match (&replay, args.input_ids) {
-        (Some((ids, _, _)), _) => (None, ids.clone()),
+        (Some(replay), _) => (None, replay.tokens.clone()),
         (_, Some(ids)) => (None, ids),
         (_, None) => {
             let tokenizer = Tokenizer::from_file(args.model.join("tokenizer.json"))
@@ -561,8 +571,8 @@ fn main() -> Result<()> {
         "the prompt encoded to zero tokens"
     );
     let text_part;
-    let (parts, forced_ids) = if let Some((_, forced, parts)) = &replay {
-        (parts.as_slice(), Some(forced.as_slice()))
+    let (parts, forced_ids) = if let Some(replay) = &replay {
+        (replay.parts.as_slice(), Some(replay.forced.as_slice()))
     } else {
         let tokens = Array::from(input_ids.as_slice()).try_index_device(NewAxis, stream)?;
         text_part = [
@@ -686,6 +696,10 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The probe accepts independent sampling and instrumentation controls"
+)]
 fn run_probe(
     runtime: &mut oi_kit_inference_core::ModelRuntime<MlxBackend<'static>, LoadedSession>,
     chunk_limit: Option<std::num::NonZeroUsize>,

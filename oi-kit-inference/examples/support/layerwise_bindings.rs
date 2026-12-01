@@ -13,6 +13,10 @@ use oi_kit_inference_runtime::{
 };
 use safemlx::Stream;
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Reference runners provide separate weight and execution streams and family-specific binding callbacks"
+)]
 pub fn prepare_reference_storage<A, S>(
     store: SharedCheckpointSource,
     architecture: &mut A,

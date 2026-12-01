@@ -138,8 +138,10 @@ where
         F: FnMut(SemanticEvent),
         D: FnOnce(&mut dyn ControlledSpeculativeSession) -> Result<(), SpeculativeControlError>,
     {
+        #[cfg(not(feature = "tensor-capture"))]
+        let validation: Result<(), ControlledSpeculativeGenerationError> = Ok(());
+        #[cfg(feature = "tensor-capture")]
         let validation = (|| -> Result<(), ControlledSpeculativeGenerationError> {
-            #[cfg(feature = "tensor-capture")]
             let maximum = || {
                 let mut settings = request.request.settings;
                 settings.decoding_mode.get_or_insert_default();
@@ -147,7 +149,6 @@ where
                     .map(|(_, limit)| limit.get() as u64)
                     .map_err(PreparedChatError::from)
             };
-            #[cfg(feature = "tensor-capture")]
             if let Some(plan) = options.activations.as_ref() {
                 B::validate_speculative_activations(&self.runtime, plan)
                     .map_err(SpeculativeControlError::from)?;
@@ -166,7 +167,6 @@ where
                     .into());
                 }
             }
-            #[cfg(feature = "tensor-capture")]
             if let Some(plan) = options.capture.as_ref() {
                 if plan.request().prompt_tokens != 1 || plan.request().batch != 1 {
                     return Err(SpeculativeControlError::Capture(oi_kit_inference_core::capture::CaptureError::Invalid(

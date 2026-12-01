@@ -1532,19 +1532,33 @@ fn automatic_plan(
         .map_err(Into::into)
 }
 
+#[derive(Clone, Copy)]
+struct AutomaticPlanInputs<'a> {
+    model_path: &'a Path,
+    device: &'a DevicePlan,
+    devices: &'a HardwareBackendProfile,
+    args: &'a Cli,
+    overrides: &'a AutomaticCliOverrides,
+    draft_model_path: Option<&'a Path>,
+    prior_telemetry: &'a [ExecutionTelemetry],
+}
+
 fn automatic_plan_with_overrides(
     factory: &impl AutomaticPlanningBackend<
         oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         Inspection = TextArtifactInspection,
     >,
-    model_path: &Path,
-    device: &DevicePlan,
-    devices: &HardwareBackendProfile,
-    args: &Cli,
-    overrides: &AutomaticCliOverrides,
-    draft_model_path: Option<&Path>,
-    prior_telemetry: &[ExecutionTelemetry],
+    input: AutomaticPlanInputs<'_>,
 ) -> Result<(ExecutionPlanReport, TextArtifactInspection)> {
+    let AutomaticPlanInputs {
+        model_path,
+        device,
+        devices,
+        args,
+        overrides,
+        draft_model_path,
+        prior_telemetry,
+    } = input;
     let request = AutomaticPlanRequest::new(model_path, device.clone())
         .with_prior_telemetry(prior_telemetry.iter().cloned());
     AutomaticPlanner::default()
@@ -1998,15 +2012,18 @@ fn automatic_report_with_cache(
         oi_kit_inference_architectures::processor_plan::ArtifactArchitecturePlan,
         Inspection = TextArtifactInspection,
     >),
-    model_path: &Path,
-    device: &DevicePlan,
-    devices: &HardwareBackendProfile,
-    args: &Cli,
-    overrides: &AutomaticCliOverrides,
-    draft_model_path: Option<&Path>,
+    input: AutomaticPlanInputs<'_>,
     cache_path: Option<&Path>,
-    prior_telemetry: &[ExecutionTelemetry],
 ) -> Result<ExecutionPlanReport> {
+    let AutomaticPlanInputs {
+        model_path,
+        device,
+        devices,
+        args,
+        overrides,
+        draft_model_path,
+        prior_telemetry,
+    } = input;
     if let Some(path) = cache_path {
         let observations = automatic_observations(factory, model_path, device)?;
         let key = automatic_cache_key(model_path, &observations)?;
@@ -2040,31 +2057,11 @@ fn automatic_report_with_cache(
                 }
             }
         }
-        let heuristic = automatic_plan_with_overrides(
-            factory,
-            model_path,
-            device,
-            devices,
-            args,
-            overrides,
-            draft_model_path,
-            prior_telemetry,
-        )?
-        .0;
+        let heuristic = automatic_plan_with_overrides(factory, input)?.0;
         write_auto_plan_cache(path, key, heuristic.clone(), None)?;
         Ok(heuristic)
     } else {
-        automatic_plan_with_overrides(
-            factory,
-            model_path,
-            device,
-            devices,
-            args,
-            overrides,
-            draft_model_path,
-            prior_telemetry,
-        )
-        .map(|(report, _)| report)
+        automatic_plan_with_overrides(factory, input).map(|(report, _)| report)
     }
 }
 
@@ -2303,6 +2300,15 @@ where
         )?)
     } else {
         let device = device.as_ref().context("no execution device selected")?;
+        let planning_input = AutomaticPlanInputs {
+            model_path: &model_path,
+            device,
+            devices: &devices,
+            args: &original_args,
+            overrides: &automatic_overrides,
+            draft_model_path: draft_model_path.as_deref(),
+            prior_telemetry: &automatic_feedback,
+        };
         match args.auto {
             Some(mode) => match mode {
                 AutoMode::Benchmark => {
@@ -2349,14 +2355,8 @@ where
                 AutoMode::Plan => {
                     let report = automatic_report_with_cache(
                         factory,
-                        &model_path,
-                        device,
-                        &devices,
-                        &original_args,
-                        &automatic_overrides,
-                        draft_model_path.as_deref(),
+                        planning_input,
                         args.auto_cache.as_deref(),
-                        &automatic_feedback,
                     )?;
                     let report = apply_automatic_report(
                         &mut args,
@@ -2370,16 +2370,8 @@ where
                     return Ok(());
                 }
                 AutoMode::Quick => {
-                    let (report, inspection) = automatic_plan_with_overrides(
-                        factory,
-                        &model_path,
-                        device,
-                        &devices,
-                        &original_args,
-                        &automatic_overrides,
-                        draft_model_path.as_deref(),
-                        &automatic_feedback,
-                    )?;
+                    let (report, inspection) =
+                        automatic_plan_with_overrides(factory, planning_input)?;
                     retained_automatic_inspection = Some(inspection);
                     if let Some(path) = &args.auto_cache {
                         let observations = automatic_observations(factory, &model_path, device)?;
@@ -2697,7 +2689,7 @@ where
         let request = GenerationRequest {
             control_handle: None,
             input: match media_input.take() {
-                Some(payload) => payload.into_input(&model, prepared)?,
+                Some(payload) => payload.into_input(model, prepared)?,
                 None => PreparedChatInput::rendered_prompt(prepared),
             },
             output_mode: if semantic {
@@ -3817,7 +3809,6 @@ fn prefill_chunk_policy(
 
 #[cfg(test)]
 mod tests {
-    use oi_kit_inference_core::BackendHardware;
     #[cfg(feature = "realtime")]
     #[test]
     fn root_cli_keeps_text_options_and_separates_realtime_options() {

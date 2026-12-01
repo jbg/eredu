@@ -236,7 +236,7 @@ fn snapshot_setup_with_tool_choice(
         tools: vec![serde_json::json!({"type":"function", "function":{
             "name":"weather", "description":"Weather", "parameters":{"type":"object", "properties":{}}
         }})],
-        tool_choice: tool_choice.clone(),
+        tool_choice,
         add_generation_prompt: true,
         ..Default::default()
     };

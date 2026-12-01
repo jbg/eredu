@@ -392,7 +392,7 @@ fn dspark_generation(
         .with_drafting(DraftingPlan::External {
             model: assistant.display().to_string(),
             placement: DraftPlacementPlan::Target,
-            residency: super::inkling2_vision_case::dspark_residency(),
+            residency: super::inkling2_dspark_case::dspark_residency(),
             max_draft_tokens: 3,
             lookahead: false,
             adaptive_lookahead: false,
@@ -432,7 +432,7 @@ fn dspark_generation(
     .unwrap();
     let mut loaded =
         LoadedModel::load_inspected_execution_plan(&factory, inspection, &plan, parallel).unwrap();
-    let media = image.then(|| super::inkling2_vision_case::dspark_image_prompt(gguf));
+    let media = image.then(|| super::inkling2_dspark_case::dspark_image_prompt(gguf));
     let chat = loaded.model_mut().prepare_chat(ChatTemplateRequest {
         messages: vec![json!({"role": "user", "content": "Continue this sentence in French: Le soleil se lève à"})],
         add_generation_prompt: true,

@@ -43,7 +43,7 @@ enum Command {
     /// Generate a spoken response to one utterance.
     Respond(RespondArgs),
     /// Run a full-duplex conversation using system audio or a WAV.
-    Realtime(crate::realtime::Args),
+    Realtime(Box<crate::realtime::Args>),
 }
 
 #[derive(Debug, ClapArgs)]
@@ -256,7 +256,7 @@ where
             total_started,
         ),
         Command::Realtime(args) => {
-            crate::realtime::run(create_factory, args, timing, total_started)
+            crate::realtime::run(create_factory, *args, timing, total_started)
         }
     }
 }

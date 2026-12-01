@@ -53,7 +53,7 @@ impl ToolNameMap {
             let name = value
                 .as_str()
                 .filter(|name| !name.is_empty())
-                .ok_or_else(|| ToolNameNormalizationError::InvalidName { path })?;
+                .ok_or(ToolNameNormalizationError::InvalidName { path })?;
             if declaration && !declarations.insert(name.to_owned()) {
                 return Err(ToolNameNormalizationError::DuplicateDeclaration {
                     name: name.to_owned(),

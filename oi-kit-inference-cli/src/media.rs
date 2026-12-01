@@ -87,8 +87,8 @@ impl MediaArgs {
             messages: vec![ChatMessage::User(parts)],
             tools,
             options: ChatPreparationOptions {
-                tool_choice: text.tool_choice.clone(),
-                parallel_tool_calls: text.parallel_tool_calls.clone(),
+                tool_choice: text.tool_choice,
+                parallel_tool_calls: text.parallel_tool_calls,
                 enable_thinking: text.enable_thinking,
                 reasoning_effort: text.reasoning_effort.clone(),
                 allow_unparsed_reasoning: text.allow_unparsed_reasoning,

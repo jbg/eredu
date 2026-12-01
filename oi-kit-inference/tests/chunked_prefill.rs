@@ -1,7 +1,7 @@
 //! Small native harness for causal prefill boundaries and the ordinary shared driver.
 use oi_kit_inference_backend_mlx::{backend::MlxBackend, native, MlxTensor};
 use oi_kit_inference_core::{
-    backend::TextOperationDriver, Completion, ControlledTextGeneration, GenerationConfigOverrides,
+    backend::TextOperationDriver, ControlledTextGeneration, GenerationConfigOverrides,
     ModelRuntime, PrefillChunkPolicy, TextGeneration, TextGenerationConfig, TokenFilter,
     TokenFilterController, TokenOutput,
 };

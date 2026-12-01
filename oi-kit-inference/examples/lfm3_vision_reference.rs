@@ -559,16 +559,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     let atol = metadata["maximum_absolute_tolerance"]
         .as_f64()
         .ok_or("missing reference tolerance")?;
+    let comparison = ReferenceComparison {
+        reference: &reference,
+        stream,
+        atol,
+    };
     if args.component_graph {
         let mut result = compare_component_graph(
             artifact.as_ref().ok_or("missing released checkpoint")?,
             &metadata,
-            &reference,
+            comparison,
             &args,
             source_stream,
-            stream,
             dtype,
-            atol,
         )?;
         if let Some(sha256) = gguf_backbone_sha256 {
             result["gguf_backbone_sha256"] = json!(sha256);
@@ -749,10 +752,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                     .ok_or("conditional replay requires a decoder")?,
                 "conditional",
                 case,
-                &reference,
+                comparison,
                 &prompt,
-                stream,
-                atol,
                 captured.as_mut(),
             )
         })
@@ -797,9 +798,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     if !request.is_complete() {
                         return Err("VL prefill is incomplete".into());
                     }
-                    compare_decode(
-                        decoder, state, logits, "raw", case, &reference, stream, atol, None,
-                    )
+                    compare_decode(decoder, state, logits, "raw", case, comparison, None)
                 },
             )
         })
@@ -852,7 +851,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "gguf_projector_sha256":gguf_projector_sha256,
         "gguf_reference":metadata["gguf_reference"],
         "oi_kit_inference_baseline":metadata["oi_kit_inference_baseline"],
-        "maximum_absolute_tolerance":atol,"cases":results,"conditional":conditional,"raw_processor":raw_processor,"vision_residency":residency_report(&vision_residency, vision_disk.as_ref()),"controlled_vision":args.controlled_vision,"selected_device_parameter_bytes":selected_bytes,"tensor_rank":group.as_ref().map(|group| group.rank()),"tensor_size":group.as_ref().map(|group| group.size()/args.pipeline_stages.get()),"pipeline_size":group.as_ref().map(|_| args.pipeline_stages.get()),"passed":passed}))?,
+        "maximum_absolute_tolerance":atol,"cases":results,"conditional":conditional,"raw_processor":raw_processor,"vision_residency":residency_report(&vision_residency, vision_disk.as_ref()),"controlled_vision":args.controlled_vision,"selected_device_parameter_bytes":selected_bytes,"tensor_rank":group.as_ref().map(|group| group.rank()),"tensor_size":group.as_ref().map(|group| group.size()/args.pipeline_stages),"pipeline_size":group.as_ref().map(|_| args.pipeline_stages.get()),"passed":passed}))?,
     )?;
     println!("output={} passed={passed}", args.output.display());
     if !passed && args.record_conditional.is_none() {
@@ -861,21 +860,25 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+struct ReferenceComparison<'a> {
+    reference: &'a std::collections::HashMap<String, Array>,
+    stream: &'a Stream,
+    atol: f64,
+}
+
 fn compare_conditional(
     runtime: &mut ReferenceDecoder,
     name: &str,
     case: &Value,
-    reference: &std::collections::HashMap<String, Array>,
+    comparison: ReferenceComparison<'_>,
     prompt: &VisionPrompt<'_, MlxTensor>,
-    stream: &Stream,
-    atol: f64,
     capture: Option<&mut std::collections::HashMap<String, Array>>,
 ) -> Result<Value, Box<dyn Error>> {
+    let stream = comparison.stream;
     let mut state = runtime.new_state()?;
     let logits = runtime.forward(Lfm3Input::Vision(prompt), &mut state, stream)?;
-    compare_decode(
-        runtime, state, logits, name, case, reference, stream, atol, capture,
-    )
+    compare_decode(runtime, state, logits, name, case, comparison, capture)
 }
 
 fn compare_decode(
@@ -884,19 +887,16 @@ fn compare_decode(
     logits: MlxTensor,
     name: &str,
     case: &Value,
-    reference: &std::collections::HashMap<String, Array>,
-    stream: &Stream,
-    atol: f64,
+    comparison: ReferenceComparison<'_>,
     capture: Option<&mut std::collections::HashMap<String, Array>>,
 ) -> Result<Value, Box<dyn Error>> {
+    let stream = comparison.stream;
     let mut result = compare_decode_rows(
         &mut state,
         logits,
         name,
         case,
-        reference,
-        stream,
-        atol,
+        comparison,
         capture,
         |input, state| runtime.forward(Lfm3Input::Text(input), state, stream),
     )?;
@@ -910,15 +910,18 @@ fn compare_decode_rows(
     mut logits: MlxTensor,
     name: &str,
     case: &Value,
-    reference: &std::collections::HashMap<String, Array>,
-    stream: &Stream,
-    atol: f64,
+    comparison: ReferenceComparison<'_>,
     mut capture: Option<&mut std::collections::HashMap<String, Array>>,
     mut decode: impl FnMut(
         LayeredInput<'_, MlxTensor>,
         &mut HybridState<MlxCacheBackend>,
     ) -> Result<MlxTensor, oi_kit_inference_core::BackendFailure>,
 ) -> Result<Value, Box<dyn Error>> {
+    let ReferenceComparison {
+        reference,
+        stream,
+        atol,
+    } = comparison;
     let generated: Vec<i32> = serde_json::from_value(case["generated"].clone())?;
     if let Some(values) = &mut capture {
         values.insert(format!("{name}.prefill"), logits.as_array().clone());
@@ -985,13 +988,16 @@ fn compare_decode_rows(
 fn compare_component_graph(
     artifact: &PreparedVisionLanguage,
     metadata: &Value,
-    reference: &std::collections::HashMap<String, Array>,
+    comparison: ReferenceComparison<'_>,
     args: &Args,
     weights: &Stream,
-    stream: &Stream,
     dtype: RecipeDtype,
-    atol: f64,
 ) -> Result<Value, Box<dyn Error>> {
+    let ReferenceComparison {
+        reference,
+        stream,
+        atol,
+    } = comparison;
     use oi_kit_inference_architectures::lfm3::vision::VlInput;
     use oi_kit_inference_runtime::{
         BoundLocalComponent, LocalComponentPolicy, NoopObserver, PreparedLocalComponent,
@@ -1065,9 +1071,7 @@ fn compare_component_graph(
         logits,
         "conditional",
         case,
-        reference,
-        stream,
-        atol,
+        comparison,
         None,
         |input, state| {
             runtime
@@ -1132,9 +1136,7 @@ fn compare_component_graph(
                         logits,
                         "raw",
                         case,
-                        reference,
-                        stream,
-                        atol,
+                        comparison,
                         None,
                         |input, state| {
                             runtime
@@ -1181,9 +1183,7 @@ fn compare_component_graph(
                                 logits,
                                 "raw",
                                 case,
-                                reference,
-                                stream,
-                                atol,
+                                comparison,
                                 None,
                                 |input, state| {
                                     runtime

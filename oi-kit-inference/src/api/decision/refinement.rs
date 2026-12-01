@@ -221,7 +221,7 @@ pub fn evaluate_refinement<B: TextGenerationBackend, S: TextExecutionSession<B>>
         .refinement_canvas_length()
         .context("the selected model does not support pinned block refinement")?
         .get() as usize;
-    let compiled = compile(&request, length, |text| Ok(model.encode(text, false)?))?;
+    let compiled = compile(request, length, |text| Ok(model.encode(text, false)?))?;
     let chat = model.prepare_chat(ChatTemplateRequest {
         messages: vec![json!({"role": "user", "content": compiled.prompt})],
         enable_thinking: Some(false),

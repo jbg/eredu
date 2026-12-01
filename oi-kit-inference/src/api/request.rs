@@ -2110,11 +2110,9 @@ pub(super) fn prepare_chat_from_parts_with_history(
         .map(|(dialect, has_tool_surface)| {
             if tool_surface_requested {
                 constraint_compiler
-                    .ok_or_else(|| {
-                        ChatCapabilityRejection::NativeTools(
-                            NativeToolRejection::MissingConstraintData,
-                        )
-                    })?
+                    .ok_or(ChatCapabilityRejection::NativeTools(
+                        NativeToolRejection::MissingConstraintData,
+                    ))?
                     .as_ref()
                     .map_err(|reason| ConstraintPreparationError::Compiler {
                         reason: reason.clone(),

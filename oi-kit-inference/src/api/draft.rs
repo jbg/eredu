@@ -15,6 +15,10 @@ pub(super) struct DraftJournal {
 }
 
 impl DraftJournal {
+    #[allow(
+        deprecated,
+        reason = "The replacement for fetch_update requires Rust 1.99"
+    )]
     pub(super) fn new(enabled: bool) -> Self {
         Self {
             enabled,

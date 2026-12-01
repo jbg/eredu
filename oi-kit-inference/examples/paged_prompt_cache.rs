@@ -8,7 +8,7 @@ use oi_kit_inference_backend_mlx::backend::{runtime::media::input::token_ids_par
 use oi_kit_inference_backend_mlx::native::ExecutionContext;
 use oi_kit_inference_backend_mlx::MlxTensor;
 use oi_kit_inference_core::{
-    cache::{PromptCacheDescriptor, PromptCacheOptions},
+    cache::{PromptCacheDescriptor, PromptCacheOptions, PromptCacheStore},
     load_model, BackendSession as _,
 };
 use oi_kit_inference_runtime::{CacheResidencyPolicy, PagedCacheOptions};
@@ -177,9 +177,10 @@ fn main() -> anyhow::Result<()> {
         format!("tokens:{prefix_ids:?}"),
         1,
     )?;
+    let store = oi_kit_inference_runtime::DirectoryPromptCacheStore::new(&args.cache_dir, u64::MAX);
     let manifest = session.save_prompt_cache(
         &backend,
-        &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(&args.cache_dir, u64::MAX),
+        &store,
         descriptor.clone(),
         &prefix_ids,
         &PromptCacheOptions::new(Some("paged-prompt-cache-example".into()), args.replace)?,
@@ -187,13 +188,11 @@ fn main() -> anyhow::Result<()> {
     println!("saved blocks: {}", manifest.blocks.len());
     println!("save report: {:#?}", session.cache_residency_report()?);
 
-    let inspected = session.load_prompt_cache(
-        &backend,
-        &oi_kit_inference_runtime::DirectoryPromptCacheStore::new(&args.cache_dir, u64::MAX),
-        &descriptor,
-        &prefix_ids,
-        None,
-    )?;
+    let read = store
+        .open()?
+        .ok_or_else(|| anyhow::anyhow!("saved prompt cache is missing"))?;
+    let inspected =
+        session.restore_prompt_cache(&backend, &*read, &descriptor, &prefix_ids, None)?;
     println!("cataloged blocks: {}", inspected.blocks.len());
     println!("load report: {:#?}", session.cache_residency_report()?);
     let restored_logits = decode_tokens(&suffix, &backend, &mut session)?;
