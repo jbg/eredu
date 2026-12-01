@@ -69,12 +69,15 @@ while Cargo's normal package verification still compiles each crate's default
 packaged targets. Packaging does not need an Apple or NVIDIA runner:
 target-native Metal and CUDA coverage remains in the platform workflows.
 
-Routine **CI** runs two jobs on code pull requests and main pushes:
+Routine **CI** checks workspace formatting with the pinned Rust toolchain and
+runs three test jobs on code pull requests and main pushes:
 
 - **Portable workspace** on Linux runs the portable crate tests, including host
   media processing, facade/backend conformance, and validation-tooling tests.
 - **Native backend** on macOS runs the ordinary isolated Metal backend units and
   native CLI tests, sharing one native build and Rust cache.
+- **Candle CPU facade and CLI** on Linux checks the facade with image, audio and
+  tensor capture enabled and runs the CLI decision tests.
 
 Documentation-only changes skip these jobs. New commits cancel superseded runs.
 Vendored MLX patch, test, or archive changes add one focused Linux patch-test job
