@@ -28,7 +28,7 @@ jobs:
 
   native:
     name: ${{ matrix.suite == 'portable' && 'Portable workspace' || format('Native {0}', matrix.suite) }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.suite == 'consumers' && 120 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +97,10 @@ jobs:
         run: cargo test --locked -p oi-kit-inference-cli --no-default-features --features mlx,metal --timings
       - name: Test native workspace consumers
         if: inputs.full && matrix.suite == 'consumers'
+        # Limit peak memory while compiling the facade's test binaries on the
+        # hosted Mac. The test harness keeps its usual runtime concurrency.
+        env:
+          CARGO_BUILD_JOBS: "1"
         run: |
           cargo test --locked -p oi-kit-inference -p oi-kit-inference-cli -p safemlx -p safemlx-sys -p safemlx-tests \
             -p safemlx-internal-macros -p oi-kit-inference-backend-mlx-macros -p oi-kit-inference-ios --timings \
