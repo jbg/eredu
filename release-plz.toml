@@ -1,0 +1,44 @@
+[workspace]
+release_always = false
+git_tag_name = "crate-{{ package }}-v{{ version }}"
+git_release_latest = false
+
+[[package]]
+name = "oi-kit-inference-ios"
+release = false
+
+[[package]]
+name = "safemlx-tests"
+release = false
+
+# The native release gate covers accelerator combinations on compatible runners.
+# cargo-semver-checks' all-feature build requires incompatible platform SDKs.
+[[package]]
+name = "oi-kit-inference"
+semver_check = false
+
+[[package]]
+name = "oi-kit-inference-backend-candle"
+semver_check = false
+
+[[package]]
+name = "oi-kit-inference-backend-mlx"
+semver_check = false
+
+[[package]]
+name = "oi-kit-inference-recommendation"
+semver_check = false
+
+[[package]]
+name = "safemlx"
+git_tag_name = "{{ package }}-v{{ version }}"
+semver_check = false
+
+[[package]]
+name = "safemlx-sys"
+git_tag_name = "{{ package }}-v{{ version }}"
+semver_check = false
+
+[[package]]
+name = "safemlx-internal-macros"
+git_tag_name = "{{ package }}-v{{ version }}"

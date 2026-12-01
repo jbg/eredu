@@ -34,11 +34,10 @@ Every publishable crate must pass the same archive validation before a release:
 python3 validation/validate_release_packages.py
 ```
 
-The validator keeps the invoking workspace's active Rust toolchain for package,
-archive, and downstream-consumer checks, including checks in temporary
-directories outside the workspace. An explicit `RUSTUP_TOOLCHAIN` takes
-precedence; otherwise it preserves rustup's active environment, directory
-override, or repository toolchain selection.
+The validator packages with the repository's pinned Cargo. It compiles the
+extracted archives and external consumers using the invoking toolchain,
+including in temporary directories. Set `RUSTUP_TOOLCHAIN` to select the
+compiler for those checks.
 
 Validate the minimum supported Rust version explicitly with an installed
 toolchain:
@@ -48,41 +47,19 @@ rustup toolchain install 1.89.0 --profile minimal
 RUSTUP_TOOLCHAIN=1.89.0 python3 validation/validate_release_packages.py
 ```
 
-The validator copies the Git package candidates to a content-identified workspace,
-then runs `cargo package --no-verify --exclude-lockfile` for each selected crate.
-It stages every exact archive in a content-identified local registry before
-building or testing any archive. This supports development-dependency cycles
-without substituting workspace source for packaged files. Normal and build
-dependencies still follow publication order.
-
-Verification is explicit after staging: each extracted archive builds with
-default features, library test targets compile with default features disabled,
-and doctests run with default features disabled. A test helper's dependency back
-to the package under test resolves to that same extracted archive so public Rust
-types retain one identity. A fresh lock-free downstream consumer also checks
-each staged library with default features disabled. No workspace lockfile or
-source path is used for these checks.
-
-Package builds use a temporary target directory by default, or retain compiler
-outputs in an explicit `--target-dir` for subsequent runs. Nothing contacts a
-registry publishing API and no credentials are required.
-
-This catches:
-
-- path dependencies without publishable versions or versions that do not match
-  an earlier workspace archive;
-- files omitted from the generated archive that cause package, packaged unit
-  test compilation, or packaged doctests to fail;
-- dependency requirements that fail when a downstream consumer resolves the
-  published crate without inheriting the workspace lockfile;
-- archives above crates.io's 10 MiB compressed-size limit; and
-- new publishable crates or dependency changes that are missing from the
-  declared order.
+Cargo packages the selected workspace members together with `cargo package --locked
+--no-verify`. This produces distributable lockfiles with checksums for registry
+dependencies. The validator derives the package order from Cargo metadata,
+including optional, target-specific, build, and development dependencies. Each
+archive must fit within 10 MiB. The validator stages the archives in temporary
+local registries before checking extracted sources, default features, test targets,
+doctests and downstream resolution. An explicit `--target-dir` retains compiler
+outputs and the original `.crate` files for release auditing. For development
+work on uncommitted changes, pass `--allow-dirty`.
 
 The release-package CI job runs this validation on Ubuntu with both the minimum
 supported Rust version and stable, using the CPU MLX prerequisites. Its matrix
-explicitly selects Rust 1.89.0 or stable for every package, taking precedence over
-the repository toolchain pin. To run the stable leg locally:
+selects Rust 1.89.0 or stable to compile each packaged crate. To run the stable leg locally:
 
 ```bash
 rustup toolchain install stable --profile minimal
@@ -138,7 +115,7 @@ verified baseline `084458c34eabd80eb3bf8d85d13d3c7ea1c5b499`.
 
 The **Extended Ring conformance** workflow runs the complete synthetic Ring suite
 weekly and on manual dispatch, independently of routine CI and the release
-compatibility gate. It builds the `eredu` native Ring integration executable
+compatibility gate. It builds the `oi-kit-inference` native Ring integration executable
 once with the optimized `conformance` profile. Five synthetic cases exercise
 partitioned checkpoint loading, bounded consensus, rank-local failure agreement,
 and realtime execution and publication. Released-checkpoint cases run separately
@@ -150,7 +127,7 @@ Run a focused case locally by name:
 
 ```bash
 python3 validation/run_native_ring_tests.py \
-  --filter ring_two_process_partition_load --results-dir /tmp/eredu-ring-results
+  --filter ring_two_process_partition_load --results-dir /tmp/oi-kit-inference-ring-results
 ```
 
 Before publication, require a successful **manual dispatch or reusable-call**
@@ -164,7 +141,7 @@ dependencies (normal, build, development, optional and target-specific):
 
 ```bash
 python3 validation/validate_release_packages.py \
-  --packages eredu-architectures eredu-backend-mlx eredu eredu-cli \
+  --packages oi-kit-inference-architectures oi-kit-inference-backend-mlx oi-kit-inference oi-kit-inference-cli \
   --target-dir target/release-validation
 ```
 
@@ -175,16 +152,9 @@ crate with its own current-version release tag. Previously published scoped
 changes therefore do not accumulate in the next release's archive set. Full
 release checks validate every package. Both stable and Rust 1.89 archive jobs
 remain mandatory. The target directory can persist across runs. Each staged
-registry is identified by the archive checksum and its complete index record,
-including the exact registry identities of its staged dependencies. Identical
-archives and dependencies therefore reuse their identities across runs;
-different bytes at the same name/version receive a different identity. Adding
-a later crate does not change the identities of earlier dependencies. Staged
-source paths are content-identified and their mtimes are normalized, while
-downstream consumers still start without lockfiles. A process lock protects
-staging, and temporary sources and registries are removed at the end. Cargo's
-normal package verification, packaged tests, doctests and downstream checks
-remain mandatory on both toolchains.
+registry is identified by the archive checksum and its complete index record.
+A process lock protects staging. Temporary registries and extracted sources
+are removed at the end of validation.
 
 To run the native release preflight locally on an Apple silicon host outside a
 sandbox:
@@ -200,41 +170,164 @@ reference-harness filtering, and the independent native build cache.
 The two production-model realtime parity tests are explicit opt-in gates
 because their released model directories are not stored in the repository or
 provisioned on the GitHub-hosted runner. Run either test separately with its
-documented `EREDU_MOSHI_NATIVE_FIXTURE` or
-`EREDU_MOSHI_PERSONAPLEX_FIXTURE` directory when validating those artifacts.
+documented `OI_KIT_INFERENCE_MOSHI_NATIVE_FIXTURE` or
+`OI_KIT_INFERENCE_MOSHI_PERSONAPLEX_FIXTURE` directory when validating those artifacts.
 
-## Publication order
+## Release identities and automation
 
-Publish one crate at a time in this order, waiting for each version to become
-available in the registry index before continuing:
+The package tag for the facade is `crate-oi-kit-inference-v<version>`. Its
+siblings use `crate-<cargo-package-name>-v<version>`. SafeMLX continues to
+use `<cargo-package-name>-v<version>`. Each published package has its own
+release history and changelog in its package directory. The root changelog
+records project notices. The separate `oi-kit-inference-v<version>` tag marks
+a project announcement and identifies its exact commit.
 
-1. `eredu-gguf`
-2. `safemlx-internal-macros`
-3. `eredu-backend-mlx-macros`
-4. `safemlx-sys`
-5. `eredu-nn-macros`
-6. `eredu-checkpoint`
-7. `eredu-core`
-8. `eredu-text`
-9. `safemlx`
-10. `eredu-nn`
-11. `eredu-runtime`
-12. `eredu-media`
-13. `eredu-codec`
-14. `eredu-architectures`
-15. `eredu-evaluation`
-16. `eredu-backend-mlx`
-17. `eredu`
-18. `eredu-cli`
+[release-plz](https://release-plz.dev/docs/config) compares each package with its
+crates.io baseline, updates dependent requirements as necessary, and opens a
+release PR. Review the dependency lower bounds and changelog for every package
+that needs a changed dependency. The two private packages are excluded. The
+release PR uses a repository-scoped GitHub App so its changes trigger ordinary
+CI. Configure `RELEASE_APP_CLIENT_ID` and the `RELEASE_APP_PRIVATE_KEY` secret
+for an organisation-managed App installed on this repository with contents and
+pull-request write access. Set up a protected `crates-io` environment with
+maintainer reviewers and deployment restricted to `main`.
 
-This is a topological order for normal and build dependencies. Development
-dependencies may point forward: architecture integration tests use evaluation
-helpers that depend on the architecture library. The complete archive set is
-staged before test verification. The validator checks the declared production
-order against Cargo metadata so CI fails when it becomes stale.
+After bootstrap, enable the repository variable `RELEASE_AUTOMATION_ENABLED=true`.
+Squash-merge the reviewed release PR, then dispatch **Native release gate** on
+`main` at that SHA. The publish job runs after a successful manual gate for a
+merged release PR, checks out the tested SHA, and serializes publication across
+packages. Squashing makes the SHA selected by release-plz match the SHA used by
+the gate. Confirm the SHA, package set, gate coverage and recovery receipts
+before approving the protected environment. The workflow verifies the gate's
+retained SHA and complete package set, then saves the approved archives and
+checksums before uploading. It checks every available candidate against the
+registry before release and every candidate after release. Release-plz publishes in dependency
+order, waits for indexing, and creates per-package tags and GitHub releases.
+The package releases leave the project's latest-release marker available for a
+project announcement. [Release command](https://release-plz.dev/docs/usage/release)
 
-For a local check of uncommitted source, pass `--allow-dirty`. CI and release
-preparation should use a clean checkout and the command without that option.
+The workflow requests an OIDC token for publication. Each public crate needs a
+crates.io trusted publisher for `aaif-goose/oi-kit-inference`, filename
+`release-plz.yml`, environment `crates-io`. Configure this binding and
+organisation recovery ownership with explicit approval. Grant access to at least
+two maintainers who can manage crate ownership as individual crate owners,
+as well as the approved GitHub team. Confirm invitations and test access with
+those maintainers. Team ownership alone has limited administration rights.
+[Trusted Publishing](https://crates.io/docs/trusted-publishing) ·
+[Cargo ownership](https://doc.rust-lang.org/cargo/reference/publishing.html#cargo-owner)
+
+## Initial publication
+
+The first publication creates 17 public oi-kit-inference packages at `0.1.0`.
+A new crate has no trusted publisher configuration until it exists. Use
+an expiring, scoped token with `publish-new` for the first uploads. An
+existing SafeMLX crate requires `publish-update` or its own configured trusted
+publisher. Obtain explicit approval before issuing credentials, publishing,
+or changing ownership. Keep regular automated publication disabled through
+bootstrap. This one-time Cargo procedure records evidence for resuming a
+partially completed release. [Release-plz authentication](https://release-plz.dev/docs/github/quickstart)
+
+1. Complete [repository transfer](repository-transfer.md), record the approved
+   full Git SHA and check it out in a clean clone of the destination. Confirm
+   that the complete native release gate and packaged consumers passed at that
+   SHA. Record unavailable hardware or failed verification before deciding
+   readiness. Retain all evidence in a release directory outside the checkout.
+2. Run the following in the clean checkout, with `RECEIPTS` set to that
+   directory. Compare every public name, version, tag and owner with the
+   registry and the release scope. A 404 for a name is a point-in-time
+   availability check. A 403, timeout or other failed lookup needs investigation.
+
+   ```bash
+   git rev-parse HEAD > "$RECEIPTS/commit"
+   cargo metadata --locked --no-deps --format-version 1 > "$RECEIPTS/metadata.json"
+   jq -e '[.packages[] | select(.publish != [] and (.name | startswith("oi-kit-inference")))] |
+     length == 17 and all(.version == "0.1.0")' "$RECEIPTS/metadata.json"
+   python3 validation/validate_release_packages.py --print-order > "$RECEIPTS/order"
+   python3 validation/validate_release_packages.py --target-dir "$RECEIPTS/rehearsal"
+   ```
+
+3. Prepare receipts for the candidates at the frozen SHA. The receipt command
+   selects packages with a new package tag or a tag already at this commit.
+   At bootstrap this yields the 17 renamed packages, `safemlx` and
+   `safemlx-sys`. The published `safemlx-internal-macros` release resolves
+   from crates.io. The command records the commit, toolchain version, package
+   order, archive bytes and SHA-256 digests. Check the selection and run the
+   rehearsal for exactly these packages, using the repository's pinned toolchain.
+   Compare each retained candidate archive with its tested counterpart.
+
+   ```bash
+   python3 validation/release_receipts.py prepare "$RECEIPTS/candidates"
+   jq -e '.packages | length == 19' "$RECEIPTS/candidates/receipts.json"
+   packages=$(jq -c '[.packages[].name]' "$RECEIPTS/candidates/receipts.json")
+   python3 validation/validate_release_packages.py --packages-json "$packages" \
+     --target-dir "$RECEIPTS/tested"
+   for archive in "$RECEIPTS"/candidates/package/*.crate; do
+     cmp "$archive" "$RECEIPTS/tested/package/${archive##*/}" || exit 1
+   done
+   python3 validation/release_receipts.py check "$RECEIPTS/candidates"
+   ```
+
+4. For each new or updated crate in the recorded order, first resolve the
+   exact name and version on crates.io. For a previously completed upload,
+   follow the recovery procedure below. Otherwise run `cargo publish --locked
+   --dry-run -p NAME` using the pinned toolchain and a dedicated target
+   directory. Compare the resulting `.crate` with its approved rehearsal
+   archive. Investigate any difference before upload. After approval, run
+   `cargo publish --locked -p NAME` using the same checkout and environment.
+   Keep the uploaded archive and registry checksum with the release receipts.
+   Wait until the index serves the version before advancing to dependents.
+5. For each confirmed upload, add its unique package tag to the frozen SHA
+   and push just that tag. Use `gh release create TAG --verify-tag --latest=false
+   --notes-file FILE` with package-specific notes. Verify any existing tag
+   peels to the approved SHA. Historical tags and releases remain available.
+6. Run `python3 validation/release_receipts.py confirm "$RECEIPTS/candidates"`
+   to require matching registry metadata and downloaded bytes for every candidate.
+   Confirm the actual registry graph from a clean consumer directory and clean
+   Cargo home, with dependencies specified by version only. Check default and
+   minimal facade builds, CLI installation (`cargo install oi-kit-inference-cli
+   --version 0.1.0 --locked`), CLI execution, downstream macros, and the same
+   portable and native inference cases as the rehearsal. Verify docs.rs build
+   status at `https://docs.rs/crate/NAME/VERSION/builds` for each public
+   library. Record the platform coverage and inspect native documentation.
+7. With approval, set permanent recovery ownership and OIDC for each crate,
+   revoke the bootstrap token, and enable the ongoing workflow. Once the set
+   is verified, create the annotated `oi-kit-inference-v0.1.0` tag at the frozen
+   SHA. Push just that tag. Create the project GitHub release with
+   `gh release create oi-kit-inference-v0.1.0 --verify-tag --latest
+   --notes-file doc/migration.md`. This is the migration announcement.
+
+### Recovery after an interrupted release
+
+Keep the commit, package names, versions, archived bytes and checksum list
+from the approved execution. Pause publication while resolving an uncertain
+outcome. Check both the registry version record
+(`https://crates.io/api/v1/crates/NAME/VERSION`, field `version.checksum`)
+and the sparse index entry. Download the registry archive and compare its
+SHA-256 with the retained approved archive. Confirm its embedded
+`.cargo_vcs_info.json` commit when present. A matching version string alone
+cannot identify the release. Retain the verified evidence for each completed
+upload before proceeding to the next package or retrying release-plz. Download
+the original workflow's `release-receipts-<attempt>` artifact after a failed
+automated release. At its frozen SHA, run `python3 validation/release_receipts.py
+check DIRECTORY` on those original receipts before authorizing a rerun. The
+`check` command allows pending versions. The `confirm` command requires
+every candidate to be published.
+
+| Observation | Action |
+| --- | --- |
+| 401/403 | Verify token scope, crate ownership and expiry, or the workflow's repository, filename, environment and OIDC permission. Resume the same release after authorization is restored. |
+| 429 | Honor `Retry-After` and recheck the registry before retrying. First uploads and updates have separate rate limits. |
+| Upload returned success or timed out, index entry missing | Poll the API and sparse index with backoff. Contact the registry if the upload remains ambiguous. |
+| Version visible and checksum matches | Record the receipt, then complete any missing package tag and GitHub release at the frozen SHA. Continue with pending uploads. |
+| Version visible and checksum differs | Stop and establish ownership and provenance. Preserve all artifacts. Obtain review for the corrective version and affected dependency requirements. |
+| Archive fails before upload | Fix the defect, freeze a newly reviewed commit, and repeat affected package and consumer acceptance. Plan around any versions already uploaded. |
+
+Release-plz can skip an existing tag or an already indexed version. Check for
+missing tags and GitHub releases as well as missing registry artifacts before
+resuming. A published version is immutable. A verified defect in a published
+crate requires a separately approved corrective release; record its affected
+versions and the downstream action. Legacy releases retain their original
+availability.
 
 ## Native numerical validation
 
