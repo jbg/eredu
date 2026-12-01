@@ -50,6 +50,9 @@ jobs:
         if: inputs.full
         run: cargo test -p oi-kit-inference-gguf
       - name: Test the portable facade and CPU CLI
+        # Unoptimized typed model construction runs on the test harness threads.
+        env:
+          RUST_MIN_STACK: "16777216"
         run: |
           cargo test --locked -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
