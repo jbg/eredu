@@ -440,7 +440,13 @@ fn text_snapshots_and_siblings_preserve_unicode_stop_lookbehind_and_bounded_stor
 #[test]
 fn text_admission_never_discards_requested_tools_or_explicit_thinking() {
     for template in [TEMPLATE, QWEN_TEMPLATE] {
-        let mut model = unicode_model_with_template(None, 512, template);
+        let mut runtime = ModelRuntime::install::<MockSession>(
+            MockBackend,
+            fixture_prepared_model(Default::default()),
+        )
+        .unwrap();
+        runtime.session_mut().effective_context = Observed::exact(512, "tool declaration fixture");
+        let mut model = unicode_model_with_runtime(None, 512, template, runtime);
         for choice in [ToolChoice::None, ToolChoice::Auto, ToolChoice::Required] {
             let chat = model.prepare_chat(ChatTemplateRequest {
                 tools: vec![serde_json::json!({"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{}}}})],
