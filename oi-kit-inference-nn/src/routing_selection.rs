@@ -93,7 +93,6 @@ pub fn partition_ids(scores: &[f32], ids: &mut [usize], nth: usize) {
                         }
                         if less(scores, ids[first], ids[i]) {
                             ids.swap(i, j);
-                            swapped = true;
                             i += 1;
                             break;
                         }
@@ -117,7 +116,6 @@ pub fn partition_ids(scores: &[f32], ids: &mut [usize], nth: usize) {
                         break;
                     }
                     ids.swap(i, j);
-                    swapped = true;
                     i += 1;
                 }
                 if nth < i {
