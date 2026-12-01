@@ -8,6 +8,39 @@ It accepts a local Hugging Face-style model directory, a local GGUF file or
 canonical shard, or a model identifier already present in the local Hugging
 Face cache. It does not download models.
 
+## Install from crates.io
+
+On macOS, install the default MLX/Metal build with
+`cargo install --locked oi-kit-inference-cli`. The executable embeds its
+Metal shader library. On Linux, install a CPU text CLI with
+`cargo install --locked oi-kit-inference-cli --no-default-features --features mlx`.
+For a supported NVIDIA host with the CUDA toolkit installed, select
+`--no-default-features --features cuda`.
+
+On Windows, run these PowerShell commands in an x64 Visual Studio developer
+environment with CMake and Ninja installed. MLX links to native DLLs. Keep
+Cargo's release output long enough to copy its DLLs beside the installed
+executable. Use a dedicated installation directory for the CLI and its runtime.
+
+```powershell
+$install = Join-Path $env:LOCALAPPDATA 'oi-kit-inference\cli'
+$build = Join-Path $env:LOCALAPPDATA 'oi-kit-inference\cli-build'
+cargo install --locked oi-kit-inference-cli --no-default-features --features mlx --root $install --target-dir $build
+if ($LASTEXITCODE -ne 0) { throw 'CLI installation failed' }
+Copy-Item "$build\release\*.dll" "$install\bin" -ErrorAction Stop
+& "$install\bin\oi-kit-inference.exe" --help
+```
+
+Add the installation's `bin` directory to `PATH` to invoke `oi-kit-inference`
+from any directory. For MLX CUDA on Windows, use the same procedure with the
+`cuda` feature and the supported CUDA runtime installed.
+
+Candle CPU on macOS, Linux and Windows installs with
+`cargo install --locked oi-kit-inference-cli --no-default-features --features candle`.
+It requires Rust 1.94 or newer and runs independently of the MLX DLLs.
+For Candle Metal on macOS or Candle CUDA on a supported NVIDIA host, select
+`candle-metal` or `candle-cuda`, respectively.
+
 ## Basic use
 
 ```sh

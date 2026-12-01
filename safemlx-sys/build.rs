@@ -230,10 +230,13 @@ fn copy_pregenerated_bindings(out_path: PathBuf) {
 }
 
 fn cargo_profile_dir(out_path: &Path) -> PathBuf {
+    // Cargo places the package name and build hash in either one or two
+    // directories below the profile's build directory.
     out_path
         .ancestors()
-        .nth(3)
-        .expect("Cargo OUT_DIR did not have the expected layout")
+        .find(|path| path.file_name().is_some_and(|name| name == "build"))
+        .and_then(Path::parent)
+        .expect("Cargo OUT_DIR did not contain a profile build directory")
         .to_path_buf()
 }
 

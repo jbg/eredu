@@ -57,6 +57,19 @@ jobs:
           cargo test --locked -p oi-kit-inference --no-default-features --test portable_facade --test backend_conformance
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p oi-kit-inference-cli --no-default-features --features mlx
+      - name: Install the release CLI and run it with only the staged MLX runtime
+        if: inputs.full
+        run: |
+          $build = Join-Path $env:GITHUB_WORKSPACE 'target'
+          $install = Join-Path $env:RUNNER_TEMP 'oi-kit-inference-cli-install'
+          cargo install --locked --path oi-kit-inference-cli --no-default-features --features mlx --root $install --target-dir $build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($dll in 'mlx.dll', 'mlxc.dll') {
+            if (!(Test-Path "$build\release\$dll" -PathType Leaf)) { throw "Missing $dll in release output" }
+          }
+          Copy-Item "$build\release\*.dll" "$install\bin" -ErrorAction Stop
+          Set-Location "$install\bin"
+          .\oi-kit-inference.exe --help
       - name: Build and final-link safemlx tests
         if: inputs.full
         run: cargo test -p safemlx --lib --test events --no-run --no-default-features

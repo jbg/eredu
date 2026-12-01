@@ -17,7 +17,7 @@ oi-kit-inference = "0.1"
 | Cargo packages | Replace `eredu` with `oi-kit-inference`, and `eredu-<suffix>` with `oi-kit-inference-<suffix>`. Set each initial requirement to `0.1`. |
 | Rust paths | Use `oi_kit_inference::api` and `oi_kit_inference_<suffix>` in imports, macro attributes and qualified paths. |
 | Cargo features | Keep backend, media and tokenizer selections. Update dependency-qualified features such as `eredu/mlx` to `oi-kit-inference/mlx` and `dep:eredu-backend-mlx` to `dep:oi-kit-inference-backend-mlx`. Keep `default-features = false` where already selected. |
-| CLI | Install with `cargo install --locked oi-kit-inference-cli --version 0.1.0`. Run `oi-kit-inference --help` and update scripts that invoke `eredu`. |
+| CLI | Install `oi-kit-inference-cli` from crates.io using the [platform installation instructions](../oi-kit-inference-cli/README.md#install-from-cratesio). Run `oi-kit-inference --help` and update scripts that invoke `eredu`. |
 | Environment and logs | Replace the `EREDU_` prefix with `OI_KIT_INFERENCE_` in shell profiles, CI variables and validation jobs. Update Rust log filters such as `eredu_runtime` to `oi_kit_inference_runtime`. |
 | iOS example | Regenerate the Xcode project in `examples/oi-kit-inference-ios`. Update C calls to the `oi_kit_inference_` symbols and link `liboi_kit_inference_ios.a`. |
 | Repository | Update remotes, CI checkout references and documentation to [aaif-goose/oi-kit-inference](https://github.com/aaif-goose/oi-kit-inference) after transfer. |

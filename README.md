@@ -42,7 +42,7 @@ The registry dependency for the initial release is:
 oi-kit-inference = "0.1"
 ```
 
-Install the command-line application with `cargo install oi-kit-inference-cli --locked`.
+For CLI installation, select the [registry instructions for your platform and backend](oi-kit-inference-cli/README.md#install-from-cratesio).
 To run a supported model from this workspace:
 
 ```sh
