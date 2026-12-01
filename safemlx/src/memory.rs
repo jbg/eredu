@@ -148,6 +148,15 @@ pub fn configure_default_cache_policy(ceiling: usize, preserve: bool) -> Result<
     cache_policy_result(bytes, source)
 }
 
+/// Reads the process-global MLX allocation limit without changing it.
+pub fn memory_limit() -> Result<usize> {
+    let _guard = runtime_lock::enter();
+    error::ensure_mlx_error_handler();
+    let mut bytes = 0;
+    check_status(unsafe { safemlx_sys::mlx_get_memory_limit(&mut bytes) })?;
+    Ok(bytes)
+}
+
 /// Sets the process-global MLX memory limit, in bytes.
 ///
 /// Returns the previous limit reported by MLX. This limit applies to

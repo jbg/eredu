@@ -1,4 +1,6 @@
 //! Private capacity backing with immutable, independently advanceable prefixes.
+#[cfg(not(feature = "cuda"))]
+use crate::utils::VectorArray;
 use crate::{
     error::{Exception, Result},
     ops,
@@ -126,9 +128,106 @@ impl PrefixAppendBuffer {
             )
         })
     }
-    /// Creates a candidate by writing only unreserved slots. Growth/divergence
-    /// copies the visible prefix. `capacity` is the caller's admitted growth bound.
-    pub fn appended(&self, update: &Array, capacity: i32, stream: &Stream) -> Result<Self> {
+    /// Binds one update's private suffixes to a single native operation.
+    /// Growth or a divergent frontier copies the committed prefix before
+    /// reserving. All candidates share the specified queue and growth bound.
+    pub fn appended<const N: usize>(
+        appends: [(&Self, &Array); N],
+        capacity: i32,
+        stream: &Stream,
+    ) -> Result<[Self; N]> {
+        for (prefix, update) in appends {
+            prefix.validate_append(update, capacity)?;
+        }
+        let mut candidates = Vec::with_capacity(N);
+        #[cfg(not(feature = "cuda"))]
+        let mut writes = Vec::with_capacity(N);
+        for (prefix, update) in appends {
+            let count = update.shape()[prefix.axis];
+            if count == 0 {
+                candidates.push(prefix.clone());
+                continue;
+            }
+            let mut candidate = if prefix.can_append(count) {
+                prefix.clone()
+            } else {
+                let required = prefix.length + count;
+                if capacity < required {
+                    return Err(Exception::custom(
+                        "prefix append capacity below required extent",
+                    ));
+                }
+                Self::new(
+                    &prefix.prefix(stream)?,
+                    capacity,
+                    prefix.axis as i32,
+                    stream,
+                )?
+            };
+            #[cfg(feature = "cuda")]
+            {
+                // CUDA host copies may read the entire allocation.
+                let combined = ops::concatenate_axis(
+                    &[&candidate.prefix(stream)?, update],
+                    candidate.axis as i32,
+                    stream,
+                )?;
+                candidate = Self::new(
+                    &combined,
+                    candidate.capacity(),
+                    candidate.axis as i32,
+                    stream,
+                )?;
+            }
+            #[cfg(not(feature = "cuda"))]
+            {
+                let start = candidate.length;
+                candidate.length = start + count;
+                // Consume the suffix even if construction, submission, or
+                // completion fails. Another descendant uses independent backing.
+                candidate.frontier.set(candidate.length);
+                writes.push((candidates.len(), update, start));
+            }
+            candidates.push(candidate);
+        }
+        #[cfg(not(feature = "cuda"))]
+        if !writes.is_empty() {
+            let axes: Vec<_> = writes
+                .iter()
+                .map(|(i, _, _)| candidates[*i].axis as i32)
+                .collect();
+            let starts: Vec<_> = writes.iter().map(|(_, _, start)| *start).collect();
+            let inputs = VectorArray::try_from_iter(
+                writes
+                    .iter()
+                    .flat_map(|(i, update, _)| [&candidates[*i].backing, *update]),
+            )?;
+            // SAFETY: Each suffix was reserved exactly once above. The backing
+            // array and its spare capacity stay private to this wrapper.
+            let outputs = VectorArray::try_from_op(|out| unsafe {
+                safemlx_sys::_mlx_prefix_append_group(
+                    out,
+                    inputs.as_ptr(),
+                    axes.as_ptr(),
+                    starts.as_ptr(),
+                    writes.len(),
+                    stream.as_ptr(),
+                )
+            })?
+            .try_into_values::<Vec<_>>()?;
+            if outputs.len() != writes.len() {
+                return Err(Exception::custom("prefix append result count differs"));
+            }
+            for ((i, _, _), backing) in writes.into_iter().zip(outputs) {
+                candidates[i].backing = backing;
+            }
+        }
+        candidates
+            .try_into()
+            .map_err(|_| Exception::custom("prefix candidate count differs"))
+    }
+
+    fn validate_append(&self, update: &Array, capacity: i32) -> Result<()> {
         let shape = update.shape();
         if shape.len() != self.geometry.shape.len()
             || update.dtype() != self.geometry.dtype
@@ -145,50 +244,12 @@ impl PrefixAppendBuffer {
             .length
             .checked_add(count)
             .ok_or_else(|| Exception::custom("prefix append overflow"))?;
-        if count == 0 {
-            return Ok(self.clone());
+        if count != 0 && !self.can_append(count) && capacity < end {
+            return Err(Exception::custom(
+                "prefix append capacity below required extent",
+            ));
         }
-        if !self.can_append(count) {
-            if capacity < end {
-                return Err(Exception::custom(
-                    "prefix append capacity below required extent",
-                ));
-            }
-            return Self::new(&self.prefix(stream)?, capacity, self.axis as i32, stream)?
-                .appended(update, capacity, stream);
-        }
-        #[cfg(feature = "cuda")]
-        {
-            // CUDA device-to-host access may copy complete allocation capacity.
-            // Keep CUDA backing entirely immutable rather than racing that copy.
-            let prefix = self.prefix(stream)?;
-            let combined = ops::concatenate_axis(&[&prefix, update], self.axis as i32, stream)?;
-            return Self::new(&combined, self.capacity(), self.axis as i32, stream);
-        }
-        #[cfg(not(feature = "cuda"))]
-        {
-            // Never refund a reserved suffix, even if construction/submission fails
-            // or the lazy node is discarded. Another descendant must use new backing.
-            self.frontier.set(end);
-            // SAFETY: capacity is private and this suffix is reserved exactly once.
-            let backing = Array::try_from_op(|out| unsafe {
-                safemlx_sys::_mlx_prefix_append(
-                    out,
-                    self.backing.as_ptr(),
-                    update.as_ptr(),
-                    self.axis as i32,
-                    self.length,
-                    stream.as_ptr(),
-                )
-            })?;
-            Ok(Self {
-                backing,
-                geometry: self.geometry.clone(),
-                frontier: self.frontier.clone(),
-                length: end,
-                axis: self.axis,
-            })
-        }
+        Ok(())
     }
     /// Produces an older immutable prefix. Its next append diverges and copies.
     pub fn truncated(&self, length: i32) -> Result<Self> {

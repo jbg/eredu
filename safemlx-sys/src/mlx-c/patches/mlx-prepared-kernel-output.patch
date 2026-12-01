@@ -1,0 +1,46 @@
+diff --git a/mlx/fast_primitives.h b/mlx/fast_primitives.h
+--- a/mlx/fast_primitives.h
++++ b/mlx/fast_primitives.h
+@@ -501,6 +501,9 @@
+   void eval_gpu(const std::vector<array>& inputs, std::vector<array>& outputs)
+       override;
+ 
++  // Encode into caller-provided output storage on this kernel's stream.
++  MLX_API void encode_gpu(
++      const std::vector<array>& inputs, std::vector<array>& outputs);
+   DEFINE_NAME(CustomKernel);
+   auto state() const {
+     return std::make_tuple(
+diff --git a/mlx/backend/metal/custom_kernel.cpp b/mlx/backend/metal/custom_kernel.cpp
+--- a/mlx/backend/metal/custom_kernel.cpp
++++ b/mlx/backend/metal/custom_kernel.cpp
+@@ -13,10 +13,6 @@
+ void CustomKernel::eval_gpu(
+     const std::vector<array>& inputs,
+     std::vector<array>& outputs) {
+-  // silence some warnings
+-  (void)is_precompiled_;
+-  (void)shared_memory_;
+-
+   auto& s = stream();
+ 
+   std::vector<array> copies;
+@@ -30,6 +26,18 @@
+     }
+   }
+ 
++  metal::get_command_encoder(s).add_temporaries(std::move(copies));
++  encode_gpu(inputs, outputs);
++}
++
++void CustomKernel::encode_gpu(
++    const std::vector<array>& inputs, std::vector<array>& outputs) {
++  // silence some warnings
++  (void)is_precompiled_;
++  (void)shared_memory_;
++
++  auto& s = stream();
++  std::vector<array> copies;
+   auto check_input = [&copies, &s, this](const array& x) -> const array {
+     bool no_copy = x.flags().row_contiguous;
+     if (!ensure_row_contiguous_ || no_copy) {
