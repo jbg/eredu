@@ -2106,6 +2106,17 @@ pub trait TextOperationDriver<B: TextGenerationBackend>: BackendSession<B> + Siz
     /// Prepared input owned by this portable operation driver.
     type Prompt: 'static;
 
+    /// Effective decoder context of the loaded target. Unknown by default.
+    fn effective_context_positions(&self) -> Option<u64> {
+        None
+    }
+
+    /// Exact prefill positions in an opaque prompt, including expanded media.
+    /// Sessions reporting an effective context supply this for prepared inputs.
+    fn prepared_prompt_positions(&self, prompt: &Self::Prompt) -> Option<u64> {
+        Self::plain_text_prefill_tokens(prompt).map(|tokens| tokens as u64)
+    }
+
     /// Counts an unadorned prompt for automatic prefill sizing.
     fn plain_text_prefill_tokens(_prompt: &Self::Prompt) -> Option<usize> {
         None

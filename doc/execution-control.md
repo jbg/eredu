@@ -1,5 +1,27 @@
 # Execution control
 
+## Prepared-chat output allowance
+
+A positive `PreparedChatGenerationSettings.overrides.max_new_tokens` sets the
+output ceiling. When omitted, the prepared-chat API honors the checkpoint's
+`max_new_tokens`. If both are absent, autoregressive and self-speculative
+requests use the loaded target's effective context minus the fully prepared
+input's model positions. These positions include template tokens, media
+expansion, and any prefix restored from the prompt cache. A full or oversized
+prefix returns `GenerationError::NoOutputPositions` before generation.
+A session with a known context must supply an exact position count for an
+opaque prepared prompt to use automatic sizing.
+An unknown effective context or an initial diffusion mode uses 256 output
+tokens. Diffusion has its own refinement canvas and iteration policy.
+
+Pico can remove its remaining-context calculation when it pins an Eredu
+revision with this behavior. Leave `settings.overrides.max_new_tokens` as
+`None` on the prepared-chat request, including requests with media. Reasoning
+and visible reply tokens share the allowance. EOS and stop sequences can
+finish the reply earlier. Pico keeps its iOS memory-warning handling and
+cooperative request cancellation. A loaded generation forecast uses the same
+ceiling when estimating request memory.
+
 ## Automatic prompt-cache reuse
 
 Ordinary, controlled, and observed generation share automatic prompt-cache

@@ -91,6 +91,58 @@ fn typed_chat_input_preserves_text_whitespace_and_explicit_joining() {
     assert_eq!(output.token_ids, vec![2, 3]);
 }
 
+#[test]
+fn automatic_prepared_chat_allowance() {
+    // The target commits successive IDs starting at the prompt length.
+    for (context, expected) in [(Some(300), 298), (None, 256), (Some(2), 0)] {
+        let mut runtime = ModelRuntime::<_, _>::install::<MockSession>(
+            MockBackend,
+            fixture_prepared_model(Default::default()),
+        )
+        .unwrap();
+        runtime.session_mut().effective_context = match context {
+            Some(context) => Observed::exact(context, "extended mock context"),
+            None => Observed::unavailable("undeclared context"),
+        };
+        let mut model = unicode_model_with_runtime(None, 512, CONTENT, runtime);
+        let chat = model
+            .prepare_chat(ChatTemplateRequest {
+                messages: vec![json!({"role": "user", "content": "ordinary_1 ordinary_2"})],
+                ..Default::default()
+            })
+            .unwrap();
+        let request = GenerationRequest {
+            output_mode: eredu::api::OutputMode::Text,
+            input: PreparedChatInput::rendered_prompt(&chat),
+            settings: Default::default(),
+            caller_stop_sequences: &[],
+            cancellation: Default::default(),
+            control_handle: None,
+            on_event: |_| {},
+        };
+        let mut session = model.session();
+        if expected == 0 {
+            assert!(matches!(
+                session.generate(request),
+                Err(eredu::api::PreparedChatError::Generation(
+                    eredu_core::GenerationError::NoOutputPositions {
+                        positions: 2,
+                        context: 2
+                    }
+                ))
+            ));
+        } else {
+            let forecast = session
+                .forecast_generation(&request, &Default::default())
+                .unwrap();
+            assert_eq!(forecast.request.max_output_tokens, Some(expected));
+            let output = session.generate(request).unwrap();
+            assert_eq!(output.token_ids.len() as u64, expected);
+            assert_eq!(output.finish_reason, eredu_core::FinishReason::MaxTokens);
+        }
+    }
+}
+
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
@@ -119,7 +171,7 @@ fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
                     GenerationRequest {
                         input,
                         output_mode: eredu::api::OutputMode::Text,
-                        settings: settings(),
+                        settings: Default::default(),
                         caller_stop_sequences: &[],
                         cancellation: Default::default(),
                         control_handle: None,
@@ -129,12 +181,17 @@ fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
                     |control| control.run(),
                 )
                 .unwrap();
-            assert_eq!(output.token_ids, [6, 7]);
+            assert_eq!(output.token_ids, (6..32).collect::<Vec<_>>());
             assert_eq!(expected.as_ref(), Some(&visible));
             continue;
         }
         let prepared = model
-            .prepare_observed_chat_input(prepared, settings(), CapturePlan::none(), limits())
+            .prepare_observed_chat_input(
+                prepared,
+                Default::default(),
+                CapturePlan::none(),
+                limits(),
+            )
             .unwrap();
         // Two independently meaningful image positions interleave with the actual text IDs.
         // The mock processor adds its final "hello" ID (unknown in this vocabulary).
@@ -175,7 +232,7 @@ fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
                 .unwrap()
                 .token_ids
         };
-        assert_eq!(output, vec![6, 7]);
+        assert_eq!(output, (6..32).collect::<Vec<_>>());
         // Timing is intentionally not compared; committed semantic output must agree.
         let visible: Vec<_> = events
             .into_iter()
@@ -372,7 +429,12 @@ fn typed_chat_input_counted_media_uses_existing_speculative_and_forecast_routes(
             output_mode: eredu::api::OutputMode::Semantic,
             input,
 
-            settings: settings(),
+            settings: PreparedChatGenerationSettings {
+                decoding_mode: Some(eredu_core::decoding::DecodingMode::SelfSpeculation(
+                    SpeculationOptions::default(),
+                )),
+                ..Default::default()
+            },
             caller_stop_sequences: &[],
             cancellation: Default::default(),
             control_handle: None,
@@ -384,13 +446,15 @@ fn typed_chat_input_counted_media_uses_existing_speculative_and_forecast_routes(
         .forecast_generation(&request.1, &Default::default())
         .unwrap();
     assert_eq!(forecast.request.input, count);
+    assert_eq!(forecast.request.max_output_tokens, Some(26));
     let output = {
         let (drafting, mut request) = request;
         request.output_mode = eredu::api::OutputMode::Text;
         model.drafting_session(drafting, None).generate(request)
     }
     .unwrap();
-    assert_eq!(output.token_ids, vec![7, 11]);
+    assert_eq!(output.token_ids.len(), 26);
+    assert_eq!(output.finish_reason, FinishReason::MaxTokens);
 }
 
 #[test]

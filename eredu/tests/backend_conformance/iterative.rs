@@ -105,9 +105,12 @@ fn iterative_drafts_preserve_controlled_and_ordinary_unicode_and_eos_commitment(
     use eredu::api::ObservedGenerationEvent;
     use eredu_core::refinement::DraftEvent;
     use std::ops::ControlFlow;
-    let (mut model, chat, settings) = setup();
+    let (mut model, chat, mut settings) = setup();
+    settings.overrides.max_new_tokens = None;
     let prepare = |model: &LoadedModel<MockBackend, MockSession>| {
-        model.prepare_controlled_chat(&chat, settings).unwrap()
+        let prepared = model.prepare_controlled_chat(&chat, settings).unwrap();
+        assert_eq!(prepared.generation_config().max_new_tokens, Some(256));
+        prepared
     };
     let mut ordinary = Vec::new();
     let output = model

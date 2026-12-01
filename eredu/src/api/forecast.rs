@@ -113,11 +113,16 @@ impl GenerationForecast {
     }
 }
 
-fn speculative_forecast_settings(
+pub(super) fn speculative_forecast_settings(
     mut settings: PreparedChatGenerationSettings,
 ) -> (PreparedChatGenerationSettings, DecodingMode) {
     let mode = settings.decoding_mode.unwrap_or_default();
-    settings.decoding_mode = None;
+    // Draft storage is projected separately. Size the base target in the
+    // requested score mode even when its trained default is different.
+    settings.decoding_mode = Some(match mode {
+        DecodingMode::SelfSpeculation(_) => DecodingMode::Autoregressive,
+        mode => mode,
+    });
     (settings, mode)
 }
 
@@ -436,7 +441,8 @@ impl<
         options: &GenerationForecastOptions,
         instrumented: bool,
     ) -> Result<GenerationForecast, GenerationForecastError> {
-        let (_, output) = self.resolve_text_generation_settings(settings)?;
+        let (_, output) =
+            self.resolve_text_generation_settings(settings, || Ok(input.model_positions))?;
         let profile = S::loaded_memory_profile(&self.runtime)?;
         let contract = S::forecast_execution_contract(&self.runtime, prompt, instrumented);
         let prefill = match settings.prefill.automatic_reserve_bytes() {

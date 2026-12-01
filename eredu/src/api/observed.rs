@@ -100,7 +100,7 @@ impl<P> PreparedObservedGeneration<P> {
     pub fn intervention_plan(&self) -> Option<&AdmittedInterventionPlan> {
         self.intervention.as_ref()
     }
-    /// Checkpoint defaults combined with explicit request settings.
+    /// Effective generation settings, including the prepared output allowance.
     pub fn generation_config(&self) -> ResolvedGenerationConfig {
         self.resolved
     }
@@ -603,7 +603,8 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
             )
             .into());
         }
-        let (config, _max_tokens) = self.resolve_text_generation_settings(settings)?;
+        let (config, _max_tokens) =
+            self.resolve_text_generation_settings(settings, || Ok(prompt_token_ids.len() as u64))?;
         #[cfg(feature = "tensor-capture")]
         let request = CaptureRequestShape {
             batch: 1,
