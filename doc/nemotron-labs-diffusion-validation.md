@@ -1,6 +1,6 @@
 # Nemotron-Labs-Diffusion numerical evidence
 
-`oi-kit-inference-architectures::nemotron_labs_diffusion` owns the explicit text geometry,
+`oi_kit_inference_architectures::nemotron_labs_diffusion` owns the explicit text geometry,
 SafeTensors source names, shared text invocation equations, Pixtral image layers,
 spatial projector, and image preparation policy. The neutral architecture registry
 admits SafeTensors text and VLM configurations and retains their prepared construction

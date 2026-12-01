@@ -246,7 +246,7 @@ impl From<CacheEvictionPolicy> for ExpertCacheEviction {
 
 /// Generate text with a model supported by oi-kit-inference.
 #[derive(Debug, Clone, Parser)]
-#[command(version, about, long_about = None,
+#[command(name = "oi-kit-inference", version, about, long_about = None,
     group(clap::ArgGroup::new("text_model").args(["model"]).required(true)))]
 struct Cli {
     #[command(flatten)]

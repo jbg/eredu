@@ -1,6 +1,6 @@
 # DiffusionGemma numerical validation
 
-`oi-kit-inference-architectures::diffusion_gemma` declares DiffusionGemma checkpoint schemas,
+`oi_kit_inference_architectures::diffusion_gemma` declares DiffusionGemma checkpoint schemas,
 shared text layers, independent encoder residual scales, soft-embedding feedback,
 and context/refinement invocations. Context appends authoritative projections;
 refinement attends to retained context and the complete transient canvas without

@@ -836,7 +836,7 @@ states with exact logit agreement. It distinguishes alternative input tokens and
 checks counters for no extra forward execution, state reset, artifact reopening or
 weight materialization during copy/exchange. Separate native storage fixtures cover
 KV sliding windows/capacity and recurrent/convolution arrays.
-`oi-kit-inference-evaluation::execution_control::continuation_conformance` runs against
+`oi_kit_inference_evaluation::execution_control::continuation_conformance` runs against
 host and loaded native dense, LFM2 convolution/attention, and Qwen3.5 MoE
 recurrent/convolution/attention fixtures. It checks reusable initial and decode
 snapshots, sibling interleaving, fresh admissions, controller state and cumulative

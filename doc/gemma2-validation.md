@@ -1,6 +1,6 @@
 # Gemma 2 support and validation
 
-Gemma 2 uses `oi-kit-inference-architectures::gemma2` and the shared dense decoder. Its
+Gemma 2 uses `oi_kit_inference_architectures::gemma2` and the shared dense decoder. Its
 configuration, checkpoint names, normalization conventions, attention schedule,
 parameter placement and cache identity are portable. Backend changes add only
 general attention score soft-capping and propagation through paged attention.

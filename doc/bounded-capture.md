@@ -564,7 +564,7 @@ preview, summary and histogram payloads after reservation without calling the
 source factory. Partition delivery reuses that host constructor for its currently
 supported raw, summary and histogram transforms. Unknown empty raw precision remains a typed rejection. Nonempty
 sources are checked against their declaration before transformation; native FP8
-supplies F32 through `oi-kit-inference-nn::GeneratedTensorSource`. Dtype-dependent native
+supplies F32 through `oi_kit_inference_nn::GeneratedTensorSource`. Dtype-dependent native
 estimators use `CaptureBackend::estimate_generated` to price the actual source.
 
 Ordinary native observation adapters preserve structured capture policy and native

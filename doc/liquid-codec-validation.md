@@ -1,6 +1,6 @@
 # LiquidCodec execution and acceptance
 
-`oi-kit-inference-codec::liquid` owns the released LiquidCodec declaration, neural encoder
+`oi_kit_inference_codec::liquid` owns the released LiquidCodec declaration, neural encoder
 and decoder, finite-scalar quantizer, and spectral analysis/reconstruction. It is
 available without a concrete backend and has no language-model architecture
 dependency. `Tokenizer` implements the shared `AudioTokenizer` contract using an

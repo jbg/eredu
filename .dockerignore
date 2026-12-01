@@ -5,6 +5,6 @@ target
 **/target
 **/__pycache__
 **/*.pyc
-examples/safemlx-ios/Build
-examples/safemlx-ios/*.xcodeproj
+examples/oi-kit-inference-ios/Build
+examples/oi-kit-inference-ios/*.xcodeproj
 validation/results

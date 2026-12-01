@@ -249,13 +249,13 @@ reset between independent experiments.
 The operation recipes run in portable code. A backend implements native mechanisms
 and integrates the shared run with its existing submission lifecycle:
 
-1. Implement `oi-kit-inference-core::intervention::InterventionBackend` alongside
+1. Implement `oi_kit_inference_core::intervention::InterventionBackend` alongside
    `CaptureBackend`: exact dtype/geometry queries, selected-region reads and
    updates, zeros, scalar multiplication, explicit mask/column fills, typed host
    payload realization, and elementwise addition. The runtime dispatches the
    activation action and validates native result shapes/dtypes. It never copies
    source activations to the host to execute a patch.
-2. Implement `oi-kit-inference-nn::routing_intervention::RoutingMechanism` for the ordinary
+2. Implement `oi_kit_inference_nn::routing_intervention::RoutingMechanism` for the ordinary
    configured selector. Supply projection, score transform, ranking correction,
    selection, coefficient calculation, indexing/arithmetic and native validity
    predicates. Call `execute_routing_intervention` from the selector's intervened
@@ -312,7 +312,7 @@ interventions are not established by these tests. Other model families retain
 only the activation points advertised by their loaded-session discovery; their
 routing observations alone do not authorize routing control.
 
-`oi-kit-inference-evaluation::intervention` supplies reusable activation, routing and grouped
+`oi_kit_inference_evaluation::intervention` supplies reusable activation, routing and grouped
 routing conformance checks. Both MLX and a host fixture execute those checks through
 the same portable drivers. Runtime tests vary indexing constraints and original
 resource estimates, check admission/runtime agreement, and reject missing estimates,

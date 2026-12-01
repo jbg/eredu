@@ -39,7 +39,7 @@ Use the [portable facade conformance suite](../oi-kit-inference/tests/backend_co
 
 ## Pinned CUDA image
 
-The published `linux/amd64` image contains the CUDA-enabled
+The `linux/amd64` image built by the validation workflow contains the CUDA-enabled
 `checkpoint_probe`, the backend-neutral `oi-kit-inference-parity` comparator, an MXFP4 JIT
 smoke binary, PyTorch, Transformers, and the validation scripts. Its build
 compiles the installed CUDA, CuTe, and CUTLASS headers with NVRTC. At runtime,
@@ -50,7 +50,7 @@ on the executable's installed location.
 ghcr.io/aaif-goose/oi-kit-inference-validation:cuda12.9.1-rust1.89.0-torch2.8.0-v1
 ```
 
-Run it on a host with the NVIDIA Container Toolkit, mounting checkpoints and
+After publication, run it on a host with the NVIDIA Container Toolkit, mounting checkpoints and
 results separately so downloaded weights do not become container layers:
 
 ```bash

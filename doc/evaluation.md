@@ -19,7 +19,7 @@ backend object names. Host materialization is always explicit:
 - realtime architecture observers intervene at declared temporal, layer,
   decision-logit, and final-output seams, while runtime prepublication converts
   completed tokens and diagnostics to the portable output frame; and
-- `oi-kit-inference-nn::Tensor::to_f32_vec` and `to_i32_vec` are the neutral host-transfer
+- `oi_kit_inference_nn::Tensor::to_f32_vec` and `to_i32_vec` are the neutral host-transfer
   operations used by codec and architecture-level tools.
 
 Ordinary inference does not enable these paths and therefore does not acquire
@@ -40,7 +40,7 @@ families and topologies. Final outputs use the runtime-owned
 rank that owns logits.
 
 Architecture execution already emits named activation and routed-expert points
-through `oi-kit-inference-runtime::ActivationObserver`. A backend inspection adapter binds
+through `oi_kit_inference_runtime::ActivationObserver`. A backend inspection adapter binds
 those native tensor handles to the portable selected observations after the
 instrumented operation completes. Evaluation code never imports a native
 tensor, stream, or allocator type.

@@ -105,7 +105,7 @@ composition constructs each `SpeculativeExecutor`; the selected backend binds
 its generic caches, sampling state, queues, transfers, and completions, then
 lends the paired executor through `SpeculativeGenerationVisitor`. The
 facade-selected
-`oi-kit-inference-runtime::SpeculativeScheduler` owns token or semantic publication,
+`oi_kit_inference_runtime::SpeculativeScheduler` owns token or semantic publication,
 request lifecycles, fair action selection, verification resolution, and final
 statistics. Embedded heads do not maintain a second acceptance loop or a
 parallel set of generation wrappers.
