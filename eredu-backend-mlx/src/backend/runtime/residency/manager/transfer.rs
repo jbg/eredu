@@ -47,6 +47,8 @@ impl UnitStorage {
 
 /// Named device arrays retained by one resident unit.
 pub struct ResidentArrays {
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    pub(super) projection_rows: Vec<String>,
     pub(super) parameter_conversions:
         Mutex<crate::backend::nn::parameter_conversion::ResidentParameterConversions>,
     pub(super) arrays: BTreeMap<String, Array>,
@@ -783,6 +785,15 @@ impl ResidencyCopyScope for NativeResidencyReadScope<'_> {
         Ok(RealizedResidencyCopy {
             id: request.id.clone(),
             storage: ResidentLeaseStorage::Device(Arc::new(ResidentArrays {
+                #[cfg(all(feature = "metal", not(feature = "cuda")))]
+                projection_rows: request
+                    .bindings
+                    .iter()
+                    .filter(|binding| {
+                        binding.storage_layout() == eredu_nn::ParameterStorageLayout::ProjectionRows
+                    })
+                    .map(|binding| binding.name().to_owned())
+                    .collect(),
                 parameter_conversions: Mutex::default(),
                 arrays,
             })),

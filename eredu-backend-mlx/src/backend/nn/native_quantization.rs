@@ -133,7 +133,12 @@ mod kernels;
 mod packed_metal;
 mod storage;
 
-pub use dispatch::native_grouped_linear_from_array;
+pub(crate) use dispatch::{
+    native_grouped_linear_from_array, packed_routed_encoding, try_packed_grouped_projection,
+};
+pub(crate) use packed_metal::ProjectionActivation;
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(crate) use packed_metal::{routed_decode_projection, RoutedDecodeActivation};
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
 pub(crate) use scalar_window::{has_scalar_projection_scope, scope_scalar_projections};
 pub use storage::{NativeQuantizationFormat, NativeQuantizedTensor};

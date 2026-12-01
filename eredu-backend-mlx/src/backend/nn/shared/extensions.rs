@@ -199,6 +199,8 @@ impl GroupedNeuralBackend for MlxNeuralBackend {
         ))?;
         module = compute(module.with_policy(policy))?;
         module.reduction = spec.reduction();
+        module.nvfp4[0].outer_factor = gate_up.format().nvfp4_outer_factor();
+        module.nvfp4[1].outer_factor = down.format().nvfp4_outer_factor();
         if let Some(format) = native_fp8 {
             module =
                 compute(module.with_native_fp8(format, gate_up.format().row_layout(), context))?;

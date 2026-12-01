@@ -107,7 +107,7 @@ impl RealtimeLoadSupport for MlxRealtimeSupport {
     fn independent_state_support(
         &self,
     ) -> &impl eredu_core::preparation::ReplicatedTextMechanismSupport {
-        &crate::composition::mlx::replicated_text::MlxReplicatedTextSupport
+        &crate::composition::mlx::replicated_text::MlxReplicatedTextSupport { metal: false }
     }
 }
 

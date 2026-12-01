@@ -3,17 +3,18 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // https://llvm.org/LICENSE.txt
 // MLX binds small score arrays in constant memory and larger ones in device
-// memory. Deduce the score pointer address space; indices remain thread-local.
+// memory. Deduce address spaces for serial thread-local and cooperative on-chip storage.
 template <typename Scores>
 inline bool route_less(Scores scores, uint a, uint b) {
     float x = scores[a], y = scores[b];
     return isnan(x) ? false : (isnan(y) || x < y);
 }
-inline void route_swap(thread uint* ids, int a, int b) {
+template <typename Indices>
+inline void route_swap(Indices ids, int a, int b) {
     uint tmp = ids[a]; ids[a] = ids[b]; ids[b] = tmp;
 }
-template <typename Scores>
-inline bool route_sort3(Scores scores, thread uint* ids, int x, int y, int z) {
+template <typename Scores, typename Indices>
+inline bool route_sort3(Scores scores, Indices ids, int x, int y, int z) {
     if (!route_less(scores, ids[y], ids[x])) {
         if (!route_less(scores, ids[z], ids[y])) return false;
         route_swap(ids, y, z);
@@ -27,8 +28,8 @@ inline bool route_sort3(Scores scores, thread uint* ids, int x, int y, int z) {
     if (route_less(scores, ids[z], ids[y])) route_swap(ids, y, z);
     return true;
 }
-template <typename Scores>
-inline void route_partition(Scores scores, thread uint* ids, int nth, int last) {
+template <typename Scores, typename Indices>
+inline void route_partition(Scores scores, Indices ids, int nth, int last) {
     int first = 0;
     while (true) {
         int len = last - first;

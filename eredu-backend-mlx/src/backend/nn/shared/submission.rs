@@ -278,6 +278,14 @@ impl SubmissionBackend for MlxNeuralBackend {
     type OwnedExecutor = Stream;
     type Completion = MlxSubmissionCompletion;
 
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    fn bind_prefill_workspace(
+        executor: &Stream,
+        grant: Rc<dyn eredu_core::backend::PrefillWorkspace>,
+    ) -> Option<Box<dyn std::any::Any>> {
+        crate::backend::nn::prefill_workspace::bind(executor, grant)
+    }
+
     fn fork_executors(
         executor: &Self::Executor,
         count: usize,

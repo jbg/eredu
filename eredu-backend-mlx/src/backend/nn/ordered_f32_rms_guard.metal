@@ -46,7 +46,8 @@ inline ulong round_rms_units(ulong units, uint shift) {
 
 inline float certify_rms_units(ulong units, uint width, uint largest_exponent) {
     ulong upper_sum = units + width;
-    uint width_shift = ctz(width);
+    bool binary_width = (width & (width - 1)) == 0;
+    uint width_shift = 31 - clz(width);
 
     // TwoSum recovers the rounding error of high + square. Adding low to
     // that error is the only inexact step in the two-word accumulation;
@@ -54,8 +55,12 @@ inline float certify_rms_units(ulong units, uint width, uint largest_exponent) {
     // Each addend of the inexact step is bounded by 2u times the upper
     // sum, with u = 2^-24, hence 4 * width * u^2 bounds the relative error
     // accumulated over the row. The positive partial sums stay within
-    // that envelope. Dividing either word by width is exact in this range.
-    uint error_shift = 46 - width_shift;
+    // that envelope. Power-of-two division is exact in this range. For
+    // other divisors the compensated quotient adds O(u^2) relative error
+    // before its final rounding: the first division leaves a residual
+    // of order u times the sum. Allow another 4 * width * u^2, rounding
+    // width up to a power of two in the bound.
+    uint error_shift = binary_width ? 46 - width_shift : 44 - width_shift;
     ulong error = (upper_sum + (ulong(1) << error_shift) - 1) >> error_shift;
     ulong lower = units - error;
     ulong upper = upper_sum + error;
@@ -63,6 +68,23 @@ inline float certify_rms_units(ulong units, uint width, uint largest_exponent) {
     // The largest square alone contributes at least 2^40 units.
     uint top = 63 - clz(uint(upper >> 32));
     if ((lower >> top) == 0) return -1.0f;
+    if (!binary_width) {
+        // In units of the sum, two adjacent FP32 means are separated by
+        // width * 2^shift. Accept only an interval strictly inside one
+        // rounding cell. The quotient has at least 27 significant bit
+        // positions (one square contributes 2^40 units, width <= 8192).
+        uint mean_top = top - width_shift;
+        if ((ulong(width) << mean_top) > upper) --mean_top;
+        if (lower < (ulong(width) << mean_top)) return -1.0f;
+        uint shift = mean_top - 23;
+        ulong spacing = ulong(width) << shift;
+        ulong rounded = (units + spacing / 2) / spacing;
+        ulong center = rounded * spacing;
+        if (lower <= center - spacing / 2 || upper >= center + spacing / 2)
+            return -1.0f;
+        uint scale_exponent = largest_exponent - 40 + shift;
+        return float(uint(rounded)) * as_type<float>(scale_exponent << 23);
+    }
     uint shift = top - 23;
     // The legacy correction rounds (high + low) / width. The exact
     // power-of-two scaling commutes with FP32 rounding in this range.
@@ -72,7 +94,7 @@ inline float certify_rms_units(ulong units, uint width, uint largest_exponent) {
     return float(uint(rounded)) * as_type<float>(scale_exponent << 23);
 }
 
-// The caller supplies at most 8192 rounded squares and a power-of-two width.
+// The caller supplies at most 8192 rounded squares.
 // Return a negative sentinel when the sum's FP32 rounding cannot be certified.
 inline float certified_rms_mean(threadgroup const float *squares, uint width, uint lane) {
     uint largest_exponent = 0;

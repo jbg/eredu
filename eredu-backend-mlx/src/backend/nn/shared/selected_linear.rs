@@ -7,6 +7,8 @@ use eredu_nn::{GroupedLinearActivation, GroupedLinearOperator, GroupedLinearSpec
 pub struct MlxGroupedLinear {
     #[parameter(skip)]
     spec: GroupedLinearSpec,
+    #[parameter(skip)]
+    nvfp4: common::nvfp4::BankDecoder,
     weight: Parameter<MlxTensor>,
     scale: Option<Parameter<MlxTensor>>,
     affine_bias: Option<Parameter<MlxTensor>>,
@@ -199,7 +201,10 @@ impl MlxGroupedLinear {
                 )
             })
             .transpose()?;
+        let mut nvfp4 = common::nvfp4::BankDecoder::default();
+        nvfp4.outer_factor = projection.format().nvfp4_outer_factor();
         Ok(MlxGroupedLinear {
+            nvfp4,
             spec,
             weight,
             scale,
@@ -273,24 +278,29 @@ impl GroupedLinearOperator<MlxTensor> for MlxGroupedLinear {
                         ],
                         ty,
                         endian,
-                        &plan.sorted_group_ids,
+                        &mut common::grouping::GroupedProjectionRows::new(&plan.sorted_group_ids),
                         context,
                     ),
                 )?
             }
-            LinearFormat::NvFp4 => compute(common::nvfp4::grouped_linear(
-                &rows,
-                weight,
-                scale.ok_or_else(|| ComputeError::backend("NVFP4 scale is absent"))?,
-                self.global_scale
-                    .as_ref()
-                    .ok_or_else(|| ComputeError::backend("NVFP4 global scale is absent"))?
-                    .as_ref()
-                    .as_array(),
-                &plan.sorted_group_ids,
-                self.spec.projection().format().row_layout(),
-                context,
-            ))?,
+            LinearFormat::NvFp4 => compute(
+                self.nvfp4.grouped_linear(
+                    rows,
+                    weight,
+                    scale.ok_or_else(|| ComputeError::backend("NVFP4 scale is absent"))?,
+                    self.global_scale
+                        .as_ref()
+                        .ok_or_else(|| ComputeError::backend("NVFP4 global scale is absent"))?
+                        .as_ref()
+                        .as_array(),
+                    &mut common::grouping::GroupedProjectionRows::new(&plan.sorted_group_ids),
+                    None,
+                    None,
+                    self.spec.projection().format().row_layout(),
+                    None,
+                    context,
+                ),
+            )?,
             LinearFormat::Affine(_) | LinearFormat::MxFp4 => {
                 compute(common::grouped::packed_grouped_linear(
                     &rows,

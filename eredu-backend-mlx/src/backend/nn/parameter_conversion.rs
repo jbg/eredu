@@ -1,4 +1,4 @@
-//! Reusable promotions owned by permanently resident parameter materializations.
+//! Reusable parameter representations owned by permanently resident parameter materializations.
 //!
 //! Registry entries and backing lookups are weak. Each owner retains native
 //! storage only alongside its own execution group's admitted claim. Lock order
@@ -11,6 +11,7 @@ use eredu_core::residency::conversion_claim::{
     ConversionRetentionClaim, ConversionRetentionError, ConversionRetentionParameter,
     ConversionRetentionRegistry,
 };
+use eredu_core::residency::ParameterConversionKind as Kind;
 use eredu_core::resources::ResourceIdentity;
 use safemlx::{error::Exception, Array, Dtype, Stream};
 use std::{
@@ -44,7 +45,8 @@ struct RegisteredConversion {
     binding: Arc<OwnerBinding>,
 }
 
-type Registry = BTreeMap<usize, Weak<Conversion>>;
+type ConversionKey = (usize, Kind);
+type Registry = BTreeMap<ConversionKey, Weak<Conversion>>;
 fn registry() -> &'static Mutex<Registry> {
     static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
     REGISTRY.get_or_init(Mutex::default)
@@ -67,7 +69,7 @@ fn identity(scope: &str) -> ResourceIdentity {
 /// Cache ownership follows one permanently resident device materialization.
 pub(crate) struct ResidentParameterConversions {
     owner: u64,
-    entries: BTreeMap<usize, RegisteredConversion>,
+    entries: BTreeMap<ConversionKey, RegisteredConversion>,
 }
 impl Default for ResidentParameterConversions {
     fn default() -> Self {
@@ -88,10 +90,12 @@ impl ResidentParameterConversions {
             key: self.owner.to_string(),
         }
     }
-    pub(crate) fn resident_conversions(&self) -> BTreeMap<usize, ResidentConversionObservation> {
+    pub(crate) fn resident_conversions(
+        &self,
+    ) -> BTreeMap<(usize, Kind), ResidentConversionObservation> {
         self.entries
             .iter()
-            .filter_map(|(&identity, registered)| {
+            .filter_map(|(&key, registered)| {
                 let retained = registered
                     .binding
                     .retained
@@ -102,7 +106,7 @@ impl ResidentParameterConversions {
                     .filter(|(claim, _)| claim.is_active())
                     .map(|(claim, _)| {
                         (
-                            identity,
+                            key,
                             ResidentConversionObservation {
                                 allocation: claim.allocation().clone(),
                                 payload_bytes: claim.payload_bytes(),
@@ -112,20 +116,20 @@ impl ResidentParameterConversions {
             })
             .collect()
     }
+
     pub(crate) fn register<'a>(
         &mut self,
         arrays: impl IntoIterator<Item = &'a Array>,
         budget: &ConversionRetentionBudget,
+        kind: Kind,
+        payload: impl Fn(&Array) -> Result<Option<u64>, ConversionRetentionError>,
     ) -> Result<(), ConversionRetentionError> {
-        // Native descriptor access and shallow clones precede registry locking.
-        let candidates = arrays
-            .into_iter()
-            .filter(|array| matches!(array.dtype(), Dtype::Bfloat16 | Dtype::Float16))
-            .map(|array| {
-                let bytes = conversion_retention_payload_bytes(array.size() as u64, 4)?;
-                Ok((array.graph_identity(), array.clone(), bytes))
-            })
-            .collect::<Result<Vec<_>, ConversionRetentionError>>()?;
+        let mut candidates = Vec::new();
+        for array in arrays {
+            if let Some(bytes) = payload(array)? {
+                candidates.push(((array.graph_identity(), kind), array.clone(), bytes));
+            }
+        }
         let mut registry = registry().lock().unwrap_or_else(|error| error.into_inner());
         registry.retain(|_, entry| entry.strong_count() > 0);
         for (key, source, bytes) in candidates {
@@ -248,12 +252,14 @@ pub(crate) fn trim_budget(
 
 /// Publication revokes old handles; restoring a source requires fresh registration.
 pub(crate) fn invalidate(weight: &Array) {
-    let entry = registry()
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .remove(&weight.graph_identity())
-        .and_then(|entry| entry.upgrade());
-    if let Some(entry) = entry {
+    let mut registry = registry().lock().unwrap_or_else(|error| error.into_inner());
+    for kind in [Kind::Float32Promotion, Kind::ProjectionLayout] {
+        let Some(entry) = registry
+            .remove(&(weight.graph_identity(), kind))
+            .and_then(|entry| entry.upgrade())
+        else {
+            continue;
+        };
         let mut state = entry
             .state
             .lock()
@@ -277,27 +283,31 @@ pub(crate) fn promoted_weight(
     weight: &Array,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
-    promote_with(input, weight, || {
-        let converted = weight.as_dtype(Dtype::Float32, stream)?;
-        safemlx::transforms::eval([&converted])?;
-        Ok(converted)
-    })
-}
-
-fn promote_with(
-    input: &Array,
-    weight: &Array,
-    convert: impl FnOnce() -> Result<Array, Exception>,
-) -> Result<Option<Array>, Exception> {
     if input.dtype() != Dtype::Float32
         || !matches!(weight.dtype(), Dtype::Bfloat16 | Dtype::Float16)
     {
         return Ok(None);
     }
+    retained_with(weight, Kind::Float32Promotion, || {
+        weight.as_dtype(Dtype::Float32, stream)
+    })
+}
+
+pub(crate) fn promotion_bytes(array: &Array) -> Result<Option<u64>, ConversionRetentionError> {
+    matches!(array.dtype(), Dtype::Bfloat16 | Dtype::Float16)
+        .then(|| conversion_retention_payload_bytes(array.size() as u64, 4))
+        .transpose()
+}
+
+pub(crate) fn retained_with(
+    weight: &Array,
+    kind: Kind,
+    convert: impl FnOnce() -> Result<Array, Exception>,
+) -> Result<Option<Array>, Exception> {
     let entry = registry()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .get(&weight.graph_identity())
+        .get(&(weight.graph_identity(), kind))
         .and_then(Weak::upgrade);
     let Some(entry) = entry else {
         return Ok(None);
@@ -351,7 +361,9 @@ fn promote_with(
         (admission.0, admission.1, owners)
     };
     // The move-only reservation restores capacity on errors or invalidation.
-    let value = Arc::new(NativeConversion { array: convert()? });
+    let array = convert()?;
+    safemlx::transforms::eval([&array])?;
+    let value = Arc::new(NativeConversion { array });
     let allocation = match controller().allocation(
         identity("mlx.cached_parameter_conversion"),
         value.array.nbytes() as u64,

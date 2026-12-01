@@ -344,11 +344,14 @@ impl NativeResidencyStorage {
             let owner = cache.owner_identity();
             let conversions = cache.resident_conversions();
             for (name, array) in &unit.arrays {
-                let Some(conversion) = conversions.get(&array.graph_identity()) else {
-                    continue;
-                };
-                let observation = observations.entry(conversion.allocation.clone())
+                let id = array.graph_identity();
+                use eredu_core::residency::ParameterConversionKind as Kind;
+                for ((_, kind), conversion) in
+                    conversions.range((id, Kind::Float32Promotion)..=(id, Kind::ProjectionLayout))
+                {
+                    let observation = observations.entry(conversion.allocation.clone())
                     .or_insert_with(|| ResidentParameterConversion {
+                        kind: *kind,
                         allocation: ResourceAllocation {
                             identity: conversion.allocation.clone(),
                             uses: Vec::new(),
@@ -363,23 +366,24 @@ impl NativeResidencyStorage {
                         },
                         bindings: Vec::new(),
                     });
-                let usage = ResourceUse {
-                    owner: owner.clone(),
-                    role: ResourceRole::Parameters,
-                };
-                if !observation.allocation.uses.contains(&usage) {
-                    observation.allocation.uses.push(usage);
-                }
-                let logical_target = bindings.logical_target(unit_id, name).map(str::to_owned);
-                observation
-                    .bindings
-                    .push(ResidentParameterConversionBinding {
-                        retention_group: retention_group.clone(),
+                    let usage = ResourceUse {
                         owner: owner.clone(),
-                        unit: unit_id.clone(),
-                        name: name.clone(),
-                        logical_target,
-                    });
+                        role: ResourceRole::Parameters,
+                    };
+                    if !observation.allocation.uses.contains(&usage) {
+                        observation.allocation.uses.push(usage);
+                    }
+                    let logical_target = bindings.logical_target(unit_id, name).map(str::to_owned);
+                    observation
+                        .bindings
+                        .push(ResidentParameterConversionBinding {
+                            retention_group: retention_group.clone(),
+                            owner: owner.clone(),
+                            unit: unit_id.clone(),
+                            name: name.clone(),
+                            logical_target,
+                        });
+                }
             }
         }
         observations.into_values().collect()
@@ -410,16 +414,59 @@ impl eredu_core::residency::ResidencyStorageMechanisms for MlxResidencyResources
         storage: &mut NativeResidencyStorage,
         budget: &eredu_core::residency::conversion_claim::ConversionRetentionBudget,
     ) -> Result<(), ResidencyError> {
+        use eredu_core::residency::ParameterConversionKind as Kind;
         storage.conversion_retention_registered = true;
-        for unit in storage
-            .storage
-            .values()
-            .filter_map(|unit| unit.device.as_ref())
-        {
-            unit.parameter_conversions
+        for (id, unit) in &storage.storage {
+            let Some(unit) = &unit.device else { continue };
+            let mut conversions = unit
+                .parameter_conversions
                 .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .register(unit.arrays.values(), budget)?;
+                .unwrap_or_else(|error| error.into_inner());
+            conversions.register(
+                unit.arrays.values(),
+                budget,
+                Kind::Float32Promotion,
+                crate::backend::nn::parameter_conversion::promotion_bytes,
+            )?;
+            #[cfg(all(feature = "metal", not(feature = "cuda")))]
+            {
+                use crate::backend::nn::matrix::fragments;
+                let native_error = |source| ResidencyError::Mlx {
+                    id: id.clone(),
+                    operation: "prepare projection layout",
+                    source,
+                };
+                if matches!(
+                    budget.policy().effective,
+                    eredu_core::residency::ParameterConversionRetentionPolicy::PrecomputeLayouts { .. }
+                ) && storage
+                    .device_stream
+                    .get_device()
+                    .and_then(|d| d.get_type())
+                    .map_err(native_error)?
+                    == safemlx::DeviceType::Gpu
+                {
+                    // The bound operator can declare prefill use at load time. Dynamic
+                    // operators first request the same conversion when BF16 inputs arrive.
+                    conversions.register(
+                        unit.arrays.values(),
+                        budget,
+                        Kind::ProjectionLayout,
+                        |array| Ok(fragments::weight_payload(array)),
+                    )?;
+                    drop(conversions);
+                    for weight in unit
+                        .projection_rows
+                        .iter()
+                        .filter_map(|name| unit.arrays.get(name))
+                    {
+                        fragments::retained_weight(weight, &storage.device_stream)
+                            .map_err(native_error)?;
+                    }
+                }
+            }
+            #[cfg(not(all(feature = "metal", not(feature = "cuda"))))]
+            let _ = id;
         }
         Ok(())
     }

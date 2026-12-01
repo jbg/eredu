@@ -13,7 +13,7 @@ if (STAGED) {
 }
 
 float mean = -1.0f;
-if (PARALLEL) mean = certified_rms_mean(squares, WIDTH, lane);
+if (STAGED) mean = certified_rms_mean(squares, WIDTH, lane);
 float inverse = 0.0f;
 if (lane == 0) {
     if (mean < 0.0f) {
@@ -33,5 +33,6 @@ if (lane == 0) {
 }
 if (STAGED) inverse = simd_shuffle(inverse, 0);
 for (uint i = lane; i < WIDTH; i += lanes) {
-    out[offset + i] = (input[offset + i] * inverse) * gain[i];
+    float normalized = input[offset + i] * inverse;
+    out[offset + i] = WEIGHTED ? normalized * gain[i] : normalized;
 }

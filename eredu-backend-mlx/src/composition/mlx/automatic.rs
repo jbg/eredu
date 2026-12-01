@@ -217,8 +217,14 @@ impl eredu_core::BackendHardware for MlxBackendFactory {
 impl eredu_core::preparation::PlanMechanismFacts for MlxBackendFactory {
     type Preparation = super::loading::MlxPreparationMechanisms;
 
-    fn preparation_mechanisms(&self) -> Self::Preparation {
-        super::loading::MlxPreparationMechanisms
+    fn preparation_mechanisms(&self, device: Option<&DevicePlan>) -> Self::Preparation {
+        let metal = device.is_some_and(|device| {
+            matches!(
+                parse_mlx_device(device),
+                Ok((Some(MlxAcceleratorFamily::Metal), _))
+            )
+        });
+        super::loading::MlxPreparationMechanisms::for_metal(metal)
     }
 
     fn residency_diagnostics(&self) -> eredu_core::preparation::ResidencyDiagnostics {

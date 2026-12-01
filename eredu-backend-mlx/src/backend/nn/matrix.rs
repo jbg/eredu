@@ -1,4 +1,6 @@
 //! Matrix projections and their FP32 reduction policies.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(crate) mod fragments;
 use eredu_nn::arithmetic::{bf16_row_block_ends, Bf16DotGeometry};
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
 use safemlx::Dtype;
@@ -40,6 +42,74 @@ pub(crate) fn host_f32_projection(
         independent_rows,
     )?;
     Ok(Array::from_slice(&values, &shape))
+}
+
+/// Independent FP32 row products. Metal reads the original operand storage.
+pub(crate) fn independent_f32_projection(
+    input: &Array,
+    weight: &Array,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
+    if input.size() == 0 {
+        return Ok(None);
+    }
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu {
+        use safemlx::fast::{CustomKernelConfig, MetalKernel};
+        use std::cell::RefCell;
+        thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
+        let width = input.dim(-1);
+        let columns = weight.dim(0);
+        let rows = i32::try_from(input.size() / width as usize)
+            .map_err(|_| Exception::custom("independent FP32 projection row count overflows"))?;
+        let mut shape = input.shape().to_vec();
+        *shape.last_mut().expect("validated input geometry") = columns;
+        let lanes = if width >= 256 { 32 } else { 16 };
+        const THREADS: i32 = 128;
+        let groups = THREADS / lanes;
+        let config = CustomKernelConfig::new()
+            .with_template_arg_int("WIDTH", width)
+            .with_template_arg_int("COLUMNS", columns)
+            .with_template_arg_int("LANES", lanes)
+            .with_template_arg_int("THREADS", THREADS)
+            .with_grid([THREADS, (columns - 1) / groups + 1, rows])
+            .with_thread_group([THREADS, 1, 1])
+            .with_output_arg(shape, Dtype::Float32);
+        return KERNEL.with(|cell| {
+            if cell.borrow().is_none() {
+                *cell.borrow_mut() = Some(MetalKernel::new(
+                    "independent_f32_projection",
+                    ["input", "weight"],
+                    ["out"],
+                    include_str!("independent_f32_projection.metal"),
+                    "",
+                    true,
+                    false,
+                )?);
+            }
+            cell.borrow()
+                .as_ref()
+                .expect("independent FP32 projection kernel initialized")
+                .apply_one_device([input, weight], &config, stream)
+                .map(Some)
+        });
+    }
+    #[cfg(target_vendor = "apple")]
+    {
+        let host = host_compute_stream(stream)?;
+        return host_f32_projection(
+            &input.as_dtype(safemlx::Dtype::Float32, &host)?,
+            &weight.as_dtype(safemlx::Dtype::Float32, &host)?,
+            true,
+            &host,
+        )
+        .map(Some);
+    }
+    #[cfg(not(target_vendor = "apple"))]
+    {
+        let _ = (input, weight, stream);
+        Ok(None)
+    }
 }
 
 /// Geometry-selected dot order retained across query tiles. Small products use
@@ -184,13 +254,13 @@ pub(crate) fn ordered_bf16_batched_product(
 pub(crate) fn bf16_row_projection(
     input: &Array,
     weight: &Array,
-    groups: Option<&Array>,
+    groups: Option<(&Array, bool)>,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
     bf16_projection(
         input,
         weight,
-        groups.map(ProjectionGroups::Unchecked),
+        groups.map(|(ids, sorted)| ProjectionGroups::Unchecked { ids, sorted }),
         false,
         BatchedDotReduction::Native,
         None,
@@ -312,14 +382,121 @@ fn ordered_bf16_affine(
 // Host-generated batch indices are bounded by construction. Preserve device
 // validation for arbitrary routed rows without synchronizing every attention tile.
 enum ProjectionGroups<'a> {
-    Unchecked(&'a Array),
+    Unchecked { ids: &'a Array, sorted: bool },
     ContiguousBatches(&'a Array),
 }
-impl ProjectionGroups<'_> {
-    fn values(&self) -> &Array {
-        match self {
-            Self::Unchecked(ids) | Self::ContiguousBatches(ids) => ids,
-        }
+fn validate_projection_group_geometry(ids: &Array, rows: i32) -> Result<(), Exception> {
+    if ids.ndim() != 1
+        || ids.dim(0) != rows
+        || !matches!(
+            ids.dtype(),
+            safemlx::Dtype::Int32
+                | safemlx::Dtype::Uint32
+                | safemlx::Dtype::Int64
+                | safemlx::Dtype::Uint64
+        )
+    {
+        return Err(Exception::custom("invalid row projection group indices"));
+    }
+    Ok(())
+}
+
+pub(super) fn validate_projection_groups(
+    ids: &Array,
+    rows: i32,
+    banks: i32,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    validate_projection_group_geometry(ids, rows)?;
+    if banks <= 0 {
+        return Err(Exception::custom("row projection bank is empty"));
+    }
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if (1..=32).contains(&rows)
+        && matches!(ids.dtype(), Dtype::Int32 | Dtype::Uint32)
+        && stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu
+    {
+        return checked_slot_ids(ids, rows, banks, stream);
+    }
+    let first = Array::from_int(0).as_dtype(ids.dtype(), stream)?;
+    let last = Array::from_int(banks - 1).as_dtype(ids.dtype(), stream)?;
+    let invalid = ids
+        .lt(&first, stream)?
+        .logical_or(ids.gt(&last, stream)?, stream)?
+        .any(false, stream)?;
+    super::tensor::register_device_validation(
+        invalid,
+        "row projection group index is outside the bank",
+    )?;
+    // Keep unchecked native reads in bounds while the submission owns the
+    // pending assertion. Clamping also preserves sorted index order.
+    safemlx::ops::clip(ids, (&first, &last), stream)?.as_dtype(safemlx::Dtype::Int32, stream)
+}
+
+/// A single SIMD group returns both the safe native indices and the deferred
+/// bounds assertion. Compare before narrowing so high unsigned IDs stay invalid.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+fn checked_slot_ids(
+    ids: &Array,
+    rows: i32,
+    banks: i32,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    use safemlx::fast::{CustomKernelConfig, MetalKernel};
+    use std::cell::RefCell;
+    thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
+    let config = CustomKernelConfig::new()
+        .with_template_arg_int("ROWS", rows)
+        .with_template_arg_int("BANKS", banks)
+        .with_grid([32, 1, 1])
+        .with_thread_group([32, 1, 1])
+        .with_output_arg([rows], Dtype::Int32)
+        .with_output_arg([], Dtype::Bool);
+    let [safe, invalid]: [Array; 2] = KERNEL
+        .with_borrow_mut(|kernel| {
+            if kernel.is_none() {
+                *kernel = Some(MetalKernel::new(
+                    "checked_slot_ids",
+                    ["ids"],
+                    ["safe", "invalid"],
+                    r#"
+                uint lane = thread_position_in_grid.x;
+                bool outside = false;
+                if (lane < ROWS) {
+                    auto id = ids[lane];
+                    outside = uint(id) >= uint(BANKS);
+                    safe[lane] = id < 0 ? 0 : int(min(uint(id), uint(BANKS - 1)));
+                }
+                bool any_invalid = simd_any(outside);
+                if (lane == 0) invalid[0] = any_invalid;
+                "#,
+                    "",
+                    true,
+                    false,
+                )?);
+            }
+            kernel
+                .as_ref()
+                .expect("slot validation initialized")
+                .apply_device([ids], &config, stream)
+        })?
+        .try_into()
+        .map_err(|_| Exception::custom("slot validation requires two outputs"))?;
+    super::tensor::register_device_validation(
+        invalid,
+        "row projection group index is outside the bank",
+    )?;
+    Ok(safe)
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+fn row_dot_load_steps(width: i32, columns: i32) -> i32 {
+    if columns > 128 || width < 256 {
+        1
+    } else if width >= 4096 {
+        16
+    } else {
+        8
     }
 }
 
@@ -363,45 +540,63 @@ fn bf16_projection(
         if weight.dim(-1) != width || weight.ndim() != if groups.is_some() { 3 } else { 2 } {
             return Err(Exception::custom("invalid row projection geometry"));
         }
+        if columns
+            && reduction == BatchedDotReduction::Native
+            && groups.is_none()
+            && bias.is_none()
+            && (4..=32).contains(&width)
+            && width % 4 == 0
+            && outputs >= 32
+            // The vector tile binds both operands in Metal device address space.
+            && (rows >= 32 || (outputs >= 1024 && input.size() >= 8))
+        {
+            return bf16_short_column_projection(input, weight, rows, outputs, stream).map(Some);
+        }
         let paired_rows = rows > 1 && outputs % 32 == 0;
         if tile_dense
             && (rows == 1 || paired_rows || rows >= 8)
             && outputs >= 64
             && outputs % 8 == 0
         {
-            return bf16_row_tile(input, weight, rows, width, outputs, None, stream).map(Some);
+            return bf16_row_tile(
+                input,
+                weight,
+                rows,
+                width,
+                outputs,
+                RowProjectionTile::Dense,
+                None,
+                stream,
+            )
+            .map(Some);
         }
-        if let Some(group) = &groups {
-            let ids = group.values();
-            if ids.ndim() != 1
-                || ids.dim(0) != rows
-                || !matches!(
-                    ids.dtype(),
-                    Dtype::Int32 | Dtype::Uint32 | Dtype::Int64 | Dtype::Uint64
-                )
-            {
-                return Err(Exception::custom("invalid row projection group indices"));
-            }
-            if matches!(group, ProjectionGroups::Unchecked(_)) {
-                let valid = ids
-                    .ge(Array::from_int(0), stream)?
-                    .logical_and(ids.lt(Array::from_int(weight.dim(0)), stream)?, stream)?;
-                if !valid.all(None, stream)?.try_item::<bool>(stream)? {
-                    return Err(Exception::custom(
-                        "row projection group index is outside the bank",
-                    ));
+        let ids = match groups.as_ref() {
+            Some(ProjectionGroups::Unchecked { ids, sorted }) => {
+                let banks = weight.dim(0);
+                let ids = validate_projection_groups(ids, rows, banks, stream)?;
+                if reduction == BatchedDotReduction::Native && outputs >= 64 && outputs % 4 == 0 {
+                    return bf16_group_tile(input, weight, &ids, *sorted, None, stream).map(Some);
                 }
+                ids
             }
-        }
-        let ids = groups
-            .as_ref()
-            .map(|group| group.values().clone())
-            .unwrap_or_else(|| Array::from_slice(&[0i32], &[1]));
-        let ids = ids.as_dtype(Dtype::Int32, stream)?;
+            Some(ProjectionGroups::ContiguousBatches(ids)) => {
+                validate_projection_group_geometry(ids, rows)?;
+                ids.as_dtype(Dtype::Int32, stream)?
+            }
+            None => Array::from_slice(&[0i32], &[1]),
+        };
         let bias_values = bias
             .cloned()
             .unwrap_or_else(|| Array::from_slice(&[0f32], &[1]));
         let config = CustomKernelConfig::new()
+            .with_template_arg_int(
+                "LOAD_STEPS",
+                if rows == 1 {
+                    row_dot_load_steps(width, outputs)
+                } else {
+                    1
+                },
+            )
             .with_template_arg_int("BIAS", i32::from(bias.is_some()))
             .with_template_arg_int("WIDTH", width)
             .with_template_arg_int("COLUMNS", i32::from(columns))
@@ -472,9 +667,7 @@ fn bf16_projection(
                         " float s1=simd_shuffle(sum,1), s2=simd_shuffle(sum,2), s3=simd_shuffle(sum,3);",
                         " if(lane==0) { float result=((sum+s1)+s2)+s3; output[size_t(row)*OUTPUTS+col]=bfloat16_t(BIAS ? result+float(bias[col]) : result); }",
                         " return; }",
-                        "for (uint k = lane; k < WIDTH; k += 32) {",
-                        " sum += float(input[size_t(row) * WIDTH + k]) * float(weight[base + k]);",
-                        "}",
+                        "sum = row_dot32_chain<WIDTH, LOAD_STEPS>(input + size_t(row) * WIDTH, weight + base, lane);",
                         "sum += simd_shuffle_down(sum, 16);",
                         "sum += simd_shuffle_down(sum, 8);",
                         "sum += simd_shuffle_down(sum, 4);",
@@ -482,7 +675,7 @@ fn bf16_projection(
                         "float s2 = simd_shuffle(sum, 2);",
                         "float s3 = simd_shuffle(sum, 3);",
                         "if (lane == 0) { float result=(sum+s1)+(s2+s3); output[size_t(row)*OUTPUTS+col]=bfloat16_t(BIAS ? result+float(bias[col]) : result); }"
-                    ), "", true, false,
+                    ), include_str!("matrix/row_dot32.metal"), true, false,
                 )?);
             }
             cell.borrow().as_ref().expect("row projection kernel initialized")
@@ -513,55 +706,367 @@ struct ProjectionBatches {
 }
 
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
+enum RowProjectionTile<'a> {
+    Dense,
+    RepeatedHeads(ProjectionBatches),
+    Indexed(&'a Array),
+    Routed {
+        tiles: &'a Array,
+        rows: i32,
+        columns: i32,
+    },
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(super) struct NvFp4Tile<'a> {
+    pub scales: &'a Array,
+    pub palette: &'a Array,
+    pub partitions: i32,
+}
+
+/// Sorted selections with enough reuse to share a matrix panel across routed rows.
+pub(super) fn uses_expert_panel(banks: i32, selections: i32, width: i32, outputs: i32) -> bool {
+    (1..=1022).contains(&banks)
+        && selections / banks >= 8
+        && (32..=4096).contains(&width)
+        && width % 32 == 0
+        && outputs > 0
+        && outputs % 4 == 0
+}
+
+/// Fused sorted-row projection for a materialized BF16 bank.
+pub(super) fn try_dense_expert_panel(
+    input: &Array,
+    weight: &Array,
+    routes: &mut super::grouping::GroupedProjectionRows<'_>,
+    source_rows: Option<&Array>,
+    activation: Option<eredu_nn::GatedProductPolicy>,
+    sum: Option<&super::grouped::selection::RoutedColumnSum<'_>>,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if weight.dtype() == Dtype::Bfloat16
+        && input.dtype() == Dtype::Bfloat16
+        && input.ndim() == 2
+        && weight.ndim() == 3
+        && weight.dim(2) == input.dim(1)
+        && uses_expert_panel(
+            weight.dim(0),
+            routes.ids.dim(0),
+            input.dim(1),
+            weight.dim(1),
+        )
+        && stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu
+    {
+        let softcaps = activation.and_then(super::gated_arithmetic::bf16_lookup_softcaps);
+        if activation.is_some() && softcaps.is_none() {
+            return Ok(None);
+        }
+        routes.validated_ids(weight.dim(0), stream)?;
+        return sorted_expert_panel(
+            input.clone(),
+            weight,
+            routes,
+            None,
+            source_rows,
+            softcaps,
+            sum,
+            stream,
+        )
+        .map(Some);
+    }
+    #[cfg(not(all(feature = "metal", not(feature = "cuda"))))]
+    let _ = (input, weight, routes, source_rows, activation, sum, stream);
+    Ok(None)
+}
+
+/// Reuse the sorted expert runs across a gated pair and column reductions.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(super) fn sorted_expert_panel(
+    input: Array,
+    weight: &Array,
+    routes: &mut super::grouping::GroupedProjectionRows<'_>,
+    packed: Option<NvFp4Tile<'_>>,
+    source_rows: Option<&Array>,
+    softcaps: Option<(f32, f32)>,
+    sum: Option<&super::grouped::selection::RoutedColumnSum<'_>>,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    use safemlx::fast::{CustomKernelConfig, MetalKernel};
+    use std::cell::RefCell;
+    thread_local! {
+        static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
+    }
+    let rows = routes.ids.dim(0);
+    let factors = softcaps
+        .map(|(gate, up)| super::gated_arithmetic::bf16_gate_factors(gate, up, stream))
+        .transpose()?;
+    let factors = factors.as_ref();
+    let outputs = weight.dim(1);
+    let result_width = if factors.is_some() {
+        outputs / 2
+    } else {
+        outputs
+    };
+    let width = input.dim(1);
+    let pairs = fragments::pack(&input, input.dim(0), width, false, stream)?;
+    drop(input);
+    // One descriptor covers one wave. Each SIMD group computes eight rows
+    // for eight output columns, including the final partial expert tile.
+    let panel_columns = if width <= 1024 { 16 } else { 8 };
+    let threads = 256 * (panel_columns / 8);
+    let runs = routes.tiles(weight.dim(0), rows.min(64), stream)?;
+    let scales = packed.as_ref().map_or(&runs, |tile| tile.scales);
+    let palette = packed.as_ref().map_or(&runs, |tile| tile.palette);
+    let project = |first: i32, count: i32| {
+        let offset = Array::from_slice(&[first, count], &[2]);
+        let config = CustomKernelConfig::new()
+            .with_template_arg_int("PANEL_COLUMNS", panel_columns)
+            .with_template_arg_int("WIDTH", width)
+            .with_template_arg_int("OUTPUTS", outputs)
+            .with_template_arg_int("PARTITIONS", packed.as_ref().map_or(1, |p| p.partitions))
+            .with_template_arg_bool("INDEXED", source_rows.is_some())
+            .with_template_arg_bool("GATED", factors.is_some())
+            .with_grid([threads, 1 + (count - 1) / panel_columns, runs.dim(0) - 1])
+            .with_thread_group([threads, 1, 1])
+            .with_output_arg(
+                [rows, if factors.is_some() { count / 2 } else { count }],
+                Dtype::Bfloat16,
+            );
+        KERNEL.with(|cell| {
+            if cell.borrow().is_none() {
+                *cell.borrow_mut() = Some(MetalKernel::new(
+                    "bf16_expert_panel",
+                    [
+                        "input",
+                        "weight",
+                        "indices",
+                        "scales",
+                        "palette",
+                        "rows",
+                        "gate_factors",
+                        "up_factors",
+                        "column_offset",
+                    ],
+                    ["output"],
+                    include_str!("bf16_expert_panel.metal"),
+                    concat!(
+                        include_str!("nvfp4_tile_weights.metal"),
+                        include_str!("matrix/expert_weights.metal"),
+                        include_str!("matrix/fragment_layout.metal"),
+                        include_str!("matrix/weight_panel.metal"),
+                        include_str!("matrix/fragments.metal")
+                    ),
+                    true,
+                    false,
+                )?);
+            }
+            cell.borrow()
+                .as_ref()
+                .expect("initialized expert panel")
+                .apply_one_device(
+                    [
+                        &pairs,
+                        weight,
+                        &runs,
+                        scales,
+                        palette,
+                        source_rows.unwrap_or(&runs),
+                        factors.map_or(palette, |f| &f[0]),
+                        factors.map_or(palette, |f| &f[1]),
+                        &offset,
+                    ],
+                    &config,
+                    stream,
+                )
+        })
+    };
+    let Some(sum) = sum else {
+        let output = project(0, outputs)?;
+        if factors.is_some()
+            && output.nbytes() > super::gated_arithmetic::MAX_LAZY_EXPERT_ACTIVATION_BYTES
+        {
+            if routes.funded_panel {
+                // The full-panel grant covers the live gate rows and their
+                // packed consumer until the reduced output completes.
+                safemlx::transforms::async_eval([&output])?;
+            } else {
+                safemlx::transforms::eval([&output])?;
+            }
+        }
+        return Ok(output);
+    };
+    let inverse = super::grouped::selection::inverse_routed_slots(sum.plan, stream)?;
+    let dtype = super::grouped::selection::routed_sum_dtype(
+        sum.weights.dim(1),
+        result_width,
+        Dtype::Bfloat16,
+        sum.weights.dtype(),
+    )
+    .ok_or_else(|| Exception::custom("invalid routed column sum"))?;
+    let mut reduced = Vec::new();
+    // Settle the paired operand before the column strips reuse it; each
+    // strip releases its selected-slot rows after the original-order sum.
+    safemlx::transforms::eval([&pairs])?;
+    for first in (0..result_width).step_by(sum.columns as usize) {
+        let values = project(first, sum.columns.min(result_width - first))?;
+        let output = super::grouped::selection::sum_routed_columns(
+            &values,
+            sum.weights,
+            &inverse,
+            dtype,
+            stream,
+        )?;
+        safemlx::transforms::eval([&output])?;
+        reduced.push(output);
+    }
+    safemlx::ops::concatenate_axis(&reduced, 1, stream)
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(super) fn bf16_group_tile(
+    input: &Array,
+    weight: &Array,
+    ids: &Array,
+    sorted: bool,
+    packed: Option<NvFp4Tile<'_>>,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let (rows, width, outputs, banks) = (ids.dim(0), input.dim(-1), weight.dim(1), weight.dim(0));
+    if packed.is_none()
+        && sorted
+        && input.ndim() == 2
+        && uses_expert_panel(banks, rows, width, outputs)
+        && i64::from(rows) * i64::from((width + 255) / 256) * 512
+            <= super::grouping::GROUPED_PREFILL_WORK_BYTES as i64
+    {
+        let mut routes = super::grouping::GroupedProjectionRows::new(ids);
+        return sorted_expert_panel(
+            input.clone(),
+            weight,
+            &mut routes,
+            None,
+            None,
+            None,
+            None,
+            stream,
+        );
+    }
+    let descriptors;
+    let tile = if sorted && (1..=1022).contains(&banks) && rows / banks >= 4 {
+        let (tile_rows, tile_columns) = if packed.is_some() {
+            (4, if outputs % 8 == 0 { 2 } else { 1 })
+        } else if width >= 1024 && outputs % 64 == 0 {
+            (2, 4)
+        } else {
+            (8, 1)
+        };
+        descriptors = super::grouping::plan_group_tiles(ids, banks, tile_rows, stream)?;
+        RowProjectionTile::Routed {
+            tiles: &descriptors,
+            rows: tile_rows,
+            columns: tile_columns,
+        }
+    } else {
+        RowProjectionTile::Indexed(ids)
+    };
+    bf16_row_tile(input, weight, rows, width, outputs, tile, packed, stream)
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
 fn bf16_row_tile(
     input: &Array,
     weight: &Array,
     rows: i32,
     width: i32,
     outputs: i32,
-    batches: Option<ProjectionBatches>,
+    tile: RowProjectionTile<'_>,
+    packed: Option<NvFp4Tile<'_>>,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     use safemlx::fast::{CustomKernelConfig, MetalKernel};
     use std::cell::RefCell;
 
     thread_local! {
+        static PACKED: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
         static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
+    }
+    if matches!(tile, RowProjectionTile::Dense) && fragments::eligible(rows, width, outputs) {
+        return fragments::dense(input, weight, rows, width, outputs, stream);
     }
     // Four query rows per tile leave room for a second output accumulator
     // and let each activation load serve both output columns.
-    if batches.is_none() && rows > 1 && outputs % 32 == 0 {
+    if matches!(tile, RowProjectionTile::Dense) && rows > 1 && outputs % 32 == 0 {
         return bf16_paired_row_tile(input, weight, rows, width, outputs, stream);
     }
+    let (batches, indices, tiles, tile_columns) = match tile {
+        RowProjectionTile::Dense => (None, None, None, 1),
+        RowProjectionTile::RepeatedHeads(batches) => (Some(batches), None, None, 1),
+        RowProjectionTile::Indexed(ids) => (None, Some(ids), None, 1),
+        RowProjectionTile::Routed {
+            tiles,
+            rows,
+            columns,
+        } => (None, None, Some((tiles, rows)), columns),
+    };
     let grouped = batches.is_some();
     let batches = batches.unwrap_or(ProjectionBatches {
         query_heads: 1,
         key_value_heads: 1,
         query_banks: 1,
     });
-    let tile_rows = match (rows, grouped) {
-        (1, _) => 1,
-        (_, true) => 4,
+    let tile_rows = match (rows, grouped, indices.is_some(), tiles) {
+        (_, _, _, Some((_, tile_rows))) => tile_rows,
+        (1, _, _, _) | (_, _, true, _) => 1,
+        (_, true, _, _) => 4,
         _ => 8,
     };
     let row_tiles = (rows - 1) / tile_rows + 1;
-    let grid_depth = batches
-        .query_banks
-        .checked_mul(row_tiles)
-        .ok_or_else(|| Exception::custom("projection tile count overflow"))?;
-    let (grid_columns, simd_groups) = if grouped {
+    let grid_depth = if let Some((tiles, _)) = tiles {
+        tiles.dim(0) - 1
+    } else {
+        batches
+            .query_banks
+            .checked_mul(row_tiles)
+            .ok_or_else(|| Exception::custom("projection tile count overflow"))?
+    };
+    let (grid_columns, simd_groups) = if indices.is_some() {
+        (outputs / 4, 1)
+    } else if grouped {
         (((outputs - 1) / 16 + 1) * 4, 4)
     } else {
-        (outputs / 4, if outputs % 16 == 0 { 4 } else { 2 })
+        let columns = outputs / (4 * tile_columns);
+        let simd = if columns % 4 == 0 {
+            4
+        } else if columns % 2 == 0 {
+            2
+        } else {
+            1
+        };
+        (columns, simd)
+    };
+    let ids = match indices.or_else(|| tiles.map(|(tiles, _)| tiles)) {
+        Some(ids) => ids.clone(),
+        // The Metal wrapper emits scalar arguments by value. A rank-one
+        // placeholder keeps the index argument a pointer in every variant.
+        None => Array::from_slice(&[0i32], &[1]),
     };
     let mut shape = input.shape().to_vec();
+    let shared_input = indices.is_some() && rows > 1 && input.shape() == [1, width];
+    if shared_input {
+        shape[0] = rows;
+    }
     *shape.last_mut().expect("matrix input rank") = outputs;
     let config = CustomKernelConfig::new()
         .with_template_arg_int("WIDTH", width)
         .with_template_arg_int("OUTPUTS", outputs)
         .with_template_arg_int("ROWS", rows)
         .with_template_arg_int("TILE_ROWS", tile_rows)
+        .with_template_arg_int("TILE_COLUMNS", tile_columns)
         .with_template_arg_bool("GROUPED", grouped)
+        .with_template_arg_bool("INDEXED", indices.is_some())
+        .with_template_arg_bool("SHARED_INPUT", shared_input)
+        .with_template_arg_bool("ROUTED_TILES", tiles.is_some())
         .with_template_arg_int("HEADS", batches.query_heads)
         .with_template_arg_int("KV_HEADS", batches.key_value_heads)
         .with_template_arg_int("REPEATS", batches.query_heads / batches.key_value_heads)
@@ -569,11 +1074,38 @@ fn bf16_row_tile(
         .with_grid([32, grid_columns, grid_depth])
         .with_thread_group([32, simd_groups, 1])
         .with_output_arg(shape, Dtype::Bfloat16);
+    if let Some(packed) = packed {
+        let config = config.with_template_arg_int("PARTITIONS", packed.partitions);
+        return PACKED.with(|cell| {
+            if cell.borrow().is_none() {
+                *cell.borrow_mut() = Some(MetalKernel::new(
+                    "bf16_nvfp4_tile",
+                    ["input", "weight", "indices", "scales", "palette"],
+                    ["output"],
+                    include_str!("bf16_dense_tile.metal"),
+                    concat!(
+                        "#define PACKED_NVFP4 1\n",
+                        include_str!("nvfp4_tile_weights.metal")
+                    ),
+                    true,
+                    false,
+                )?);
+            }
+            cell.borrow()
+                .as_ref()
+                .expect("packed tile initialized")
+                .apply_one_device(
+                    [input, weight, &ids, packed.scales, packed.palette],
+                    &config,
+                    stream,
+                )
+        });
+    }
     KERNEL.with(|cell| {
         if cell.borrow().is_none() {
             *cell.borrow_mut() = Some(MetalKernel::new(
                 "bf16_dense_tile",
-                ["input", "weight"],
+                ["input", "weight", "indices"],
                 ["output"],
                 include_str!("bf16_dense_tile.metal"),
                 "",
@@ -584,7 +1116,7 @@ fn bf16_row_tile(
         cell.borrow()
             .as_ref()
             .expect("dense tile kernel initialized")
-            .apply_one_device([input, weight], &config, stream)
+            .apply_one_device([input, weight, &ids], &config, stream)
     })
 }
 
@@ -644,6 +1176,46 @@ fn bf16_paired_row_tile(
         cell.borrow()
             .as_ref()
             .expect("paired row tile kernel initialized")
+            .apply_one_device([input, weight], &config, stream)
+    })
+}
+
+/// One lane computes a complete short four-chain dot. Adjacent lanes write
+/// adjacent columns and read the same activation row.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+fn bf16_short_column_projection(
+    input: &Array,
+    weight: &Array,
+    rows: i32,
+    outputs: i32,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    use safemlx::fast::{CustomKernelConfig, MetalKernel};
+    use std::cell::RefCell;
+
+    let mut shape = input.shape().to_vec();
+    *shape.last_mut().expect("projection input rank") = outputs;
+    let config = CustomKernelConfig::new()
+        .with_template_arg_int("WIDTH", input.dim(-1))
+        .with_grid([outputs, rows, 1])
+        .with_thread_group([32, 4, 1])
+        .with_output_arg(shape, Dtype::Bfloat16);
+    thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
+    KERNEL.with_borrow_mut(|kernel| {
+        if kernel.is_none() {
+            *kernel = Some(MetalKernel::new(
+                "bf16_short_column_projection",
+                ["input", "weight"],
+                ["output"],
+                include_str!("bf16_short_column_projection.metal"),
+                "",
+                true,
+                false,
+            )?);
+        }
+        kernel
+            .as_ref()
+            .expect("short column projection initialized")
             .apply_one_device([input, weight], &config, stream)
     })
 }
@@ -794,7 +1366,8 @@ impl PreparedBf16BatchedProduct {
                 rows,
                 self.width,
                 self.outputs,
-                Some(batches),
+                RowProjectionTile::RepeatedHeads(batches),
+                None,
                 stream,
             )
             .map(Some);
@@ -819,4 +1392,119 @@ impl PreparedBf16BatchedProduct {
         .map(|output| output.reshape(&[self.batch, heads, rows, self.outputs], stream))
         .transpose()
     }
+}
+
+/// Independent matrices remain in their resident storage. Decode binds all of
+/// them to a single grid, with an activation bank reused by each output bank.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(super) fn project_banks(
+    input: &Array,
+    weights: &[&Array],
+    arithmetic: eredu_nn::arithmetic::ProjectionArithmetic,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
+    use eredu_nn::arithmetic::ProjectionArithmetic;
+    use safemlx::fast::{CustomKernelConfig, MetalKernel};
+    use std::cell::RefCell;
+    let banks = input.dim(0);
+    let width = input.dim(-1);
+    if weights.is_empty()
+        || weights.len() > 8
+        || width <= 0
+        || width % 32 != 0
+        || input.size() != banks as usize * width as usize
+        || stream.get_device()?.get_type()? != safemlx::DeviceType::Gpu
+        || weights.iter().any(|w| w.dtype() != weights[0].dtype())
+    {
+        return Ok(None);
+    }
+    let cols = weights[0].dim(0);
+    let mode = match (arithmetic, input.dtype(), weights[0].dtype()) {
+        (ProjectionArithmetic::Linear, Dtype::Bfloat16, Dtype::Bfloat16)
+            if cols >= 64 && cols % 8 == 0 =>
+        {
+            0
+        }
+        (ProjectionArithmetic::OrderedF32, Dtype::Float32, Dtype::Float32) => 1,
+        (
+            ProjectionArithmetic::IndependentF32,
+            Dtype::Bfloat16 | Dtype::Float32,
+            Dtype::Bfloat16 | Dtype::Float32,
+        ) if width < 256 => 2,
+        _ => return Ok(None),
+    };
+    let count = weights.len();
+    let mut shape = input.shape().to_vec();
+    shape[0] = count as i32;
+    *shape.last_mut().unwrap() = cols;
+    let steps = if mode == 1 {
+        super::ordered_f32::dot_prefetch_steps(width, cols)
+    } else {
+        0
+    };
+    let lanes = if mode == 0 { 32 } else { 16 };
+    let (threads, per_group) = if steps > 0 {
+        (super::ordered_f32::PREFETCH_THREADS, 1)
+    } else {
+        let threads = if cols <= 128 { 32 } else { 128 };
+        (threads, threads / lanes)
+    };
+    let output_dtype = if mode == 0 {
+        Dtype::Bfloat16
+    } else {
+        Dtype::Float32
+    };
+    let config = CustomKernelConfig::new()
+        .with_template_arg_dtype("Output", output_dtype)
+        .with_template_arg_int("LANES", lanes)
+        .with_template_arg_int("PER_GROUP", per_group)
+        .with_template_arg_int("WIDTH", width)
+        .with_template_arg_int("COLS", cols)
+        .with_template_arg_int("BANKS", banks)
+        .with_template_arg_int("LOAD_STEPS", row_dot_load_steps(width, cols))
+        .with_template_arg_int("MATRICES", count as i32)
+        .with_template_arg_int("MODE", mode)
+        .with_template_arg_int("PREFETCH_STEPS", steps)
+        .with_template_arg_int("PREFETCH_THREADS", super::ordered_f32::PREFETCH_THREADS)
+        .with_grid([threads, (cols - 1) / per_group + 1, count as i32])
+        .with_thread_group([threads, 1, 1])
+        .with_output_arg(shape, output_dtype);
+    thread_local! {
+        static KERNELS: RefCell<[Option<MetalKernel>; 8]> = const { RefCell::new([const { None }; 8]) };
+    }
+    KERNELS.with_borrow_mut(|kernels| {
+        let kernel = &mut kernels[count - 1];
+        if kernel.is_none() {
+            let names: Vec<_> = (0..count).map(|i| format!("weight{i}")).collect();
+            let mut source =
+                String::from("uint bank = threadgroup_position_in_grid.z;\nauto w = weight0;\n");
+            for (i, name) in names.iter().enumerate().skip(1) {
+                source.push_str(&format!("if (bank == {i}) w = {name};\n"));
+            }
+            source.push_str(include_str!("banked_projection.metal"));
+            *kernel = Some(MetalKernel::new(
+                "banked_projection",
+                std::iter::once("input".to_owned()).chain(names),
+                ["out"],
+                source,
+                [
+                    super::ordered_f32::DOT_PREFETCH_SOURCE,
+                    "#pragma clang fp reassociate(off)\n",
+                    include_str!("matrix/row_dot32.metal"),
+                ]
+                .concat(),
+                true,
+                false,
+            )?);
+        }
+        kernel
+            .as_ref()
+            .unwrap()
+            .apply_one_device(
+                std::iter::once(input).chain(weights.iter().copied()),
+                &config,
+                stream,
+            )
+            .map(Some)
+    })
 }

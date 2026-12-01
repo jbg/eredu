@@ -20,7 +20,7 @@ pub(crate) fn preparation_mechanism_capabilities() -> eredu_core::PreparationMec
         .with_parallel_axis(eredu_core::ParallelAxis::Data, distributed)
         .with_input_modalities(modalities)
         .with_replicated_text_facts(
-            &super::replicated_text::MlxReplicatedTextSupport
+            &super::replicated_text::MlxReplicatedTextSupport { metal: false }
                 .facts(StateComponentPlacement::Device),
         )
 }

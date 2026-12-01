@@ -17,7 +17,7 @@ use safemlx::{
 };
 use smallvec::SmallVec;
 
-fn floating_dtype(element: eredu_nn::TensorElementType) -> Option<Dtype> {
+pub(crate) fn floating_dtype(element: eredu_nn::TensorElementType) -> Option<Dtype> {
     use eredu_nn::TensorElementType as T;
     match element {
         T::F16 => Some(Dtype::Float16),
@@ -130,7 +130,9 @@ impl Tensor for MlxTensor {
 
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     fn supports_fixed_shape_replay(context: &Self::Context) -> bool {
-        context.get_device().and_then(|d| d.get_type()).ok() == Some(safemlx::DeviceType::Gpu)
+        safemlx::transforms::graph_replay::is_available()
+            && context.get_device().and_then(|d| d.get_type()).ok()
+                == Some(safemlx::DeviceType::Gpu)
     }
 
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
@@ -142,13 +144,37 @@ impl Tensor for MlxTensor {
         // These custom kernels read their input arrays and only write their
         // declared outputs. All other custom kernels decline replay.
         const REPLAYABLE_KERNELS: &[&str] = &[
+            "bf16_dense_tile",
+            "bf16_nvfp4_tile",
+            "bf16_expert_panel",
+            "bf16_row_projection",
+            "bf16_short_column_projection",
+            "depthwise_f32_sum",
+            "residual_depthwise_step",
+            "f32_cascade_rms",
             "f32_pointwise",
+            "f32_sum_last",
             "gated_causal_depthwise_step",
+            "independent_f32_projection",
+            "banked_projection",
+            "tanh_gated_rms",
             "native_q4k_decode_2row",
             "native_q4k_decode_gated_pair",
             "native_q6k_decode_2row",
             "native_q6k_decode_wide_output",
+            "native_q8_0_linear",
+            "gguf_integer_dot_activations",
+            "gguf_integer_dot_projection",
+            "ordered_f32_attention_product",
             "ordered_f32_attention_rows",
+            "ordered_f32_l2_clip",
+            "ordered_f32_row_mix",
+            "ordered_f32_sum_last",
+            "ordered_routing_weights",
+            "ordered_softcapped_silu",
+            "routing_value_partition",
+            "shared_query_f32_attention",
+            "unranked_value_partition",
             "wide_square_rms",
             "wide_square_rms_multi",
         ];
@@ -159,6 +185,7 @@ impl Tensor for MlxTensor {
             &outputs,
             context,
             REPLAYABLE_KERNELS,
+            &[],
         ))
         .map(|result| result.map(|graph| std::sync::Arc::new(MlxFixedShapeReplay(graph)) as _))
     }
@@ -861,18 +888,141 @@ impl Tensor for MlxTensor {
         Self::matmul(&lhs, &rhs, context)?.cast_float(output, context)
     }
 
-    fn shared_f32_query_scores(
+    fn ordered_f32_row_mix(
+        values: &Self,
         queries: &Self,
-        keys: &Self,
-        context: &Self::Context,
+        query_count: i32,
+        scale: f32,
+        context: &Stream,
     ) -> Result<Self, Error> {
-        #[cfg(target_vendor = "apple")]
+        use eredu_nn::arithmetic::ordered_f32;
+        let shape = ordered_f32::row_mix_shape(values, queries, query_count, scale)?;
+        if let Some(output) = backend(crate::backend::nn::ordered_f32::mix_rows(
+            values.as_array(),
+            queries.as_array(),
+            shape,
+            query_count,
+            scale,
+            context,
+        ))? {
+            return Ok(Self::from_array(output));
+        }
+        if shape[0] != 0
+            && shape[1] != 0
+            && crate::backend::nn::native_quantization::uses_metal_device(backend(
+                backend(context.get_device())?.get_type(),
+            )?)
         {
             let host = backend(crate::backend::nn::matrix::host_compute_stream(context))?;
+            return tensor(safemlx::transforms::host_arithmetic::mix_rows(
+                values.as_array(),
+                queries.as_array(),
+                query_count,
+                scale,
+                &host,
+                context,
+            ));
+        }
+        ordered_f32::mix_rows(values, queries, query_count, scale, context)
+    }
+
+    fn scalar_f32_activation(
+        input: &Self,
+        activation: eredu_nn::arithmetic::ScalarF32Activation,
+        context: &Stream,
+    ) -> Result<Self, Error> {
+        use crate::backend::nn::arithmetic::{f32_pointwise, Pointwise};
+        use eredu_nn::arithmetic::ScalarF32Activation;
+        let operation = match activation {
+            ScalarF32Activation::Sigmoid => Pointwise::OrderedSigmoid,
+            ScalarF32Activation::Tanh => Pointwise::OrderedTanh,
+            ScalarF32Activation::PairedTanh => Pointwise::PairedTanh,
+        };
+        if let Some(output) = backend(f32_pointwise(input.as_array(), operation, context))? {
+            return Ok(Self::from_array(output));
+        }
+        activation.apply(input, context)
+    }
+
+    fn ordered_f32_sigmoid_product(
+        logits: &Self,
+        values: &Self,
+        context: &Stream,
+    ) -> Result<Self, Error> {
+        use crate::backend::nn::arithmetic::{f32_pointwise, Pointwise};
+        if let Some(output) = backend(f32_pointwise(
+            logits.as_array(),
+            Pointwise::SigmoidProduct(values.as_array()),
+            context,
+        ))? {
+            return Ok(Self::from_array(output));
+        }
+        eredu_nn::arithmetic::ordered_f32::sigmoid_product(logits, values, context)
+    }
+
+    fn ordered_f32_softcapped_silu(
+        gate: &Self,
+        up: &Self,
+        gate_cap: f32,
+        up_cap: f32,
+        context: &Stream,
+    ) -> Result<Self, Error> {
+        if let Some(output) = backend(
+            crate::backend::nn::gated_arithmetic::ordered_softcapped_silu(
+                gate.as_array(),
+                up.as_array(),
+                gate_cap,
+                up_cap,
+                context,
+            ),
+        )? {
+            return Ok(Self::from_array(output));
+        }
+        if gate.as_array().size() != 0
+            && crate::backend::nn::native_quantization::uses_metal_device(backend(
+                backend(context.get_device())?.get_type(),
+            )?)
+        {
+            let host = backend(crate::backend::nn::matrix::host_compute_stream(context))?;
+            let output = backend(safemlx::transforms::host_arithmetic::softcapped_silu(
+                gate.as_array(),
+                up.as_array(),
+                gate_cap,
+                up_cap,
+                &host,
+            ))?;
+            // Finish each routed batch before its intermediates can accumulate
+            // in the graph with the remaining layers.
+            backend(safemlx::transforms::eval([&output]))?;
+            return Ok(Self::from_array(output));
+        }
+        eredu_nn::arithmetic::ordered_f32::softcapped_silu(gate, up, gate_cap, up_cap, context)
+    }
+
+    fn shared_query_f32_attention(
+        queries: &Self,
+        key_values: &Self,
+        scale: f32,
+        context: &Self::Context,
+    ) -> Result<Self, Error> {
+        if let Some(output) = backend(crate::backend::nn::ordered_f32::shared_query_attention(
+            queries.as_array(),
+            key_values.as_array(),
+            scale,
+            context,
+        ))? {
+            return Ok(Self::from_array(output));
+        }
+        #[cfg(target_vendor = "apple")]
+        let host = backend(crate::backend::nn::matrix::host_compute_stream(context))?;
+        #[cfg(target_vendor = "apple")]
+        let context = &host;
+        #[cfg(target_vendor = "apple")]
+        let scores = {
             let [1, 1, query_count, width] = *queries.shape() else {
                 return Err(Error::backend("invalid F32 shared query shape"));
             };
-            let [batch, positions, key_count, key_width] = *keys.shape() else {
+            let [batch, positions, key_count, key_width] = *key_values.shape() else {
                 return Err(Error::backend("invalid F32 key shape"));
             };
             if width != key_width
@@ -880,52 +1030,101 @@ impl Tensor for MlxTensor {
                 || key_count <= 0
                 || query_count <= 0
                 || queries.element_type() != Some(eredu_nn::TensorElementType::F32)
-                || keys.element_type() != Some(eredu_nn::TensorElementType::F32)
+                || key_values.element_type() != Some(eredu_nn::TensorElementType::F32)
             {
                 return Err(Error::backend(
                     "F32 query and key dimensions or dtypes differ",
                 ));
             }
             if query_count == 1 {
-                return Self::matmul(queries, &keys.swap_axes(-1, -2, &host)?, &host);
+                Self::matmul(queries, &key_values.swap_axes(-1, -2, context)?, context)?
+            } else {
+                // Submit both host-readable operands together. Everything
+                // from scores through the value product stays on this stream.
+                let operands = backend(Array::into_evaluated_batch(vec![
+                    backend(queries.as_array().contiguous(false, context))?,
+                    backend(key_values.as_array().contiguous(false, context))?,
+                ]))?;
+                let scores = backend(safemlx::ops::aligned_f32_query_scores(
+                    operands[0].as_slice::<f32>(),
+                    operands[1].as_slice::<f32>(),
+                    width as usize,
+                    key_count as usize,
+                ))?;
+                Self::from_f32_slice(
+                    &scores,
+                    &[batch, positions, query_count, key_count],
+                    context,
+                )?
             }
-            let scores = backend(safemlx::ops::aligned_f32_query_scores(
-                &queries.to_f32_vec(&host)?,
-                &keys.to_f32_vec(&host)?,
-                width as usize,
-                key_count as usize,
-            ))?;
-            return Self::from_f32_slice(
-                &scores,
-                &[batch, positions, query_count, key_count],
-                context,
-            );
-        }
+        };
         #[cfg(not(target_vendor = "apple"))]
-        Self::matmul(queries, &keys.swap_axes(-1, -2, context)?, context)
+        let scores = Self::matmul(queries, &key_values.swap_axes(-1, -2, context)?, context)?;
+        eredu_nn::arithmetic::apply_shared_query_f32_attention(&scores, key_values, scale, context)
     }
 
-    fn f32_attention_values(
-        probabilities: &Self,
-        values: &Self,
-        context: &Self::Context,
-    ) -> Result<Self, Error> {
-        #[cfg(target_vendor = "apple")]
-        let host = backend(crate::backend::nn::matrix::host_compute_stream(context))?;
-        #[cfg(target_vendor = "apple")]
-        let context = &host;
-        Self::matmul(probabilities, values, context)
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    fn supports_row_mix_replay(
+        arithmetic: eredu_nn::arithmetic::RowMixArithmetic,
+        query_count: i32,
+        entries: i32,
+        width: i32,
+        context: &Stream,
+    ) -> bool {
+        Self::supports_fixed_shape_replay(context)
+            && match arithmetic {
+                eredu_nn::arithmetic::RowMixArithmetic::SharedQuery => {
+                    crate::backend::nn::ordered_f32::shared_query_geometry(
+                        query_count,
+                        entries,
+                        width,
+                    )
+                }
+                eredu_nn::arithmetic::RowMixArithmetic::Ordered => {
+                    crate::backend::nn::ordered_f32::ordered_row_mix_geometry(
+                        query_count,
+                        entries,
+                        width,
+                    )
+                }
+            }
     }
 
-    fn cascaded_f32_sum_last(value: &Self, context: &Self::Context) -> Result<Self, Error> {
-        let sum = backend(crate::backend::nn::normalization::f32_sum_last(
-            value.as_array(),
+    fn ordered_f32_sum_last(input: &Self, context: &Stream) -> Result<Self, Error> {
+        if let Some(output) = backend(crate::backend::nn::ordered_f32::sum_last(
+            input.as_array(),
             context,
-        ))?;
-        match sum {
-            Some(sum) => Ok(Self::from_array(sum)),
-            None => Self::sum_axis(value, -1, true, context),
+        ))? {
+            return Ok(Self::from_array(output));
         }
+        eredu_nn::arithmetic::ordered_f32::sum_last(input, context)
+    }
+
+    fn ordered_f32_l2_clip(
+        input: &Self,
+        gain: Option<&Self>,
+        threshold: f32,
+        epsilon: f32,
+        arithmetic: eredu_nn::L2ClipArithmetic,
+        output: eredu_nn::TensorElementType,
+        context: &Stream,
+    ) -> Result<Self, Error> {
+        if let Some(dtype) = floating_dtype(output) {
+            if let Some(result) = backend(crate::backend::nn::ordered_f32::l2_clip(
+                input.as_array(),
+                gain.map(Self::as_array),
+                threshold,
+                epsilon,
+                arithmetic,
+                dtype,
+                context,
+            ))? {
+                return Ok(Self::from_array(result));
+            }
+        }
+        eredu_nn::arithmetic::ordered_f32::l2_clip(
+            input, gain, threshold, epsilon, arithmetic, output, context,
+        )
     }
 
     fn sum_axis(
@@ -1067,6 +1266,48 @@ impl Tensor for MlxTensor {
             Some(mode),
             context,
         ))
+    }
+
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    fn try_depthwise_f32_sum(
+        input: &Self,
+        weight: &Self,
+        tokens: i32,
+        dilation: i32,
+        reduction: eredu_nn::arithmetic::DepthwiseTapReduction,
+        context: &Stream,
+    ) -> Result<Option<Self>, Error> {
+        backend(crate::backend::nn::gated_convolution::depthwise_f32_sum(
+            input.as_array(),
+            weight.as_array(),
+            tokens,
+            dilation,
+            reduction,
+            context,
+        ))
+        .map(|value| value.map(Self::from_array))
+    }
+
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    fn try_residual_depthwise_step(
+        input: &Self,
+        history: &Self,
+        filter: &eredu_nn::arithmetic::ResidualDepthwiseFilter<'_, Self>,
+        context: &Stream,
+    ) -> Result<Option<(Self, Self)>, Error> {
+        backend(
+            crate::backend::nn::gated_convolution::residual_depthwise_step(
+                input.as_array(),
+                history.as_array(),
+                filter.weights.as_array(),
+                filter
+                    .modulation
+                    .map(|(offsets, mode)| (offsets.as_array(), mode)),
+                filter.scale,
+                context,
+            ),
+        )
+        .map(|result| result.map(|(output, history)| (output.into(), history.into())))
     }
 
     fn gated_causal_depthwise_step(

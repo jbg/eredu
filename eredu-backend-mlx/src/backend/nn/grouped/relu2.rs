@@ -196,6 +196,7 @@ impl PackedRelu2Groups {
         let num_tokens = hidden_states.dim(0);
         let plan = topk_group_plan(top_k_index, stream)?;
         let hidden = gather_grouped_rows(hidden_states, &plan, stream)?;
+        let mut packed_rows = GroupedProjectionRows::new(&plan.sorted_group_ids);
         let hidden = if let Some(iquant) = self.up_iquant {
             let (ggml_type, endian) = iquant.gguf_iquant().expect("IQ group format");
             native_grouped_linear_from_array(
@@ -204,7 +205,7 @@ impl PackedRelu2Groups {
                 &[self.group_count, self.intermediate_size, self.hidden_size],
                 ggml_type,
                 endian,
-                &plan.sorted_group_ids,
+                &mut packed_rows,
                 stream,
             )?
         } else {
@@ -247,7 +248,7 @@ impl PackedRelu2Groups {
                 &[self.group_count, self.hidden_size, self.intermediate_size],
                 ggml_type,
                 endian,
-                &plan.sorted_group_ids,
+                &mut packed_rows,
                 stream,
             )?
         } else {

@@ -22,7 +22,7 @@ use crate::{
 
 use super::grouping::{
     gather_grouped_rows, gather_selection_values, grouped_matmul, topk_group_plan,
-    GroupedSelectionPlan,
+    GroupedProjectionRows, GroupedSelectionPlan,
 };
 use super::layers::relu2;
 
@@ -34,7 +34,7 @@ use super::layers::relu2;
 mod gated_product;
 mod packed_linear;
 mod relu2;
-mod selection;
+pub(super) mod selection;
 mod units;
 use units::observe_units;
 pub(crate) use units::NativeGroupedUnitObserver;

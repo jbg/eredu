@@ -198,6 +198,7 @@ pub(super) fn effective(
                 .companion(LinearCompanionRole::GlobalScale)
                 .ok_or_else(|| Error::ArchitectureModel("NVFP4 global scale is absent".into()))?)?,
             layout.row_layout,
+            layout.nvfp4_outer_factor,
             stream,
         )?,
         LinearFormat::E4M3BlockFp8(_) => crate::backend::nn::fp8::dequantize_with_row_layout(

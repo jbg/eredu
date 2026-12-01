@@ -5,7 +5,7 @@
 /// stream or tensor. Facade composition uses it with the shared architecture
 /// inspection driver; it does not establish availability on a target machine.
 pub fn inspection_mechanisms() -> impl eredu_core::preparation::NativePreparation {
-    super::loading::MlxPreparationMechanisms
+    super::loading::MlxPreparationMechanisms::default()
 }
 
 /// Optional host ingress paths compiled into this MLX build.

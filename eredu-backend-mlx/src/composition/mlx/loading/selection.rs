@@ -42,7 +42,18 @@ pub(crate) fn direct_rank(
 }
 
 /// Side-effect-free MLX facts for portable preparation selection.
-pub struct MlxPreparationMechanisms;
+#[derive(Default)]
+pub struct MlxPreparationMechanisms {
+    text: super::super::replicated_text::MlxReplicatedTextSupport,
+}
+
+impl MlxPreparationMechanisms {
+    pub(crate) fn for_metal(metal: bool) -> Self {
+        Self {
+            text: super::super::replicated_text::MlxReplicatedTextSupport { metal },
+        }
+    }
+}
 
 impl eredu_core::preparation::NativePreparation for MlxPreparationMechanisms {
     fn row_lookup_support(
@@ -94,7 +105,7 @@ impl eredu_core::preparation::NativePreparation for MlxPreparationMechanisms {
     fn replicated_text_support(
         &self,
     ) -> Option<&dyn eredu_core::preparation::ReplicatedTextMechanismSupport> {
-        Some(&super::super::replicated_text::MlxReplicatedTextSupport)
+        Some(&self.text)
     }
 
     fn processor_capabilities(&self) -> eredu_core::media::MediaPrimitiveCapabilities {

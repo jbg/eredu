@@ -4,6 +4,11 @@ use eredu_nn::{GroupSelectionOrder, RoutingArithmetic, RoutingPrecision};
 mod intervention;
 mod partition;
 
+/// Single score rows whose partition fits one SIMD group’s bounded shared storage.
+pub(in crate::backend::nn) fn cooperative_partition(rows: u64, width: u64) -> bool {
+    rows == 1 && (64..=256).contains(&width) && width % 32 == 0
+}
+
 /// Selector score transform used before top-k group selection.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[non_exhaustive]
@@ -376,6 +381,22 @@ impl TopKGroupSelector {
         })
     }
 
+    pub(crate) fn supports_selection_replay(&self, input: &Array) -> bool {
+        let dtype = input.dtype();
+        let ordered = self.ordered_f32_routing && dtype == Dtype::Float32;
+        let narrow = !self.ordered_f32_routing
+            && dtype == Dtype::Bfloat16
+            && self.arithmetic.projection == RoutingPrecision::Float32;
+        (ordered || narrow)
+            && self.input_rms_epsilon.is_none()
+            && self.n_group == 1
+            && self.topk_group == 1
+            && self.top_k <= 16
+            && self.group_count <= 1024
+            && self.weight.as_ref().dtype() == dtype
+            && input.shape() == [1, self.input_dims]
+    }
+
     /// Returns selected ids, pre-normalization selected scores, and final selection weights.
     pub fn select_with_selection_bias(
         &mut self,
@@ -394,7 +415,17 @@ impl TopKGroupSelector {
         }
 
         let top_k_index = self.topk_indices(&scores_for_choice, stream)?;
-        let mut output = self.weights_for_indices(&scores, top_k_index, stream)?;
+        let mut output = if let Some((selected, weights)) =
+            self.ordered_coefficients(&scores, &top_k_index, stream)?
+        {
+            GroupSelectionOutput {
+                indices: top_k_index,
+                scores: selected,
+                weights,
+            }
+        } else {
+            self.weights_for_indices(&scores, top_k_index, stream)?
+        };
         output.weights = output.weights.as_dtype(
             routing_dtype(
                 self.arithmetic.coefficients,
@@ -436,7 +467,10 @@ impl TopKGroupSelector {
         stream: &Stream,
     ) -> Result<Array, Exception> {
         if self.ordered_f32_routing {
-            return ordered_routing_op(logits, stream, eredu_nn::arithmetic::ordered_f32::sigmoid);
+            return ordered_routing_op(logits, stream, |input, stream| {
+                use eredu_nn::{arithmetic::ScalarF32Activation, Tensor};
+                crate::MlxTensor::scalar_f32_activation(input, ScalarF32Activation::Sigmoid, stream)
+            });
         }
         self.score_function.apply(
             logits.as_dtype(
@@ -532,7 +566,7 @@ impl TopKGroupSelector {
                 ordered_routing_op(
                     top_k_weights.clone(),
                     stream,
-                    eredu_nn::arithmetic::ordered_f32::sum_last,
+                    <crate::MlxTensor as eredu_nn::Tensor>::ordered_f32_sum_last,
                 )?
             } else {
                 routing_sum_last(&top_k_weights, stream)?
@@ -555,6 +589,70 @@ impl TopKGroupSelector {
             indices: top_k_index,
             scores: selected_scores,
             weights: top_k_weights,
+        })
+    }
+
+    fn ordered_coefficients(
+        &self,
+        scores: &Array,
+        ids: &Array,
+        stream: &Stream,
+    ) -> Result<Option<(Array, Array)>, Exception> {
+        if !self.ordered_f32_routing
+            || self.score_function == TopKGroupScoring::SelectedSoftmax
+            || self.learned_coefficient_scale.as_ref().is_some()
+            || scores.dtype() != Dtype::Float32
+            || ids.dtype() != Dtype::Uint32
+            || ids.size() == 0
+            || !(1..=16).contains(&self.top_k)
+            || !crate::native_quantization::uses_metal_device(stream.get_device()?.get_type()?)
+        {
+            return Ok(None);
+        }
+        use safemlx::fast::{CustomKernelConfig, MetalKernel};
+        use std::cell::RefCell;
+        thread_local! { static WEIGHTS: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
+        let settings =
+            Array::from_slice(&[self.normalization_epsilon, self.coefficient_scale], &[2]);
+        let config = CustomKernelConfig::new()
+            .with_template_arg_int("WIDTH", scores.dim(-1))
+            .with_template_arg_int("COUNT", self.top_k)
+            .with_template_arg_bool("NORMALIZE", self.norm_topk_prob)
+            .with_grid([ids.dim(0), 1, 1])
+            .with_thread_group([32, 1, 1])
+            .with_output_arg(ids.shape(), Dtype::Float32)
+            .with_output_arg(ids.shape(), Dtype::Float32);
+        WEIGHTS.with(|cell| {
+            if cell.borrow().is_none() {
+                *cell.borrow_mut() = Some(MetalKernel::new(
+                    "ordered_routing_weights",
+                    ["scores", "ids", "settings"],
+                    ["selected", "weights"],
+                    r#"
+                    uint row = thread_position_in_grid.x;
+                    size_t base = size_t(row) * COUNT;
+                    float values[COUNT];
+                    for (uint i = 0; i < COUNT; ++i) {
+                        values[i] = scores[size_t(row) * WIDTH + ids[base + i]];
+                        selected[base + i] = values[i];
+                    }
+                    float denominator = NORMALIZE ? ordered_row_sum<COUNT, false>(values) : 1.0f;
+                    if (NORMALIZE && settings[0] != 0.0f) denominator += settings[0];
+                    for (uint i = 0; i < COUNT; ++i) {
+                        float value = NORMALIZE ? metal::precise::divide(values[i], denominator) : values[i];
+                        weights[base + i] = settings[1] == 1.0f ? value : value * settings[1];
+                    }
+                    "#,
+                    &["#pragma clang fp contract(off)\n", super::super::ordered_f32::ROW_SUM_SOURCE].concat(),
+                    true,
+                    false,
+                )?);
+            }
+            let outputs = cell.borrow().as_ref().expect("ordered routing kernel initialized")
+                .apply_device([scores, ids, &settings], &config, stream)?;
+            let [selected, weights] = outputs.try_into()
+                .map_err(|_| Exception::custom("expected selected scores and routing coefficients"))?;
+            Ok(Some((selected, weights)))
         })
     }
 
@@ -655,6 +753,17 @@ fn partition_indices(scores: &Array, count: i32, stream: &Stream) -> Result<Arra
     let indices = argpartition_axis(&descending, count - 1, -1, stream)?
         .try_index_device((.., ..count), stream)?;
     if count < scores.dim(-1) && stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu {
+        if scores.dim(0) == 1 {
+            if let Some(repaired) = partition::repair(
+                &descending.as_dtype(Dtype::Float32, stream)?,
+                &indices,
+                None,
+                count,
+                stream,
+            )? {
+                return Ok(repaired);
+            }
+        }
         let selected = take_along_axis(scores, &indices, -1, stream)?;
         let cutoff = selected.min_axis(-1, true, stream)?;
         let all_ties = scores
@@ -669,7 +778,7 @@ fn partition_indices(scores: &Array, count: i32, stream: &Stream) -> Result<Arra
         if let Some(repaired) = partition::repair(
             &descending.as_dtype(Dtype::Float32, stream)?,
             &indices,
-            &tied,
+            Some(&tied),
             count,
             stream,
         )? {
@@ -707,6 +816,120 @@ pub(crate) fn restore_grouped_slots(
     .reshape(&[num_tokens, top_k, width], stream)
 }
 
+/// Project output columns in bounded strips and sum each token in source slot order.
+pub(crate) struct RoutedColumnSum<'a> {
+    pub plan: &'a GroupedSelectionPlan,
+    pub weights: &'a Array,
+    pub columns: i32,
+}
+
+pub(in crate::backend::nn) fn routed_sum_dtype(
+    slots: i32,
+    width: i32,
+    values: Dtype,
+    weights: Dtype,
+) -> Option<Dtype> {
+    if !(2..=8).contains(&slots) || width < 32 {
+        return None;
+    }
+    match (values, weights) {
+        (Dtype::Bfloat16, Dtype::Bfloat16) => Some(Dtype::Bfloat16),
+        (Dtype::Float32, Dtype::Float32 | Dtype::Bfloat16) | (Dtype::Bfloat16, Dtype::Float32) => {
+            Some(Dtype::Float32)
+        }
+        _ => None,
+    }
+}
+
+/// The small-column sum rounds each product and addition in the promoted
+/// dtype. Read the projected rows through the inverse permutation so only
+/// the token-wide result is materialized.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+fn combine_routed_rows(
+    current: &Array,
+    weights: &Array,
+    plan: &GroupedSelectionPlan,
+    num_tokens: i32,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
+    let [tokens, slots] = *weights.shape() else {
+        return Ok(None);
+    };
+    let [rows, width] = *current.shape() else {
+        return Ok(None);
+    };
+    if tokens != num_tokens
+        || tokens < 2
+        || tokens.checked_mul(slots) != Some(rows)
+        || plan.selection_indices.shape() != [rows]
+        || stream.get_device()?.get_type()? != safemlx::DeviceType::Gpu
+    {
+        return Ok(None);
+    }
+    let Some(dtype) = routed_sum_dtype(slots, width, current.dtype(), weights.dtype()) else {
+        return Ok(None);
+    };
+    let inverse = inverse_routed_slots(plan, stream)?;
+    sum_routed_columns(current, weights, &inverse, dtype, stream).map(Some)
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(in crate::backend::nn) fn inverse_routed_slots(
+    plan: &GroupedSelectionPlan,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let rows = plan.selection_indices.dim(0);
+    scatter_single(
+        zeros_dtype(&[rows], Dtype::Int32, stream)?,
+        &plan.selection_indices,
+        arange::<i32, i32>(None, rows, None, stream)?.reshape(&[rows, 1], stream)?,
+        0,
+        stream,
+    )
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(in crate::backend::nn) fn sum_routed_columns(
+    current: &Array,
+    weights: &Array,
+    inverse: &Array,
+    dtype: Dtype,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    use safemlx::fast::{CustomKernelConfig, MetalKernel};
+    use std::cell::RefCell;
+    let width = current.dim(1);
+    let tokens = weights.dim(0);
+    let slots = weights.dim(1);
+    thread_local! {
+        static COMBINE: RefCell<Option<MetalKernel>> = const { RefCell::new(None) };
+    }
+    let config = CustomKernelConfig::new()
+        .with_template_arg_dtype("Output", dtype)
+        .with_template_arg_int("SLOTS", slots)
+        .with_template_arg_int("WIDTH", width)
+        .with_grid([width, tokens, 1])
+        .with_thread_group([128, 1, 1])
+        .with_output_arg([tokens, width], dtype);
+    COMBINE.with_borrow_mut(|kernel| {
+        if kernel.is_none() {
+            *kernel = Some(MetalKernel::new(
+                "combine_routed_rows",
+                ["values", "weights", "inverse"],
+                ["out"],
+                include_str!("routed_sum.metal"),
+                "",
+                true,
+                false,
+            )?);
+        }
+        kernel
+            .as_ref()
+            .expect("initialized routed sum")
+            .apply_one_device([current, weights, inverse], &config, stream)
+    })
+}
+
 /// Applies selection weights and reduces group-major outputs to source tokens.
 pub(crate) fn weighted_group_sum(
     current: Array,
@@ -716,6 +939,14 @@ pub(crate) fn weighted_group_sum(
     reduction: eredu_nn::GroupReduction,
     stream: &Stream,
 ) -> Result<Array, Exception> {
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if reduction == eredu_nn::GroupReduction::Sum {
+        if let Some(output) =
+            combine_routed_rows(&current, top_k_weights, plan, num_tokens, stream)?
+        {
+            return Ok(output);
+        }
+    }
     let weights = gather_selection_values(top_k_weights, plan, stream)?
         .try_index_device((.., NewAxis), stream)?;
     let weighted = current.multiply(weights, stream)?;
@@ -774,8 +1005,20 @@ fn float32_router_projection(
     weight: &Array,
     stream: &Stream,
 ) -> Result<Array, Exception> {
+    let narrow = input.dtype() == Dtype::Bfloat16 && weight.dtype() == Dtype::Bfloat16;
     #[cfg(target_vendor = "apple")]
-    let host = if input.dtype() == Dtype::Bfloat16 && weight.dtype() == Dtype::Bfloat16 {
+    let aligned_host = stream.get_device()?.get_type()? == safemlx::DeviceType::Cpu;
+    #[cfg(not(target_vendor = "apple"))]
+    let aligned_host = false;
+    if input.dim(0) == 1 && (narrow || aligned_host) {
+        if let Some(output) =
+            super::super::matrix::independent_f32_projection(input, weight, stream)?
+        {
+            return Ok(output);
+        }
+    }
+    #[cfg(target_vendor = "apple")]
+    let host = if narrow {
         Some(super::super::matrix::host_compute_stream(stream)?)
     } else {
         None
@@ -784,10 +1027,6 @@ fn float32_router_projection(
     let stream = host.as_ref().unwrap_or(stream);
     let input = input.as_dtype(Dtype::Float32, stream)?;
     let weight = weight.as_dtype(Dtype::Float32, stream)?;
-    #[cfg(target_vendor = "apple")]
-    if input.dim(0) == 1 && stream.get_device()?.get_type()? == safemlx::DeviceType::Cpu {
-        return super::super::matrix::host_f32_projection(&input, &weight, true, stream);
-    }
     matmul(&input, weight.transpose(stream)?, stream)
 }
 

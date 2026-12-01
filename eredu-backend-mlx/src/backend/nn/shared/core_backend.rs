@@ -186,9 +186,18 @@ impl NeuralBackend for MlxNeuralBackend {
                 .format
                 .compute_element()
                 .is_none_or(|element| element == eredu_nn::TensorElementType::F32);
-        module.q8_block_pairs =
-            spec.format.arithmetic() == eredu_nn::LinearArithmetic::Q8BlockPairs;
+        module.q8_reduction = spec.format.arithmetic().q8_reduction();
+        module.nvfp4_outer_factor = spec.format.nvfp4_outer_factor();
         let mut topology = parameter_topology(&module, spec.weight, spec.bias, &spec.format)?;
+        if spec.format.encoding() == eredu_checkpoint::LinearFormat::Dense
+            && spec.format.compute_element() == Some(eredu_nn::TensorElementType::Bf16)
+        {
+            if let Some(weight) = topology.get_mut("weight").filter(|weight| {
+                weight.storage_layout == eredu_nn::ParameterStorageLayout::Canonical
+            }) {
+                weight.storage_layout = eredu_nn::ParameterStorageLayout::ProjectionRows;
+            }
+        }
         if module.prefers_transposed_storage()
             && context
                 .get_device()
@@ -752,6 +761,44 @@ impl NeuralBackend for MlxNeuralBackend {
         ))
     }
 
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    fn try_tanh_gated_rms(
+        input: &MlxTensor,
+        message: &MlxTensor,
+        gates: &MlxTensor,
+        gain: &MlxTensor,
+        epsilon: f32,
+        profile: eredu_nn::arithmetic::GatedRmsArithmetic,
+        context: &Stream,
+    ) -> Result<Option<MlxTensor>, ComputeError> {
+        compute(super::super::normalization::tanh_gated_rms(
+            input.as_array(),
+            message.as_array(),
+            gates.as_array(),
+            gain.as_array(),
+            epsilon,
+            profile,
+            context,
+        ))
+        .map(|out| out.map(MlxTensor::from_array))
+    }
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    fn try_project_banks(
+        input: &MlxTensor,
+        weights: &[&MlxTensor],
+        arithmetic: eredu_nn::arithmetic::ProjectionArithmetic,
+        context: &Stream,
+    ) -> Result<Option<MlxTensor>, ComputeError> {
+        let weights = weights.iter().map(|w| w.as_array()).collect::<Vec<_>>();
+        compute(super::super::matrix::project_banks(
+            input.as_array(),
+            &weights,
+            arithmetic,
+            context,
+        ))
+        .map(|output| output.map(MlxTensor::from_array))
+    }
+
     fn ordered_f32_projection(
         input: &MlxTensor,
         weights: &MlxTensor,
@@ -760,21 +807,15 @@ impl NeuralBackend for MlxNeuralBackend {
         use crate::backend::nn::ordered_f32;
         use eredu_nn::arithmetic::ordered_f32 as portable;
         let shape = eredu_nn::arithmetic::f32_projection_shape(input, weights)?;
-        // On Apple CPUs, an ordered FP32 projection with full matrix
-        // tiles uses SGEMM. Short rows use the sixteen-lane fused dot.
-        #[cfg(target_vendor = "apple")]
-        if let [batch @ .., rows, width] = input.shape() {
-            if (*rows).min(*width).min(weights.dim(0)) >= 32
-                && batch.iter().all(|&extent| extent == 1)
-                && compute(compute(context.get_device())?.get_type())? == safemlx::DeviceType::Cpu
-            {
-                return compute_tensor(crate::backend::nn::matrix::host_f32_projection(
-                    input.as_array(),
-                    weights.as_array(),
-                    false,
-                    context,
-                ));
-            }
+        if portable::uses_matrix_dot(input.shape(), weights.dim(0)) {
+            return match compute(ordered_f32::matrix_projection(
+                input.as_array(),
+                weights.as_array(),
+                context,
+            ))? {
+                Some(output) => Ok(MlxTensor::from_array(output)),
+                None => portable::project_rows(input, weights, context),
+            };
         }
         if !compute(ordered_f32::supported(context))? {
             return portable::project_rows(input, weights, context);
@@ -793,16 +834,13 @@ impl NeuralBackend for MlxNeuralBackend {
         weights: &MlxTensor,
         context: &Stream,
     ) -> Result<MlxTensor, ComputeError> {
-        #[cfg(target_vendor = "apple")]
-        if !input.shape().contains(&0) {
-            let host = compute(crate::backend::nn::matrix::host_compute_stream(context))?;
-            eredu_nn::arithmetic::f32_projection_shape(input, weights)?;
-            return compute_tensor(crate::backend::nn::matrix::host_f32_projection(
-                input.as_array(),
-                weights.as_array(),
-                true,
-                &host,
-            ));
+        eredu_nn::arithmetic::independent_f32_projection_shape(input, weights)?;
+        if let Some(output) = compute(super::super::matrix::independent_f32_projection(
+            input.as_array(),
+            weights.as_array(),
+            context,
+        ))? {
+            return Ok(MlxTensor::from_array(output));
         }
         eredu_nn::arithmetic::independent_f32_projection(input, weights, context)
     }
@@ -834,6 +872,27 @@ impl NeuralBackend for MlxNeuralBackend {
             ))?;
             compute(expanded.reshape(&[batch, heads, key_len, dimensions], context))
         };
+        let relative = compute(
+            crate::backend::nn::relative_attention::RelativeAttentionKernel::new(&input, context),
+        )?;
+        let dtype = input.queries.as_array().dtype();
+        #[cfg(all(feature = "metal", not(feature = "cuda")))]
+        if let Some(values) = compute(relative.attend_bf16_metal(&input, context))? {
+            return Ok(MlxTensor::from_array(values));
+        }
+        let ordered_sink = input.sinks.filter(|_| {
+            input.arithmetic == eredu_nn::AttentionArithmetic::InputScores
+                && dtype == Dtype::Float32
+                && input.keys.as_array().dtype() == dtype
+                && input.values.as_array().dtype() == dtype
+        });
+        if let Some(sinks) = ordered_sink {
+            if let Some(output) =
+                relative.attend_ordered_metal(&input, sinks.as_array(), context)?
+            {
+                return Ok(output);
+            }
+        }
         let query_positions = compute(arange::<i32, i32>(
             input.query_offset,
             input.query_offset + query_len,
@@ -856,30 +915,21 @@ impl NeuralBackend for MlxNeuralBackend {
                 context,
             ))?;
         }
-        let relative = compute(
-            crate::backend::nn::relative_attention::RelativeAttentionKernel::new(&input, context),
-        )?;
         let bias = compute(relative.bias(
             i64::from(input.key_offset),
             i64::from(input.key_offset) + i64::from(key_len),
             context,
         ))?;
-        let dtype = input.queries.as_array().dtype();
-        let ordered_sink = input.sinks.filter(|_| {
-            input.arithmetic == eredu_nn::AttentionArithmetic::InputScores
-                && dtype == Dtype::Float32
-                && input.keys.as_array().dtype() == dtype
-                && input.values.as_array().dtype() == dtype
-        });
         if let Some(sinks) = ordered_sink {
             if compute(crate::backend::nn::ordered_f32::supported(context))? {
-                return compute_tensor(relative.attend_ordered(
+                let values = compute_tensor(relative.attend_ordered(
                     &input,
                     &bias,
                     sinks.as_array(),
                     &valid,
                     context,
-                ));
+                ))?;
+                return input.apply_output_gate(values, context);
             }
         }
         let keys = repeat_kv(input.keys.as_array())?;
@@ -968,9 +1018,11 @@ impl NeuralBackend for MlxNeuralBackend {
         if input.arithmetic == eredu_nn::AttentionArithmetic::Float32 {
             let values = compute(values.as_dtype(Dtype::Float32, context))?;
             let result = compute(matmul(probabilities, values, context))?;
-            return compute_tensor(result.as_dtype(dtype, context));
+            let values = compute_tensor(result.as_dtype(dtype, context))?;
+            return input.apply_output_gate(values, context);
         }
-        input_scores_product(&probabilities, &values, true).map(MlxTensor::from_array)
+        let values = input_scores_product(&probabilities, &values, true)?;
+        input.apply_output_gate(MlxTensor::from_array(values), context)
     }
 
     fn indexed_attention(
@@ -1180,6 +1232,51 @@ impl NeuralBackend for MlxNeuralBackend {
             context,
         ))?;
         compute_tensor(output.as_dtype(input.as_array().dtype(), context))
+    }
+
+    fn rms_norm_f32_with_weight(
+        input: &MlxTensor,
+        weight: &MlxTensor,
+        epsilon: f32,
+        output: eredu_nn::TensorElementType,
+        context: &Stream,
+    ) -> Result<MlxTensor, ComputeError> {
+        eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+        if let Some(dtype) = crate::tensor::floating_dtype(output) {
+            if let Some(result) = compute(super::super::normalization::f32_cascade_rms(
+                input.as_array(),
+                Some(weight.as_array()),
+                epsilon,
+                4,
+                dtype,
+                context,
+            ))? {
+                return Ok(MlxTensor::from_array(result));
+            }
+        }
+        eredu_nn::arithmetic::rms_norm_f32_with_weight::<Self>(
+            input, weight, epsilon, output, context,
+        )
+    }
+
+    fn ordered_f32_unit_rms(
+        input: &MlxTensor,
+        epsilon: f32,
+        context: &Stream,
+    ) -> Result<MlxTensor, ComputeError> {
+        eredu_nn::operation_geometry::NormalizationGeometry::new(input.shape(), epsilon)?;
+        if input.as_array().dtype() == Dtype::Float32
+            && input.as_array().size() != 0
+            && compute(crate::backend::nn::ordered_f32::supported(context))?
+        {
+            return compute_tensor(super::super::normalization::wide_square_rms(
+                input.as_array(),
+                None,
+                epsilon,
+                context,
+            ));
+        }
+        eredu_nn::arithmetic::ordered_f32::unit_rms::<Self>(input, epsilon, context)
     }
 
     fn sliding_window_attention(
