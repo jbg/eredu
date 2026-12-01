@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+from graphlib import TopologicalSorter
 import hashlib
 import json
 import os
@@ -19,31 +20,6 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-
-# Normal/build dependencies determine publication order. Development edges may
-# point forward: all archives are staged before their tests are compiled.
-RELEASE_ORDER = (
-    "eredu-gguf",
-    "safemlx-internal-macros",
-    "eredu-backend-mlx-macros",
-    "safemlx-sys",
-    "eredu-nn-macros",
-    "eredu-checkpoint",
-    "eredu-nn",
-    "eredu-core",
-    "eredu-text",
-    "safemlx",
-    "eredu-runtime",
-    "eredu-media",
-    "eredu-codec",
-    "eredu-architectures",
-    "eredu-evaluation",
-    "eredu-backend-mlx",
-    "eredu-backend-candle",
-    "eredu",
-    "eredu-cli",
-    "eredu-recommendation",
-)
 
 MAX_ARCHIVE_BYTES = 10 * 1024 * 1024
 SOURCE_EPOCH = 946684800  # Stable source mtimes across fresh CI checkouts.
@@ -102,62 +78,19 @@ def publishable_packages(metadata: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
-def validate_release_order(packages: dict[str, dict[str, Any]]) -> None:
-    expected = set(packages)
-    actual = set(RELEASE_ORDER)
-    if len(actual) != len(RELEASE_ORDER):
-        raise RuntimeError("release order contains a duplicate crate")
-    if expected != actual:
-        missing = sorted(expected - actual)
-        stale = sorted(actual - expected)
-        raise RuntimeError(
-            f"release order does not match publishable crates; missing={missing}, stale={stale}"
-        )
-
-    positions = {name: position for position, name in enumerate(RELEASE_ORDER)}
-    for package_name, package in packages.items():
+def release_order(packages: dict[str, dict[str, Any]]) -> list[str]:
+    """Cargo also resolves versioned development dependencies for packaged lockfiles."""
+    graph = TopologicalSorter()
+    for name, package in sorted(packages.items()):
+        dependencies = set()
         for dependency in package["dependencies"]:
-            dependency_name = dependency["name"]
-            if dependency_name in packages:
-                if dependency.get("kind") != "dev" and positions[dependency_name] >= positions[package_name]:
-                    raise RuntimeError(
-                        f"{dependency_name} must precede {package_name} in the release order"
-                    )
+            other = dependency["name"]
+            if other in packages:
+                dependencies.add(other)
             elif dependency.get("path") is not None:
-                raise RuntimeError(
-                    f"publishable crate {package_name} depends on non-publishable "
-                    f"workspace crate {dependency_name}"
-                )
-
-
-def copy_release_source(source: Path, destination: Path) -> str:
-    """Copy Git package candidates without the enormous build directory."""
-    files = run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=source,
-        capture=True,
-    ).split("\0")
-    digest = hashlib.sha256()
-    for relative_text in sorted(set(files)):
-        if not relative_text:
-            continue
-        relative = Path(relative_text)
-        source_file = source / relative
-        if not source_file.exists() and not source_file.is_symlink():
-            continue
-        destination_file = destination / relative
-        destination_file.parent.mkdir(parents=True, exist_ok=True)
-        if source_file.is_symlink():
-            destination_file.symlink_to(os.readlink(source_file))
-        else:
-            shutil.copy2(source_file, destination_file)
-            os.utime(destination_file, (SOURCE_EPOCH, SOURCE_EPOCH))
-        # Include names, modes and symlink targets, not checkout mtimes.
-        contents = (os.readlink(source_file).encode() if source_file.is_symlink()
-                    else destination_file.read_bytes())
-        digest.update(json.dumps([relative_text, source_file.lstat().st_mode,
-                                  hashlib.sha256(contents).hexdigest()]).encode())
-    return digest.hexdigest()
+                raise RuntimeError(f"{name} has a path dependency on private package {other}")
+        graph.add(name, *sorted(dependencies))
+    return list(graph.static_order())
 
 
 @contextmanager
@@ -188,7 +121,7 @@ def staging_root(workspace: Path) -> Path:
     # Cargo searches ancestor manifests/configuration, including above target.
     # Keep archive/consumer checks outside the invoking workspace entirely.
     identity = hashlib.sha256(str(workspace.resolve()).encode()).hexdigest()[:16]
-    return Path(tempfile.gettempdir()) / f"eredu-release-staging-{identity}"
+    return Path(tempfile.gettempdir()) / f"oi-kit-inference-release-staging-{identity}"
 
 
 def normalize_source_times(root: Path) -> None:
@@ -324,7 +257,7 @@ def git_commit_index(index: Path, relative_path: Path, message: str) -> None:
         [
             "git",
             "-c",
-            "user.name=Eredu release validation",
+            "user.name=oi-kit-inference release validation",
             "-c",
             "user.email=release-validation@invalid",
             "commit",
@@ -456,7 +389,14 @@ def validate_downstream_consumer(
         ),
         encoding="utf-8",
     )
-    (source / "lib.rs").write_text("", encoding="utf-8")
+    consumer_source = ""
+    if package["name"] == "oi-kit-inference-nn":
+        consumer_source = (
+            "#[derive(oi_kit_inference_nn::Parameterized)]\n"
+            '#[parameterized(tensor = "u32")]\n'
+            "pub struct External {}\n"
+        )
+    (source / "lib.rs").write_text(consumer_source, encoding="utf-8")
     normalize_source_times(consumer)
     run(
         ["cargo", "check", "--timings", "--config", str(config)],
@@ -467,6 +407,7 @@ def validate_downstream_consumer(
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--print-order", action="store_true", help="print publishable packages in dependency order, one per line")
     parser.add_argument(
         "--packages", nargs="+", help="release roots; add unpublished workspace dependencies automatically",
     )
@@ -487,7 +428,7 @@ def parse_arguments() -> argparse.Namespace:
 def published(name: str, version: str) -> bool:
     request = urllib.request.Request(
         f"https://index.crates.io/{index_path(name).as_posix()}",
-        headers={"User-Agent": "eredu-release-validation"},
+        headers={"User-Agent": "oi-kit-inference-release-validation"},
     )
     try:
         with urllib.request.urlopen(request, timeout=45) as response:
@@ -516,12 +457,18 @@ def release_closure(packages: dict[str, dict[str, Any]], roots: list[str], avail
                 if not available(name, packages[name]["version"]):
                     selected.add(name)
                     pending.append(name)
-    return [name for name in RELEASE_ORDER if name in selected]
+    return [name for name in release_order(packages) if name in selected]
 
 
 def main() -> int:
     arguments = parse_arguments()
     workspace = Path(__file__).resolve().parents[1]
+    if arguments.print_order:
+        metadata = json.loads(subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=workspace,
+        ))
+        print("\n".join(release_order(publishable_packages(metadata))))
+        return 0
     status = run(
         ["git", "status", "--porcelain", "--untracked-files=normal"],
         cwd=workspace,
@@ -532,7 +479,6 @@ def main() -> int:
 
     metadata = cargo_metadata(workspace)
     packages = publishable_packages(metadata)
-    validate_release_order(packages)
     if arguments.packages is not None and arguments.packages_json is not None:
         raise RuntimeError("use only one of --packages or --packages-json")
     roots = arguments.packages
@@ -540,45 +486,33 @@ def main() -> int:
         roots = json.loads(arguments.packages_json)
         if not isinstance(roots, list) or not all(isinstance(name, str) for name in roots):
             raise RuntimeError("--packages-json must contain a list of crate names")
-    order = list(RELEASE_ORDER) if roots is None else release_closure(packages, roots)
+    order = release_order(packages) if roots is None else release_closure(packages, roots)
     if not order:
         print("No release archives selected.")
         return 0
 
     sizes: list[tuple[str, int]] = []
     with staging_directory(staging_root(workspace)) as root:
-        release_workspace = root / "copy"
         target_dir = arguments.target_dir.resolve() if arguments.target_dir else root / "target"
-        release_workspace.mkdir()
         target_dir.mkdir(parents=True, exist_ok=True)
-        identity = copy_release_source(workspace, release_workspace)
-        release_workspace = release_workspace.rename(root / f"workspace-{identity}")
-        print(f"Release source identity: {identity}", flush=True)
-
         config = root / "cargo-config.toml"
         staged: list[dict[str, Any]] = []
         write_cargo_config(config, staged)
         environment = toolchain_environment(workspace)
         environment["CARGO_TARGET_DIR"] = str(target_dir)
 
+        # Cargo stages selected dependencies in a temporary registry and writes
+        # their registry checksums into each archive's distributable lockfile.
+        selection = [arg for name in order for arg in ("-p", name)]
+        flags = ["--allow-dirty"] if arguments.allow_dirty else []
+        packaging_environment = environment.copy()
+        # The workspace toolchain supports multi-package registry lockfiles.
+        # Extracted archives and consumers use the requested verification toolchain.
+        packaging_environment.pop("RUSTUP_TOOLCHAIN", None)
+        run(["cargo", "package", "--locked", "--no-verify", *flags, *selection],
+            cwd=workspace, env=packaging_environment)
         for crate_name in order:
             package = packages[crate_name]
-            print(f"\n==> Packaging {crate_name} {package['version']}", flush=True)
-            run(
-                [
-                    "cargo",
-                    "package",
-                    "--quiet",
-                    "--no-verify",
-                    "--exclude-lockfile",
-                    "-p",
-                    crate_name,
-                    "--config",
-                    str(config),
-                ],
-                cwd=release_workspace,
-                env=environment,
-            )
             archive = target_dir / "package" / f"{crate_name}-{package['version']}.crate"
             size = archive.stat().st_size
             sizes.append((crate_name, size))
@@ -592,9 +526,6 @@ def main() -> int:
             staged.append(entry)
             write_cargo_config(config, staged)
 
-        # Dev dependencies can form cycles with production dependencies. Package
-        # without resolving a registry lockfile, then verify the exact archives
-        # against the complete staged set rather than workspace source paths.
         for entry in staged:
             package = packages[entry["name"]]
             archive = target_dir / "package" / f"{package['name']}-{package['version']}.crate"

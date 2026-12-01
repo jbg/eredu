@@ -13,25 +13,25 @@ import subprocess
 import tomllib
 import zipfile
 
-from validate_release_packages import cargo_metadata, publishable_packages, RELEASE_ORDER
+from validate_release_packages import cargo_metadata, publishable_packages
 
 ROOT = Path(__file__).resolve().parents[1]
 # Bootstrap from the last full main gate before scoped verification existed.
 # New successful full runs supersede it through their release-plan artifact.
 BOOTSTRAP_BASE = "084458c34eabd80eb3bf8d85d13d3c7ea1c5b499"
 SCOPED = (
-    "eredu-architectures/src/qwen/hybrid/checkpoint.rs",
-    "eredu-architectures/src/replicated_text.rs",
-    "eredu-backend-mlx/src/backend/nn/grouped/gated_product.rs",
-    "eredu-backend-mlx/src/backend/nn/shared/extensions.rs",
-    "eredu-backend-mlx/src/backend/runtime/checkpoint/binding.rs",
-    "eredu-backend-mlx/src/backend/runtime/checkpoint/binding/*.rs",
-    "eredu-backend-mlx/src/composition/mlx/replicated_text/lowering.rs",
-    "eredu/tests/native_ring/*.rs",
+    "oi-kit-inference-architectures/src/qwen/hybrid/checkpoint.rs",
+    "oi-kit-inference-architectures/src/replicated_text.rs",
+    "oi-kit-inference-backend-mlx/src/backend/nn/grouped/gated_product.rs",
+    "oi-kit-inference-backend-mlx/src/backend/nn/shared/extensions.rs",
+    "oi-kit-inference-backend-mlx/src/backend/runtime/checkpoint/binding.rs",
+    "oi-kit-inference-backend-mlx/src/backend/runtime/checkpoint/binding/*.rs",
+    "oi-kit-inference-backend-mlx/src/composition/mlx/replicated_text/lowering.rs",
+    "oi-kit-inference/tests/native_ring/*.rs",
 )
 # This implementation is behind pub(crate) mod grouped. Changing that module
 # boundary or adding a re-export changes a file outside SCOPED and forces full.
-PRIVATE = "eredu-backend-mlx/src/backend/nn/grouped/gated_product.rs"
+PRIVATE = "oi-kit-inference-backend-mlx/src/backend/nn/grouped/gated_product.rs"
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|r\#*".*?"\#*|"(?:\\.|[^"\\])*"|\w+|[^\s]', re.S)
 
 
@@ -223,7 +223,10 @@ def plan(base: str, head: str, packages: dict, force_full: bool = False) -> dict
     # force its already-published crates into every subsequent patch release.
     for name, package in packages.items():
         directory = Path(package["manifest_path"]).parent.relative_to(ROOT).as_posix()
-        tag = subprocess.run(["git", "rev-parse", "--verify", f"refs/tags/{name}-v{package['version']}^{{commit}}"],
+        tag_name = f"{name}-v{package['version']}"
+        if name.startswith("oi-kit-inference"):
+            tag_name = f"crate-{tag_name}"
+        tag = subprocess.run(["git", "rev-parse", "--verify", f"refs/tags/{tag_name}^{{commit}}"],
                              cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         reference = base
         if tag.returncode == 0:
@@ -258,7 +261,7 @@ def plan(base: str, head: str, packages: dict, force_full: bool = False) -> dict
         selected = members
     return {"base": base, "head": head, "full": full,
             "reasons": reasons or (["explicit full audit"] if force_full else []),
-            "packages": [name for name in RELEASE_ORDER if name in selected]}
+            "packages": sorted(selected)}
 
 
 def main():
