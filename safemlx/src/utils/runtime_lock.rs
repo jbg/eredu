@@ -137,7 +137,9 @@ mod tests {
     fn housekeeping_uses_stable_snapshots_and_recovery_never_invokes_hooks() {
         CALLS.with(|calls| calls.set(0));
         register_housekeeping_hook(first);
-        drop(enter());
+        // Keep the reentrant lock through the nonblocking recovery calls so
+        // other tests using MLX cannot take it between assertions.
+        let guard = enter();
         assert_eq!(CALLS.with(Cell::get), 1);
         drop(try_enter_for_recovery().unwrap());
         assert_eq!(CALLS.with(Cell::get), 1);
@@ -148,6 +150,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(CALLS.with(Cell::get), 1);
+        drop(guard);
         assert!(can_reclaim_submission_resources());
         drop(enter());
         assert_eq!(CALLS.with(Cell::get), 11);
