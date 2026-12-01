@@ -1,5 +1,7 @@
 use super::*;
-use oi_kit_inference_core::{intervention::*, *};
+#[cfg(feature = "tensor-capture")]
+use oi_kit_inference_core::intervention::*;
+use oi_kit_inference_core::*;
 #[cfg(feature = "tensor-capture")]
 use oi_kit_inference_runtime::capture::CaptureSession;
 use std::{cell::Cell, collections::VecDeque, io, rc::Rc, sync::Arc};

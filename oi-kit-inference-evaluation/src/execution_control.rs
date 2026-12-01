@@ -50,14 +50,19 @@ fn step<
         Err(oi_kit_inference_core::TextContinuationError::NotQuiescent)
     ));
     #[cfg(feature = "tensor-capture")]
-    let records = state.take_completed_step(driver).unwrap().map(|mut step| {
-        step.capture_seconds = 0.0;
-        step.cumulative_usage = Default::default();
-        step
-    });
+    {
+        let records = state.take_completed_step(driver).unwrap().map(|mut step| {
+            step.capture_seconds = 0.0;
+            step.cumulative_usage = Default::default();
+            step
+        });
+        (token.token_id(), records)
+    }
     #[cfg(not(feature = "tensor-capture"))]
-    let records = state.take_completed_step(driver).unwrap();
-    (token.token_id(), records)
+    {
+        state.take_completed_step(driver).unwrap();
+        (token.token_id(), ())
+    }
 }
 
 fn branch_values(value: (u32, ContinuationEvidence)) -> (u32, ContinuationEvidence) {
@@ -440,7 +445,7 @@ pub fn continuation_conformance<B, C, P, S>(
     }
     assert_eq!(
         branch_values(first_left),
-        branch_values(baseline[0].clone())
+        branch_values(baseline.first().cloned().expect("five baseline steps"))
     );
     left.exchange(driver, &mut state).unwrap();
     right.exchange(driver, &mut state).unwrap();

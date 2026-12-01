@@ -63,7 +63,7 @@ impl PowerMel {
         let bins = config.fft_length / 2 + 1;
         if config.sample_rate == 0
             || config.fft_length < 2
-            || config.fft_length % 2 != 0
+            || !config.fft_length.is_multiple_of(2)
             || config.hop_length == 0
             || config.hop_length > config.fft_length
             || config.mel_bins == 0
