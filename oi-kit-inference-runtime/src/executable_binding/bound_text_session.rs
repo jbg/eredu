@@ -310,6 +310,7 @@ where
 {
     /// Runs the selected composite invocation on the retained state.
     /// All ranks agree the prefill shape and chunking route before advancing it.
+    #[inline(always)]
     pub fn execute_composite_text<O>(
         &mut self,
         invocation: CompositeTextInvocation<B::Tensor, A::InputPartPlan>,
@@ -324,20 +325,21 @@ where
                 prompt,
                 fragment_identity,
             } => {
+                let mut boundaries = Vec::new();
                 let prompt = prompt.and_then(|mut prompt| {
-                    let boundaries = self
+                    boundaries = self
                         .session
                         .resident_composite_prefill_boundaries(&self.ingress.admission, &prompt)?;
                     if let Some(identity) = fragment_identity {
                         prompt.2 = identity;
                     }
-                    Ok((prompt, boundaries))
+                    Ok(prompt)
                 });
                 match prompt {
-                    Ok((prompt, boundaries)) if !boundaries.is_empty() => self
+                    Ok(prompt) if !boundaries.is_empty() => self
                         .session
                         .prefill_composite_spans(prompt, boundaries, true, context, observer),
-                    Ok((prompt, _)) => {
+                    Ok(prompt) => {
                         let (input, identity) = Self::composite_invocation_input(Ok(&prompt));
                         self.session.prefill_input_final_position_with_identity(
                             input,
@@ -357,8 +359,9 @@ where
                 capture,
                 prediction,
             } => {
+                let mut boundaries = Vec::new();
                 let prompt = prompt.and_then(|prompt| {
-                    let boundaries = self
+                    boundaries = self
                         .session
                         .resident_composite_prefill_boundaries(&self.ingress.admission, &prompt)?;
                     if !boundaries.is_empty() {
@@ -373,16 +376,20 @@ where
                             ));
                         }
                     }
-                    Ok((prompt, boundaries))
+                    Ok(prompt)
                 });
                 let prompt = match prompt {
-                    Ok((prompt, boundaries)) if !boundaries.is_empty() => {
+                    Ok(prompt) if !boundaries.is_empty() => {
                         return self
                             .session
                             .prefill_composite_spans(prompt, boundaries, false, context, observer);
                     }
-                    Ok((prompt, _)) => Ok(prompt),
+                    Ok(prompt) => Ok(prompt),
                     Err(error) => Err(error),
+                };
+                let mut descriptor = PrefillRequestDescriptor {
+                    tokens: 0,
+                    chunk_tokens: None,
                 };
                 let planned = prompt.and_then(|prompt| {
                     let admitted = &prompt.1;
@@ -408,17 +415,15 @@ where
                             ));
                         }
                     }
-                    Ok((
-                        prompt,
-                        PrefillRequestDescriptor {
-                            tokens,
-                            chunk_tokens,
-                        },
-                    ))
+                    descriptor = PrefillRequestDescriptor {
+                        tokens,
+                        chunk_tokens,
+                    };
+                    Ok(prompt)
                 });
-                let (prompt, descriptor) = self
+                let prompt = self
                     .session
-                    .prepare_prefill(planned, |(_, descriptor)| *descriptor, context)
+                    .prepare_prefill(planned, |_| descriptor, context)
                     .map_err(|error| {
                         ReplicatedTextSessionError::BeforeStateMutation(Box::new(error))
                     })?;

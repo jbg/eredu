@@ -46,6 +46,7 @@ where
     M::Error: std::fmt::Display,
 {
     /// Selects ordered prepared spans on the local resident path.
+    #[inline(always)]
     pub(crate) fn resident_composite_prefill_boundaries(
         &self,
         config: &A::AdmissionConfig,
