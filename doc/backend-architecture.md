@@ -32,7 +32,7 @@ The dependency-free `oi-kit-inference-failure` crate owns the shared failure kin
 
 Mechanisms that pass errors into neural execution supply the kind through `ClassifiedError` or a typed conversion to `nn::Error`. A wrapper forwards the kind of its underlying failure and keeps the source available for diagnostics.
 
-Portable crates build independently of native runtimes. Native implementations depend on neutral contracts and supply mechanisms to the portable driver. The default workspace lint forbids unsafe Rust. The exceptions cover the `safemlx` native wrapper, raw `safemlx-sys` bindings and the `oi-kit-inference-ios` example's C ABI. [Repository boundary rules](../AGENTS.md#dependency-direction)
+Portable crates build independently of native runtimes. Native implementations depend on neutral contracts and supply mechanisms to the portable driver. `oi-kit-inference-core` (`backend::local`) and `oi-kit-inference-nn` supply the local single-device realizations of the collective, pipeline and distributed-vocabulary traits for a backend whose communication group, route and parallel context are `Infallible`. The default workspace lint forbids unsafe Rust. The exceptions cover the `safemlx` native wrapper, raw `safemlx-sys` bindings and the `oi-kit-inference-ios` example's C ABI. [Repository boundary rules](../AGENTS.md#dependency-direction)
 
 ## Paged-cache teardown
 

@@ -602,59 +602,6 @@ impl SubmissionBackend for CandleNeuralBackend {
     }
 }
 
-// Local execution has no inhabitant of its parallel context.
-impl oi_kit_inference_nn::DistributedNeuralBackend for CandleNeuralBackend {
-    fn parallel_rank(context: &Infallible) -> usize {
-        match *context {}
-    }
-
-    fn vocabulary_parallel_embedding(
-        _: EmbeddingSpec,
-        _: oi_kit_inference_nn::VocabularyParallelRange,
-        _: &CandleContext,
-    ) -> Result<CandleEmbedding, Error> {
-        Err(Error::backend(
-            "partitioned vocabulary is unavailable on this backend",
-        ))
-    }
-
-    fn vocabulary_parallel_linear(
-        _: LinearSpec,
-        _: oi_kit_inference_nn::VocabularyParallelRange,
-        _: &CandleContext,
-    ) -> Result<CandleLinear, Error> {
-        Err(Error::backend(
-            "partitioned vocabulary is unavailable on this backend",
-        ))
-    }
-
-    fn vocabulary_linear_range(
-        _: &CandleLinear,
-    ) -> Option<&oi_kit_inference_nn::VocabularyParallelRange> {
-        None
-    }
-    fn vocabulary_embedding_range(
-        _: &CandleEmbedding,
-    ) -> Option<&oi_kit_inference_nn::VocabularyParallelRange> {
-        None
-    }
-    fn validate_vocabulary_gather(
-        _: &CandleTensor,
-        _: &[usize],
-        context: &Infallible,
-    ) -> Result<(), Error> {
-        match *context {}
-    }
-    fn gather_vocabulary(
-        _: CandleTensor,
-        _: &[usize],
-        context: &Infallible,
-        _: &CandleContext,
-    ) -> Result<CandleTensor, Error> {
-        match *context {}
-    }
-}
-
 impl oi_kit_inference_nn::HyperNeuralBackend for CandleNeuralBackend {
     type HyperConnection = oi_kit_inference_nn::hyper::PortableHyperConnection<Self>;
     type HyperHead = oi_kit_inference_nn::hyper::PortableHyperHead<Self>;
