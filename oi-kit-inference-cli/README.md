@@ -71,7 +71,9 @@ oi-kit-inference --model /path/to/model --device cpu \
 
 Generation settings, including repetition, frequency, and presence penalties,
 use values from the checkpoint's `generation_config.json` when supplied there.
-Only explicit command-line arguments override those values. For example,
+When that file is absent, a GGUF can supply temperature, top-k, top-p, min-p,
+repetition penalty, and the repetition window through its embedded sampling metadata.
+Only explicit command-line arguments override checkpoint values. For example,
 `--presence-penalty 0` disables a checkpoint's presence penalty, and
 `--repeat-penalty 1` disables its repetition penalty. Use `--verbose` to see
 the effective settings.
