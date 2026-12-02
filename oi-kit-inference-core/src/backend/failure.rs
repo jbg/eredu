@@ -37,6 +37,22 @@ impl BackendFailure {
         Self::from_boxed_with_kind(Box::new(source), kind)
     }
 
+    /// Reports a missing backend capability with an unstructured diagnostic.
+    pub fn unsupported(detail: impl Into<String>) -> Self {
+        Self::new(
+            BackendFailureKind::Unsupported,
+            std::io::Error::other(detail.into()),
+        )
+    }
+
+    /// Reports rejected input or configuration with an unstructured diagnostic.
+    pub fn invalid_input(detail: impl Into<String>) -> Self {
+        Self::new(
+            BackendFailureKind::InvalidInput,
+            std::io::Error::other(detail.into()),
+        )
+    }
+
     /// Returns the portable reason for failure.
     pub const fn kind(&self) -> BackendFailureKind {
         self.kind

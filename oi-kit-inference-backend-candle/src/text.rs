@@ -78,13 +78,6 @@ impl CandleContext {
     }
 }
 
-pub(crate) fn invalid(message: &'static str) -> BackendFailure {
-    BackendFailure::new(
-        BackendFailureKind::InvalidInput,
-        std::io::Error::other(message),
-    )
-}
-
 /// Side-effect-free mechanism facts for an exact Candle placement.
 pub struct CandlePreparation(CandlePlacement, crate::rows::CandleRowLookupSupport);
 

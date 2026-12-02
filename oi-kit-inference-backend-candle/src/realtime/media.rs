@@ -13,8 +13,6 @@ use oi_kit_inference_core::{
 
 use crate::{CandleContext, CandleNeuralBackend, CandleTensor};
 
-use super::unsupported;
-
 impl RealtimeGraphResources for CandleContext {
     type Backend = CandleNeuralBackend;
     type Sampling = HostTensorSampling<CandleTensor>;
@@ -65,7 +63,9 @@ impl NativePipelineWorld for CandleLocalWorld {
     type Transport = Infallible;
 
     fn open_world(&self) -> Result<Self::Transport, BackendFailure> {
-        Err(unsupported("Candle media graphs require local execution"))
+        Err(BackendFailure::unsupported(
+            "Candle media graphs require local execution",
+        ))
     }
 
     fn identity(world: &Infallible) -> (usize, usize) {

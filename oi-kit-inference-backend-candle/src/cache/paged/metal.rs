@@ -1,6 +1,6 @@
 //! Device-resident reduction lanes for ordered BF16 paged attention.
 
-use super::{invalid, BackendFailure, CandleContext, CandleTensor, DType, Error, NativeTensor};
+use super::{BackendFailure, CandleContext, CandleTensor, DType, Error, NativeTensor};
 use candle_core::D;
 use oi_kit_inference_nn::arithmetic::Bf16DotGeometry;
 
@@ -29,7 +29,9 @@ impl OrderedMetalAttention {
 
     pub(super) fn begin_pass(&mut self, pass: usize, end: i64) -> Result<(), BackendFailure> {
         if pass > 2 || pass != self.pass + 1 || self.frontier != end || end != self.end {
-            return Err(invalid("paged attention sweep is incomplete"));
+            return Err(BackendFailure::invalid_input(
+                "paged attention sweep is incomplete",
+            ));
         }
         self.pass = pass;
         self.frontier = 0;
@@ -166,11 +168,13 @@ impl OrderedMetalAttention {
         _: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
         if self.pass != 2 || self.frontier != end {
-            return Err(invalid("paged attention value sweep is incomplete"));
+            return Err(BackendFailure::invalid_input(
+                "paged attention value sweep is incomplete",
+            ));
         }
         let values = self
             .values
-            .ok_or_else(|| invalid("missing paged attention values"))?;
+            .ok_or_else(|| BackendFailure::invalid_input("missing paged attention values"))?;
         CandleTensor::wrap((|| {
             let mut result = values.narrow(D::Minus1, 0, 1)?;
             for lane in 1..values.dim(D::Minus1)? {

@@ -10,7 +10,7 @@ use oi_kit_inference_core::{
         recipe_execution::{self, RecipeExecution},
         CheckpointParameterBackend, ExactParameterMaterializer, ParameterBindingTarget,
     },
-    BackendFailure, BackendFailureKind,
+    BackendFailure,
 };
 use oi_kit_inference_nn::Error;
 
@@ -600,7 +600,7 @@ impl ExactParameterMaterializer<Self> for CandleNeuralBackend {
         context: &CandleContext,
     ) -> Result<Box<dyn BoundedQuantizationBackend + '_>, BackendFailure> {
         if !context.placement().supports_local_text_extensions() {
-            return Err(unsupported(
+            return Err(BackendFailure::unsupported(
                 "checkpoint quantization is unavailable on this placement",
             ));
         }
@@ -608,10 +608,6 @@ impl ExactParameterMaterializer<Self> for CandleNeuralBackend {
             crate::bounded_quantization::CandleBoundedQuantizer::new(),
         ))
     }
-}
-
-fn unsupported(message: &'static str) -> BackendFailure {
-    BackendFailure::new(BackendFailureKind::Unsupported, Error::backend(message))
 }
 
 /// Failure while reading an admitted parameter into a Candle tensor.

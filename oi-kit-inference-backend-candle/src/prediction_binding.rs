@@ -9,7 +9,7 @@ use oi_kit_inference_core::{
         TextBindingResources,
     },
     preparation::{rows::*, NativePreparation},
-    BackendFailure, BackendFailureKind, ObservationMechanisms,
+    BackendFailure, ObservationMechanisms,
 };
 use oi_kit_inference_nn::{tensor_movement::IndexedMovement, Tensor, TensorElementType};
 
@@ -19,13 +19,6 @@ use crate::{
     rows::{CandleRowDecoder, CandleRowLookupSupport},
     CandleCacheStorage, CandleContext, CandleNeuralBackend, CandleTensor, CandleTextValues,
 };
-
-fn unsupported(message: &'static str) -> BackendFailure {
-    BackendFailure::new(
-        BackendFailureKind::Unsupported,
-        std::io::Error::other(message),
-    )
-}
 
 impl ModelBindingResources for CandleContext {
     type Placement = crate::CandlePlacement;
@@ -43,7 +36,7 @@ impl ModelBindingResources for CandleContext {
         &self,
         _: &Self::Placement,
     ) -> Result<NoTextTransport, BackendFailure> {
-        Err(unsupported(
+        Err(BackendFailure::unsupported(
             "local text placement has no communication setup",
         ))
     }
@@ -52,7 +45,7 @@ impl ModelBindingResources for CandleContext {
         &self,
         _: oi_kit_inference_core::communication::WorldCommunicationBinding<NoTextTransport>,
     ) -> Result<NoTextTransport, BackendFailure> {
-        Err(unsupported(
+        Err(BackendFailure::unsupported(
             "local text placement has no communication world",
         ))
     }
@@ -73,7 +66,7 @@ impl ModelBindingResources for CandleContext {
         _: Option<&NoTextTransport>,
     ) -> Result<Self, BackendFailure> {
         if self.placement() != *placement {
-            return Err(crate::text::invalid(
+            return Err(BackendFailure::invalid_input(
                 "Candle context differs from the selected placement",
             ));
         }

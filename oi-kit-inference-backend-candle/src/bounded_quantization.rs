@@ -56,7 +56,7 @@ impl EncodedQuantizationTile for EncodedTile {
         let output = self
             .0
             .get(index)
-            .ok_or_else(|| crate::text::invalid("unknown quantization tile output"))?;
+            .ok_or_else(|| BackendFailure::invalid_input("unknown quantization tile output"))?;
         Ok((output.dtype.clone(), &output.bytes))
     }
 }
@@ -72,7 +72,7 @@ impl BoundedQuantizationBackend for CandleBoundedQuantizer {
 
     fn begin(&mut self, slots: usize, _: u64) -> Result<(), BackendFailure> {
         if self.begun || slots != 1 {
-            return Err(crate::text::invalid(
+            return Err(BackendFailure::invalid_input(
                 "checkpoint conversion requires one free encoder slot",
             ));
         }
@@ -93,7 +93,7 @@ impl BoundedQuantizationBackend for CandleBoundedQuantizer {
         companion_dtype: RecipeDtype,
     ) -> Result<Box<dyn QuantizationTileCompletion>, BackendFailure> {
         if !self.begun || slot != 0 {
-            return Err(crate::text::invalid(
+            return Err(BackendFailure::invalid_input(
                 "checkpoint conversion slot is not open",
             ));
         }
@@ -106,13 +106,15 @@ impl BoundedQuantizationBackend for CandleBoundedQuantizer {
         let elements = elements
             .filter(|&n| n <= LIMITS.elements.get() && n > 0 && columns > 0)
             .ok_or_else(|| {
-                crate::text::invalid("checkpoint conversion exceeds the admitted tile geometry")
+                BackendFailure::invalid_input(
+                    "checkpoint conversion exceeds the admitted tile geometry",
+                )
             })?;
         if !matches!(
             metadata.dtype(),
             RecipeDtype::F16 | RecipeDtype::BF16 | RecipeDtype::F32 | RecipeDtype::F64
         ) {
-            return Err(crate::text::invalid(
+            return Err(BackendFailure::invalid_input(
                 "checkpoint conversion requires floating input and packed word output",
             ));
         }
@@ -146,7 +148,7 @@ impl BoundedQuantizationBackend for CandleBoundedQuantizer {
             Storage::Cpu(CpuStorage::BF16(values)) => encode(&|i| values[i].to_f32()),
             Storage::Cpu(CpuStorage::F32(values)) => encode(&|i| values[i]),
             Storage::Cpu(CpuStorage::F64(values)) => encode(&|i| values[i] as f32),
-            _ => Err(crate::text::invalid(
+            _ => Err(BackendFailure::invalid_input(
                 "checkpoint conversion expected host floating values",
             )),
         }?;

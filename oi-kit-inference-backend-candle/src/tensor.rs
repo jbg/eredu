@@ -1883,7 +1883,7 @@ impl oi_kit_inference_core::execution_control::SnapshotValue for CandleTensor {
     ) -> Result<Self, oi_kit_inference_core::BackendFailure> {
         use oi_kit_inference_core::cache::mechanisms::CacheTensorStorage;
         if self.packed.is_some() {
-            return Err(crate::text::invalid(
+            return Err(oi_kit_inference_core::BackendFailure::invalid_input(
                 "Candle realtime snapshots require a dense tensor",
             ));
         }

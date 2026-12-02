@@ -40,13 +40,6 @@ use crate::{
 
 use submission::CandleRealtimeCompletion;
 
-pub(crate) fn unsupported(detail: &'static str) -> BackendFailure {
-    BackendFailure::new(
-        BackendFailureKind::Unsupported,
-        std::io::Error::other(detail),
-    )
-}
-
 #[doc(hidden)]
 pub struct CandleRealtimeSupport {
     preparation: CandlePreparation,
@@ -291,13 +284,17 @@ impl RealtimeBindingMechanisms<CandleNeuralBackend> for CandleRealtimeBinding<'_
         self.0
     }
     fn open_communication_setup(&self) -> Result<NoTextTransport, BackendFailure> {
-        Err(unsupported("Candle realtime execution is local"))
+        Err(BackendFailure::unsupported(
+            "Candle realtime execution is local",
+        ))
     }
     fn realize_rank(
         &self,
         _: WorldCommunicationBinding<NoTextTransport>,
     ) -> Result<NoCandleRank, BackendFailure> {
-        Err(unsupported("Candle realtime execution is local"))
+        Err(BackendFailure::unsupported(
+            "Candle realtime execution is local",
+        ))
     }
     fn materializer(&self) -> CandleContext {
         self.0.clone()
