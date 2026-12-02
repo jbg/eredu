@@ -91,8 +91,10 @@ pub enum TokenMixerTopology {
         rotary: bool,
     },
     /// Gated-delta recurrence with FP32 normalized Q/K and accumulated state.
-    /// Backend scan scratch/retention remains an explicit unknown tail.
     GatedDelta {
+        /// Selected chunked scan and evaluation boundary, when reported by the backend.
+        #[serde(default)]
+        scan: Option<oi_kit_inference_core::recurrent::ChunkedGatedDeltaScan>,
         /// Heads after query/key expansion.
         value_heads: u64,
         /// Recurrent matrix key width.

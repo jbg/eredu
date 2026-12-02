@@ -63,6 +63,9 @@ impl ArchitecturePreparationCapabilities {
 /// Cold mechanism facts supplied by a concrete backend adapter.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PreparationMechanismCapabilities {
+    /// Chunk schedule and completion behavior of the selected gated-delta implementation.
+    #[serde(default)]
+    pub gated_delta_scan: Option<crate::recurrent::ChunkedGatedDeltaScan>,
     safetensors: bool,
     gguf: bool,
     safetensors_quantization: bool,
@@ -79,6 +82,7 @@ impl PreparationMechanismCapabilities {
     /// Creates a fail-closed mechanism report for supported artifact containers.
     pub const fn new(safetensors: bool, gguf: bool) -> Self {
         Self {
+            gated_delta_scan: None,
             safetensors,
             gguf,
             safetensors_quantization: false,

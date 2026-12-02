@@ -29,12 +29,13 @@ thread_local! {
     static VECTOR_KERNELS: RefCell<Option<RecurrentScanKernel>> = const { RefCell::new(None) };
 }
 
-#[cfg(not(feature = "cuda"))]
-const PREFILL_SHORT_SCAN_TOKENS: i32 = 64;
-#[cfg(not(feature = "cuda"))]
-const PREFILL_MEDIUM_SCAN_TOKENS: i32 = 16;
-#[cfg(not(feature = "cuda"))]
-const PREFILL_LONG_SCAN_TOKENS: i32 = 32;
+pub(crate) const CHUNKED_SCAN: oi_kit_inference_core::recurrent::ChunkedGatedDeltaScan =
+    oi_kit_inference_core::recurrent::ChunkedGatedDeltaScan {
+        single_kernel_limit: 64,
+        medium_limit: 256,
+        medium_chunk: std::num::NonZeroU32::new(16).unwrap(),
+        long_chunk: std::num::NonZeroU32::new(32).unwrap(),
+    };
 
 #[cfg(not(feature = "cuda"))]
 #[derive(Debug)]
@@ -316,13 +317,7 @@ fn metal_scan(
     if length == 1 {
         return metal_scan_chunk(&state, query, key, value, log_decay, beta, true, stream);
     }
-    let chunk_tokens = if length <= PREFILL_SHORT_SCAN_TOKENS {
-        PREFILL_SHORT_SCAN_TOKENS
-    } else if length <= 256 {
-        PREFILL_MEDIUM_SCAN_TOKENS
-    } else {
-        PREFILL_LONG_SCAN_TOKENS
-    };
+    let chunk_tokens = CHUNKED_SCAN.chunk_tokens(length as u64) as i32;
     let mut outputs = Vec::with_capacity(((length + chunk_tokens - 1) / chunk_tokens) as usize);
     let mut start = 0;
     while start < length {

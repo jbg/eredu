@@ -41,6 +41,7 @@ pub mod discovery;
 /// Portable model capabilities, runtime-state accounting, and admission policy.
 pub mod host_memory;
 pub mod parameters;
+pub mod recurrent;
 /// Logical expert and routed-unit geometry.
 pub mod routing;
 /// Checked logical tensor extents.

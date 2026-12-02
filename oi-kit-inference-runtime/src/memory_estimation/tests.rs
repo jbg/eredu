@@ -1563,6 +1563,7 @@ fn recurrent_workspace_retains_known_output_and_unknown_scan_tail() {
     let mut r = request();
     let mut topology = generic_topology();
     topology.layers[0].mixer = TokenMixerTopology::GatedDelta {
+        scan: None,
         value_heads: 16,
         key_width: 128,
         value_width: 128,
