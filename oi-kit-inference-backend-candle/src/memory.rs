@@ -96,13 +96,13 @@ pub(crate) fn discover_memory(
         CandlePlacement::Metal(index) => metal_device(index)
             .as_ref()
             .map(metal_memory)
-            .ok_or_else(|| crate::text::invalid("Metal device index is unavailable")),
+            .ok_or_else(|| BackendFailure::invalid_input("Metal device index is unavailable")),
         #[cfg(feature = "cuda")]
         CandlePlacement::Cuda(index) => CudaContext::new(index)
             .map(|context| cuda_memory(&context))
             .map_err(|error| BackendFailure::from_error(candle_core::Error::wrap(error))),
         #[allow(unreachable_patterns)]
-        _ => Err(crate::text::invalid(
+        _ => Err(BackendFailure::invalid_input(
             "accelerator is unavailable in this build",
         )),
     }

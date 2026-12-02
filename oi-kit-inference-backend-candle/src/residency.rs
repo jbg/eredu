@@ -30,7 +30,7 @@ use oi_kit_inference_core::{
         ResourceCoverage, ResourceDescription, ResourceIdentity,
         RESOURCE_DESCRIPTION_SCHEMA_VERSION,
     },
-    BackendFailure, BackendFailureKind,
+    BackendFailure,
 };
 use oi_kit_inference_nn::{ParameterStorageLayout, Tensor};
 
@@ -56,13 +56,6 @@ impl oi_kit_inference_core::residency::ResidencyTransferOrdering<CandleContext>
     }
 }
 
-fn invalid(message: &'static str) -> BackendFailure {
-    BackendFailure::new(
-        BackendFailureKind::InvalidInput,
-        std::io::Error::other(message),
-    )
-}
-
 #[derive(Clone)]
 pub struct CandleWeightCopy {
     tier: MemoryTier,
@@ -72,11 +65,11 @@ pub struct CandleWeightCopy {
 impl CandleWeightCopy {
     fn lookup(&self, tier: MemoryTier, name: &str) -> Result<&CandleTensor, ParameterReadError> {
         if self.tier != tier {
-            return Err(invalid("parameter residency tier mismatch").into());
+            return Err(BackendFailure::invalid_input("parameter residency tier mismatch").into());
         }
-        self.weights
-            .get(name)
-            .ok_or_else(|| invalid("parameter residency binding is missing").into())
+        self.weights.get(name).ok_or_else(|| {
+            BackendFailure::invalid_input("parameter residency binding is missing").into()
+        })
     }
 }
 
@@ -119,7 +112,10 @@ fn slot(tier: MemoryTier) -> Result<usize, ParameterReadError> {
     match tier {
         MemoryTier::Device => Ok(0),
         MemoryTier::Host => Ok(1),
-        MemoryTier::Disk => Err(invalid("disk parameter tier has no native allocation").into()),
+        MemoryTier::Disk => Err(BackendFailure::invalid_input(
+            "disk parameter tier has no native allocation",
+        )
+        .into()),
     }
 }
 
@@ -156,7 +152,7 @@ impl ResidencyStorage for CandleWeightStorage {
         self.copies
             .get(id)
             .and_then(|unit| unit[index].clone())
-            .ok_or_else(|| invalid("parameter copy is missing").into())
+            .ok_or_else(|| BackendFailure::invalid_input("parameter copy is missing").into())
     }
 
     fn release_copy(&mut self, id: &OffloadUnitId, tier: MemoryTier) -> Result<(), Self::Error> {
@@ -164,7 +160,7 @@ impl ResidencyStorage for CandleWeightStorage {
         self.copies
             .get_mut(id)
             .and_then(|unit| unit[index].take())
-            .ok_or_else(|| invalid("parameter copy is missing"))?;
+            .ok_or_else(|| BackendFailure::invalid_input("parameter copy is missing"))?;
         Ok(())
     }
 
@@ -250,18 +246,24 @@ fn realized_copy(
         .try_fold(0u64, |bytes, binding| -> Result<_, ParameterReadError> {
             let tensor = tensors
                 .get(binding.name())
-                .ok_or_else(|| invalid("realized parameter is missing"))?;
+                .ok_or_else(|| BackendFailure::invalid_input("realized parameter is missing"))?;
             let size =
                 tensor.value.elem_count() as u64 * tensor.value.dtype().size_in_bytes() as u64;
             if size != binding.expected_bytes() {
-                return Err(invalid("realized parameter extent differs from the binding").into());
+                return Err(BackendFailure::invalid_input(
+                    "realized parameter extent differs from the binding",
+                )
+                .into());
             }
             bytes
                 .checked_add(size)
-                .ok_or_else(|| invalid("parameter copy size overflow").into())
+                .ok_or_else(|| BackendFailure::invalid_input("parameter copy size overflow").into())
         })?;
     if bytes != request.logical_bytes || bytes > request.reserved_capacity {
-        return Err(invalid("realized parameter copy exceeds its admitted extent").into());
+        return Err(BackendFailure::invalid_input(
+            "realized parameter copy exceeds its admitted extent",
+        )
+        .into());
     }
     Ok(RealizedResidencyCopy {
         id: request.id.clone(),
@@ -310,7 +312,9 @@ impl ResidencyCopyScope for CandleWeightRead<'_> {
         let mut host = CandleContext::cpu();
         host.submit_ordinary(binding.name(), input)?
             .pop()
-            .ok_or_else(|| invalid("host parameter read produced no tensor").into())
+            .ok_or_else(|| {
+                BackendFailure::invalid_input("host parameter read produced no tensor").into()
+            })
     }
 
     fn copy_from_host(
@@ -483,9 +487,9 @@ pub struct CandleWeightLease<U> {
 
 impl<U> CandleWeightLease<U> {
     fn transfer(&self) -> Result<&Transfer, BackendFailure> {
-        self.transfer
-            .as_ref()
-            .ok_or_else(|| invalid("parameter unit lease is pending native retirement"))
+        self.transfer.as_ref().ok_or_else(|| {
+            BackendFailure::invalid_input("parameter unit lease is pending native retirement")
+        })
     }
 }
 
@@ -509,7 +513,7 @@ pub(crate) fn retained_weights(
     let lease = transfer
         .0
         .get(unit)
-        .ok_or_else(|| invalid("parameter unit lease is missing"))?;
+        .ok_or_else(|| BackendFailure::invalid_input("parameter unit lease is missing"))?;
     lease
         .binding_names()
         .map(|name| Ok((name.to_owned(), lease.device_value(name)?.clone())))
@@ -702,7 +706,7 @@ impl oi_kit_inference_core::residency::NativeBankMechanisms for CandleWeightResi
             .transfer()
             .0
             .get(index)
-            .ok_or_else(|| invalid("missing parameter bank lease"))?;
+            .ok_or_else(|| BackendFailure::invalid_input("missing parameter bank lease"))?;
         lease
             .device_value(name)
             .cloned()
@@ -717,7 +721,7 @@ impl oi_kit_inference_core::residency::NativeBankMechanisms for CandleWeightResi
         let row = i32::try_from(row).map_err(BackendFailure::from_error)?;
         let end = row
             .checked_add(1)
-            .ok_or_else(|| invalid("parameter bank row exceeds i32"))?;
+            .ok_or_else(|| BackendFailure::invalid_input("parameter bank row exceeds i32"))?;
         value
             .index(&[oi_kit_inference_nn::Index::Range(row, end)], context)
             .map_err(BackendFailure::from_error)
@@ -759,7 +763,7 @@ impl CandleParameterLoan {
 
     pub(crate) fn check_queue(&self, context: &CandleContext) -> Result<(), BackendFailure> {
         if !self.0.queue.same_context(context) {
-            return Err(invalid(
+            return Err(BackendFailure::invalid_input(
                 "parameter loan belongs to a different Candle queue",
             ));
         }

@@ -98,7 +98,9 @@ impl CandleContext {
             CandlePlacement::Metal(index) => {
                 #[cfg(all(feature = "metal", target_os = "macos"))]
                 if crate::memory::metal_device(index).is_none() {
-                    return Err(crate::text::invalid("Metal device index is unavailable"));
+                    return Err(BackendFailure::invalid_input(
+                        "Metal device index is unavailable",
+                    ));
                 }
                 Device::new_metal(index)
             }
@@ -169,7 +171,7 @@ impl CandleContext {
         tensor: &crate::CandleTensor,
     ) -> Result<(), BackendFailure> {
         if !self.device.same_device(tensor.value.device()) {
-            return Err(crate::text::invalid(
+            return Err(BackendFailure::invalid_input(
                 "tensor belongs to a different Candle context",
             ));
         }

@@ -152,7 +152,7 @@ impl RealtimeTensorReadback for CandleContext {
                 .into_iter()
                 .map(|id| i32::try_from(id).map_err(BackendFailure::from_error))
                 .collect(),
-            _ => Err(crate::text::invalid(
+            _ => Err(BackendFailure::invalid_input(
                 "realtime integer readback requires exact 32-bit integer storage",
             )),
         }

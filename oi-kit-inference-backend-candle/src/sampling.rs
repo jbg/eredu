@@ -128,7 +128,11 @@ fn score_row(
     let axes = match scores.shape() {
         [1, _] if matches!(position, 0 | -1) => &[Index::At(0), Index::Full][..],
         [1, _, _] => &[Index::At(0), Index::At(position), Index::Full][..],
-        _ => return Err(crate::text::invalid("invalid vocabulary score row")),
+        _ => {
+            return Err(BackendFailure::invalid_input(
+                "invalid vocabulary score row",
+            ))
+        }
     };
     scores
         .index(axes, context)

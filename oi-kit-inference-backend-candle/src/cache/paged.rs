@@ -93,7 +93,7 @@ impl LiveCacheSelectedReadBackend for CandleCacheStorage {
         }
         let end = batch
             .checked_add(1)
-            .ok_or_else(|| invalid("batch index overflow"))?;
+            .ok_or_else(|| BackendFailure::invalid_input("batch index overflow"))?;
         let count = i32::try_from(rows.len()).map_err(BackendFailure::from_error)?;
         let mut scope =
             CandleSettlement::new(queue, (retention, tensors.map(Clone::clone).to_vec()));
@@ -129,10 +129,6 @@ impl LiveCacheReadSubmissionBackend for CandleCacheStorage {
     }
 }
 
-fn unsupported(message: &'static str) -> BackendFailure {
-    BackendFailure::new(BackendFailureKind::Unsupported, Error::backend(message))
-}
-
 impl PagedKeyValueStorage for CandleCacheStorage {
     fn describe_paged_append(
         invocation: &MechanismInvocation,
@@ -155,13 +151,13 @@ impl PagedKeyValueStorage for CandleCacheStorage {
                 input.queries.shape().get(1).map(std::slice::from_ref) != Some(sinks.shape())
             })
         {
-            return Err(invalid(
+            return Err(BackendFailure::invalid_input(
                 "invalid paged attention scale, softcap or sink geometry",
             ));
         }
         let dtype = input.queries.value.dtype();
         if !supports_paged_float(dtype, queue) {
-            return Err(unsupported(
+            return Err(BackendFailure::unsupported(
                 "paged attention requires F16, BF16, F32, or CPU F64 tensors",
             ));
         }
@@ -597,7 +593,9 @@ impl CacheAttentionAccumulator<CandleTensor, CandleContext> for CandlePagedAtten
             return ordered.begin_pass(index, self.geometry.context_end);
         }
         if index != 1 || !self.rounded || self.value_pass || self.partial.is_none() {
-            return Err(invalid("invalid paged attention normalization pass"));
+            return Err(BackendFailure::invalid_input(
+                "invalid paged attention normalization pass",
+            ));
         }
         self.merge_sink(queue).map_err(BackendFailure::from_error)?;
         self.value_pass = true;
@@ -654,16 +652,15 @@ impl CacheAttentionAccumulator<CandleTensor, CandleContext> for CandlePagedAtten
         let needs_completion = self.sinks.is_some() || self.relative.is_some();
         let result = (|| {
             let value = if self.rounded {
-                self.value
-                    .as_ref()
-                    .cloned()
-                    .ok_or_else(|| invalid("missing paged attention value pass"))?
+                self.value.as_ref().cloned().ok_or_else(|| {
+                    BackendFailure::invalid_input("missing paged attention value pass")
+                })?
             } else {
                 self.merge_sink(queue).map_err(BackendFailure::from_error)?;
                 let partial = self
                     .partial
                     .as_ref()
-                    .ok_or_else(|| invalid("empty paged attention scan"))?;
+                    .ok_or_else(|| BackendFailure::invalid_input("empty paged attention scan"))?;
                 (|| {
                     let mass = &partial.mass.value;
                     let safe_mass = mass

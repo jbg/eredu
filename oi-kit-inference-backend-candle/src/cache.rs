@@ -51,10 +51,6 @@ pub struct CandleCachePrefix {
     length: i32,
 }
 
-fn invalid(message: &'static str) -> BackendFailure {
-    BackendFailure::new(BackendFailureKind::InvalidInput, Error::backend(message))
-}
-
 fn tensor_size(tensor: &CandleTensor) -> u64 {
     (tensor.value.elem_count() as u64) * (tensor.value.dtype().size_in_bytes() as u64)
 }
@@ -67,9 +63,11 @@ fn token_range(
     let length = tensor
         .shape()
         .get(axis)
-        .ok_or_else(|| invalid("cache axis is out of range"))?;
+        .ok_or_else(|| BackendFailure::invalid_input("cache axis is out of range"))?;
     if range.start < 0 || range.end < range.start || range.end > *length {
-        return Err(invalid("cache interval is outside the selected axis"));
+        return Err(BackendFailure::invalid_input(
+            "cache interval is outside the selected axis",
+        ));
     }
     Ok(range.start as usize..range.end as usize)
 }
@@ -115,7 +113,7 @@ impl CacheHostBuffer for CandleCacheStorage {
         let length = shape
             .iter()
             .try_fold(width, |n, &dimension| n.checked_mul(dimension))
-            .ok_or_else(|| invalid("cache buffer byte count overflows"))?;
+            .ok_or_else(|| BackendFailure::invalid_input("cache buffer byte count overflows"))?;
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(length)
@@ -222,7 +220,7 @@ impl LiveCacheBackend for CandleCacheStorage {
         }
         outputs
             .try_into()
-            .map_err(|_| invalid("cache transfer output count differs"))
+            .map_err(|_| BackendFailure::invalid_input("cache transfer output count differs"))
     }
 
     fn copy_to_device<const N: usize>(
@@ -247,7 +245,7 @@ impl LiveCacheBackend for CandleCacheStorage {
         }
         outputs
             .try_into()
-            .map_err(|_| invalid("cache transfer output count differs"))
+            .map_err(|_| BackendFailure::invalid_input("cache transfer output count differs"))
     }
 
     fn wait_on(_: &(), queue: &CandleContext) -> Result<(), BackendFailure> {
@@ -338,10 +336,9 @@ impl CacheTensorStorage for CandleCacheStorage {
         queue: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
         let mut shape = like.value.dims().to_vec();
-        *shape
-            .get_mut(axis)
-            .ok_or_else(|| invalid("cache allocation axis is out of range"))? =
-            usize::try_from(capacity).map_err(BackendFailure::from_error)?;
+        *shape.get_mut(axis).ok_or_else(|| {
+            BackendFailure::invalid_input("cache allocation axis is out of range")
+        })? = usize::try_from(capacity).map_err(BackendFailure::from_error)?;
         let value = backing::CandleValue::allocate(&shape, axis, like.value.dtype(), &queue.device)
             .map_err(BackendFailure::from_error)?;
         CandleTensor::from_value(value).map_err(BackendFailure::from_error)
@@ -358,7 +355,7 @@ impl CacheTensorStorage for CandleCacheStorage {
         let mut expected = target.shape().to_vec();
         expected[axis] = positions.end - positions.start;
         if source.shape() != expected || target.value.dtype() != source.value.dtype() {
-            return Err(invalid(
+            return Err(BackendFailure::invalid_input(
                 "cache update shape or type differs from the selected interval",
             ));
         }
@@ -418,13 +415,14 @@ impl ResidentKeyValueStorage for CandleCacheStorage {
         capacity: i32,
         queue: &CandleContext,
     ) -> Result<Self::Prefix, BackendFailure> {
-        let length = tensor
-            .shape()
-            .get(2)
-            .copied()
-            .ok_or_else(|| invalid("cache prefix needs a sequence axis"))?;
+        let length =
+            tensor.shape().get(2).copied().ok_or_else(|| {
+                BackendFailure::invalid_input("cache prefix needs a sequence axis")
+            })?;
         if capacity < length {
-            return Err(invalid("cache capacity cannot truncate a new prefix"));
+            return Err(BackendFailure::invalid_input(
+                "cache capacity cannot truncate a new prefix",
+            ));
         }
         let backing = if capacity == length {
             Self::compact_tokens(tensor, queue)?
@@ -453,7 +451,7 @@ impl ResidentKeyValueStorage for CandleCacheStorage {
             })
             .collect::<Result<Vec<_>, _>>()?
             .try_into()
-            .map_err(|_| invalid("cache append result count differs"))
+            .map_err(|_| BackendFailure::invalid_input("cache append result count differs"))
     }
 
     fn prefix_view(
@@ -465,7 +463,9 @@ impl ResidentKeyValueStorage for CandleCacheStorage {
 
     fn truncate_prefix(prefix: &Self::Prefix, length: i32) -> Result<Self::Prefix, BackendFailure> {
         if !(0..=prefix.length).contains(&length) {
-            return Err(invalid("cache truncation lies outside the visible prefix"));
+            return Err(BackendFailure::invalid_input(
+                "cache truncation lies outside the visible prefix",
+            ));
         }
         Ok(CandleCachePrefix {
             backing: prefix.backing.clone(),

@@ -20,8 +20,8 @@ use oi_kit_inference_core::{
 use oi_kit_inference_nn::Tensor;
 
 use crate::{
-    text::invalid, CandleCacheStorage, CandleContext, CandleNeuralBackend, CandleTensor,
-    CandleTextScope, CandleToken,
+    CandleCacheStorage, CandleContext, CandleNeuralBackend, CandleTensor, CandleTextScope,
+    CandleToken,
 };
 
 /// Prepared text tensor representations.
@@ -122,7 +122,7 @@ fn token_span(
 ) -> Result<CandleTensor, BackendFailure> {
     let count = end
         .checked_sub(start)
-        .ok_or_else(|| invalid("invalid token span"))?;
+        .ok_or_else(|| BackendFailure::invalid_input("invalid token span"))?;
     CandleTensor::wrap(tokens.value.narrow(1, start, count)).map_err(BackendFailure::from_error)
 }
 
@@ -144,7 +144,8 @@ impl PlainTextTokens<CandleTensor> for CandleContext {
         tokens: &CandleTensor,
         at: std::num::NonZeroUsize,
     ) -> Result<(CandleTensor, CandleTensor), BackendFailure> {
-        let count = Self::token_count(tokens).ok_or_else(|| invalid("invalid token shape"))?;
+        let count = Self::token_count(tokens)
+            .ok_or_else(|| BackendFailure::invalid_input("invalid token shape"))?;
         Ok((
             token_span(tokens, 0, at.get())?,
             token_span(tokens, at.get(), count)?,
@@ -173,10 +174,7 @@ impl SpeculativeQueueMechanisms for CandleContext {
         consumer.synchronize()
     }
     fn invalid_assignment(message: String) -> BackendFailure {
-        BackendFailure::new(
-            BackendFailureKind::InvalidInput,
-            std::io::Error::other(message),
-        )
+        BackendFailure::invalid_input(message)
     }
 }
 
@@ -278,7 +276,7 @@ impl TextSessionNative<CandleContext> for CandleContext {
         backend.check_native_health()?;
         target.check_native_health()?;
         if !backend.device.same_device(&target.device) {
-            return Err(invalid(
+            return Err(BackendFailure::invalid_input(
                 "bound target belongs to a different Candle context",
             ));
         }
@@ -386,7 +384,7 @@ impl TextSessionNative<CandleContext> for CandleContext {
         if scores.value.dims() != [positions, vocabulary]
             && scores.value.dims() != [1, positions, vocabulary]
         {
-            return Err(crate::text::invalid(
+            return Err(BackendFailure::invalid_input(
                 "native scores differ from refinement canvas",
             ));
         }

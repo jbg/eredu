@@ -121,7 +121,7 @@ impl NativeComponentRank<CandleNeuralBackend, Infallible> for CandleContext {
         &self,
         _: Vec<Infallible>,
     ) -> Result<(UnavailablePipeline, UnavailablePipeline), BackendFailure> {
-        Err(crate::realtime::unsupported(
+        Err(BackendFailure::unsupported(
             "Candle component binding requires local execution",
         ))
     }

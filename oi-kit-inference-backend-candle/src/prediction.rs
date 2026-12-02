@@ -121,10 +121,7 @@ impl EmbeddedPredictionOperators for CandlePredictionOperators {
     }
 
     fn invalid(message: impl Into<String>) -> BackendFailure {
-        BackendFailure::new(
-            BackendFailureKind::InvalidInput,
-            std::io::Error::other(message.into()),
-        )
+        BackendFailure::invalid_input(message)
     }
 
     fn validate<T>(

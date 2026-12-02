@@ -33,13 +33,13 @@ fn dimensions(geometry: RowDecodeGeometry<'_>) -> Result<(usize, DType), Backend
         TensorElementType::F16 => DType::F16,
         TensorElementType::Bf16 => DType::BF16,
         _ => {
-            return Err(crate::text::invalid(
+            return Err(BackendFailure::invalid_input(
                 "row decoding requires a floating output dtype",
             ))
         }
     };
     if width == 0 {
-        return Err(crate::text::invalid(
+        return Err(BackendFailure::invalid_input(
             "row decoding requires a positive width",
         ));
     }
@@ -53,7 +53,7 @@ fn workspace(
 ) -> Result<u64, BackendFailure> {
     let (width, _) = dimensions(geometry)?;
     if rows == 0 || rows > i32::MAX as u64 {
-        return Err(crate::text::invalid(
+        return Err(BackendFailure::invalid_input(
             "row decode count exceeds native geometry",
         ));
     }
@@ -63,7 +63,7 @@ fn workspace(
         .checked_mul(2)
         .and_then(|bytes| bytes.checked_add(width as u64 * 16))
         .and_then(|bytes| bytes.checked_mul(rows))
-        .ok_or_else(|| crate::text::invalid("row decode workspace overflows"))
+        .ok_or_else(|| BackendFailure::invalid_input("row decode workspace overflows"))
 }
 
 impl NativeRowLookupSupport for CandleRowLookupSupport {
@@ -150,7 +150,7 @@ impl CandleRowDecoder {
                 != value.value.dtype()
                 || value.value.elem_count() != 1
             {
-                return Err(crate::text::invalid(
+                return Err(BackendFailure::invalid_input(
                     "row decoder requires its exact prepared scalar",
                 ));
             }

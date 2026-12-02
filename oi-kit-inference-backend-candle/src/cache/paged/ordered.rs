@@ -1,6 +1,6 @@
 use oi_kit_inference_nn::arithmetic::{Bf16DotGeometry, Bf16ValueReduction};
 
-use super::{invalid, BackendFailure, CandleContext, CandleTensor, DType, Error, NativeTensor};
+use super::{BackendFailure, CandleContext, CandleTensor, DType, Error, NativeTensor};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum OrderedCpuMode {
@@ -44,7 +44,9 @@ impl OrderedCpuAttention {
 
     pub(super) fn begin_pass(&mut self, pass: usize, end: i64) -> Result<(), BackendFailure> {
         if pass != self.pass + 1 || self.frontier != end {
-            return Err(invalid("paged attention sweep is incomplete"));
+            return Err(BackendFailure::invalid_input(
+                "paged attention sweep is incomplete",
+            ));
         }
         self.pass = pass;
         self.frontier = 0;
@@ -231,7 +233,9 @@ impl OrderedCpuAttention {
         queue: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
         if self.pass != 2 || self.frontier != end || self.value_lanes.is_empty() {
-            return Err(invalid("paged attention value sweep is incomplete"));
+            return Err(BackendFailure::invalid_input(
+                "paged attention value sweep is incomplete",
+            ));
         }
         let lanes = self.lanes();
         let features = self.shape[3];

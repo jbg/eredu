@@ -6,7 +6,7 @@ use oi_kit_inference_core::{
     BackendFailure, CapabilityError, InputTensorIdentity, PreparedInputError,
 };
 
-use crate::{text::invalid, text_native::CandleInputInspector, CandleContext, CandleTensor};
+use crate::{text_native::CandleInputInspector, CandleContext, CandleTensor};
 
 /// Bounded copy mechanism for one prepared prompt on its source context.
 pub struct CandlePromptTransfer {
@@ -57,7 +57,7 @@ impl InputTensorTransfer for CandlePromptTransfer {
             .checked_next_power_of_two()
             .map(|capacity| capacity.max(self.existing_shared_capacity))
             .and_then(|capacity| capacity.checked_add(payload_bytes))
-            .ok_or_else(|| invalid("prepared input staging extent overflow"))
+            .ok_or_else(|| BackendFailure::invalid_input("prepared input staging extent overflow"))
     }
 
     fn copy_input_tensors(
@@ -72,13 +72,15 @@ impl InputTensorTransfer for CandlePromptTransfer {
             self.source.validate_tensor_device(value)?;
             let bytes = (value.value.elem_count() as u64)
                 .checked_mul(value.value.dtype().size_in_bytes() as u64)
-                .ok_or_else(|| invalid("prepared input tensor byte extent overflow"))?;
+                .ok_or_else(|| {
+                    BackendFailure::invalid_input("prepared input tensor byte extent overflow")
+                })?;
             if value.packed.is_some()
                 || !self.source.placement().supports_local_text_extensions()
                 || !context.placement().supports_local_text_extensions()
                 || self.host_staging_capacity(bytes)? > staging_capacity_bytes
             {
-                return Err(invalid(
+                return Err(BackendFailure::invalid_input(
                     "prepared input tensor exceeds its admitted copy mechanism",
                 ));
             }
