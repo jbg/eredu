@@ -2,7 +2,7 @@
 publish = ["crates-io"]
 documentation = "https://docs.rs/oi-kit-inference-backend-candle"
 name = "oi-kit-inference-backend-candle"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
