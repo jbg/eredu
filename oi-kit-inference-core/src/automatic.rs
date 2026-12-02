@@ -1123,7 +1123,7 @@ pub trait ExecutionPlanTargetAdmission<P> {
 /// An inspected artifact and authoritative backend selection ready for native realization.
 pub struct SelectedExecutionPlanTarget<B: ModelLoadingBackend, P, S> {
     execution_plan: ExecutionPlan,
-    preparation: crate::backend::SelectedModelPreparation<B, P, S>,
+    preparation: Box<crate::backend::SelectedModelPreparation<B, P, S>>,
     target_id: u64,
     report: crate::ModelInspectionReport,
 }
@@ -1135,7 +1135,7 @@ impl<B: ModelLoadingBackend, P, S> SelectedExecutionPlanTarget<B, P, S> {
     }
 
     fn into_preparation(self) -> crate::backend::SelectedModelPreparation<B, P, S> {
-        self.preparation
+        *self.preparation
     }
 
     /// Borrows the exact target inspection retained by this selection.
@@ -1272,7 +1272,7 @@ pub struct ExternalDraftArtifact<P> {
 pub struct SelectedExecutionPlanDrafting<P> {
     execution_plan: ExecutionPlan,
     target_id: u64,
-    external_artifact: Option<ExternalDraftArtifact<P>>,
+    external_artifact: Option<Box<ExternalDraftArtifact<P>>>,
 }
 
 impl<P> std::fmt::Debug for SelectedExecutionPlanDrafting<P> {
@@ -1306,7 +1306,7 @@ impl<P> SelectedExecutionPlanDrafting<P> {
                 "selected drafting was established for a different realized target".into(),
             ));
         }
-        Ok(self.external_artifact)
+        Ok(self.external_artifact.map(|artifact| *artifact))
     }
 }
 
@@ -1767,7 +1767,10 @@ pub fn select_execution_plan_target<
     let selected = crate::SelectedModelBinding::new(selection.selected, placement);
     Ok(SelectedExecutionPlanTarget {
         execution_plan: plan.clone(),
-        preparation: crate::backend::SelectedModelPreparation::new(preparation, selected),
+        preparation: Box::new(crate::backend::SelectedModelPreparation::new(
+            preparation,
+            selected,
+        )),
         target_id: next_execution_plan_target_id()?,
         report: selection.report,
     })
@@ -1913,7 +1916,7 @@ pub fn select_execution_plan_drafting<
     Ok(SelectedExecutionPlanDrafting {
         execution_plan: plan.clone(),
         target_id: target.target_id,
-        external_artifact,
+        external_artifact: external_artifact.map(Box::new),
     })
 }
 
