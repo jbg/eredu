@@ -77,7 +77,7 @@ pub struct Config {
     /// Omission retains the pinned streaming policy's 40-frame threshold.
     #[serde(default)]
     pub interruption_speech_frames: Option<u64>,
-    #[serde(default)]
+    #[serde(default = "rand::random")]
     pub seed: u64,
 }
 

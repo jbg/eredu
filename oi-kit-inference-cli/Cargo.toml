@@ -37,6 +37,7 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+rand = "0.9"
 hf-cache-reader = "=0.1.0"
 oi-kit-inference = { workspace = true, default-features = false }
 oi-kit-inference-architectures.workspace = true
