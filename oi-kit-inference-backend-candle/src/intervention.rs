@@ -10,8 +10,8 @@ use oi_kit_inference_core::{
     },
     intervention::{
         InterventionAction, InterventionBackend, InterventionDtype, InterventionEstimator,
-        InterventionKind, InterventionMechanisms, InterventionRoutingPolicy, InterventionTensor,
-        InterventionValues, RoutedUnitLocations, RoutingScoreStage,
+        InterventionMechanisms, InterventionRoutingPolicy, InterventionTensor, InterventionValues,
+        RoutedUnitLocations,
     },
     BackendFailure,
 };
@@ -422,30 +422,7 @@ impl SpeculativeCapturePrimitives for CandleTextValues {
     }
 
     fn intervention_mechanisms() -> InterventionMechanisms {
-        use InterventionDtype as D;
-        use InterventionKind as K;
-        InterventionMechanisms {
-            operations: vec![
-                K::Zero,
-                K::Scale,
-                K::Mask,
-                K::MaskComponents,
-                K::Replace,
-                K::Add,
-                K::MaskLogits,
-                K::ExcludeExperts,
-                K::ZeroExpertContribution,
-                K::BiasRoutingScores,
-                K::ForceExperts,
-            ],
-            dtypes: vec![D::Float32, D::Float16, D::Bfloat16],
-            routed_units: true,
-            score_stages: vec![
-                RoutingScoreStage::RawLogits,
-                RoutingScoreStage::TransformedScores,
-                RoutingScoreStage::RankingScores,
-            ],
-        }
+        InterventionMechanisms::all_local()
     }
 
     fn intervention_estimator() -> std::sync::Arc<dyn InterventionEstimator> {
