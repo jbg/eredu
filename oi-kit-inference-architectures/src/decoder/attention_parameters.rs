@@ -26,7 +26,7 @@ pub(crate) struct AttentionParameters {
     pub output: LinearSpec,
 }
 impl AttentionParameters {
-    pub fn new(config: &impl Config, layer: usize) -> Result<Self, Error> {
+    pub fn new(config: &dyn Config, layer: usize) -> Result<Self, Error> {
         let fields = config.block_parameter_fields().validate()?;
         let prefix = format!(
             "{}.layers.{layer}.{}",

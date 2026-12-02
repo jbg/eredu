@@ -2,8 +2,8 @@
 use super::*;
 use oi_kit_inference_runtime::execution_topology::*;
 
-pub(super) fn linear<C: Config>(
-    config: &C,
+pub(super) fn linear(
+    config: &dyn Config,
     prefix: &str,
     field: &str,
     input: i32,
@@ -30,8 +30,8 @@ pub(super) fn linear<C: Config>(
 pub(crate) use super::attention_parameters::{AttentionInputParameters, AttentionParameters};
 
 /// Complete neural declaration consumed by ordinary gated construction and cold projections.
-pub(crate) fn gated_parameters<C: Config>(
-    config: &C,
+pub(crate) fn gated_parameters(
+    config: &dyn Config,
     layer: usize,
 ) -> Result<oi_kit_inference_nn::GatedProductSpec, Error> {
     let f = config.block_parameter_fields().validate()?;
@@ -195,7 +195,7 @@ pub(crate) fn text_with_scopes(
 
 /// Full residual normalization policy used by construction and cold declarations.
 pub(crate) fn normalization_spec(
-    config: &impl Config,
+    config: &dyn Config,
     name: impl Into<String>,
 ) -> Result<NormalizationConstructionSpec, Error> {
     let spec = NormalizationConstructionSpec {
@@ -213,7 +213,7 @@ pub(crate) fn normalization_spec(
 }
 
 pub(crate) fn terminal_normalization_spec(
-    config: &impl Config,
+    config: &dyn Config,
     layer: usize,
 ) -> Result<Option<NormalizationConstructionSpec>, Error> {
     config
@@ -232,7 +232,7 @@ pub(crate) fn terminal_normalization_spec(
 
 /// Independent Q/K normalization declarations, including head-owned scale geometry.
 pub(crate) fn attention_normalizations(
-    config: &impl Config,
+    config: &dyn Config,
     layer: usize,
     geometry: oi_kit_inference_nn::AttentionHeadGeometry,
 ) -> Result<[Option<NormalizationConstructionSpec>; 2], Error> {
@@ -289,7 +289,7 @@ impl BlockNormalizations {
     }
 }
 pub(crate) fn block_normalizations(
-    config: &impl Config,
+    config: &dyn Config,
     layer: usize,
 ) -> Result<BlockNormalizations, Error> {
     let fields = config.block_parameter_fields().validate()?;
@@ -311,7 +311,7 @@ pub(crate) fn block_normalizations(
     })
 }
 pub(crate) fn final_normalization_spec(
-    config: &impl Config,
+    config: &dyn Config,
 ) -> Result<NormalizationConstructionSpec, Error> {
     normalization_spec(config, format!("{}.norm.weight", config.parameter_root()))
 }
@@ -333,7 +333,7 @@ impl DeclareLogicalParameters for AttentionSinkSpec {
     }
 }
 pub(crate) fn attention_sink(
-    config: &impl Config,
+    config: &dyn Config,
     layer: usize,
     geometry: oi_kit_inference_nn::AttentionHeadGeometry,
 ) -> Result<Option<AttentionSinkSpec>, Error> {
@@ -452,11 +452,11 @@ impl BlockParameters {
         Ok(local)
     }
 
-    pub fn new(config: &impl Config, layer: usize) -> Result<Self, Error> {
+    pub fn new(config: &dyn Config, layer: usize) -> Result<Self, Error> {
         Self::with_feed_forward(config, layer, Some(gated_parameters(config, layer)?))
     }
     pub fn with_feed_forward(
-        config: &impl Config,
+        config: &dyn Config,
         layer: usize,
         feed_forward: Option<oi_kit_inference_nn::GatedProductSpec>,
     ) -> Result<Self, Error> {

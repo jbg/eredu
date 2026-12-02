@@ -15,7 +15,9 @@ pub struct DecoderDeclaration {
 impl DecoderDeclaration {
     /// Declares statics and dense blocks once, retaining independent invocation state.
     pub fn new(config: &impl Config) -> Result<Self, Error> {
-        Self::declare(config, topology::BlockParameters::new)
+        Self::declare(config, |config, layer| {
+            topology::BlockParameters::new(config, layer)
+        })
     }
 
     /// Declares common attention, normalization and static slots for provider-owned stages.
@@ -98,7 +100,7 @@ impl DecoderDeclaration {
             .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
         parameter_description_with_encoding(
             config,
-            |_| Ok(None),
+            &|_| Ok(None),
             true,
             ParameterConstruction::Decoder(self),
             encoding,
@@ -133,7 +135,7 @@ impl DecoderDeclaration {
             .map_err(|e| ParallelPlanError::InvalidGroup(e.to_string()))?;
         parameter_description_with_encoding(
             config,
-            replacement,
+            &replacement,
             true,
             ParameterConstruction::Decoder(self),
             ParameterEncoding::Stored,
