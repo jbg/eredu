@@ -241,11 +241,12 @@ impl<M: PreparationMechanismProvider>
         };
         // The planner reserves backend/allocator headroom in physical capacity.
         options.backend_overhead = MemoryBytes::exact(0);
-        let bytes = if plan.expert_cache().is_none()
+        let resident = plan.expert_cache().is_none()
             && matches!(
                 plan.residency(),
                 oi_kit_inference_core::ResidencyPlan::FullyResident
-            ) {
+            );
+        let bytes = if resident {
             report
                 .report()
                 .resources
@@ -257,20 +258,63 @@ impl<M: PreparationMechanismProvider>
             0
         };
         let mut peaks = oi_kit_inference_core::CandidateMemoryPeaks {
-            execution_bytes: None,
-            separate_host_bytes: None,
+            materialized_bytes: report
+                .report()
+                .resources
+                .materialized_parameter_bytes
+                .value()
+                .copied(),
+            conversion_bytes: selected.memory_materialization_workspace().value().map(
+                |workspace| {
+                    workspace
+                        .conversion_workspace_bytes
+                        .max(workspace.ordinary_recipe_peak_bytes)
+                        .max(workspace.expert_member_recipe_peak_bytes)
+                        .max(workspace.ordinary_native_peak_bytes)
+                        .max(workspace.expert_member_native_peak_bytes)
+                        .max(workspace.compact_bank_bytes)
+                },
+            ),
+            separate_host: matches!(
+                options.placement,
+                crate::cold_memory::GenerationMemoryPlacement::Separate { .. }
+            )
+            .then(Default::default),
             resident_expert_bytes: bytes,
+            ..Default::default()
         };
         let forecast = crate::cold_memory::inspected_generation_memory_request(&report, &options)
             .and_then(|request| estimate_generation_memory(&request));
         if let Ok(forecast) = forecast {
+            let range = |bytes: &MemoryBytes| oi_kit_inference_core::PlanningMemoryRange {
+                lower_bytes: bytes.lower_bytes,
+                upper_bytes: bytes.upper_bytes,
+            };
             for domain in forecast.domains {
+                let phases = oi_kit_inference_core::PlanningPoolPeaks {
+                    loading: domain
+                        .phases
+                        .iter()
+                        .find(|p| {
+                            p.phase
+                                == oi_kit_inference_runtime::memory_estimation::MemoryPhase::Loading
+                        })
+                        .map(|p| range(&p.total))
+                        .unwrap_or_default(),
+                    generation: range(&domain.generation_peak),
+                };
                 if matches!(domain.domain, MemoryDomain::Host) && !host {
-                    peaks.separate_host_bytes = domain.overall_peak.upper_bytes;
+                    peaks.separate_host = Some(phases);
                 } else {
-                    peaks.execution_bytes = domain.overall_peak.upper_bytes;
+                    peaks.execution = phases;
                 }
             }
+        }
+        if resident {
+            let weights = peaks.materialized_bytes.unwrap_or(0);
+            peaks.execution.loading.lower_bytes = peaks.execution.loading.lower_bytes.max(weights);
+            peaks.execution.generation.lower_bytes =
+                peaks.execution.generation.lower_bytes.max(weights);
         }
         Some(peaks)
     }

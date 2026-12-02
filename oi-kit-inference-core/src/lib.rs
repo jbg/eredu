@@ -117,10 +117,11 @@ pub use automatic::{
     ExternalDraftConstruction, HardwareBackendProfile, HardwareDeviceKind, HardwareDeviceProfile,
     HardwareMemorySemantics, HardwareProfile, ModelResourceProfile, ObservationKind, Observed,
     ParameterMaterializationWorkspace, PlanExplanation, PlanExplanationEntry, PlanExplanationLevel,
-    RealizedDrafting, ResidencyTelemetry, RetainedAutomaticPlan, SelectedExecutionPlanDrafting,
-    SelectedExecutionPlanTarget, SelectedExecutionPlanTargetFor, SelectedRankResourceProfile,
-    SpeculativeDecodingTelemetry, TimingTelemetry, TokenizerCompatibilityError,
-    TokenizerCompatibilityProof, TransferTelemetry, AUTOMATIC_SCHEMA_VERSION,
+    PlanningMemoryRange, PlanningPoolPeaks, RealizedDrafting, ResidencyTelemetry,
+    RetainedAutomaticPlan, SelectedExecutionPlanDrafting, SelectedExecutionPlanTarget,
+    SelectedExecutionPlanTargetFor, SelectedRankResourceProfile, SpeculativeDecodingTelemetry,
+    TimingTelemetry, TokenizerCompatibilityError, TokenizerCompatibilityProof, TransferTelemetry,
+    AUTOMATIC_SCHEMA_VERSION,
 };
 pub use backend::{
     load_model, prepare_inspected_model, AutomaticPromptCacheSession, BackendDescriptor,

@@ -165,7 +165,14 @@ They require a chat template. Automatic quick planning remains available.
 
 Normal generation selects a single-device execution plan automatically. The
 planner considers available memory, checkpoint resources, residency policy,
-expert caching, and supported embedded drafting.
+expert caching, and supported embedded drafting. The plan report shows loading
+and generation estimates against each physical pool's budget. A modeled minimum
+over budget rules out full residency. When a phase's upper estimate is missing
+or crosses the budget, the planner can select resident execution provisionally
+if it knows the selected weight size and that phase's known demand fits within
+three quarters of the budget after the ordinary reserve. Loading also considers
+the largest known conversion workspace. The remaining quarter is a planning
+allowance for uncertainty.
 
 Inspect the selected plan without loading the model:
 
