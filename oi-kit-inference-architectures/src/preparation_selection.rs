@@ -376,7 +376,7 @@ impl<P: PreparationMechanismProvider> ArchitectureLoadAdmission<P> {
         let rejection = project_text_inspection(inspection.clone(), &self.mechanisms)
             .map_err(|error| error.to_string())
             .and_then(|inspection| {
-                select_preparation(&inspection, &self.request, &self.mechanisms)
+                select_cached_preparation(&inspection, &self.request, &self.mechanisms)
                     .map_err(|error| error.to_string())
             })
             .err();
@@ -401,13 +401,13 @@ impl<P: PreparationMechanismProvider> ArchitectureLoadAdmission<P> {
                     message: error.to_string(),
                 }
             })?;
-        let selected =
-            select_preparation(&inspection, &self.request, &self.mechanisms).map_err(|error| {
-                oi_kit_inference_core::AutomaticPlanningError::Backend {
+        let selected = select_cached_preparation(&inspection, &self.request, &self.mechanisms)
+            .map_err(
+                |error| oi_kit_inference_core::AutomaticPlanningError::Backend {
                     operation: "select_model_preparation",
                     message: error.to_string(),
-                }
-            })?;
+                },
+            )?;
         let (text, excluded) = selected.selected_bounded_residency();
         oi_kit_inference_runtime::selected_text_bounded_requirement(&text, &excluded).map_err(
             |error| oi_kit_inference_core::AutomaticPlanningError::Backend {
@@ -490,6 +490,22 @@ pub fn select_preparation<P>(
 where
     P: PreparationMechanismProvider,
 {
+    let mut selected = select_cached_preparation(inspection, request, mechanisms)?;
+    if selected.execution().materializes_during_generation() {
+        let retained = selected
+            .retained_architecture()
+            .map(|plan| inspection.clone().map_architecture_plan(|_| plan.clone()));
+        selected
+            .observe_materialization_workspace(retained.as_ref().unwrap_or(inspection), mechanisms);
+    }
+    Ok(selected)
+}
+
+pub(crate) fn select_cached_preparation<P: PreparationMechanismProvider>(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    request: &NormalizedLoadRequest,
+    mechanisms: &P,
+) -> Result<SelectedPreparation, PreparationSelectionError> {
     use crate::inspection_validation::{RecordingMechanisms, ValidatedSelection};
     let validation = inspection
         .architecture_plan()

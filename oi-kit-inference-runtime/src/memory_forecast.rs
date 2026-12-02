@@ -165,6 +165,9 @@ pub struct LoadedMemoryGeometry {
     pub input_score_attention_mechanism: Option<InputScoreAttentionMechanism>,
     /// Actual selected floating-state element width.
     pub scalar_bytes: NonZeroU8,
+    /// Execution-pool staging when parameters materialize during generation.
+    /// A selected resident route without transfers has no staging contribution.
+    pub generation_staging: Option<MemoryBytes>,
     /// Whether parameters stay resident rather than materializing during generation.
     pub fully_resident: bool,
     /// Retained architecture coverage explanations.

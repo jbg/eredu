@@ -528,6 +528,9 @@ fn budgets_and_specialized_requests_do_not_hide_uncertainty() {
 #[test]
 fn loaded_forecast_keeps_host_and_accelerator_headroom_separate() {
     let mut profile = fixture_profile();
+    profile.geometry.fully_resident = false;
+    profile.geometry.generation_staging =
+        Some(MemoryBytes::estimated(0, 4096, "execution pool staging"));
     profile.parameters.physical_semantics = PhysicalMemorySemantics::SeparateTiers;
     profile.available.physical_semantics = PhysicalMemorySemantics::SeparateTiers;
     profile.available.device = Some(oi_kit_inference_core::capability::DeviceMemoryCapacity {
@@ -551,6 +554,8 @@ fn loaded_forecast_keeps_host_and_accelerator_headroom_separate() {
     let [host, accelerator] = request.domains.as_slice() else {
         panic!("expected separate host and accelerator budgets");
     };
+    assert_eq!(host.staging.upper_bytes, None);
+    assert_eq!(accelerator.staging.upper_bytes, Some(4096));
     assert_eq!(host.budget.available_bytes, Some(1 << 29));
     assert_eq!(accelerator.budget.available_bytes, Some(0));
 }
@@ -1142,6 +1147,7 @@ pub(super) fn fixture_profile() -> LoadedMemoryProfile {
                 mixed_precision_parameter_bytes: None,
             }),
             scalar_bytes: NonZeroU8::new(2).unwrap(),
+            generation_staging: None,
             fully_resident: true,
             assumptions: vec![],
         },
