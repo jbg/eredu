@@ -842,11 +842,16 @@ pub(crate) fn memory_uncertainties(
                     {
                         uncertainties.push(format!("{prefix}: {reason}"));
                     }
-                    if matches!(
-                        layer.mixer,
-                        crate::execution_topology::TokenMixerTopology::GatedDelta { .. }
-                    ) {
-                        uncertainties.push(format!("{prefix}: FP32 gated-delta output is included; selected scan scratch and lazy state-version retention upper bound unavailable"));
+                    if let crate::execution_topology::TokenMixerTopology::GatedDelta {
+                        scan, ..
+                    } = &layer.mixer
+                    {
+                        let detail = if scan.is_some() {
+                            "gated-delta scratch allows FP32 operand copies and one state per internal kernel; prefill evaluates both scan outputs and decode retains lazy dependencies"
+                        } else {
+                            "selected gated-delta scan scratch and lazy state-version retention upper bound unavailable"
+                        };
+                        uncertainties.push(format!("{prefix}: {detail}"));
                     }
                     for branch in layer.feed_forward.components() {
                         if let crate::execution_topology::FeedForwardTopology::Unknown { reason } =

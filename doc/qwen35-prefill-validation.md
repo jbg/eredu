@@ -118,15 +118,21 @@ retain selected architecture topology; advanced state still invalidates fresh-re
 workspace projections. Cold and loaded contracts advertise plain-text prefix support
 and final-position logits consistently with the selected execution.
 
-Recurrent topology carries the actual projection specifications, convolution
-channels/kernel, expanded heads and matrix dimensions. All projection-format and
-promotion accounting consumers include it. Workspace estimates include the FP32
-scan output and known projection/convolution contributions, while selected scan
-scratch and state-version retention retain an unknown upper bound. No unknown
-cost becomes zero or a likely-fit verdict. The frozen prompt's loaded forecast
-reports effective chunk 512 (or 128 as requested), no full-pass fallback, and
-`insufficient_information` with an unavailable working-memory upper bound.
-The Mac measurements calibrate neither an iOS allocator bound nor process overhead.
+The selected Metal scan exposes its internal chunk schedule. The forecast
+allows one FP32 intermediate matrix per kernel boundary, operand casts and
+contiguous copies, and overlap between chunk outputs and their concatenation.
+A 512-position scan submits 16 kernels and returns one of their 16 one-MiB
+state matrices as persistent state. Multi-token scans evaluate both output
+roots before returning. Decode leaves its single-token dependencies live.
+Devices without a selected scan description retain an unknown workspace upper
+bound. Allocator overhead and persistent state have separate estimates.
+
+On the pinned checkpoint, a synthetic 2,739-token text request with chunk 512
+and four generated tokens gives matching cold and loaded Metal workspace upper
+estimates: 4,664,373,248 bytes for full prefill chunks, 1,696,349,760 for the
+179-token tail and 158,176,704 for decode. The local Mac request peaks at
+2,412,022,256 active MLX allocator bytes, including resident weights. The CPU
+forecast for the same geometry retains an unknown scan upper bound.
 
 ## Cancellation and retry identity
 

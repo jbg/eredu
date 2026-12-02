@@ -109,6 +109,19 @@ impl Schedule {
         self.plan.events.insert(0, event);
         Ok(())
     }
+    // Both scan and attention evaluation finish their upstream transient dependencies.
+    fn finish_invocation(&mut self, invocation: ResourceIdentity, pending: &mut BTreeSet<usize>) {
+        self.plan
+            .events
+            .push(ResourceLifetimeEvent::Evaluate(invocation));
+        for layer in std::mem::take(pending) {
+            self.plan
+                .events
+                .push(ResourceLifetimeEvent::Evaluate(id(format!(
+                    "transient-layer-{layer}"
+                ))));
+        }
+    }
     fn allocation(
         &mut self,
         name: &str,
@@ -343,6 +356,7 @@ pub fn describe_text_workspace(
             }
         }
         let layer_start = schedule.plan.events.len();
+        let mut completed_scan_scratch = 0;
         let charge = |schedule: &mut Schedule,
                       name: &str,
                       lower: u64,
@@ -533,18 +547,7 @@ pub fn describe_text_workspace(
                         )?;
                         // Acquire before completion includes the first batch's
                         // overlap with all preceding unevaluated dependencies.
-                        schedule
-                            .plan
-                            .events
-                            .push(ResourceLifetimeEvent::Evaluate(invocation));
-                        for prior in std::mem::take(&mut transient_pending) {
-                            schedule
-                                .plan
-                                .events
-                                .push(ResourceLifetimeEvent::Evaluate(id(format!(
-                                    "transient-layer-{prior}"
-                                ))));
-                        }
+                        schedule.finish_invocation(invocation, &mut transient_pending);
                     } else {
                         schedule.allocation("explicit-attention", bytes, hold.clone())?;
                     }
@@ -560,6 +563,7 @@ pub fn describe_text_workspace(
                 }
             }
             TokenMixerTopology::GatedDelta {
+                scan,
                 value_heads,
                 key_width,
                 value_width,
@@ -580,22 +584,48 @@ pub fn describe_text_workspace(
                         upper_scalar,
                     )?,
                 )?;
-                // The scan returns FP32 sequence values and FP32 matrix state.
-                // Matrix state installed in the session is counted separately.
-                // Native scan temporaries, per-chunk state versions, contiguous
-                // copies and lazy graph retention have no calibrated upper bound.
-                schedule.allocation("gated-delta-scan", MemoryBytes {
-                    lower_bytes: product(&[rows, *value_heads, *value_width, 4])?,
-                    upper_bytes: None,
-                    kind: ObservationKind::Estimated,
-                    detail: "FP32 gated-delta sequence output; selected scan scratch and lazy state-version retention upper bound unavailable".into(),
-                }, hold.clone())?;
                 charge(
                     &mut schedule,
                     "recurrent-normalized-query-key",
                     0,
                     product(&[rows, *value_heads, *key_width, 4, 2])?,
                 )?;
+                let output = product(&[rows, *value_heads, *value_width, 4])?;
+                // The returned sequence and optional dtype cast can remain live
+                // after the scan completes. Installed matrix state is separate.
+                charge(&mut schedule, "gated-delta-output", output, mul(output, 2)?)?;
+                let scratch = match scan {
+                    Some(scan) => {
+                        let upper = scan
+                            .scratch_upper_bytes(
+                                request.batch_size,
+                                query,
+                                *value_heads,
+                                *key_width,
+                                *value_width,
+                            )
+                            .ok_or(CapabilityError::ArithmeticOverflow {
+                                operation: "gated-delta scan workspace",
+                            })?;
+                        MemoryBytes::estimated(0, upper,
+                            "FP32 chunk operands, layout copies, sequence assembly and intermediate state versions")
+                    }
+                    None => MemoryBytes::unknown(
+                        "selected gated-delta scan scratch and retention unavailable",
+                    ),
+                };
+                if scan.is_some() && query > 1 {
+                    completed_scan_scratch = scratch.upper_bytes.unwrap_or(0);
+                    let invocation = id(format!("scan-evaluation-{index}"));
+                    schedule.allocation(
+                        "gated-delta-scratch",
+                        scratch,
+                        ResourceLifetime::Evaluation(invocation.clone()),
+                    )?;
+                    schedule.finish_invocation(invocation, &mut transient_pending);
+                } else {
+                    schedule.allocation("gated-delta-scratch", scratch, hold.clone())?;
+                }
             }
             TokenMixerTopology::GatedConvolution {
                 channels,
@@ -773,7 +803,8 @@ pub fn describe_text_workspace(
                 }
             }
         }
-        max_layer = max_layer.max(layer_upper);
+        // Synchronous scan scratch cannot be retained in additional lazy layer sets.
+        max_layer = max_layer.max(layer_upper - completed_scan_scratch);
     }
     // Extra equivalent layer sets are explicit calibration, not invented copies
     // of parameter/state storage. Missing graph retention remains unbounded.
@@ -1184,6 +1215,7 @@ fn validate_topology(topology: &TextExecutionTopology) -> Result<(), CapabilityE
                 convolution_channels,
                 kernel,
                 projections,
+                ..
             } => {
                 if [
                     value_heads,

@@ -30,6 +30,7 @@ fn layer(
             rotary: true,
         },
         super::specs::MixerParameters::Recurrent(spec) => TokenMixerTopology::GatedDelta {
+            scan: None,
             value_heads: spec.geometry.value_heads() as u64,
             key_width: spec.geometry.key_dimensions() as u64,
             value_width: spec.geometry.value_dimensions() as u64,

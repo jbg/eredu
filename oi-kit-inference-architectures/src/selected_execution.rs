@@ -309,6 +309,7 @@ pub struct SelectedExecution {
     pub(crate) vl_rank: Option<crate::lfm3::vision::SelectedVlRankPlacement>,
     pub(crate) prediction_parameters:
         Option<Arc<crate::prediction_extension::SelectedPredictionParameters>>,
+    pub(crate) gated_delta_scan: Option<oi_kit_inference_core::recurrent::ChunkedGatedDeltaScan>,
     pub(crate) input_score_attention_workspace:
         Option<oi_kit_inference_runtime::memory_estimation::InputScoreAttentionMechanism>,
 }
@@ -583,6 +584,7 @@ impl SelectedExecution {
     pub(crate) fn replicated(selected: SelectedReplicatedTextRealization) -> Self {
         Self {
             kind: Box::new(SelectedExecutionKind::Replicated(selected)),
+            gated_delta_scan: None,
             input_score_attention_workspace: None,
             authored_projection: None,
             vl_rank: None,
@@ -593,6 +595,7 @@ impl SelectedExecution {
     pub(crate) fn routed(selected: SelectedRoutedTextRealization) -> Self {
         Self {
             kind: Box::new(SelectedExecutionKind::Routed(selected)),
+            gated_delta_scan: None,
             input_score_attention_workspace: None,
             authored_projection: None,
             vl_rank: None,
@@ -603,6 +606,7 @@ impl SelectedExecution {
     pub(crate) fn composite(selected: SelectedCompositeTextRealization) -> Self {
         Self {
             kind: Box::new(SelectedExecutionKind::Composite(selected)),
+            gated_delta_scan: None,
             input_score_attention_workspace: None,
             authored_projection: None,
             vl_rank: None,
@@ -613,6 +617,7 @@ impl SelectedExecution {
     pub(crate) fn partitioned_dense(selected: SelectedDensePartitionedExecution) -> Self {
         Self {
             kind: Box::new(SelectedExecutionKind::PartitionedDense(selected)),
+            gated_delta_scan: None,
             input_score_attention_workspace: None,
             authored_projection: None,
             vl_rank: None,
@@ -623,6 +628,7 @@ impl SelectedExecution {
     pub(crate) fn partitioned_routed(selected: SelectedRoutedPartitionedExecution) -> Self {
         Self {
             kind: Box::new(SelectedExecutionKind::PartitionedRouted(selected)),
+            gated_delta_scan: None,
             input_score_attention_workspace: None,
             authored_projection: None,
             vl_rank: None,
@@ -633,6 +639,7 @@ impl SelectedExecution {
     pub(crate) fn partitioned_composite(selected: SelectedCompositePartitionedExecution) -> Self {
         Self {
             kind: Box::new(SelectedExecutionKind::PartitionedComposite(selected)),
+            gated_delta_scan: None,
             input_score_attention_workspace: None,
             authored_projection: None,
             vl_rank: None,
@@ -1337,6 +1344,7 @@ impl SelectedPreparation {
             }
             _ => SelectedExecution::routed(target.selected().clone()),
         };
+        execution.gated_delta_scan = admission.mechanisms().gated_delta_scan;
         execution.input_score_attention_workspace = input_score_attention_workspace;
         let target = Arc::new(target);
         if execution.parallel_topology().is_some() {
@@ -1384,11 +1392,12 @@ impl SelectedPreparation {
 
     pub(crate) const fn new(
         admission_token: ArtifactAdmissionToken,
-        execution: SelectedExecution,
+        mut execution: SelectedExecution,
         admission: PreparationAdmission,
         prediction_extension: Option<PredictionExtensionPlan>,
         prediction_realization: Option<SelectedSpeculativeRealization>,
     ) -> Self {
+        execution.gated_delta_scan = admission.mechanisms().gated_delta_scan;
         Self {
             prepared_checkpoint_cache: None,
             qwen4_construction: None,

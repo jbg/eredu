@@ -94,7 +94,11 @@ impl oi_kit_inference_core::preparation::NativePreparation for MlxPreparationMec
     }
 
     fn preparation_capabilities(&self) -> oi_kit_inference_core::PreparationMechanismCapabilities {
-        super::super::structural::preparation_mechanism_capabilities()
+        let mut facts = super::super::structural::preparation_mechanism_capabilities();
+        if self.text.metal && !cfg!(feature = "cuda") {
+            facts.gated_delta_scan = Some(crate::backend::nn::gated_delta::CHUNKED_SCAN);
+        }
+        facts
     }
 
     fn supports_grouped_operation(

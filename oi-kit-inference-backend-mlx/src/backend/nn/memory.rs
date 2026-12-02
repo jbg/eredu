@@ -1026,6 +1026,28 @@ fn describe_selected(
             result.missing.push("convolution native kernel workspace and activation/bias intermediates depend on implementation lowering".into());
         }
         Recurrent {
+            kind: RecurrentKind::GatedDelta,
+            batch,
+            tokens,
+            heads,
+            state_width,
+            value_width,
+            ..
+        } if device.is_some_and(super::native_quantization::uses_metal_device) => {
+            let upper = super::gated_delta::CHUNKED_SCAN
+                .scratch_upper_bytes(batch, tokens, heads, state_width, value_width)
+                .ok_or_else(|| Error::backend("gated-delta scan workspace overflow"))?;
+            let mut scratch = allocation(
+                "chunked_scan_workspace",
+                0,
+                MechanismStorageRole::Scratch,
+                StorageRetention::Evaluation,
+            );
+            scratch.payload.upper = Some(upper);
+            scratch.detail = "Aggregate temporary tensor payload, including operand copies, chunk outputs and intermediate states. Multi-token scans evaluate both roots before returning.".into();
+            result.storage.push(scratch);
+        }
+        Recurrent {
             batch,
             tokens,
             heads,

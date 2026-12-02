@@ -1118,9 +1118,9 @@ finite scratch, graph retention and transaction-copy bounds are labeled calibrat
 A finite estimate requires coverage for both sides. Dense Qwen3.5 text configurations
 whose target layers all use full attention provide an end-to-end covered case.
 The ordinary constructors and resource topology share the attention, MLP, fusion
-and static-module specifications. This does **not** establish full coverage for
-released Qwen hybrid schedules: gated-delta recurrent layers and shared/routed
-expert reductions still report their missing mechanisms. Other embedded families
+and static-module specifications. Gated-delta layers with a selected chunked
+scan use the reported kernel schedule and prefill evaluation boundary. Other
+scan implementations and shared/routed expert reductions retain explicit gaps. Other embedded families
 retain explicit gaps for latent/pooling/relative attention, hyper-connections and
 other uncovered invocations. Rank-local prediction and unfamiliar capture layouts
 also remain unknown.

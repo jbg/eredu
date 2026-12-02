@@ -72,6 +72,11 @@ pub fn selected_generation_memory_geometry(
             }
         };
         topology.visit_projections_mut(update);
+        for layer in &mut topology.layers {
+            if let TokenMixerTopology::GatedDelta { scan, .. } = &mut layer.mixer {
+                *scan = execution.gated_delta_scan;
+            }
+        }
         let nominal = text.state().floating_dtype().map(|d| d.bytes().get());
         let wider = text.materialization_tasks().iter().any(|task| {
             let dtype = task
