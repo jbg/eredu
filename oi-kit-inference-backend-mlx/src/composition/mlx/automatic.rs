@@ -84,6 +84,18 @@ fn allocator_telemetry() -> Result<oi_kit_inference_core::AllocatorTelemetry, Ba
     Ok(memory.into())
 }
 
+impl oi_kit_inference_core::decision::DecisionPlanningFactory for MlxBackendFactory {
+    fn decision_unit_host_capacity(
+        &self,
+        bindings: &[oi_kit_inference_core::residency::parameter_binding::WeightBinding],
+    ) -> Result<u64, BackendFailure> {
+        crate::backend::runtime::residency::manager::host_capacity_upper_bound_for_bindings(
+            bindings,
+        )
+        .map_err(BackendFailure::from_error)
+    }
+}
+
 impl oi_kit_inference_core::decision::DecisionBindingFactory for MlxBackendFactory {
     type Binding = super::component_binding::MlxComponentBinder;
 

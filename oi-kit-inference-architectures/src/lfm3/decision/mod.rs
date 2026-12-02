@@ -17,6 +17,7 @@ pub mod execution;
 pub(crate) mod gguf;
 pub use gguf::DecisionGgufLayouts;
 mod parsing;
+pub(crate) mod planning;
 mod pointer;
 mod questions;
 mod readout;

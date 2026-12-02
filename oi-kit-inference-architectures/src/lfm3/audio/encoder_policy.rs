@@ -53,6 +53,12 @@ pub struct PreparedAudioEncoder {
 }
 
 impl PreparedAudioEncoder {
+    pub(in crate::lfm3) fn unit_parameters(
+        &self,
+    ) -> (&ExecutionUnitAddressMap, &[Vec<WeightBinding>]) {
+        (&self.invocations, &self.units)
+    }
+
     pub(in crate::lfm3::audio) fn parameter_bytes(
         &self,
         residency: oi_kit_inference_runtime::LayerWeightResidency,
