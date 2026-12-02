@@ -579,8 +579,10 @@ Cold and loaded generation forecasts share the selected execution pool’s stagi
 estimate for layerwise, disk-streamed and independently cached expert weights.
 It covers concurrent ordinary materializations, one expert acquisition and
 compact-bank buffers. Fully resident executions with resident experts have zero
-generation staging. Missing recipe or backend workspace facts preserve an unknown
-upper bound, as does unattributed host staging on a separate memory tier.
+generation staging on both the host and the execution device. When generation
+materializes weights on a discrete GPU, the execution-pool estimate leaves
+host transfer scratch unattributed. Missing recipe or backend workspace facts
+also leave the execution-pool upper bound unknown.
 
 `ForecastCalibration::default()` is the single library-owned source for the
 score-matrix fallback, copy-state cache update, one-set-per-layer plus 25 percent

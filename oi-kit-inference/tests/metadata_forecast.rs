@@ -302,6 +302,26 @@ fn supplied_safetensors_headers_match_local_forecasts_without_files() {
             );
             root.close().unwrap();
             let remote = inspect_model_metadata(&metadata, &request, &Mechanisms, MEDIA);
+            let options = GenerationMemoryOptions::new(
+                oi_kit_inference_core::InputTokenCount::text(4),
+                GenerationMemoryPlacement::Separate {
+                    device: "discrete".into(),
+                },
+            );
+            let forecast =
+                forecast_inspected_generation(&remote, &options, &Default::default()).unwrap();
+            let host = forecast
+                .estimate
+                .domains
+                .iter()
+                .find(|domain| {
+                    domain.domain == oi_kit_inference_runtime::memory_estimation::MemoryDomain::Host
+                })
+                .unwrap();
+            assert_eq!(
+                host.generation_peak.upper_bytes.is_some(),
+                layers.is_fully_resident()
+            );
             assert_parity(local, remote);
         }
     }
