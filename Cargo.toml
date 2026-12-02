@@ -47,8 +47,8 @@ oi-kit-inference-gguf = { version = "0.1.0", path = "oi-kit-inference-gguf" }
 safemlx-sys = { version = "0.3.0", path = "safemlx-sys", default-features = false }
 oi-kit-inference-backend-mlx-macros = { version = "0.1.0", path = "oi-kit-inference-backend-mlx-macros" }
 safemlx-internal-macros = { version = "0.2.0", path = "safemlx-internal-macros" }
-oi-kit-inference = { version = "0.1.0", path = "oi-kit-inference", default-features = false }
-oi-kit-inference-core = { version = "0.1.0", path = "oi-kit-inference-core" }
+oi-kit-inference = { version = "0.1.1", path = "oi-kit-inference", default-features = false }
+oi-kit-inference-core = { version = "0.1.1", path = "oi-kit-inference-core" }
 oi-kit-inference-text = { version = "0.1.0", path = "oi-kit-inference-text", default-features = false }
 oi-kit-inference-checkpoint = { version = "0.1.0", path = "oi-kit-inference-checkpoint" }
 oi-kit-inference-nn = { version = "0.1.0", path = "oi-kit-inference-nn", default-features = false }
@@ -56,7 +56,7 @@ oi-kit-inference-nn-macros = { version = "0.1.0", path = "oi-kit-inference-nn-ma
 oi-kit-inference-backend-mlx = { version = "0.1.0", path = "oi-kit-inference-backend-mlx", default-features = false }
 oi-kit-inference-backend-candle = { version = "0.1.0", path = "oi-kit-inference-backend-candle", default-features = false }
 oi-kit-inference-runtime = { version = "0.1.0", path = "oi-kit-inference-runtime" }
-oi-kit-inference-architectures = { version = "0.1.0", path = "oi-kit-inference-architectures" }
+oi-kit-inference-architectures = { version = "0.1.1", path = "oi-kit-inference-architectures" }
 oi-kit-inference-codec = { version = "0.1.0", path = "oi-kit-inference-codec", default-features = false }
 oi-kit-inference-media = { version = "0.1.0", path = "oi-kit-inference-media", default-features = false }
 oi-kit-inference-evaluation = { version = "0.1.0", path = "oi-kit-inference-evaluation" }
