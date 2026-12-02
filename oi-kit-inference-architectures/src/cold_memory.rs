@@ -452,9 +452,13 @@ pub fn inspected_generation_memory_request_for_target(
                 resident_parameters: MemoryBytes::exact(host_parameters),
                 already_resident_bytes: 0,
                 retained_input: MemoryBytes::exact(token_bytes),
-                staging: MemoryBytes::unknown(
-                    "host-side native conversion and transfer scratch is not separately attributed",
-                ),
+                staging: if execution.materializes_during_generation() {
+                    MemoryBytes::unknown(
+                        "host-side transfer and materialization scratch is not separately attributed",
+                    )
+                } else {
+                    MemoryBytes::exact(0)
+                },
                 backend_overhead: MemoryBytes::exact(0),
                 loading_peak: host_loading,
                 executions: Vec::new(),
