@@ -335,33 +335,16 @@ pub fn inspected_generation_memory_request_for_target(
         workspace = None;
         execution_topology = None;
     }
-    let fully_resident = matches!(text.residency(), LayerWeightResidency::FullyResident);
-    let mut staging = if fully_resident {
-        MemoryBytes::exact(0)
-    } else {
-        MemoryBytes::unknown("native transfer and recipe staging is unavailable")
-    };
+    let staging = geometry
+        .generation_staging
+        .unwrap_or_else(|| MemoryBytes::exact(0));
     let mut loading_peak = MemoryBytes::unknown("loading/conversion overlap is unavailable");
     if let (Some(parameters), Some(stored), Some(materialization)) = (
         total,
         resources.stored_tensor_bytes.value(),
         selected.memory_materialization_workspace().value(),
     ) {
-        let native = mul(
-            materialization.ordinary_native_peak_bytes,
-            materialization.ordinary_materializations as u64,
-        )?;
-        let scratch = add(
-            add(native, materialization.expert_member_native_peak_bytes)?,
-            materialization.compact_bank_bytes,
-        )?;
-        if !fully_resident || cache.is_some() {
-            staging = MemoryBytes::estimated(
-                0,
-                scratch,
-                "overlapping selected materialization and transfer buffers",
-            );
-        }
+        let scratch = materialization.concurrent_workspace_bytes()?;
         let conversion = scratch
             .max(materialization.conversion_workspace_bytes)
             .max(materialization.ordinary_recipe_peak_bytes)

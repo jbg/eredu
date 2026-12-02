@@ -125,6 +125,22 @@ pub fn selected_generation_memory_geometry(
                     CapabilityError::Observation("selected floating state dtype unavailable".into())
                 })?
                 .bytes(),
+            generation_staging: if execution.materializes_during_generation() {
+                use oi_kit_inference_core::Observed;
+                use oi_kit_inference_runtime::memory_estimation::MemoryBytes;
+                Some(match &execution.materialization_workspace {
+                    Observed::Available { value, .. } => MemoryBytes::estimated(
+                        0,
+                        value.concurrent_workspace_bytes()?,
+                        "overlapping selected materialization and transfer buffers",
+                    ),
+                    Observed::Unavailable { reason } | Observed::Unsupported { reason } => {
+                        MemoryBytes::unknown(reason)
+                    }
+                })
+            } else {
+                None
+            },
             fully_resident: matches!(
                 text.residency(),
                 oi_kit_inference_runtime::LayerWeightResidency::FullyResident

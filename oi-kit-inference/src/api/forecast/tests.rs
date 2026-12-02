@@ -47,6 +47,7 @@ fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
                 mixed_precision_parameter_bytes: Some(1024),
             }),
             scalar_bytes: NonZeroU8::new(2).unwrap(),
+            generation_staging: None,
             fully_resident: true,
             assumptions: vec![],
         },

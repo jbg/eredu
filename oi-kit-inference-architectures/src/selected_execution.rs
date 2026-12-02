@@ -304,6 +304,8 @@ pub trait SelectedExecutionDispatcher: Sized {
 /// the selection after admission.
 #[derive(Debug, Clone)]
 pub struct SelectedExecution {
+    pub(crate) materialization_workspace:
+        oi_kit_inference_core::Observed<oi_kit_inference_core::ParameterMaterializationWorkspace>,
     kind: Box<SelectedExecutionKind>,
     authored_projection: Option<Arc<SelectedQwen4Construction>>,
     pub(crate) vl_rank: Option<crate::lfm3::vision::SelectedVlRankPlacement>,
@@ -581,70 +583,42 @@ impl SelectedExecution {
         }
     }
 
-    pub(crate) fn replicated(selected: SelectedReplicatedTextRealization) -> Self {
+    fn new(kind: SelectedExecutionKind) -> Self {
         Self {
-            kind: Box::new(SelectedExecutionKind::Replicated(selected)),
+            kind: Box::new(kind),
+            materialization_workspace: oi_kit_inference_core::Observed::unavailable(
+                "materialization workspace has not been projected",
+            ),
             gated_delta_scan: None,
             input_score_attention_workspace: None,
             authored_projection: None,
             vl_rank: None,
             prediction_parameters: None,
         }
+    }
+
+    pub(crate) fn replicated(selected: SelectedReplicatedTextRealization) -> Self {
+        Self::new(SelectedExecutionKind::Replicated(selected))
     }
 
     pub(crate) fn routed(selected: SelectedRoutedTextRealization) -> Self {
-        Self {
-            kind: Box::new(SelectedExecutionKind::Routed(selected)),
-            gated_delta_scan: None,
-            input_score_attention_workspace: None,
-            authored_projection: None,
-            vl_rank: None,
-            prediction_parameters: None,
-        }
+        Self::new(SelectedExecutionKind::Routed(selected))
     }
 
     pub(crate) fn composite(selected: SelectedCompositeTextRealization) -> Self {
-        Self {
-            kind: Box::new(SelectedExecutionKind::Composite(selected)),
-            gated_delta_scan: None,
-            input_score_attention_workspace: None,
-            authored_projection: None,
-            vl_rank: None,
-            prediction_parameters: None,
-        }
+        Self::new(SelectedExecutionKind::Composite(selected))
     }
 
     pub(crate) fn partitioned_dense(selected: SelectedDensePartitionedExecution) -> Self {
-        Self {
-            kind: Box::new(SelectedExecutionKind::PartitionedDense(selected)),
-            gated_delta_scan: None,
-            input_score_attention_workspace: None,
-            authored_projection: None,
-            vl_rank: None,
-            prediction_parameters: None,
-        }
+        Self::new(SelectedExecutionKind::PartitionedDense(selected))
     }
 
     pub(crate) fn partitioned_routed(selected: SelectedRoutedPartitionedExecution) -> Self {
-        Self {
-            kind: Box::new(SelectedExecutionKind::PartitionedRouted(selected)),
-            gated_delta_scan: None,
-            input_score_attention_workspace: None,
-            authored_projection: None,
-            vl_rank: None,
-            prediction_parameters: None,
-        }
+        Self::new(SelectedExecutionKind::PartitionedRouted(selected))
     }
 
     pub(crate) fn partitioned_composite(selected: SelectedCompositePartitionedExecution) -> Self {
-        Self {
-            kind: Box::new(SelectedExecutionKind::PartitionedComposite(selected)),
-            gated_delta_scan: None,
-            input_score_attention_workspace: None,
-            authored_projection: None,
-            vl_rank: None,
-            prediction_parameters: None,
-        }
+        Self::new(SelectedExecutionKind::PartitionedComposite(selected))
     }
 
     pub(crate) fn ordinary(selected: SelectedOrdinaryExecution) -> Self {
@@ -790,6 +764,16 @@ impl SelectedExecution {
             bank_targets.extend(prediction.routed_parameters());
         }
         (bank_targets, excluded)
+    }
+
+    pub(crate) fn materializes_during_generation(&self) -> bool {
+        !self.text_realization().residency().is_fully_resident()
+            || self.routed_realization().is_some_and(|routed| {
+                matches!(
+                    routed.bank_residency(),
+                    ParameterBankResidency::IndependentCache(_)
+                )
+            })
     }
 
     pub(crate) fn routed_realization(&self) -> Option<&SelectedRoutedTextRealization> {
@@ -1295,7 +1279,7 @@ pub struct SelectedPreparation {
     qwen4_construction: Option<Arc<SelectedQwen4Construction>>,
     retained_architecture: Option<crate::processor_plan::ArtifactArchitecturePlan>,
     admission_token: ArtifactAdmissionToken,
-    execution: SelectedExecution,
+    pub(super) execution: SelectedExecution,
     admission: PreparationAdmission,
     prediction_extension: Option<PredictionExtensionPlan>,
     prediction_realization: Option<SelectedSpeculativeRealization>,

@@ -15,7 +15,7 @@ use crate::{
         GgufMediaProjectorRequirement,
     },
     preparation_selection::{
-        select_preparation, PreparationMechanismProvider, PreparationSelectionError,
+        select_cached_preparation, PreparationMechanismProvider, PreparationSelectionError,
     },
     prepared_sources::{prepare_model_sources, PreparedModelSources, PreparedModelSourcesError},
     processor_plan::ArtifactArchitecturePlan,
@@ -27,8 +27,6 @@ use crate::{
 pub struct SelectedModelInspection {
     inspection: ArtifactInspection<ArtifactArchitecturePlan>,
     preparation: SelectedPreparation,
-    memory_materialization_workspace:
-        oi_kit_inference_core::Observed<oi_kit_inference_core::ParameterMaterializationWorkspace>,
 }
 
 impl SelectedModelInspection {
@@ -47,7 +45,7 @@ impl SelectedModelInspection {
         &self,
     ) -> &oi_kit_inference_core::Observed<oi_kit_inference_core::ParameterMaterializationWorkspace>
     {
-        &self.memory_materialization_workspace
+        &self.preparation.execution().materialization_workspace
     }
 
     /// Consumes both retained inputs for later source preparation and materialization.
@@ -493,8 +491,8 @@ fn inspect_projected_model<P: PreparationMechanismProvider>(
         }
     };
 
-    match select_preparation(&inspection, request, mechanisms) {
-        Ok(preparation) => {
+    match select_cached_preparation(&inspection, request, mechanisms) {
+        Ok(mut preparation) => {
             let inspection = preparation.retained_architecture().map_or_else(
                 || inspection.clone(),
                 |architecture| {
@@ -540,48 +538,16 @@ fn inspect_projected_model<P: PreparationMechanismProvider>(
                 "normalized architecture prediction contract",
             );
             record_parameter_resources(&mut report.resources, preparation.execution());
-            record_rank_resources(
-                &mut report.resources,
-                &inspection,
-                preparation.execution(),
-                mechanisms,
-            );
+            preparation.observe_materialization_workspace(&inspection, mechanisms);
+            record_rank_resources(&mut report.resources, &inspection, preparation.execution());
             record_gguf_media(&mut report, &inspection, media);
             record_media_companions(&mut report, &inspection);
             record_discovery(&mut report, descriptor, Some(&preparation), mechanisms);
-            let memory_materialization_workspace =
-                if let Some(rank) = report.resources.selected_rank.value() {
-                    rank.materialization_workspace.clone()
-                } else if preparation.execution().parallel_topology().is_some() {
-                    oi_kit_inference_core::Observed::unavailable(
-                        "rank-local conversion workspace is not projected for this architecture",
-                    )
-                } else {
-                    let workspace = if let Some(target) = preparation.qwen4_construction() {
-                        target.parameter_materialization_workspace(mechanisms)
-                    } else {
-                        forecast_materialization_workspace(
-                            &inspection,
-                            preparation.execution(),
-                            mechanisms,
-                        )
-                    };
-                    match workspace {
-                        Ok(value) => oi_kit_inference_core::Observed::Available {
-                            value,
-                            kind: oi_kit_inference_core::ObservationKind::Conservative,
-                            source: "selected checkpoint recipes and backend materialization facts"
-                                .into(),
-                        },
-                        Err(reason) => oi_kit_inference_core::Observed::unavailable(reason),
-                    }
-                };
             ModelInspectionOutcome {
                 report,
                 selected: Some(SelectedModelInspection {
                     inspection,
                     preparation,
-                    memory_materialization_workspace,
                 }),
             }
         }
@@ -682,20 +648,49 @@ fn forecast_materialization_workspace(
     Ok(workspace)
 }
 
-fn record_rank_resources(
-    report: &mut oi_kit_inference_core::ModelResourceProfile,
-    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
-    selected: &crate::SelectedExecution,
-    mechanisms: &impl PreparationMechanismProvider,
-) {
-    let plan = inspection.architecture_plan();
-    if !matches!(
+fn projects_rank_resources(plan: &ArtifactArchitecturePlan) -> bool {
+    matches!(
         plan.model_kind(),
         crate::ModelKind::K2Horizon
             | crate::ModelKind::NemotronLabsDiffusion
             | crate::ModelKind::MuseGlimmer
             | crate::ModelKind::MuseSpark
+    )
+}
+
+impl SelectedPreparation {
+    pub(crate) fn observe_materialization_workspace(
+        &mut self,
+        inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+        mechanisms: &impl PreparationMechanismProvider,
     ) {
+        use oi_kit_inference_core::Observed;
+        let workspace = if self.execution().parallel_topology().is_some()
+            && !projects_rank_resources(inspection.architecture_plan())
+        {
+            Err("rank-local conversion workspace is not projected for this architecture".into())
+        } else if let Some(target) = self.qwen4_construction() {
+            target.parameter_materialization_workspace(mechanisms)
+        } else {
+            forecast_materialization_workspace(inspection, self.execution(), mechanisms)
+        };
+        self.execution.materialization_workspace = match workspace {
+            Ok(value) => Observed::Available {
+                value,
+                kind: oi_kit_inference_core::ObservationKind::Conservative,
+                source: "selected checkpoint recipes and backend materialization facts".into(),
+            },
+            Err(reason) => Observed::unavailable(reason),
+        };
+    }
+}
+
+fn record_rank_resources(
+    report: &mut oi_kit_inference_core::ModelResourceProfile,
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    selected: &crate::SelectedExecution,
+) {
+    if !projects_rank_resources(inspection.architecture_plan()) {
         return;
     }
     let project = || -> Result<oi_kit_inference_core::SelectedRankResourceProfile, String> {
@@ -704,7 +699,6 @@ fn record_rank_resources(
             None => selected.parameter_resources().map_err(|e| e.to_string())?,
         };
         let cache_bytes_per_position = selected.rank_attention_cache_bytes_per_position()?;
-        let workspace = forecast_materialization_workspace(inspection, selected, mechanisms);
         Ok(oi_kit_inference_core::SelectedRankResourceProfile {
             topology: selected.parallel_topology(),
             materialized_parameter_bytes: resources.parameter_bytes,
@@ -713,14 +707,7 @@ fn record_rank_resources(
             largest_adjacent_execution_groups_bytes: resources.largest_adjacent_units_bytes,
             expert_parameter_bytes: resources.expert_bytes,
             cache_bytes_per_position,
-            materialization_workspace: match workspace {
-                Ok(value) => oi_kit_inference_core::Observed::Available {
-                    value,
-                    kind: oi_kit_inference_core::ObservationKind::Conservative,
-                    source: "live source-recipe values and bounded compact-bank assembly".into(),
-                },
-                Err(error) => oi_kit_inference_core::Observed::unavailable(error),
-            },
+            materialization_workspace: selected.materialization_workspace.clone(),
         })
     };
     report.selected_rank = match project() {

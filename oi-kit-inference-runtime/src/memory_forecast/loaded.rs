@@ -145,10 +145,12 @@ pub fn loaded_generation_request(
             resident_parameters: parameters,
             already_resident_bytes,
             retained_input,
-            staging: if geometry.fully_resident {
-                MemoryBytes::exact(0)
-            } else {
-                MemoryBytes::unknown("bounded transfer and materialization overlap")
+            staging: match &geometry.generation_staging {
+                None => MemoryBytes::exact(0),
+                Some(staging) if executes => staging.clone(),
+                Some(_) => MemoryBytes::unknown(
+                    "host-side transfer and materialization scratch is not separately attributed",
+                ),
             },
             backend_overhead: if executes {
                 overhead.clone()

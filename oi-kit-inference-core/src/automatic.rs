@@ -211,6 +211,19 @@ pub struct ParameterMaterializationWorkspace {
     pub ordinary_materializations: usize,
 }
 
+impl ParameterMaterializationWorkspace {
+    /// Concurrent ordinary buffers plus one expert acquisition and compact bank assembly.
+    pub fn concurrent_workspace_bytes(&self) -> Result<u64, crate::CapabilityError> {
+        self.ordinary_native_peak_bytes
+            .checked_mul(self.ordinary_materializations as u64)
+            .and_then(|bytes| bytes.checked_add(self.expert_member_native_peak_bytes))
+            .and_then(|bytes| bytes.checked_add(self.compact_bank_bytes))
+            .ok_or(crate::CapabilityError::ArithmeticOverflow {
+                operation: "concurrent parameter materialization workspace",
+            })
+    }
+}
+
 impl ModelResourceProfile {
     /// Creates an explicitly unmeasured resource profile.
     pub fn unmeasured(path: PathBuf, artifact_format: ArtifactFormat) -> Self {

@@ -573,8 +573,14 @@ exclude completed loading and deduct only declared resident parameter backing
 from additional memory, never the process-global active allocator counter. Fresh
 requests should start from reset state. The MLX adapter detects nonempty or
 unavailable state and leaves a **fresh-request** forecast unbounded rather than
-silently forecasting an empty cache. Use the continuation API for an active run. Prepared media, bounded transfers and unprojected
-families likewise retain explicit unknowns.
+silently forecasting an empty cache. Use the continuation API for an active run.
+
+Cold and loaded generation forecasts share the selected execution pool’s staging
+estimate for layerwise, disk-streamed and independently cached expert weights.
+It covers concurrent ordinary materializations, one expert acquisition and
+compact-bank buffers. Fully resident executions with resident experts have zero
+generation staging. Missing recipe or backend workspace facts preserve an unknown
+upper bound, as does unattributed host staging on a separate memory tier.
 
 `ForecastCalibration::default()` is the single library-owned source for the
 score-matrix fallback, copy-state cache update, one-set-per-layer plus 25 percent
