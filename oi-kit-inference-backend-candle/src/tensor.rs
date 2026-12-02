@@ -1,6 +1,7 @@
 use crate::{cache::backing::CandleValue, CandleContext};
 use candle_core::{DType, Tensor as NativeTensor};
 use oi_kit_inference_nn::{
+    operation_geometry::{InverseRealFftGeometry, RealFftGeometry},
     AttentionMask, Error, Index, LayerNormalizationArithmetic, PadMode, RotaryArithmetic, Tensor,
     TensorElementType,
 };
@@ -655,7 +656,9 @@ impl Tensor for CandleTensor {
     }
 
     fn rfft(&self, length: i32, axis: i32, context: &CandleContext) -> Result<(Self, Self), Error> {
-        crate::spectral::forward(self, length, axis, context)
+        RealFftGeometry::new(self.shape(), length, axis)?;
+        validate_fft_devices(&[self], context)?;
+        oi_kit_inference_nn::host_fft::rfft(self, length, axis, context)
     }
 
     fn host_rfft(
@@ -674,7 +677,9 @@ impl Tensor for CandleTensor {
         axis: i32,
         context: &CandleContext,
     ) -> Result<Self, Error> {
-        crate::spectral::inverse(real, imaginary, length, axis, context)
+        InverseRealFftGeometry::new(real.shape(), imaginary.shape(), length, axis)?;
+        validate_fft_devices(&[real, imaginary], context)?;
+        oi_kit_inference_nn::host_fft::irfft(real, imaginary, length, axis, context)
     }
 
     fn sin_cos(&self, _: &CandleContext) -> Result<(Self, Self), Error> {
@@ -1806,4 +1811,19 @@ impl oi_kit_inference_core::execution_control::SnapshotValue for CandleTensor {
         }
         copy
     }
+}
+
+/// Checks the context of each transform operand in order, stopping at the
+/// first operand that is not F32 so that the shared transform reports its
+/// element type: each operand's element type precedes its context.
+fn validate_fft_devices(tensors: &[&CandleTensor], context: &CandleContext) -> Result<(), Error> {
+    for tensor in tensors {
+        if tensor.element_type() != Some(TensorElementType::F32) {
+            break;
+        }
+        context
+            .validate_tensor_device(tensor)
+            .map_err(Error::from)?;
+    }
+    Ok(())
 }

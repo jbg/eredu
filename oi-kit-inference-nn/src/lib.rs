@@ -74,6 +74,9 @@ pub use grouped_units::{GroupedUnitBatch, GroupedUnitError, GroupedUnitObserver}
 pub use linear_rows::LinearRowLayout;
 /// Portable additive attention masks.
 pub mod attention_mask;
+/// Host F32 real FFT for tensor backends without a native transform.
+#[cfg(feature = "host-fft")]
+pub mod host_fft;
 /// Separate low-rank projection deltas over an immutable base projection.
 pub mod low_rank;
 /// Logical and implementation memory descriptions for reusable mechanisms.

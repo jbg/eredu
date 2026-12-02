@@ -157,6 +157,8 @@ it.
   enabled backend, not backend ownership of media semantics.
 - `oi-kit-inference-nn` and `oi-kit-inference-codec` expose no concrete-backend features, including
   under `--all-features`. MLX implementations belong in `oi-kit-inference-backend-mlx`.
+  The optional `host-fft` feature of `oi-kit-inference-nn` enables a host-library
+  F32 real FFT for tensor backends without a native transform.
 - `oi-kit-inference-media` keeps image and audio dependencies optional. Consumers forward
   only the host-media features they need.
 - Model-family features, when introduced, default to the full family set in

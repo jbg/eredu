@@ -33,7 +33,6 @@ mod recurrent;
 mod residency;
 mod rows;
 mod sampling;
-mod spectral;
 mod tensor;
 mod text;
 mod text_native;

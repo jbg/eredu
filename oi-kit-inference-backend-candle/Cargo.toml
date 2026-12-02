@@ -23,14 +23,13 @@ audio = []
 [dependencies]
 candle-core = { version = "0.11", default-features = false }
 candle-nn = { version = "0.11", default-features = false }
-oi-kit-inference-nn.workspace = true
+oi-kit-inference-nn = { workspace = true, features = ["host-fft"] }
 oi-kit-inference-checkpoint.workspace = true
 oi-kit-inference-gguf.workspace = true
 oi-kit-inference-core.workspace = true
 thiserror.workspace = true
 half.workspace = true
 rayon = "1"
-rustfft = "6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 candle-metal-kernels = { version = "0.11", optional = true }
