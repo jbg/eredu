@@ -14,7 +14,7 @@ def prune(root: Path, limit: int) -> int:
     if limit < 0:
         raise ValueError("cache limit must be nonnegative")
     for directory in list(root.rglob("incremental")) + list(root.rglob("package")):
-        if directory.is_dir():
+        if directory.is_dir() and "build" not in directory.relative_to(root).parts:
             shutil.rmtree(directory)
     files = [path for path in root.rglob("*") if path.is_file() and not path.is_symlink()]
     sizes = {path: path.stat().st_size for path in files}
@@ -23,15 +23,28 @@ def prune(root: Path, limit: int) -> int:
     # executables belong together. File-by-file eviction can strand a costly
     # binary by removing its tiny fingerprint, forcing a full recompilation.
     units: dict[tuple, list[Path]] = {}
+    build_dirs: dict[tuple, Path] = {}
     for path in files:
         relative = path.relative_to(root)
+        if relative == Path("CACHEDIR.TAG"):
+            continue
         key = (str(relative),)
         for position, part in enumerate(relative.parts):
+            if part == "build" and len(relative.parts) > position + 3:
+                # Cargo's split layout stores the entire unit, including its
+                # fingerprint and generated native sources, under crate/hash.
+                unit_hash = relative.parts[position + 2]
+                if re.fullmatch(r"[0-9a-f]{16}", unit_hash):
+                    key = (*relative.parts[:position], unit_hash)
+                    build_dirs[key] = root.joinpath(*relative.parts[:position + 3])
+                    break
             match = re.search(r"-([0-9a-f]{16})(?:\.|$)", part)
             if match:
                 # deps, .fingerprint, build and examples share their profile
                 # directory but use different names for the same unit hash.
                 key = (*relative.parts[:max(0, position - 1)], match[1])
+                if position and relative.parts[position - 1] == "build":
+                    build_dirs[key] = root.joinpath(*relative.parts[:position + 1])
                 break
         units.setdefault(key, []).append(path)
 
@@ -45,12 +58,15 @@ def prune(root: Path, limit: int) -> int:
                 max(p.stat().st_mtime_ns for p in paths))
 
     removed = 0
-    for paths in sorted(units.values(), key=priority):
+    for key in sorted(units, key=lambda key: priority(units[key])):
         if total <= limit:
             break
-        for path in paths:
+        for path in units[key]:
             total -= sizes[path]
             path.unlink()
+        # Meson treats even an empty restored subproject directory as populated.
+        if key in build_dirs:
+            shutil.rmtree(build_dirs[key])
         removed += 1
     print(f"Rust snapshot: {sum(sizes.values())} -> {total} bytes; evicted {removed} complete units")
     return total
@@ -62,7 +78,7 @@ def expired(caches: list[dict], limit: int) -> list[int]:
     remove = []
     for cache in sorted(caches, key=lambda c: c["created_at"], reverse=True):
         key = cache["key"]
-        if not key.startswith(("rust-v2-", "rust-v3-", "rust-v4-")):
+        if not key.startswith(("rust-v2-", "rust-v3-", "rust-v4-", "rust-v5-")):
             continue
         configuration = key.split("--", 1)[0].split("-", 2)[2]
         size = cache["size_in_bytes"]
