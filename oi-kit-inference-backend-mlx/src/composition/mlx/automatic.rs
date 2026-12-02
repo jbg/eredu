@@ -35,6 +35,14 @@ impl oi_kit_inference_core::preparation::BackendInspection for MlxBackendFactory
         Ok(true)
     }
 
+    fn initial_allocator_cache_facts(
+        &self,
+    ) -> Result<Option<oi_kit_inference_core::capability::InitialAllocatorCacheFacts>, BackendFailure>
+    {
+        use oi_kit_inference_core::capability::NativeAllocatorCacheDefaults;
+        crate::MlxAllocatorCacheDefaults.initial_cache_facts()
+    }
+
     fn proposed_allocator_cache_limit(&self, bytes: u64) -> Result<u64, BackendFailure> {
         native_cache_limit(bytes)?;
         Ok(bytes)

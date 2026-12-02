@@ -122,6 +122,34 @@ pub(crate) fn catalog(
         })
         .clone()
 }
+/// Workspace recipes consume the same logical expert views as construction.
+pub(crate) fn materialization_catalog(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+) -> Result<(Arc<ArtifactRecipeCatalog>, u64), ReplicatedTextRequirementsError> {
+    let physical = catalog(inspection)?;
+    let declarations = crate::artifact_preparation::source_declarations(inspection)?;
+    let mut views = Vec::<Arc<dyn ColdCatalog>>::new();
+    let mut scratch = 0;
+    for projection in declarations.expert_projections() {
+        scratch = scratch.max(projection.member_workspace_bytes().map_err(|error| {
+            ReplicatedTextRequirementsError::InvalidArtifact(error.to_string())
+        })?);
+        views.push(projection.clone());
+    }
+    if views.is_empty() {
+        return Ok((physical, 0));
+    }
+    views.push(physical);
+    Ok((
+        Arc::new(ArtifactRecipeCatalog {
+            source: Arc::new(CompositeInspectionCatalog(views)),
+            allowed_keys: None,
+            recipes: Default::default(),
+        }),
+        scratch,
+    ))
+}
+
 /// Target recipes cannot name an additive predictor's admitted tensors.
 pub(crate) fn target_catalog(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,

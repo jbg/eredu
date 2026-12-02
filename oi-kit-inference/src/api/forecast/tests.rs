@@ -41,6 +41,7 @@ fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
                 key_value_width: 4,
                 query_heads: 4,
                 vocabulary_size: 32,
+                relative_routing: None,
                 gated_convolution: None,
                 input_score_attention: None,
                 mixed_precision_parameter_bytes: Some(1024),

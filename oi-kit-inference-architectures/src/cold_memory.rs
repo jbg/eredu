@@ -607,10 +607,39 @@ impl GenerationMemoryOptions {
 }
 
 fn observed_allocator_overhead(backend: &impl BackendInspection) -> MemoryBytes {
-    match backend.allocator_observation() {
-        Ok(observation) => {
-            ForecastCalibration::default().allocator_overhead_from_observation(observation)
+    let mut observation = match backend.allocator_observation() {
+        Ok(value) => value,
+        Err(error) => {
+            return MemoryBytes::unknown(format!("allocator-cache observation failed: {error}"))
         }
-        Err(error) => MemoryBytes::unknown(format!("allocator-cache observation failed: {error}")),
+    };
+    let calibration = ForecastCalibration::default();
+    let policy = observation
+        .as_mut()
+        .and_then(|obs| obs.cache_policy.as_mut());
+    if let Some(policy) = policy
+        .filter(|p| p.source == oi_kit_inference_core::AllocatorCachePolicySource::NativeDefault)
+    {
+        match backend.initial_allocator_cache_facts() {
+            Ok(Some(facts)) => {
+                let ceiling =
+                    oi_kit_inference_runtime::automatic_support::default_allocator_cache_bytes(
+                        facts.available_memory_bytes,
+                    );
+                policy.limit_bytes = policy.limit_bytes.min(ceiling);
+                let mut overhead = calibration.allocator_overhead_from_observation(observation);
+                overhead
+                    .detail
+                    .push_str("; projected managed ceiling at model load");
+                return overhead;
+            }
+            Err(error) => {
+                return MemoryBytes::unknown(format!(
+                    "load-time allocator cache observation failed: {error}"
+                ))
+            }
+            Ok(None) => {}
+        }
     }
+    calibration.allocator_overhead_from_observation(observation)
 }

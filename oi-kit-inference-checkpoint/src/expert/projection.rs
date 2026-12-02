@@ -523,6 +523,24 @@ impl ExpertSourceProjection {
         })
     }
 
+    /// Largest per-member scratch while producing a projected lease. Packed views
+    /// forward the physical lease. Conversion holds at most one member's source,
+    /// F32 values and encoded output alongside the accumulating result lease.
+    pub fn member_workspace_bytes(&self) -> Result<u64, StoreError> {
+        self.projections
+            .values()
+            .filter(|p| !matches!(p.encoding, ExpertProjectionEncoding::Packed { .. }))
+            .map(|p| {
+                (p.rows as u64)
+                    .checked_mul(p.columns as u64)
+                    .and_then(|elements| elements.checked_mul(16))
+                    .ok_or_else(|| StoreError::Overflow {
+                        context: "projected expert member workspace".into(),
+                    })
+            })
+            .try_fold(0, |largest, bytes| Ok(largest.max(bytes?)))
+    }
+
     /// Binds only the declared raw inputs and rejects any change in metadata or provenance.
     pub fn bind(
         self: &Arc<Self>,

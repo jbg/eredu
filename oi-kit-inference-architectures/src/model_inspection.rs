@@ -549,36 +549,33 @@ fn inspect_projected_model<P: PreparationMechanismProvider>(
             record_gguf_media(&mut report, &inspection, media);
             record_media_companions(&mut report, &inspection);
             record_discovery(&mut report, descriptor, Some(&preparation), mechanisms);
-            let memory_materialization_workspace = if let Some(rank) =
-                report.resources.selected_rank.value()
-            {
-                rank.materialization_workspace.clone()
-            } else if preparation.execution().parallel_topology().is_some() {
-                oi_kit_inference_core::Observed::unavailable(
-                    "rank-local conversion workspace is not projected for this architecture",
-                )
-            } else {
-                let workspace = if let Some(target) = preparation.qwen4_construction() {
-                    target.parameter_materialization_workspace(mechanisms)
+            let memory_materialization_workspace =
+                if let Some(rank) = report.resources.selected_rank.value() {
+                    rank.materialization_workspace.clone()
+                } else if preparation.execution().parallel_topology().is_some() {
+                    oi_kit_inference_core::Observed::unavailable(
+                        "rank-local conversion workspace is not projected for this architecture",
+                    )
                 } else {
-                    crate::replicated_text::artifact::catalog(&inspection)
-                        .map_err(|error| error.to_string())
-                        .and_then(|source| {
-                            preparation
-                                .execution()
-                                .parameter_materialization_workspace(source.as_ref(), mechanisms)
-                        })
+                    let workspace = if let Some(target) = preparation.qwen4_construction() {
+                        target.parameter_materialization_workspace(mechanisms)
+                    } else {
+                        forecast_materialization_workspace(
+                            &inspection,
+                            preparation.execution(),
+                            mechanisms,
+                        )
+                    };
+                    match workspace {
+                        Ok(value) => oi_kit_inference_core::Observed::Available {
+                            value,
+                            kind: oi_kit_inference_core::ObservationKind::Conservative,
+                            source: "selected checkpoint recipes and backend materialization facts"
+                                .into(),
+                        },
+                        Err(reason) => oi_kit_inference_core::Observed::unavailable(reason),
+                    }
                 };
-                match workspace {
-                    Ok(value) => oi_kit_inference_core::Observed::Available {
-                        value,
-                        kind: oi_kit_inference_core::ObservationKind::Conservative,
-                        source: "selected checkpoint recipes and backend materialization facts"
-                            .into(),
-                    },
-                    Err(reason) => oi_kit_inference_core::Observed::unavailable(reason),
-                }
-            };
             ModelInspectionOutcome {
                 report,
                 selected: Some(SelectedModelInspection {
@@ -664,6 +661,27 @@ fn record_parameter_resources(
     }
 }
 
+fn forecast_materialization_workspace(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    selected: &crate::SelectedExecution,
+    mechanisms: &impl PreparationMechanismProvider,
+) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
+    let (catalog, scratch) = crate::replicated_text::artifact::materialization_catalog(inspection)
+        .map_err(|error| error.to_string())?;
+    let mut workspace =
+        selected.parameter_materialization_workspace(catalog.as_ref(), mechanisms)?;
+    let peak = match selected.routed_realization().map(|r| r.bank_residency()) {
+        Some(oi_kit_inference_runtime::ParameterBankResidency::IndependentCache(_)) => {
+            &mut workspace.expert_member_native_peak_bytes
+        }
+        _ => &mut workspace.ordinary_native_peak_bytes,
+    };
+    *peak = peak
+        .checked_add(scratch)
+        .ok_or("expert source workspace overflow")?;
+    Ok(workspace)
+}
+
 fn record_rank_resources(
     report: &mut oi_kit_inference_core::ModelResourceProfile,
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
@@ -686,9 +704,7 @@ fn record_rank_resources(
             None => selected.parameter_resources().map_err(|e| e.to_string())?,
         };
         let cache_bytes_per_position = selected.rank_attention_cache_bytes_per_position()?;
-        let source =
-            crate::replicated_text::artifact::catalog(inspection).map_err(|e| e.to_string())?;
-        let workspace = selected.parameter_materialization_workspace(source.as_ref(), mechanisms);
+        let workspace = forecast_materialization_workspace(inspection, selected, mechanisms);
         Ok(oi_kit_inference_core::SelectedRankResourceProfile {
             topology: selected.parallel_topology(),
             materialized_parameter_bytes: resources.parameter_bytes,

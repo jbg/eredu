@@ -43,6 +43,7 @@ fn request() -> GenerationMemoryRequest {
                     key_value_width: 8,
                     query_heads: 4,
                     vocabulary_size: 128,
+                    relative_routing: None,
                     gated_convolution: None,
                     input_score_attention: None,
                     mixed_precision_parameter_bytes: None,

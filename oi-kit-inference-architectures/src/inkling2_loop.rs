@@ -528,6 +528,51 @@ pub(crate) fn draft_plan(
 }
 
 impl Text {
+    pub(crate) fn workspace_geometry(
+        &self,
+    ) -> Result<
+        oi_kit_inference_runtime::memory_estimation::WorkspaceGeometry,
+        oi_kit_inference_core::CapabilityError,
+    > {
+        use oi_kit_inference_runtime::memory_estimation::{
+            RelativeRoutingWorkspace, WorkspaceGeometry,
+        };
+        let visits = self
+            .schedule()
+            .map_err(|error| {
+                oi_kit_inference_core::CapabilityError::Observation(error.to_string())
+            })?
+            .logical_count();
+        let width = |heads: usize, dim: usize| {
+            (heads as u64).checked_mul(dim as u64).ok_or(
+                oi_kit_inference_core::CapabilityError::ArithmeticOverflow {
+                    operation: "relative attention feature width",
+                },
+            )
+        };
+        Ok(WorkspaceGeometry {
+            hidden_size: self.hidden_size as u64,
+            intermediate_size: self.intermediate_size as u64,
+            query_width: width(self.num_attention_heads, self.head_dim)?
+                .max(width(self.swa_num_attention_heads, self.swa_head_dim)?),
+            key_value_width: width(self.num_key_value_heads, self.head_dim)?
+                .max(width(self.swa_num_key_value_heads, self.swa_head_dim)?),
+            query_heads: self.num_attention_heads.max(self.swa_num_attention_heads) as u64,
+            vocabulary_size: self.vocab_size as u64,
+            relative_routing: Some(RelativeRoutingWorkspace {
+                profile_extent: self.rel_extent as u64,
+                relative_width: self.d_rel as u64,
+                expert_count: self.n_routed_experts as u64,
+                routes: self.num_experts_per_tok as u64,
+                kernel_size: self.sconv_kernel_size as u64,
+                residual_rows: visits.div_ceil(self.n_layers_per_attn_res_block) as u64 + 1,
+            }),
+            input_score_attention: None,
+            mixed_precision_parameter_bytes: None,
+            gated_convolution: None,
+        })
+    }
+
     /// The full-width dot order is required by BF16 and by the ordered packed
     /// expert kernels. Cutting their reduction dimension changes rounding
     /// before subsequent routing and activation quantization.

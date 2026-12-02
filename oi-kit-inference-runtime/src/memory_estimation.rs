@@ -107,7 +107,7 @@ impl MemoryBytes {
 
 pub use oi_kit_inference_core::capability::MemoryDomain;
 
-/// Compatibility input for serialized aggregate decoder forecasts.
+/// Aggregate workspace geometry for forecasts expressed in token rows and attention scores.
 ///
 /// Current preparation supplies [`crate::execution_topology::TextExecutionTopology`]
 /// from ordinary module construction. Existing aggregate-only records preserve
@@ -127,6 +127,9 @@ pub struct WorkspaceGeometry {
     pub query_heads: u64,
     /// Local vocabulary projection width, including any gathered result.
     pub vocabulary_size: u64,
+    /// Relative score profiles, routed expert rows and causal convolutions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relative_routing: Option<RelativeRoutingWorkspace>,
     /// Additional gated causal depthwise-convolution workspace, when scheduled.
     /// Absent in legacy dense-attention records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +141,23 @@ pub struct WorkspaceGeometry {
     /// execution. Persistent parameters remain separately charged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mixed_precision_parameter_bytes: Option<u64>,
+}
+
+/// Row geometry of a routed decoder with learned relative attention.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelativeRoutingWorkspace {
+    /// Learned distance profile entries and projection channels per query head.
+    pub profile_extent: u64,
+    /// Relative feature channels per head before projection.
+    pub relative_width: u64,
+    /// Available expert scores per token.
+    pub expert_count: u64,
+    /// Selected gated products per row.
+    pub routes: u64,
+    /// Number of taps in each causal convolution.
+    pub kernel_size: u64,
+    /// Largest number of hidden-width residual rows combined at a visit.
+    pub residual_rows: u64,
 }
 
 /// Geometry for a three-way input projection, input/output gates, and causal
@@ -837,6 +857,9 @@ pub(crate) fn memory_uncertainties(
                     }
                 }
             } else if let Some(g) = &execution.workspace {
+                if g.relative_routing.is_some() {
+                    uncertainties.push(format!("{prefix}: relative routed workspace assumes serial visit scratch, FP32 row arithmetic and overlapping linear activations"));
+                }
                 if g.gated_convolution.is_some() {
                     uncertainties.push(format!("{prefix}: gated-convolution calibration v1 includes gated rows, padded input copies, kernel-width scratch and layer overlap; linear upper allows float32 promotion; persistent history is separate"));
                 }

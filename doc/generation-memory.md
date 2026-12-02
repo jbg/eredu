@@ -160,10 +160,13 @@ alignment, replacement copies, mechanism scratch, cached conversions and retaine
 outputs remain unknown; descriptions name missing execution-unit and static-module
 contracts. They are partial for the complete execution and do not independently
 establish a fit verdict or prediction coverage. They contain no
-family-specific forecasting dependencies or calibration constants. Production
-workspace forecasting uses ordinary invocation topology; the legacy aggregate
-workspace input remains supported for existing manually constructed or serialized
-requests.
+family-specific forecasting dependencies or calibration constants. Most decoders supply ordinary invocation topology. Inkling 2 supplies a
+row-based workspace estimate for its looped decoder. Each logical visit has its
+own cache state and linear activations. The estimate budgets one serial visit's
+temporary relative profiles, convolution taps, residual reads and selected expert
+rows, plus score bias and gather indices. Loading uses the prepared expert
+catalog and includes per-member projection scratch. Physical weights shared
+across loop passes have a single resident owner.
 
 
 Neutral tests derive descriptions from ordinary Llama, LFM2, routed Qwen and
@@ -213,8 +216,9 @@ available capacity is compared with **additional** request memory after subtract
 the declared resident portion. `--memory-reserve-bytes` defaults to 256 MiB per
 physical pool for other work and uncertainty. Shared library overhead uses an explicit
 0–64 MiB graph/driver planning interval plus the configured allocator-cache
-limit, separately from this reserve. Without `--allocator-cache-limit-bytes`, reports
-query the allocator's actual current limit. The allowance uses the larger of
+limit, separately from this reserve. Cold model forecasts project the managed
+load-time ceiling when the factory reports an untouched native default. Loaded
+forecasts observe the current limit. The allowance uses the larger of
 that limit and already retained cache, because lowering the limit may defer
 eviction. An explicit cache limit during cold inspection describes the proposed
 policy; reports after loading observe the policy in force. Query failures and
@@ -222,8 +226,7 @@ arithmetic overflow remain explicit unknowns. Native model realization applies
 a ceiling of 1/32 of currently available memory, capped at 8 GiB, to an untouched
 native default, preserving smaller defaults. If available memory is unknown, the
 ceiling is 256 MiB. This is a one-time process policy; later memory pressure does
-not resize the cache. Explicit limits remain authoritative. Pure cold queries still observe
-the current policy; they do not apply runtime configuration. To apply the managed default before a forecast, call
+not resize the cache. Explicit limits remain authoritative. Cold projection leaves the process policy untouched. To initialize the managed default explicitly, call
 `oi_kit_inference_runtime::automatic_support::initialize_allocator_defaults(Some(&oi_kit_inference_backend_mlx::MlxAllocatorCacheDefaults))`. `--allocator-cache-limit-bytes 0` disables allocator-cache retention when desired.
 
 On macOS, the MLX factory’s `discover_hardware` observes available host memory from Mach
