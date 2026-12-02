@@ -792,23 +792,118 @@ impl Default for AutomaticMemoryWorkload {
     }
 }
 
-/// Upper estimates from one admitted candidate and a finite workload.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+/// Cold forecast for one phase in one physical memory pool.
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
+pub struct PlanningMemoryRange {
+    /// Known modeled minimum.
+    pub lower_bytes: u64,
+    /// Modeled maximum when coverage permits one.
+    pub upper_bytes: Option<u64>,
+}
+
+impl PlanningMemoryRange {
+    fn fits(self, budget: u64) -> Option<bool> {
+        if self.lower_bytes > budget {
+            Some(false)
+        } else {
+            self.upper_bytes
+                .filter(|upper| *upper <= budget)
+                .map(|_| true)
+        }
+    }
+
+    fn allows_attempt(self, budget: u64, known_bytes: u64) -> bool {
+        self.fits(budget).unwrap_or_else(|| {
+            // Reserve a further quarter of the post-reserve budget for unmodeled work.
+            self.lower_bytes.max(known_bytes) <= budget - budget.div_ceil(4)
+        })
+    }
+}
+
+impl std::fmt::Display for PlanningMemoryRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.upper_bytes {
+            Some(upper) => write!(f, "{}..{upper} bytes", self.lower_bytes),
+            None => write!(f, "{} bytes to unknown", self.lower_bytes),
+        }
+    }
+}
+
+/// Loading and generation draw on a pool at different times.
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
+pub struct PlanningPoolPeaks {
+    /// Checkpoint preparation and materialization.
+    pub loading: PlanningMemoryRange,
+    /// Prefill and decode for the planning workload.
+    pub generation: PlanningMemoryRange,
+}
+
+impl PlanningPoolPeaks {
+    fn upper(self) -> Option<u64> {
+        Some(self.loading.upper_bytes?.max(self.generation.upper_bytes?))
+    }
+
+    fn fits(self, budget: u64) -> Option<bool> {
+        match (self.loading.fits(budget), self.generation.fits(budget)) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        }
+    }
+}
+
+/// Selected parameter evidence and forecasts from one admitted candidate.
+#[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
 pub struct CandidateMemoryPeaks {
-    /// Maximum of loading and generation in the execution pool.
-    pub execution_bytes: Option<u64>,
-    /// Maximum of loading and generation in a separate host pool, when applicable.
-    pub separate_host_bytes: Option<u64>,
+    /// Pool used by the selected execution device.
+    pub execution: PlanningPoolPeaks,
+    /// Independent host pool, when applicable.
+    pub separate_host: Option<PlanningPoolPeaks>,
+    /// Selected executable weights, including decoded routed banks.
+    pub materialized_bytes: Option<u64>,
+    /// Largest known conversion workspace during loading.
+    pub conversion_bytes: Option<u64>,
     /// Expert weights included in the execution peak under full residency.
     pub resident_expert_bytes: u64,
 }
 
 impl CandidateMemoryPeaks {
     fn fits(self, device: u64, host: u64) -> Option<bool> {
-        if self.separate_host_bytes.is_some_and(|bytes| bytes > host) {
+        match (
+            self.execution.fits(device),
+            self.separate_host
+                .map_or(Some(true), |pool| pool.fits(host)),
+        ) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        }
+    }
+
+    fn allows_resident_attempt(self, device: u64, host: u64) -> bool {
+        let Some(weights) = self.materialized_bytes else {
+            return false;
+        };
+        let Some(loading) = weights.checked_add(self.conversion_bytes.unwrap_or(0)) else {
+            return false;
+        };
+        self.execution.loading.allows_attempt(device, loading)
+            && self.execution.generation.allows_attempt(device, weights)
+            && self.separate_host.is_none_or(|pool| {
+                pool.loading.allows_attempt(host, 0) && pool.generation.allows_attempt(host, 0)
+            })
+    }
+
+    fn bounded_fit(self, device: u64, host: u64) -> Option<bool> {
+        if self.execution.upper().is_some_and(|upper| upper > device)
+            || self
+                .separate_host
+                .and_then(|pool| pool.upper())
+                .is_some_and(|upper| upper > host)
+        {
             return Some(false);
         }
-        self.execution_bytes.map(|bytes| bytes <= device)
+        self.fits(device, host)
     }
 
     fn bounded_experts(
@@ -821,7 +916,8 @@ impl CandidateMemoryPeaks {
             return None;
         }
         let ordinary_peak = self
-            .execution_bytes?
+            .execution
+            .upper()?
             .checked_sub(self.resident_expert_bytes)?;
         let remaining = device.checked_sub(ordinary_peak)?;
         if remaining < 2 {
@@ -829,7 +925,7 @@ impl CandidateMemoryPeaks {
         }
         let scratch = (remaining / 2).min(1 << 30);
         let host_cache = if semantics == HardwareMemorySemantics::SeparateTiers {
-            host.saturating_sub(self.separate_host_bytes?)
+            host.saturating_sub(self.separate_host?.upper()?)
                 .min(self.resident_expert_bytes)
         } else {
             0
@@ -2077,7 +2173,18 @@ impl AutomaticPlanner {
                 host_budget,
             ),
         });
+        let default_weights = observed_u64(&resources.materialized_parameter_bytes);
+        let resident_fits = |peaks: Option<CandidateMemoryPeaks>| {
+            let peaks = peaks.unwrap_or(CandidateMemoryPeaks {
+                materialized_bytes: default_weights,
+                ..Default::default()
+            });
+            peaks
+                .fits(device_budget, host_budget)
+                .unwrap_or_else(|| peaks.allows_resident_attempt(device_budget, host_budget))
+        };
         let mut selected = None;
+        let mut provisional_resident = false;
         for candidate in candidates {
             validate_candidate(&candidate, request)?;
             let mut admission = backend.admit_candidate(&inspection, &candidate)?;
@@ -2092,38 +2199,49 @@ impl AutomaticPlanner {
                     )
                 })
                 .flatten();
-            let fits = peaks
-                .and_then(|peaks| peaks.fits(device_budget, host_budget))
-                .unwrap_or_else(|| match candidate.residency() {
-                    ResidencyPlan::FullyResident => {
-                        // A selected expert model needs evidence about decoded residency.
-                        !peaks.is_some_and(|peaks| peaks.resident_expert_bytes > 0)
-                            && model_bytes.is_some_and(|bytes| bytes <= device_budget)
-                    }
-                    ResidencyPlan::LayerwiseHost {
-                        host_budget_bytes, ..
-                    } => {
-                        let capacity = host_budget_bytes.unwrap_or(host_budget);
-                        model_bytes.is_some_and(|bytes| {
-                            bytes
-                                <= if hardware.physical_memory_semantics
-                                    == HardwareMemorySemantics::Unified
-                                {
-                                    capacity.saturating_mul(2)
-                                } else {
-                                    capacity
-                                }
-                        })
-                    }
-                    ResidencyPlan::DenseDiskStream { .. } => true,
-                });
+            let fit = peaks.and_then(|p| p.fits(device_budget, host_budget));
+            let resident = matches!(candidate.residency(), ResidencyPlan::FullyResident);
+            let fits = if resident {
+                resident_fits(peaks)
+            } else {
+                peaks
+                    .and_then(|p| p.bounded_fit(device_budget, host_budget))
+                    .unwrap_or_else(|| match candidate.residency() {
+                        ResidencyPlan::FullyResident => unreachable!(),
+                        ResidencyPlan::LayerwiseHost {
+                            host_budget_bytes, ..
+                        } => {
+                            let capacity = host_budget_bytes.unwrap_or(host_budget);
+                            model_bytes.is_some_and(|bytes| {
+                                bytes
+                                    <= if hardware.physical_memory_semantics
+                                        == HardwareMemorySemantics::Unified
+                                    {
+                                        capacity.saturating_mul(2)
+                                    } else {
+                                        capacity
+                                    }
+                            })
+                        }
+                        ResidencyPlan::DenseDiskStream { .. } => true,
+                    })
+            };
             if let Some(peaks) = peaks {
+                let bytes = |value: Option<u64>| {
+                    value.map_or_else(|| "unknown".into(), |n| format!("{n} bytes"))
+                };
+                let host = peaks.separate_host.map_or_else(String::new, |p| {
+                    format!(
+                        "; separate host loading {}, generation {}, budget {host_budget} bytes",
+                        p.loading, p.generation
+                    )
+                });
                 entries.push(PlanExplanationEntry {
                     level: PlanExplanationLevel::Decision,
                     code: "candidate_memory_peak".into(),
                     detail: format!(
-                        "{:?}: estimated execution peak {:?} bytes against {device_budget} available bytes after reserve, separate host peak {:?} bytes against {host_budget}",
-                        candidate.residency(), peaks.execution_bytes, peaks.separate_host_bytes,
+                        "{:?}: materialized weights {}, largest conversion workspace {}; loading {}, generation {}, budget {device_budget} bytes{host}",
+                        candidate.residency(), bytes(peaks.materialized_bytes), bytes(peaks.conversion_bytes), peaks.execution.loading, peaks.execution.generation,
                     ),
                 });
             }
@@ -2166,7 +2284,11 @@ impl AutomaticPlanner {
                 admission.supported = false;
                 admission
                     .rejection
-                    .get_or_insert_with(|| "the model exceeds the residency memory budget".into());
+                    .get_or_insert_with(|| if fit == Some(false) {
+                        "the modeled minimum exceeds the residency memory budget".into()
+                    } else {
+                        "uncertain memory peak with insufficient evidence or headroom for this residency".into()
+                    });
             }
             probe_candidate(
                 backend,
@@ -2177,6 +2299,7 @@ impl AutomaticPlanner {
                 &mut resources,
             )?;
             if admission.supported {
+                provisional_resident = resident && fit.is_none();
                 selected = Some(candidate);
                 break;
             }
@@ -2205,6 +2328,9 @@ impl AutomaticPlanner {
         let mut summary = match plan.residency() {
             ResidencyPlan::FullyResident if plan.expert_cache().is_some() => {
                 "selected resident ordinary weights and a bounded expert cache"
+            }
+            ResidencyPlan::FullyResident if provisional_resident => {
+                "selected fully resident execution provisionally with headroom for uncertain peak memory"
             }
             ResidencyPlan::FullyResident => {
                 "selected fully resident execution for the lowest expected latency"
@@ -2240,7 +2366,7 @@ impl AutomaticPlanner {
                         &hardware,
                         request.memory_workload,
                     )
-                    .and_then(|p| p.fits(device_budget, host_budget))
+                    .and_then(|p| p.bounded_fit(device_budget, host_budget))
                     != Some(false)
             {
                 plan = expert_plan;
@@ -2268,13 +2394,15 @@ impl AutomaticPlanner {
             &overrides,
         )?
         .filter(|(feedback, _, _)| {
-            (!full_residency_fits
-                || (matches!(feedback.residency(), ResidencyPlan::FullyResident)
-                    && feedback.expert_cache().is_none()))
-                && backend
-                    .memory_peaks(&inspection, feedback, &hardware, request.memory_workload)
-                    .and_then(|p| p.fits(device_budget, host_budget))
-                    != Some(false)
+            let resident = matches!(feedback.residency(), ResidencyPlan::FullyResident);
+            let peaks =
+                backend.memory_peaks(&inspection, feedback, &hardware, request.memory_workload);
+            (!full_residency_fits || (resident && feedback.expert_cache().is_none()))
+                && if resident {
+                    resident_fits(peaks)
+                } else {
+                    peaks.and_then(|p| p.bounded_fit(device_budget, host_budget)) != Some(false)
+                }
         }) {
             plan = feedback;
             summary = format!(
@@ -2834,10 +2962,10 @@ mod tests {
 
     #[test]
     fn automatic_resident_selection_reserves_headroom_from_available_memory() {
-        // The device has 16 GiB total but only 12 GiB available. Ten GiB fits
-        // with the default reserve; eleven fits physical RAM but not the budget.
+        // The device has 16 GiB total but only 12 GiB available. Ten GiB would fit
+        // with a complete forecast; without one, three quarters of the post-reserve budget is available.
         let request = AutomaticPlanRequest::new("model", DevicePlan::new("mock", "gpu:0").unwrap());
-        for (model_gib, resident) in [(10, true), (11, false)] {
+        for (model_gib, resident) in [(8, true), (9, false), (11, false)] {
             let report = AutomaticPlanner::default()
                 .plan(
                     &MockPlanningBackend {
