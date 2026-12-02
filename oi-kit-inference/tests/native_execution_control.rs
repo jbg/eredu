@@ -146,6 +146,44 @@ fn semantics(records: &[ControlledGenerationRecord]) -> Vec<SemanticEvent> {
 }
 
 #[test]
+fn text_model_selection_fits_two_mib_worker() {
+    const FIXTURE_PATH: &str = "OI_KIT_TEST_SELECTION_FIXTURE";
+    let Some(path) = std::env::var_os(FIXTURE_PATH) else {
+        let root = fixture(false);
+        // A stack overflow aborts the process before the worker can be joined.
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "text_model_selection_fits_two_mib_worker",
+                "--nocapture",
+            ])
+            .env(FIXTURE_PATH, &root.0)
+            .status()
+            .unwrap();
+        assert!(status.success(), "selection worker exited with {status}");
+        return;
+    };
+
+    std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(move || {
+            let factory = MlxBackendFactory::default();
+            let plan = ExecutionPlan::fully_resident(
+                oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
+            );
+            let artifact = inspect_artifact(&ArtifactSource::new(path)).unwrap();
+            let prepared = PreparedTextModel::from_artifact(artifact, Default::default()).unwrap();
+            let mut selected = prepared
+                .select_execution_plan(&factory, &plan, None)
+                .unwrap();
+            assert!(selected.inspect(Default::default()).is_loadable());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 #[cfg_attr(
     feature = "metal",
     ignore = "run the CPU fixture with --no-default-features --features mlx; Metal-enabled MLX initialization needs an accessible GPU"

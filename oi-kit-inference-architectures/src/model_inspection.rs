@@ -420,10 +420,10 @@ fn inspect_projected_model<P: PreparationMechanismProvider>(
     let capabilities = architecture_capabilities(&inspection).and_then(|capabilities| {
         let capacity = inspection
             .architecture_plan()
-            .prediction_target_projection()
+            .prediction_target_projection_ref()
             .map_err(|error| PreparationSelectionError::PredictionProjection(error.into()))?
             .map(|(_, extension)| {
-                crate::prediction_extension::embedded_prediction_capacity(&extension)
+                crate::prediction_extension::embedded_prediction_capacity(extension)
             })
             .transpose()
             .map_err(|error| PreparationSelectionError::PredictionProjection(error.into()))?

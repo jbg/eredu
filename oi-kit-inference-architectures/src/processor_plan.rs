@@ -965,14 +965,29 @@ impl ArtifactArchitecturePlan {
         Option<(Self, crate::configuration::PredictionExtensionPlan)>,
         oi_kit_inference_core::artifact::ArtifactError,
     > {
+        self.prediction_target_projection_ref()
+            .map(|projection| projection.cloned())
+    }
+
+    pub(crate) fn prediction_target_projection_ref(
+        &self,
+    ) -> Result<
+        Option<&(Self, crate::configuration::PredictionExtensionPlan)>,
+        oi_kit_inference_core::artifact::ArtifactError,
+    > {
         self.validation
             .projection
             .get_or_init(|| {
                 self.derive_prediction_target_projection()
                     .map_err(|error| error.to_string())
             })
-            .clone()
-            .map_err(oi_kit_inference_core::artifact::ArtifactError::InvalidArchitecturePlan)
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(|error| {
+                oi_kit_inference_core::artifact::ArtifactError::InvalidArchitecturePlan(
+                    error.clone(),
+                )
+            })
     }
 
     fn derive_prediction_target_projection(
