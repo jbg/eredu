@@ -407,6 +407,13 @@ pub trait BackendInspection: PlanMechanismFacts {
         Ok(false)
     }
 
+    /// Observes the inputs for the cache ceiling this factory applies at model load.
+    fn initial_allocator_cache_facts(
+        &self,
+    ) -> Result<Option<crate::capability::InitialAllocatorCacheFacts>, crate::BackendFailure> {
+        Ok(None)
+    }
+
     /// Validates a proposed explicit cache limit without changing allocator state.
     /// Returns the effective ceiling in bytes for cold forecasts.
     fn proposed_allocator_cache_limit(&self, _bytes: u64) -> Result<u64, crate::BackendFailure> {

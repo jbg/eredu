@@ -192,6 +192,12 @@ impl ArtifactSourceDeclarations {
             .map(|projection| projection.output.as_ref() as &dyn ArtifactCatalog)
     }
 
+    pub(crate) fn expert_projections(&self) -> impl Iterator<Item = &Arc<ExpertSourceProjection>> {
+        self.projections
+            .values()
+            .map(|projection| &projection.output)
+    }
+
     pub(crate) fn projected_expert_bytes(
         &self,
     ) -> Result<Option<u64>, oi_kit_inference_checkpoint::store::StoreError> {

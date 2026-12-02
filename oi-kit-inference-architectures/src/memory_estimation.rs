@@ -12,7 +12,7 @@ use oi_kit_inference_runtime::{execution_topology::*, memory_estimation::Workspa
 pub struct GenerationMemoryGeometry {
     /// Exact persistent-state schedule from ordinary family capabilities.
     pub state_layout: StateMemoryLayout,
-    /// Legacy workspace geometry, absent for topology-based production forecasts.
+    /// Aggregate workspace geometry for families with a row-based forecast.
     pub workspace: Option<WorkspaceGeometry>,
     /// Reusable module topology from ordinary cold construction.
     pub execution_topology: Option<TextExecutionTopology>,
@@ -31,7 +31,7 @@ pub fn selected_generation_memory_geometry(
     // Routed construction can supply a topology even when ordinary unselected
     // admission cannot select that execution class. Retained selection is authoritative.
     geometry.assumptions.clear();
-    if geometry.execution_topology.is_none() {
+    if geometry.execution_topology.is_none() && geometry.workspace.is_none() {
         geometry.assumptions.push(
             "ordinary module invocation topology is unavailable; persistent state remains described".into(),
         );
@@ -110,7 +110,7 @@ pub fn selected_generation_memory_geometry(
     Ok(
         oi_kit_inference_runtime::memory_forecast::LoadedMemoryGeometry {
             state_layout: geometry.state_layout,
-            workspace: None,
+            workspace: geometry.workspace,
             execution_topology: geometry.execution_topology,
             input_score_attention_mechanism: execution.input_score_attention_workspace(),
             scalar_bytes: text
@@ -283,14 +283,18 @@ pub fn generation_memory_geometry(
     };
     let execution_topology = crate::replicated_text::execution_topology(plan)
         .map_err(|error| CapabilityError::Observation(error.to_string()))?;
-    let assumptions = if execution_topology.is_none() {
+    let workspace = plan
+        .inkling2_decoder_geometry()
+        .map(|(text, _)| text.workspace_geometry())
+        .transpose()?;
+    let assumptions = if workspace.is_none() && execution_topology.is_none() {
         vec!["ordinary module invocation topology is unavailable; persistent state remains described".into()]
     } else {
         Vec::new()
     };
     Ok(GenerationMemoryGeometry {
         state_layout: capability.into_parts().1,
-        workspace: None,
+        workspace,
         execution_topology,
         assumptions,
     })

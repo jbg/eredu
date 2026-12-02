@@ -4,7 +4,7 @@
 //! sequences, or parameter aliases. Do not invent an ordinary topology from them.
 //! Use their declared linear/logit and layer-overlap envelope, reuse the
 //! same calibrated mechanisms, and feed one aggregate allocation to the common
-//! lifetime composer. Production preparation does not construct these records.
+//! lifetime composer. Relative routed decoders supply their selected row geometry.
 
 use super::*;
 
@@ -75,21 +75,23 @@ fn aggregate_envelope(
     // Mixed-width execution may project F32 logits even when persistent state
     // has a narrower nominal dtype. Widen only that projection payload: the
     // existing four-byte sampling/probability copy is still charged once.
-    let logits_upper = if g.mixed_precision_parameter_bytes.is_some() {
-        product(&[
-            request.batch_size,
-            logits_positions,
-            g.vocabulary_size,
-            add(u64::from(request.scalar_bytes.get()).max(4), 4)?,
-        ])?
-    } else {
-        logits
-    };
+    let logits_upper =
+        if g.relative_routing.is_some() || g.mixed_precision_parameter_bytes.is_some() {
+            product(&[
+                request.batch_size,
+                logits_positions,
+                g.vocabulary_size,
+                add(u64::from(request.scalar_bytes.get()).max(4), 4)?,
+            ])?
+        } else {
+            logits
+        };
     let linear_upper = execution
         .workspace_overlap
         .upper_live_copies
         .map(|copies| {
-            let bytes = if g.input_score_attention.is_some()
+            let bytes = if g.relative_routing.is_some()
+                || g.input_score_attention.is_some()
                 || g.gated_convolution.is_some()
                 || g.mixed_precision_parameter_bytes.is_some()
             {
@@ -149,7 +151,17 @@ fn aggregate_envelope(
         (None, linear, _) => linear,
     };
     let mut bytes = MemoryBytes {
-        lower_bytes: add(linear, logits)?,
+        lower_bytes: if g.relative_routing.is_some() {
+            // Projection and sampling intermediates need only coexist at the upper end.
+            product(&[
+                request.batch_size,
+                query,
+                g.hidden_size,
+                request.scalar_bytes.get().into(),
+            ])?
+        } else {
+            add(linear, logits)?
+        },
         upper_bytes: linear_upper
             .map(|upper| add(upper, logits_upper))
             .transpose()?,
@@ -168,6 +180,40 @@ fn aggregate_envelope(
         )?
     };
     bytes = bytes.add(&attention)?;
+    if let Some(routed) = &g.relative_routing {
+        // Charge active routes, never the full expert bank, for per-row activations.
+        // FP32 covers the ordered arithmetic, residual accumulation and convolution.
+        let route_width = add(mul(3, g.intermediate_size)?, mul(2, g.hidden_size)?)?;
+        let routed_rows = add(
+            mul(routed.routes, route_width)?,
+            mul(2, routed.expert_count)?,
+        )?;
+        let profiles = mul(
+            g.query_heads,
+            add(routed.profile_extent, routed.relative_width)?,
+        )?;
+        let convolutions = product(&[
+            2,
+            add(g.hidden_size, g.key_value_width)?,
+            routed.kernel_size,
+        ])?;
+        let residual = mul(g.hidden_size, routed.residual_rows)?;
+        let extra_width = add(add(routed_rows, profiles)?, add(convolutions, residual)?)?;
+        // The loop carries hidden/residual roots and cache state to the next visit.
+        // Its expanded profiles, taps and routed rows are local to the producing
+        // visit. Budget one serial visit's scratch, in addition to the linear
+        // activation overlap above and the separately retained persistent state.
+        let scratch = product(&[request.batch_size, query, extra_width, 4])?;
+        bytes = bytes.add(&MemoryBytes::estimated(0, scratch,
+            "serial visit workspace for relative attention profiles, convolution taps, residual reads and selected expert rows"))?;
+        // A gathered relative bias and its index accompany score/probability scratch.
+        let bias = product(&[request.batch_size, g.query_heads, query, positions, 8])?;
+        bytes = bytes.add(&MemoryBytes::estimated(
+            0,
+            bias,
+            "relative score bias and gather indices",
+        ))?;
+    }
     if let Some(explicit) = &g.input_score_attention {
         let layers = execution.state_layout.layer_layout().len() as u64;
         if explicit.layers == 0
@@ -228,7 +274,7 @@ fn aggregate_envelope(
     let mut replacement = cache_replacement(&execution.cache_update, persistent);
     // Aggregate CopyState reports include replacement bytes in the lower bound.
     // Ordinary topology describes its possible overlap independently.
-    if execution.cache_update == CacheUpdateWorkspace::CopyState {
+    if g.relative_routing.is_none() && execution.cache_update == CacheUpdateWorkspace::CopyState {
         replacement.lower_bytes = persistent;
     }
     bytes.add(&replacement)
