@@ -8,32 +8,7 @@ use safemlx::ops::indexing::{ArrayIndex, IntoStrideBy, TryIndexMutOp};
 mod routed;
 
 pub(crate) fn mechanisms() -> InterventionMechanisms {
-    InterventionMechanisms {
-        routed_units: true,
-        operations: vec![
-            InterventionKind::Zero,
-            InterventionKind::Scale,
-            InterventionKind::Mask,
-            InterventionKind::MaskComponents,
-            InterventionKind::Replace,
-            InterventionKind::Add,
-            InterventionKind::MaskLogits,
-            InterventionKind::ExcludeExperts,
-            InterventionKind::ZeroExpertContribution,
-            InterventionKind::BiasRoutingScores,
-            InterventionKind::ForceExperts,
-        ],
-        dtypes: vec![
-            InterventionDtype::Float32,
-            InterventionDtype::Float16,
-            InterventionDtype::Bfloat16,
-        ],
-        score_stages: vec![
-            RoutingScoreStage::RawLogits,
-            RoutingScoreStage::TransformedScores,
-            RoutingScoreStage::RankingScores,
-        ],
-    }
+    InterventionMechanisms::all_local()
 }
 
 /// Cold MLX bounds: the same estimator is used at admission and before execution.

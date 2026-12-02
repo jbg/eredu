@@ -291,6 +291,36 @@ pub struct InterventionMechanisms {
     pub score_stages: Vec<RoutingScoreStage>,
 }
 
+impl InterventionMechanisms {
+    /// Every operation, floating dtype and router stage, with routed units.
+    pub fn all_local() -> Self {
+        use InterventionDtype as D;
+        use InterventionKind as K;
+        Self {
+            routed_units: true,
+            operations: vec![
+                K::Zero,
+                K::Scale,
+                K::Mask,
+                K::MaskComponents,
+                K::Replace,
+                K::Add,
+                K::MaskLogits,
+                K::ExcludeExperts,
+                K::ZeroExpertContribution,
+                K::BiasRoutingScores,
+                K::ForceExperts,
+            ],
+            dtypes: vec![D::Float32, D::Float16, D::Bfloat16],
+            score_stages: vec![
+                RoutingScoreStage::RawLogits,
+                RoutingScoreStage::TransformedScores,
+                RoutingScoreStage::RankingScores,
+            ],
+        }
+    }
+}
+
 /// One typed mutation. No variant contains native handles or executable code.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
