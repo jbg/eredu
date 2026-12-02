@@ -552,6 +552,45 @@ where
         })
         .collect::<Result<BTreeMap<_, _>, ModuleBindingPlanError>>()?;
 
+    bindings_from_parameter_targets(
+        parameters,
+        source,
+        tasks,
+        addressable_parameters,
+        local_layout,
+        &mut |task, recipe, source| {
+            lower_mxfp4(task, recipe, source).map_err(|error| ModuleBindingPlanError::ExactTask {
+                details: format!(
+                    "MXFP4 recipe lowering for {:?} failed: {error}",
+                    task.name()
+                ),
+            })
+        },
+    )
+}
+
+type ParameterTargets = BTreeMap<
+    ParameterId,
+    (
+        ParameterBindingTarget,
+        oi_kit_inference_nn::ParameterStorageLayout,
+    ),
+>;
+type LowerMxFp4Recipe<'a> = dyn FnMut(
+        &ReplicatedTextMaterializationTask,
+        DerivedWeightRecipe,
+        &dyn CheckpointSource,
+    ) -> Result<DerivedWeightRecipe, ModuleBindingPlanError>
+    + 'a;
+
+fn bindings_from_parameter_targets(
+    parameters: ParameterTargets,
+    source: &dyn CheckpointSource,
+    tasks: &[&ReplicatedTextMaterializationTask],
+    addressable_parameters: &std::collections::BTreeSet<String>,
+    local_layout: Option<&crate::LocalModelLayout>,
+    lower_mxfp4: &mut LowerMxFp4Recipe<'_>,
+) -> Result<Vec<WeightBinding>, ModuleBindingPlanError> {
     // Each admitted destination records whether its recipe is already rank-local.
     let mut covered = BTreeMap::new();
     let mut declarations = Vec::new();
@@ -583,7 +622,7 @@ where
             });
         }
         validate_exact_task_provenance(task, source)?;
-        let recipe = exact_task_recipe(task, source, &mut lower_mxfp4)?;
+        let recipe = exact_task_recipe(task, source, lower_mxfp4)?;
         push_exact_declaration(
             &parameters,
             &mut declarations,
@@ -611,7 +650,7 @@ where
             }
             let recipe = if let Some(exact) = companion.materialization_task() {
                 validate_exact_task_provenance(exact, source)?;
-                exact_task_recipe(exact, source, &mut lower_mxfp4)?
+                exact_task_recipe(exact, source, lower_mxfp4)?
             } else if let (Some(recipe), Some(expected)) =
                 (companion.derived_recipe(), companion.derived_output())
             {
@@ -727,13 +766,7 @@ where
 }
 
 fn push_exact_declaration(
-    parameters: &BTreeMap<
-        ParameterId,
-        (
-            ParameterBindingTarget,
-            oi_kit_inference_nn::ParameterStorageLayout,
-        ),
-    >,
+    parameters: &ParameterTargets,
     declarations: &mut Vec<PlannedBinding>,
     conversions: &mut BTreeMap<String, Vec<RecipeDtype>>,
     target: String,
@@ -815,19 +848,11 @@ fn validate_physical_source(
     Ok(())
 }
 
-fn exact_task_recipe<L, E>(
+fn exact_task_recipe(
     task: &ReplicatedTextMaterializationTask,
     source: &dyn CheckpointSource,
-    lower_mxfp4: &mut L,
-) -> Result<DerivedWeightRecipe, ModuleBindingPlanError>
-where
-    L: FnMut(
-        &ReplicatedTextMaterializationTask,
-        DerivedWeightRecipe,
-        &dyn CheckpointSource,
-    ) -> Result<DerivedWeightRecipe, E>,
-    E: std::fmt::Display,
-{
+    lower_mxfp4: &mut LowerMxFp4Recipe<'_>,
+) -> Result<DerivedWeightRecipe, ModuleBindingPlanError> {
     match task.lowering() {
         WeightLoweringKind::Transform | WeightLoweringKind::DerivedTransform => {
             if !source.is_authoritative_materialized_key(task.name()) {
@@ -872,14 +897,7 @@ where
             if task.executable() == oi_kit_inference_checkpoint::LinearFormat::MxFp4
                 && admitted.dtype() == &RecipeDtype::F4
             {
-                lower_mxfp4(task, recipe, source).map_err(|error| {
-                    ModuleBindingPlanError::ExactTask {
-                        details: format!(
-                            "MXFP4 recipe lowering for {:?} failed: {error}",
-                            task.name()
-                        ),
-                    }
-                })
+                lower_mxfp4(task, recipe, source)
             } else {
                 Ok(recipe)
             }

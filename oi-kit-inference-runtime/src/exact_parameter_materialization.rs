@@ -53,6 +53,7 @@ where
 
 /// Runs exact transform groups in portable order on a retained source.
 #[allow(clippy::too_many_arguments)]
+#[cold]
 pub(crate) fn materialize_exact_transforms<B, P, SM, U>(
     store: &mut SharedCheckpointSource,
     source_static: &SM,
@@ -118,6 +119,7 @@ pub(crate) fn materialize_exact_quantization<B: NeuralBackend, P: ExactParameter
 /// All source recipes, local placement, and companion identities are resolved
 /// before any native encoding runs.
 #[allow(clippy::too_many_arguments)]
+#[cold]
 pub fn exact_text_transform_targets<B, P, SM, U>(
     store: &dyn CheckpointSource,
     source_static: &SM,
@@ -183,6 +185,7 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cold]
 fn collect_transform_targets<'a, B, P, M>(
     source: &M,
     target: &M,

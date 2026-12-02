@@ -26,6 +26,17 @@ pub(crate) fn collect_prepared_module_parameters<T: 'static, M: Parameterized<T>
 ) -> Result<(), BackendFailure> {
     let mut metadata = Metadata(Vec::new());
     module.visit_parameters(&mut metadata);
+    record_prepared_parameters(metadata, bindings, location, store, output, declarations)
+}
+
+fn record_prepared_parameters(
+    metadata: Metadata,
+    bindings: &[WeightBinding],
+    location: PreparedParameterLocation,
+    store: &dyn CheckpointSource,
+    output: &mut Vec<PreparedParameterSlot>,
+    declarations: &mut Vec<ParameterMetadata>,
+) -> Result<(), BackendFailure> {
     for parameter in metadata.0 {
         declarations.push(parameter.clone());
         let Some(binding) = bindings.iter().find(|binding| {
@@ -133,7 +144,7 @@ where
             &mut declarations,
         )?;
     }
-    output.sort_unstable_by(|left, right| left.parameter.id.cmp(&right.parameter.id));
+    PreparedParameterSlot::sort_by_id(&mut output);
     if output
         .windows(2)
         .any(|pair| pair[0].parameter.id == pair[1].parameter.id)

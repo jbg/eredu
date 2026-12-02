@@ -212,6 +212,30 @@ impl<N: DenseResidencyMechanisms, T> AddressableParameterBank<N, T> {
         ))
     }
 
+    fn prepare_replacements(
+        &self,
+        values: &BTreeMap<String, T>,
+        active: bool,
+        facts: &dyn Fn(&T) -> BankParameterReplacementFacts,
+    ) -> Result<(BTreeMap<String, T>, BTreeMap<ParameterBankKey, u64>), ParameterError>
+    where
+        T: Clone,
+    {
+        let (parameters, bytes) = prepare_bank_parameter_replacements(
+            self.parameter_members.members(),
+            &self.catalog,
+            active,
+            |parameter| values.get(parameter).map(facts),
+        )
+        .map_err(|error| ParameterError::Backend(BackendFailure::from_error(error)))?
+        .into_parts();
+        let replacements = parameters
+            .into_iter()
+            .map(|parameter| (parameter.clone(), values[&parameter].clone()))
+            .collect();
+        Ok((replacements, bytes))
+    }
+
     fn publish_replacements(
         &mut self,
         values: BTreeMap<String, T>,
@@ -411,6 +435,15 @@ impl<N: DenseResidencyMechanisms, T> SharedAddressableParameterBank<N, T> {
         self.scope
     }
 
+    fn lock_distinct_pools(
+        banks: &[Self],
+    ) -> Result<Vec<MutexGuard<'_, AddressableParameterBank<N, T>>>, ParameterError> {
+        let mut pools = banks.iter().collect::<Vec<_>>();
+        pools.sort_unstable_by_key(|bank| Arc::as_ptr(&bank.pool) as usize);
+        pools.dedup_by_key(|bank| Arc::as_ptr(&bank.pool));
+        pools.into_iter().map(Self::lock_pool).collect()
+    }
+
     /// Borrows the shared pool for setup or an admitted operation.
     pub fn lock_pool(
         &self,
@@ -467,28 +500,10 @@ where
     T: Clone,
     E: From<ParameterError>,
 {
-    let mut pools = banks.iter().collect::<Vec<_>>();
-    pools.sort_unstable_by_key(|bank| Arc::as_ptr(&bank.pool) as usize);
-    pools.dedup_by_key(|bank| Arc::as_ptr(&bank.pool));
-    let mut guards = pools
-        .into_iter()
-        .map(SharedAddressableParameterBank::lock_pool)
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut guards = SharedAddressableParameterBank::lock_distinct_pools(banks)?;
     let mut prepared = Vec::with_capacity(guards.len());
     for bank in &guards {
-        let (parameters, bytes) = prepare_bank_parameter_replacements(
-            bank.parameter_members.members(),
-            &bank.catalog,
-            active,
-            |parameter| values.get(parameter).map(&facts),
-        )
-        .map_err(|error| ParameterError::Backend(BackendFailure::from_error(error)))?
-        .into_parts();
-        let replacements = parameters
-            .into_iter()
-            .map(|parameter| (parameter.clone(), values[&parameter].clone()))
-            .collect();
-        prepared.push((replacements, bytes));
+        prepared.push(bank.prepare_replacements(values, active, &facts)?);
     }
     if !ordinary()? {
         return Ok(false);

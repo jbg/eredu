@@ -269,6 +269,10 @@ pub struct PreparedParameterSlot {
 }
 
 impl PreparedParameterSlot {
+    pub(crate) fn sort_by_id(slots: &mut [Self]) {
+        slots.sort_unstable_by(|left, right| left.parameter.id.cmp(&right.parameter.id));
+    }
+
     /// Conservative additional work for sequential bank-member copies and their
     /// final concatenation. Ordinary unit materialization uses its residency budget.
     pub fn bank_loan_usage(&self) -> Result<CaptureUsage, ParameterError> {

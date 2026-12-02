@@ -436,43 +436,16 @@ pub fn prepare_parameter_resources(
     ignored: impl Fn(&str) -> bool,
     host_capacity: impl Fn(&[WeightBinding]) -> Result<u64, oi_kit_inference_core::BackendFailure>,
 ) -> Result<PreparedParameterResources, ParameterResourcePreparationError> {
-    let unit_count = invocations.storage_layout().len();
-    if unit_count == 0 || unit_bindings.len() != unit_count {
-        return Err(ExecutionUnitPreparationError::UnitCount {
-            expected: unit_count,
-            actual: unit_bindings.len(),
-        }
-        .into());
-    }
-    residency.offload()?;
-    let pinned = crate::StaticUnitBindings::new("model.static", static_bindings)?
-        .prepare::<ParameterResourcePreparationError>()?;
-    let mut units = ExecutionUnitResourcePreparation::new("model", invocations, residency);
-    for bindings in unit_bindings {
-        units = units.push::<ParameterResourcePreparationError>(bindings, |bindings| {
-            host_capacity(bindings).map_err(Into::into)
-        })?;
-    }
-    let mut resources = ParameterResourcePreparation::new(pinned, units.finish()?);
-    for unit in supplementary {
-        resources = resources.push_auxiliary::<ParameterResourcePreparationError>(
-            unit.definition,
-            unit.source,
-            unit.shared,
-            |bindings| host_capacity(bindings).map_err(Into::into),
-        )?;
-    }
-    let mut consumed = resources.source_keys().clone();
-    consumed.extend(source.materialized_source_keys());
-    let unused: Vec<_> = source
-        .source_keys()
-        .into_iter()
-        .filter(|key| !consumed.contains(key) && !ignored(key))
-        .collect();
-    if !unused.is_empty() {
-        return Err(ParameterResourcePreparationError::UnexpectedCheckpointParameters { unused });
-    }
-    resources.finish()
+    PreparedParameterResources::from_bindings(
+        source,
+        invocations,
+        residency,
+        static_bindings,
+        unit_bindings,
+        supplementary,
+        &ignored,
+        &host_capacity,
+    )
 }
 
 /// Consuming assembly of independently leased pinned, ordinary and auxiliary resources.
@@ -515,6 +488,59 @@ pub struct PreparedParameterResources {
 }
 
 impl PreparedParameterResources {
+    fn from_bindings(
+        source: &dyn CheckpointSource,
+        invocations: &crate::ExecutionUnitAddressMap,
+        residency: LayerWeightResidency,
+        static_bindings: Vec<WeightBinding>,
+        unit_bindings: Vec<Vec<WeightBinding>>,
+        supplementary: Vec<SupplementaryResidencyUnit>,
+        ignored: &dyn Fn(&str) -> bool,
+        host_capacity: &dyn Fn(
+            &[WeightBinding],
+        ) -> Result<u64, oi_kit_inference_core::BackendFailure>,
+    ) -> Result<PreparedParameterResources, ParameterResourcePreparationError> {
+        let unit_count = invocations.storage_layout().len();
+        if unit_count == 0 || unit_bindings.len() != unit_count {
+            return Err(ExecutionUnitPreparationError::UnitCount {
+                expected: unit_count,
+                actual: unit_bindings.len(),
+            }
+            .into());
+        }
+        residency.offload()?;
+        let pinned = crate::StaticUnitBindings::new("model.static", static_bindings)?
+            .prepare::<ParameterResourcePreparationError>()?;
+        let mut units = ExecutionUnitResourcePreparation::new("model", invocations, residency);
+        for bindings in unit_bindings {
+            units = units.push::<ParameterResourcePreparationError>(bindings, |bindings| {
+                host_capacity(bindings).map_err(Into::into)
+            })?;
+        }
+        let mut resources = ParameterResourcePreparation::new(pinned, units.finish()?);
+        for unit in supplementary {
+            resources = resources.push_auxiliary::<ParameterResourcePreparationError>(
+                unit.definition,
+                unit.source,
+                unit.shared,
+                |bindings| host_capacity(bindings).map_err(Into::into),
+            )?;
+        }
+        let mut consumed = resources.source_keys().clone();
+        consumed.extend(source.materialized_source_keys());
+        let unused: Vec<_> = source
+            .source_keys()
+            .into_iter()
+            .filter(|key| !consumed.contains(key) && !ignored(key))
+            .collect();
+        if !unused.is_empty() {
+            return Err(
+                ParameterResourcePreparationError::UnexpectedCheckpointParameters { unused },
+            );
+        }
+        resources.finish()
+    }
+
     /// Restricts the primary source to actual pinned and ordinary recipe inputs.
     /// Auxiliary owners retain independent source views even when keys coincide.
     pub fn restrict_primary_source(

@@ -2661,6 +2661,19 @@ impl<A: std::fmt::Display, P: std::fmt::Display> From<crate::ArchitectureExecuti
     }
 }
 
+// The traversal is shared across executors. Each executor retains its concrete unit kernel.
+type LayerwiseUnitExecutor<'a, A, B, S> = dyn FnMut(
+        &mut A,
+        usize,
+        usize,
+        &mut <A as LayeredArchitecture<B, S>>::Unit,
+        &<B as NeuralBackend>::Tensor,
+        &mut S,
+        &mut <A as LayeredArchitecture<B, S>>::ForwardContext,
+        &<<B as NeuralBackend>::Tensor as Tensor>::Context,
+    ) -> Result<<B as NeuralBackend>::Tensor, <A as LayeredArchitecture<B, S>>::Error>
+    + 'a;
+
 /// Bounded-unit runtime invoking the same architecture lifecycle as resident execution.
 pub struct LayerwiseRuntime<A, B, S, P>
 where
@@ -3007,7 +3020,7 @@ where
                     &mut **internal_observer.borrow_mut(),
                 )
             },
-            &mut hook,
+            &mut hook as &mut dyn LayeredTraversalHook<_, _, _>,
         )
     }
 
@@ -3139,7 +3152,7 @@ where
                     &mut **routed_observer.borrow_mut(),
                 )
             },
-            &mut hook,
+            &mut hook as &mut dyn LayeredTraversalHook<_, _, _>,
         )
     }
 
@@ -3225,7 +3238,7 @@ where
             input,
             state,
             context,
-            |architecture, group, index, unit, hidden, state, forward, context| {
+            &mut |architecture, group, index, unit, hidden, state, forward, context| {
                 architecture.forward_unit(group, index, unit, hidden, state, forward, context)
             },
             hook,
@@ -3239,7 +3252,7 @@ where
         input: A::Input<'a>,
         state: &mut S,
         context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
-        execute: E,
+        mut execute: E,
         hook: &mut H,
     ) -> Result<(B::Tensor, A::ForwardContext), LayerwiseRuntimeError<A::Error, P::Error>>
     where
@@ -3256,7 +3269,12 @@ where
         H: LayeredTraversalHook<B, A::ForwardContext, A::Error> + ?Sized,
     {
         self.forward_with_unit_executor_and_traversal_hook_impl(
-            input, state, context, execute, hook, false,
+            input,
+            state,
+            context,
+            &mut execute,
+            hook,
+            false,
         )
     }
 
@@ -3283,7 +3301,7 @@ where
             input,
             state,
             context,
-            |architecture, group, index, unit, hidden, state, forward, context| {
+            &mut |architecture, group, index, unit, hidden, state, forward, context| {
                 <A as LayeredArchitecture<B, S2>>::forward_unit(
                     architecture,
                     group,
@@ -3301,12 +3319,12 @@ where
         .map(|(output, _)| output)
     }
 
-    fn forward_with_unit_executor_and_traversal_hook_impl<'a, S2, E, H>(
+    fn forward_with_unit_executor_and_traversal_hook_impl<'a, S2, H>(
         &mut self,
         input: <A as LayeredArchitecture<B, S2>>::Input<'a>,
         state: &mut S2,
         context: &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
-        mut execute: E,
+        execute: &mut LayerwiseUnitExecutor<'_, A, B, S2>,
         hook: &mut H,
         observe_unit_internals: bool,
     ) -> Result<
@@ -3321,16 +3339,6 @@ where
             Unit = <A as LayeredArchitecture<B, S>>::Unit,
             Error = <A as LayeredArchitecture<B, S>>::Error,
         >,
-        E: FnMut(
-            &mut A,
-            usize,
-            usize,
-            &mut <A as LayeredArchitecture<B, S2>>::Unit,
-            &B::Tensor,
-            &mut S2,
-            &mut <A as LayeredArchitecture<B, S2>>::ForwardContext,
-            &<B::Tensor as oi_kit_inference_nn::Tensor>::Context,
-        ) -> Result<B::Tensor, <A as LayeredArchitecture<B, S2>>::Error>,
         H: LayeredTraversalHook<
                 B,
                 <A as LayeredArchitecture<B, S2>>::ForwardContext,
