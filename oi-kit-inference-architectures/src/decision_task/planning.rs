@@ -173,7 +173,7 @@ impl<F: DecisionPlanningFactory> AutomaticPlanningBackend<PreparedDecisionModel>
     }
 }
 
-impl<'a, F> AdmissionFacts for &'a DecisionPlanning<'_, F> {
+impl<F> AdmissionFacts for &DecisionPlanning<'_, F> {
     type Inputs = Self;
     fn from_inputs(input: Self) -> Self {
         input
