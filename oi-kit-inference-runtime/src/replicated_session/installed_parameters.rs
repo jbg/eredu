@@ -83,9 +83,7 @@ where
         parameters
             .slots
             .extend(banks.iter().map(|parameter| parameter.slot.clone()));
-        parameters
-            .slots
-            .sort_unstable_by(|a, b| a.parameter.id.cmp(&b.parameter.id));
+        PreparedParameterSlot::sort_by_id(&mut parameters.slots);
         parameters.banks = banks;
         self.installed_parameters = Some(parameters);
         Ok(())
@@ -132,9 +130,7 @@ where
             }
             report.merge(module.report);
         }
-        parameters
-            .slots
-            .sort_unstable_by(|a, b| a.parameter.id.cmp(&b.parameter.id));
+        PreparedParameterSlot::sort_by_id(&mut parameters.slots);
         self.installed_parameters = Some(parameters);
         if report.transformed_weights > 0 {
             self.record_auxiliary_materialization(report);

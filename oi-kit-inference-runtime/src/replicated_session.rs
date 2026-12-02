@@ -2115,13 +2115,51 @@ where
             "selected transform tasks and source-format architecture ownership disagree".into(),
         );
     }
+    let validate_parameters = |architecture: &A, selected_formats| {
+        let description = architecture
+            .parameter_description(context)
+            .map_err(|error| error.to_string())?;
+        validate_architecture_parameters(&description, &selected, selected_formats)
+    };
     if let Some(source) = source_architecture {
-        validate_architecture_parameters::<A, B, S>(source, &selected, false, context)?;
+        validate_parameters(source, false)?;
     }
-    let mut constructed_companions =
-        validate_architecture_parameters::<A, B, S>(architecture, &selected, true, context)?;
+    let constructed_companions = validate_parameters(architecture, true)?;
+    let tasks = prepare_materialization_tasks(
+        &selected,
+        constructed_companions,
+        &mut addressable_parameters,
+    )?;
+    let state = PartitionState::new(selected.state().layout().clone(), 0)
+        .map_err(|error| error.to_string())?;
+    let prompt_cache_identity = state
+        .prompt_cache_identity::<B, A>(architecture, Default::default())
+        .map_err(|error| error.to_string())?;
+    if prompt_cache_identity.architecture_fingerprint()
+        != expected_prompt_cache_architecture_identity
+        || prompt_cache_identity.layer_count() != selected.state().layout().len()
+        || prompt_cache_identity.global_layer_start() != 0
+        || prompt_cache_identity.global_layer_end() != selected.state().layout().len()
+        || prompt_cache_identity.topology() != &Default::default()
+    {
+        return Err("architecture prompt-cache identity differs from selection".into());
+    }
+    Ok(PreparedReplicatedTextContract {
+        selected,
+        tasks,
+        addressable_parameters: addressable_parameters.into_iter().collect(),
+        prompt_cache_identity,
+        output_selection,
+    })
+}
+
+fn prepare_materialization_tasks(
+    selected: &SelectedReplicatedTextRealization,
+    mut constructed_companions: BTreeMap<String, Vec<ReplicatedTextOutputCompanion>>,
+    addressable_parameters: &mut BTreeSet<String>,
+) -> Result<Vec<ReplicatedTextMaterializationTask>, String> {
     let mut tasks =
-        replicated_text_materialization_tasks(&selected).map_err(|error| error.to_string())?;
+        replicated_text_materialization_tasks(selected).map_err(|error| error.to_string())?;
     let selected_parameter_names = tasks
         .iter()
         .flat_map(|task| {
@@ -2209,27 +2247,7 @@ where
         ));
     }
     tasks.retain(|task| !addressable_parameters.contains(task.name()));
-    let state = PartitionState::new(selected.state().layout().clone(), 0)
-        .map_err(|error| error.to_string())?;
-    let prompt_cache_identity = state
-        .prompt_cache_identity::<B, A>(architecture, Default::default())
-        .map_err(|error| error.to_string())?;
-    if prompt_cache_identity.architecture_fingerprint()
-        != expected_prompt_cache_architecture_identity
-        || prompt_cache_identity.layer_count() != selected.state().layout().len()
-        || prompt_cache_identity.global_layer_start() != 0
-        || prompt_cache_identity.global_layer_end() != selected.state().layout().len()
-        || prompt_cache_identity.topology() != &Default::default()
-    {
-        return Err("architecture prompt-cache identity differs from selection".into());
-    }
-    Ok(PreparedReplicatedTextContract {
-        selected,
-        tasks,
-        addressable_parameters: addressable_parameters.into_iter().collect(),
-        prompt_cache_identity,
-        output_selection,
-    })
+    Ok(tasks)
 }
 
 impl<S> ReplicatedTextSessionReport<S> {
@@ -5564,22 +5582,12 @@ where
     Ok(())
 }
 
-fn validate_architecture_parameters<A, B, S>(
-    architecture: &A,
+fn validate_architecture_parameters(
+    description: &crate::ArchitectureParameterDescription,
     selected: &SelectedReplicatedTextRealization,
     selected_formats: bool,
-    context: &<B::Tensor as Tensor>::Context,
-) -> Result<BTreeMap<String, Vec<ReplicatedTextOutputCompanion>>, String>
-where
-    B: NeuralBackend,
-    S: RuntimeState<B>,
-    A: LayeredArchitecture<B, S>,
-    A::Error: std::fmt::Display,
-{
+) -> Result<BTreeMap<String, Vec<ReplicatedTextOutputCompanion>>, String> {
     let requirements = selected.requirements();
-    let description = architecture
-        .parameter_description(context)
-        .map_err(|error| error.to_string())?;
     let mut actual = BTreeMap::<String, (Vec<usize>, ParameterGroupOwner)>::new();
     let mut companions = Vec::new();
     for group in description.groups() {

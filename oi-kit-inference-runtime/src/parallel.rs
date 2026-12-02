@@ -363,9 +363,27 @@ pub fn logical_parameter_group(
     let declarations = spec
         .logical_parameters()
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
-    oi_kit_inference_nn::validate_logical_parameter_scope(&declarations)
+    group_from_declarations(
+        name.into(),
+        role,
+        partition_units,
+        &declarations,
+        &mut sharding,
+    )
+}
+
+fn group_from_declarations(
+    name: String,
+    role: ParameterRole,
+    partition_units: Option<usize>,
+    declarations: &[oi_kit_inference_nn::LogicalParameterDeclaration<'_>],
+    sharding: &mut dyn FnMut(
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+    ) -> MemberSharding,
+) -> Result<ParameterGroupSpec, ParallelPlanError> {
+    oi_kit_inference_nn::validate_logical_parameter_scope(declarations)
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
-    for declaration in &declarations {
+    for declaration in declarations {
         if let Some(format) = declaration.linear_format {
             format
                 .validate_for_weight(declaration.parameter)

@@ -53,7 +53,7 @@ use crate::{
         sample_residency_memory, DenseStreamController, DenseStreamForwardGuard,
         DenseStreamGroupGuard, DenseStreamMechanisms, DenseTransferWindow,
     },
-    residency::ResidencyWindowManager,
+    residency::{ResidencyAccess, ResidencyWindowManager},
     ExecutionUnitAddressMap, ExecutionUnitLeaseAddress, ExecutionUnitStorageLocation,
     LayerwiseAcquireError,
 };
@@ -144,11 +144,121 @@ impl<M: DenseStreamMechanisms> BoundedDenseRun<M> {
     }
 }
 
-/// Orders bounded acquisition, consumer retirement, and forward publication.
-struct BoundedUnitDriver<L, D> {
+/// Physical units and lookahead shared by bounded transfer scheduling.
+struct BoundedUnitSchedule {
     unit_ids: Vec<OffloadUnitId>,
     pinned: BTreeSet<OffloadUnitId>,
     depth: usize,
+}
+
+impl BoundedUnitSchedule {
+    fn trim_window<N: BoundedUnitMechanisms>(
+        &self,
+        native: &N,
+        window: &[ExecutionUnitStorageLocation],
+    ) -> Result<(), N::Error> {
+        for (index, id) in self.unit_ids.iter().enumerate() {
+            if !self.pinned.contains(id) && !window.iter().any(|unit| unit.ordinal() == index) {
+                native
+                    .residency()
+                    .evict(id, MemoryTier::Device)
+                    .map_err(BackendFailure::from_error)?;
+            }
+        }
+        Ok(())
+    }
+
+    // The transfer window depends on storage. Only retirement needs the concrete unit lease.
+    fn acquire_transfer<N: BoundedUnitMechanisms>(
+        &self,
+        native: &mut N,
+        dense: Option<&mut BoundedDenseRun<N::Residency>>,
+        mapping: &ExecutionUnitAddressMap,
+        invocation: ExecutionUnitLeaseAddress,
+        retire_next: &mut dyn FnMut(&mut N) -> Result<bool, N::Error>,
+    ) -> Result<N::Transfer, N::Error> {
+        if let Some(dense) = dense {
+            let storage = invocation.storage_location();
+            let group = storage.address().group();
+            let layout = mapping.storage_layout();
+            let name = layout.group_id(group).expect("validated group").as_str();
+            if dense.groups[group].is_none() {
+                dense.groups[group] = Some(dense.controller.group_guard(name));
+            }
+            if dense.windows[group].is_none() {
+                let sequence = mapping
+                    .group_storage_ordinals(group)
+                    .expect("validated group");
+                dense.windows[group] = Some(
+                    dense
+                        .controller
+                        .transfer_window(name, &self.unit_ids, sequence, dense.prefill)
+                        .map_err(BackendFailure::from_error)?,
+                );
+            }
+            let window = dense.windows[group].as_mut().expect("open transfer window");
+            loop {
+                match window.refill() {
+                    Ok(()) => break,
+                    Err(_) if retire_next(native)? => continue,
+                    Err(error) if window.can_advance_after(&error) => break,
+                    Err(error) => return Err(BackendFailure::from_error(error).into()),
+                }
+            }
+            let (step, transfer) = window.next().map_err(BackendFailure::from_error)?;
+            let ordinal = step.ordinal();
+            let actual = step.storage_index();
+            let group_start = mapping.group_range(group).expect("validated group").start;
+            let expected = storage.ordinal();
+            if actual != expected || ordinal != invocation.invocation_ordinal() - group_start {
+                return Err(BackendFailure::from_error(BoundedUnitError::WrongTransfer {
+                    actual,
+                    expected,
+                })
+                .into());
+            }
+            return Ok(transfer);
+        }
+
+        // A prior window can own an overlapping in-flight copy. Retire its
+        // consumer before acquiring the next window.
+        retire_next(native)?;
+        let window = mapping
+            .storage_window(invocation.invocation_ordinal(), self.depth)
+            .expect("validated invocation");
+        self.trim_window(native, &window)?;
+        let requests = window
+            .iter()
+            .map(|unit| (self.unit_ids[unit.ordinal()].clone(), 1))
+            .collect::<Vec<_>>();
+        loop {
+            match native
+                .residency()
+                .acquire_many_with_transfer(&requests, MemoryTier::Device)
+            {
+                Ok(transfer) => return Ok(transfer),
+                Err(_) if retire_next(native)? => continue,
+                Err(error) => return Err(BackendFailure::from_error(error).into()),
+            }
+        }
+    }
+}
+
+fn retire_next_unit<U: 'static, N: BoundedUnitMechanisms>(
+    pending: &mut VecDeque<N::Lease<U>>,
+    native: &mut N,
+) -> Result<bool, N::Error> {
+    let Some(lease) = pending.pop_front() else {
+        return Ok(false);
+    };
+    native.retire::<U>(lease)?;
+    native.reclaim_retired();
+    Ok(true)
+}
+
+/// Orders bounded acquisition, consumer retirement, and forward publication.
+struct BoundedUnitDriver<L, D> {
+    schedule: BoundedUnitSchedule,
     pending: VecDeque<L>,
     dense: Option<D>,
 }
@@ -166,9 +276,11 @@ where
         dense: Option<D>,
     ) -> Self {
         Self {
-            unit_ids,
-            pinned,
-            depth,
+            schedule: BoundedUnitSchedule {
+                unit_ids,
+                pinned,
+                depth,
+            },
             pending: VecDeque::new(),
             dense,
         }
@@ -247,43 +359,13 @@ where
         }
     }
 
-    fn drain_one<U: 'static, N>(&mut self, native: &mut N) -> Result<(), N::Error>
-    where
-        N: BoundedUnitMechanisms<Lease<U> = L, Residency = M, Transfer = M::Transfer>,
-    {
-        if let Some(lease) = self.pending.pop_front() {
-            native.retire::<U>(lease)?;
-            native.reclaim_retired();
-        }
-        Ok(())
-    }
-
     /// Establishes completion of every outstanding consumer in order.
     pub fn drain<U: 'static, N>(&mut self, native: &mut N) -> Result<(), N::Error>
     where
         N: BoundedUnitMechanisms<Lease<U> = L, Residency = M, Transfer = M::Transfer>,
     {
         while !self.pending.is_empty() {
-            self.drain_one::<U, N>(native)?;
-        }
-        Ok(())
-    }
-
-    fn trim_window<U: 'static, N>(
-        &self,
-        native: &mut N,
-        window: &[ExecutionUnitStorageLocation],
-    ) -> Result<(), N::Error>
-    where
-        N: BoundedUnitMechanisms<Lease<U> = L, Residency = M, Transfer = M::Transfer>,
-    {
-        for (index, id) in self.unit_ids.iter().enumerate() {
-            if !self.pinned.contains(id) && !window.iter().any(|unit| unit.ordinal() == index) {
-                native
-                    .residency()
-                    .evict(id, MemoryTier::Device)
-                    .map_err(BackendFailure::from_error)?;
-            }
+            retire_next_unit::<U, N>(&mut self.pending, native)?;
         }
         Ok(())
     }
@@ -317,11 +399,13 @@ where
             ));
         }
         let window = mapping
-            .storage_window(invocation.invocation_ordinal(), self.depth)
+            .storage_window(invocation.invocation_ordinal(), self.schedule.depth)
             .expect("validated invocation");
-        self.trim_window::<U, N>(native, &window).map_err(inspect)?;
+        self.schedule
+            .trim_window(native, &window)
+            .map_err(inspect)?;
         let unit = build(context).map_err(LayerwiseAcquireError::Architecture)?;
-        let id = &self.unit_ids[invocation.storage_location().ordinal()];
+        let id = &self.schedule.unit_ids[invocation.storage_location().ordinal()];
         let transfer = native
             .residency()
             .acquire_many_with_transfer(&[(id.clone(), 1)], MemoryTier::Device)
@@ -356,84 +440,18 @@ where
             if !native.is_complete::<U>(lease).map_err(policy)? {
                 break;
             }
-            self.drain_one::<U, N>(native).map_err(policy)?;
+            retire_next_unit::<U, N>(&mut self.pending, native).map_err(policy)?;
         }
-        if let Some(dense) = &mut self.dense {
-            let storage = invocation.storage_location();
-            let group = storage.address().group();
-            let layout = mapping.storage_layout();
-            let name = layout.group_id(group).expect("validated group").as_str();
-            if dense.groups[group].is_none() {
-                dense.groups[group] = Some(dense.controller.group_guard(name));
-            }
-            if dense.windows[group].is_none() {
-                let sequence = mapping
-                    .group_storage_ordinals(group)
-                    .expect("validated group");
-                dense.windows[group] = Some(
-                    dense
-                        .controller
-                        .transfer_window(name, &self.unit_ids, sequence, dense.prefill)
-                        .map_err(|error| policy(BackendFailure::from_error(error).into()))?,
-                );
-            }
-            loop {
-                let dense = self.dense.as_mut().expect("dense run");
-                let window = dense.windows[group].as_mut().expect("open transfer window");
-                match window.refill() {
-                    Ok(()) => break,
-                    Err(_) if !self.pending.is_empty() => {
-                        self.drain_one::<U, N>(native).map_err(policy)?
-                    }
-                    Err(error) if window.can_advance_after(&error) => break,
-                    Err(error) => return Err(policy(BackendFailure::from_error(error).into())),
-                }
-            }
-            let window = self.dense.as_mut().expect("dense run").windows[group]
-                .as_mut()
-                .expect("open transfer window");
-            let (step, transfer) = window
-                .next()
-                .map_err(|error| policy(BackendFailure::from_error(error).into()))?;
-            let ordinal = step.ordinal();
-            let actual = step.storage_index();
-            let group_start = mapping.group_range(group).expect("validated group").start;
-            let expected = storage.ordinal();
-            if actual != expected || ordinal != invocation.invocation_ordinal() - group_start {
-                return Err(policy(
-                    BackendFailure::from_error(BoundedUnitError::WrongTransfer {
-                        actual,
-                        expected,
-                    })
-                    .into(),
-                ));
-            }
-            return install_bounded_unit(native, unit, transfer, context).map_err(policy);
-        }
-
-        // A prior window can own an overlapping in-flight copy. Retire its
-        // consumer before acquiring the next window.
-        self.drain_one::<U, N>(native).map_err(policy)?;
-        let window = mapping
-            .storage_window(invocation.invocation_ordinal(), self.depth)
-            .expect("validated invocation");
-        self.trim_window::<U, N>(native, &window).map_err(policy)?;
-        let requests = window
-            .iter()
-            .map(|unit| (self.unit_ids[unit.ordinal()].clone(), 1))
-            .collect::<Vec<_>>();
-        let transfer = loop {
-            match native
-                .residency()
-                .acquire_many_with_transfer(&requests, MemoryTier::Device)
-            {
-                Ok(transfer) => break transfer,
-                Err(_) if !self.pending.is_empty() => {
-                    self.drain_one::<U, N>(native).map_err(policy)?
-                }
-                Err(error) => return Err(policy(BackendFailure::from_error(error).into())),
-            }
-        };
+        let transfer = self
+            .schedule
+            .acquire_transfer(
+                native,
+                self.dense.as_deref_mut(),
+                mapping,
+                invocation,
+                &mut |native| retire_next_unit::<U, N>(&mut self.pending, native),
+            )
+            .map_err(policy)?;
         install_bounded_unit(native, unit, transfer, context).map_err(policy)
     }
 
