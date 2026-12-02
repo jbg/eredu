@@ -28,6 +28,7 @@ use oi_kit_inference_nn::{
     NormalizationConstructionSpec, NormalizationOperator, Parameter, ParameterSpec, RotaryOperator,
     RotaryPosition, RotarySpec, RotarySubspace, Tensor, VocabularyParallelRange,
 };
+use oi_kit_inference_runtime::parallel::logical_parameter_members_from_declarations;
 use oi_kit_inference_runtime::PartitionComponentKernel as _;
 use oi_kit_inference_runtime::{
     ArchitectureParameterDescription, ExecutionGraph, ExecutionUnitLayout, LayerRuntimeState,
@@ -1084,8 +1085,8 @@ impl<B: NeuralBackend> MultiTableEmbedding<B> {
     }
 }
 
-fn parameter_spec<C: Config>(
-    config: &C,
+fn parameter_spec(
+    config: &dyn Config,
     name: impl Into<String>,
 ) -> Result<ParameterSpec, oi_kit_inference_nn::ParameterTopologyError> {
     let name = name.into();
@@ -3494,7 +3495,9 @@ impl ParameterEncoding {
         role: ParameterRole,
         units: Option<usize>,
         spec: &(impl DeclareLogicalParameters + ?Sized),
-        sharding: impl FnMut(&oi_kit_inference_nn::LogicalParameterDeclaration<'_>) -> MemberSharding,
+        mut sharding: impl FnMut(
+            &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+        ) -> MemberSharding,
     ) -> Result<ParameterGroupSpec, ParallelPlanError> {
         match self {
             Self::Stored => {
@@ -3507,7 +3510,7 @@ impl ParameterEncoding {
                 oi_kit_inference_nn::validate_logical_parameter_scope(&declarations)
                     .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
                 let members =
-                    oi_kit_inference_runtime::logical_parameter_members(&declarations, sharding)?;
+                    logical_parameter_members_from_declarations(&declarations, &mut sharding);
                 match units {
                     Some(units) => ParameterGroupSpec::partitioned(name, role, units, members),
                     None => ParameterGroupSpec::new(name, role, members),
@@ -3632,7 +3635,7 @@ pub(crate) fn routed_parameter_description(
     }
     parameter_description_with_encoding(
         config,
-        |layer| Ok(Some(groups[layer].clone())),
+        &|layer| Ok(Some(groups[layer].clone())),
         true,
         ParameterConstruction::Decoder(declaration),
         encoding,
@@ -3650,7 +3653,7 @@ pub(crate) fn embedded_parameter_description(
         .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
     parameter_description_with_encoding(
         config,
-        |_| Ok(None),
+        &|_| Ok(None),
         false,
         ParameterConstruction::Embedded(declaration),
         ParameterEncoding::Stored,
@@ -3676,9 +3679,13 @@ impl ParameterConstruction<'_> {
     }
 }
 
+// Borrow the family policy and placement callback dynamically so every decoder shares
+// the same parameter-planning loop.
 fn parameter_description_with_encoding(
-    config: &impl Config,
-    replacement_groups: impl Fn(usize) -> Result<Option<Vec<ParameterGroupSpec>>, ParallelPlanError>,
+    config: &dyn Config,
+    replacement_groups: &dyn Fn(
+        usize,
+    ) -> Result<Option<Vec<ParameterGroupSpec>>, ParallelPlanError>,
     include_vocabulary: bool,
     declaration: ParameterConstruction<'_>,
     encoding: ParameterEncoding,

@@ -337,14 +337,28 @@ pub fn logical_parameter_members(
     spec: &(impl oi_kit_inference_nn::DeclareLogicalParameters + ?Sized),
     mut sharding: impl FnMut(&oi_kit_inference_nn::LogicalParameterDeclaration<'_>) -> MemberSharding,
 ) -> Result<Vec<ParameterMemberSpec>, ParallelPlanError> {
-    Ok(spec
+    let declarations = spec
         .logical_parameters()
-        .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?
+        .map_err(|error| ParallelPlanError::InvalidGroup(error.to_string()))?;
+    Ok(logical_parameter_members_from_declarations(
+        &declarations,
+        &mut sharding,
+    ))
+}
+
+/// Projects an already collected set of logical slots using the caller's placement rules.
+pub fn logical_parameter_members_from_declarations(
+    declarations: &[oi_kit_inference_nn::LogicalParameterDeclaration<'_>],
+    sharding: &mut dyn FnMut(
+        &oi_kit_inference_nn::LogicalParameterDeclaration<'_>,
+    ) -> MemberSharding,
+) -> Vec<ParameterMemberSpec> {
+    declarations
         .iter()
         .map(|declaration| {
             ParameterMemberSpec::from_logical_declaration(declaration, sharding(declaration))
         })
-        .collect())
+        .collect()
 }
 
 /// Projects logical slots and their retained encoding extensions into one physical group.

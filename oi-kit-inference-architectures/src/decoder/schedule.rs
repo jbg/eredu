@@ -35,7 +35,7 @@ pub struct DecoderSchedule {
 }
 impl DecoderSchedule {
     /// Resolves explicit family sharing independently of cache and operation identities.
-    pub fn new(config: &impl Config) -> Result<Self, Error> {
+    pub fn new(config: &(impl Config + ?Sized)) -> Result<Self, Error> {
         let layers = usize::try_from(config.num_hidden_layers()).map_err(Error::backend)?;
         let mut operations = Vec::new();
         let mut body_operations = Vec::with_capacity(layers);
