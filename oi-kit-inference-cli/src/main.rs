@@ -1681,6 +1681,7 @@ fn isolated_benchmark_trial(
             .arg(model_path)
             .arg("--backend")
             .arg(plan.device().backend().as_str())
+            .args(["--seed", "0"])
             .arg("--auto-trial-plan")
             .arg(&plan_path)
             .arg("--telemetry-json")
@@ -2512,6 +2513,7 @@ where
     }
     let generation_overrides = args.generation_overrides();
     let mut resolved_generation = model.resolve_generation_config(generation_overrides)?;
+    let seed = args.common.seed.unwrap_or_else(rand::random);
     let temperature = resolved_generation.temperature;
     let top_k = resolved_generation.top_k;
     let top_p = resolved_generation.top_p;
@@ -2528,7 +2530,7 @@ where
             "oi-kit-inference defaults plus CLI overrides"
         };
         eprintln!(
-            "generation_config: do_sample={}, temperature={temperature}, top_k={top_k}, top_p={top_p}, min_p={min_p}, repetition_penalty={}, repeat_last_n={}, frequency_penalty={}, presence_penalty={}, max_tokens={max_tokens} ({source})",
+            "generation_config: do_sample={}, temperature={temperature}, top_k={top_k}, top_p={top_p}, min_p={min_p}, repetition_penalty={}, repeat_last_n={}, frequency_penalty={}, presence_penalty={}, max_tokens={max_tokens}, seed={seed} ({source})",
             resolved_generation.do_sample,
             resolved_generation.repetition_penalty,
             resolved_generation.repeat_last_n,
@@ -2646,7 +2648,7 @@ where
             max_new_tokens: Some(max_tokens),
             ..generation_overrides
         },
-        seed: args.common.seed.unwrap_or(0),
+        seed,
         strategy: if args.mirostat_v2 {
             oi_kit_inference::api::TextSamplingStrategy::MirostatV2 {
                 tau: args.mirostat_tau,
@@ -2755,7 +2757,7 @@ where
             }
         }
         let config = TextGenerationConfig::new(resolved_generation)
-            .with_seed(args.common.seed.unwrap_or(0))
+            .with_seed(seed)
             .with_prefill_chunk_policy(settings.prefill);
         let config = if args.mirostat_v2 {
             config.with_mirostat_v2(args.mirostat_tau, args.mirostat_eta)?

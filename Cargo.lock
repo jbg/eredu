@@ -2606,6 +2606,7 @@ dependencies = [
  "oi-kit-inference-media",
  "oi-kit-inference-runtime",
  "oi-kit-inference-text",
+ "rand 0.9.5",
  "serde",
  "serde_json",
  "tempfile",

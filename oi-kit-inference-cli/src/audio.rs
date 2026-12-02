@@ -110,9 +110,9 @@ struct ModelArgs {
     /// Maximum committed text tokens and speech frames in the response.
     #[arg(long, default_value_t = 256, value_parser = clap::value_parser!(u32).range(1..))]
     max_slots: u32,
-    /// Response sampling seed.
-    #[arg(long, default_value_t = 0)]
-    seed: u64,
+    /// Response sampling seed. Generation picks a random seed when omitted.
+    #[arg(long)]
+    seed: Option<u64>,
 }
 
 #[derive(Debug, ClapArgs)]
@@ -301,9 +301,9 @@ fn run_turn(
         },
         prepared_checkpoint_cache: Some(args.prepared_cache.policy()),
     })?;
-    let prepared =
-        PreparedAudioTask::new(&artifact, task, args.max_slots as usize, args.seed, factory)
-            .map_err(anyhow::Error::from_boxed)?;
+    let seed = args.seed.unwrap_or_else(rand::random);
+    let prepared = PreparedAudioTask::new(&artifact, task, args.max_slots as usize, seed, factory)
+        .map_err(anyhow::Error::from_boxed)?;
     let input_rate = prepared.input_sample_rate();
     let output_rate = prepared.output_sample_rate();
     let mut wav_input = input

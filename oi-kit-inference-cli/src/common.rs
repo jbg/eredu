@@ -73,7 +73,7 @@ pub struct CommonOptions {
     #[arg(long, value_name = "FLOAT")]
     pub repeat_penalty: Option<f32>,
 
-    /// Random seed used when temperature is non-zero.
+    /// Sampling seed. Generation picks a random seed when omitted.
     #[arg(long)]
     pub seed: Option<u64>,
 }
