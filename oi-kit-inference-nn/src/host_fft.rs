@@ -1,19 +1,23 @@
-//! CPU spectral kernels over row-major Candle tensors.
+//! Host F32 real FFT over row-major tensor values.
+//!
+//! Values cross to the host through [`Tensor::to_f32_vec`] and return through
+//! [`Tensor::from_f32_slice`], so the caller's tensor backend owns placement
+//! and completion. Each lane along the selected axis transforms independently.
 
-use oi_kit_inference_nn::{
-    operation_geometry::{InverseRealFftGeometry, RealFftGeometry},
-    Error, Tensor,
-};
 use rustfft::{num_complex::Complex32, FftPlanner};
 
-use crate::{CandleContext, CandleTensor};
+use crate::{
+    operation_geometry::{InverseRealFftGeometry, RealFftGeometry},
+    Error, Tensor, TensorElementType,
+};
 
-pub(crate) fn forward(
-    input: &CandleTensor,
+/// Unnormalized one-sided real FFT with the contract of [`Tensor::host_rfft`].
+pub fn rfft<T: Tensor>(
+    input: &T,
     length: i32,
     axis: i32,
-    context: &CandleContext,
-) -> Result<(CandleTensor, CandleTensor), Error> {
+    context: &T::Context,
+) -> Result<(T, T), Error> {
     let geometry = RealFftGeometry::new(input.shape(), length, axis)?;
     let axis = geometry.axis();
     let shape = input.shape();
@@ -40,13 +44,14 @@ pub(crate) fn forward(
     ))
 }
 
-pub(crate) fn inverse(
-    real: &CandleTensor,
-    imaginary: &CandleTensor,
+/// Inverse real FFT with the contract of [`Tensor::irfft`].
+pub fn irfft<T: Tensor>(
+    real: &T,
+    imaginary: &T,
     length: i32,
     axis: i32,
-    context: &CandleContext,
-) -> Result<CandleTensor, Error> {
+    context: &T::Context,
+) -> Result<T, Error> {
     let geometry = InverseRealFftGeometry::new(real.shape(), imaginary.shape(), length, axis)?;
     let axis = geometry.axis();
     let shape = real.shape();
@@ -76,31 +81,28 @@ pub(crate) fn inverse(
     restore_axis(&output, shape, axis, last, length as i32, context)
 }
 
-fn f32_lanes(
-    tensor: &CandleTensor,
+fn f32_lanes<T: Tensor>(
+    tensor: &T,
     axis: i32,
     last: i32,
-    context: &CandleContext,
+    context: &T::Context,
 ) -> Result<Vec<f32>, Error> {
-    if tensor.value.dtype() != candle_core::DType::F32 {
+    if tensor.element_type() != Some(TensorElementType::F32) {
         return Err(Error::backend("real FFT requires F32 tensors"));
     }
-    context
-        .validate_tensor_device(tensor)
-        .map_err(Error::from)?;
     tensor.swap_axes(axis, last, context)?.to_f32_vec(context)
 }
 
-fn restore_axis(
+fn restore_axis<T: Tensor>(
     values: &[f32],
     shape: &[i32],
     axis: i32,
     last: i32,
     width: i32,
-    context: &CandleContext,
-) -> Result<CandleTensor, Error> {
+    context: &T::Context,
+) -> Result<T, Error> {
     let mut shape = shape.to_vec();
     shape.swap(axis as usize, last as usize);
     shape[last as usize] = width;
-    CandleTensor::from_f32_slice(values, &shape, context)?.swap_axes(axis, last, context)
+    T::from_f32_slice(values, &shape, context)?.swap_axes(axis, last, context)
 }

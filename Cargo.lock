@@ -2541,7 +2541,6 @@ dependencies = [
  "oi-kit-inference-gguf",
  "oi-kit-inference-nn",
  "rayon",
- "rustfft",
  "thiserror 2.0.20",
 ]
 
@@ -2717,6 +2716,7 @@ dependencies = [
  "oi-kit-inference-failure",
  "oi-kit-inference-gguf",
  "oi-kit-inference-nn-macros",
+ "rustfft",
  "thiserror 2.0.20",
 ]
 

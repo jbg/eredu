@@ -20,7 +20,7 @@ application → oi-kit-inference facade and feature-gated wiring → concrete ba
 | --- | --- |
 | GGUF bytes and encodings, checkpoint views, recipes and leases | `oi-kit-inference-gguf` defines the encoding. `oi-kit-inference-checkpoint` supplies prepared sources. |
 | Tokenization, templates, host image/audio preparation | `oi-kit-inference-text` and `oi-kit-inference-media`. Application generation policy belongs in the facade. |
-| Tensor operations and shared neural components | `oi-kit-inference-nn` defines operands, arithmetic, shapes and results. Its error carries the portable failure kind explicitly. Core re-exports the kind and retains the neural error as the source when converting it to an application failure. |
+| Tensor operations and shared neural components | `oi-kit-inference-nn` defines operands, arithmetic, shapes and results. Its error carries the portable failure kind explicitly. Core re-exports the kind and retains the neural error as the source when converting it to an application failure. Its optional `host-fft` feature supplies a host F32 real FFT to backends without a native transform. |
 | Execution capabilities, submission authority, completion and transport contracts | `oi-kit-inference-core`. Keep errors crossing the public API backend-neutral. |
 | Planning, scheduling, cache transactions, residency, budgets and controlled advancement | `oi-kit-inference-runtime`. Selection can inspect native capability facts before allocating a device or tensor. |
 | Model equations, logical layer visits, parameter ownership, processor and partition semantics | `oi-kit-inference-architectures` for language and multimodal families, `oi-kit-inference-codec` for audio codecs. |
