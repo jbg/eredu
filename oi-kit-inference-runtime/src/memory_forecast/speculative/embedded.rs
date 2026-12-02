@@ -376,7 +376,7 @@ impl EmbeddedPredictionMemoryPlan {
                 target,
                 positions,
                 rows,
-                state.upper_bytes.unwrap_or(state.lower_bytes),
+                state.lower_bytes..=state.upper_bytes.unwrap_or(state.lower_bytes),
             )?
         } else {
             MemoryBytes::unknown("embedded prediction module invocation topology unavailable")

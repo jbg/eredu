@@ -1,7 +1,24 @@
 use super::*;
 use oi_kit_inference_core::{
-    cache::LayerCachePolicy, AttentionPolicy, EstimationCompleteness, LayerSchedule,
+    cache::{LayerCachePolicy, StateTensorDimension},
+    AttentionPolicy, EstimationCompleteness, LayerSchedule,
 };
+
+fn workspace(
+    execution: &ExecutionMemoryPlan,
+    request: &GenerationMemoryRequest,
+    positions: u64,
+    query: u64,
+    persistent: u64,
+) -> Result<MemoryBytes, CapabilityError> {
+    super::workspace(
+        execution,
+        request,
+        positions,
+        query,
+        persistent..=persistent,
+    )
+}
 
 fn request() -> GenerationMemoryRequest {
     let state_layout = StateMemoryLayout::new(
@@ -186,11 +203,23 @@ fn remainder_state_cannot_claim_an_endpoint_is_the_lifetime_peak() {
     )
     .unwrap();
     let result = estimate_generation_memory(&request).unwrap();
-    assert_eq!(result.fit, MemoryFit::InsufficientInformation);
-    assert!(result
-        .uncertainties
-        .iter()
-        .any(|detail| detail.contains("remainder-shaped")));
+    assert_eq!(result.fit, MemoryFit::LikelyFit);
+    let phases = &result.domains[0].phases;
+    // The full chunks cross a wrap, then prefill advances 16..=17 and decode 17..=21.
+    assert_eq!(phases[0].persistent_state.lower_bytes, 0);
+    assert_eq!(phases[0].persistent_state.upper_bytes, Some(28));
+    assert_eq!(phases[1].persistent_state.upper_bytes, Some(4));
+    assert_eq!(phases[2].persistent_state.upper_bytes, Some(20));
+
+    request.domains[0].executions[0].cache_update = CacheUpdateWorkspace::CopyState;
+    let copying = estimate_generation_memory(&request).unwrap();
+    let copy = &copying.domains[0].phases[0].workspace;
+    let in_place = &phases[0].workspace;
+    assert_eq!(copy.lower_bytes, in_place.lower_bytes);
+    assert_eq!(
+        copy.upper_bytes,
+        in_place.upper_bytes.map(|bytes| bytes + 28)
+    );
 }
 
 #[test]

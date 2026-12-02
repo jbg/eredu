@@ -600,6 +600,62 @@ impl StateMemoryLayout {
     pub fn layer_prefix_offsets(&self) -> &[i32] {
         &self.layer_prefix_offsets
     }
+
+    /// Extra bytes above the endpoint estimate needed to cover interior peaks
+    /// of periodic fixed-state tensors. Distinct tensors may peak at different prefixes.
+    pub fn periodic_state_peak_extra_bytes(
+        &self,
+        batch: u64,
+        first: u64,
+        last: u64,
+        scalar_bytes: NonZeroU8,
+    ) -> Result<u64, CapabilityError> {
+        if first > last || batch == 0 {
+            return Err(CapabilityError::InvalidConfiguration {
+                field: "state horizon",
+                detail: "requires ordered prefixes and a positive batch size".into(),
+            });
+        }
+        if first == last {
+            return Ok(0);
+        }
+        let mut extra = 0;
+        for (layer, offset) in self.layer_layout.iter().zip(&self.layer_prefix_offsets) {
+            let offset = u64::from(offset.unsigned_abs());
+            let start = first.saturating_sub(offset);
+            let end = last.saturating_sub(offset);
+            for tensor in layer
+                .fixed_state()
+                .iter()
+                .filter(|tensor| tensor.is_periodic())
+            {
+                // Optional prefix embeddings belong to the separate media input estimate.
+                if tensor.presence == StateTensorPresence::Optional
+                    && tensor.role == StateTensorRole::PrefixEmbedding
+                {
+                    continue;
+                }
+                let component = tensor.component();
+                let elements = |first| {
+                    component
+                        .element_peak_bounds(batch, first, end)
+                        .map(|bound| bound.maximum)
+                        .map_err(|error| CapabilityError::InvalidConfiguration {
+                            field: "layer_layout",
+                            detail: error.to_string(),
+                        })
+                };
+                let extra_elements = elements(start)? - elements(end)?;
+                let width = state_dtype_bytes(tensor.dtype, u64::from(scalar_bytes.get()));
+                extra = checked_add(
+                    extra,
+                    checked_mul(extra_elements, width, "periodic tensor peak bytes")?,
+                    "periodic state peak allowance",
+                )?;
+            }
+        }
+        Ok(extra)
+    }
 }
 
 fn checked_add(left: u64, right: u64, operation: &'static str) -> Result<u64, CapabilityError> {

@@ -5,7 +5,6 @@
 use std::num::NonZeroU8;
 
 use oi_kit_inference_core::{
-    cache::{StateTensorDimension, StateTensorPresence},
     estimate_runtime_state, AvailableMemory, CapabilityError, InputTokenCount, ObservationKind,
     Observed, PhysicalMemorySemantics, StateMemoryLayout, StaticMemoryReport,
 };
@@ -507,15 +506,10 @@ fn mul(a: u64, b: u64) -> Result<u64, CapabilityError> {
 }
 fn has_nonmonotonic_state(layout: &StateMemoryLayout) -> bool {
     layout.layer_layout().iter().any(|layer| {
-        layer.fixed_state().iter().any(|tensor| {
-            matches!(
-                tensor.presence,
-                StateTensorPresence::PrefixRemainderNonZero(_)
-            ) || tensor
-                .shape
-                .iter()
-                .any(|dimension| matches!(dimension, StateTensorDimension::PrefixTokensRem(_)))
-        })
+        layer
+            .fixed_state()
+            .iter()
+            .any(|tensor| tensor.is_periodic())
     })
 }
 
@@ -524,7 +518,7 @@ fn workspace(
     request: &GenerationMemoryRequest,
     positions: u64,
     query: u64,
-    persistent: u64,
+    persistent: std::ops::RangeInclusive<u64>,
 ) -> Result<MemoryBytes, CapabilityError> {
     if execution.workspace_overlap.upper_live_copies == Some(0) {
         return Err(invalid(
@@ -542,6 +536,24 @@ pub(crate) fn phase(
     positions: u64,
     query: u64,
 ) -> Result<PhaseMemoryEstimate, CapabilityError> {
+    let first = if query == 0 {
+        positions
+    } else if phase == MemoryPhase::Decode {
+        request.input.model_positions.min(positions)
+    } else {
+        0
+    };
+    phase_over_prefixes(plan, request, phase, first..=positions, query)
+}
+
+fn phase_over_prefixes(
+    plan: &DomainMemoryPlan,
+    request: &GenerationMemoryRequest,
+    phase: MemoryPhase,
+    prefixes: std::ops::RangeInclusive<u64>,
+    query: u64,
+) -> Result<PhaseMemoryEstimate, CapabilityError> {
+    let positions = *prefixes.end();
     let mut persistent = MemoryBytes::exact(0);
     let mut retained = plan.retained_input.clone();
     if matches!(plan.domain, MemoryDomain::Host | MemoryDomain::Unified) {
@@ -573,14 +585,22 @@ pub(crate) fn phase(
             request.scalar_bytes,
         )?;
         let state_bytes = add(state.fixed_state_bytes, state.context_state_bytes)?;
-        let mut state_payload = MemoryBytes::exact(state_bytes);
-        if has_nonmonotonic_state(&execution.state_layout) {
-            // Endpoint sampling cannot bound a remainder-shaped tensor whose
-            // interior peak may occur before the final request frontier.
-            state_payload.upper_bytes = None;
-            state_payload.kind = ObservationKind::Estimated;
-            state_payload.detail = "interior peaks of remainder-shaped state unavailable".into();
-        }
+        let extra = execution.state_layout.periodic_state_peak_extra_bytes(
+            request.batch_size,
+            *prefixes.start(),
+            positions,
+            request.scalar_bytes,
+        )?;
+        let peak = add(state_bytes, extra)?;
+        let state_payload = if extra == 0 {
+            MemoryBytes::exact(state_bytes)
+        } else {
+            MemoryBytes::estimated(
+                state_bytes,
+                peak,
+                "endpoint state and conservative interior peaks of periodic tensors",
+            )
+        };
         persistent = persistent.add(&state_payload)?;
         if phase == MemoryPhase::Prefill {
             retained = retained.add(&MemoryBytes::exact(state.multimodal_embedding_bytes))?;
@@ -603,7 +623,7 @@ pub(crate) fn phase(
             request,
             positions,
             query,
-            state_bytes,
+            state_bytes..=peak,
         )?)?;
     }
     let mut parameters = plan.resident_parameters.clone();
@@ -693,16 +713,22 @@ fn prefill_phases(
     // The last full chunk can exceed the final partial chunk's workspace.
     let preceding = (suffix > final_query)
         .then(|| {
-            phase(
+            phase_over_prefixes(
                 plan,
                 request,
                 MemoryPhase::Prefill,
-                frontier - final_query,
+                restored_positions..=frontier - final_query,
                 chunk,
             )
         })
         .transpose()?;
-    let final_phase = phase(plan, request, MemoryPhase::Prefill, frontier, final_query)?;
+    let final_phase = phase_over_prefixes(
+        plan,
+        request,
+        MemoryPhase::Prefill,
+        frontier - final_query..=frontier,
+        final_query,
+    )?;
     Ok(preceding.into_iter().chain(std::iter::once(final_phase)))
 }
 
@@ -886,7 +912,7 @@ pub(crate) fn memory_uncertainties(
             }
             if !native_state_envelope && has_nonmonotonic_state(&execution.state_layout) {
                 uncertainties.push(format!(
-                    "{prefix}: interior peaks of remainder-shaped state unavailable"
+                    "{prefix}: periodic tensor maxima are bounded independently across the prefix interval"
                 ));
             }
             let fused_attention = execution

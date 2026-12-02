@@ -649,17 +649,7 @@ impl LayerCachePolicy {
                 }
             }
         }
-        components.extend(
-            self.fixed_state()
-                .iter()
-                .map(|tensor| StateComponentPolicy {
-                    role: StateComponentRole::Fixed(tensor.role),
-                    shape: tensor.shape.clone(),
-                    dtype: tensor.dtype,
-                    residency: tensor.residency_class(),
-                    presence: tensor.presence,
-                }),
-        );
+        components.extend(self.fixed_state().iter().map(StateTensorPolicy::component));
         components.extend(
             self.append_streams()
                 .iter()
@@ -756,6 +746,27 @@ impl StateTensorDimension {
 }
 
 impl StateTensorPolicy {
+    pub(crate) fn component(&self) -> StateComponentPolicy {
+        StateComponentPolicy {
+            role: StateComponentRole::Fixed(self.role),
+            shape: self.shape.clone(),
+            dtype: self.dtype,
+            residency: self.residency_class(),
+            presence: self.presence,
+        }
+    }
+
+    /// Whether this tensor can shrink when the processed prefix advances.
+    pub fn is_periodic(&self) -> bool {
+        matches!(
+            self.presence,
+            StateTensorPresence::PrefixRemainderNonZero(_)
+        ) || self
+            .shape
+            .iter()
+            .any(|d| matches!(d, StateTensorDimension::PrefixTokensRem(_)))
+    }
+
     /// Constructs and validates a state-tensor policy.
     pub fn new(
         role: StateTensorRole,

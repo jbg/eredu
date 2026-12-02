@@ -20,7 +20,7 @@ pub(super) fn describe(
     request: &GenerationMemoryRequest,
     positions: u64,
     query: u64,
-    persistent: u64,
+    persistent: std::ops::RangeInclusive<u64>,
 ) -> Result<ResourceLifetimePlan, CapabilityError> {
     let bytes = aggregate_envelope(execution, request, positions, query, persistent)?;
     let mut schedule = Schedule::new(vec![]);
@@ -37,7 +37,7 @@ fn aggregate_envelope(
     request: &GenerationMemoryRequest,
     positions: u64,
     query: u64,
-    persistent: u64,
+    persistent: std::ops::RangeInclusive<u64>,
 ) -> Result<MemoryBytes, CapabilityError> {
     if execution.workspace_overlap.upper_live_copies == Some(0) {
         return Err(legacy_invalid(
@@ -267,15 +267,15 @@ fn aggregate_envelope(
             parameters,
             execution.state_layout.layer_layout().len() as u64,
             execution.workspace_overlap.upper_live_copies,
-            persistent,
+            *persistent.end(),
         )?)?;
     }
 
-    let mut replacement = cache_replacement(&execution.cache_update, persistent);
+    let mut replacement = cache_replacement(&execution.cache_update, *persistent.end());
     // Aggregate CopyState reports include replacement bytes in the lower bound.
     // Ordinary topology describes its possible overlap independently.
     if g.relative_routing.is_none() && execution.cache_update == CacheUpdateWorkspace::CopyState {
-        replacement.lower_bytes = persistent;
+        replacement.lower_bytes = *persistent.start();
     }
     bytes.add(&replacement)
 }
