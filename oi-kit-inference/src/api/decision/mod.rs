@@ -79,4 +79,4 @@ pub struct DecisionResponse {
 
 mod task;
 pub use oi_kit_inference_architectures::decision_task::DecisionBackendFactory;
-pub use task::evaluate_decisions;
+pub use task::{evaluate_decisions, LoadedDecisionModel};
