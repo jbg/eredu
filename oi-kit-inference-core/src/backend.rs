@@ -2,6 +2,7 @@
 
 mod continuation;
 mod failure;
+pub mod local;
 pub mod local_text;
 mod steps;
 pub use continuation::{

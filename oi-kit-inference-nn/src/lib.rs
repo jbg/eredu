@@ -6108,6 +6108,62 @@ pub trait DistributedNeuralBackend: NeuralBackend {
     }
 }
 
+// A local backend has no inhabitant of its parallel context, so only
+// vocabulary partitioning is reachable and it is rejected.
+impl<B> DistributedNeuralBackend for B
+where
+    B: NeuralBackend<ParallelContext = std::convert::Infallible>,
+{
+    fn parallel_rank(parallel: &std::convert::Infallible) -> usize {
+        match *parallel {}
+    }
+
+    fn vocabulary_parallel_embedding(
+        _: EmbeddingSpec,
+        _: VocabularyParallelRange,
+        _: &<B::Tensor as Tensor>::Context,
+    ) -> Result<B::Embedding, Error> {
+        Err(Error::backend(
+            "partitioned vocabulary is unavailable on this backend",
+        ))
+    }
+
+    fn vocabulary_parallel_linear(
+        _: LinearSpec,
+        _: VocabularyParallelRange,
+        _: &<B::Tensor as Tensor>::Context,
+    ) -> Result<B::Linear, Error> {
+        Err(Error::backend(
+            "partitioned vocabulary is unavailable on this backend",
+        ))
+    }
+
+    fn vocabulary_linear_range(_: &B::Linear) -> Option<&VocabularyParallelRange> {
+        None
+    }
+
+    fn vocabulary_embedding_range(_: &B::Embedding) -> Option<&VocabularyParallelRange> {
+        None
+    }
+
+    fn validate_vocabulary_gather(
+        _: &B::Tensor,
+        _: &[usize],
+        parallel: &std::convert::Infallible,
+    ) -> Result<(), Error> {
+        match *parallel {}
+    }
+
+    fn gather_vocabulary(
+        _: B::Tensor,
+        _: &[usize],
+        parallel: &std::convert::Infallible,
+        _: &<B::Tensor as Tensor>::Context,
+    ) -> Result<B::Tensor, Error> {
+        match *parallel {}
+    }
+}
+
 /// Projected inputs to one gated-delta recurrent scan.
 #[derive(Debug, Clone, Copy)]
 pub struct GatedDeltaScanInput<'a, T> {

@@ -11,8 +11,7 @@ use oi_kit_inference_core::{
     cache::{mechanisms::LiveCacheBackend, StateComponentPolicy, StateComponentRole},
     checkpoint::TensorDtype,
     communication::{
-        CommunicationBackend, CommunicationCompletionCapabilities, CommunicationManifest,
-        CommunicationTensorMetadata, RankCommunication, RankCommunicationResources,
+        CommunicationBackend, CommunicationCompletionCapabilities, CommunicationTensorMetadata,
         WorldCommunicationBinding,
     },
     eager_completion::EagerCompletion,
@@ -229,39 +228,8 @@ impl CommunicationTensorMetadata<CandleNeuralBackend> for CandleRealtimeMetadata
     }
 }
 
-#[doc(hidden)]
-pub struct NoCandleRank(Infallible);
-
-impl RankCommunication for NoCandleRank {
-    type Backend = CandleNeuralBackend;
-    type Group = Infallible;
-    type Route = Infallible;
-    type Metadata = CandleRealtimeMetadata;
-    type Parallel = Infallible;
-    type Error = BackendFailure;
-
-    fn bound_group(&self, _: oi_kit_inference_core::CollectiveGroupId) -> Option<&Infallible> {
-        match self.0 {}
-    }
-    fn tensor_context(&self, _: oi_kit_inference_core::CollectiveGroupId) -> Option<Infallible> {
-        match self.0 {}
-    }
-    fn coordinated_tensor_context(
-        &self,
-        _: oi_kit_inference_core::CollectiveGroupId,
-    ) -> Option<Infallible> {
-        match self.0 {}
-    }
-    fn into_rank_resources(
-        self,
-        _: &CommunicationManifest,
-    ) -> Result<
-        RankCommunicationResources<Self::Backend, Infallible, Infallible, Self::Metadata>,
-        BackendFailure,
-    > {
-        match self.0 {}
-    }
-}
+pub(crate) type NoCandleRank =
+    oi_kit_inference_core::backend::local::NoRank<CandleNeuralBackend, CandleRealtimeMetadata>;
 
 #[doc(hidden)]
 pub struct CandleRealtimeBinding<'a>(&'a CandleContext);

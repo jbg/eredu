@@ -4,26 +4,17 @@ use std::convert::Infallible;
 
 use oi_kit_inference_core::{
     automatic::ColdPlanPlacement,
-    backend::{local_text::NoTextTransport, LocalComponentStorage},
-    communication::{
-        pipeline::{ComponentPipelineMechanisms, NativeComponentRank},
-        BoundaryTensorDtype, BroadcastBackend, CommunicationAuthority, FailureAgreementBackend,
-        PartitionTensorAllocator, PipelineActivationDtype, PointToPointBackend,
-        RoleExactBoundaryValue, SumReductionBackend, UnevenGatherBackend,
-        WorldCommunicationBinding,
-    },
+    backend::{local::NoPipeline, local_text::NoTextTransport},
+    communication::{pipeline::NativeComponentRank, WorldCommunicationBinding},
     decision::{DecisionBinding, DecisionBindingFactory},
-    BackendFailure, BoundedCompletionOutcome, BoundedCompletionWait, DevicePlan, Submission,
+    BackendFailure, DevicePlan,
 };
 #[cfg(any(feature = "image", feature = "audio"))]
 use oi_kit_inference_core::{backend::TextMediaNative, input::MediaInputLowering};
-use oi_kit_inference_nn::Error;
 
+use crate::{realtime::NoCandleRank, CandleBackendFactory, CandleContext, CandleNeuralBackend};
 #[cfg(any(feature = "image", feature = "audio"))]
-use crate::CandleInputInspector;
-use crate::{
-    realtime::NoCandleRank, CandleBackendFactory, CandleContext, CandleNeuralBackend, CandleTensor,
-};
+use crate::{CandleInputInspector, CandleTensor};
 
 impl oi_kit_inference_core::decision::DecisionPlanningFactory for CandleBackendFactory {
     fn decision_unit_host_capacity(
@@ -90,12 +81,14 @@ impl MediaInputLowering<CandleTensor> for CandleContext {
     }
 }
 
+type NoCandlePipeline = NoPipeline<CandleNeuralBackend, crate::residency::CandleUnitScope>;
+
 impl NativeComponentRank<CandleNeuralBackend, Infallible> for CandleContext {
     type PipelineRank = NoCandleRank;
     type PipelineSetupError = BackendFailure;
     type PipelineSetup<'a> = NoTextTransport;
-    type PipelineAllocator = UnavailablePipeline;
-    type PipelineExecution = UnavailablePipeline;
+    type PipelineAllocator = NoCandlePipeline;
+    type PipelineExecution = NoCandlePipeline;
 
     fn supports_independent_agreement(&self, _: usize, _: &[usize]) -> bool {
         false
@@ -120,108 +113,9 @@ impl NativeComponentRank<CandleNeuralBackend, Infallible> for CandleContext {
     fn pipeline_mechanisms(
         &self,
         _: Vec<Infallible>,
-    ) -> Result<(UnavailablePipeline, UnavailablePipeline), BackendFailure> {
+    ) -> Result<(NoCandlePipeline, NoCandlePipeline), BackendFailure> {
         Err(BackendFailure::unsupported(
             "Candle component binding requires local execution",
         ))
-    }
-}
-
-#[doc(hidden)]
-pub struct UnavailablePipeline(Infallible);
-
-impl PartitionTensorAllocator<CandleNeuralBackend> for UnavailablePipeline {
-    fn tensor_placeholder(
-        &mut self,
-        _: &[i32],
-        _: BoundaryTensorDtype,
-        _: PipelineActivationDtype,
-        _: &CandleContext,
-    ) -> Result<CandleTensor, Error> {
-        match self.0 {}
-    }
-}
-
-impl ComponentPipelineMechanisms<CandleNeuralBackend> for UnavailablePipeline {
-    type Scope = crate::residency::CandleUnitScope;
-
-    fn begin(&self, _: Vec<CandleTensor>) -> Result<Self::Scope, BackendFailure> {
-        match self.0 {}
-    }
-
-    fn complete_outputs(
-        &self,
-        _: Vec<CandleTensor>,
-        _: &CommunicationAuthority,
-        _: BoundedCompletionWait,
-        _: &CandleContext,
-    ) -> Result<BoundedCompletionOutcome, BackendFailure> {
-        match self.0 {}
-    }
-
-    fn settle_values<'a>(
-        values: impl Iterator<Item = &'a CandleTensor>,
-    ) -> Result<(), BackendFailure> {
-        CandleNeuralBackend::settle_local_values(values)
-    }
-}
-
-impl PointToPointBackend for CandleNeuralBackend {
-    fn send_receive(
-        _: Vec<RoleExactBoundaryValue<CandleTensor>>,
-        route: &Infallible,
-        _: &CandleContext,
-    ) -> Result<Submission<Vec<CandleTensor>, Self::CommunicationCompletion>, Error> {
-        match *route {}
-    }
-}
-
-impl BroadcastBackend for CandleNeuralBackend {
-    fn broadcast(
-        _: CandleTensor,
-        _: usize,
-        group: &Infallible,
-        _: &CandleContext,
-    ) -> Result<Submission<CandleTensor, Self::CommunicationCompletion>, Error> {
-        match *group {}
-    }
-}
-
-impl FailureAgreementBackend for CandleNeuralBackend {
-    type FailureAgreementOutput = Infallible;
-
-    fn agree_success(
-        _: bool,
-        _: Option<[u64; 8]>,
-        group: &Infallible,
-        _: &CandleContext,
-    ) -> Result<Submission<Infallible, Self::CommunicationCompletion>, Error> {
-        match *group {}
-    }
-
-    fn resolve_failure_agreement(output: Infallible) -> Result<bool, Error> {
-        match output {}
-    }
-}
-
-impl SumReductionBackend for CandleNeuralBackend {
-    fn all_reduce_sum(
-        _: CandleTensor,
-        group: &Infallible,
-        _: &CandleContext,
-    ) -> Result<Submission<CandleTensor, Self::CommunicationCompletion>, Error> {
-        match *group {}
-    }
-}
-
-impl UnevenGatherBackend for CandleNeuralBackend {
-    fn all_gather_uneven(
-        _: CandleTensor,
-        _: &[usize],
-        _: usize,
-        group: &Infallible,
-        _: &CandleContext,
-    ) -> Result<Submission<CandleTensor, Self::CommunicationCompletion>, Error> {
-        match *group {}
     }
 }
