@@ -46,6 +46,47 @@ Realtime preparation checks required capabilities against the selected factory
 before checkpoint payload materialization. A bound protocol retains the admitted
 state and execution resources.
 
+## Automatic residency for native decisions
+
+Applications discover a native decision artifact with
+`oi_kit_inference::api::decision::PreparedDecisionModel::discover`. Supply the
+media requirements and checkpoint options at discovery. When discovery returns
+`Some(prepared)`, plan and bind that artifact on the same factory.
+
+```rust
+use oi_kit_inference_core::{
+    AutomaticMemoryWorkload, AutomaticPlanRequest, AutomaticPlanner, InputTokenCount,
+};
+
+let request = AutomaticPlanRequest::new(path, device).with_memory_workload(
+    AutomaticMemoryWorkload {
+        input: InputTokenCount::text(2048),
+        output_tokens: 0,
+        batch_size: 1,
+    },
+);
+let selected = prepared.plan_retained_with_overrides(
+    &AutomaticPlanner::default(), &factory, &request, |candidate, _| Ok(candidate.clone()),
+)?;
+let report = selected.report();
+println!("{}", report.explanation.summary);
+let mut model = selected.bind(false)?;
+```
+
+Use the longest packed row the application expects, including instructions,
+answer slots and media positions. The planner compares resident, host-layerwise
+and disk-streamed weights with the selected device and host capacity. It sizes
+the pinned decoder bindings and the windows of every input tower used by the task.
+Binding caps the component caches at the window sizes charged in the forecast.
+The workload forecast includes a lower bound for row execution and the supplied
+media workspace estimate. Intermediate activations, conversion scratch and
+allocator overhead have unknown upper bounds. The report describes a forecast,
+and native allocation can still fail.
+
+Refinement artifacts return `None` from native discovery. Use the text
+planner's `plan_retained_with_overrides` and load its retained inspection with
+`LoadedModel::load_inspected_execution_plan` for that path.
+
 ## Gemma 4 MLX conversions
 
 Gemma 4 SafeTensors admission accepts released `model.language_model.*`,

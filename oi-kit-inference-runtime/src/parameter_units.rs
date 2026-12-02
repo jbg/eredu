@@ -115,31 +115,74 @@ where
     B: NeuralBackend,
     M: ParameterStorageBinding<B>,
 {
-    use oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes;
-    let bytes = units
-        .iter()
-        .map(|unit| physical_binding_bytes(unit))
-        .collect::<Result<Vec<_>, _>>()
+    ComponentParameterGeometry::new(invocations, pinned, units, |unit| {
+        mechanisms.unit_host_capacity(unit)
+    })?
+    .budget(residency)
+}
+
+/// Retained physical payloads and native host transfer capacities of one component.
+pub struct ComponentParameterGeometry {
+    invocations: ExecutionUnitAddressMap,
+    pinned: u64,
+    device: Vec<u64>,
+    host: Vec<u64>,
+}
+
+impl ComponentParameterGeometry {
+    /// Measures the exact prepared bindings once for comparisons across residency policies.
+    pub fn new(
+        invocations: &ExecutionUnitAddressMap,
+        pinned: &[WeightBinding],
+        units: &[Vec<WeightBinding>],
+        host_capacity: impl Fn(&[WeightBinding]) -> Result<u64, BackendFailure>,
+    ) -> Result<Self, BackendFailure> {
+        use oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes;
+        Ok(Self {
+            invocations: invocations.clone(),
+            pinned: physical_binding_bytes(pinned).map_err(BackendFailure::from_error)?,
+            device: units
+                .iter()
+                .map(|unit| physical_binding_bytes(unit))
+                .collect::<Result<_, _>>()
+                .map_err(BackendFailure::from_error)?,
+            host: units
+                .iter()
+                .map(|unit| host_capacity(unit))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+
+    /// Physical weights pinned outside the unit schedule.
+    pub fn pinned_bytes(&self) -> u64 {
+        self.pinned
+    }
+
+    /// Number of independently materialized owners.
+    pub fn unit_count(&self) -> usize {
+        self.device.len()
+    }
+
+    /// Required device bytes (including pinned weights) and host transfer capacity.
+    pub fn budget(&self, residency: LayerWeightResidency) -> Result<(u64, u64), BackendFailure> {
+        let limits = crate::execution_unit_resource_requirements(
+            &self.invocations,
+            &self.device,
+            &self.host,
+            residency,
+            Default::default(),
+        )
         .map_err(BackendFailure::from_error)?;
-    let host = units
-        .iter()
-        .map(|unit| mechanisms.unit_host_capacity(unit))
-        .collect::<Result<Vec<_>, _>>()?;
-    let limits = crate::execution_unit_resource_requirements(
-        invocations,
-        &bytes,
-        &host,
-        residency,
-        Default::default(),
-    )
-    .map_err(BackendFailure::from_error)?;
-    let pinned = physical_binding_bytes(pinned).map_err(BackendFailure::from_error)?;
-    let device = pinned
-        .checked_add(limits.required_device_bytes)
-        .ok_or_else(|| {
-            BackendFailure::from_error(std::io::Error::other("component parameter bytes overflow"))
-        })?;
-    Ok((device, limits.required_host_bytes))
+        let device = self
+            .pinned
+            .checked_add(limits.required_device_bytes)
+            .ok_or_else(|| {
+                BackendFailure::from_error(std::io::Error::other(
+                    "component parameter bytes overflow",
+                ))
+            })?;
+        Ok((device, limits.required_host_bytes))
+    }
 }
 
 /// Portable storage constructed from the backend's native unit mechanisms.

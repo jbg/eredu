@@ -139,6 +139,10 @@ impl PreparedVlDecoder {
         })
     }
 
+    pub(in crate::lfm3) fn args(&self) -> &crate::lfm3::ModelArgs {
+        self.declaration.args()
+    }
+
     /// Exact retained bindings and addresses for residency sizing.
     pub fn parameters(
         &self,

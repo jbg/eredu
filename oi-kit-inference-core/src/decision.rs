@@ -30,6 +30,17 @@ pub trait DecisionBindingFactory {
     fn decision_binding(&self, device: &DevicePlan) -> Result<Self::Binding, BackendFailure>;
 }
 
+/// Cold host transfer capacities used to plan a decision component before opening its device.
+pub trait DecisionPlanningFactory:
+    DecisionBindingFactory + crate::preparation::PlanMechanismFacts
+{
+    /// Reports the host capacity required for these bindings by the native unit materializer.
+    fn decision_unit_host_capacity(
+        &self,
+        bindings: &[crate::residency::parameter_binding::WeightBinding],
+    ) -> Result<u64, BackendFailure>;
+}
+
 /// An ordered single-choice question about the input state.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChoiceQuestion {

@@ -1,6 +1,9 @@
 //! Prepared decision execution and host-facing advancement.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+mod planning;
+pub use planning::PlannedDecisionModel;
 
 use oi_kit_inference_checkpoint::{
     prepared_cache::PreparedCheckpointCachePolicy, recipe::RecipeDtype,
@@ -81,6 +84,10 @@ pub struct DecisionMedia {
 pub struct PreparedDecisionModel {
     model: PreparedTextChoiceModel,
     media: DecisionMedia,
+    path: PathBuf,
+    companions: MediaCompanionSources,
+    max_cached_shards: usize,
+    prepared_cache: Option<PreparedCheckpointCachePolicy>,
 }
 
 /// Failure to prepare, bind, or advance a native decision.
@@ -217,7 +224,14 @@ impl PreparedDecisionModel {
             }
             .map_err(prepare)?
         };
-        Ok(Some(Self { model, media }))
+        Ok(Some(Self {
+            model,
+            media,
+            path: path.to_owned(),
+            companions: companions.clone(),
+            max_cached_shards,
+            prepared_cache: prepared_cache.cloned(),
+        }))
     }
 
     /// Binds the admitted task using ordinary component mechanisms.
@@ -238,14 +252,23 @@ impl PreparedDecisionModel {
         C: 'static,
         I: DecisionInputLowering<B::Tensor> + 'static,
     {
+        #[cfg(feature = "image")]
+        let [decoder, vision, _speech] =
+            if (self.media.visual || self.media.audio) && !residency.is_fully_resident() {
+                self.model
+                    .planning_geometry(self.media, |unit| mechanisms.unit_host_capacity(unit))?
+                    .component_policies(residency)?
+            } else {
+                [residency; 3]
+            };
         let model: TextChoiceModel<B, S, M, C, I> = if self.media.audio {
             #[cfg(all(feature = "image", feature = "audio"))]
             {
                 TextChoiceModel::load_with_omni(
                     self.model,
-                    residency,
-                    residency,
-                    residency,
+                    decoder,
+                    vision,
+                    _speech,
                     mechanisms,
                     context,
                     input_lowering,
@@ -258,8 +281,8 @@ impl PreparedDecisionModel {
             {
                 TextChoiceModel::load_with_vision(
                     self.model,
-                    residency,
-                    residency,
+                    decoder,
+                    vision,
                     mechanisms,
                     context,
                     input_lowering,

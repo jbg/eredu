@@ -165,9 +165,10 @@ mod parameter_units;
 pub use parameter_units::{
     bind_parameter_units, build_resident_units, component_parameter_budget,
     prepare_parameter_unit_storage, split_parameter_budgets, BindReplicatedParameterStorage,
-    OrdinaryParameterInputs, ParameterUnitLayout, ParameterUnitMechanisms, ParameterUnitPolicy,
-    ParameterUnitStorage, ParameterUnitStorageResources, PreparedUnitResidency,
-    ReplicatedWeightOptions, WeightResidencyStorage,
+    ComponentParameterGeometry, OrdinaryParameterInputs, ParameterUnitLayout,
+    ParameterUnitMechanisms, ParameterUnitPolicy, ParameterUnitStorage,
+    ParameterUnitStorageResources, PreparedUnitResidency, ReplicatedWeightOptions,
+    WeightResidencyStorage,
 };
 /// Bounded agreement and owner publication for architecture-owned replicated transitions.
 pub mod replicated_execution;

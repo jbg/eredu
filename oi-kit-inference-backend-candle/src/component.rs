@@ -25,6 +25,16 @@ use crate::{
     realtime::NoCandleRank, CandleBackendFactory, CandleContext, CandleNeuralBackend, CandleTensor,
 };
 
+impl oi_kit_inference_core::decision::DecisionPlanningFactory for CandleBackendFactory {
+    fn decision_unit_host_capacity(
+        &self,
+        bindings: &[oi_kit_inference_core::residency::parameter_binding::WeightBinding],
+    ) -> Result<u64, BackendFailure> {
+        oi_kit_inference_core::residency::parameter_binding::physical_binding_bytes(bindings)
+            .map_err(BackendFailure::from_error)
+    }
+}
+
 impl DecisionBindingFactory for CandleBackendFactory {
     type Binding = CandleContext;
 

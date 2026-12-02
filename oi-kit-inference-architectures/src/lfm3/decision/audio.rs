@@ -15,7 +15,7 @@ use crate::lfm3::{
 
 /// Processor policy and independently bindable speech input parameters.
 pub struct PreparedDecisionAudio {
-    encoder: PreparedAudioEncoder,
+    pub(super) encoder: PreparedAudioEncoder,
     processor: DecisionAudioProcessor,
 }
 
