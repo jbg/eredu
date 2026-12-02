@@ -193,6 +193,22 @@ pub fn describe_text_workspace(
     query: u64,
     persistent: u64,
 ) -> Result<ResourceLifetimePlan, CapabilityError> {
+    describe_workspace_range(
+        execution,
+        request,
+        positions,
+        query,
+        persistent..=persistent,
+    )
+}
+
+fn describe_workspace_range(
+    execution: &ExecutionMemoryPlan,
+    request: &GenerationMemoryRequest,
+    positions: u64,
+    query: u64,
+    persistent: std::ops::RangeInclusive<u64>,
+) -> Result<ResourceLifetimePlan, CapabilityError> {
     // A settled continuation start observes installed state only. It has no
     // invocation, so it allocates neither logits nor cache-update workspace.
     if query == 0 {
@@ -204,6 +220,7 @@ pub fn describe_text_workspace(
     if execution.execution_topology.is_none() {
         return legacy::describe(execution, request, positions, query, persistent);
     }
+    let persistent = *persistent.end();
     let topology = execution
         .execution_topology
         .as_ref()
@@ -910,9 +927,9 @@ pub(crate) fn workspace(
     request: &GenerationMemoryRequest,
     positions: u64,
     query: u64,
-    persistent: u64,
+    persistent: std::ops::RangeInclusive<u64>,
 ) -> Result<MemoryBytes, CapabilityError> {
-    let plan = describe_text_workspace(execution, request, positions, query, persistent)?;
+    let plan = describe_workspace_range(execution, request, positions, query, persistent)?;
     let report = compose_resource_peaks(&plan).map_err(|e| invalid(e.to_string()))?;
     if report.pools.is_empty() && report.missing.is_empty() {
         return Ok(MemoryBytes::exact(0));

@@ -694,8 +694,9 @@ pools and simultaneous rank-local executions. Supply exact local geometry and
 count shared parameter backing once; replicas consume separate payloads.
 
 State follows the existing architecture estimator, including sliding windows,
-recurrent tensors and allocation granularity. Periodic remainder-shaped state
-whose intermediate maximum is not modeled retains an unknown upper bound. Prefill evaluates both the last
+recurrent tensors and allocation granularity. Periodic tensors use their symbolic shape and presence over the processed-prefix
+interval of each layer. The sum of their individual maxima bounds installed state
+and cache-copy workspace when tensors peak at different prefixes. Prefill evaluates both the last
 full chunk and the final remainder. Decode evaluates the output frontier.
 Each phase includes overlapping parameters, state, retained input, workspace,
 staging and overhead; the lifecycle peak is the maximum of phases. Loading
