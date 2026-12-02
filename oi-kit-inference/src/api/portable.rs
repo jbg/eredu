@@ -538,7 +538,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         }
     }
 
-    /// Returns sampling values declared by `generation_config.json`, if present.
+    /// Returns sampling values from `generation_config.json` or, in its absence, embedded GGUF metadata.
     pub fn checkpoint_generation_config(&self) -> Option<&CheckpointGenerationConfig> {
         self.checkpoint_generation_config.as_ref()
     }

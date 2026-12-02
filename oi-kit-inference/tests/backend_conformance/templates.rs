@@ -265,6 +265,8 @@ fn write_gguf(root: &Path, template: Option<oi_kit_inference_gguf::MetadataValue
     use oi_kit_inference_gguf::{GgmlType, MetadataValue as V, TensorInput, Writer};
     let mut metadata = BTreeMap::from([
         ("general.architecture".into(), V::String("llama".into())),
+        ("general.sampling.temp".into(), V::Float32(0.75)),
+        ("general.sampling.top_k".into(), V::Int32(12)),
         ("llama.embedding_length".into(), V::Uint32(2)),
         ("llama.attention.head_count".into(), V::Uint32(1)),
         ("llama.block_count".into(), V::Uint32(1)),
@@ -306,6 +308,46 @@ fn write_gguf(root: &Path, template: Option<oi_kit_inference_gguf::MetadataValue
         .write(std::fs::File::create(&path).unwrap(), &metadata, &inputs)
         .unwrap();
     path
+}
+
+#[test]
+fn gguf_generation_defaults_respect_sidecars_and_request_overrides() {
+    let artifact = TestDirectory::new();
+    write_loadable_text_artifact(artifact.path());
+    let path = write_gguf(artifact.path(), None);
+    let load = || {
+        LoadedModel::load_with_text_options::<super::FixtureLoadSelection>(
+            MockBackend,
+            &path,
+            Default::default(),
+            text_options(),
+        )
+        .unwrap()
+    };
+
+    let model = load();
+    let defaults = model.resolve_generation_config(Default::default()).unwrap();
+    assert!(defaults.do_sample);
+    assert_eq!((defaults.temperature, defaults.top_k), (0.75, 12));
+    let greedy = model
+        .resolve_generation_config(GenerationConfigOverrides {
+            temperature: Some(0.0),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(!greedy.do_sample);
+    assert_eq!((greedy.temperature, greedy.top_k), (0.0, 12));
+
+    std::fs::write(
+        artifact.path().join("generation_config.json"),
+        r#"{"top_k":5}"#,
+    )
+    .unwrap();
+    let defaults = load()
+        .resolve_generation_config(Default::default())
+        .unwrap();
+    assert!(!defaults.do_sample);
+    assert_eq!(defaults.top_k, 5);
 }
 
 #[test]

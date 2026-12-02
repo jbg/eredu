@@ -1,6 +1,6 @@
 //! Backend-independent text generation and EOS sidecar metadata.
 
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
 use oi_kit_inference_core::generation::CheckpointGenerationConfig;
 use oi_kit_inference_gguf::MetadataValue as GgufMetadataValue;
@@ -48,6 +48,51 @@ pub(crate) fn read_checkpoint_generation_config(
         Err(error) => return Err(error.into()),
     };
     Ok(Some(serde_json::from_reader(file)?))
+}
+
+pub(crate) fn gguf_generation_config(
+    metadata: &HashMap<String, GgufMetadataValue>,
+) -> Result<Option<CheckpointGenerationConfig>, TextMetadataError> {
+    fn optional<T>(
+        metadata: &HashMap<String, GgufMetadataValue>,
+        key: &str,
+        expected: &str,
+        convert: impl FnOnce(&GgufMetadataValue) -> Option<T>,
+    ) -> Result<Option<T>, oi_kit_inference_gguf::Error> {
+        metadata
+            .get(key)
+            .map(|value| {
+                convert(value).ok_or_else(|| oi_kit_inference_gguf::Error::InvalidMetadata {
+                    key: key.into(),
+                    reason: format!("expected {expected}"),
+                })
+            })
+            .transpose()
+    }
+
+    let float = |key| {
+        optional(metadata, key, "a finite float", |v| {
+            v.as_f32().filter(|x| x.is_finite())
+        })
+    };
+    let integer = |key| {
+        optional(metadata, key, "a 32-bit integer", |v| {
+            v.as_i64()?.try_into().ok()
+        })
+    };
+    let temperature = float("general.sampling.temp")?;
+    let config = CheckpointGenerationConfig {
+        // GGUF encodes greedy sampling with a zero temperature.
+        do_sample: temperature.map(|t| t != 0.0),
+        temperature,
+        top_k: integer("general.sampling.top_k")?,
+        top_p: float("general.sampling.top_p")?,
+        min_p: float("general.sampling.min_p")?,
+        repetition_penalty: float("general.sampling.penalty_repeat")?,
+        repeat_last_n: integer("general.sampling.penalty_last_n")?,
+        ..Default::default()
+    };
+    Ok((config != CheckpointGenerationConfig::default()).then_some(config))
 }
 
 fn append_unique_eos_token_ids(output: &mut Vec<u32>, ids: impl IntoIterator<Item = u32>) {

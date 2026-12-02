@@ -28,8 +28,8 @@ use crate::runtime::chat::PreparedChat;
 use crate::{
     api::{
         metadata::{
-            eos_token_ids_from_sidecar_dir, gguf_eos_token_ids, merge_eos_token_id_sources,
-            read_checkpoint_generation_config,
+            eos_token_ids_from_sidecar_dir, gguf_eos_token_ids, gguf_generation_config,
+            merge_eos_token_id_sources, read_checkpoint_generation_config,
         },
         request::{
             prepare_chat_from_parts, BackendGenerationTokenSource, OutputMode,
@@ -1201,7 +1201,7 @@ pub(super) fn loaded_text_artifact(
             ));
         }
     };
-    let checkpoint_generation_config = read_checkpoint_generation_config(sidecar_dir)?;
+    let mut checkpoint_generation_config = read_checkpoint_generation_config(sidecar_dir)?;
     let sidecar_eos_token_ids = eos_token_ids_from_sidecar_dir(sidecar_dir)?;
 
     let (mut tokenizer, chat_template, eos_token_ids, model_id) = match inspection.format() {
@@ -1222,6 +1222,9 @@ pub(super) fn loaded_text_artifact(
                 .iter()
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect::<std::collections::HashMap<_, _>>();
+            if checkpoint_generation_config.is_none() {
+                checkpoint_generation_config = gguf_generation_config(&metadata)?;
+            }
             let chat_template = resolve_chat_template(sidecar_dir, Some(&metadata), &text_options)?;
             let GgufTokenizer {
                 tokenizer,
