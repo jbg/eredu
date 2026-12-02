@@ -650,81 +650,11 @@ pub struct CandleRotary {
 
 impl CandleRotary {
     pub(crate) fn new(spec: PreparedRotarySpec) -> Result<Self, Error> {
-        if !spec.base.is_finite()
-            || spec.base <= 0.
-            || spec.dimensions <= 0
-            || spec.dimensions % 2 != 0
-        {
-            return Err(Error::backend("invalid rotary specification"));
-        }
-        let pairs = spec.dimensions as usize / 2;
-        let inverse_frequencies = match &spec.algorithm {
-            PreparedRotaryAlgorithm::Standard { factor }
-                if factor.is_finite() && *factor > 0. && factor.recip().is_finite() =>
-            {
-                None
-            }
-            PreparedRotaryAlgorithm::FrequencyTable(denominators)
-                if denominators.len() == pairs
-                    && denominators
-                        .iter()
-                        .all(|&frequency| frequency > 0. && frequency.recip().is_finite()) =>
-            {
-                Some(
-                    denominators
-                        .iter()
-                        .map(|frequency| frequency.recip())
-                        .collect(),
-                )
-            }
-            PreparedRotaryAlgorithm::Proportional {
-                factor,
-                rotary_fraction,
-            } if factor.is_finite()
-                && *factor > 0.
-                && *rotary_fraction > 0.
-                && *rotary_fraction <= 1. =>
-            {
-                let active = (((rotary_fraction * spec.dimensions as f32).round() as usize) / 2)
-                    .clamp(1, pairs);
-                Some(
-                    (0..pairs)
-                        .map(|pair| {
-                            if pair < active {
-                                (spec.base.powf(pair as f32 / pairs as f32) / factor).recip()
-                            } else {
-                                0.
-                            }
-                        })
-                        .collect(),
-                )
-            }
-            PreparedRotaryAlgorithm::Yarn {
-                inverse_frequencies,
-                amplitude,
-            } if inverse_frequencies.len() == pairs
-                && inverse_frequencies
-                    .iter()
-                    .all(|value| value.is_finite() && *value > 0.)
-                && amplitude.is_finite()
-                && *amplitude > 0. =>
-            {
-                Some(inverse_frequencies.clone())
-            }
-            _ => {
-                return Err(Error::backend(
-                    "requested rotary frequency algorithm is unsupported or invalid",
-                ))
-            }
-        };
-        let scale = match spec.algorithm {
-            PreparedRotaryAlgorithm::Standard { factor } => factor.recip(),
-            _ => 1.,
-        };
+        let frequencies = spec.frequencies()?;
         Ok(Self {
             spec,
-            scale,
-            inverse_frequencies,
+            scale: frequencies.position_scale,
+            inverse_frequencies: frequencies.inverse_frequencies,
         })
     }
 }

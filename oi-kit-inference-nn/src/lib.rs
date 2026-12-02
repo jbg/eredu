@@ -1893,6 +1893,98 @@ pub enum PreparedRotaryAlgorithm {
     },
 }
 
+/// Frequencies a native rotary operator applies at absolute positions.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RotaryFrequencies {
+    /// One inverse frequency per rotated pair, or `None` for the generated
+    /// schedule `base^(-2i / dimensions)`.
+    pub inverse_frequencies: Option<Vec<f32>>,
+    /// Multiplier of absolute positions.
+    pub position_scale: f32,
+}
+
+impl PreparedRotarySpec {
+    /// Validates the prepared geometry and algorithm and resolves the
+    /// frequencies and position scale a backend applies at ordinary offsets.
+    pub fn frequencies(&self) -> Result<RotaryFrequencies, Error> {
+        if !self.base.is_finite()
+            || self.base <= 0.
+            || self.dimensions <= 0
+            || self.dimensions % 2 != 0
+        {
+            return Err(Error::backend("invalid rotary specification"));
+        }
+        let pairs = self.dimensions as usize / 2;
+        let inverse_frequencies = match &self.algorithm {
+            PreparedRotaryAlgorithm::Standard { factor }
+                if factor.is_finite() && *factor > 0. && factor.recip().is_finite() =>
+            {
+                None
+            }
+            PreparedRotaryAlgorithm::FrequencyTable(denominators)
+                if denominators.len() == pairs
+                    && denominators
+                        .iter()
+                        .all(|&frequency| frequency > 0. && frequency.recip().is_finite()) =>
+            {
+                Some(
+                    denominators
+                        .iter()
+                        .map(|frequency| frequency.recip())
+                        .collect(),
+                )
+            }
+            PreparedRotaryAlgorithm::Proportional {
+                factor,
+                rotary_fraction,
+            } if factor.is_finite()
+                && *factor > 0.
+                && *rotary_fraction > 0.
+                && *rotary_fraction <= 1. =>
+            {
+                let active = (((rotary_fraction * self.dimensions as f32).round() as usize) / 2)
+                    .clamp(1, pairs);
+                Some(
+                    (0..pairs)
+                        .map(|pair| {
+                            if pair < active {
+                                (self.base.powf(pair as f32 / pairs as f32) / factor).recip()
+                            } else {
+                                0.
+                            }
+                        })
+                        .collect(),
+                )
+            }
+            PreparedRotaryAlgorithm::Yarn {
+                inverse_frequencies,
+                amplitude,
+            } if inverse_frequencies.len() == pairs
+                && inverse_frequencies
+                    .iter()
+                    .all(|value| value.is_finite() && *value > 0.)
+                && amplitude.is_finite()
+                && *amplitude > 0. =>
+            {
+                Some(inverse_frequencies.clone())
+            }
+            _ => {
+                return Err(Error::backend(
+                    "requested rotary frequency algorithm is unsupported or invalid",
+                ))
+            }
+        };
+        let position_scale = match self.algorithm {
+            PreparedRotaryAlgorithm::Standard { factor } => factor.recip(),
+            _ => 1.,
+        };
+        Ok(RotaryFrequencies {
+            inverse_frequencies,
+            position_scale,
+        })
+    }
+}
+
 fn yarn_inverse_frequencies(
     dims: i32,
     base: f32,
