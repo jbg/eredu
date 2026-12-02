@@ -266,9 +266,10 @@ where
         (B::Tensor, ExternalPredictionTargetCapture<B::Tensor>),
         ReplicatedTextSessionError<Error, M::PolicyError, M::Error>,
     > {
+        let mut boundaries = Vec::new();
         let planned = prompt
             .and_then(|prompt| {
-                let boundaries = self.resident_composite_prefill_boundaries(config, &prompt)?;
+                boundaries = self.resident_composite_prefill_boundaries(config, &prompt)?;
                 if !boundaries.is_empty()
                     && !matches!(
                         request,
@@ -286,17 +287,17 @@ where
                 for boundary in &boundaries {
                     hash.update((*boundary as u64).to_le_bytes());
                 }
-                Ok((prompt, boundaries, hash.finalize()))
+                Ok((prompt, hash.finalize()))
             })
             .map_err(ReplicatedTextSessionError::Architecture);
         let mut words = [0; 5];
-        if let Ok((_, boundaries, hash)) = &planned {
+        if let Ok((_, hash)) = &planned {
             words[0] = boundaries.len() as u64;
             for (word, bytes) in words[1..].iter_mut().zip(hash.chunks_exact(8)) {
                 *word = u64::from_le_bytes(bytes.try_into().expect("SHA-256 word"));
             }
         }
-        let ((prepared, admitted, _), boundaries, _) = self.agree_prefill_preflight(
+        let ((prepared, admitted, _), _) = self.agree_prefill_preflight(
             crate::DistributedExecutionPhase::PrefillPreparation,
             6,
             words,
