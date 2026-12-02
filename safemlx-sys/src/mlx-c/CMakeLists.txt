@@ -84,6 +84,7 @@ else()
       mlx-cpu-bf16-row-reduction.patch
       mlx-cpu-cascade-sum.patch
       mlx-cpu-softmax-reduction.patch
+      mlx-cpu-axis-indexing.patch
       mlx-cpu-argpartition-equal-keys.patch
       mlx-gpu-submission-progress.patch
       mlx-submission-recovery.patch

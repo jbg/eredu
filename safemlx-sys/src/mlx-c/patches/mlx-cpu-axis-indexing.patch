@@ -1,0 +1,232 @@
+--- a/mlx/backend/cpu/indexing.cpp
++++ b/mlx/backend/cpu/indexing.cpp
+@@ -189,37 +189,42 @@
+     }
+   });
+ }
++
++// Iterator and stride preparation is shared across element and index types.
++// The callback processes the entire axis with its specialized inner loop.
++using AxisIndexLoop = void(
++    const array& values,
++    const array& indices,
++    array& out,
++    ContiguousIterator& index_it,
++    ContiguousIterator& value_it,
++    size_t size_pre,
++    size_t size_post,
++    size_t stride_pre,
++    int64_t index_stride,
++    int64_t value_stride,
++    int64_t out_stride,
++    int index_size,
++    int indexed_size);
++
+ template <typename T, typename IdxT>
+-void gather_axis(
++void gather_axis_loop(
+     const array& src,
+     const array& ind,
+     array& out,
+-    const int axis) {
+-  auto shape = remove_index(ind.shape(), axis);
+-  ContiguousIterator ind_it(
+-      shape, remove_index(ind.strides(), axis), src.ndim() - 1);
+-  ContiguousIterator src_it(
+-      shape, remove_index(src.strides(), axis), src.ndim() - 1);
+-
++    ContiguousIterator& ind_it,
++    ContiguousIterator& src_it,
++    size_t size_pre,
++    size_t size_post,
++    size_t stride_pre,
++    int64_t ind_ax_stride,
++    int64_t src_ax_stride,
++    int64_t dst_ax_stride,
++    int ind_ax_size,
++    int src_ax_size) {
+   auto ind_ptr = ind.data<IdxT>();
+   auto src_ptr = src.data<T>();
+   auto dst_ptr = out.data<T>();
+-  auto ind_ax_stride = ind.strides(axis);
+-  auto src_ax_stride = src.strides(axis);
+-  auto dst_ax_stride = out.strides(axis);
+-  auto ind_ax_size = ind.shape(axis);
+-  auto src_ax_size = src.shape(axis);
+-
+-  size_t size_pre = 1;
+-  size_t size_post = 1;
+-  for (int i = 0; i < axis; ++i) {
+-    size_pre *= ind.shape(i);
+-  }
+-  for (int i = axis + 1; i < ind.ndim(); ++i) {
+-    size_post *= ind.shape(i);
+-  }
+-
+-  size_t stride_pre = size_post * ind_ax_size;
+   for (size_t i = 0; i < size_pre; i++) {
+     for (size_t k = 0; k < size_post; k++) {
+       for (int j = 0; j < ind_ax_size; ++j) {
+@@ -233,6 +238,60 @@
+     }
+     dst_ptr += stride_pre;
+   }
++}
++
++[[gnu::noinline]] static void gather_axis_prepared(
++    const array& src,
++    const array& ind,
++    array& out,
++    const int axis,
++    AxisIndexLoop* run) {
++  auto shape = remove_index(ind.shape(), axis);
++  ContiguousIterator ind_it(
++      shape, remove_index(ind.strides(), axis), src.ndim() - 1);
++  ContiguousIterator src_it(
++      shape, remove_index(src.strides(), axis), src.ndim() - 1);
++
++  auto ind_ax_stride = ind.strides(axis);
++  auto src_ax_stride = src.strides(axis);
++  auto dst_ax_stride = out.strides(axis);
++  auto ind_ax_size = ind.shape(axis);
++  auto src_ax_size = src.shape(axis);
++
++  size_t size_pre = 1;
++  size_t size_post = 1;
++  for (int i = 0; i < axis; ++i) {
++    size_pre *= ind.shape(i);
++  }
++  for (int i = axis + 1; i < ind.ndim(); ++i) {
++    size_post *= ind.shape(i);
++  }
++
++  size_t stride_pre = size_post * ind_ax_size;
++
++  run(
++      src,
++      ind,
++      out,
++      ind_it,
++      src_it,
++      size_pre,
++      size_post,
++      stride_pre,
++      ind_ax_stride,
++      src_ax_stride,
++      dst_ax_stride,
++      ind_ax_size,
++      src_ax_size);
++}
++
++template <typename T, typename IdxT>
++void gather_axis(
++    const array& src,
++    const array& ind,
++    array& out,
++    const int axis) {
++  gather_axis_prepared(src, ind, out, axis, gather_axis_loop<T, IdxT>);
+ }
+ 
+ template <typename IdxT>
+@@ -438,31 +497,23 @@
+ }
+ 
+ template <typename T, typename IdxT, typename OpT>
+-void scatter_axis(array& out, const array idx, const array& upd, int axis) {
+-  auto shape = remove_index(idx.shape(), axis);
+-  ContiguousIterator idx_it(
+-      shape, remove_index(idx.strides(), axis), upd.ndim() - 1);
+-  ContiguousIterator upd_it(
+-      shape, remove_index(upd.strides(), axis), upd.ndim() - 1);
+-
++void scatter_axis_loop(
++    const array& upd,
++    const array& idx,
++    array& out,
++    ContiguousIterator& idx_it,
++    ContiguousIterator& upd_it,
++    size_t size_pre,
++    size_t size_post,
++    size_t stride_pre,
++    int64_t idx_ax_stride,
++    int64_t upd_ax_stride,
++    int64_t dst_ax_stride,
++    int idx_ax_size,
++    int dst_ax_size) {
+   auto idx_ptr = idx.data<IdxT>();
+   auto upd_ptr = upd.data<T>();
+   auto dst_ptr = out.data<T>();
+-  auto idx_ax_stride = idx.strides(axis);
+-  auto upd_ax_stride = upd.strides(axis);
+-  auto dst_ax_stride = out.strides(axis);
+-  auto idx_ax_size = idx.shape(axis);
+-  auto dst_ax_size = out.shape(axis);
+-
+-  size_t size_pre = 1;
+-  size_t size_post = 1;
+-  for (int i = 0; i < axis; ++i) {
+-    size_pre *= idx.shape(i);
+-  }
+-  for (int i = axis + 1; i < idx.ndim(); ++i) {
+-    size_post *= idx.shape(i);
+-  }
+-  size_t stride_pre = size_post * dst_ax_size;
+   for (size_t i = 0; i < size_pre; i++) {
+     for (size_t k = 0; k < size_post; k++) {
+       for (int j = 0; j < idx_ax_size; ++j) {
+@@ -477,6 +528,55 @@
+     }
+     dst_ptr += stride_pre;
+   }
++}
++
++[[gnu::noinline]] static void scatter_axis_prepared(
++    array& out,
++    const array& idx,
++    const array& upd,
++    int axis,
++    AxisIndexLoop* run) {
++  auto shape = remove_index(idx.shape(), axis);
++  ContiguousIterator idx_it(
++      shape, remove_index(idx.strides(), axis), upd.ndim() - 1);
++  ContiguousIterator upd_it(
++      shape, remove_index(upd.strides(), axis), upd.ndim() - 1);
++
++  auto idx_ax_stride = idx.strides(axis);
++  auto upd_ax_stride = upd.strides(axis);
++  auto dst_ax_stride = out.strides(axis);
++  auto idx_ax_size = idx.shape(axis);
++  auto dst_ax_size = out.shape(axis);
++
++  size_t size_pre = 1;
++  size_t size_post = 1;
++  for (int i = 0; i < axis; ++i) {
++    size_pre *= idx.shape(i);
++  }
++  for (int i = axis + 1; i < idx.ndim(); ++i) {
++    size_post *= idx.shape(i);
++  }
++  size_t stride_pre = size_post * dst_ax_size;
++
++  run(
++      upd,
++      idx,
++      out,
++      idx_it,
++      upd_it,
++      size_pre,
++      size_post,
++      stride_pre,
++      idx_ax_stride,
++      upd_ax_stride,
++      dst_ax_stride,
++      idx_ax_size,
++      dst_ax_size);
++}
++
++template <typename T, typename IdxT, typename OpT>
++void scatter_axis(array& out, const array idx, const array& upd, int axis) {
++  scatter_axis_prepared(out, idx, upd, axis, scatter_axis_loop<T, IdxT, OpT>);
+ }
+ 
+ template <typename InT, typename IdxT>
