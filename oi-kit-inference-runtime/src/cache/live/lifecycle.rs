@@ -207,8 +207,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         if allocated {
             state.telemetry.report.tail_allocations += 1;
         }
-        drop(state);
-        if let Err(error) = self.rebalance(None, false) {
+        if let Err(error) = self.rebalance(state, None, false) {
             let mut state = self.lock()?;
             state.lifecycle.restore_tail(stream, previous);
             if allocated {
@@ -275,8 +274,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             .insert(id.clone(), protected_prefix)
             .map_err(CacheResidencyError::from)?;
         state.blocks.insert(id.clone(), record);
-        drop(state);
-        if let Err(error) = self.rebalance(Some(&id), false) {
+        if let Err(error) = self.rebalance(state, Some(&id), false) {
             let mut state = self.lock()?;
             if let Some(record) = state.blocks.remove(&id) {
                 state.lifecycle.remove(&id)?;

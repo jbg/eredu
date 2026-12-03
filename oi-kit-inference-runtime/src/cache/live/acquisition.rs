@@ -302,6 +302,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                 || bytes != record.bytes
                             {
                                 record.physical.fail_io_if_matches(&ticket.key);
+                                update_report_totals(&mut state);
                                 drop(state);
                                 worker.retire(&ticket);
                                 return Err(CacheResidencyError::MalformedShard {
@@ -312,6 +313,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                             }
                             if capacity > reserved_host_bytes {
                                 record.physical.fail_io_if_matches(&ticket.key);
+                                update_report_totals(&mut state);
                                 drop(state);
                                 worker.retire(&ticket);
                                 return Err(CacheResidencyError::Runtime(format!(
@@ -347,6 +349,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                             }
                             state.telemetry.report.failures += 1;
                             state.layer_activity_mut(id.global_layer).failures += 1;
+                            update_report_totals(&mut state);
                             drop(state);
                             worker.retire(&ticket);
                             return Err(error);
@@ -402,8 +405,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     }
                     activity.transfer_bytes += bytes;
                     activity.transfer_wait += transfer_wait;
-                    drop(state);
-                    if let Err(error) = self.rebalance(Some(id), true) {
+                    if let Err(error) = self.rebalance(state, Some(id), true) {
                         let mut state = self.lock()?;
                         if state.generation == generation {
                             state.lifecycle.release(id)?;
@@ -435,7 +437,6 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                         Err(source) => {
                             if let Ok(mut state) = self.lock() {
                                 let _ = state.lifecycle.release(id);
-                                update_report_totals(&mut state);
                             }
                             return Err(source.into());
                         }
@@ -451,11 +452,9 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     let activity = state.layer_activity_mut(id.global_layer);
                     activity.demand_hits += 1;
                     activity.transfer_wait += transfer_wait;
-                    drop(state);
-                    if let Err(error) = self.rebalance(Some(id), true) {
+                    if let Err(error) = self.rebalance_after_lease(state, Some(id)) {
                         if let Ok(mut state) = self.lock() {
                             let _ = state.lifecycle.release(id);
-                            update_report_totals(&mut state);
                         }
                         return Err(error);
                     }
@@ -473,17 +472,15 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
     }
 
     fn release_lease(&self, id: &CacheBlockId) {
-        let mut background_failed = false;
         if let Ok(mut state) = self.inner.state.lock() {
             let released = state.lifecycle.release(id);
             debug_assert!(
                 released.is_ok(),
                 "cache lease release lost ownership: {released:?}"
             );
-            background_failed = released.is_err() || state.background_disk_error.is_some();
-        }
-        if !background_failed {
-            let _ = self.rebalance(None, false);
+            if released.is_ok() && state.background_disk_error.is_none() {
+                let _ = self.rebalance_after_lease(state, None);
+            }
         }
     }
 }

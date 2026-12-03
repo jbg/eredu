@@ -151,9 +151,9 @@ fn disk_backed_device_blocks_bypass_a_zero_host_budget() {
                 0,
             );
         }
+        manager.rebalance(state, None, false).unwrap();
     }
 
-    manager.rebalance(None, false).unwrap();
     let state = manager.lock().unwrap();
     assert_eq!(state.blocks.get(&older).unwrap().tier(), CacheTier::Disk);
     assert_eq!(state.blocks.get(&recent).unwrap().tier(), CacheTier::Device);

@@ -351,17 +351,39 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         }
     }
 
-    pub(super) fn rebalance(
+    /// A device lease changes eviction eligibility and access order, but owns no
+    /// additional tier storage. Only pressure can require a new victim here.
+    pub(super) fn rebalance_after_lease(
         &self,
+        mut state: MutexGuard<'_, CacheManagerState<M>>,
+        required: Option<&CacheBlockId>,
+    ) -> Result<(), CacheResidencyError> {
+        if let Some(error) = state.background_disk_error.take() {
+            return Err(error.into());
+        }
+        let report = &state.telemetry.report;
+        let pool = state.pool.report()?;
+        if report.current_device_bytes <= state.device_budget_bytes
+            && report.current_host_bytes <= state.host_budget_bytes
+            && pool.current_device_bytes <= pool.limits.device_bytes()
+            && pool.current_host_bytes <= pool.limits.host_bytes()
+        {
+            return Ok(());
+        }
+        self.rebalance(state, required, required.is_some())
+    }
+
+    pub(super) fn rebalance<'a>(
+        &'a self,
+        mut state: MutexGuard<'a, CacheManagerState<M>>,
         required: Option<&CacheBlockId>,
         allow_recent_eviction: bool,
     ) -> Result<(), CacheResidencyError> {
         loop {
-            let mut state = self.lock()?;
+            update_report_totals(&mut state);
             if let Some(error) = state.background_disk_error.take() {
                 return Err(error.into());
             }
-            update_report_totals(&mut state);
             use crate::cache::scheduling::{CacheRebalance, CacheRebalanceAction};
             let action = CacheRebalance {
                 lifecycle: &state.lifecycle,
@@ -401,6 +423,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     record.physical.release_device_to_disk()?;
                     state.telemetry.report.disk_demotions += 1;
                     state.layer_activity_mut(id.global_layer).disk_demotions += 1;
+                    continue;
                 }
                 CacheRebalanceAction::DemoteDevice(id) => {
                     drop(state);
@@ -428,6 +451,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     return Err(reject_cache_pressure(&mut state, &pressure));
                 }
             }
+            state = self.lock()?;
         }
     }
 }
