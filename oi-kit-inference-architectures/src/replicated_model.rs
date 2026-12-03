@@ -10,8 +10,9 @@ use oi_kit_inference_nn::{
 use oi_kit_inference_runtime::{
     ComponentAdapter, ComponentDefinition, ComponentEquations, ComponentKernel,
     ComponentPinnedResources, ExecutionUnitAddress, KernelParameterModules, LayerRuntimeState,
-    LayeredForwardState, ModelStateIdentity, RuntimeLayerState, RuntimeStateComponents, StateError,
-    StateLayout, StaticParameterVisitor, StaticParameterVisitorMut, TextComponentKernel,
+    LayeredForwardState, ModelStateIdentity, ReplicatedTextStateAccess, RuntimeLayerState,
+    RuntimeStateComponents, StateError, StateLayout, StaticParameterVisitor,
+    StaticParameterVisitorMut, TextComponentKernel,
 };
 
 use crate::decoder::{DecoderStaticResources, LayeredInput, StaticModules};
@@ -540,24 +541,24 @@ pub(crate) struct FixedReplicatedKernel<
     family: PhantomData<(F, P)>,
 }
 impl<B: NeuralBackend, F: FixedReplicatedFamily<B>, P: 'static> FixedReplicatedKernel<B, F, P> {
-    pub fn from_definition(
+    pub fn model_from_definition(
+        access: ReplicatedTextStateAccess,
         config: F::Config,
         definition: Arc<ComponentDefinition>,
         context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self, Error> {
+    ) -> Result<FixedReplicatedModel<B, F, P>, Error> {
         F::validate(&config)?;
         let definition = select_definition(definition, F::definition(&config)?)?;
+        validate_fixed_profile(access, definition.state_layout(), F::mask_layer(&config))?;
         let static_modules = F::construct_statics(&config, context)?;
-        Ok(Self {
+        let kernel = Self {
             config,
             definition,
             static_modules,
             prediction_capture: false,
             family: PhantomData,
-        })
-    }
-    pub fn into_model(self) -> Result<FixedReplicatedModel<B, F, P>, Error> {
-        ComponentAdapter::with_pinned_resources::<B>(self.definition.clone(), self)
+        };
+        ComponentAdapter::with_pinned_resources::<B>(kernel.definition.clone(), kernel)
             .map_err(Error::from)
     }
     pub(crate) fn enable_prediction_capture(&mut self) {
@@ -642,8 +643,32 @@ impl<B: NeuralBackend, F: FixedReplicatedFamily<B>, P: 'static> TextComponentKer
         F::CHUNKED_PREFILL
     }
 }
-trait FixedExecutionProfile<B: NeuralBackend, S: LayerRuntimeState<B>, F: FixedReplicatedFamily<B>>:
-    'static
+fn validate_fixed_profile(
+    access: ReplicatedTextStateAccess,
+    layout: &StateLayout,
+    mask_layer: Option<usize>,
+) -> Result<(), Error> {
+    match access {
+        ReplicatedTextStateAccess::Fixed if mask_layer.is_some() => Err(Error::backend(
+            "fixed-only profile has an attention mask layer",
+        )),
+        ReplicatedTextStateAccess::Stateless
+            if mask_layer.is_some()
+                || layout.layers().iter().any(|layer| {
+                    layer.attention().is_some() || !layer.fixed_state().is_empty()
+                }) =>
+        {
+            Err(Error::backend("stateless profile contains mutable state"))
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(super) trait FixedExecutionProfile<
+    B: NeuralBackend,
+    S: LayerRuntimeState<B>,
+    F: FixedReplicatedFamily<B>,
+>: 'static
 {
     fn validate(layout: &StateLayout, mask_layer: Option<usize>) -> Result<(), Error>;
     fn position(state: &mut S, layer: usize) -> Result<i32, Error>;
@@ -1182,13 +1207,8 @@ where
     S::LayerState: RuntimeStateComponents<B>,
     F: FixedReplicatedFamily<B>,
 {
-    fn validate(_layout: &StateLayout, _mask_layer: Option<usize>) -> Result<(), Error> {
-        if _mask_layer.is_some() {
-            return Err(Error::backend(
-                "fixed-only profile has an attention mask layer",
-            ));
-        }
-        Ok(())
+    fn validate(layout: &StateLayout, mask_layer: Option<usize>) -> Result<(), Error> {
+        validate_fixed_profile(ReplicatedTextStateAccess::Fixed, layout, mask_layer)
     }
     fn position(state: &mut S, layer: usize) -> Result<i32, Error> {
         let _ = (state, layer);
@@ -1229,16 +1249,8 @@ where
     S: LayerRuntimeState<B>,
     F: FixedReplicatedFamily<B>,
 {
-    fn validate(_layout: &StateLayout, _mask_layer: Option<usize>) -> Result<(), Error> {
-        if _mask_layer.is_some()
-            || _layout
-                .layers()
-                .iter()
-                .any(|layer| layer.attention().is_some() || !layer.fixed_state().is_empty())
-        {
-            return Err(Error::backend("stateless profile contains mutable state"));
-        }
-        Ok(())
+    fn validate(layout: &StateLayout, mask_layer: Option<usize>) -> Result<(), Error> {
+        validate_fixed_profile(ReplicatedTextStateAccess::Stateless, layout, mask_layer)
     }
     fn position(state: &mut S, layer: usize) -> Result<i32, Error> {
         let _ = (state, layer);

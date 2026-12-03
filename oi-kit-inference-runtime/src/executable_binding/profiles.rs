@@ -33,6 +33,11 @@ use super::ReplicatedTextArchitectureVisitor;
 /// }
 /// ```
 pub trait ReplicatedTextStateProfiles<B: BlockwiseAttentionBackend> {
+    /// Routes stateless and fixed-only models through the attention-with-components
+    /// visitor, and compressed-only models through the compressed-with-components
+    /// visitor. Opt in when those visitors provide equivalent storage and binding.
+    const SHARE_COMPONENT_PROFILES: bool = false;
+
     /// State used by an architecture without mutable token state.
     type StatelessState: LayerRuntimeState<B> + 'static;
     /// State exposing ordinary attention cache access.
@@ -67,6 +72,8 @@ where
     B: BlockwiseAttentionBackend<Tensor = C::Value>,
     C: crate::state::HybridCacheStorage,
 {
+    const SHARE_COMPONENT_PROFILES: bool = true;
+
     type StatelessState = crate::state::HybridState<C>;
     type AttentionState = crate::state::KeyValueState<C>;
     type ComponentState = crate::state::HybridState<C>;
@@ -107,6 +114,8 @@ where
         + ReplicatedTextArchitectureVisitor<B, P::CompressedState, Output = O, Error = E>
         + ReplicatedTextArchitectureVisitor<B, P::CompressedComponentState, Output = O, Error = E>,
 {
+    const SHARE_COMPONENT_PROFILES: bool = P::SHARE_COMPONENT_PROFILES;
+
     type Output = O;
     type Error = E;
     type StatelessState = P::StatelessState;
@@ -164,6 +173,11 @@ where
             Executor = <<B as oi_kit_inference_nn::NeuralBackend>::Tensor as oi_kit_inference_nn::Tensor>::Context,
         >,
 {
+    /// Routes stateless and fixed-only models through the attention-with-components
+    /// visitor, and compressed-only models through the compressed-with-components
+    /// visitor. Opt in when those visitors provide equivalent storage and binding.
+    const SHARE_COMPONENT_PROFILES: bool = false;
+
     /// Completed construction output.
     type Output;
     /// Mechanism binding failure.

@@ -34,8 +34,8 @@ use crate::{
     processor_plan::ArtifactArchitecturePlan,
     replicated_model::{
         AttentionState, CompressedReplicatedFamily, CompressedReplicatedKernel,
-        CompressedReplicatedModel, FixedReplicatedFamily, FixedReplicatedKernel,
-        FixedReplicatedModel, FixedState, MixedState, ReplicatedForwardContext, Stateless,
+        CompressedReplicatedModel, FixedExecutionProfile, FixedReplicatedFamily,
+        FixedReplicatedKernel, FixedState, MixedState, ReplicatedForwardContext, Stateless,
     },
     GgufArchitecture,
 };
@@ -1820,93 +1820,6 @@ pub(crate) fn source_deepseek_v4_args(
     )
 }
 
-trait FixedProfile<B, S, F>
-where
-    B: NeuralBackend,
-    S: LayerRuntimeState<B>,
-    F: FixedReplicatedFamily<B>,
-{
-    type Model: ReplicatedTextArchitecture<
-            B,
-            S,
-            Error = oi_kit_inference_nn::Error,
-            StaticModules = crate::decoder::StaticModules<B>,
-        > + 'static;
-
-    fn from_definition(
-        config: F::Config,
-        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
-        context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, oi_kit_inference_nn::Error>;
-}
-
-impl<B, S, F> FixedProfile<B, S, F> for MixedState
-where
-    B: NeuralBackend,
-    S: LayerRuntimeState<B>,
-    S::LayerState: AttentionCache<B::Tensor> + oi_kit_inference_runtime::RuntimeStateComponents<B>,
-    F: FixedReplicatedFamily<B>,
-{
-    type Model = FixedReplicatedModel<B, F, MixedState>;
-    fn from_definition(
-        config: F::Config,
-        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
-        context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
-        FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
-    }
-}
-
-impl<B, S, F> FixedProfile<B, S, F> for AttentionState
-where
-    B: NeuralBackend,
-    S: LayerRuntimeState<B>,
-    S::LayerState: AttentionCache<B::Tensor>,
-    F: FixedReplicatedFamily<B>,
-{
-    type Model = FixedReplicatedModel<B, F, AttentionState>;
-    fn from_definition(
-        config: F::Config,
-        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
-        context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
-        FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
-    }
-}
-
-impl<B, S, F> FixedProfile<B, S, F> for FixedState
-where
-    B: NeuralBackend,
-    S: LayerRuntimeState<B>,
-    S::LayerState: oi_kit_inference_runtime::RuntimeStateComponents<B>,
-    F: FixedReplicatedFamily<B>,
-{
-    type Model = FixedReplicatedModel<B, F, FixedState>;
-    fn from_definition(
-        config: F::Config,
-        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
-        context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
-        FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
-    }
-}
-
-impl<B, S, F> FixedProfile<B, S, F> for Stateless
-where
-    B: NeuralBackend,
-    S: LayerRuntimeState<B>,
-    F: FixedReplicatedFamily<B>,
-{
-    type Model = FixedReplicatedModel<B, F, Stateless>;
-    fn from_definition(
-        config: F::Config,
-        definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
-        context: &<B::Tensor as Tensor>::Context,
-    ) -> Result<Self::Model, oi_kit_inference_nn::Error> {
-        FixedReplicatedKernel::from_definition(config, definition, context)?.into_model()
-    }
-}
-
 fn visit_fixed_profile<B, S, V, P>(
     plan: &ArtifactArchitecturePlan,
     selected: SelectedReplicatedTextRealization,
@@ -1920,12 +1833,13 @@ where
     >,
     S: LayerRuntimeState<B>,
     V: oi_kit_inference_runtime::executable_binding::PreparedReplicatedTextVisitor<B, S>,
-    P: FixedProfile<B, S, Lfm3Replicated>
-        + FixedProfile<B, S, Lfm2Replicated>
-        + FixedProfile<B, S, KimiLinearReplicated>
-        + FixedProfile<B, S, NemotronHReplicated>
-        + FixedProfile<B, S, QwenHybridReplicated>,
+    P: FixedExecutionProfile<B, S, Lfm3Replicated>
+        + FixedExecutionProfile<B, S, Lfm2Replicated>
+        + FixedExecutionProfile<B, S, KimiLinearReplicated>
+        + FixedExecutionProfile<B, S, NemotronHReplicated>
+        + FixedExecutionProfile<B, S, QwenHybridReplicated>,
 {
+    let access = selected.state().access();
     let requirements = selected.requirements().clone();
     let retained = requirements.shared_component_definition().ok_or_else(|| {
         ReplicatedTextDispatchError::Architecture(
@@ -1950,7 +1864,8 @@ where
             let source_architecture = selected
                 .uses_weight_transform()
                 .then(|| {
-                    <P as FixedProfile<B, S, Lfm2Replicated>>::from_definition(
+                    FixedReplicatedKernel::<B, Lfm2Replicated, P>::model_from_definition(
+                        access,
                         Arc::clone(&declaration),
                         retained.clone(),
                         context,
@@ -1964,13 +1879,15 @@ where
                 crate::lfm2::prompt_cache_architecture_fingerprint(&args);
             let definition = executable_component(&selected)
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
-            let architecture = <P as FixedProfile<B, S, Lfm2Replicated>>::from_definition(
-                plan.lfm2_declaration(&args)
-                    .map_err(ReplicatedTextDispatchError::Architecture)?,
-                definition,
-                context,
-            )
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+            let architecture =
+                FixedReplicatedKernel::<B, Lfm2Replicated, P>::model_from_definition(
+                    access,
+                    plan.lfm2_declaration(&args)
+                        .map_err(ReplicatedTextDispatchError::Architecture)?,
+                    definition,
+                    context,
+                )
+                .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
             let prepared = prepare_architecture_handoff::<B, S, _>(
                 architecture,
                 source_architecture,
@@ -1994,7 +1911,8 @@ where
             let source_architecture = selected
                 .uses_weight_transform()
                 .then(|| {
-                    <P as FixedProfile<B, S, Lfm3Replicated>>::from_definition(
+                    FixedReplicatedKernel::<B, Lfm3Replicated, P>::model_from_definition(
+                        access,
                         Arc::clone(&declaration),
                         retained.clone(),
                         context,
@@ -2008,13 +1926,15 @@ where
                 crate::lfm3::prompt_cache_architecture_fingerprint(&args);
             let definition = executable_component(&selected)
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
-            let architecture = <P as FixedProfile<B, S, Lfm3Replicated>>::from_definition(
-                plan.lfm3_declaration(&args)
-                    .map_err(ReplicatedTextDispatchError::Architecture)?,
-                definition,
-                context,
-            )
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+            let architecture =
+                FixedReplicatedKernel::<B, Lfm3Replicated, P>::model_from_definition(
+                    access,
+                    plan.lfm3_declaration(&args)
+                        .map_err(ReplicatedTextDispatchError::Architecture)?,
+                    definition,
+                    context,
+                )
+                .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
             let prepared = prepare_architecture_handoff::<B, S, _>(
                 architecture,
                 source_architecture,
@@ -2038,7 +1958,8 @@ where
             let source_architecture = selected
                 .uses_weight_transform()
                 .then(|| {
-                    <P as FixedProfile<B, S, NemotronHReplicated>>::from_definition(
+                    FixedReplicatedKernel::<B, NemotronHReplicated, P>::model_from_definition(
+                        access,
                         plan.nemotron_declaration(args)
                             .map_err(oi_kit_inference_nn::Error::backend)?,
                         retained.clone(),
@@ -2053,13 +1974,15 @@ where
                 crate::nemotron_h::prompt_cache_architecture_fingerprint(&args);
             let definition = executable_component(&selected)
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
-            let architecture = <P as FixedProfile<B, S, NemotronHReplicated>>::from_definition(
-                plan.nemotron_declaration(&args)
-                    .map_err(ReplicatedTextDispatchError::Architecture)?,
-                definition,
-                context,
-            )
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+            let architecture =
+                FixedReplicatedKernel::<B, NemotronHReplicated, P>::model_from_definition(
+                    access,
+                    plan.nemotron_declaration(&args)
+                        .map_err(ReplicatedTextDispatchError::Architecture)?,
+                    definition,
+                    context,
+                )
+                .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
             let prepared = prepare_architecture_handoff::<B, S, _>(
                 architecture,
                 source_architecture,
@@ -2082,7 +2005,8 @@ where
             let source_architecture = selected
                 .uses_weight_transform()
                 .then(|| {
-                    <P as FixedProfile<B, S, QwenHybridReplicated>>::from_definition(
+                    FixedReplicatedKernel::<B, QwenHybridReplicated, P>::model_from_definition(
+                        access,
                         args.clone(),
                         retained.clone(),
                         context,
@@ -2096,10 +2020,11 @@ where
                 crate::qwen::hybrid::prompt_cache_architecture_fingerprint(&args);
             let definition = executable_component(&selected)
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
-            let architecture = <P as FixedProfile<B, S, QwenHybridReplicated>>::from_definition(
-                args, definition, context,
-            )
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+            let architecture =
+                FixedReplicatedKernel::<B, QwenHybridReplicated, P>::model_from_definition(
+                    access, args, definition, context,
+                )
+                .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
             let prepared = prepare_architecture_handoff::<B, S, _>(
                 architecture,
                 source_architecture,
@@ -2127,7 +2052,8 @@ where
             let source_architecture = selected
                 .uses_weight_transform()
                 .then(|| {
-                    <P as FixedProfile<B, S, KimiLinearReplicated>>::from_definition(
+                    FixedReplicatedKernel::<B, KimiLinearReplicated, P>::model_from_definition(
+                        access,
                         plan.kimi_declaration(args)
                             .map_err(oi_kit_inference_nn::Error::backend)?,
                         retained.clone(),
@@ -2142,13 +2068,15 @@ where
                 crate::kimi_linear::prompt_cache_architecture_fingerprint(&args);
             let definition = executable_component(&selected)
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
-            let architecture = <P as FixedProfile<B, S, KimiLinearReplicated>>::from_definition(
-                plan.kimi_declaration(&args)
-                    .map_err(ReplicatedTextDispatchError::Architecture)?,
-                definition,
-                context,
-            )
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+            let architecture =
+                FixedReplicatedKernel::<B, KimiLinearReplicated, P>::model_from_definition(
+                    access,
+                    plan.kimi_declaration(&args)
+                        .map_err(ReplicatedTextDispatchError::Architecture)?,
+                    definition,
+                    context,
+                )
+                .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
             let prepared = prepare_architecture_handoff::<B, S, _>(
                 architecture,
                 source_architecture,
@@ -2702,7 +2630,8 @@ where
             | EligibleConfig::K2Horizon(_, _)
             | EligibleConfig::Qwen(_, _)
     );
-    match (ordinary, selected.state().access()) {
+    let access = selected.state().access();
+    match (ordinary, access) {
         (true, ReplicatedTextStateAccess::KeyValue) => visit_replicated_text_architecture(
             plan,
             selected,
@@ -2710,7 +2639,7 @@ where
             context,
             dispatcher.into_attention_visitor(),
         ),
-        (false, ReplicatedTextStateAccess::Stateless) => {
+        (false, ReplicatedTextStateAccess::Stateless) if !D::SHARE_COMPONENT_PROFILES => {
             visit_replicated_stateless_text_architecture(
                 plan,
                 selected,
@@ -2728,7 +2657,7 @@ where
                 dispatcher.into_attention_visitor(),
             )
         }
-        (false, ReplicatedTextStateAccess::Fixed) => {
+        (false, ReplicatedTextStateAccess::Fixed) if !D::SHARE_COMPONENT_PROFILES => {
             visit_replicated_component_state_text_architecture(
                 plan,
                 selected,
@@ -2737,16 +2666,19 @@ where
                 dispatcher.into_component_visitor(),
             )
         }
-        (false, ReplicatedTextStateAccess::AttentionWithFixed) => {
-            visit_replicated_fixed_state_text_architecture(
-                plan,
-                selected,
-                store,
-                context,
-                dispatcher.into_attention_component_visitor(),
-            )
-        }
-        (false, ReplicatedTextStateAccess::CompressedAttention) => {
+        (
+            false,
+            ReplicatedTextStateAccess::Fixed
+            | ReplicatedTextStateAccess::Stateless
+            | ReplicatedTextStateAccess::AttentionWithFixed,
+        ) => visit_replicated_fixed_state_text_architecture(
+            plan,
+            selected,
+            store,
+            context,
+            dispatcher.into_attention_component_visitor(),
+        ),
+        (false, ReplicatedTextStateAccess::CompressedAttention) if !D::SHARE_COMPONENT_PROFILES => {
             visit_replicated_compressed_only_text_architecture(
                 plan,
                 selected,
@@ -2755,17 +2687,19 @@ where
                 dispatcher.into_compressed_visitor(),
             )
         }
-        (false, ReplicatedTextStateAccess::CompressedAttentionWithFixed) => {
-            visit_replicated_compressed_state_text_architecture(
-                plan,
-                selected,
-                store,
-                context,
-                dispatcher.into_compressed_component_visitor(),
-            )
-        }
-        (_, profile) => Err(ReplicatedTextDispatchError::Architecture(format!(
-            "selected state profile {profile:?} does not match the dispatched architecture"
+        (
+            false,
+            ReplicatedTextStateAccess::CompressedAttention
+            | ReplicatedTextStateAccess::CompressedAttentionWithFixed,
+        ) => visit_replicated_compressed_state_text_architecture(
+            plan,
+            selected,
+            store,
+            context,
+            dispatcher.into_compressed_component_visitor(),
+        ),
+        _ => Err(ReplicatedTextDispatchError::Architecture(format!(
+            "selected state profile {access:?} does not match the dispatched architecture"
         ))),
     }
 }
@@ -2813,9 +2747,11 @@ where
             let capability_estimate = crate::capability::qwen_hybrid_text(args)
                 .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
             let effective_model_type = args.model_type.clone();
-            let source_architecture = selected.uses_weight_transform()
+            let source_architecture = selected
+                .uses_weight_transform()
                 .then(|| {
-                    <MixedState as FixedProfile<B, D::State, QwenHybridReplicated>>::from_definition(
+                    FixedReplicatedKernel::<B, QwenHybridReplicated>::model_from_definition(
+                        selected.state().access(),
                         args.clone(),
                         retained.clone(),
                         context,
@@ -2830,8 +2766,11 @@ where
             let definition = executable_component(&selected)
                 .map_err(ReplicatedTextDispatchError::Architecture)?;
             let mut architecture =
-                <MixedState as FixedProfile<B, D::State, QwenHybridReplicated>>::from_definition(
-                    args, definition, context,
+                FixedReplicatedKernel::<B, QwenHybridReplicated>::model_from_definition(
+                    selected.state().access(),
+                    args,
+                    definition,
+                    context,
                 )
                 .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
             architecture.kernel_mut().enable_prediction_capture();
@@ -2863,7 +2802,8 @@ where
     let source_architecture = selected
         .uses_weight_transform()
         .then(|| {
-            <MixedState as FixedProfile<B, D::State, NemotronHReplicated>>::from_definition(
+            FixedReplicatedKernel::<B, NemotronHReplicated>::model_from_definition(
+                selected.state().access(),
                 plan.nemotron_declaration(args)
                     .map_err(oi_kit_inference_nn::Error::backend)?,
                 retained.clone(),
@@ -2878,14 +2818,14 @@ where
         crate::nemotron_h::prompt_cache_architecture_fingerprint(&args);
     let definition =
         executable_component(&selected).map_err(ReplicatedTextDispatchError::Architecture)?;
-    let mut architecture =
-        <MixedState as FixedProfile<B, D::State, NemotronHReplicated>>::from_definition(
-            plan.nemotron_declaration(&args)
-                .map_err(ReplicatedTextDispatchError::Architecture)?,
-            definition,
-            context,
-        )
-        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+    let mut architecture = FixedReplicatedKernel::<B, NemotronHReplicated>::model_from_definition(
+        selected.state().access(),
+        plan.nemotron_declaration(&args)
+            .map_err(ReplicatedTextDispatchError::Architecture)?,
+        definition,
+        context,
+    )
+    .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
     architecture.kernel_mut().enable_prediction_capture();
     let prepared = prepare_architecture_handoff::<B, D::State, _>(
         architecture,
