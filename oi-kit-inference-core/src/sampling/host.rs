@@ -183,6 +183,9 @@ fn invalid(detail: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Backe
     )
 }
 
+// A short sorted history avoids clearing and scanning the whole vocabulary.
+const SPARSE_HISTORY_RATIO: u64 = 1024;
+
 /// Shared sampling arithmetic for a single host score row.
 pub struct HostSampling;
 
@@ -205,7 +208,7 @@ impl SamplingBackend for HostSampling {
             top_p,
             min_p,
             penalties,
-            ..
+            history,
         } = *invocation
         else {
             return Err(oi_kit_inference_nn::Error::backend(
@@ -247,7 +250,11 @@ impl SamplingBackend for HostSampling {
             scratch("transformed_score_row", vocabulary, size_of::<f32>(), true)?;
         }
         if penalties {
-            scratch("history_counts", vocabulary, size_of::<usize>(), true)?;
+            if history <= vocabulary / SPARSE_HISTORY_RATIO {
+                scratch("history_counts", history, size_of::<u32>(), true)?;
+            } else {
+                scratch("history_counts", vocabulary, size_of::<usize>(), true)?;
+            }
         }
         if top_k > 0 {
             scratch("top_k_threshold", vocabulary, size_of::<f32>(), false)?;
@@ -308,16 +315,12 @@ impl SamplingBackend for HostSampling {
         }
         let start = usize::try_from(penalties.repeat_last_n)
             .map_or(0, |count| history.len().saturating_sub(count));
-        let mut counts = vec![0usize; logits.0.len()];
-        for &token in &history[start..] {
-            if let Some(count) = counts.get_mut(token as usize) {
-                *count += 1;
-            }
-        }
+        let history = &history[start..];
         let mut output = logits.clone();
-        for (score, count) in Arc::make_mut(&mut output.0).iter_mut().zip(counts) {
-            if count == 0 || *score == f32::NEG_INFINITY {
-                continue;
+        let scores = Arc::make_mut(&mut output.0);
+        let apply = |score: &mut f32, count: usize| -> Result<(), BackendFailure> {
+            if *score == f32::NEG_INFINITY {
+                return Ok(());
             }
             *score = if *score > 0.0 {
                 *score / penalties.repeat_penalty
@@ -327,6 +330,28 @@ impl SamplingBackend for HostSampling {
             *score -= penalties.frequency_penalty * count as f32 + penalties.presence_penalty;
             if !score.is_finite() {
                 return Err(invalid("penalties produced a non-finite score"));
+            }
+            Ok(())
+        };
+        if history.len() <= scores.len() / SPARSE_HISTORY_RATIO as usize {
+            let mut ids = history.to_vec();
+            ids.sort_unstable();
+            for run in ids.chunk_by(|a, b| a == b) {
+                if let Some(score) = scores.get_mut(run[0] as usize) {
+                    apply(score, run.len())?;
+                }
+            }
+        } else {
+            let mut counts = vec![0usize; scores.len()];
+            for &token in history {
+                if let Some(count) = counts.get_mut(token as usize) {
+                    *count += 1;
+                }
+            }
+            for (score, count) in scores.iter_mut().zip(counts) {
+                if count != 0 {
+                    apply(score, count)?;
+                }
             }
         }
         Ok(output)
