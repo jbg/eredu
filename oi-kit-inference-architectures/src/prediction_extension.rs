@@ -3320,548 +3320,572 @@ where
             "prediction construction rank differs from retained placement",
         ));
     }
-    let definition = selected.definition().clone();
-    let parameters = definition.shared_parameters();
-    let layout = selected.layout().clone();
-    let mut bindings = PredictionBindingIndex::for_extension(extension, tasks)?;
+    let mut construction = PredictionConstruction::<B> {
+        selected,
+        topology,
+        source_context,
+        execution_context,
+        bindings: PredictionBindingIndex::for_extension(extension, tasks)?,
+    };
     let prepared = match extension.complete_architecture().model() {
-        SafetensorsModelConfig::DeepSeekV3(args) => {
-            let SafetensorsModelConfig::DeepSeekV3(target_args) = &selected.model else {
-                return Err(invalid("prediction source and executable families differ"));
-            };
-            let geometry = crate::deepseek::parallel::v3_local_geometry(target_args, &layout)
-                .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
-                tasks.iter().map(|task| task.lowering()),
-                || {
-                    let source_parameters = extension.definition().parameters();
-                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
-                        source_parameters,
-                        &parameters,
-                        tensor_rank,
-                    )
-                    .map_err(|error| invalid(error.to_string()))
-                },
-            )?;
-            let source_geometry = source_layout
-                .as_ref()
-                .map(|layout| {
-                    crate::deepseek::parallel::v3_local_geometry(args, layout)
-                        .map_err(|error| invalid(error.to_string()))
-                })
-                .transpose()?;
-            let source = crate::deepseek::v3::V3UnitFactory::from_definition(
-                args.clone(),
-                extension.definition().clone(),
-                source_geometry,
-            )
-            .map_err(|error| invalid(error.to_string()))?;
-            let target_layers = usize::try_from(args.num_hidden_layers)
-                .map_err(|error| invalid(error.to_string()))?;
-            let state = geometry
-                .state_layout()
-                .slice(target_layers..target_layers + extension.depth())
-                .map_err(|error| invalid(error.to_string()))?;
-            let local = crate::deepseek::v3::V3UnitFactory::from_definition(
-                target_args.clone(),
-                definition,
-                Some(geometry),
-            )
-            .map_err(|error| invalid(error.to_string()))?;
-            let descriptor =
-                crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
-                    .architecture_descriptor();
-            let mut units = Vec::with_capacity(extension.depth());
-            for depth in 0..extension.depth() {
-                let source_unit = source
-                    .construct_unit::<B>(depth + 1, 0, source_context)
-                    .map_err(|error| invalid(error.to_string()))?;
-                let mut local_unit = local
-                    .construct_unit::<B>(depth + 1, 0, execution_context)
-                    .map_err(|error| invalid(error.to_string()))?;
-                if let crate::deepseek::v3::Unit::Prediction(prediction) = &mut local_unit {
-                    if let crate::deepseek::block::V3FeedForward::Routed(moe) =
-                        &mut prediction.decoder.feed_forward
-                    {
-                        let scope = descriptor.component_scopes.iter()
-                            .find(|scope| matches!(scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth))
-                            .ok_or_else(|| invalid("prepared prediction has no component scope"))?;
-                        let [component] = scope.routed_components.as_slice() else {
-                            return Err(invalid(
-                                "V3 prediction must declare one resident routed bank",
-                            ));
-                        };
-                        let coordinates =
-                            crate::component_partition::derive_coordinates_for_experts(
-                                component,
-                                &layout,
-                                &(0..component.expert_count).collect::<Vec<_>>(),
-                            )
-                            .map_err(|error| invalid(error.to_string()))?;
-                        moe.bind_resident_unit_coordinates(
-                            coordinates.units().clone(),
-                            topology.topology().world_size() > 1,
-                        );
-                    }
-                }
-                units.push(
-                    prepare_prediction_unit(source_unit, local_unit, bindings.take(Some(depth))?)?
-                        .with_source_layout(source_layout.clone()),
-                );
-            }
-            Ok(PreparedPredictionExtension::DeepSeekV3 {
-                layout,
-                parameters,
-                units,
-                state,
-            })
-        }
-        SafetensorsModelConfig::DeepSeekV4(args) => {
-            let SafetensorsModelConfig::DeepSeekV4(target_args) = &selected.model else {
-                return Err(invalid("prediction source and executable families differ"));
-            };
-            let geometry = crate::deepseek::parallel::v4_local_geometry(target_args, &layout)
-                .map_err(|error| invalid(error.to_string()))?;
-            let state_layout = crate::deepseek::v4::state_layout(geometry.args())
-                .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
-                tasks.iter().map(|task| task.lowering()),
-                || {
-                    let source_parameters = extension.definition().parameters();
-                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
-                        source_parameters,
-                        &parameters,
-                        tensor_rank,
-                    )
-                    .map_err(|error| invalid(error.to_string()))
-                },
-            )?;
-            let source_geometry = source_layout
-                .as_ref()
-                .map(|layout| {
-                    crate::deepseek::parallel::v4_local_geometry(args, layout)
-                        .map_err(|error| invalid(error.to_string()))
-                })
-                .transpose()?;
-            let source = crate::deepseek::v4::V4UnitFactory::from_definition(
-                args.clone(),
-                extension.definition().clone(),
-                source_geometry,
-            )
-            .map_err(|error| invalid(error.to_string()))?;
-            let local = crate::deepseek::v4::V4UnitFactory::from_definition(
-                target_args.clone(),
-                definition,
-                Some(geometry),
-            )
-            .map_err(|error| invalid(error.to_string()))?;
-            let target = usize::try_from(args.num_hidden_layers)
-                .map_err(|_| invalid("DeepSeek-V4 target count exceeds usize"))?;
-            let descriptor =
-                crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
-                    .architecture_descriptor();
-            let mut units = Vec::with_capacity(extension.depth());
-            let mut state = Vec::with_capacity(extension.depth());
-            for depth in 0..extension.depth() {
-                let ordinal = target + depth;
-                let source_unit = source
-                    .construct_unit::<B>(depth + 1, 0, source_context)
-                    .map_err(|error| invalid(error.to_string()))?;
-                let mut local_unit = local
-                    .construct_unit::<B>(depth + 1, 0, execution_context)
-                    .map_err(|error| invalid(error.to_string()))?;
-                let policy = state_layout.layer(ordinal).cloned().ok_or_else(|| {
-                    invalid(format!(
-                        "DeepSeek-V4 prediction depth {depth} has no state policy"
-                    ))
-                })?;
-                let routed = match &mut local_unit {
-                    crate::deepseek::v4::Unit::Prediction(prediction) => {
-                        &mut prediction.decoder.feed_forward
-                    }
-                    crate::deepseek::v4::Unit::Dspark(block) => &mut block.feed_forward,
-                    crate::deepseek::v4::Unit::Target(_) => {
-                        return Err(invalid("prediction construction returned a target unit"));
-                    }
-                };
-                {
-                    let scope = descriptor.component_scopes.iter().find(|scope| matches!(
-                        scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
-                    ) || matches!(scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::FusedPrediction)).ok_or_else(|| invalid("prepared V4 prediction has no component scope"))?;
-                    let mut components = scope
-                        .routed_components
-                        .iter()
-                        .filter(|component| component.layer_index == ordinal);
-                    let component = components.next().ok_or_else(|| {
-                        invalid("V4 prediction must declare its resident routed bank")
-                    })?;
-                    if components.next().is_some() {
-                        return Err(invalid(
-                            "V4 prediction declares multiple resident banks for one block",
-                        ));
-                    }
-                    let coordinates = crate::component_partition::derive_coordinates_for_experts(
-                        component,
-                        &layout,
-                        &(0..component.expert_count).collect::<Vec<_>>(),
-                    )
-                    .map_err(|error| invalid(error.to_string()))?;
-                    routed.bind_resident_unit_coordinates(
-                        coordinates.units().clone(),
-                        topology.topology().world_size() > 1,
-                    );
-                }
-                units.push(
-                    prepare_prediction_unit(source_unit, local_unit, bindings.take(Some(depth))?)?
-                        .with_source_layout(source_layout.clone()),
-                );
-                state.push((ordinal, policy));
-            }
-            let state_layout = state_layout
-                .slice(target..target + extension.depth())
-                .map_err(|error| invalid(error.to_string()))?;
-            if args.dspark.is_some() {
-                let strategy = DsparkPredictionStrategy::from_args(args)?;
-                let source_static = source
-                    .construct_dspark::<B>(source_context)
-                    .map_err(|error| invalid(error.to_string()))?
-                    .ok_or_else(|| {
-                        invalid("source DSpark declaration has no fused pinned modules")
-                    })?;
-                let local_static = local
-                    .construct_dspark::<B>(execution_context)
-                    .map_err(|error| invalid(error.to_string()))?
-                    .ok_or_else(|| {
-                        invalid("local DSpark declaration has no fused pinned modules")
-                    })?;
-                Ok(PreparedPredictionExtension::DeepSeekV4Dspark {
-                    layout,
-                    parameters,
-                    extension: PreparedDsparkPredictionExtension {
-                        strategy,
-                        static_modules: prepare_prediction_unit(
-                            source_static,
-                            local_static,
-                            bindings.take(None)?,
-                        )?
-                        .with_source_layout(source_layout.clone()),
-                    },
-                    units,
-                    state,
-                    state_layout,
-                })
-            } else {
-                Ok(PreparedPredictionExtension::DeepSeekV4 {
-                    layout,
-                    parameters,
-                    units,
-                    state,
-                    state_layout,
-                })
-            }
-        }
-        SafetensorsModelConfig::Inkling(args) => {
-            let SafetensorsModelConfig::Inkling(target_args) = &selected.model else {
-                return Err(invalid("prediction source and executable families differ"));
-            };
-            let source = crate::inkling::MtpModel::<B>::new(args, source_context)
-                .map_err(|error| invalid(error.to_string()))?
-                .ok_or_else(|| invalid("Inkling prediction extension has no configured depth"))?;
-            let local = crate::inkling::MtpModel::<B>::new(target_args, execution_context)
-                .map_err(|error| invalid(error.to_string()))?
-                .ok_or_else(|| invalid("Inkling prediction extension has no configured depth"))?;
-            let state = crate::inkling::mtp_state_layout(args)
-                .map_err(|error| invalid(error.to_string()))?
-                .ok_or_else(|| invalid("Inkling prediction extension has no state layout"))?;
-            let shared = match (source.chain_norm, local.chain_norm) {
-                (Some(source), Some(local)) => Some(prepare_prediction_unit(
-                    crate::inkling::MtpShared { chain_norm: source },
-                    crate::inkling::MtpShared { chain_norm: local },
-                    bindings.take(None)?,
-                )?),
-                (None, None) => None,
-                _ => {
-                    return Err(invalid(
-                        "Inkling source and executable chain norms disagree",
-                    ));
-                }
-            };
-            let units = source
-                .layers
-                .into_iter()
-                .zip(local.layers)
-                .enumerate()
-                .map(|(depth, (source, local))| {
-                    prepare_prediction_unit(source, local, bindings.take(Some(depth))?)
-                })
-                .collect::<Result<_, _>>()?;
-            Ok(PreparedPredictionExtension::Inkling {
-                layout,
-                parameters,
-                units,
-                shared,
-                state,
-            })
-        }
-        SafetensorsModelConfig::QwenHybrid(args) => {
-            let SafetensorsModelConfig::QwenHybrid(target_args) = &selected.model else {
-                return Err(invalid("prediction source and executable families differ"));
-            };
-            let geometry = crate::qwen::hybrid::local_geometry(&target_args.text, &layout)
-                .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
-                tasks.iter().map(|task| task.lowering()),
-                || {
-                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
-                        extension.definition().parameters(),
-                        &parameters,
-                        tensor_rank,
-                    )
-                    .map_err(|error| invalid(error.to_string()))
-                },
-            )?;
-            let source_geometry = source_layout
-                .as_ref()
-                .map(|layout| crate::qwen::hybrid::local_geometry(&args.text, layout))
-                .transpose()
-                .map_err(|error| invalid(error.to_string()))?;
-            let target = usize::try_from(args.text.num_hidden_layers)
-                .map_err(|_| invalid("Qwen hybrid target count exceeds usize"))?;
-            let descriptor =
-                crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
-                    .architecture_descriptor();
-            let unit_parameters = (0..extension.depth())
-                .map(|depth| {
-                    let source_config = source_geometry
-                        .as_ref()
-                        .and_then(|g| g.prediction(depth))
-                        .unwrap_or(&args.text);
-                    let local_config = geometry
-                        .prediction(depth)
-                        .ok_or_else(|| invalid("Qwen hybrid prediction has no local geometry"))?;
-                    Ok((
-                        crate::qwen::hybrid::BlockParameters::prediction(source_config, depth)
-                            .map_err(|e| invalid(e.to_string()))?,
-                        crate::qwen::hybrid::BlockParameters::prediction(local_config, depth)
-                            .map_err(|e| invalid(e.to_string()))?,
-                    ))
-                })
-                .collect::<Result<Vec<_>, oi_kit_inference_core::artifact::ArtifactError>>()?;
-            let source_shared = args
-                .text
-                .prediction_shared()
-                .cloned()
-                .ok_or_else(|| invalid("undeclared prediction shared scope"))?;
-            let local_shared = target_args
-                .text
-                .prediction_shared()
-                .cloned()
-                .ok_or_else(|| invalid("undeclared prediction shared scope"))?;
-            let mut units = Vec::with_capacity(extension.depth());
-            for (depth, (source_parameters, local_parameters)) in
-                unit_parameters.into_iter().enumerate()
-            {
-                let source = crate::qwen::hybrid::PredictionUnit::<B>::from_parameters(
-                    source_parameters,
-                    target + depth,
-                    source_context,
+        SafetensorsModelConfig::DeepSeekV3(args) => construction.deepseek_v3(args),
+        SafetensorsModelConfig::DeepSeekV4(args) => construction.deepseek_v4(args),
+        SafetensorsModelConfig::Inkling(args) => construction.inkling(args),
+        SafetensorsModelConfig::QwenHybrid(args) => construction.qwen_hybrid(args),
+        SafetensorsModelConfig::NemotronH(_) => construction.nemotron_h(),
+        _ => Err(invalid(
+            "selected prediction extension has no neutral preparation",
+        )),
+    }?;
+    construction.bindings.finish()?;
+    Ok(prepared)
+}
+
+struct PredictionConstruction<'a, B: oi_kit_inference_nn::NeuralBackend> {
+    selected: &'a SelectedPredictionParameters,
+    topology: ParallelRankTopology,
+    source_context: &'a <B::Tensor as Tensor>::Context,
+    execution_context: &'a <B::Tensor as Tensor>::Context,
+    bindings: PredictionBindingIndex,
+}
+
+impl<B> PredictionConstruction<'_, B>
+where
+    B: BlockwiseAttentionBackend
+        + DistributedNeuralBackend
+        + GroupedNeuralBackend
+        + HyperNeuralBackend,
+{
+    fn source_layout(
+        &self,
+    ) -> Result<
+        Option<std::sync::Arc<LocalModelLayout>>,
+        oi_kit_inference_core::artifact::ArtifactError,
+    > {
+        oi_kit_inference_runtime::prepare_transform_source_layout(
+            self.selected.tasks().iter().map(|task| task.lowering()),
+            || {
+                oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
+                    self.selected.extension.definition().parameters(),
+                    self.selected.definition().parameters(),
+                    self.selected.rank,
                 )
-                .map_err(|e| invalid(e.to_string()))?;
-                let mut local = crate::qwen::hybrid::PredictionUnit::<B>::from_parameters(
-                    local_parameters,
-                    target + depth,
-                    execution_context,
-                )
-                .map_err(|e| invalid(e.to_string()))?;
-                if let crate::qwen::hybrid::FeedForward::Routed(moe) = &mut local.block.feed_forward
+                .map_err(|error| invalid(error.to_string()))
+            },
+        )
+    }
+
+    fn deepseek_v3(
+        &mut self,
+        args: &crate::deepseek::V3Args,
+    ) -> Result<PreparedPredictionExtension<B>, oi_kit_inference_core::artifact::ArtifactError>
+    {
+        let SafetensorsModelConfig::DeepSeekV3(target_args) = &self.selected.model else {
+            return Err(invalid("prediction source and executable families differ"));
+        };
+        let extension = &self.selected.extension;
+        let geometry =
+            crate::deepseek::parallel::v3_local_geometry(target_args, self.selected.layout())
+                .map_err(|error| invalid(error.to_string()))?;
+        let source_layout = self.source_layout()?;
+        let source_geometry = source_layout
+            .as_ref()
+            .map(|layout| {
+                crate::deepseek::parallel::v3_local_geometry(args, layout)
+                    .map_err(|error| invalid(error.to_string()))
+            })
+            .transpose()?;
+        let source = crate::deepseek::v3::V3UnitFactory::from_definition(
+            args.clone(),
+            extension.definition().clone(),
+            source_geometry,
+        )
+        .map_err(|error| invalid(error.to_string()))?;
+        let target_layers =
+            usize::try_from(args.num_hidden_layers).map_err(|error| invalid(error.to_string()))?;
+        let state = geometry
+            .state_layout()
+            .slice(target_layers..target_layers + extension.depth())
+            .map_err(|error| invalid(error.to_string()))?;
+        let local = crate::deepseek::v3::V3UnitFactory::from_definition(
+            target_args.clone(),
+            self.selected.definition().clone(),
+            Some(geometry),
+        )
+        .map_err(|error| invalid(error.to_string()))?;
+        let descriptor =
+            crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
+                .architecture_descriptor();
+        let mut units = Vec::with_capacity(extension.depth());
+        for depth in 0..extension.depth() {
+            let source_unit = source
+                .construct_unit::<B>(depth + 1, 0, self.source_context)
+                .map_err(|error| invalid(error.to_string()))?;
+            let mut local_unit = local
+                .construct_unit::<B>(depth + 1, 0, self.execution_context)
+                .map_err(|error| invalid(error.to_string()))?;
+            if let crate::deepseek::v3::Unit::Prediction(prediction) = &mut local_unit {
+                if let crate::deepseek::block::V3FeedForward::Routed(moe) =
+                    &mut prediction.decoder.feed_forward
                 {
-                    let scope = descriptor.component_scopes.iter().find(|scope| matches!(
-                        scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
-                    )).ok_or_else(|| invalid("prepared Qwen prediction has no component scope"))?;
+                    let scope = descriptor.component_scopes.iter()
+                        .find(|scope| matches!(scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth))
+                        .ok_or_else(|| invalid("prepared prediction has no component scope"))?;
                     let [component] = scope.routed_components.as_slice() else {
                         return Err(invalid(
-                            "Qwen prediction must declare one resident routed bank",
+                            "V3 prediction must declare one resident routed bank",
                         ));
                     };
                     let coordinates = crate::component_partition::derive_coordinates_for_experts(
                         component,
-                        &layout,
+                        self.selected.layout(),
                         &(0..component.expert_count).collect::<Vec<_>>(),
                     )
                     .map_err(|error| invalid(error.to_string()))?;
                     moe.bind_resident_unit_coordinates(
                         coordinates.units().clone(),
-                        topology.topology().world_size() > 1,
+                        self.topology.topology().world_size() > 1,
+                    );
+                }
+            }
+            units.push(
+                prepare_prediction_unit(source_unit, local_unit, self.bindings.take(Some(depth))?)?
+                    .with_source_layout(source_layout.clone()),
+            );
+        }
+        Ok(PreparedPredictionExtension::DeepSeekV3 {
+            layout: self.selected.layout().clone(),
+            parameters: self.selected.definition().shared_parameters(),
+            units,
+            state,
+        })
+    }
+
+    fn deepseek_v4(
+        &mut self,
+        args: &crate::deepseek::V4Args,
+    ) -> Result<PreparedPredictionExtension<B>, oi_kit_inference_core::artifact::ArtifactError>
+    {
+        let SafetensorsModelConfig::DeepSeekV4(target_args) = &self.selected.model else {
+            return Err(invalid("prediction source and executable families differ"));
+        };
+        let extension = &self.selected.extension;
+        let geometry =
+            crate::deepseek::parallel::v4_local_geometry(target_args, self.selected.layout())
+                .map_err(|error| invalid(error.to_string()))?;
+        let state_layout = crate::deepseek::v4::state_layout(geometry.args())
+            .map_err(|error| invalid(error.to_string()))?;
+        let source_layout = self.source_layout()?;
+        let source_geometry = source_layout
+            .as_ref()
+            .map(|layout| {
+                crate::deepseek::parallel::v4_local_geometry(args, layout)
+                    .map_err(|error| invalid(error.to_string()))
+            })
+            .transpose()?;
+        let source = crate::deepseek::v4::V4UnitFactory::from_definition(
+            args.clone(),
+            extension.definition().clone(),
+            source_geometry,
+        )
+        .map_err(|error| invalid(error.to_string()))?;
+        let local = crate::deepseek::v4::V4UnitFactory::from_definition(
+            target_args.clone(),
+            self.selected.definition().clone(),
+            Some(geometry),
+        )
+        .map_err(|error| invalid(error.to_string()))?;
+        let target = usize::try_from(args.num_hidden_layers)
+            .map_err(|_| invalid("DeepSeek-V4 target count exceeds usize"))?;
+        let descriptor =
+            crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
+                .architecture_descriptor();
+        let mut units = Vec::with_capacity(extension.depth());
+        let mut state = Vec::with_capacity(extension.depth());
+        for depth in 0..extension.depth() {
+            let ordinal = target + depth;
+            let source_unit = source
+                .construct_unit::<B>(depth + 1, 0, self.source_context)
+                .map_err(|error| invalid(error.to_string()))?;
+            let mut local_unit = local
+                .construct_unit::<B>(depth + 1, 0, self.execution_context)
+                .map_err(|error| invalid(error.to_string()))?;
+            let policy = state_layout.layer(ordinal).cloned().ok_or_else(|| {
+                invalid(format!(
+                    "DeepSeek-V4 prediction depth {depth} has no state policy"
+                ))
+            })?;
+            let routed = match &mut local_unit {
+                crate::deepseek::v4::Unit::Prediction(prediction) => {
+                    &mut prediction.decoder.feed_forward
+                }
+                crate::deepseek::v4::Unit::Dspark(block) => &mut block.feed_forward,
+                crate::deepseek::v4::Unit::Target(_) => {
+                    return Err(invalid("prediction construction returned a target unit"));
+                }
+            };
+            {
+                let scope = descriptor.component_scopes.iter().find(|scope| matches!(
+                    scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
+                ) || matches!(scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::FusedPrediction)).ok_or_else(|| invalid("prepared V4 prediction has no component scope"))?;
+                let mut components = scope
+                    .routed_components
+                    .iter()
+                    .filter(|component| component.layer_index == ordinal);
+                let component = components.next().ok_or_else(|| {
+                    invalid("V4 prediction must declare its resident routed bank")
+                })?;
+                if components.next().is_some() {
+                    return Err(invalid(
+                        "V4 prediction declares multiple resident banks for one block",
+                    ));
+                }
+                let coordinates = crate::component_partition::derive_coordinates_for_experts(
+                    component,
+                    self.selected.layout(),
+                    &(0..component.expert_count).collect::<Vec<_>>(),
+                )
+                .map_err(|error| invalid(error.to_string()))?;
+                routed.bind_resident_unit_coordinates(
+                    coordinates.units().clone(),
+                    self.topology.topology().world_size() > 1,
+                );
+            }
+            units.push(
+                prepare_prediction_unit(source_unit, local_unit, self.bindings.take(Some(depth))?)?
+                    .with_source_layout(source_layout.clone()),
+            );
+            state.push((ordinal, policy));
+        }
+        let state_layout = state_layout
+            .slice(target..target + extension.depth())
+            .map_err(|error| invalid(error.to_string()))?;
+        if args.dspark.is_some() {
+            let strategy = DsparkPredictionStrategy::from_args(args)?;
+            let source_static = source
+                .construct_dspark::<B>(self.source_context)
+                .map_err(|error| invalid(error.to_string()))?
+                .ok_or_else(|| invalid("source DSpark declaration has no fused pinned modules"))?;
+            let local_static = local
+                .construct_dspark::<B>(self.execution_context)
+                .map_err(|error| invalid(error.to_string()))?
+                .ok_or_else(|| invalid("local DSpark declaration has no fused pinned modules"))?;
+            Ok(PreparedPredictionExtension::DeepSeekV4Dspark {
+                layout: self.selected.layout().clone(),
+                parameters: self.selected.definition().shared_parameters(),
+                extension: PreparedDsparkPredictionExtension {
+                    strategy,
+                    static_modules: prepare_prediction_unit(
+                        source_static,
+                        local_static,
+                        self.bindings.take(None)?,
+                    )?
+                    .with_source_layout(source_layout.clone()),
+                },
+                units,
+                state,
+                state_layout,
+            })
+        } else {
+            Ok(PreparedPredictionExtension::DeepSeekV4 {
+                layout: self.selected.layout().clone(),
+                parameters: self.selected.definition().shared_parameters(),
+                units,
+                state,
+                state_layout,
+            })
+        }
+    }
+
+    fn inkling(
+        &mut self,
+        args: &crate::inkling::ModelArgs,
+    ) -> Result<PreparedPredictionExtension<B>, oi_kit_inference_core::artifact::ArtifactError>
+    {
+        let SafetensorsModelConfig::Inkling(target_args) = &self.selected.model else {
+            return Err(invalid("prediction source and executable families differ"));
+        };
+        let source = crate::inkling::MtpModel::<B>::new(args, self.source_context)
+            .map_err(|error| invalid(error.to_string()))?
+            .ok_or_else(|| invalid("Inkling prediction extension has no configured depth"))?;
+        let local = crate::inkling::MtpModel::<B>::new(target_args, self.execution_context)
+            .map_err(|error| invalid(error.to_string()))?
+            .ok_or_else(|| invalid("Inkling prediction extension has no configured depth"))?;
+        let state = crate::inkling::mtp_state_layout(args)
+            .map_err(|error| invalid(error.to_string()))?
+            .ok_or_else(|| invalid("Inkling prediction extension has no state layout"))?;
+        let shared = match (source.chain_norm, local.chain_norm) {
+            (Some(source), Some(local)) => Some(prepare_prediction_unit(
+                crate::inkling::MtpShared { chain_norm: source },
+                crate::inkling::MtpShared { chain_norm: local },
+                self.bindings.take(None)?,
+            )?),
+            (None, None) => None,
+            _ => {
+                return Err(invalid(
+                    "Inkling source and executable chain norms disagree",
+                ));
+            }
+        };
+        let units = source
+            .layers
+            .into_iter()
+            .zip(local.layers)
+            .enumerate()
+            .map(|(depth, (source, local))| {
+                prepare_prediction_unit(source, local, self.bindings.take(Some(depth))?)
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(PreparedPredictionExtension::Inkling {
+            layout: self.selected.layout().clone(),
+            parameters: self.selected.definition().shared_parameters(),
+            units,
+            shared,
+            state,
+        })
+    }
+
+    fn qwen_hybrid(
+        &mut self,
+        args: &crate::qwen::hybrid::ParsedHybridConfig,
+    ) -> Result<PreparedPredictionExtension<B>, oi_kit_inference_core::artifact::ArtifactError>
+    {
+        let SafetensorsModelConfig::QwenHybrid(target_args) = &self.selected.model else {
+            return Err(invalid("prediction source and executable families differ"));
+        };
+        let extension = &self.selected.extension;
+        let geometry =
+            crate::qwen::hybrid::local_geometry(&target_args.text, self.selected.layout())
+                .map_err(|error| invalid(error.to_string()))?;
+        let source_layout = self.source_layout()?;
+        let source_geometry = source_layout
+            .as_ref()
+            .map(|layout| crate::qwen::hybrid::local_geometry(&args.text, layout))
+            .transpose()
+            .map_err(|error| invalid(error.to_string()))?;
+        let target = usize::try_from(args.text.num_hidden_layers)
+            .map_err(|_| invalid("Qwen hybrid target count exceeds usize"))?;
+        let descriptor =
+            crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
+                .architecture_descriptor();
+        let unit_parameters = (0..extension.depth())
+            .map(|depth| {
+                let source_config = source_geometry
+                    .as_ref()
+                    .and_then(|g| g.prediction(depth))
+                    .unwrap_or(&args.text);
+                let local_config = geometry
+                    .prediction(depth)
+                    .ok_or_else(|| invalid("Qwen hybrid prediction has no local geometry"))?;
+                Ok((
+                    crate::qwen::hybrid::BlockParameters::prediction(source_config, depth)
+                        .map_err(|e| invalid(e.to_string()))?,
+                    crate::qwen::hybrid::BlockParameters::prediction(local_config, depth)
+                        .map_err(|e| invalid(e.to_string()))?,
+                ))
+            })
+            .collect::<Result<Vec<_>, oi_kit_inference_core::artifact::ArtifactError>>()?;
+        let source_shared = args
+            .text
+            .prediction_shared()
+            .cloned()
+            .ok_or_else(|| invalid("undeclared prediction shared scope"))?;
+        let local_shared = target_args
+            .text
+            .prediction_shared()
+            .cloned()
+            .ok_or_else(|| invalid("undeclared prediction shared scope"))?;
+        let mut units = Vec::with_capacity(extension.depth());
+        for (depth, (source_parameters, local_parameters)) in
+            unit_parameters.into_iter().enumerate()
+        {
+            let source = crate::qwen::hybrid::PredictionUnit::<B>::from_parameters(
+                source_parameters,
+                target + depth,
+                self.source_context,
+            )
+            .map_err(|e| invalid(e.to_string()))?;
+            let mut local = crate::qwen::hybrid::PredictionUnit::<B>::from_parameters(
+                local_parameters,
+                target + depth,
+                self.execution_context,
+            )
+            .map_err(|e| invalid(e.to_string()))?;
+            if let crate::qwen::hybrid::FeedForward::Routed(moe) = &mut local.block.feed_forward {
+                let scope = descriptor.component_scopes.iter().find(|scope| matches!(
+                    scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth: selected } if selected == depth
+                )).ok_or_else(|| invalid("prepared Qwen prediction has no component scope"))?;
+                let [component] = scope.routed_components.as_slice() else {
+                    return Err(invalid(
+                        "Qwen prediction must declare one resident routed bank",
+                    ));
+                };
+                let coordinates = crate::component_partition::derive_coordinates_for_experts(
+                    component,
+                    self.selected.layout(),
+                    &(0..component.expert_count).collect::<Vec<_>>(),
+                )
+                .map_err(|error| invalid(error.to_string()))?;
+                moe.bind_resident_unit_coordinates(
+                    coordinates.units().clone(),
+                    self.topology.topology().world_size() > 1,
+                );
+            }
+            units.push(
+                prepare_prediction_unit(source, local, self.bindings.take(Some(depth))?)?
+                    .with_source_layout(source_layout.clone()),
+            );
+        }
+        let state = geometry
+            .state_layout()
+            .slice(target..target + extension.depth())
+            .map_err(|error| invalid(error.to_string()))?;
+        let shared = prepare_prediction_unit(
+            crate::qwen::hybrid::PredictionShared::<B>::from_parameters(
+                source_shared,
+                self.source_context,
+            )
+            .map_err(|error| invalid(error.to_string()))?,
+            crate::qwen::hybrid::PredictionShared::<B>::from_parameters(
+                local_shared,
+                self.execution_context,
+            )
+            .map_err(|error| invalid(error.to_string()))?,
+            self.bindings.take(None)?,
+        )?
+        .with_source_layout(source_layout.clone());
+        Ok(PreparedPredictionExtension::QwenHybrid {
+            shared,
+            layout: self.selected.layout().clone(),
+            parameters: self.selected.definition().shared_parameters(),
+            units,
+            state,
+        })
+    }
+
+    fn nemotron_h(
+        &mut self,
+    ) -> Result<PreparedPredictionExtension<B>, oi_kit_inference_core::artifact::ArtifactError>
+    {
+        let SafetensorsModelConfig::NemotronH(_) = &self.selected.model else {
+            return Err(invalid("prediction source and executable families differ"));
+        };
+        let extension = &self.selected.extension;
+        let source_declaration = extension
+            .nemotron_declaration()
+            .ok_or_else(|| invalid("Nemotron prediction has no retained typed scope"))?;
+        let crate::configuration::PredictionScopes::Nemotron(local_declaration) =
+            &self.selected.scopes
+        else {
+            return Err(invalid("selected Nemotron prediction has no typed scope"));
+        };
+        let args = source_declaration.args();
+        let target_args = local_declaration.args();
+        let geometry = crate::nemotron_h::local_geometry(local_declaration, self.selected.layout())
+            .map_err(|error| invalid(error.to_string()))?;
+        let source_layout = self.source_layout()?;
+        let source_geometry = source_layout
+            .as_ref()
+            .map(|layout| crate::nemotron_h::local_geometry(source_declaration, layout))
+            .transpose()
+            .map_err(|error| invalid(error.to_string()))?;
+        let pattern = source_declaration
+            .predictions
+            .len()
+            .checked_div(extension.depth())
+            .filter(|pattern| *pattern > 0)
+            .ok_or_else(|| invalid("Nemotron-H MTP pattern is empty"))?;
+        if source_declaration.predictions.len() != local_declaration.predictions.len()
+            || source_declaration
+                .predictions
+                .iter()
+                .zip(&local_declaration.predictions)
+                .any(|(source, local)| source.policy != local.policy)
+        {
+            return Err(invalid(
+                "Nemotron-H prediction source and local invocations differ",
+            ));
+        }
+        let descriptor =
+            crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
+                .architecture_descriptor();
+        let mut groups = Vec::with_capacity(extension.depth());
+        for prediction in 0..extension.depth() {
+            let mut units = Vec::with_capacity(pattern);
+            for relative in 0..pattern {
+                let physical = prediction * pattern + relative;
+                let source_unit_geometry = source_geometry
+                    .as_ref()
+                    .map(|geometry| {
+                        geometry.prediction_unit(physical).copied().ok_or_else(|| {
+                            invalid(format!(
+                                "Nemotron-H prediction source unit {physical} has no local geometry"
+                            ))
+                        })
+                    })
+                    .transpose()?;
+                let source = crate::nemotron_h::PredictionUnit::<B>::from_parameters(
+                    args,
+                    source_declaration.predictions[physical].clone(),
+                    source_unit_geometry,
+                    self.source_context,
+                )
+                .map_err(|error| invalid(error.to_string()))?;
+                let local_geometry =
+                    geometry.prediction_unit(physical).copied().ok_or_else(|| {
+                        invalid(format!(
+                            "Nemotron-H prediction unit {physical} has no local geometry"
+                        ))
+                    })?;
+                let mut local = crate::nemotron_h::PredictionUnit::<B>::from_parameters(
+                    target_args,
+                    local_declaration.predictions[physical].clone(),
+                    Some(local_geometry),
+                    self.execution_context,
+                )
+                .map_err(|error| invalid(error.to_string()))?;
+                if let crate::nemotron_h::Operator::Sparse(moe) = &mut local.block.operator {
+                    let scope = descriptor.component_scopes.iter().find(|scope| matches!(
+                        scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth } if depth == prediction
+                    )).ok_or_else(|| invalid("prepared Nemotron prediction has no component scope"))?;
+                    let component = scope
+                        .routed_components
+                        .iter()
+                        .find(|component| {
+                            component.layer_index == args.num_hidden_layers as usize + physical
+                        })
+                        .ok_or_else(|| {
+                            invalid("prepared Nemotron prediction has no declared routed bank")
+                        })?;
+                    let coordinates = crate::component_partition::derive_coordinates_for_experts(
+                        component,
+                        self.selected.layout(),
+                        &(0..component.expert_count).collect::<Vec<_>>(),
+                    )
+                    .map_err(|error| invalid(error.to_string()))?;
+                    moe.bind_resident_unit_coordinates(
+                        coordinates.units().clone(),
+                        self.topology.topology().world_size() > 1,
                     );
                 }
                 units.push(
-                    prepare_prediction_unit(source, local, bindings.take(Some(depth))?)?
+                    prepare_prediction_unit(source, local, self.bindings.take(Some(physical))?)?
                         .with_source_layout(source_layout.clone()),
                 );
             }
-            let state = geometry
-                .state_layout()
-                .slice(target..target + extension.depth())
-                .map_err(|error| invalid(error.to_string()))?;
-            let shared = prepare_prediction_unit(
-                crate::qwen::hybrid::PredictionShared::<B>::from_parameters(
-                    source_shared,
-                    source_context,
-                )
-                .map_err(|error| invalid(error.to_string()))?,
-                crate::qwen::hybrid::PredictionShared::<B>::from_parameters(
-                    local_shared,
-                    execution_context,
-                )
-                .map_err(|error| invalid(error.to_string()))?,
-                bindings.take(None)?,
-            )?
-            .with_source_layout(source_layout.clone());
-            Ok(PreparedPredictionExtension::QwenHybrid {
-                shared,
-                layout,
-                parameters,
-                units,
-                state,
-            })
+            groups.push(units);
         }
-        SafetensorsModelConfig::NemotronH(_) => {
-            let SafetensorsModelConfig::NemotronH(_) = &selected.model else {
-                return Err(invalid("prediction source and executable families differ"));
-            };
-            let source_declaration = extension
-                .nemotron_declaration()
-                .ok_or_else(|| invalid("Nemotron prediction has no retained typed scope"))?;
-            let crate::configuration::PredictionScopes::Nemotron(local_declaration) =
-                &selected.scopes
-            else {
-                return Err(invalid("selected Nemotron prediction has no typed scope"));
-            };
-            let args = source_declaration.args();
-            let target_args = local_declaration.args();
-            let source_description = extension.definition().parameters();
-            let geometry = crate::nemotron_h::local_geometry(local_declaration, &layout)
-                .map_err(|error| invalid(error.to_string()))?;
-            let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
-                tasks.iter().map(|task| task.lowering()),
-                || {
-                    oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
-                        source_description,
-                        &parameters,
-                        tensor_rank,
-                    )
-                    .map_err(|error| invalid(error.to_string()))
-                },
-            )?;
-            let source_geometry = source_layout
-                .as_ref()
-                .map(|layout| crate::nemotron_h::local_geometry(source_declaration, layout))
-                .transpose()
-                .map_err(|error| invalid(error.to_string()))?;
-            let pattern = source_declaration
-                .predictions
-                .len()
-                .checked_div(extension.depth())
-                .filter(|pattern| *pattern > 0)
-                .ok_or_else(|| invalid("Nemotron-H MTP pattern is empty"))?;
-            if source_declaration.predictions.len() != local_declaration.predictions.len()
-                || source_declaration
-                    .predictions
-                    .iter()
-                    .zip(&local_declaration.predictions)
-                    .any(|(source, local)| source.policy != local.policy)
-            {
-                return Err(invalid(
-                    "Nemotron-H prediction source and local invocations differ",
-                ));
-            }
-            let descriptor =
-                crate::processor_plan::ArtifactArchitecturePlan::prediction_source(extension)
-                    .architecture_descriptor();
-            let mut groups = Vec::with_capacity(extension.depth());
-            for prediction in 0..extension.depth() {
-                let mut units = Vec::with_capacity(pattern);
-                for relative in 0..pattern {
-                    let physical = prediction * pattern + relative;
-                    let source_unit_geometry = source_geometry
-                        .as_ref()
-                        .map(|geometry| {
-                            geometry.prediction_unit(physical).copied().ok_or_else(|| {
-                                invalid(format!(
-                                    "Nemotron-H prediction source unit {physical} has no local geometry"
-                                ))
-                            })
-                        })
-                        .transpose()?;
-                    let source = crate::nemotron_h::PredictionUnit::<B>::from_parameters(
-                        args,
-                        source_declaration.predictions[physical].clone(),
-                        source_unit_geometry,
-                        source_context,
-                    )
-                    .map_err(|error| invalid(error.to_string()))?;
-                    let local_geometry =
-                        geometry.prediction_unit(physical).copied().ok_or_else(|| {
-                            invalid(format!(
-                                "Nemotron-H prediction unit {physical} has no local geometry"
-                            ))
-                        })?;
-                    let mut local = crate::nemotron_h::PredictionUnit::<B>::from_parameters(
-                        target_args,
-                        local_declaration.predictions[physical].clone(),
-                        Some(local_geometry),
-                        execution_context,
-                    )
-                    .map_err(|error| invalid(error.to_string()))?;
-                    if let crate::nemotron_h::Operator::Sparse(moe) = &mut local.block.operator {
-                        let scope = descriptor.component_scopes.iter().find(|scope| matches!(
-                            scope.kind, oi_kit_inference_core::component::ComponentExecutionScopeKind::Prediction { depth } if depth == prediction
-                        )).ok_or_else(|| invalid("prepared Nemotron prediction has no component scope"))?;
-                        let component = scope
-                            .routed_components
-                            .iter()
-                            .find(|component| {
-                                component.layer_index == args.num_hidden_layers as usize + physical
-                            })
-                            .ok_or_else(|| {
-                                invalid("prepared Nemotron prediction has no declared routed bank")
-                            })?;
-                        let coordinates =
-                            crate::component_partition::derive_coordinates_for_experts(
-                                component,
-                                &layout,
-                                &(0..component.expert_count).collect::<Vec<_>>(),
-                            )
-                            .map_err(|error| invalid(error.to_string()))?;
-                        moe.bind_resident_unit_coordinates(
-                            coordinates.units().clone(),
-                            topology.topology().world_size() > 1,
-                        );
-                    }
-                    units.push(
-                        prepare_prediction_unit(source, local, bindings.take(Some(physical))?)?
-                            .with_source_layout(source_layout.clone()),
-                    );
-                }
-                groups.push(units);
-            }
-            let target = usize::try_from(args.num_hidden_layers)
-                .map_err(|_| invalid("Nemotron-H target depth exceeds usize"))?;
-            let state = geometry
-                .state_layout()
-                .slice(target..target + source_declaration.predictions.len())
-                .map_err(|error| invalid(error.to_string()))?;
-            Ok(PreparedPredictionExtension::NemotronH {
-                layout,
-                parameters,
-                groups,
-                state,
-            })
-        }
-        _ => Err(invalid(
-            "selected prediction extension has no neutral preparation",
-        )),
-    }?;
-    bindings.finish()?;
-    Ok(prepared)
+        let target = usize::try_from(args.num_hidden_layers)
+            .map_err(|_| invalid("Nemotron-H target depth exceeds usize"))?;
+        let state = geometry
+            .state_layout()
+            .slice(target..target + source_declaration.predictions.len())
+            .map_err(|error| invalid(error.to_string()))?;
+        Ok(PreparedPredictionExtension::NemotronH {
+            layout: self.selected.layout().clone(),
+            parameters: self.selected.definition().shared_parameters(),
+            groups,
+            state,
+        })
+    }
 }
