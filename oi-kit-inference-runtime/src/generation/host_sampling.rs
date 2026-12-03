@@ -24,12 +24,12 @@ pub(crate) struct HostSample {
 impl HostSample {
     pub(crate) fn select(
         sampler: &TextSampler,
-        scores: Vec<f32>,
+        scores: HostScores,
         filter: &TokenFilter,
         temperature: f32,
         random: Option<&mut HostRandomState>,
     ) -> Result<Self, BackendFailure> {
-        let scores = HostSampling::apply_token_filter(&HostScores::from_row(scores)?, filter, &())?;
+        let scores = scores.apply_token_filter(filter)?;
         match sampler {
             TextSampler::Standard(sampler) => Ok(Self {
                 token: sampler.select::<HostSampling>(&scores, temperature, random, &())?,

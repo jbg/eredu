@@ -1,6 +1,6 @@
 //! Local text generation using shared host sampling and optional masked refinement.
 
-use oi_kit_inference_core::sampling::host_random::HostRandomState;
+use oi_kit_inference_core::sampling::{host::HostScores, host_random::HostRandomState};
 use std::ops::DerefMut;
 
 mod refinement;
@@ -157,7 +157,7 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
             |scores, _| {
                 let sample = HostSample::select(
                     &state.sampling.sampler,
-                    scores,
+                    HostScores::from_row(scores)?,
                     filter,
                     state.sampling.temperature,
                     random.as_mut(),
