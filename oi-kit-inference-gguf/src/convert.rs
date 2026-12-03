@@ -387,8 +387,14 @@ fn affine(desc: &TensorDescriptor, raw: &[u8], endian: Endian) -> Result<AffineT
                 let d = half(b, endian);
                 out.scales.push(d);
                 out.biases.push(hbits(-128.0 * f16::from_bits(d).to_f32()));
-                let codes: Vec<_> = b[2..].iter().map(|x| x ^ 0x80).collect();
-                pack(&codes, 8, &mut out.weights);
+                // Each signed code already occupies a byte in affine packing order.
+                out.weights.extend(
+                    b[2..]
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word) ^ 0x8080_8080),
+                );
             }
         }
         GgmlType::Q4K | GgmlType::Q5K => {
