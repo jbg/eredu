@@ -1,7 +1,8 @@
 //! Neutral checkpoint tensor catalog contracts.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{btree_map::Entry, BTreeMap};
+use std::sync::Arc;
 
 /// Portable tensor element type.
 #[derive(Debug, Clone, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -66,7 +67,7 @@ pub struct TensorDescriptor {
 /// Validated name-indexed tensor catalog.
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct TensorCatalog {
-    tensors: BTreeMap<String, TensorDescriptor>,
+    tensors: Arc<BTreeMap<String, TensorDescriptor>>,
 }
 
 impl TensorCatalog {
@@ -81,12 +82,16 @@ impl TensorCatalog {
             if tensor.shape.contains(&0) {
                 return Err(CatalogError::InvalidShape(tensor.name));
             }
-            let name = tensor.name.clone();
-            if map.insert(name.clone(), tensor).is_some() {
-                return Err(CatalogError::Duplicate(name));
+            match map.entry(tensor.name.clone()) {
+                Entry::Vacant(entry) => {
+                    entry.insert(tensor);
+                }
+                Entry::Occupied(_) => return Err(CatalogError::Duplicate(tensor.name)),
             }
         }
-        Ok(Self { tensors: map })
+        Ok(Self {
+            tensors: Arc::new(map),
+        })
     }
     /// Looks up a descriptor by canonical name.
     pub fn get(&self, name: &str) -> Option<&TensorDescriptor> {
