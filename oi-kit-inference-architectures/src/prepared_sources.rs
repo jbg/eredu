@@ -2044,12 +2044,10 @@ fn projected_prediction_views(
             "prediction target and extension source projections overlap".into(),
         ));
     }
-    let complete_keys = complete.source_keys().into_iter().collect::<BTreeSet<_>>();
-    let projected = target_keys
-        .union(&extension_keys)
-        .cloned()
-        .collect::<BTreeSet<_>>();
-    if projected != complete_keys {
+    let mut complete_keys = complete.source_keys();
+    complete_keys.sort_unstable();
+    complete_keys.dedup();
+    if !target_keys.union(&extension_keys).eq(&complete_keys) {
         return Err(StoreError::Internal(
             "prediction target and extension projections do not cover the selected source".into(),
         ));
