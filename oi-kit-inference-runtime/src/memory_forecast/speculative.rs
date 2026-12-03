@@ -439,14 +439,15 @@ fn estimate_speculative_inner(
     plan.auxiliary_bytes_per_position.validate()?;
     plan.sampling_bytes_per_vocabulary_entry.validate()?;
     let ordinary = |request: &GenerationMemoryRequest| {
+        if continuation.is_none() {
+            return estimate_generation_memory(request);
+        }
         let mut validation = request.clone();
-        if continuation.is_some() {
-            validation.input = oi_kit_inference_core::InputTokenCount::text(1);
-            validation.max_output_tokens = Some(0);
-            validation.prefill_chunk_tokens = 1;
-            for pool in &mut validation.domains {
-                pool.loading_peak = MemoryBytes::exact(0);
-            }
+        validation.input = oi_kit_inference_core::InputTokenCount::text(1);
+        validation.max_output_tokens = Some(0);
+        validation.prefill_chunk_tokens = 1;
+        for pool in &mut validation.domains {
+            pool.loading_peak = MemoryBytes::exact(0);
         }
         estimate_generation_memory(&validation)
     };
