@@ -547,29 +547,37 @@ fn select_preparation_once<P>(
 where
     P: PreparationMechanismProvider,
 {
-    let adapted_inspection = request
-        .draft_adapter()
-        .map(|source| {
-            inspection
-                .architecture_plan()
-                .clone()
-                .with_draft_adapter(source)
-                .map(|plan| inspection.clone().map_architecture_plan(|_| plan))
-                .map_err(PreparationSelectionError::DraftAdapter)
-        })
-        .transpose()?;
-    let inspection = adapted_inspection.as_ref().unwrap_or(inspection);
-    let media_inspection = if request.media_companions().is_empty() {
-        None
-    } else {
-        let architecture = inspection
-            .architecture_plan()
-            .clone()
+    if request.draft_adapter().is_some() || !request.media_companions().is_empty() {
+        return select_with_companions(inspection, request, mechanisms);
+    }
+    select_inspected_preparation(inspection, request, mechanisms)
+}
+
+fn select_with_companions(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    request: &NormalizedLoadRequest,
+    mechanisms: &impl PreparationMechanismProvider,
+) -> Result<SelectedPreparation, PreparationSelectionError> {
+    let mut plan = inspection.architecture_plan().clone();
+    if let Some(source) = request.draft_adapter() {
+        plan = plan
+            .with_draft_adapter(source)
+            .map_err(PreparationSelectionError::DraftAdapter)?;
+    }
+    if !request.media_companions().is_empty() {
+        plan = plan
             .with_media_companions(request.media_companions())
             .map_err(|e| PreparationSelectionError::MediaCompanion(std::sync::Arc::new(e)))?;
-        Some(inspection.clone().map_architecture_plan(|_| architecture))
-    };
-    let inspection = media_inspection.as_ref().unwrap_or(inspection);
+    }
+    let inspection = inspection.clone().map_architecture_plan(|_| plan);
+    select_inspected_preparation(&inspection, request, mechanisms)
+}
+
+fn select_inspected_preparation(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    request: &NormalizedLoadRequest,
+    mechanisms: &impl PreparationMechanismProvider,
+) -> Result<SelectedPreparation, PreparationSelectionError> {
     let validated = request.validate_model_preparation()?;
     let kind = inspection.architecture_plan().model_kind();
     if matches!(
@@ -622,6 +630,16 @@ where
         return select_lfm3_vl(inspection, request, mechanisms, admission);
     }
 
+    select_text_preparation(inspection, request, mechanisms, policy, admission)
+}
+
+fn select_text_preparation(
+    inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
+    request: &NormalizedLoadRequest,
+    mechanisms: &impl PreparationMechanismProvider,
+    policy: oi_kit_inference_core::PreparationPolicy,
+    admission: oi_kit_inference_core::PreparationAdmission,
+) -> Result<SelectedPreparation, PreparationSelectionError> {
     let projection = inspection
         .architecture_plan()
         .prediction_target_projection()
