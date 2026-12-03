@@ -155,6 +155,13 @@ impl RefinementBackend for HostRefinement {
     fn read_scores(scores: &Self::Logits, _: &()) -> Result<Vec<f32>, BackendFailure> {
         Ok(scores.values.to_vec())
     }
+    fn with_score_slice<T>(
+        scores: &Self::Logits,
+        _: &(),
+        read: impl FnOnce(&[f32]) -> T,
+    ) -> Result<T, BackendFailure> {
+        Ok(read(scores.values()))
+    }
     const PARTITION_INVARIANT_MASKED_DRAWS: bool = true;
     fn masked_uniforms(
         count: usize,

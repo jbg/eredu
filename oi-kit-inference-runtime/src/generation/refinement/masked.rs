@@ -297,25 +297,27 @@ pub(crate) fn step<B: RefinementBackend>(
         scheduled,
         options.confidence_threshold,
     )?;
-    let previous = previous
-        .map(|scores| B::read_scores(scores, context))
-        .transpose()
-        .map_err(Backend)?;
-    if previous
-        .as_ref()
-        .is_some_and(|scores| scores.len() != elements)
-    {
-        return Err(Geometry);
+    if let Some(previous) = previous {
+        B::with_score_slice(previous, context, |old| {
+            if old.len() != elements {
+                return Err(Geometry);
+            }
+            for ((row, prior), &masked) in scores
+                .chunks_exact_mut(width)
+                .zip(old.chunks_exact(width))
+                .zip(&eligible)
+            {
+                if !masked {
+                    row.copy_from_slice(prior);
+                }
+            }
+            Ok(())
+        })
+        .map_err(Backend)??;
     }
     for (position, id) in ids.iter_mut().enumerate() {
         if transfer[position] {
             *id = sampled[position];
-        }
-        if !eligible[position] {
-            if let Some(old) = &previous {
-                let range = position * width..(position + 1) * width;
-                scores[range.clone()].copy_from_slice(&old[range]);
-            }
         }
     }
 
