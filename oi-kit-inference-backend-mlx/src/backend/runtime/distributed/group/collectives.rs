@@ -196,7 +196,7 @@ fn logical_routed_values(
     let Some(routes) = group
         .logical
         .as_ref()
-        .and_then(|logical| logical.routes.as_ref())
+        .and_then(|logical| logical.routes.as_deref())
     else {
         return Ok(None);
     };
@@ -276,7 +276,7 @@ fn logical_all_sum(input: &Array, group: &Group, stream: &Stream) -> Result<Arra
     let packed = pack_logical_value(&wire, group.native.rank(), group.native.size(), stream)?;
     let gathered = ordered_world_sum(&packed, group, stream)?;
     let mut reduced = None;
-    for rank in &logical.global_ranks {
+    for rank in logical.global_ranks.iter() {
         let value = gathered
             .try_index_device(
                 i32::try_from(*rank)
@@ -699,7 +699,8 @@ pub fn all_to_all_v(
         validate_all_to_all_output(&output, input, expected_rows, group)?;
         return Ok(output);
     }
-    let routes = if let Some(routes) = &logical.routes {
+    let pair_routes;
+    let routes = if let Some(routes) = logical.routes.as_deref() {
         if routes
             .iter()
             .any(|route| route.exchanges.iter().any(Option::is_some))
@@ -710,9 +711,6 @@ pub fn all_to_all_v(
             ));
         }
         routes
-            .iter()
-            .map(|route| (route.source_rank, route.exchanges.clone()))
-            .collect::<Vec<_>>()
     } else if logical.global_ranks.len() == 2 {
         let peer = logical.global_ranks[1 - logical.rank];
         let rank = group.native.rank();
@@ -722,17 +720,25 @@ pub fn all_to_all_v(
                 "all_to_all_v logical pair has no topology-planned neighbor route",
             ));
         }
-        vec![
-            (logical.rank, Vec::new()),
-            (1 - logical.rank, vec![Some(peer)]),
-        ]
+        pair_routes = [
+            super::handle::LogicalRoute {
+                source_rank: logical.rank,
+                exchanges: Vec::new(),
+            },
+            super::handle::LogicalRoute {
+                source_rank: 1 - logical.rank,
+                exchanges: vec![Some(peer)],
+            },
+        ];
+        &pair_routes
     } else {
         return Err(Exception::custom(
             "all_to_all_v logical subgroups larger than two require topology-planned neighbor routes",
         ));
     };
     let mut received = Vec::with_capacity(routes.len());
-    for (source_rank, exchanges) in routes {
+    for route in routes {
+        let source_rank = route.source_rank;
         let shift =
             (logical.rank + logical.global_ranks.len() - source_rank) % logical.global_ranks.len();
         let destination = (logical.rank + shift) % logical.global_ranks.len();
@@ -744,7 +750,7 @@ pub fn all_to_all_v(
             )
             .ok_or_else(|| Exception::custom("all_to_all_v logical slice end overflowed i32"))?;
         let mut routed = input.try_index_device(offsets[destination]..end, stream)?;
-        for peer in exchanges.into_iter().flatten() {
+        for &peer in route.exchanges.iter().flatten() {
             let count = Array::from_slice(&[i64::from(routed.dim(0))], &[1]).copy(stream)?;
             let sent_count = native_send(&count, peer, group, stream)?;
             let received_count = native_recv_like(&count, peer, group, stream)?;

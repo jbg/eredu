@@ -7,7 +7,7 @@ pub struct Group {
     pub(super) native: native::Group,
     transport_stream: Rc<OnceCell<Stream>>,
     pub(super) logical: Option<LogicalSubgroup>,
-    pub(super) contract: Option<ManifestGroupContract>,
+    pub(super) contract: Option<Rc<ManifestGroupContract>>,
     pub(super) completion: Option<CommunicationCompletionPolicy>,
     readiness: Option<oi_kit_inference_core::communication::CommunicationAuthority>,
 }
@@ -20,9 +20,9 @@ pub(super) struct ManifestGroupContract {
 
 #[derive(Debug, Clone)]
 pub(super) struct LogicalSubgroup {
-    pub(super) global_ranks: Vec<usize>,
+    pub(super) global_ranks: Rc<[usize]>,
     pub(super) rank: usize,
-    pub(super) routes: Option<Vec<LogicalRoute>>,
+    pub(super) routes: Option<Rc<[LogicalRoute]>>,
     pub(super) world_collective_wave: bool,
 }
 
@@ -155,10 +155,10 @@ impl Group {
                 descriptor.id().value()
             )));
         }
-        self.contract = Some(ManifestGroupContract {
+        self.contract = Some(Rc::new(ManifestGroupContract {
             id: descriptor.id(),
             requirements: descriptor.requirements().clone(),
-        });
+        }));
         self.completion = Some(completion);
         Ok(self)
     }
@@ -253,7 +253,7 @@ impl Group {
             native: self.native.clone(),
             transport_stream: Rc::clone(&self.transport_stream),
             logical: Some(LogicalSubgroup {
-                global_ranks: global_ranks.to_vec(),
+                global_ranks: global_ranks.into(),
                 rank,
                 routes: None,
                 world_collective_wave: false,
@@ -306,7 +306,7 @@ impl Group {
                 "logical routes do not cover every subgroup source rank",
             ));
         }
-        group.logical.as_mut().expect("logical subgroup").routes = Some(routes);
+        group.logical.as_mut().expect("logical subgroup").routes = Some(routes.into());
         Ok(group)
     }
 
