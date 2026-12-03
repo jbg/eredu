@@ -120,6 +120,11 @@ impl<'a> HostScoreRow<'a> {
         Ok(Self(scores))
     }
 
+    /// Checks that at least one score is finite and all others are finite or excluded.
+    pub fn validate(&self) -> Result<(), BackendFailure> {
+        self.best().map(|_| ())
+    }
+
     pub(super) fn best(&self) -> Result<(u32, f32), BackendFailure> {
         let mut best = None;
         for (index, &score) in self.0.iter().enumerate() {
@@ -199,6 +204,40 @@ const SPARSE_HISTORY_RATIO: u64 = 1024;
 
 /// Shared sampling arithmetic for a single host score row.
 pub struct HostSampling;
+
+impl HostSampling {
+    /// Scales host scores in place, preserving exclusions and FP64 division.
+    /// Discard the buffer if a score overflows during scaling.
+    pub fn scale_temperature_in_place(
+        scores: &mut [f32],
+        temperature: f32,
+    ) -> Result<(), BackendFailure> {
+        validate_temperature(temperature)?;
+        if temperature != 1.0 {
+            scale_scores(scores, temperature)?;
+        }
+        Ok(())
+    }
+}
+
+fn validate_temperature(temperature: f32) -> Result<(), BackendFailure> {
+    if !temperature.is_finite() || temperature <= 0.0 {
+        return Err(invalid("sampling temperature must be finite and positive"));
+    }
+    Ok(())
+}
+
+fn scale_scores(scores: &mut [f32], temperature: f32) -> Result<(), BackendFailure> {
+    for score in scores {
+        if *score != f32::NEG_INFINITY {
+            *score = (f64::from(*score) / f64::from(temperature)) as f32;
+            if !score.is_finite() {
+                return Err(invalid("temperature scaling produced a non-finite score"));
+            }
+        }
+    }
+    Ok(())
+}
 
 impl SamplingBackend for HostSampling {
     type Logits = HostScores;
@@ -297,20 +336,10 @@ impl SamplingBackend for HostSampling {
         temperature: f32,
         _: &(),
     ) -> Result<HostScores, BackendFailure> {
-        if !temperature.is_finite() || temperature <= 0.0 {
-            return Err(invalid("sampling temperature must be finite and positive"));
-        }
-        if temperature == 1.0 {
-            return Ok(logits.clone());
-        }
+        validate_temperature(temperature)?;
         let mut output = logits.clone();
-        for score in Arc::make_mut(&mut output.0) {
-            if *score != f32::NEG_INFINITY {
-                *score = (f64::from(*score) / f64::from(temperature)) as f32;
-                if !score.is_finite() {
-                    return Err(invalid("temperature scaling produced a non-finite score"));
-                }
-            }
+        if temperature != 1.0 {
+            scale_scores(Arc::make_mut(&mut output.0).as_mut_slice(), temperature)?;
         }
         Ok(output)
     }

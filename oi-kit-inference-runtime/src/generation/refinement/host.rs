@@ -247,16 +247,18 @@ impl RefinementBackend for HostRefinement {
         temperature: f32,
         _: &(),
     ) -> Result<ScoreMatrix, BackendFailure> {
-        let [rows, width] = scores.shape;
-        let mut values = Vec::with_capacity(scores.values.len());
-        for position in 0..rows {
-            let row = scores.row(position)?;
-            row.normalization()?;
-            let scaled = HostSampling::scale_temperature(&row, temperature, &())?;
-            values.extend_from_slice(scaled.values());
+        let width = scores.shape[1];
+        let mut scaled = scores.clone();
+        if temperature == 1.0 {
+            for row in scaled.values.chunks_exact(width) {
+                HostScoreRow::new(row)?.validate()?;
+            }
+        } else {
+            for row in Arc::make_mut(&mut scaled.values).chunks_exact_mut(width) {
+                HostScoreRow::new(row)?.validate()?;
+                HostSampling::scale_temperature_in_place(row, temperature)?;
+            }
         }
-        let mut scaled = ScoreMatrix::new(values, [rows, width])?;
-        scaled.element = scores.element;
         Ok(scaled)
     }
 
