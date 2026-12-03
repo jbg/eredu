@@ -14,10 +14,14 @@ use tokenizers::Tokenizer;
 
 use super::TextModelOptions;
 
-/// Closed generation domain, including holes and added/special tokens. Empty
-/// vocabularies remain closed and fail at the sampler's executable-domain check.
-pub(crate) fn tokenizer_token_filter(tokenizer: &Tokenizer) -> oi_kit_inference_core::TokenFilter {
+/// Derives model identity and the closed generation domain from the same
+/// canonical mapping, including holes and added/special tokens.
+pub(crate) fn generation_vocabulary(
+    tokenizer: &Tokenizer,
+) -> ([u8; 32], oi_kit_inference_core::TokenFilter) {
     let vocabulary = oi_kit_inference_text::tokenizer::token_id_vocabulary(tokenizer);
+    let fingerprint =
+        oi_kit_inference_text::tokenizer::fingerprint_token_id_vocabulary(&vocabulary);
     let width = vocabulary
         .last_key_value()
         .map_or(0, |(&id, _)| id as usize + 1);
@@ -25,7 +29,10 @@ pub(crate) fn tokenizer_token_filter(tokenizer: &Tokenizer) -> oi_kit_inference_
     for id in vocabulary.into_keys() {
         allowed[id as usize] = true;
     }
-    oi_kit_inference_core::TokenFilter::Allowed(allowed)
+    (
+        fingerprint,
+        oi_kit_inference_core::TokenFilter::Allowed(allowed),
+    )
 }
 
 /// Backend-independent tokenizer, chat-template, and text-sidecar failure.

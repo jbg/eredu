@@ -38,7 +38,11 @@ pub fn token_id_vocabulary(tokenizer: &tokenizers::Tokenizer) -> BTreeMap<u32, S
 
 /// Computes a stable fingerprint of the complete token-id vocabulary mapping.
 pub fn vocabulary_fingerprint(tokenizer: &tokenizers::Tokenizer) -> [u8; 32] {
-    let vocabulary = token_id_vocabulary(tokenizer);
+    fingerprint_token_id_vocabulary(&token_id_vocabulary(tokenizer))
+}
+
+/// Fingerprints an ordered mapping returned by [`token_id_vocabulary`].
+pub fn fingerprint_token_id_vocabulary(vocabulary: &BTreeMap<u32, String>) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(b"oi-kit-inference-token-id-vocabulary-v2");
     hasher.update((vocabulary.len() as u64).to_le_bytes());

@@ -462,17 +462,15 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
         tokenizer: ChatTokenizer,
         config: LoadedTextModelConfig,
     ) -> Self {
-        let tokenizer_fingerprint =
-            oi_kit_inference_text::tokenizer::vocabulary_fingerprint(&tokenizer);
-        let token_validity =
-            std::sync::Arc::new(super::tokenizer::tokenizer_token_filter(&tokenizer));
+        let (tokenizer_fingerprint, token_validity) =
+            super::tokenizer::generation_vocabulary(&tokenizer);
         Self {
             session_identity: super::observed::new_identity("session"),
             prompt_cache_store: None,
             runtime,
             tokenizer,
             tokenizer_fingerprint,
-            token_validity,
+            token_validity: std::sync::Arc::new(token_validity),
             chat_template: config.chat_template,
             model_family: config.model_family,
             effective_model_type: config.effective_model_type,
