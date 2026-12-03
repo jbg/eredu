@@ -1342,7 +1342,6 @@ impl SafetensorsArchitecturePlan {
     pub fn prediction_target_projection(
         &self,
     ) -> Result<Option<(Self, PredictionExtensionPlan)>, ArtifactError> {
-        let complete_architecture = self.clone();
         let (model, extension) = match &self.model {
             SafetensorsModelConfig::DeepSeekV3(args) if args.num_nextn_predict_layers > 0 => {
                 let depth = usize::try_from(args.num_nextn_predict_layers).map_err(|_| {
@@ -1357,7 +1356,7 @@ impl SafetensorsArchitecturePlan {
                     PredictionExtensionPlan::new(
                         PredictionExtensionKind::DeepSeekV3Mtp,
                         depth,
-                        complete_architecture.clone(),
+                        self,
                     )?,
                 )
             }
@@ -1374,7 +1373,7 @@ impl SafetensorsArchitecturePlan {
                     PredictionExtensionPlan::new(
                         PredictionExtensionKind::DeepSeekV4Embedded,
                         depth,
-                        complete_architecture.clone(),
+                        self,
                     )?,
                 )
             }
@@ -1398,11 +1397,7 @@ impl SafetensorsArchitecturePlan {
                 let target = args.without_prediction();
                 (
                     SafetensorsModelConfig::Inkling(target),
-                    PredictionExtensionPlan::new(
-                        PredictionExtensionKind::InklingMtp,
-                        depth,
-                        complete_architecture.clone(),
-                    )?,
+                    PredictionExtensionPlan::new(PredictionExtensionKind::InklingMtp, depth, self)?,
                 )
             }
             SafetensorsModelConfig::QwenHybrid(args) if args.text.mtp_num_hidden_layers > 0 => {
@@ -1418,7 +1413,7 @@ impl SafetensorsArchitecturePlan {
                     PredictionExtensionPlan::new(
                         PredictionExtensionKind::QwenHybridMtp,
                         depth,
-                        complete_architecture.clone(),
+                        self,
                     )?,
                 )
             }
@@ -1435,7 +1430,7 @@ impl SafetensorsArchitecturePlan {
                     PredictionExtensionPlan::new(
                         PredictionExtensionKind::NemotronHMtp,
                         depth,
-                        complete_architecture.clone(),
+                        self,
                     )?,
                 )
             }
@@ -1667,7 +1662,7 @@ impl PredictionExtensionPlan {
     fn new(
         kind: PredictionExtensionKind,
         depth: usize,
-        complete_architecture: SafetensorsArchitecturePlan,
+        complete_architecture: &SafetensorsArchitecturePlan,
     ) -> Result<Self, ArtifactError> {
         if depth == 0 {
             return Err(ArtifactError::InvalidArchitecturePlan(
@@ -1721,7 +1716,7 @@ impl PredictionExtensionPlan {
         let definition = scopes.definition();
         let parameter_residencies = std::sync::Arc::new(
             crate::prediction_extension::residency::parameter_residencies(
-                &complete_architecture,
+                complete_architecture,
                 depth,
                 definition,
             )?,
@@ -1729,7 +1724,7 @@ impl PredictionExtensionPlan {
         Ok(Self {
             kind,
             depth,
-            complete_architecture,
+            complete_architecture: complete_architecture.clone(),
             scopes,
             parameter_residencies,
         })
