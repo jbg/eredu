@@ -788,7 +788,7 @@ fn partition_indices(scores: &Array, count: i32, stream: &Stream) -> Result<Arra
             // Native GPU partitions break cutoff ties by index. Share the
             // value-only partition when a tie crosses the cutoff. Only scores
             // and indices cross streams; expert tensors retain their storage.
-            let cpu = Stream::new_with_device(&safemlx::Device::new(safemlx::DeviceType::Cpu, 0));
+            let cpu = crate::backend::nn::matrix::host_compute_stream(stream)?;
             return argpartition_axis(&descending, count - 1, -1, &cpu)?
                 .try_index_device((.., ..count), &cpu);
         }
