@@ -164,7 +164,7 @@ pub enum DenseStreamError<E: std::error::Error + 'static> {
     Telemetry(#[from] DenseStreamTelemetryError),
 }
 
-/// One bounded disk-to-host worker with explicit cancellation and nonjoining Drop.
+/// A bounded disk-to-host prefetcher that cancels queued work and joins its worker on drop.
 pub struct BackgroundLayerPrefetch<M> {
     manager: M,
     worker: BackgroundPrefetchWorker,
@@ -187,10 +187,7 @@ where
                     .map_err(|error| error.to_string())
             },
         )?;
-        Ok(Self {
-            manager,
-            worker: worker.with_nonblocking_drop(),
-        })
+        Ok(Self { manager, worker })
     }
 
     /// Queues one unit unless it is already host-resident.
