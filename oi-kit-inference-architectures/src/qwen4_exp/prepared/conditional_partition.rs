@@ -35,7 +35,7 @@ pub struct ConditionalPartitionExecutionPlan {
 /// Selected mechanisms for one conditional TP/PP/EP owner, before source access.
 #[derive(Clone)]
 pub struct SelectedConditionalPartitionExecution {
-    plan: ConditionalPartitionExecutionPlan,
+    plan: Box<ConditionalPartitionExecutionPlan>,
     selected: SelectedCompositePartitionedExecution,
     processor: SelectedMediaProcessor,
     prediction: Option<SelectedPartitionPrediction>,
@@ -335,7 +335,7 @@ impl ConditionalPartitionExecutionPlan {
         )
         .map_err(|error| TargetSelectionError::Contract(error.to_string()))?;
         Ok(SelectedConditionalPartitionExecution {
-            plan: self,
+            plan: Box::new(self),
             selected,
             processor,
             prediction,
