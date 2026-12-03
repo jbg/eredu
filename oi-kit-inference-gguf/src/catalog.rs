@@ -1,10 +1,10 @@
 use crate::convert::{
     affine_shapes, conversion_kind, iquant_packed_shape, mxfp4_shapes, ConversionKind,
 };
-use crate::reader::PayloadReader;
+use crate::reader::{EncodedSelectionPlan, PayloadReader};
 use crate::{
     ConvertedTensor, DenseDtype, DenseTensorSpan, DenseTensorSpanPlan, Endian, Error, Limits,
-    MetadataValue, Reader, Result, TensorDescriptor, TensorSelection, TensorSelectionPlan,
+    MetadataValue, Reader, Result, TensorDescriptor, TensorSelection,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
@@ -124,11 +124,11 @@ impl CatalogTensor {
     fn read<R: Read + Seek>(
         &self,
         reader: &mut PayloadReader<R>,
-        plan: Option<&TensorSelectionPlan>,
+        plan: Option<&EncodedSelectionPlan>,
     ) -> Result<ConvertedTensor> {
         self.read_descriptor(
             reader,
-            plan.map_or(&self.descriptor, TensorSelectionPlan::selected_descriptor),
+            plan.map_or(&self.descriptor, |plan| &plan.selected_descriptor),
             plan,
         )
     }
@@ -137,7 +137,7 @@ impl CatalogTensor {
         &self,
         reader: &mut PayloadReader<R>,
         descriptor: &TensorDescriptor,
-        plan: Option<&TensorSelectionPlan>,
+        plan: Option<&EncodedSelectionPlan>,
     ) -> Result<ConvertedTensor> {
         if self.representation.is_none() {
             return match plan {
@@ -910,9 +910,9 @@ impl TensorMaterializer {
         name: &str,
         selection: &TensorSelection,
     ) -> Result<ConvertedCheckpointTensor> {
-        let (location, mut descriptor, _) = self.location_and_reader(name)?;
+        let (location, descriptor, _) = self.location_and_reader(name)?;
         let output_names = self.catalog_output_names(location);
-        let plan = TensorSelectionPlan::new(&descriptor, selection.clone())?;
+        let plan = EncodedSelectionPlan::new(&descriptor, selection)?;
         let converted = self.checkpoint.shards[location.shard_index].tensors[location.tensor_index]
             .read(
                 &mut self
@@ -926,11 +926,10 @@ impl TensorMaterializer {
                 path: self.checkpoint.shards[location.shard_index].path.clone(),
                 source: Box::new(source),
             })?;
-        descriptor = plan.selected_descriptor().clone();
         Ok(ConvertedCheckpointTensor {
             shard_index: location.shard_index,
             tensor_index: location.tensor_index,
-            descriptor,
+            descriptor: plan.selected_descriptor,
             output_names,
             converted,
         })
