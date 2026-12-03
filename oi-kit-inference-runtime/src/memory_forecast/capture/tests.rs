@@ -40,6 +40,7 @@ fn request(domain: MemoryDomain) -> GenerationMemoryRequest {
         prefill_chunk_tokens: 2,
         scalar_bytes: NonZeroU8::new(4).unwrap(),
         domains: vec![DomainMemoryPlan {
+            pinned_host_bytes: 0,
             domain,
             resident_parameters: MemoryBytes::exact(100),
             already_resident_bytes: 100,

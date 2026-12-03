@@ -525,8 +525,18 @@ fn estimate_speculative_inner(
             .map(|draft| super::retention::shared_conversion_payload(target, draft, &pool.domain))
             .transpose()?
             .unwrap_or(0);
+        let shared_allocator = t.zip(d).filter(|_| plan.shared_allocator);
+        let shared_pinned = shared_allocator.map_or(0, |(t, (_, d))| {
+            t.pinned_host_bytes.min(d.pinned_host_bytes)
+        });
         let resident = add(
-            t.map_or(0, |p| p.already_resident_bytes),
+            t.map_or(0, |p| p.already_resident_bytes)
+                .checked_sub(shared_pinned)
+                .ok_or_else(|| {
+                    CapabilityError::Observation(
+                        "shared pinned bytes exceed resident baseline".into(),
+                    )
+                })?,
             d.map_or(0, |(_, p)| p.already_resident_bytes),
         )?
         .checked_sub(shared_conversions)
@@ -686,8 +696,13 @@ fn estimate_speculative_inner(
                 p.workspace.lower_bytes = t.workspace.lower_bytes.max(d.workspace.lower_bytes);
                 p.workspace.kind = ObservationKind::Estimated;
                 p.staging = t.staging.add(&d.staging)?;
-                p.backend_overhead = if plan.shared_allocator {
-                    t.backend_overhead.maximum(&d.backend_overhead)
+                p.backend_overhead = if let Some((target, (_, draft))) = shared_allocator {
+                    target
+                        .backend_overhead
+                        .maximum(&draft.backend_overhead)
+                        .add(&MemoryBytes::exact(
+                            target.pinned_host_bytes.max(draft.pinned_host_bytes),
+                        ))?
                 } else {
                     t.backend_overhead.add(&d.backend_overhead)?
                 };

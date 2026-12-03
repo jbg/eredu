@@ -29,6 +29,9 @@ fn runtime_counter(
 
 fn native_memory_facts() -> oi_kit_inference_core::capability::NativeMemoryFacts {
     oi_kit_inference_core::capability::NativeMemoryFacts {
+        pinned_host_bytes: Observed::unsupported(
+            "MLX does not expose a pinned host memory counter",
+        ),
         active_allocation_bytes: runtime_counter(
             safemlx::memory::active_memory,
             "process-global MLX active allocation counter",

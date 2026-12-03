@@ -430,6 +430,7 @@ pub fn static_memory_from_residency_and_components(
         planned_disk_backed_bytes: disk,
         backend_active_allocation_bytes: native.active_allocation_bytes,
         backend_allocator_cache_bytes: native.allocator_cache_bytes,
+        backend_pinned_host_bytes: native.pinned_host_bytes,
         backend_device_allocated_bytes: native.device_allocated_bytes,
         physical_semantics: native.physical_semantics,
         currently_cached_shards: cached_shards,

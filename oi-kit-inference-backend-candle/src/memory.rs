@@ -135,6 +135,9 @@ pub(crate) fn cache_policy(placement: CandlePlacement) -> Option<AllocatorCacheP
 
 fn unplaced_native_facts() -> NativeMemoryFacts {
     NativeMemoryFacts {
+        pinned_host_bytes: Observed::unsupported(
+            "Candle does not expose a pinned host memory counter",
+        ),
         active_allocation_bytes: Observed::unsupported("Candle has no active-allocation counter"),
         allocator_cache_bytes: Observed::unavailable("the execution device has not been selected"),
         device_allocated_bytes: Observed::unavailable("the execution device has not been selected"),

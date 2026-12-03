@@ -44,6 +44,24 @@ impl GenerationForecastOptions {
     }
 }
 
+/// Returns the observed pinned allocation and the resident baseline for this pool.
+pub(super) fn host_transfer_baseline(
+    domain: &MemoryDomain,
+    observed: &Observed<u64>,
+    parameters: u64,
+) -> Result<(u64, u64), CapabilityError> {
+    let pinned = match domain {
+        MemoryDomain::Device(_) => 0,
+        MemoryDomain::Host | MemoryDomain::Unified => observed.value().copied().unwrap_or(0),
+    };
+    let baseline = parameters
+        .checked_add(pinned)
+        .ok_or(CapabilityError::ArithmeticOverflow {
+            operation: "resident parameters plus pinned host buffers",
+        })?;
+    Ok((pinned, baseline))
+}
+
 /// Composes loaded request geometry and native residency without allocation or execution.
 pub fn loaded_generation_request(
     profile: LoadedMemoryProfile,
@@ -113,7 +131,11 @@ pub fn loaded_generation_request(
     let mut domains = Vec::new();
     for (domain, mut parameters) in placements {
         let executes = domain == execution_domain;
-        let already_resident_bytes = parameters.lower_bytes;
+        let (pinned_host_bytes, already_resident_bytes) = host_transfer_baseline(
+            &domain,
+            &profile.parameters.backend_pinned_host_bytes,
+            parameters.lower_bytes,
+        )?;
         if !geometry.fully_resident {
             parameters.upper_bytes = observed(&profile.parameters.logical_parameter_bytes)
                 .and_then(|bytes| bytes.checked_mul(2))
@@ -141,6 +163,7 @@ pub fn loaded_generation_request(
             MemoryBytes::exact(token_bytes)
         };
         domains.push(DomainMemoryPlan {
+            pinned_host_bytes,
             domain,
             resident_parameters: parameters,
             already_resident_bytes,

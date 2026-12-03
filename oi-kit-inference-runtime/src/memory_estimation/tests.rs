@@ -42,6 +42,7 @@ fn request() -> GenerationMemoryRequest {
         prefill_chunk_tokens: 8,
         scalar_bytes: NonZeroU8::new(2).unwrap(),
         domains: vec![DomainMemoryPlan {
+            pinned_host_bytes: 0,
             domain: MemoryDomain::Unified,
             resident_parameters: MemoryBytes::exact(4096),
             already_resident_bytes: 4096,
@@ -527,6 +528,9 @@ fn static_report(semantics: PhysicalMemorySemantics) -> StaticMemoryReport {
         planned_disk_backed_bytes: Observed::exact(0, "test"),
         backend_active_allocation_bytes: Observed::exact(1000, "global, not extra"),
         backend_allocator_cache_bytes: Observed::exact(1000, "global, not extra"),
+        backend_pinned_host_bytes: oi_kit_inference_core::Observed::unavailable(
+            "no pinned host counter",
+        ),
         backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
             "device total was not measured",
         ),
@@ -1281,11 +1285,8 @@ fn generic_expert_mechanism_bounds_selected_routes_without_a_family_dispatch() {
     assert!(estimate_generation_memory(&r).is_err());
 }
 
-/// Archived requests and reports preserve their wire representation. Current
-/// forecasts also include canonical request state; the archived mechanism bounds
-/// are checked independently below.
 #[test]
-fn archived_aggregate_request_and_report_preserve_wire() {
+fn aggregate_request_and_report_round_trip() {
     let wire: serde_json::Value = serde_json::from_str(include_str!(
         "../../tests/fixtures/legacy-generation-memory.json"
     ))

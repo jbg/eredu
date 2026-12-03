@@ -276,7 +276,11 @@ impl ConditionedAssistantMemoryProfile {
             } else {
                 domain.clone()
             };
-            let baseline = resident.lower_bytes;
+            let (pinned_host_bytes, already_resident_bytes) = host_transfer_baseline(
+                &domain,
+                &parameters.backend_pinned_host_bytes,
+                resident.lower_bytes,
+            )?;
             if self.parameter_bounds.is_some() || !self.residency.is_fully_resident() {
                 resident.upper_bytes = match &self.parameter_bounds {
                     Some(bounds) => {
@@ -321,9 +325,10 @@ impl ConditionedAssistantMemoryProfile {
             let executes = domain == execution_domain;
             let budget = options.pool_budget(&self.parameters.available, &domain, executes);
             domains.push(DomainMemoryPlan {
+                pinned_host_bytes,
                 domain,
                 resident_parameters: resident,
-                already_resident_bytes: baseline,
+                already_resident_bytes,
                 retained_input: MemoryBytes::exact(0),
                 staging: match &self.parameter_loading {
                     Some(loading) => loading.staging(

@@ -528,6 +528,8 @@ fn budgets_and_specialized_requests_do_not_hide_uncertainty() {
 #[test]
 fn loaded_forecast_keeps_host_and_accelerator_headroom_separate() {
     let mut profile = fixture_profile();
+    let pinned = 8192;
+    profile.parameters.backend_pinned_host_bytes = Observed::exact(pinned, "mock transfer pool");
     profile.geometry.fully_resident = false;
     profile.geometry.generation_staging =
         Some(MemoryBytes::estimated(0, 4096, "execution pool staging"));
@@ -548,12 +550,31 @@ fn loaded_forecast_keeps_host_and_accelerator_headroom_separate() {
             full_pass_reason: None,
             logits: LogitsWorkspace::FinalPosition,
         },
-        &GenerationForecastOptions::default(),
+        &GenerationForecastOptions {
+            host_budget: oi_kit_inference_runtime::memory_estimation::MemoryBudget {
+                application_limit_bytes: Some(pinned),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
     )
     .unwrap();
     let [host, accelerator] = request.domains.as_slice() else {
         panic!("expected separate host and accelerator budgets");
     };
+    let estimate =
+        oi_kit_inference_runtime::memory_estimation::estimate_generation_memory(&request).unwrap();
+    let host_peak = &estimate.domains[0];
+    assert_eq!(host_peak.generation_fit, MemoryFit::LikelyShortfall);
+    assert_eq!(
+        host_peak.generation_peak.lower_bytes - host_peak.additional_generation_peak.lower_bytes,
+        pinned
+    );
+    assert_eq!(host_peak.phases[0].backend_overhead.lower_bytes, pinned);
+    assert_eq!(
+        estimate.domains[1].phases[0].backend_overhead.lower_bytes,
+        0
+    );
     assert_eq!(host.staging.upper_bytes, None);
     assert_eq!(accelerator.staging.upper_bytes, Some(4096));
     assert_eq!(host.budget.available_bytes, Some(1 << 29));
@@ -1167,6 +1188,9 @@ pub(super) fn fixture_profile() -> LoadedMemoryProfile {
                 "unrelated process allocations",
             ),
             backend_allocator_cache_bytes: Observed::exact(0, "fixture"),
+            backend_pinned_host_bytes: oi_kit_inference_core::Observed::unavailable(
+                "no pinned host counter",
+            ),
             backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
                 "device total was not measured",
             ),

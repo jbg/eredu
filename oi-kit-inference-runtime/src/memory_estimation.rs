@@ -345,13 +345,16 @@ pub struct DomainMemoryPlan {
     /// Do not substitute process RSS, global allocator activity, planned disk
     /// bytes, or other allocations absent from this plan. Use zero before loading.
     pub already_resident_bytes: u64,
+    /// Observed backend-owned pinned host bytes included in the resident baseline.
+    /// Phase reports add these bytes to backend overhead in the host or unified pool.
+    pub pinned_host_bytes: u64,
     /// Additional retained inputs and instrumentation in this physical pool,
     /// excluding embeddings modeled by state. Capture forecasts include bounded
     /// native transforms, host records and immutable plans here.
     pub retained_input: MemoryBytes,
     /// Concurrent materialization or transfer staging during generation.
     pub staging: MemoryBytes,
-    /// Graph, allocator and kernel overhead not otherwise modeled.
+    /// Graph, allocator and kernel overhead excluding pinned host buffers.
     pub backend_overhead: MemoryBytes,
     /// Loading/conversion peak, including live source and destination overlap,
     /// excluding the separately supplied backend overhead (added by the estimator).
@@ -361,6 +364,24 @@ pub struct DomainMemoryPlan {
     pub executions: Vec<ExecutionMemoryPlan>,
     /// Application and availability limits for this domain.
     pub budget: MemoryBudget,
+}
+
+impl DomainMemoryPlan {
+    fn total_backend_overhead(&self) -> Result<MemoryBytes, CapabilityError> {
+        if self.pinned_host_bytes == 0 {
+            return Ok(self.backend_overhead.clone());
+        }
+        if matches!(self.domain, MemoryDomain::Device(_))
+            || self.pinned_host_bytes > self.already_resident_bytes
+        {
+            return Err(invalid(
+                "pinned_host_bytes",
+                "must be resident in a host or unified pool",
+            ));
+        }
+        self.backend_overhead
+            .add(&MemoryBytes::exact(self.pinned_host_bytes))
+    }
 }
 
 /// One request and selected execution configuration, usable before native loading.
@@ -648,12 +669,13 @@ fn phase_over_prefixes(
         parameters.kind = ObservationKind::Estimated;
         parameters.detail = "outstanding or unobserved conversion reservations have no publication/backing attribution; current parameter floor retained, overlap upper unknown".into();
     }
+    let backend_overhead = plan.total_backend_overhead()?;
     let total = parameters
         .add(&persistent)?
         .add(&retained)?
         .add(&transient)?
         .add(&plan.staging)?
-        .add(&plan.backend_overhead)?;
+        .add(&backend_overhead)?;
     Ok(PhaseMemoryEstimate {
         phase,
         positions,
@@ -663,7 +685,7 @@ fn phase_over_prefixes(
         retained_input: retained,
         workspace: transient,
         staging: plan.staging.clone(),
-        backend_overhead: plan.backend_overhead.clone(),
+        backend_overhead,
         total,
     })
 }
@@ -777,7 +799,8 @@ pub fn estimate_generation_memory(
         let generation_peak = phases
             .iter()
             .fold(MemoryBytes::exact(0), |a, p| a.maximum(&p.total));
-        let loading_peak = plan.loading_peak.add(&plan.backend_overhead)?;
+        let backend_overhead = plan.total_backend_overhead()?;
+        let loading_peak = plan.loading_peak.add(&backend_overhead)?;
         let overall_peak = generation_peak.maximum(&loading_peak);
         let mut growth = 0;
         for execution in &plan.executions {
@@ -802,7 +825,7 @@ pub fn estimate_generation_memory(
             retained_input: MemoryBytes::exact(0),
             workspace: MemoryBytes::exact(0),
             staging: plan.loading_peak.clone(),
-            backend_overhead: plan.backend_overhead.clone(),
+            backend_overhead,
             total: loading_peak,
         });
         domains.push(DomainMemoryEstimate {

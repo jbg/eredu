@@ -64,6 +64,9 @@ fn profile(cached: Observed<u64>, resident: u64) -> LoadedMemoryProfile {
             planned_disk_backed_bytes: Observed::exact(0, "resident"),
             backend_active_allocation_bytes: Observed::exact(999999, "unrelated global activity"),
             backend_allocator_cache_bytes: Observed::exact(0, "disabled"),
+            backend_pinned_host_bytes: oi_kit_inference_core::Observed::unavailable(
+                "no pinned host counter",
+            ),
             backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
                 "device total was not measured",
             ),

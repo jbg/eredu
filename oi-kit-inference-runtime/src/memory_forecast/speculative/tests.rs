@@ -14,6 +14,7 @@ fn request(domain: MemoryDomain) -> GenerationMemoryRequest {
         prefill_chunk_tokens: 3,
         scalar_bytes: NonZeroU8::new(4).unwrap(),
         domains: vec![DomainMemoryPlan {
+            pinned_host_bytes: 0,
             domain,
             resident_parameters: MemoryBytes::exact(4096),
             already_resident_bytes: 4096,
@@ -142,14 +143,17 @@ fn conditioned_context_compacts_but_capture_views_and_full_blocks_keep_their_bac
 
 #[test]
 fn conditioned_forecast_aggregates_one_parameter_owner_and_one_allocator_per_pool() {
-    let target = request(MemoryDomain::Unified);
+    let mut target = request(MemoryDomain::Unified);
+    target.domains[0].pinned_host_bytes = 1024;
+    target.domains[0].already_resident_bytes += 1024;
     let mut p = plan();
     p.max_draft_tokens = 2;
     p.conditioned = Some(conditioned());
     let draft = p.draft.as_mut().unwrap();
     draft.domains[0].executions.clear();
     draft.domains[0].resident_parameters = MemoryBytes::exact(3072);
-    draft.domains[0].already_resident_bytes = 3072;
+    draft.domains[0].pinned_host_bytes = 2048;
+    draft.domains[0].already_resident_bytes = 3072 + 2048;
     draft.domains[0].backend_overhead = MemoryBytes::exact(32768);
     let estimate = estimate_speculative_memory(&target, &p).unwrap();
     assert!(estimate.domains[0]
@@ -158,7 +162,7 @@ fn conditioned_forecast_aggregates_one_parameter_owner_and_one_allocator_per_poo
         .filter(|p| p.phase != MemoryPhase::Loading)
         .all(|p| p.parameters.lower_bytes == 7168
             && p.parameters.upper_bytes == Some(7168)
-            && p.backend_overhead.upper_bytes == Some(65536)));
+            && p.backend_overhead.upper_bytes == Some(65536 + 2048)));
     let prefill = estimate.domains[0]
         .phases
         .iter()
