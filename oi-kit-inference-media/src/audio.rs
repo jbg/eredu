@@ -304,12 +304,7 @@ fn extract_log_mel_enabled(
             "radix-2 log-mel analysis requires a power-of-two FFT",
         ));
     }
-    let window = (0..config.frame_length)
-        .map(|index| {
-            0.5 - 0.5
-                * (2.0 * std::f32::consts::PI * index as f32 / config.frame_length as f32).cos()
-        })
-        .collect::<Vec<_>>();
+    let window = periodic_hann(config.frame_length);
     let mel_filters = htk_mel_filters(config, clamped);
     let twiddles = clamped.then(|| {
         (0..config.fft_length / 2)
@@ -459,22 +454,21 @@ fn extract_leading_slaney_log_mel_enabled(
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(config.fft_length);
     let mut spectrum = vec![Complex32::default(); config.fft_length];
+    let mut scratch = vec![Complex32::default(); fft.get_inplace_scratch_len()];
+    let window = periodic_hann(config.fft_length);
+    let mut magnitudes = vec![0.0; frequency_bins];
     let mut values = vec![0.0f32; frames * config.mel_bins];
     for frame in 0..frames {
-        spectrum.fill(Complex32::default());
         let start = frame * config.hop_length;
-        for index in 0..config.fft_length {
-            let window = 0.5
-                - 0.5
-                    * (2.0 * std::f32::consts::PI * index as f32 / config.fft_length as f32).cos();
-            spectrum[index].re = padded[start + index] * window;
+        for ((bin, &sample), &weight) in spectrum.iter_mut().zip(&padded[start..]).zip(&window) {
+            *bin = Complex32::new(sample * weight, 0.0);
         }
-        fft.process(&mut spectrum);
-        for mel in 0..config.mel_bins {
-            let mut energy = 0.0f32;
-            for frequency in 0..frequency_bins {
-                energy += spectrum[frequency].norm() * filters[mel * frequency_bins + frequency];
-            }
+        fft.process_with_scratch(&mut spectrum, &mut scratch);
+        for (magnitude, bin) in magnitudes.iter_mut().zip(&spectrum) {
+            *magnitude = bin.norm();
+        }
+        for (mel, filter) in filters.chunks_exact(frequency_bins).enumerate() {
+            let energy: f32 = magnitudes.iter().zip(filter).map(|(m, w)| m * w).sum();
             values[frame * config.mel_bins + mel] = energy.max(config.energy_floor).log10();
         }
     }
@@ -484,6 +478,13 @@ fn extract_leading_slaney_log_mel_enabled(
         frames,
         mel_bins: config.mel_bins,
     })
+}
+
+#[cfg(feature = "audio")]
+fn periodic_hann(length: usize) -> Vec<f32> {
+    (0..length)
+        .map(|index| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * index as f32 / length as f32).cos())
+        .collect()
 }
 
 #[cfg(feature = "audio")]
