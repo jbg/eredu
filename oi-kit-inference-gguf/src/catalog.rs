@@ -143,38 +143,19 @@ impl CatalogTensor {
                 None => reader.read_tensor(descriptor),
             };
         }
-        let decoded_len = if self.is_decoded_f32() {
-            let bytes = descriptor
-                .element_count()?
-                .checked_mul(4)
-                .ok_or(Error::Overflow("decoded tensor allocation"))?;
-            reader.check_payload_allocation(bytes)?;
-            Some(usize::try_from(bytes).map_err(|_| Error::Overflow("decoded tensor allocation"))?)
-        } else {
-            None
-        };
+        if self.is_decoded_f32() {
+            return reader.read_decoded_f32(descriptor, plan);
+        }
         let data = match plan {
             Some(plan) => reader.read_raw_plan(plan)?,
             None => reader.read_raw(descriptor)?,
         };
-        let shape = descriptor.row_major_shape();
-        if let Some(len) = decoded_len {
-            let decoder = crate::BlockDecoder::new(descriptor.ggml_type, reader.endian())?;
-            let mut output = vec![0; len];
-            decoder.decode_bytes_into(&data, &mut output, Endian::native())?;
-            Ok(ConvertedTensor::Dense(crate::DenseTensor {
-                shape,
-                dtype: DenseDtype::F32,
-                data: output,
-            }))
-        } else {
-            Ok(ConvertedTensor::IQuant(crate::IQuantTensor {
-                shape,
-                ggml_type: descriptor.ggml_type,
-                endian: reader.endian(),
-                data,
-            }))
-        }
+        Ok(ConvertedTensor::IQuant(crate::IQuantTensor {
+            shape: descriptor.row_major_shape(),
+            ggml_type: descriptor.ggml_type,
+            endian: reader.endian(),
+            data,
+        }))
     }
 }
 
