@@ -10477,11 +10477,16 @@ fn completed_text_prefill_settles_state_and_rolls_back_before_publication() {
             unit_offset: 0,
             invocation_count: 1,
         };
+        let request = oi_kit_inference_runtime::NormalizedLoadRequest::default();
+        let selection = request
+            .validate_model_preparation()
+            .unwrap()
+            .text_selection_request(Default::default(), false);
         let selected = try_select_reference_text_with_completion(
             &architecture,
             residency,
             None,
-            false,
+            selection.exact_completion(),
             false,
             CacheResidencyPolicy::Device,
         )

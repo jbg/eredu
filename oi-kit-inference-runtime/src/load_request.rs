@@ -176,6 +176,7 @@ pub struct NormalizedLoadRequest {
     state_residency: CacheResidencyPolicy,
     required_session_capabilities: SessionCapabilities,
     prompt_cache_persistence: bool,
+    exact_text_completion: bool,
     drafting: DraftingLoadRequest,
     prediction_source: Option<std::path::PathBuf>,
     draft_adapter: Option<oi_kit_inference_core::DraftAdapterSource>,
@@ -222,7 +223,10 @@ impl<'a> ValidatedModelLoadRequest<'a> {
                     CacheResidencyPolicy::Paged(_)
                 ),
         )
-        .with_exact_completion(true);
+        // Partitioned ranks agree on local completion failures before committing.
+        .with_exact_completion(
+            self.request.exact_text_completion || self.request.parallel.is_some(),
+        );
         if !partitioned_base {
             if let Some(topology) = self.policy.topology() {
                 request = request.with_topology(topology);
@@ -263,6 +267,14 @@ impl NormalizedLoadRequest {
     /// Returns exact finite bounds, if the caller explicitly supplied them.
     pub const fn bounded_execution(&self) -> Option<crate::BoundedExecutionPolicy> {
         self.bounded_execution
+    }
+
+    /// Waits for the output and state of every text forward before publication.
+    /// Ordinary replicated forwards defer completion by default. Operations such as
+    /// transactional observation and completed prefill still require it independently.
+    pub const fn with_exact_text_completion(mut self, required: bool) -> Self {
+        self.exact_text_completion = required;
+        self
     }
 
     /// Requires persisted prompt-prefix import/export independently of state residency.
