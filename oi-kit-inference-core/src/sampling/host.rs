@@ -137,7 +137,10 @@ impl<'a> HostScoreRow<'a> {
     }
 
     pub(super) fn top_k_threshold(&self, k: usize) -> Result<f32, BackendFailure> {
-        self.best()?;
+        let (_, maximum) = self.best()?;
+        if k == 1 {
+            return Ok(maximum);
+        }
         let mut ordered = self.0.to_vec();
         let (_, threshold, _) = ordered
             .select_nth_unstable_by(k - 1, |a, b| b.partial_cmp(a).expect("validated scores"));
@@ -264,7 +267,7 @@ impl SamplingBackend for HostSampling {
                 scratch("history_counts", vocabulary, size_of::<usize>(), true)?;
             }
         }
-        if top_k > 0 {
+        if top_k > 1 && top_k < vocabulary {
             scratch("top_k_threshold", vocabulary, size_of::<f32>(), false)?;
         }
         if top_p {
