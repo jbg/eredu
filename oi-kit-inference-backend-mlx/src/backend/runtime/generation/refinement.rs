@@ -76,19 +76,17 @@ impl RefinementBackend for MlxSamplingBackend {
         let high_key = random.next_key(stream)?;
         let high =
             safemlx::random::randint::<_, i32>(0, 1_i32 << 26, &[count][..], &high_key, stream)?
-                .evaluated()?
-                .try_to_vec::<i32>()
-                .map_err(Exception::from_source)?;
+                .into_evaluated()?;
+        let high = high.try_as_cow::<i32>().map_err(Exception::from_source)?;
         let low_key = random.next_key(stream)?;
         let low =
             safemlx::random::randint::<_, i32>(0, 1_i32 << 27, &[count][..], &low_key, stream)?
-                .evaluated()?
-                .try_to_vec::<i32>()
-                .map_err(Exception::from_source)?;
+                .into_evaluated()?;
+        let low = low.try_as_cow::<i32>().map_err(Exception::from_source)?;
         Ok(high
-            .into_iter()
-            .zip(low)
-            .map(|(high, low)| {
+            .iter()
+            .zip(low.iter())
+            .map(|(&high, &low)| {
                 let bits = ((high as u64) << 27) | low as u64;
                 (bits as f64 + 1.0) / ((1_u64 << 53) as f64 + 2.0)
             })
