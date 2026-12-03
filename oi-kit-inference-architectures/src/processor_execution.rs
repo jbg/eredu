@@ -66,7 +66,11 @@ trait ProcessorOperations: PreparedInputInspector<Self::Tensor> {
     type Error: std::fmt::Display + From<MediaError>;
 
     fn tensor_u32(&mut self, values: &[u32], shape: &[usize]) -> Result<Self::Tensor, Self::Error>;
-    fn tensor_f32(&mut self, values: &[f32], shape: &[usize]) -> Result<Self::Tensor, Self::Error>;
+    fn tensor_f32(
+        &mut self,
+        values: Vec<f32>,
+        shape: &[usize],
+    ) -> Result<Self::Tensor, Self::Error>;
     fn tensor_i32(&mut self, values: &[i32], shape: &[usize]) -> Result<Self::Tensor, Self::Error>;
     fn tensor_bool(
         &mut self,
@@ -144,7 +148,7 @@ impl ProcessorOperations for HostProcessorMechanisms {
         })
     }
 
-    fn tensor_f32(&mut self, values: &[f32], shape: &[usize]) -> Result<HostTensor, Self::Error> {
+    fn tensor_f32(&mut self, values: Vec<f32>, shape: &[usize]) -> Result<HostTensor, Self::Error> {
         if host_tensor_len(shape)? != values.len() || values.iter().any(|value| !value.is_finite())
         {
             return Err(oi_kit_inference_media::MediaError::Invalid(
@@ -152,7 +156,7 @@ impl ProcessorOperations for HostProcessorMechanisms {
             ));
         }
         Ok(HostTensor::F32 {
-            values: values.to_vec(),
+            values,
             shape: shape.to_vec(),
         })
     }
@@ -739,7 +743,7 @@ where
     }
     let valid_frames = features.mask.iter().filter(|valid| **valid).count();
     let payload = mechanisms
-        .tensor_f32(&features.values, &[1, features.frames, features.mel_bins])
+        .tensor_f32(features.values, &[1, features.frames, features.mel_bins])
         .map_err(mechanism_error)?;
     let mask = mechanisms
         .tensor_bool(&features.mask, &[1, features.frames])
@@ -780,7 +784,7 @@ where
     let (values, positions, grid, extent, shape) =
         pack_gemma4(&image, plan.patch_size, plan.max_patches)?;
     let payload = mechanisms
-        .tensor_f32(&values, &shape)
+        .tensor_f32(values, &shape)
         .map_err(mechanism_error)?;
     let positions = mechanisms
         .tensor_i32(&positions, &[1, plan.max_patches, 2])
@@ -919,7 +923,6 @@ fn inkling2_request_resources<E: std::fmt::Display>(
         planning_items: request.segments().len() as u64,
         ..Default::default()
     };
-    let mut tile_scratch = 0;
     for segment in request.segments() {
         let (decoded, output, positions) = match segment {
             TokenizedMultimodalSegment::TokenIds(ids) => {
@@ -931,8 +934,6 @@ fn inkling2_request_resources<E: std::fmt::Display>(
                     .tile_geometry(image)
                     .map_err(|error| ProcessorExecutionError::Plan(error.to_string()))?;
                 let bytes = scalar_bytes(scalars)?;
-                // Tile generation holds one temporary vector alongside the retained host payloads.
-                tile_scratch = tile_scratch.max(bytes);
                 (image.pixels().len() as u64, bytes, count as u64)
             }
             _ => {
@@ -946,7 +947,7 @@ fn inkling2_request_resources<E: std::fmt::Display>(
         report.decoder_positions = add(report.decoder_positions, positions)?;
         report.planning_items = add(report.planning_items, positions)?;
     }
-    report.host_buffer_bytes = add(report.output_tensor_bytes, tile_scratch)?;
+    report.host_buffer_bytes = report.output_tensor_bytes;
     Ok(report)
 }
 
@@ -968,7 +969,7 @@ where
                     .tile_image(image)
                     .map_err(|error| ProcessorExecutionError::Plan(error.to_string()))?;
                 let tensor = mechanisms
-                    .tensor_f32(&tiles, &shape)
+                    .tensor_f32(tiles, &shape)
                     .map_err(mechanism_error)?;
                 parts.push(
                     PreparedInputPart::new_with_extents(
@@ -1084,7 +1085,7 @@ where
     }
     let payload = mechanisms
         .tensor_f32(
-            &output,
+            output,
             &[patch_count, plan.temporal_patch_size, patch, patch, 3],
         )
         .map_err(mechanism_error)?;
@@ -1228,8 +1229,9 @@ where
                     &encode_text(waveform.start_text).map_err(ProcessorExecutionError::Text)?,
                     mechanisms,
                 )?;
+                let shape = [1, padded.samples.len()];
                 let payload = mechanisms
-                    .tensor_f32(&padded.samples, &[1, padded.samples.len()])
+                    .tensor_f32(padded.samples, &shape)
                     .map_err(mechanism_error)?;
                 // The exact valid-sample extent carries the reference attention
                 // mask's length. Independent clips are padded separately, so no
@@ -1317,7 +1319,7 @@ where
         .collect::<Result<Vec<_>, ProcessorExecutionError<E, M::Error>>>()?;
     let (values, shape, grid) = pack_muse(&frames, patches, duplicate_image)?;
     let payload = mechanisms
-        .tensor_f32(&values, &shape)
+        .tensor_f32(values, &shape)
         .map_err(mechanism_error)?;
     let grid = mechanisms
         .tensor_i32(&grid, &[1, 3])
@@ -1407,7 +1409,7 @@ where
     let image = normalize_rgb(image, plan.transform).map_err(media_error)?;
     let (values, shape, grid) = pack_qwen(&[image], plan.patches, true)?;
     let payload = mechanisms
-        .tensor_f32(&values, &shape)
+        .tensor_f32(values, &shape)
         .map_err(mechanism_error)?;
     let metadata = mechanisms
         .tensor_i32(&grid, &[1, 3])

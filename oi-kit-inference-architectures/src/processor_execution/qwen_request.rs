@@ -245,10 +245,10 @@ impl<'a> Request<'a> {
         } else {
             buffers.peak_bytes
         };
-        // All group frames coexist during packing. tensor_f32 copies the packed Vec
-        // into host storage; count both, even though one is also in the final output.
-        let normalized = mul(buffers.normalized_bytes, frames)?;
-        Ok(add(normalized, resize_peak)?.max(add(normalized, mul(payload, 2)?)?))
+        // The packed tensor is charged to output. Scratch peaks while normalizing
+        // the last frame, with earlier frames still live and the current one in resize_peak.
+        let earlier_frames = mul(buffers.normalized_bytes, frames - 1)?;
+        Ok(add(earlier_frames, resize_peak)?)
     }
     pub fn execute<M: ProcessorOperations, E: std::fmt::Display>(
         &self,
@@ -273,7 +273,7 @@ impl<'a> Request<'a> {
                         .collect::<Result<Vec<_>, _>>()?;
                     let (values, shape, grid) = pack_qwen(&frames, *patches, false)?;
                     let payload = mechanisms
-                        .tensor_f32(&values, &shape)
+                        .tensor_f32(values, &shape)
                         .map_err(mechanism_error)?;
                     let metadata = mechanisms
                         .tensor_i32(&grid, &[1, 3])
