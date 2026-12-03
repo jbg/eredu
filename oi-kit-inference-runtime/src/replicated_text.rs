@@ -1549,12 +1549,20 @@ impl ReplicatedTextRequirements {
                 "derived recipe targets and inferred outputs differ",
             ));
         }
-        for source in &shared_source_keys {
-            let claims = recipes
-                .values()
-                .filter(|recipe| recipe.source_keys().contains(&source.as_str()))
-                .count();
-            if claims < 2 {
+        if !shared_source_keys.is_empty() {
+            let mut claims: BTreeMap<_, usize> = shared_source_keys
+                .iter()
+                .map(|key| (key.as_str(), 0))
+                .collect();
+            for recipe in recipes.values() {
+                // source_keys counts a repeated operand only once per target.
+                for source in recipe.source_keys() {
+                    if let Some(count) = claims.get_mut(source) {
+                        *count += 1;
+                    }
+                }
+            }
+            if let Some((source, _)) = claims.into_iter().find(|(_, count)| *count < 2) {
                 return Err(ReplicatedTextContractError::invalid(format!(
                     "declared shared source {source:?} is not claimed by multiple derived targets"
                 )));
