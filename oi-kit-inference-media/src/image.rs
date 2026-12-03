@@ -126,16 +126,22 @@ impl<'a> RgbImageView<'a> {
 
     /// Returns tightly packed row-major RGB pixels without row padding.
     pub fn packed_pixels(self) -> Vec<u8> {
+        self.packed_bytes().into_owned()
+    }
+
+    fn packed_bytes(self) -> std::borrow::Cow<'a, [u8]> {
         let packed_stride = self.width as usize * 3;
         if self.row_stride == packed_stride {
-            return self.pixels[..packed_stride * self.height as usize].to_vec();
+            return std::borrow::Cow::Borrowed(
+                &self.pixels[..packed_stride * self.height as usize],
+            );
         }
         let mut packed = Vec::with_capacity(packed_stride * self.height as usize);
         for row in 0..self.height as usize {
             let start = row * self.row_stride;
             packed.extend_from_slice(&self.pixels[start..start + packed_stride]);
         }
-        packed
+        std::borrow::Cow::Owned(packed)
     }
 }
 
@@ -367,7 +373,7 @@ fn resize_rgb8_bicubic_enabled(
         });
     }
     let source =
-        ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(image.width, image.height, image.packed_pixels())
+        ImageBuffer::<Rgb<u8>, _>::from_raw(image.width, image.height, image.packed_bytes())
             .ok_or_else(|| MediaError::invalid("failed to construct RGB8 image buffer"))?;
     let resized = image::imageops::resize(&source, width, height, FilterType::CatmullRom);
     Ok(RgbImage {
@@ -474,7 +480,7 @@ fn resize_rgb8_lanczos3_enabled(
         });
     }
     let source =
-        ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(image.width, image.height, image.packed_pixels())
+        ImageBuffer::<Rgb<u8>, _>::from_raw(image.width, image.height, image.packed_bytes())
             .ok_or_else(|| MediaError::invalid("failed to construct RGB8 image buffer"))?;
     let resized = image::imageops::resize(&source, width, height, FilterType::Lanczos3);
     Ok(RgbImage {
