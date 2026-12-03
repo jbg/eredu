@@ -7,7 +7,7 @@ use oi_kit_inference_nn::{Tensor, TensorElementType};
 use crate::{BackendFailure, TokenFilter};
 
 use super::{
-    host::{HostSampling, HostScores},
+    host::{HostSampling, HostScoreRow, HostScores},
     host_random::HostRandomState,
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
     PenaltyConfig, SamplingBackend, TokenDomain,
@@ -254,13 +254,13 @@ impl<T: Tensor> DenseSamplingBackend for HostTensorSampling<T> {
                 "Gumbel selection requires matching F32 tensors".into(),
             ));
         }
-        let (scores, width) = Self::rows(logits, ctx)?;
+        let (mut scores, width) = Self::rows(logits, ctx)?;
         let (uniform, _) = Self::rows(uniform, ctx)?;
         if uniform.iter().any(|u| !(0.0..1.0).contains(u)) {
             return Err(Self::error("Gumbel uniforms must lie in [0, 1)".into()));
         }
         let ids = scores
-            .chunks_exact(width)
+            .chunks_exact_mut(width)
             .zip(uniform.chunks_exact(width))
             .map(|(row, uniform)| gumbel_row(row, uniform, truncation, epsilon))
             .collect::<Result<Vec<_>, _>>()?;
@@ -270,19 +270,25 @@ impl<T: Tensor> DenseSamplingBackend for HostTensorSampling<T> {
 }
 
 fn gumbel_row(
-    row: &[f32],
+    row: &mut [f32],
     uniforms: &[f32],
     truncation: GumbelTruncation,
     epsilon: f32,
 ) -> Result<i32, BackendFailure> {
-    let mut scores = HostScores::from_row(row.to_vec())?;
-    let (max, _) = scores.normalization()?;
     if let GumbelTruncation::TopK(k) = truncation {
-        let k = i32::try_from(k).unwrap_or(i32::MAX);
-        scores = HostSampling::apply_top_k(scores, k, &())?;
+        // The host top-k contract uses an i32 count.
+        let k = k.min(i32::MAX as usize);
+        if k < row.len() {
+            let threshold = HostScoreRow::new(row)?.top_k_threshold(k)?;
+            for score in row.iter_mut() {
+                if *score < threshold {
+                    *score = f32::NEG_INFINITY;
+                }
+            }
+        }
     }
-    let mut filtered = scores.values().to_vec();
     if let GumbelTruncation::TopP(p) = truncation {
+        let (_, max) = HostScoreRow::new(row)?.best()?;
         let mut indices = (0..row.len()).collect::<Vec<_>>();
         indices.sort_unstable_by(|&a, &b| row[a].total_cmp(&row[b]).then(a.cmp(&b)));
         let mass: f32 = indices.iter().map(|&i| (row[i] - max).exp()).sum();
@@ -290,15 +296,15 @@ fn gumbel_row(
         for &i in &indices[..indices.len() - 1] {
             cumulative += (row[i] - max).exp() / mass;
             if cumulative <= (1.0 - p) as f32 {
-                filtered[i] = f32::NEG_INFINITY;
+                row[i] = f32::NEG_INFINITY;
             }
         }
     }
-    let (max, mass) = HostScores::from_row(filtered.clone())?.normalization()?;
+    let (max, mass) = HostScoreRow::new(row)?.normalization()?;
     let normalizer = max + (mass as f32).ln();
-    for (score, &uniform) in filtered.iter_mut().zip(uniforms) {
+    for (score, &uniform) in row.iter_mut().zip(uniforms) {
         *score = (*score - normalizer) - (-(uniform + epsilon).ln() + epsilon).ln();
     }
-    let id = HostSampling::sample_processed(&HostScores::from_row(filtered)?, 0.0, None, &())?;
+    let id = HostScoreRow::new(row)?.best()?.0;
     i32::try_from(id).map_err(BackendFailure::from_error)
 }
