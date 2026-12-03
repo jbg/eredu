@@ -1,6 +1,6 @@
 //! Turn-based audio tasks over selected realtime execution.
 
-use std::{error::Error, sync::Arc};
+use std::error::Error;
 
 use oi_kit_inference_architectures::lfm3::audio::{
     AudioAdvance, AudioIngressRequest, AudioMode, AudioPlacement, AudioRequest, AudioTurn,
@@ -169,7 +169,7 @@ impl<'a, F: RealtimeBackendFactory<Mechanisms: MediaGraphMechanisms>> PreparedAu
         } else {
             Prompt::Transcribe
         };
-        let decoder = TextDecoder::from_shared_tokenizer(Arc::new((*tokenizer).clone()), true);
+        let decoder = TextDecoder::from_shared_tokenizer(tokenizer.shared_tokenizer(), true);
         Ok(Self {
             factory,
             selected: PreparedResidentAudio::select(

@@ -117,10 +117,7 @@ impl VoiceChatAgentDecoder {
             return Err(VoiceChatDecodeError::Configuration("bytes"));
         }
         Ok(Self {
-            decoder: TextDecoder::from_shared_tokenizer(
-                Arc::new((**text.tokenizer()).clone()),
-                true,
-            ),
+            decoder: TextDecoder::from_shared_tokenizer(text.tokenizer().shared_tokenizer(), true),
             controls: text.controls(),
             limits,
         })
