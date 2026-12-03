@@ -529,13 +529,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
 
     /// Creates an independent stateful decoder for streaming generated tokens.
     pub fn text_decoder(&self, skip_special_tokens: bool) -> TextDecoder {
-        TextDecoder {
-            tokenizer: std::sync::Arc::new((*self.tokenizer).clone()),
-            skip_special_tokens,
-            ids: Vec::new(),
-            prefix: String::new(),
-            prefix_index: 0,
-        }
+        TextDecoder::from_shared_tokenizer(self.tokenizer.shared_tokenizer(), skip_special_tokens)
     }
 
     /// Returns sampling values from `generation_config.json` or, in its absence, embedded GGUF metadata.

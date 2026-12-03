@@ -4,6 +4,7 @@ use std::{
     ops::{Deref, DerefMut},
     path::Path,
     str::FromStr,
+    sync::Arc,
 };
 
 use minijinja::{Environment, Template};
@@ -136,7 +137,7 @@ impl ModelChatTemplate {
 /// Wrapper around [`tokenizers::Tokenizer`] and [`minijinja::Environment`]
 /// providing more utilities.
 pub struct Tokenizer {
-    inner: tokenizers::Tokenizer,
+    inner: Arc<tokenizers::Tokenizer>,
     env: Environment<'static>,
     template_kwargs: serde_json::Map<String, serde_json::Value>,
 }
@@ -162,10 +163,16 @@ impl Tokenizer {
         env.set_trim_blocks(true);
         env.set_lstrip_blocks(true);
         Self {
-            inner: tokenizer,
+            inner: Arc::new(tokenizer),
             env,
             template_kwargs: serde_json::Map::new(),
         }
+    }
+
+    /// Shares the current tokenization configuration with an independent reader.
+    /// Mutating the underlying tokenizer detaches it from existing readers.
+    pub fn shared_tokenizer(&self) -> Arc<tokenizers::Tokenizer> {
+        Arc::clone(&self.inner)
     }
 
     /// Replaces the default variables supplied to chat templates.
@@ -316,7 +323,7 @@ impl Deref for Tokenizer {
 
 impl DerefMut for Tokenizer {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
+        Arc::make_mut(&mut self.inner)
     }
 }
 
