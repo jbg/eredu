@@ -158,28 +158,28 @@ fn encoded_token(bytes: &[u8], encoder: &[char; 256]) -> String {
         .collect()
 }
 
-fn bpe_parts(ranks: &HashMap<Vec<u8>, usize>, token: &[u8], max_rank: usize) -> Vec<Vec<u8>> {
-    let mut parts = token.iter().map(|byte| vec![*byte]).collect::<Vec<_>>();
-    loop {
-        let candidate = parts
-            .windows(2)
+/// Finds the final pair by merging adjacent spans with a lower rank than the
+/// whole token. Ties use the leftmost pair in the current partition.
+fn ranked_split(
+    ranks: &HashMap<Vec<u8>, usize>,
+    token: &[u8],
+    token_rank: usize,
+    boundaries: &mut Vec<usize>,
+) -> Option<usize> {
+    boundaries.clear();
+    boundaries.extend(0..=token.len());
+    while boundaries.len() > 3 {
+        let (_, boundary) = boundaries
+            .windows(3)
             .enumerate()
-            .filter_map(|(index, pair)| {
-                let mut merged = pair[0].clone();
-                merged.extend_from_slice(&pair[1]);
-                ranks
-                    .get(&merged)
-                    .copied()
-                    .filter(|rank| *rank < max_rank)
-                    .map(|rank| (rank, index, merged))
+            .filter_map(|(index, span)| {
+                let rank = *ranks.get(&token[span[0]..span[2]])?;
+                (rank < token_rank).then_some((rank, index + 1))
             })
-            .min_by_key(|(rank, _, _)| *rank);
-        let Some((_, index, merged)) = candidate else {
-            break;
-        };
-        parts.splice(index..=index + 1, [merged]);
+            .min_by_key(|&(rank, _)| rank)?;
+        boundaries.remove(boundary);
     }
-    parts
+    (boundaries.len() == 3).then(|| boundaries[1])
 }
 
 fn build_byte_bpe(
@@ -212,20 +212,22 @@ fn build_byte_bpe(
         })
         .collect::<Result<Vocab, Error>>()?;
     let merges = match policy {
-        MergePolicy::RankedPair => ranked
-            .iter()
-            .enumerate()
-            .filter(|(_, token)| token.len() > 1)
-            .filter_map(|(rank, token)| {
-                let parts = bpe_parts(&ranks, token, rank);
-                (parts.len() == 2).then(|| {
-                    (
-                        encoded_token(&parts[0], &encoder),
-                        encoded_token(&parts[1], &encoder),
-                    )
+        MergePolicy::RankedPair => {
+            let mut boundaries = Vec::new();
+            ranked
+                .iter()
+                .enumerate()
+                .filter(|(_, token)| token.len() > 1)
+                .filter_map(|(rank, token)| {
+                    let split = ranked_split(&ranks, token, rank, &mut boundaries)?;
+                    let (left, right) = token.split_at(split);
+                    Some((
+                        encoded_token(left, &encoder),
+                        encoded_token(right, &encoder),
+                    ))
                 })
-            })
-            .collect(),
+                .collect()
+        }
         MergePolicy::VocabularySplits => ranked
             .iter()
             .flat_map(|token| {
@@ -391,7 +393,7 @@ fn register_complete_tokens(
 
 #[cfg(test)]
 mod tests {
-    use super::{bpe_parts, byte_encoder, encoded_token, load_kimi_k2};
+    use super::{byte_encoder, encoded_token, load_kimi_k2, ranked_split};
     use std::collections::HashMap;
 
     #[test]
@@ -458,9 +460,6 @@ mod tests {
             (b"ab".to_vec(), 3),
             (b"abc".to_vec(), 4),
         ]);
-        assert_eq!(
-            bpe_parts(&ranks, b"abc", 4),
-            vec![b"ab".to_vec(), b"c".to_vec()]
-        );
+        assert_eq!(ranked_split(&ranks, b"abc", 4, &mut Vec::new()), Some(2));
     }
 }
