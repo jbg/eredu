@@ -47,12 +47,17 @@ pub fn sample_position(
     }
     match sampling {
         MaskedSampling::GumbelPower => {
-            let mut values = Vec::with_capacity(logits.len());
-            for score in logits {
+            let mut best = 0;
+            let mut maximum = f64::NEG_INFINITY;
+            for (id, &score) in logits.iter().enumerate() {
                 let u = uniform(draw())?;
-                values.push(f64::from(*score) - f64::from(temperature) * (-u.ln()).ln());
+                let noisy = f64::from(score) - f64::from(temperature) * (-u.ln()).ln();
+                if noisy > maximum {
+                    maximum = noisy;
+                    best = id as u32;
+                }
             }
-            Ok(argmax(values.into_iter()))
+            Ok(best)
         }
         MaskedSampling::Categorical => {
             let maximum = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
