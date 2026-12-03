@@ -854,23 +854,21 @@ pub fn expand_linear_format_parameter_group(
     group: ParameterGroupSpec,
     declaration: impl Fn(&ParameterMemberSpec) -> Result<Option<LinearFormatSpec>, ParallelPlanError>,
 ) -> Result<ParameterGroupSpec, ParallelPlanError> {
-    let mut members = Vec::new();
-    for source in group.members() {
-        members.extend(match declaration(source)? {
-            Some(declaration) => expand_linear_format_parameter(source, &declaration)?,
-            None => vec![source.clone()],
-        });
+    let mut members = Vec::with_capacity(group.members.len());
+    for source in group.members {
+        if let Some(format) = declaration(&source)? {
+            members.extend(expand_linear_format_parameter(&source, &format)?);
+        } else {
+            members.push(source);
+        }
     }
-    let expanded = match group.partition_units() {
-        Some(units) => partitioned_group_with_preferred_units(
-            group.logical_name(),
-            group.role(),
-            units,
-            members,
-        ),
-        None => ParameterGroupSpec::new(group.logical_name(), group.role(), members),
+    let expanded = match group.partition_units {
+        Some(units) => {
+            partitioned_group_with_preferred_units(group.logical_name, group.role, units, members)
+        }
+        None => ParameterGroupSpec::new(group.logical_name, group.role, members),
     }?;
-    expanded.with_partition_unit_assignment(group.partition_unit_assignment())
+    expanded.with_partition_unit_assignment(group.partition_unit_assignment)
 }
 
 fn partitioned_group_with_preferred_units(
