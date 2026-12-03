@@ -835,8 +835,71 @@ impl<R: Read + Seek> Reader<R> {
         self.metadata
     }
 
-    pub(crate) fn check_payload_allocation(&self, bytes: u64) -> Result<()> {
-        check_limit("tensor allocation", bytes, self.limits.max_allocation_bytes)
+    pub(crate) fn read_decoded_f32(
+        &mut self,
+        descriptor: &TensorDescriptor,
+        plan: Option<&TensorSelectionPlan>,
+    ) -> Result<ConvertedTensor> {
+        let elements = descriptor.element_count()?;
+        let decoded_bytes = elements
+            .checked_mul(4)
+            .ok_or(Error::Overflow("decoded tensor allocation"))?;
+        let limit = self.limits.max_allocation_bytes;
+        check_limit("tensor allocation", decoded_bytes, limit)?;
+        check_limit("tensor allocation", descriptor.byte_len, limit)?;
+        let decoded_bytes = usize::try_from(decoded_bytes)
+            .map_err(|_| Error::Overflow("decoded tensor allocation"))?;
+        let decoder = crate::BlockDecoder::new(descriptor.ggml_type, self.endian)?;
+        let encoded_len = usize::try_from(descriptor.byte_len)
+            .map_err(|_| Error::Overflow("encoded tensor allocation"))?;
+        if decoder.output_len(encoded_len)? != decoded_bytes / 4 {
+            return Err(Error::tensor(
+                &descriptor.name,
+                "encoded length differs from logical shape",
+            ));
+        }
+        // Keep sequential reads bounded and end each tile on a complete block.
+        let block_bytes = descriptor.ggml_type.block_and_bytes()?.1 as usize;
+        let tile_bytes = 1024 * 1024 / block_bytes * block_bytes;
+        let mut encoded = vec![0; encoded_len.min(tile_bytes)];
+        let mut data = vec![0; decoded_bytes];
+        let mut destination = data.as_mut_slice();
+        let mut read_span = |span: EncodedSpan| -> Result<()> {
+            self.inner
+                .seek(SeekFrom::Start(span.offset))
+                .map_err(|source| Error::Io {
+                    offset: span.offset,
+                    source,
+                })?;
+            let mut remaining = span.byte_len;
+            while remaining != 0 {
+                let size = remaining.min(encoded.len() as u64) as usize;
+                let tile = &mut encoded[..size];
+                self.inner.read_exact(tile).map_err(|source| Error::Io {
+                    offset: span.offset + (span.byte_len - remaining),
+                    source,
+                })?;
+                let count = decoder.output_len(size)?;
+                let output = destination.split_off_mut(..count * 4).ok_or_else(|| {
+                    Error::tensor(&descriptor.name, "decoded spans exceed logical shape")
+                })?;
+                decoder.decode_bytes_into(tile, output, Endian::native())?;
+                remaining -= size as u64;
+            }
+            Ok(())
+        };
+        match plan {
+            Some(plan) => plan.encoded_spans().try_for_each(read_span)?,
+            None => read_span(EncodedSpan {
+                offset: descriptor.data_offset,
+                byte_len: descriptor.byte_len,
+            })?,
+        }
+        Ok(ConvertedTensor::Dense(crate::DenseTensor {
+            shape: descriptor.row_major_shape(),
+            dtype: crate::DenseDtype::F32,
+            data,
+        }))
     }
 
     pub fn read_raw(&mut self, tensor: &TensorDescriptor) -> Result<Vec<u8>> {
