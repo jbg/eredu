@@ -2445,87 +2445,120 @@ where
     S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
     V: ReplicatedTextArchitectureVisitor<B, S>,
 {
-    if let Some(config) = plan
-        .safetensors_architecture()
-        .and_then(|plan| match plan.model() {
-            SafetensorsModelConfig::NemotronLabsDiffusion(config) => Some(config),
-            _ => None,
-        })
-        .or_else(|| {
-            plan.gguf_plan().and_then(|plan| match plan.model() {
-                GgufModelConfig::NemotronLabsDiffusion(plan) => Some(plan.text_config()),
-                _ => None,
-            })
-        })
-    {
-        let requirements = selected.requirements().clone();
-        validate_plan_identity(
-            &requirements,
-            &EligibleConfig::NemotronLabsDiffusion(config),
-        )
-        .map_err(ReplicatedTextDispatchError::Architecture)?;
-        oi_kit_inference_runtime::validate_checkpoint_handoff(
-            &requirements,
-            store.as_ref(),
-            oi_kit_inference_runtime::SourceHandoffScope::Primary,
-        )
-        .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
-        let retained = requirements.shared_component_definition().ok_or_else(|| {
-            ReplicatedTextDispatchError::Architecture(
-                "shared-backbone selection has no retained definition".into(),
+    match (
+        plan.safetensors_architecture().map(|plan| plan.model()),
+        plan.gguf_plan().map(|plan| plan.model()),
+    ) {
+        (Some(SafetensorsModelConfig::DiffusionGemma(config)), None)
+        | (None, Some(GgufModelConfig::DiffusionGemma(config))) => {
+            visit_diffusion_gemma::<B, S, V>(config, selected, store, context, visitor)
+        }
+        (Some(SafetensorsModelConfig::NemotronLabsDiffusion(config)), None) => {
+            visit_nemotron_labs_diffusion::<B, S, V>(config, selected, store, context, visitor)
+        }
+        (None, Some(GgufModelConfig::NemotronLabsDiffusion(plan))) => {
+            visit_nemotron_labs_diffusion::<B, S, V>(
+                plan.text_config(),
+                selected,
+                store,
+                context,
+                visitor,
             )
-        })?;
-        let source = selected
-            .uses_weight_transform()
-            .then(|| {
-                crate::nemotron_labs_diffusion::model::TextKernel::<B>::from_definition(
-                    config.clone(),
-                    retained.clone(),
-                    context,
-                )
-            })
-            .transpose()
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
-        let target = config
-            .with_checkpoint_formats(selected.quantized_formats())
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
-        let identity = target.architecture_fingerprint();
-        let capability = crate::capability::nemotron_labs_diffusion(&target, false)
-            .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
-        let effective_model_type = target.model_identity().to_owned();
-        let definition =
-            executable_component(&selected).map_err(ReplicatedTextDispatchError::Architecture)?;
-        let architecture = crate::nemotron_labs_diffusion::model::TextKernel::<B>::from_definition(
-            target, definition, context,
-        )
-        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
-        let prepared = prepare_architecture_handoff::<B, S, _>(
-            architecture,
-            source,
-            requirements,
-            selected,
-            capability,
-            effective_model_type,
-            identity,
-            context,
-        )
-        .map_err(ReplicatedTextDispatchError::Architecture)?;
-        return oi_kit_inference_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
-            visitor, prepared, store,
-        )
-        .map_err(ReplicatedTextDispatchError::Backend);
+        }
+        _ => Err(ReplicatedTextIneligibility::Unrelated.into()),
     }
-    let config = match (plan.safetensors_architecture(), plan.gguf_plan()) {
-        (Some(plan), None) => match plan.model() {
-            SafetensorsModelConfig::DiffusionGemma(config) => config,
-            _ => return Err(ReplicatedTextIneligibility::Unrelated.into()),
-        },
-        (None, Some(plan)) => match plan.model() {
-            GgufModelConfig::DiffusionGemma(config) => config,
-            _ => return Err(ReplicatedTextIneligibility::Unrelated.into()),
-        },
-        _ => return Err(ReplicatedTextIneligibility::Unrelated.into()),
-    };
+}
+
+fn visit_nemotron_labs_diffusion<B, S, V>(
+    config: &crate::nemotron_labs_diffusion::FamilyConfig,
+    selected: SelectedReplicatedTextRealization,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as Tensor>::Context,
+    visitor: V,
+) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
+where
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
+    V: ReplicatedTextArchitectureVisitor<B, S>,
+{
+    let requirements = selected.requirements().clone();
+    validate_plan_identity(
+        &requirements,
+        &EligibleConfig::NemotronLabsDiffusion(config),
+    )
+    .map_err(ReplicatedTextDispatchError::Architecture)?;
+    oi_kit_inference_runtime::validate_checkpoint_handoff(
+        &requirements,
+        store.as_ref(),
+        oi_kit_inference_runtime::SourceHandoffScope::Primary,
+    )
+    .map_err(|handoff| ReplicatedTextDispatchError::Architecture(handoff.to_string()))?;
+    let retained = requirements.shared_component_definition().ok_or_else(|| {
+        ReplicatedTextDispatchError::Architecture(
+            "shared-backbone selection has no retained definition".into(),
+        )
+    })?;
+    let source = selected
+        .uses_weight_transform()
+        .then(|| {
+            crate::nemotron_labs_diffusion::model::TextKernel::<B>::from_definition(
+                config.clone(),
+                retained.clone(),
+                context,
+            )
+        })
+        .transpose()
+        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+    let target = config
+        .with_checkpoint_formats(selected.quantized_formats())
+        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+    let identity = target.architecture_fingerprint();
+    let capability = crate::capability::nemotron_labs_diffusion(&target, false)
+        .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+    let effective_model_type = target.model_identity().to_owned();
+    let definition =
+        executable_component(&selected).map_err(ReplicatedTextDispatchError::Architecture)?;
+    let architecture = crate::nemotron_labs_diffusion::model::TextKernel::<B>::from_definition(
+        target, definition, context,
+    )
+    .map_err(|error| ReplicatedTextDispatchError::Architecture(error.to_string()))?;
+    let prepared = prepare_architecture_handoff::<B, S, _>(
+        architecture,
+        source,
+        requirements,
+        selected,
+        capability,
+        effective_model_type,
+        identity,
+        context,
+    )
+    .map_err(ReplicatedTextDispatchError::Architecture)?;
+    oi_kit_inference_runtime::executable_binding::construct_replicated_text::<B, S, _, _>(
+        visitor, prepared, store,
+    )
+    .map_err(ReplicatedTextDispatchError::Backend)
+}
+
+fn visit_diffusion_gemma<B, S, V>(
+    config: &crate::diffusion_gemma::FamilyConfig,
+    selected: SelectedReplicatedTextRealization,
+    store: oi_kit_inference_checkpoint::store::SharedCheckpointSource,
+    context: &<B::Tensor as Tensor>::Context,
+    visitor: V,
+) -> Result<V::Output, ReplicatedTextDispatchError<V::Error>>
+where
+    B: oi_kit_inference_core::SubmissionBackend<
+        Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context,
+    >,
+    B: oi_kit_inference_nn::GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend,
+    S: LayerRuntimeState<B>,
+    S::LayerState: oi_kit_inference_nn::ReadOnlyAttentionCache<B::Tensor>,
+    V: ReplicatedTextArchitectureVisitor<B, S>,
+{
     let requirements = selected.requirements().clone();
     validate_plan_identity(&requirements, &EligibleConfig::DiffusionGemma(config))
         .map_err(ReplicatedTextDispatchError::Architecture)?;
