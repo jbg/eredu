@@ -7,7 +7,7 @@ use oi_kit_inference_nn::{Tensor, TensorElementType};
 use crate::{BackendFailure, TokenFilter};
 
 use super::{
-    host::{exclude_below, HostSampling, HostScoreRow, HostScores},
+    host::{exclude_below, filter_top_p, HostSampling, HostScoreRow, HostScores},
     host_random::HostRandomState,
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
     PenaltyConfig, SamplingBackend, TokenDomain,
@@ -35,6 +35,18 @@ impl<T: Tensor> HostTensorSampling<T> {
             ));
         }
         Ok((scores, width))
+    }
+
+    fn transform_rows(
+        logits: &T,
+        context: &T::Context,
+        mut operation: impl FnMut(&mut [f32]) -> Result<(), BackendFailure>,
+    ) -> Result<T, BackendFailure> {
+        let (mut scores, width) = Self::rows(logits, context)?;
+        for row in scores.chunks_exact_mut(width) {
+            operation(row)?;
+        }
+        T::from_f32_slice(&scores, logits.shape(), context).map_err(BackendFailure::from_error)
     }
 
     fn transform(
@@ -152,19 +164,26 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         })
     }
     fn apply_top_k(logits: T, k: i32, ctx: &T::Context) -> Result<T, BackendFailure> {
-        let (mut scores, width) = Self::rows(&logits, ctx)?;
-        if k > 0 && (k as usize) < width {
-            let mut scratch = Vec::new();
-            for row in scores.chunks_exact_mut(width) {
+        let mut scratch = Vec::new();
+        Self::transform_rows(&logits, ctx, |row| {
+            if k > 0 && (k as usize) < row.len() {
                 let threshold =
                     HostScoreRow::new(row)?.top_k_threshold(k as usize, &mut scratch)?;
                 exclude_below(row, threshold);
             }
-        }
-        T::from_f32_slice(&scores, logits.shape(), ctx).map_err(BackendFailure::from_error)
+            Ok(())
+        })
     }
     fn apply_top_p(logits: T, p: f32, ctx: &T::Context) -> Result<T, BackendFailure> {
-        Self::transform(&logits, ctx, |row| HostSampling::apply_top_p(row, p, &()))
+        let mut indices = Vec::new();
+        Self::transform_rows(&logits, ctx, |row| {
+            if p >= 1.0 {
+                return Ok(());
+            }
+            let (max, mass) = HostScoreRow::new(row)?.normalization()?;
+            filter_top_p(row, p, max, mass, &mut indices);
+            Ok(())
+        })
     }
     fn apply_min_p(logits: T, p: f32, ctx: &T::Context) -> Result<T, BackendFailure> {
         Self::transform(&logits, ctx, |row| HostSampling::apply_min_p(row, p, &()))
