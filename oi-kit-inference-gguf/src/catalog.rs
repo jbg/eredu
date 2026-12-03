@@ -143,32 +143,37 @@ impl CatalogTensor {
                 None => reader.read_tensor(descriptor),
             };
         }
-        if self.is_decoded_f32() {
+        let decoded_len = if self.is_decoded_f32() {
             let bytes = descriptor
                 .element_count()?
                 .checked_mul(4)
                 .ok_or(Error::Overflow("decoded tensor allocation"))?;
             reader.check_payload_allocation(bytes)?;
-        }
+            Some(usize::try_from(bytes).map_err(|_| Error::Overflow("decoded tensor allocation"))?)
+        } else {
+            None
+        };
         let data = match plan {
             Some(plan) => reader.read_raw_plan(plan)?,
             None => reader.read_raw(descriptor)?,
         };
-        let encoded = crate::IQuantTensor {
-            shape: descriptor.row_major_shape(),
-            ggml_type: descriptor.ggml_type,
-            endian: reader.endian(),
-            data,
-        };
-        if self.is_decoded_f32() {
-            let values = encoded.dequantize_f32()?;
+        let shape = descriptor.row_major_shape();
+        if let Some(len) = decoded_len {
+            let decoder = crate::BlockDecoder::new(descriptor.ggml_type, reader.endian())?;
+            let mut output = vec![0; len];
+            decoder.decode_bytes_into(&data, &mut output, Endian::native())?;
             Ok(ConvertedTensor::Dense(crate::DenseTensor {
-                shape: encoded.shape,
+                shape,
                 dtype: DenseDtype::F32,
-                data: values.into_iter().flat_map(f32::to_ne_bytes).collect(),
+                data: output,
             }))
         } else {
-            Ok(ConvertedTensor::IQuant(encoded))
+            Ok(ConvertedTensor::IQuant(crate::IQuantTensor {
+                shape,
+                ggml_type: descriptor.ggml_type,
+                endian: reader.endian(),
+                data,
+            }))
         }
     }
 }

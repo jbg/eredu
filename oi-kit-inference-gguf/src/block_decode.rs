@@ -81,6 +81,37 @@ impl BlockDecoder {
         }
         Ok(())
     }
+
+    /// Decodes complete blocks into packed F32 bytes in the requested output byte order.
+    /// The destination can be unaligned and must hold exactly the decoded extent.
+    pub fn decode_bytes_into(
+        self,
+        encoded: &[u8],
+        output: &mut [u8],
+        endian: Endian,
+    ) -> Result<()> {
+        let count = self.output_len(encoded.len())?;
+        if count.checked_mul(4) != Some(output.len()) {
+            return Err(Error::tensor(
+                "<blocks>",
+                "decoded byte length differs from encoded blocks",
+            ));
+        }
+        let mut tile = [0.0f32; 1024];
+        let blocks_per_tile = tile.len() / self.values;
+        for (input, bytes) in encoded
+            .chunks(blocks_per_tile * self.bytes)
+            .zip(output.chunks_mut(blocks_per_tile * self.values * 4))
+        {
+            let values = &mut tile[..bytes.len() / 4];
+            self.decode_into(input, values)?;
+            for (&value, destination) in values.iter().zip(bytes.as_chunks_mut::<4>().0) {
+                *destination = endian.put_u32(value.to_bits());
+            }
+        }
+        Ok(())
+    }
+
     /// Borrows packed storage as a flat sequence of physical rows. Each row
     /// contains whole blocks and the supplied extent must match the bytes exactly.
     pub fn packed_rows(
