@@ -4260,37 +4260,16 @@ where
         self.ensure_control_unfenced()?;
         validate_prompt_cache_model_identity(&descriptor, self.prompt_cache_identity()?)?;
         let descriptor = descriptor.with_distributed_commit(self.last_commit_outcome);
-        if matches!(
+        prompt_cache::save_selected_state::<B, M, _, _>(
+            &mut self.mechanisms,
+            &mut self.state,
             self.selected.state().policy(),
-            crate::CacheResidencyPolicy::Device
-        ) {
-            let manifest = self
-                .mechanisms
-                .publish_resident_cache(
-                    &mut self.state,
-                    store,
-                    descriptor.clone(),
-                    prefix_token_ids,
-                    options,
-                    context,
-                )
-                .map_err(ReplicatedTextSessionError::Mechanism)?;
-            manifest.validate_compatibility(&descriptor, prefix_token_ids)?;
-            return Ok(manifest);
-        }
-        let manifest =
-            crate::cache::with_rank_prompt_cache_store(store, descriptor.topology(), |store| {
-                prompt_cache::publish_cached_state::<A, B, M>(
-                    &mut self.mechanisms,
-                    &mut self.state,
-                    store,
-                    descriptor.clone(),
-                    prefix_token_ids,
-                    options,
-                )
-            })?;
-        manifest.validate_compatibility(&descriptor, prefix_token_ids)?;
-        Ok(manifest)
+            store,
+            descriptor,
+            prefix_token_ids,
+            options,
+            context,
+        )
     }
 
     /// Persists state only when the descriptor names the successfully committed prepared input.
@@ -5453,7 +5432,7 @@ where
                 descriptor.topology(),
                 options,
                 |store, options| {
-                    prompt_cache::publish_cached_state::<A, B, M>(
+                    prompt_cache::publish_cached_state::<B, M, _, _>(
                         &mut self.mechanisms,
                         &mut self.state,
                         store,
