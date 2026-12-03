@@ -3,7 +3,7 @@
 use super::*;
 use crate::cache::live::RestoreCache;
 use oi_kit_inference_core::{
-    cache::{PromptCacheRead, PromptCacheStore},
+    cache::{PromptCacheRead, PromptCacheStore, PromptCacheTokenDigest},
     BackendFailure,
 };
 
@@ -87,6 +87,76 @@ enum PersistenceError {
     MissingCommittedInput,
 }
 
+impl PersistenceError {
+    fn preserving_state(self) -> BackendFailure {
+        BackendFailure::new(
+            oi_kit_inference_core::BackendFailureKind::InvalidInput,
+            self,
+        )
+        .with_model_state_preserved(true)
+    }
+}
+
+// Keep prefix admission shared across the concrete session implementations.
+#[inline(never)]
+fn validate_restore_input(
+    requirement: PromptCacheInput,
+    partitioned: bool,
+    expected: &PromptCacheDescriptor,
+    prefix: &[u32],
+    input: Option<PreparedInputCacheIdentity>,
+) -> Result<Option<PreparedInputCacheIdentity>, BackendFailure> {
+    if partitioned {
+        return Err(PersistenceError::LocalStore.preserving_state());
+    }
+    match requirement {
+        PromptCacheInput::Tokens => {
+            let fingerprint = oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix);
+            if expected.prefix_content_fingerprint() != fingerprint
+                || input
+                    .as_ref()
+                    .is_some_and(|value| value.semantic_content_fingerprint() != fingerprint)
+            {
+                return Err(PersistenceError::TokenPrefix.preserving_state());
+            }
+            Ok(None)
+        }
+        PromptCacheInput::PreparedInput => input
+            .map(Some)
+            .ok_or_else(|| PersistenceError::MissingInput.preserving_state()),
+    }
+}
+
+#[inline(never)]
+fn prepare_save_input(
+    requirement: PromptCacheInput,
+    partitioned: bool,
+    descriptor: &PromptCacheDescriptor,
+    prefix: &[u32],
+    options: &PromptCacheOptions,
+    store: &dyn PromptCacheStore,
+    committed_prefix: Option<&PromptCacheTokenDigest>,
+    committed_input: Option<&PreparedInputCacheIdentity>,
+) -> Result<(PromptCacheOptions, Option<PreparedInputCacheIdentity>), BackendFailure> {
+    if matches!(requirement, PromptCacheInput::Tokens) && !partitioned {
+        let fingerprint = oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix);
+        if descriptor.prefix_content_fingerprint() != fingerprint
+            || committed_prefix.is_none_or(|committed| committed.fingerprint() != fingerprint)
+        {
+            return Err(PersistenceError::TokenPrefix.preserving_state());
+        }
+    }
+    let options = options.clone().with_capture_limit(store.max_bytes());
+    let input =
+        match requirement {
+            PromptCacheInput::Tokens => None,
+            PromptCacheInput::PreparedInput => Some(committed_input.cloned().ok_or_else(|| {
+                BackendFailure::from_error(PersistenceError::MissingCommittedInput)
+            })?),
+        };
+    Ok((options, input))
+}
+
 impl<A, B, M, D> ReplicatedTextSession<A, B, M, D>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
@@ -130,41 +200,10 @@ where
         input: Option<PreparedInputCacheIdentity>,
         context: &B::Executor,
     ) -> Result<PromptCacheManifest, BackendFailure> {
-        let preserved = |error: PersistenceError| {
-            BackendFailure::new(
-                oi_kit_inference_core::BackendFailureKind::InvalidInput,
-                error,
-            )
-            .with_model_state_preserved(true)
-        };
-        if D::PARTITIONED_SESSION {
-            return Err(preserved(PersistenceError::LocalStore));
-        }
-        match requirement {
-            PromptCacheInput::Tokens => {
-                let fingerprint =
-                    oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix);
-                if expected.prefix_content_fingerprint() != fingerprint
-                    || input
-                        .as_ref()
-                        .is_some_and(|value| value.semantic_content_fingerprint() != fingerprint)
-                {
-                    return Err(preserved(PersistenceError::TokenPrefix));
-                }
-            }
-            PromptCacheInput::PreparedInput if input.is_none() => {
-                return Err(preserved(PersistenceError::MissingInput));
-            }
-            PromptCacheInput::PreparedInput => {}
-        }
-        self.restore_prompt_cache(
-            read,
-            expected,
-            prefix,
-            input.filter(|_| matches!(requirement, PromptCacheInput::PreparedInput)),
-            context,
-        )
-        .map_err(|error| BackendFailure::from_error(error).with_model_state_preserved(true))
+        let input =
+            validate_restore_input(requirement, D::PARTITIONED_SESSION, expected, prefix, input)?;
+        self.restore_prompt_cache(read, expected, prefix, input, context)
+            .map_err(|error| BackendFailure::from_error(error).with_model_state_preserved(true))
     }
 
     fn persist_prefix(
@@ -176,32 +215,16 @@ where
         requirement: PromptCacheInput,
         context: &B::Executor,
     ) -> Result<PromptCacheManifest, BackendFailure> {
-        if matches!(requirement, PromptCacheInput::Tokens) && !D::PARTITIONED_SESSION {
-            let fingerprint = oi_kit_inference_core::cache::prompt_cache_token_fingerprint(prefix);
-            if descriptor.prefix_content_fingerprint() != fingerprint
-                || self
-                    .local_token_prefix
-                    .as_ref()
-                    .is_none_or(|committed| committed.fingerprint() != fingerprint)
-            {
-                return Err(BackendFailure::new(
-                    oi_kit_inference_core::BackendFailureKind::InvalidInput,
-                    PersistenceError::TokenPrefix,
-                )
-                .with_model_state_preserved(true));
-            }
-        }
-        let options = options.clone().with_capture_limit(store.max_bytes());
-        let input = match requirement {
-            PromptCacheInput::Tokens => None,
-            PromptCacheInput::PreparedInput => Some(
-                self.committed_prompt_input_identity()
-                    .cloned()
-                    .ok_or_else(|| {
-                        BackendFailure::from_error(PersistenceError::MissingCommittedInput)
-                    })?,
-            ),
-        };
+        let (options, input) = prepare_save_input(
+            requirement,
+            D::PARTITIONED_SESSION,
+            &descriptor,
+            prefix,
+            options,
+            store,
+            self.local_token_prefix.as_ref(),
+            self.committed_prompt_input_identity(),
+        )?;
         if D::PARTITIONED_SESSION {
             let directory = store
                 .directory()
@@ -302,20 +325,19 @@ where
     Ok((state, manifest.clone()))
 }
 
-pub(super) fn publish_cached_state<A, B, M>(
+pub(super) fn publish_cached_state<B, M, A, P>(
     mechanisms: &mut M,
     state: &mut M::State,
     store: &dyn PromptCacheStore,
     descriptor: PromptCacheDescriptor,
     prefix: &[u32],
     options: &PromptCacheOptions,
-) -> Result<PromptCacheManifest, ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>>
+) -> Result<PromptCacheManifest, ReplicatedTextSessionError<A, P, M::Error>>
 where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
-    M: ReplicatedTextSessionMechanisms<A, B>,
-    A: LayeredArchitecture<B, M::State>,
-    A::Error: std::fmt::Display,
-    M::PolicyError: std::fmt::Display,
+    M: ReplicatedTextState<B>,
+    A: std::fmt::Display,
+    P: std::fmt::Display,
     M::Error: std::fmt::Display,
 {
     let layer_frontiers = descriptor.layer_frontiers(prefix.len())?;
@@ -325,4 +347,51 @@ where
     Ok(crate::publish_prompt_cache(
         &inventory, store, descriptor, prefix, options,
     )?)
+}
+
+// Publication depends on the state mechanism and is shared across session routes.
+#[inline(never)]
+pub(super) fn save_selected_state<B, M, A, P>(
+    mechanisms: &mut M,
+    state: &mut M::State,
+    policy: &crate::CacheResidencyPolicy,
+    store: &dyn PromptCacheStore,
+    descriptor: PromptCacheDescriptor,
+    prefix_token_ids: &[u32],
+    options: &PromptCacheOptions,
+    context: &B::Executor,
+) -> Result<PromptCacheManifest, ReplicatedTextSessionError<A, P, M::Error>>
+where
+    B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    M: ReplicatedTextState<B>,
+    A: std::fmt::Display,
+    P: std::fmt::Display,
+    M::Error: std::fmt::Display,
+{
+    let manifest = match policy {
+        crate::CacheResidencyPolicy::Device => mechanisms
+            .publish_resident_cache(
+                state,
+                store,
+                descriptor.clone(),
+                prefix_token_ids,
+                options,
+                context,
+            )
+            .map_err(ReplicatedTextSessionError::Mechanism)?,
+        crate::CacheResidencyPolicy::Paged(_) => {
+            crate::cache::with_rank_prompt_cache_store(store, descriptor.topology(), |store| {
+                publish_cached_state::<B, M, A, P>(
+                    mechanisms,
+                    state,
+                    store,
+                    descriptor.clone(),
+                    prefix_token_ids,
+                    options,
+                )
+            })?
+        }
+    };
+    manifest.validate_compatibility(&descriptor, prefix_token_ids)?;
+    Ok(manifest)
 }
