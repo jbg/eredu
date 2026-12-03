@@ -161,7 +161,7 @@ fn encoded_token(bytes: &[u8], encoder: &[char; 256]) -> String {
 /// Finds the final pair by merging adjacent spans with a lower rank than the
 /// whole token. Ties use the leftmost pair in the current partition.
 fn ranked_split(
-    ranks: &HashMap<Vec<u8>, usize>,
+    ranks: &HashMap<&[u8], usize>,
     token: &[u8],
     token_rank: usize,
     boundaries: &mut Vec<usize>,
@@ -190,14 +190,13 @@ fn build_byte_bpe(
     let encoder = byte_encoder();
     let ranks = ranked
         .iter()
-        .cloned()
         .enumerate()
-        .map(|(rank, token)| (token, rank))
+        .map(|(rank, token)| (token.as_slice(), rank))
         .collect::<HashMap<_, _>>();
     if ranks.len() != ranked.len() {
         return Err(tokenizer_error("duplicate base token bytes"));
     }
-    if (0..=255u8).any(|byte| !ranks.contains_key(&vec![byte])) {
+    if (0..=255u8).any(|byte| !ranks.contains_key([byte].as_slice())) {
         return Err(tokenizer_error("base vocabulary does not cover every byte"));
     }
     let vocab = ranked
@@ -454,11 +453,11 @@ mod tests {
     #[test]
     fn derives_the_last_ranked_merge() {
         let ranks = HashMap::from([
-            (b"a".to_vec(), 0),
-            (b"b".to_vec(), 1),
-            (b"c".to_vec(), 2),
-            (b"ab".to_vec(), 3),
-            (b"abc".to_vec(), 4),
+            (b"a".as_slice(), 0),
+            (b"b".as_slice(), 1),
+            (b"c".as_slice(), 2),
+            (b"ab".as_slice(), 3),
+            (b"abc".as_slice(), 4),
         ]);
         assert_eq!(ranked_split(&ranks, b"abc", 4, &mut Vec::new()), Some(2));
     }
