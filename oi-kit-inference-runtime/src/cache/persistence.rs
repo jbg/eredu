@@ -894,20 +894,15 @@ pub fn finalize_prompt_cache_shard(path: &Path) -> Result<String, PromptCachePer
 
 /// Hashes the safetensors payload bytes, excluding its bounded metadata header.
 pub fn hash_prompt_cache_shard_payload(path: &Path) -> Result<String, PromptCachePersistenceError> {
-    let (_, _, data_start) = read_shard_metadata(path)?;
     let mut file = File::open(path).map_err(|source| PromptCachePersistenceError::Io {
-        action: "open prompt cache shard payload",
+        action: "open prompt cache shard metadata",
         path: path.to_path_buf(),
         source,
     })?;
-    file.seek(SeekFrom::Start(data_start))
-        .map_err(|source| PromptCachePersistenceError::Io {
-            action: "seek prompt cache shard payload",
-            path: path.to_path_buf(),
-            source,
-        })?;
+    // Reading the header leaves this handle at the first payload byte.
+    read_shard_metadata_from_file(path, &mut file)?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 64 * 1024];
+    let mut buffer = vec![0u8; 64 * 1024];
     loop {
         let read = file
             .read(&mut buffer)
