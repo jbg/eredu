@@ -32,7 +32,7 @@ pub(crate) fn add_retained_value(
 
 #[derive(Clone)]
 pub(crate) struct ScoreMatrix {
-    values: Arc<[f32]>,
+    values: Arc<Vec<f32>>,
     shape: [usize; 2],
     pub(crate) element: Option<oi_kit_inference_nn::TensorElementType>,
 }
@@ -46,7 +46,7 @@ impl ScoreMatrix {
             ));
         }
         Ok(Self {
-            values: values.into(),
+            values: Arc::new(values),
             shape,
             element: None,
         })
@@ -54,14 +54,14 @@ impl ScoreMatrix {
 
     pub(crate) fn from_row(row: &HostScores) -> Self {
         Self {
-            values: row.values().into(),
+            values: Arc::new(row.values().to_vec()),
             shape: [1, row.values().len()],
             element: None,
         }
     }
 
     pub(crate) fn retained_bytes(&self) -> u64 {
-        (std::mem::size_of::<f32>() * self.values.len()) as u64
+        (size_of::<Vec<f32>>() + size_of::<f32>() * self.values.capacity()) as u64
     }
 
     pub(crate) fn row(&self, position: usize) -> Result<HostScores, BackendFailure> {
@@ -172,6 +172,13 @@ impl RefinementBackend for HostRefinement {
         _: &(),
     ) -> Result<ScoreMatrix, BackendFailure> {
         ScoreMatrix::new(scores.to_vec(), shape)
+    }
+    fn materialize_owned_scores(
+        scores: Vec<f32>,
+        shape: [usize; 2],
+        _: &(),
+    ) -> Result<ScoreMatrix, BackendFailure> {
+        ScoreMatrix::new(scores, shape)
     }
     fn validate_refinement_logits(
         scores: &ScoreMatrix,

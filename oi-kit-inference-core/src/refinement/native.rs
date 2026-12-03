@@ -127,6 +127,15 @@ pub trait RefinementBackend {
         context: &Self::Context,
     ) -> Result<Self::Logits, Self::Error>;
 
+    /// Materializes scores from an owned buffer that the backend may retain.
+    fn materialize_owned_scores(
+        scores: Vec<f32>,
+        shape: [usize; 2],
+        context: &Self::Context,
+    ) -> Result<Self::Logits, Self::Error> {
+        Self::materialize_scores(&scores, shape, context)
+    }
+
     /// Fixed positions have one-hot conditioning: zero at their seed and negative infinity elsewhere.
     fn pin_scores(
         scores: &Self::Logits,
