@@ -164,17 +164,6 @@ fn cli_reads_choice_noul_and_score_with_resident_and_bounded_weights() {
 
 #[test]
 fn ordinary_and_controlled_facade_preserve_pins_and_canonical_commitment() {
-    // Debug inference can exceed the test harness thread's default stack.
-    std::thread::Builder::new()
-        .name("facade-pin-commitment".into())
-        .stack_size(16 * 1024 * 1024)
-        .spawn(check_facade_pin_commitment)
-        .expect("spawn facade test thread")
-        .join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-}
-
-fn check_facade_pin_commitment() {
     let root = tempfile::tempdir().unwrap();
     fixture(root.path());
     let backend = if cfg!(feature = "mlx") {
