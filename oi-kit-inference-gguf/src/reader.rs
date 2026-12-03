@@ -828,10 +828,6 @@ impl<R: Read + Seek> Reader<R> {
     pub fn metadata(&self) -> &BTreeMap<String, MetadataValue> {
         &self.metadata
     }
-    pub(crate) fn take_metadata(&mut self) -> BTreeMap<String, MetadataValue> {
-        std::mem::take(&mut self.metadata)
-    }
-
     pub fn tensors(&self) -> &[TensorDescriptor] {
         &self.tensors
     }
