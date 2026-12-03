@@ -1554,7 +1554,7 @@ pub fn prepare_model_sources(
             execution_identity,
             execution_inspection,
             plan.into_artifact(),
-            retained.clone(),
+            retained,
             max_cached_sources,
             selected.prepared_checkpoint_cache.as_ref(),
         )
@@ -1651,19 +1651,31 @@ fn retained_source_declarations(
     Ok(declarations)
 }
 
+// Keep each concrete selection and bound plan in its own binding frame.
+fn bind_retained_qwen4<S: Clone, T>(
+    selected: &S,
+    bind: impl FnOnce(S) -> Result<T, crate::qwen4_exp::prepared::PreparationError>,
+    retain: fn(Box<T>) -> crate::prepared_execution::RetainedArchitectureConstruction,
+) -> Result<
+    crate::prepared_execution::RetainedArchitectureConstruction,
+    crate::qwen4_exp::prepared::PreparationError,
+> {
+    Ok(retain(Box::new(bind(selected.clone())?)))
+}
+
 fn prepare_retained_qwen4_sources(
     source_identity: DeferredArtifactIdentity,
     execution_identity: String,
     inspection: oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     artifact: ModelArtifact,
-    selected: crate::selected_execution::SelectedQwen4Construction,
+    selected: &crate::selected_execution::SelectedQwen4Construction,
     max_cached_sources: usize,
     prepared_cache: Option<
         &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
     >,
 ) -> Result<PreparedModelSourceGraph, PreparedModelSourcesError> {
     let invalid = |message: &str| PreparedModelSourcesError::InvalidSelection(message.into());
-    let declarations = retained_source_declarations(&artifact, &selected)?;
+    let declarations = retained_source_declarations(&artifact, selected)?;
     let mut bound = declarations.bind(max_cached_sources, prepared_cache)?;
     use crate::artifact_preparation::{ArtifactSourceRole, PhysicalArtifactId};
     let primary = bound
@@ -1722,83 +1734,58 @@ fn prepare_retained_qwen4_sources(
         });
     use crate::prepared_execution::RetainedArchitectureConstruction;
     use crate::selected_execution::SelectedQwen4Construction;
-    let prediction_keys = selected
+    let has_prediction = selected
         .prediction_discovery()
         .map_err(|error| invalid(&error.to_string()))?
-        .map(|_| {
-            selected
-                .selected()
-                .text()
-                .requirements()
-                .auxiliary_parameters()
-                .iter()
-                .flat_map(|parameter| parameter.sources().iter().cloned())
-                .collect::<BTreeSet<_>>()
-        });
-    let (retained_construction, embedded_prediction_keys) = match selected {
+        .is_some();
+    let prediction_source = prediction.as_ref().map(|(source, _)| source.clone());
+    let vision_source = || {
+        vision
+            .clone()
+            .ok_or_else(|| invalid("conditional vision role is missing"))
+    };
+    let retained_construction = match selected {
         SelectedQwen4Construction::Conditional { selected, .. } => {
-            let bound = selected
-                .bind(
-                    primary.clone(),
-                    vision
-                        .clone()
-                        .ok_or_else(|| invalid("conditional vision role is missing"))?,
-                    prediction.as_ref().map(|(source, _)| source.clone()),
-                )
-                .map_err(|error| invalid(&error.to_string()))?;
-            let keys = bound.prediction_state().map(|_| {
-                bound
-                    .realization()
-                    .text()
-                    .requirements()
-                    .auxiliary_parameters()
-                    .iter()
-                    .flat_map(|parameter| parameter.sources().iter().cloned())
-                    .collect::<BTreeSet<_>>()
-            });
-            (
-                RetainedArchitectureConstruction::Qwen4Conditional(Box::new(bound)),
-                keys,
+            let vision = vision_source()?;
+            bind_retained_qwen4(
+                selected,
+                |plan| plan.bind(primary.clone(), vision, prediction_source),
+                RetainedArchitectureConstruction::Qwen4Conditional,
             )
         }
         SelectedQwen4Construction::ConditionalPartitioned { selected, .. } => {
-            let bound = selected
-                .bind(
-                    primary.clone(),
-                    vision
-                        .clone()
-                        .ok_or_else(|| invalid("conditional vision role is missing"))?,
-                    prediction.as_ref().map(|(source, _)| source.clone()),
-                )
-                .map_err(|error| invalid(&error.to_string()))?;
-            (
-                RetainedArchitectureConstruction::Qwen4ConditionalPartition(Box::new(bound)),
-                prediction_keys,
+            let vision = vision_source()?;
+            bind_retained_qwen4(
+                selected,
+                |plan| plan.bind(primary.clone(), vision, prediction_source),
+                RetainedArchitectureConstruction::Qwen4ConditionalPartition,
             )
         }
-        SelectedQwen4Construction::Target { selected, .. } => (
-            RetainedArchitectureConstruction::Qwen4Exp(Box::new(
-                selected
-                    .bind(
-                        primary.clone(),
-                        prediction.as_ref().map(|(source, _)| source.clone()),
-                    )
-                    .map_err(|e| invalid(&e.to_string()))?,
-            )),
-            prediction_keys,
+        SelectedQwen4Construction::Target { selected, .. } => bind_retained_qwen4(
+            selected,
+            |plan| plan.bind(primary.clone(), prediction_source),
+            RetainedArchitectureConstruction::Qwen4Exp,
         ),
-        SelectedQwen4Construction::Partitioned { selected, .. } => (
-            RetainedArchitectureConstruction::Qwen4Partition(Box::new(
-                selected
-                    .bind(
-                        primary.clone(),
-                        prediction.as_ref().map(|(source, _)| source.clone()),
-                    )
-                    .map_err(|e| invalid(&e.to_string()))?,
-            )),
-            prediction_keys,
+        SelectedQwen4Construction::Partitioned { selected, .. } => bind_retained_qwen4(
+            selected,
+            |plan| plan.bind(primary.clone(), prediction_source),
+            RetainedArchitectureConstruction::Qwen4Partition,
         ),
+    }
+    .map_err(|error| invalid(&error.to_string()))?;
+    let prediction_requirements = match &retained_construction {
+        RetainedArchitectureConstruction::Qwen4Conditional(bound) => bound
+            .prediction_state()
+            .map(|_| bound.realization().text().requirements()),
+        _ => has_prediction.then(|| selected.selected().text().requirements()),
     };
+    let embedded_prediction_keys = prediction_requirements.map(|requirements| {
+        requirements
+            .auxiliary_parameters()
+            .iter()
+            .flat_map(|parameter| parameter.sources().iter().cloned())
+            .collect::<BTreeSet<_>>()
+    });
     let complete: SharedCheckpointSource = match &prediction {
         Some((source, _)) => Arc::new(CompositeCheckpointSource::new([
             target_complete.clone(),
@@ -1843,9 +1830,9 @@ fn prepare_retained_qwen4_sources(
         extension,
         component_sources: media,
         resolutions: PreparedSourceResolutions {
-            primary: resolution.clone(),
+            primary: resolution,
             target: target_resolution,
-            companions: companion_resolutions.clone(),
+            companions: companion_resolutions,
             target_companions,
         },
         source_metadata,
