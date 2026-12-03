@@ -149,7 +149,7 @@ impl<B: LocalCausalBackend> LocalCausalSession<B> {
             let mut random = state.sampling.random.clone();
             let sample = HostSample::select(
                 &state.sampling.sampler,
-                logits.values().to_vec(),
+                logits,
                 decision.filter(),
                 state.sampling.temperature,
                 random.as_mut(),

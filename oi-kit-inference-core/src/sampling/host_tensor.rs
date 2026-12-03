@@ -165,9 +165,7 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         filter: &TokenFilter,
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
-        Self::transform(logits, ctx, |row| {
-            HostSampling::apply_token_filter(&row, filter, &())
-        })
+        Self::transform(logits, ctx, |row| row.apply_token_filter(filter))
     }
     fn apply_mirostat(
         logits: &T,

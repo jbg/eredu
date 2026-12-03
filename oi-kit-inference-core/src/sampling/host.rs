@@ -33,6 +33,22 @@ impl HostScores {
         self.0.as_slice()
     }
 
+    /// Filters an owned row in place when unique. Shared rows retain their original scores.
+    pub fn apply_token_filter(mut self, filter: &TokenFilter) -> Result<Self, BackendFailure> {
+        if let Some(mask) = filter
+            .allowed_mask_for(self.0.len())
+            .map_err(BackendFailure::from_error)?
+        {
+            for (score, allowed) in Arc::make_mut(&mut self.0).iter_mut().zip(mask.iter()) {
+                if !allowed {
+                    *score = f32::NEG_INFINITY;
+                }
+            }
+        }
+        self.best()?;
+        Ok(self)
+    }
+
     /// Estimates retained row storage.
     pub fn retained_bytes(&self) -> Option<u64> {
         (self.0.capacity() as u64)
@@ -311,19 +327,7 @@ impl SamplingBackend for HostSampling {
         filter: &TokenFilter,
         _: &(),
     ) -> Result<HostScores, BackendFailure> {
-        let mut output = logits.clone();
-        if let Some(mask) = filter
-            .allowed_mask_for(logits.0.len())
-            .map_err(BackendFailure::from_error)?
-        {
-            for (score, allowed) in Arc::make_mut(&mut output.0).iter_mut().zip(mask.iter()) {
-                if !allowed {
-                    *score = f32::NEG_INFINITY;
-                }
-            }
-        }
-        output.best()?;
-        Ok(output)
+        logits.clone().apply_token_filter(filter)
     }
 
     fn apply_mirostat(
