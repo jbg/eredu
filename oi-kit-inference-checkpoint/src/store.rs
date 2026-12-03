@@ -2320,11 +2320,39 @@ fn read_safetensors_metadata(
     Ok(metadata)
 }
 
-pub(crate) fn read_safetensors_metadata_from(
+fn read_safetensors_metadata_from(
     path: &Path,
     reader: &mut impl Read,
     file_len: u64,
 ) -> Result<(usize, Metadata), StoreError> {
+    let payload_offset = read_payload_offset(path, reader, file_len)?;
+    let mut json = vec![0; payload_offset - 8];
+    reader
+        .read_exact(&mut json)
+        .map_err(|error| io_error(path, error))?;
+    validate_header_metadata(path, &json, payload_offset, file_len)
+}
+
+pub(crate) fn supplied_safetensors_metadata(
+    path: &Path,
+    mut bytes: &[u8],
+    file_len: u64,
+) -> Result<(usize, Metadata), StoreError> {
+    let payload_offset = read_payload_offset(path, &mut bytes, file_len)?;
+    let json = bytes.get(..payload_offset - 8).ok_or_else(|| {
+        io_error(
+            path,
+            std::io::Error::from(std::io::ErrorKind::UnexpectedEof),
+        )
+    })?;
+    validate_header_metadata(path, json, payload_offset, file_len)
+}
+
+fn read_payload_offset(
+    path: &Path,
+    reader: &mut impl Read,
+    file_len: u64,
+) -> Result<usize, StoreError> {
     let mut encoded_header_len = [0u8; 8];
     reader
         .read_exact(&mut encoded_header_len)
@@ -2347,16 +2375,18 @@ pub(crate) fn read_safetensors_metadata_from(
             message: "header exceeds shard length".into(),
         });
     }
-    let header_len = usize::try_from(header_len).map_err(|_| StoreError::Overflow {
-        context: format!("header length for {}", path.display()),
-    })?;
-    let mut encoded_header = Vec::with_capacity(8 + header_len);
-    encoded_header.extend_from_slice(&encoded_header_len);
-    encoded_header.resize(8 + header_len, 0);
-    reader
-        .read_exact(&mut encoded_header[8..])
-        .map_err(|error| io_error(path, error))?;
-    let metadata = crate::safetensors::parse_header(&encoded_header[8..]).map_err(|error| {
+    usize::try_from(payload_offset).map_err(|_| StoreError::Overflow {
+        context: format!("payload offset for {}", path.display()),
+    })
+}
+
+fn validate_header_metadata(
+    path: &Path,
+    json: &[u8],
+    payload_offset: usize,
+    file_len: u64,
+) -> Result<(usize, Metadata), StoreError> {
+    let metadata = crate::safetensors::parse_header(json).map_err(|error| {
         StoreError::MalformedSafetensors {
             path: path.to_path_buf(),
             message: error.to_string(),
@@ -2366,7 +2396,7 @@ pub(crate) fn read_safetensors_metadata_from(
         u64::try_from(metadata.data_len()).map_err(|_| StoreError::Overflow {
             context: format!("described payload length for {}", path.display()),
         })?;
-    let described_file_len = payload_offset
+    let described_file_len = (payload_offset as u64)
         .checked_add(described_payload)
         .ok_or_else(|| StoreError::Overflow {
             context: format!("described shard length for {}", path.display()),
@@ -2376,13 +2406,10 @@ pub(crate) fn read_safetensors_metadata_from(
             path: path.to_path_buf(),
             message: format!(
                 "header describes {described_payload} payload bytes, but shard length provides {}",
-                file_len - payload_offset
+                file_len - payload_offset as u64
             ),
         });
     }
-    let payload_offset = usize::try_from(payload_offset).map_err(|_| StoreError::Overflow {
-        context: format!("payload offset for {}", path.display()),
-    })?;
     Ok((payload_offset, metadata))
 }
 
