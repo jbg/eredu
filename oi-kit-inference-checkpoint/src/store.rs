@@ -228,7 +228,7 @@ pub struct MemoryLease {
     output_shape: Vec<usize>,
     proof: BoundedReadProof,
     span: Range<usize>,
-    selected_bytes: Option<Arc<[u8]>>,
+    selected_bytes: Option<Arc<Vec<u8>>>,
 }
 
 impl MemoryLease {
@@ -383,7 +383,7 @@ impl WeightStore for MemoryWeightStore {
                 physical_read_bytes: 0,
             },
             span,
-            selected_bytes: selected_bytes.map(Arc::from),
+            selected_bytes: selected_bytes.map(Arc::new),
         })
     }
 
