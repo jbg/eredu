@@ -36,6 +36,17 @@ impl DraftingLoadRequest {
         Ok(Self::Embedded { max_draft_tokens })
     }
 
+    fn from_plan(plan: &DraftingPlan) -> Result<Self, NormalizedLoadRequestError> {
+        Ok(match plan {
+            DraftingPlan::Disabled => DraftingLoadRequest::Disabled,
+            DraftingPlan::Embedded {
+                max_draft_tokens, ..
+            } => DraftingLoadRequest::embedded(*max_draft_tokens)?,
+            DraftingPlan::External { .. } => DraftingLoadRequest::ExternalTarget,
+            _ => return Err(NormalizedLoadRequestError::UnsupportedDraftingPlan),
+        })
+    }
+
     /// Returns the selected embedded proposal capacity, when requested explicitly.
     pub const fn embedded_capacity(self) -> Option<NonZeroUsize> {
         match self {
@@ -245,6 +256,85 @@ impl<'a> ValidatedModelLoadRequest<'a> {
 }
 
 impl NormalizedLoadRequest {
+    /// Derives all portable load policy from a plan and optional complete rank request.
+    ///
+    /// Distributed plans supply their exact rank, wire, invocation limits and completion
+    /// policy explicitly because an execution plan does not contain those values. Native
+    /// device identity and realized resources never enter this conversion.
+    pub fn from_execution_plan(
+        plan: &oi_kit_inference_core::ExecutionPlan,
+        diagnostics: crate::ResidencyDiagnostics,
+        parallel: Option<ParallelLoadRequest>,
+    ) -> Result<Self, crate::ExecutionPlanLoadError> {
+        use crate::{
+            execution_plan_layer_residency, execution_plan_quantization, ExecutionPlanLoadError,
+            ParameterBankLoadOptions,
+        };
+        use oi_kit_inference_core::residency::OffloadConfig;
+
+        plan.validate_structure()?;
+        match parallel {
+            Some(parallel) if parallel.rank().topology() != *plan.topology() => {
+                return Err(ExecutionPlanLoadError::ParallelTopologyMismatch);
+            }
+            None if !plan.topology().is_replicated() => {
+                return Err(ExecutionPlanLoadError::MissingParallelRequest);
+            }
+            _ => {}
+        }
+        let ordinary = execution_plan_layer_residency(
+            plan.residency(),
+            plan.max_cached_shards(),
+            diagnostics,
+        )?;
+        let residency = match plan.expert_cache() {
+            Some(bank) => WeightResidency::with_independent_parameter_banks(
+                ordinary,
+                ParameterBankLoadOptions::new(
+                    OffloadConfig::new(bank.device_budget_bytes(), bank.host_budget_bytes(), 1)?
+                        .with_eviction_policy(bank.eviction_policy()),
+                    bank.scratch_bytes(),
+                    bank.prefill_bank_bytes(),
+                )?,
+            ),
+            None => WeightResidency::with_layers(ordinary.layers()),
+        };
+        let quantization = execution_plan_quantization(plan.weight_transformation())?;
+        let drafting = DraftingLoadRequest::from_plan(plan.drafting())?;
+        let state_residency = if let Some(state) = plan.paged_state() {
+            let options = crate::PagedCacheOptions::new(
+                state.block_size_tokens as i32,
+                state.device_bytes,
+                state.host_bytes,
+                1,
+            )
+            .map_err(|_| ExecutionPlanLoadError::Unsupported("paged-state limits"))?
+            .with_full_attention(true)
+            .with_persistence_retention(plan.prompt_cache_persistence());
+            CacheResidencyPolicy::Paged(options)
+        } else {
+            CacheResidencyPolicy::default()
+        };
+        let request = Self {
+            quantization,
+            max_cached_shards: NonZeroUsize::new(plan.max_cached_shards()),
+            weight_residency: residency,
+            parameter_conversion_retention: plan.parameter_conversion_retention(),
+            required_session_capabilities: *plan.required_session_capabilities(),
+            prompt_cache_persistence: plan.prompt_cache_persistence(),
+            drafting,
+            media_companions: plan.media_companions().clone(),
+            prepared_checkpoint_cache: plan.prepared_checkpoint_cache().cloned(),
+            state_residency,
+            draft_adapter: plan.draft_adapter().cloned(),
+            prediction_source: plan.prediction_source().map(ToOwned::to_owned),
+            parallel,
+            ..Self::default()
+        };
+        request.validate_model_preparation()?;
+        Ok(request)
+    }
+
     /// Selects conditional input readiness and its explicit logical resource ceilings.
     /// Architecture preparation must admit this intent before binding media sources.
     pub fn with_media_execution(mut self, request: crate::MediaLoadRequest) -> Self {
@@ -457,14 +547,7 @@ impl NormalizedLoadRequest {
         self,
         plan: &DraftingPlan,
     ) -> Result<Self, NormalizedLoadRequestError> {
-        let drafting = match plan {
-            DraftingPlan::Disabled => DraftingLoadRequest::Disabled,
-            DraftingPlan::Embedded {
-                max_draft_tokens, ..
-            } => DraftingLoadRequest::embedded(*max_draft_tokens)?,
-            DraftingPlan::External { .. } => DraftingLoadRequest::ExternalTarget,
-            _ => return Err(NormalizedLoadRequestError::UnsupportedDraftingPlan),
-        };
+        let drafting = DraftingLoadRequest::from_plan(plan)?;
         Ok(self.with_drafting(drafting))
     }
 
