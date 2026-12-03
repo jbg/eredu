@@ -693,21 +693,21 @@ impl<M: ResidentKeyValueStorage> ResidentKeyValueCache<M> {
             self.capacity = new_capacity;
         }
 
-        self.keys = Some(M::write_tokens(
-            self.keys.take().expect("cache keys initialized"),
+        M::write_tokens(
+            self.keys.as_mut().expect("cache keys initialized"),
             2,
             self.length..required,
             &keys,
             stream,
-        )?);
+        )?;
         if !self.key_only {
-            self.values = Some(M::write_tokens(
-                self.values.take().expect("cache values initialized"),
+            M::write_tokens(
+                self.values.as_mut().expect("cache values initialized"),
                 2,
                 self.length..required,
                 &values,
                 stream,
-            )?);
+            )?;
         }
         self.length = required;
         self.logical_arrays(stream)

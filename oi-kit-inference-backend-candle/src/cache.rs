@@ -342,13 +342,13 @@ impl CacheTensorStorage for CandleCacheStorage {
     }
 
     fn write_tokens(
-        target: CandleTensor,
+        target: &mut CandleTensor,
         axis: usize,
         positions: Range<i32>,
         source: &CandleTensor,
         queue: &CandleContext,
-    ) -> Result<CandleTensor, BackendFailure> {
-        selection(&target, axis, positions.clone())?;
+    ) -> Result<(), BackendFailure> {
+        selection(target, axis, positions.clone())?;
         let mut expected = target.shape().to_vec();
         expected[axis] = positions.end - positions.start;
         if source.shape() != expected || target.value.dtype() != source.value.dtype() {
@@ -356,9 +356,10 @@ impl CacheTensorStorage for CandleCacheStorage {
                 "cache update shape or type differs from the selected interval",
             ));
         }
-        let left = Self::slice_tokens(&target, axis, 0..positions.start, queue)?;
-        let right = Self::slice_tokens(&target, axis, positions.end..target.shape()[axis], queue)?;
-        Self::concatenate_tokens(&[&left, source, &right], axis, queue)
+        let left = Self::slice_tokens(target, axis, 0..positions.start, queue)?;
+        let right = Self::slice_tokens(target, axis, positions.end..target.shape()[axis], queue)?;
+        *target = Self::concatenate_tokens(&[&left, source, &right], axis, queue)?;
+        Ok(())
     }
 
     fn snapshot_tensor_costs(

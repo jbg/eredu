@@ -1759,10 +1759,14 @@ impl oi_kit_inference_core::execution_control::SnapshotValue for CandleTensor {
         oi_kit_inference_core::BackendFailure,
     > {
         use oi_kit_inference_core::{
-            cache::mechanisms::CompressedCacheStorage, execution_control::SnapshotCostOverflow,
+            cache::mechanisms::{CompressedCacheStorage, LiveCacheBackend},
+            execution_control::SnapshotCostOverflow,
         };
-        crate::CandleCacheStorage::snapshot_tensor_estimate(self)
-            .ok_or_else(|| oi_kit_inference_core::BackendFailure::from_error(SnapshotCostOverflow))
+        crate::CandleCacheStorage::snapshot_tensor_estimate(
+            crate::CandleCacheStorage::bytes(self),
+            self.shape().len(),
+        )
+        .ok_or_else(|| oi_kit_inference_core::BackendFailure::from_error(SnapshotCostOverflow))
     }
 
     fn copy_snapshot_value(
