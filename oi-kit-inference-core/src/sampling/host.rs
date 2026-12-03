@@ -141,12 +141,17 @@ impl<'a> HostScoreRow<'a> {
         best.ok_or_else(|| invalid("no finite score in the admitted vocabulary"))
     }
 
-    pub(super) fn top_k_threshold(&self, k: usize) -> Result<f32, BackendFailure> {
+    pub(super) fn top_k_threshold(
+        &self,
+        k: usize,
+        ordered: &mut Vec<f32>,
+    ) -> Result<f32, BackendFailure> {
         let (_, maximum) = self.best()?;
         if k == 1 {
             return Ok(maximum);
         }
-        let mut ordered = self.0.to_vec();
+        ordered.clear();
+        ordered.extend_from_slice(self.0);
         let (_, threshold, _) = ordered
             .select_nth_unstable_by(k - 1, |a, b| b.partial_cmp(a).expect("validated scores"));
         Ok(*threshold)
@@ -185,6 +190,14 @@ impl<'a> HostScoreRow<'a> {
             }
         }
         last.ok_or_else(|| invalid("no positive mass in the admitted vocabulary"))
+    }
+}
+
+pub(super) fn exclude_below(scores: &mut [f32], threshold: f32) {
+    for score in scores {
+        if *score < threshold {
+            *score = f32::NEG_INFINITY;
+        }
     }
 }
 
@@ -401,12 +414,10 @@ impl SamplingBackend for HostSampling {
         if k <= 0 || k as usize >= logits.0.len() {
             return Ok(logits);
         }
-        let threshold = logits.as_row().top_k_threshold(k as usize)?;
-        for score in Arc::make_mut(&mut logits.0) {
-            if *score < threshold {
-                *score = f32::NEG_INFINITY;
-            }
-        }
+        let threshold = logits
+            .as_row()
+            .top_k_threshold(k as usize, &mut Vec::new())?;
+        exclude_below(Arc::make_mut(&mut logits.0).as_mut_slice(), threshold);
         Ok(logits)
     }
 
