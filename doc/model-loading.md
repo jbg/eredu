@@ -231,6 +231,14 @@ Checkpoint-native packed weights remain native. GGUF K-quant, IQ, affine, and
 MXFP4 tensors, or native block-FP8 SafeTensors, are never silently transcoded
 into a requested format. An incompatible transformation fails during preflight.
 
+Qwen3.5 GGUF admission checks the packed block width before it reorders
+value heads in a recurrent output projection. When a block spans heads that
+must move independently, the loader prepares that projection as F32. Direct
+execution plans supply a prepared checkpoint cache with
+`with_prepared_checkpoint_cache` for these loads. The CLI supplies one by
+default. Whole-block permutations preserve the quantized representation and
+reorder any scale and bias companions with the weights.
+
 ## Runtime-state residency
 
 `CacheResidencyPolicy::Device` keeps request state on the execution device and

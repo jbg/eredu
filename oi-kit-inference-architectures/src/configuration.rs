@@ -739,6 +739,7 @@ fn resolve_gguf_configuration(
             architecture,
             GgufModelConfig::NemotronLabsDiffusion(admitted.clone()),
             admitted.checkpoint().clone(),
+            None,
             admitted.mapping().to_vec(),
             None,
             None,
@@ -1142,6 +1143,7 @@ pub struct GgufArchitecturePlan {
     model_kind: ModelKind,
     model: GgufModelConfig,
     checkpoint: GgufCheckpointPlan,
+    prepared: Option<std::sync::Arc<oi_kit_inference_gguf::Checkpoint>>,
     tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
     pub(crate) lfm2: Option<std::sync::Arc<crate::lfm2::Declaration>>,
     pub(crate) lfm3: Option<std::sync::Arc<crate::lfm3::Declaration>>,
@@ -1190,6 +1192,7 @@ impl GgufArchitecturePlan {
         architecture: GgufArchitecture,
         model: GgufModelConfig,
         checkpoint: GgufCheckpointPlan,
+        prepared: Option<std::sync::Arc<oi_kit_inference_gguf::Checkpoint>>,
         tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
         lfm2: Option<std::sync::Arc<crate::lfm2::Declaration>>,
         lfm3: Option<std::sync::Arc<crate::lfm3::Declaration>>,
@@ -1205,6 +1208,7 @@ impl GgufArchitecturePlan {
             model_kind: architecture.model_kind(),
             model,
             checkpoint,
+            prepared,
             tensor_mapping,
             lfm2,
             lfm3,
@@ -1226,7 +1230,7 @@ impl GgufArchitecturePlan {
             GgufModelConfig::NemotronLabsDiffusion(plan) => plan.prepared_checkpoint(),
             GgufModelConfig::Qwen4Exp(plan) => plan.text_plan().checkpoint(),
             GgufModelConfig::Inkling2Loop(config) => config.prepared_checkpoint(),
-            _ => admitted,
+            _ => self.prepared.as_deref().unwrap_or(admitted),
         }
     }
 

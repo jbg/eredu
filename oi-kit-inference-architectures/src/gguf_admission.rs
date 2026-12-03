@@ -16,6 +16,13 @@ pub(crate) fn resolve(
 ) -> Result<(GgufArchitecturePlan, CheckpointValidation), String> {
     let (model, plan, validation, lfm2, lfm3, kimi, nemotron, dense, gpt_oss, qwen, k2) =
         resolve_family(architecture, checkpoint)?;
+    let prepared = match &model {
+        GgufModelConfig::QwenHybrid(args) => {
+            crate::qwen::hybrid::prepare_grouped_heads(&args.text, checkpoint)?
+        }
+        _ => None,
+    };
+    let checkpoint = prepared.as_deref().unwrap_or(checkpoint);
     let tensor_mapping = canonical_tensor_mapping(checkpoint, &model)?;
     let validation = validation.unwrap_or_else(|| validate_gguf_plan(checkpoint, &plan));
     Ok((
@@ -23,6 +30,7 @@ pub(crate) fn resolve(
             architecture,
             model,
             plan,
+            prepared,
             tensor_mapping,
             lfm2,
             lfm3,
