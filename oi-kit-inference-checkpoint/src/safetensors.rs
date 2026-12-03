@@ -78,12 +78,9 @@ impl SafetensorsHeaderCatalog {
             if header.member.contains('\\') || !members.insert(header.member.as_str()) {
                 return Err(malformed_shard(member, "invalid or duplicate shard member"));
             }
-            let (payload_offset, metadata) = crate::store::read_safetensors_metadata_from(
-                member,
-                &mut std::io::Cursor::new(&header.bytes),
-                header.file_len,
-            )
-            .map_err(|error| malformed_shard(member, error.to_string()))?;
+            let (payload_offset, metadata) =
+                crate::store::supplied_safetensors_metadata(member, &header.bytes, header.file_len)
+                    .map_err(|error| malformed_shard(member, error.to_string()))?;
             if payload_offset != header.bytes.len() {
                 return Err(malformed_shard(
                     member,
