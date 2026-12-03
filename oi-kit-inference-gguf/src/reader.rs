@@ -372,26 +372,24 @@ impl TensorSelectionPlan {
                         ),
                     ));
                 }
-                let encoded_indices = if selected_axis_multiple_usize == 1 {
-                    indices.clone()
+                if !indices.len().is_multiple_of(selected_axis_multiple_usize) {
+                    return Err(Error::tensor(
+                        &tensor.name,
+                        format!(
+                            "selection indices on row-major axis {logical_axis} must contain complete {selected_axis_multiple}-value GGUF blocks"
+                        ),
+                    ));
+                }
+                let runs = indices.chunk_by(|a, b| *a + 1 == *b);
+                let ranges = if selected_axis_multiple_usize == 1 {
+                    runs.map(|run| (run[0], run.len())).collect()
                 } else {
-                    if !indices.len().is_multiple_of(selected_axis_multiple_usize) {
-                        return Err(Error::tensor(
-                            &tensor.name,
-                            format!(
-                                "selection indices on row-major axis {logical_axis} must contain complete {selected_axis_multiple}-value GGUF blocks"
-                            ),
-                        ));
-                    }
-                    let mut blocks =
-                        Vec::with_capacity(indices.len() / selected_axis_multiple_usize);
-                    for chunk in indices.chunks_exact(selected_axis_multiple_usize) {
-                        let start = chunk[0];
-                        if start % selected_axis_multiple_usize != 0
-                            || chunk
-                                .iter()
-                                .copied()
-                                .ne(start..start + selected_axis_multiple_usize)
+                    // Each discontinuity must fall between complete native blocks.
+                    let mut ranges = Vec::new();
+                    for run in runs {
+                        let start = run[0];
+                        if !start.is_multiple_of(selected_axis_multiple_usize)
+                            || !run.len().is_multiple_of(selected_axis_multiple_usize)
                         {
                             return Err(Error::tensor(
                                 &tensor.name,
@@ -400,11 +398,14 @@ impl TensorSelectionPlan {
                                 ),
                             ));
                         }
-                        blocks.push(start / selected_axis_multiple_usize);
+                        ranges.push((
+                            start / selected_axis_multiple_usize,
+                            run.len() / selected_axis_multiple_usize,
+                        ));
                     }
-                    blocks
+                    ranges
                 };
-                (indices.len(), coalesce_indices(&encoded_indices))
+                (indices.len(), ranges)
             }
         };
 
@@ -573,17 +574,6 @@ impl TensorSelectionPlan {
             })
         })
     }
-}
-
-fn coalesce_indices(indices: &[usize]) -> Vec<(usize, usize)> {
-    let mut ranges = Vec::new();
-    for &index in indices {
-        match ranges.last_mut() {
-            Some((start, count)) if *start + *count == index => *count += 1,
-            _ => ranges.push((index, 1)),
-        }
-    }
-    ranges
 }
 
 #[derive(Debug, Clone)]
