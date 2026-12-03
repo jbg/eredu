@@ -437,13 +437,13 @@ pub fn inspect_selected_model<P>(
 where
     P: PreparationMechanismProvider,
 {
-    match crate::preparation_selection::project_text_inspection(inspection.clone(), mechanisms) {
+    let path = inspection.path().to_path_buf();
+    let format = inspection.format();
+    match crate::preparation_selection::project_text_inspection(inspection, mechanisms) {
         Ok(inspection) => inspect_projected_model(inspection, request, mechanisms, media),
         Err(error) => {
-            let path = inspection.path();
-            let format = inspection.format();
-            let mut report = ModelInspectionReport::unverified(path, format);
-            reject_artifact(&mut report, path, format, &error);
+            let mut report = ModelInspectionReport::unverified(&path, format);
+            reject_artifact(&mut report, &path, format, &error);
             ModelInspectionOutcome {
                 report,
                 selected: None,
@@ -453,7 +453,7 @@ where
 }
 
 fn inspect_projected_model<P: PreparationMechanismProvider>(
-    inspection: ArtifactInspection<ArtifactArchitecturePlan>,
+    mut inspection: ArtifactInspection<ArtifactArchitecturePlan>,
     request: &NormalizedLoadRequest,
     mechanisms: &P,
     media: MediaFeatureAvailability,
@@ -493,14 +493,9 @@ fn inspect_projected_model<P: PreparationMechanismProvider>(
 
     match select_cached_preparation(&inspection, request, mechanisms) {
         Ok(mut preparation) => {
-            let inspection = preparation.retained_architecture().map_or_else(
-                || inspection.clone(),
-                |architecture| {
-                    inspection
-                        .clone()
-                        .map_architecture_plan(|_| architecture.clone())
-                },
-            );
+            if let Some(architecture) = preparation.retained_architecture() {
+                *inspection.architecture_plan_mut() = architecture.clone();
+            }
             let descriptor = inspection.architecture_plan().architecture_descriptor();
             let mut report = oi_kit_inference_core::assemble_portable_model_inspection(
                 &inspection,
