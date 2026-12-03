@@ -1,4 +1,7 @@
 //! Portable decoded-media requests and chat-placeholder composition.
+//! Cloning decoded media shares its immutable pixel, frame, and sample buffers.
+
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
@@ -59,7 +62,7 @@ pub enum MediaRequestError {
 /// Packed decoded RGB8 image owned by a portable request.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RgbImage {
-    pixels: Vec<u8>,
+    pixels: Arc<Vec<u8>>,
     width: u32,
     height: u32,
 }
@@ -82,7 +85,7 @@ impl RgbImage {
             });
         }
         Ok(Self {
-            pixels,
+            pixels: Arc::new(pixels),
             width,
             height,
         })
@@ -107,7 +110,7 @@ impl RgbImage {
 /// Decoded mono floating-point PCM audio.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Audio {
-    samples: Vec<f32>,
+    samples: Arc<Vec<f32>>,
     sample_rate: u32,
 }
 
@@ -130,7 +133,7 @@ impl Audio {
             ));
         }
         Ok(Self {
-            samples,
+            samples: Arc::new(samples),
             sample_rate,
         })
     }
@@ -163,7 +166,7 @@ pub enum VideoSampling {
 /// Decoded RGB8 video and portable sampling policy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Video {
-    frames: Vec<RgbImage>,
+    frames: Arc<Vec<RgbImage>>,
     source_fps: Option<f64>,
     sampling: VideoSampling,
 }
@@ -199,7 +202,7 @@ impl Video {
             _ => {}
         }
         Ok(Self {
-            frames,
+            frames: Arc::new(frames),
             source_fps,
             sampling,
         })
@@ -402,7 +405,7 @@ fn hash_image(digest: &mut Sha256, image: &RgbImage) {
     digest.update(image.width.to_le_bytes());
     digest.update(image.height.to_le_bytes());
     digest.update((image.pixels.len() as u64).to_le_bytes());
-    digest.update(&image.pixels);
+    digest.update(image.pixels());
 }
 
 fn hash_media(digest: &mut Sha256, media: &Media) {
@@ -433,7 +436,7 @@ fn hash_media(digest: &mut Sha256, media: &Media) {
                 }
                 VideoSampling::All => digest.update([3]),
             }
-            for frame in &video.frames {
+            for frame in video.frames() {
                 hash_image(digest, frame);
             }
         }
@@ -441,7 +444,7 @@ fn hash_media(digest: &mut Sha256, media: &Media) {
             digest.update([3]);
             digest.update(audio.sample_rate.to_le_bytes());
             digest.update((audio.samples.len() as u64).to_le_bytes());
-            for sample in &audio.samples {
+            for sample in audio.samples() {
                 digest.update(sample.to_bits().to_le_bytes());
             }
         }
