@@ -373,6 +373,54 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
         .map_err(|error| error.to_string())
 }
 
+/// Decode output projections whose packed blocks span permuted value heads.
+pub(crate) fn prepare_grouped_heads(
+    config: &HybridConfig,
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
+) -> Result<Option<std::sync::Arc<oi_kit_inference_gguf::Checkpoint>>, String> {
+    if config.variant == HybridVariant::Qwen3Next
+        || config.linear_num_key_heads == 1
+        || config.linear_num_key_heads == config.linear_num_value_heads
+    {
+        return Ok(None);
+    }
+    let head_width = config.linear_value_head_dim as u64;
+    let mut decoded = Vec::new();
+    for tensor in checkpoint.tensors() {
+        let descriptor = tensor.descriptor();
+        let Some(layer) = descriptor
+            .name
+            .strip_prefix("blk.")
+            .and_then(|name| name.strip_suffix(".ssm_out.weight"))
+            .and_then(|index| index.parse::<usize>().ok())
+        else {
+            continue;
+        };
+        if config.layer_schedule.get(layer) != Some(&HybridLayerPolicy::LinearAttention) {
+            continue;
+        }
+        let (block, _) = descriptor
+            .ggml_type
+            .block_and_bytes()
+            .map_err(|e| e.to_string())?;
+        if !head_width.is_multiple_of(block) {
+            decoded.push(descriptor.name.clone());
+        }
+    }
+    if decoded.is_empty() {
+        return Ok(None);
+    }
+    checkpoint
+        .clone()
+        .into_tensor_representation(
+            decoded,
+            oi_kit_inference_gguf::QuantizedTensorRepresentation::DecodedF32,
+        )
+        .map(std::sync::Arc::new)
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
 fn add_gguf_unit_transforms(
     recipes: &mut BTreeMap<String, DerivedWeightRecipe>,
     store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
@@ -447,12 +495,22 @@ fn add_gguf_unit_transforms(
     }
     for suffix in [
         "linear_attn.in_proj_qkv.weight",
+        "linear_attn.in_proj_qkv.scales",
+        "linear_attn.in_proj_qkv.biases",
         "linear_attn.in_proj_z.weight",
+        "linear_attn.in_proj_z.scales",
+        "linear_attn.in_proj_z.biases",
         "linear_attn.in_proj_a.weight",
+        "linear_attn.in_proj_a.scales",
+        "linear_attn.in_proj_a.biases",
         "linear_attn.in_proj_b.weight",
+        "linear_attn.in_proj_b.scales",
+        "linear_attn.in_proj_b.biases",
         "linear_attn.dt_bias",
         "linear_attn.A_log",
         "linear_attn.out_proj.weight",
+        "linear_attn.out_proj.scales",
+        "linear_attn.out_proj.biases",
     ] {
         let name = format!("{root}.{suffix}");
         let Ok(metadata) = store.source_metadata(&name) else {
@@ -461,8 +519,8 @@ fn add_gguf_unit_transforms(
         let base = recipes
             .remove(&name)
             .unwrap_or_else(|| DerivedWeightRecipe::source(name.clone(), TensorSelection::Full));
-        let axis = usize::from(suffix == "linear_attn.out_proj.weight");
-        let prefix = if suffix == "linear_attn.in_proj_qkv.weight" {
+        let axis = usize::from(suffix.starts_with("linear_attn.out_proj."));
+        let prefix = if suffix.starts_with("linear_attn.in_proj_qkv.") {
             2 * config.linear_num_key_heads as usize * config.linear_key_head_dim as usize
         } else {
             0

@@ -37,6 +37,7 @@ fn text_checkpoint_aliases(name: &str) -> Vec<String> {
 }
 
 pub use block::{expert_bank_spec, Block, FeedForward, TokenMixer};
+pub(crate) use checkpoint::prepare_grouped_heads;
 pub(crate) use checkpoint::qwen3_next_global_sources;
 pub use checkpoint::{
     composite_safetensors_plan, conditional_load_time_quantization,
