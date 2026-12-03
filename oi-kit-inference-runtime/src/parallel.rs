@@ -1076,222 +1076,240 @@ pub fn expand_linear_format_parameter(
             "encoded linear parameter {name} must have at least two dimensions"
         )));
     }
-    let row_axis = shape.len() - 2;
-    let column_axis = shape.len() - 1;
-    let invalid = |detail: String| ParallelPlanError::InvalidTensor(detail);
     match format {
         LinearFormat::Dense => unreachable!(),
         LinearFormat::E4M3BlockFp8(fp8) => {
-            let Some(scale) = declaration.scale() else {
-                return Err(ParallelPlanError::InvalidGroup(format!(
-                    "block-FP8 linear parameter {name} must declare exactly one scale companion"
-                )));
-            };
-            if declaration.affine_bias().is_some() {
-                return Err(ParallelPlanError::InvalidGroup(format!(
-                    "block-FP8 linear parameter {name} must not declare an affine-bias companion"
-                )));
-            }
-            fp8.validate().map_err(|error| invalid(error.to_string()))?;
-            let rows = usize::try_from(fp8.block_rows)
-                .map_err(|_| invalid(format!("invalid block rows for {name}")))?;
-            let columns = usize::try_from(fp8.block_columns)
-                .map_err(|_| invalid(format!("invalid block columns for {name}")))?;
-            let mut scale_shape = shape.to_vec();
-            scale_shape[row_axis] = declaration
-                .row_layout()
-                .scale_rows(shape[row_axis], rows)
-                .map_err(|error| invalid(error.to_string()))?;
-            scale_shape[column_axis] = scale_shape[column_axis].div_ceil(columns);
-            let scale_sharding = remap_fp8_rows(source, declaration.row_layout(), rows)
-                .and_then(|value| remap_linear_segments(&value, column_axis, columns, name))?;
-            Ok(vec![
-                source
-                    .clone()
-                    .with_linear_row_layout(declaration.row_layout())?,
-                ParameterMemberSpec::new(scale.id.as_str(), scale_shape, scale_sharding)
-                    .with_parameter_metadata(&ParameterMetadata::from_spec(scale, scale.trainable))
-                    .with_linear_companion(
-                        oi_kit_inference_nn::LinearCompanionRole::Scale,
-                        &primary,
-                    )?,
-            ])
+            expand_block_fp8_parameter(source, declaration, &primary, fp8)
         }
         LinearFormat::GgufIQuant { ggml_type, .. } => {
-            if declaration.scale().is_some() || declaration.affine_bias().is_some() {
-                return Err(ParallelPlanError::InvalidGroup(format!(
-                    "GGUF linear parameter {name} must not declare companion tensors"
-                )));
-            }
-            let (block_values, block_bytes) = ggml_type
-                .block_and_bytes()
-                .map_err(|error| invalid(error.to_string()))?;
-            let block_values = usize::try_from(block_values)
-                .map_err(|_| invalid(format!("GGUF block width for {name} exceeds usize")))?;
-            let block_bytes = usize::try_from(block_bytes)
-                .map_err(|_| invalid(format!("GGUF block bytes for {name} exceeds usize")))?;
-            let input = shape[column_axis];
-            if !input.is_multiple_of(block_values) {
-                return Err(invalid(format!(
-                    "GGUF matrix {name} input {input} is not aligned to block {block_values}"
-                )));
-            }
-            let mut packed = shape.to_vec();
-            packed[column_axis] = input / block_values * block_bytes;
-            let sharding =
-                remap_linear_segments(source.sharding(), column_axis, block_values, name)?;
-            // Chunk coordinates above are in encoded blocks. GGUF stores byte
-            // rows, so retain byte widths and segment offsets in the placement.
-            let bytes = |blocks: usize| {
-                blocks
-                    .checked_mul(block_bytes)
-                    .ok_or_else(|| invalid(format!("GGUF chunk coordinates for {name} overflow")))
-            };
-            let sharding = match sharding {
-                MemberSharding::PartitionedChunks { axis, chunk_size } if axis == column_axis => {
-                    MemberSharding::PartitionedChunks {
-                        axis,
-                        chunk_size: bytes(chunk_size)?,
-                    }
-                }
-                MemberSharding::PartitionedChunkSegments {
-                    axis,
-                    segments,
-                    chunk_size,
-                } if axis == column_axis => MemberSharding::PartitionedChunkSegments {
-                    axis,
-                    segments: segments
-                        .into_iter()
-                        .map(|segment| Ok(bytes(segment.start)?..bytes(segment.end)?))
-                        .collect::<Result<Vec<_>, ParallelPlanError>>()?,
-                    chunk_size: bytes(chunk_size)?,
-                },
-                MemberSharding::Segmented { axis, segments } if axis == column_axis => {
-                    MemberSharding::Segmented {
-                        axis,
-                        segments: segments
-                            .into_iter()
-                            .map(|segment| Ok(bytes(segment.start)?..bytes(segment.end)?))
-                            .collect::<Result<Vec<_>, ParallelPlanError>>()?,
-                    }
-                }
-                MemberSharding::PartitionedSegments { axis, segments } if axis == column_axis => {
-                    MemberSharding::PartitionedSegments {
-                        axis,
-                        segments: segments
-                            .into_iter()
-                            .map(|segment| Ok(bytes(segment.start)?..bytes(segment.end)?))
-                            .collect::<Result<Vec<_>, ParallelPlanError>>()?,
-                    }
-                }
-                other => other,
-            };
-            let mut members = vec![source.clone().with_shape(packed).with_sharding(sharding)];
-            if let Some(global) = declaration.global_scale() {
-                members.push(
-                    ParameterMemberSpec::new(
-                        global.id.as_str(),
-                        Vec::new(),
-                        MemberSharding::Replicated,
-                    )
-                    .with_parameter_metadata(&ParameterMetadata::from_spec(
-                        global,
-                        global.trainable,
-                    ))
-                    .with_linear_companion(
-                        oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
-                        &primary,
-                    )?,
-                );
-            }
-            Ok(members)
+            expand_gguf_parameter(source, declaration, &primary, ggml_type)
         }
         LinearFormat::Affine(_) | LinearFormat::MxFp4 | LinearFormat::NvFp4 => {
-            let quantization = format.weight_quantization().expect("packed format");
-            let Some(scale) = declaration.scale() else {
-                return Err(ParallelPlanError::InvalidGroup(format!(
-                    "packed linear parameter {name} must declare a scale companion"
-                )));
-            };
-            let bias = declaration.affine_bias();
-            if quantization.has_biases() != bias.is_some() {
-                return Err(ParallelPlanError::InvalidGroup(format!(
-                    "packed linear parameter {name} declares companions inconsistent with its format"
-                )));
-            }
-            let geometry = quantization
-                .packed_word_geometry(shape[column_axis])
-                .map_err(|error| invalid(format!("packed matrix {name}: {error}")))?;
-            // Descriptor validation and checked conversions belong to the projection.
-            let bits = quantization.bits() as usize;
-            let group = quantization.group_size() as usize;
-            let mut packed = shape.to_vec();
-            packed[column_axis] = geometry.word_columns();
-            let mut companion = shape.to_vec();
-            companion[column_axis] = geometry.group_columns();
-            let mut members = vec![source
-                .clone()
-                .with_shape(packed)
-                .with_sharding(remap_linear_segments(
-                    source.sharding(),
-                    column_axis,
-                    32 / bits,
-                    name,
-                )?)
-                .with_linear_row_layout(declaration.row_layout())?];
-            let companion_sharding =
-                remap_linear_segments(source.sharding(), column_axis, group, name)?;
-            members.push(
-                ParameterMemberSpec::new(
-                    scale.id.as_str(),
-                    companion.clone(),
-                    companion_sharding.clone(),
-                )
-                .with_parameter_metadata(&ParameterMetadata::from_spec(scale, scale.trainable))
-                .with_linear_companion(oi_kit_inference_nn::LinearCompanionRole::Scale, &primary)?,
-            );
-            if let Some(bias) = bias {
-                members.push(
-                    ParameterMemberSpec::new(bias.id.as_str(), companion, companion_sharding)
-                        .with_parameter_metadata(&ParameterMetadata::from_spec(
-                            bias,
-                            bias.trainable,
-                        ))
-                        .with_linear_companion(
-                            oi_kit_inference_nn::LinearCompanionRole::AffineBias,
-                            &primary,
-                        )?,
-                );
-            }
-            if let Some(global) = declaration.global_scale() {
-                let mut global_shape = shape[..row_axis].to_vec();
-                let parts = declaration.row_layout().partitions();
-                declaration
-                    .row_layout()
-                    .rows_per_partition(shape[row_axis])
-                    .map_err(|error| invalid(error.to_string()))?;
-                if parts > 1 {
-                    global_shape.push(parts);
-                }
-                members.push(
-                    ParameterMemberSpec::new(
-                        global.id.as_str(),
-                        global_shape,
-                        MemberSharding::Replicated,
-                    )
-                    .with_parameter_metadata(&ParameterMetadata::from_spec(
-                        global,
-                        global.trainable,
-                    ))
-                    .with_linear_companion(
-                        oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
-                        &primary,
-                    )?,
-                );
-            }
-            Ok(members)
+            expand_packed_parameter(source, declaration, &primary)
         }
     }
+}
+
+fn expand_block_fp8_parameter(
+    source: &ParameterMemberSpec,
+    declaration: &LinearFormatSpec,
+    primary: &oi_kit_inference_nn::ParameterId,
+    fp8: oi_kit_inference_checkpoint::BlockFp8Format,
+) -> Result<Vec<ParameterMemberSpec>, ParallelPlanError> {
+    let name = source.target();
+    let shape = source.global_shape();
+    let row_axis = shape.len() - 2;
+    let column_axis = shape.len() - 1;
+    let invalid = ParallelPlanError::InvalidTensor;
+    let Some(scale) = declaration.scale() else {
+        return Err(ParallelPlanError::InvalidGroup(format!(
+            "block-FP8 linear parameter {name} must declare exactly one scale companion"
+        )));
+    };
+    if declaration.affine_bias().is_some() {
+        return Err(ParallelPlanError::InvalidGroup(format!(
+            "block-FP8 linear parameter {name} must not declare an affine-bias companion"
+        )));
+    }
+    fp8.validate().map_err(|error| invalid(error.to_string()))?;
+    let rows = usize::try_from(fp8.block_rows)
+        .map_err(|_| invalid(format!("invalid block rows for {name}")))?;
+    let columns = usize::try_from(fp8.block_columns)
+        .map_err(|_| invalid(format!("invalid block columns for {name}")))?;
+    let mut scale_shape = shape.to_vec();
+    scale_shape[row_axis] = declaration
+        .row_layout()
+        .scale_rows(shape[row_axis], rows)
+        .map_err(|error| invalid(error.to_string()))?;
+    scale_shape[column_axis] = scale_shape[column_axis].div_ceil(columns);
+    let scale_sharding = remap_fp8_rows(source, declaration.row_layout(), rows)
+        .and_then(|value| remap_linear_segments(&value, column_axis, columns, name))?;
+    Ok(vec![
+        source
+            .clone()
+            .with_linear_row_layout(declaration.row_layout())?,
+        ParameterMemberSpec::new(scale.id.as_str(), scale_shape, scale_sharding)
+            .with_parameter_metadata(&ParameterMetadata::from_spec(scale, scale.trainable))
+            .with_linear_companion(oi_kit_inference_nn::LinearCompanionRole::Scale, primary)?,
+    ])
+}
+
+fn expand_gguf_parameter(
+    source: &ParameterMemberSpec,
+    declaration: &LinearFormatSpec,
+    primary: &oi_kit_inference_nn::ParameterId,
+    ggml_type: oi_kit_inference_checkpoint::GgmlType,
+) -> Result<Vec<ParameterMemberSpec>, ParallelPlanError> {
+    let name = source.target();
+    let shape = source.global_shape();
+    let column_axis = shape.len() - 1;
+    let invalid = ParallelPlanError::InvalidTensor;
+    if declaration.scale().is_some() || declaration.affine_bias().is_some() {
+        return Err(ParallelPlanError::InvalidGroup(format!(
+            "GGUF linear parameter {name} must not declare companion tensors"
+        )));
+    }
+    let (block_values, block_bytes) = ggml_type
+        .block_and_bytes()
+        .map_err(|error| invalid(error.to_string()))?;
+    let block_values = usize::try_from(block_values)
+        .map_err(|_| invalid(format!("GGUF block width for {name} exceeds usize")))?;
+    let block_bytes = usize::try_from(block_bytes)
+        .map_err(|_| invalid(format!("GGUF block bytes for {name} exceeds usize")))?;
+    let input = shape[column_axis];
+    if !input.is_multiple_of(block_values) {
+        return Err(invalid(format!(
+            "GGUF matrix {name} input {input} is not aligned to block {block_values}"
+        )));
+    }
+    let mut packed = shape.to_vec();
+    packed[column_axis] = input / block_values * block_bytes;
+    let sharding = remap_linear_segments(source.sharding(), column_axis, block_values, name)?;
+    // Chunk coordinates above are in encoded blocks. GGUF stores byte
+    // rows, so retain byte widths and segment offsets in the placement.
+    let bytes = |blocks: usize| {
+        blocks
+            .checked_mul(block_bytes)
+            .ok_or_else(|| invalid(format!("GGUF chunk coordinates for {name} overflow")))
+    };
+    let sharding = match sharding {
+        MemberSharding::PartitionedChunks { axis, chunk_size } if axis == column_axis => {
+            MemberSharding::PartitionedChunks {
+                axis,
+                chunk_size: bytes(chunk_size)?,
+            }
+        }
+        MemberSharding::PartitionedChunkSegments {
+            axis,
+            segments,
+            chunk_size,
+        } if axis == column_axis => MemberSharding::PartitionedChunkSegments {
+            axis,
+            segments: segments
+                .into_iter()
+                .map(|segment| Ok(bytes(segment.start)?..bytes(segment.end)?))
+                .collect::<Result<Vec<_>, ParallelPlanError>>()?,
+            chunk_size: bytes(chunk_size)?,
+        },
+        MemberSharding::Segmented { axis, segments } if axis == column_axis => {
+            MemberSharding::Segmented {
+                axis,
+                segments: segments
+                    .into_iter()
+                    .map(|segment| Ok(bytes(segment.start)?..bytes(segment.end)?))
+                    .collect::<Result<Vec<_>, ParallelPlanError>>()?,
+            }
+        }
+        MemberSharding::PartitionedSegments { axis, segments } if axis == column_axis => {
+            MemberSharding::PartitionedSegments {
+                axis,
+                segments: segments
+                    .into_iter()
+                    .map(|segment| Ok(bytes(segment.start)?..bytes(segment.end)?))
+                    .collect::<Result<Vec<_>, ParallelPlanError>>()?,
+            }
+        }
+        other => other,
+    };
+    let mut members = vec![source.clone().with_shape(packed).with_sharding(sharding)];
+    if let Some(global) = declaration.global_scale() {
+        members.push(
+            ParameterMemberSpec::new(global.id.as_str(), Vec::new(), MemberSharding::Replicated)
+                .with_parameter_metadata(&ParameterMetadata::from_spec(global, global.trainable))
+                .with_linear_companion(
+                    oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
+                    primary,
+                )?,
+        );
+    }
+    Ok(members)
+}
+
+fn expand_packed_parameter(
+    source: &ParameterMemberSpec,
+    declaration: &LinearFormatSpec,
+    primary: &oi_kit_inference_nn::ParameterId,
+) -> Result<Vec<ParameterMemberSpec>, ParallelPlanError> {
+    let name = source.target();
+    let shape = source.global_shape();
+    let row_axis = shape.len() - 2;
+    let column_axis = shape.len() - 1;
+    let invalid = ParallelPlanError::InvalidTensor;
+    let quantization = declaration
+        .encoding()
+        .weight_quantization()
+        .expect("packed format");
+    let Some(scale) = declaration.scale() else {
+        return Err(ParallelPlanError::InvalidGroup(format!(
+            "packed linear parameter {name} must declare a scale companion"
+        )));
+    };
+    let bias = declaration.affine_bias();
+    if quantization.has_biases() != bias.is_some() {
+        return Err(ParallelPlanError::InvalidGroup(format!(
+            "packed linear parameter {name} declares companions inconsistent with its format"
+        )));
+    }
+    let geometry = quantization
+        .packed_word_geometry(shape[column_axis])
+        .map_err(|error| invalid(format!("packed matrix {name}: {error}")))?;
+    // Descriptor validation and checked conversions belong to the projection.
+    let bits = quantization.bits() as usize;
+    let group = quantization.group_size() as usize;
+    let mut packed = shape.to_vec();
+    packed[column_axis] = geometry.word_columns();
+    let mut companion = shape.to_vec();
+    companion[column_axis] = geometry.group_columns();
+    let mut members = vec![source
+        .clone()
+        .with_shape(packed)
+        .with_sharding(remap_linear_segments(
+            source.sharding(),
+            column_axis,
+            32 / bits,
+            name,
+        )?)
+        .with_linear_row_layout(declaration.row_layout())?];
+    let companion_sharding = remap_linear_segments(source.sharding(), column_axis, group, name)?;
+    members.push(
+        ParameterMemberSpec::new(
+            scale.id.as_str(),
+            companion.clone(),
+            companion_sharding.clone(),
+        )
+        .with_parameter_metadata(&ParameterMetadata::from_spec(scale, scale.trainable))
+        .with_linear_companion(oi_kit_inference_nn::LinearCompanionRole::Scale, primary)?,
+    );
+    if let Some(bias) = bias {
+        members.push(
+            ParameterMemberSpec::new(bias.id.as_str(), companion, companion_sharding)
+                .with_parameter_metadata(&ParameterMetadata::from_spec(bias, bias.trainable))
+                .with_linear_companion(
+                    oi_kit_inference_nn::LinearCompanionRole::AffineBias,
+                    primary,
+                )?,
+        );
+    }
+    if let Some(global) = declaration.global_scale() {
+        let mut global_shape = shape[..row_axis].to_vec();
+        let parts = declaration.row_layout().partitions();
+        declaration
+            .row_layout()
+            .rows_per_partition(shape[row_axis])
+            .map_err(|error| invalid(error.to_string()))?;
+        if parts > 1 {
+            global_shape.push(parts);
+        }
+        members.push(
+            ParameterMemberSpec::new(global.id.as_str(), global_shape, MemberSharding::Replicated)
+                .with_parameter_metadata(&ParameterMetadata::from_spec(global, global.trainable))
+                .with_linear_companion(
+                    oi_kit_inference_nn::LinearCompanionRole::GlobalScale,
+                    primary,
+                )?,
+        );
+    }
+    Ok(members)
 }
 
 const fn greatest_common_divisor(mut left: usize, mut right: usize) -> usize {
