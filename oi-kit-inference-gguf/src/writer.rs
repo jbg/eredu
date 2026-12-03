@@ -1,7 +1,7 @@
 use crate::format::{align_up, Endian, GgmlType, MetadataArray, MetadataValue, DEFAULT_ALIGNMENT};
 use crate::{Error, Result};
 use std::collections::{BTreeMap, HashSet};
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{BufWriter, Seek, SeekFrom, Write};
 
 #[derive(Debug, Clone, Copy)]
 pub struct WriterOptions {
@@ -113,16 +113,16 @@ impl Writer {
                 .checked_add(expected)
                 .ok_or(Error::Overflow("tensor offsets"))?;
         }
-        out.write_all(match o.endian {
-            Endian::Little => b"GGUF",
-            Endian::Big => b"FUGG",
-        })
-        .map_err(|source| Error::Io { offset: 0, source })?;
+        let mut header = BufWriter::with_capacity(64 * 1024, &mut out);
         let mut enc = Encoder {
-            out: &mut out,
+            out: &mut header,
             endian: o.endian,
             version: o.version,
         };
+        enc.bytes(match o.endian {
+            Endian::Little => b"GGUF",
+            Endian::Big => b"FUGG",
+        })?;
         enc.u32(o.version)?;
         enc.count(tensors.len() as u64)?;
         enc.count(metadata.len() as u64 + u64::from(extra_alignment.is_some()))?;
@@ -151,16 +151,19 @@ impl Writer {
             enc.u32(t.ggml_type.code())?;
             enc.u64(offset)?;
         }
-        let pos = enc
-            .out
+        let out = header.into_inner().map_err(|error| Error::Io {
+            offset: 0,
+            source: error.into_error(),
+        })?;
+        let pos = out
             .stream_position()
             .map_err(|source| Error::Io { offset: 0, source })?;
         let data_start = align_up(pos, o.alignment)?;
-        extend_with_zeros(enc.out, data_start - pos)?;
+        extend_with_zeros(out, data_start - pos)?;
         let mut relative = 0u64;
         for (t, &offset) in tensors.iter().zip(&offsets) {
-            extend_with_zeros(enc.out, offset - relative)?;
-            enc.out.write_all(t.data).map_err(|source| Error::Io {
+            extend_with_zeros(out, offset - relative)?;
+            out.write_all(t.data).map_err(|source| Error::Io {
                 offset: data_start + offset,
                 source,
             })?;
