@@ -174,9 +174,15 @@ impl<M: HybridCacheStorage> HybridLayerState<M> {
             .into_iter()
             .flatten()
             .collect::<Vec<_>>();
-        retained.extend(self.fixed.values().filter_map(Option::as_ref));
-        retained.extend(self.streams.retained_values());
+        retained.extend(self.non_attention_values());
         retained.into_iter()
+    }
+
+    fn non_attention_values(&self) -> impl Iterator<Item = &M::Value> {
+        self.fixed
+            .values()
+            .flatten()
+            .chain(self.streams.retained_values())
     }
 
     fn deep_clone_state(&self) -> Result<Self, HybridStateError> {
@@ -1477,12 +1483,22 @@ impl<M: HybridCacheStorage> crate::text_session_driver::TextSnapshotStorage<M::Q
         let costs = crate::replicated_session::StateSnapshotMemoryCosts::for_tensors(
             M::snapshot_tensor_costs()?,
         );
-        let tensors = self
-            .retained_arrays()
-            .into_iter()
-            .try_fold(0u64, |bytes, tensor| {
-                bytes.checked_add(costs.tensor_bytes(M::bytes(tensor), M::shape(tensor).len())?)
-            })?;
+        let add_tensor = |bytes: u64, value: &M::Value| {
+            let tensor = M::storage_ref(value);
+            bytes.checked_add(costs.tensor_bytes(M::bytes(tensor), M::shape(tensor).len())?)
+        };
+        let tensors = self.layers.iter().try_fold(0u64, |bytes, layer| {
+            if let Some(HybridAttentionState::Compressed(cache)) = &layer.attention {
+                let bytes = cache
+                    .snapshot_payloads()
+                    .try_fold(bytes, |bytes, (payload, rank)| {
+                        bytes.checked_add(costs.tensor_bytes(payload, rank)?)
+                    })?;
+                layer.non_attention_values().try_fold(bytes, add_tensor)
+            } else {
+                layer.retained_values().try_fold(bytes, add_tensor)
+            }
+        })?;
         costs.estimate(
             layout,
             owner,

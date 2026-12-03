@@ -142,13 +142,13 @@ where
                 return None;
             }
             let host = std::mem::size_of::<SequentialPredictionCache<B, M>>() as u64;
-            cache.retained_arrays().into_iter().try_fold(
+            cache.snapshot_payloads().try_fold(
                 SnapshotEstimate {
                     retained_bytes: host,
                     copy_bytes: host,
                 },
-                |sum, tensor| {
-                    let estimate = M::SequentialStorage::snapshot_tensor_estimate(tensor)?;
+                |sum, (payload, rank)| {
+                    let estimate = M::SequentialStorage::snapshot_tensor_estimate(payload, rank)?;
                     Some(SnapshotEstimate {
                         retained_bytes: sum.retained_bytes.checked_add(estimate.retained_bytes)?,
                         copy_bytes: sum.copy_bytes.checked_add(estimate.copy_bytes)?,
@@ -180,13 +180,9 @@ where
             if cache.is_paged() {
                 return Ok(None);
             }
-            if let Some((latent, rotary)) = cache.arrays() {
-                M::SequentialStorage::settle_tensors(&[latent, rotary])?;
-            }
+            M::SequentialStorage::settle_tensors(&cache.retained_arrays())?;
             let copy = cache.isolated_snapshot(context)?;
-            if let Some((latent, rotary)) = copy.arrays() {
-                M::SequentialStorage::settle_tensors(&[latent, rotary])?;
-            }
+            M::SequentialStorage::settle_tensors(&copy.retained_arrays())?;
             Ok(Some(copy))
         })
     }

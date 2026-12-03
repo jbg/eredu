@@ -32,12 +32,9 @@ const COMPRESSED_LATENT_CACHE_STEP: i32 = 256;
 /// reconstructed transiently by the attention implementation.
 #[derive(Debug, Clone)]
 pub struct CompressedLatentCache<M: CompressedCacheStorage> {
-    latent_storage: Option<Storage<M>>,
-    rotary_key_storage: Option<Storage<M>>,
-    latent: Option<Storage<M>>,
-    rotary_key: Option<Storage<M>>,
+    resident: Option<[Storage<M>; 2]>,
     offset: i32,
-    length: i32,
+    prefix_bytes: [u64; 2],
     capacity: i32,
     step: i32,
     paged: Option<Box<PagedCompressedLatentCache<M>>>,
@@ -46,12 +43,9 @@ pub struct CompressedLatentCache<M: CompressedCacheStorage> {
 impl<M: CompressedCacheStorage> Default for CompressedLatentCache<M> {
     fn default() -> Self {
         Self {
-            latent_storage: None,
-            rotary_key_storage: None,
-            latent: None,
-            rotary_key: None,
+            resident: None,
             offset: 0,
-            length: 0,
+            prefix_bytes: [0; 2],
             capacity: 0,
             step: COMPRESSED_LATENT_CACHE_STEP,
             paged: None,
@@ -73,7 +67,7 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
                 .ok()?
                 .checked_add(additional);
         }
-        let required = u64::try_from(self.length).ok()?.checked_add(additional)?;
+        let required = u64::try_from(self.offset).ok()?.checked_add(additional)?;
         let step = u64::try_from(self.step).ok().filter(|step| *step > 0)?;
         let padded = required
             .checked_add(step - 1)?
@@ -87,24 +81,18 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
     /// continuation accounting separately includes future chunk allocation.
     /// Paged callers must bind the copied tail to an independently copied manager.
     pub fn isolated_snapshot(&self, stream: &Queue<M>) -> Result<Self, BackendFailure> {
-        let copy = |array: &Option<Storage<M>>| {
-            array
-                .as_ref()
-                .map(|array| M::copy_tensor(array, stream))
-                .transpose()
-        };
         let mut snapshot = self.clone();
         if let Some(paged) = snapshot.paged.as_deref_mut() {
             if let Some([latent, rotary]) = &mut paged.cursor.tail {
                 *latent = M::copy_tensor(latent, stream)?;
                 *rotary = M::copy_tensor(rotary, stream)?;
             }
-        } else {
-            snapshot.latent_storage = copy(&self.latent)?;
-            snapshot.rotary_key_storage = copy(&self.rotary_key)?;
-            snapshot.latent = snapshot.latent_storage.clone();
-            snapshot.rotary_key = snapshot.rotary_key_storage.clone();
-            snapshot.capacity = snapshot.length;
+        } else if let Some([latent, rotary]) = self.logical_arrays(stream)? {
+            snapshot.resident = Some([
+                M::copy_tensor(&latent, stream)?,
+                M::copy_tensor(&rotary, stream)?,
+            ]);
+            snapshot.capacity = snapshot.offset;
         }
         Ok(snapshot)
     }
@@ -115,13 +103,10 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
     /// buffers. Sealed paged blocks remain shared through the residency
     /// manager because they are immutable and addressed by token range.
     pub fn deep_clone_state(&self) -> Result<Self, BackendFailure> {
-        let clone_array =
-            |array: &Option<Storage<M>>| array.as_ref().map(M::fork_tensor).transpose();
         let mut clone = self.clone();
-        clone.latent_storage = clone_array(&self.latent_storage)?;
-        clone.rotary_key_storage = clone_array(&self.rotary_key_storage)?;
-        clone.latent = clone_array(&self.latent)?;
-        clone.rotary_key = clone_array(&self.rotary_key)?;
+        if let Some([latent, rotary]) = &self.resident {
+            clone.resident = Some([M::fork_tensor(latent)?, M::fork_tensor(rotary)?]);
+        }
         if let (Some(clone), Some(source)) = (clone.paged.as_deref_mut(), self.paged.as_deref()) {
             clone.cursor.tail = source
                 .cursor
@@ -204,20 +189,49 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
             .map_or(self.capacity, |paged| paged.tail_len())
     }
 
-    /// Returns the retained latent and rotary-key arrays, when initialized.
-    pub fn arrays(&self) -> Option<(&Storage<M>, &Storage<M>)> {
-        if self.paged.is_some() {
-            return None;
-        }
-        Some((self.latent.as_ref()?, self.rotary_key.as_ref()?))
+    /// Returns views of the committed resident prefix, excluding capacity padding.
+    pub fn logical_arrays(
+        &self,
+        stream: &Queue<M>,
+    ) -> Result<Option<[Storage<M>; 2]>, BackendFailure> {
+        self.resident
+            .as_ref()
+            .map(|storage| Self::prefix_views(storage, self.offset, stream))
+            .transpose()
     }
 
-    /// Borrows the current resident values or unsealed paged tail.
+    fn prefix_views(
+        [latent, rotary]: &[Storage<M>; 2],
+        length: i32,
+        stream: &Queue<M>,
+    ) -> Result<[Storage<M>; 2], BackendFailure> {
+        Ok([
+            M::slice_tokens(latent, 1, 0..length, stream)?,
+            M::slice_tokens(rotary, 1, 0..length, stream)?,
+        ])
+    }
+
+    /// Borrows the resident backing allocations or the unsealed paged tail.
     pub fn retained_arrays(&self) -> Vec<&Storage<M>> {
         match self.paged.as_deref() {
             Some(paged) => paged.cursor.tail.iter().flatten().collect(),
-            None => self.latent.iter().chain(self.rotary_key.iter()).collect(),
+            None => self.resident.iter().flatten().collect(),
         }
+    }
+
+    /// Payload and rank copied into an isolated snapshot, excluding resident padding.
+    pub(crate) fn snapshot_payloads(&self) -> impl Iterator<Item = (u64, usize)> + '_ {
+        self.retained_arrays()
+            .into_iter()
+            .enumerate()
+            .map(|(index, tensor)| {
+                let bytes = if self.is_paged() {
+                    M::bytes(tensor)
+                } else {
+                    self.prefix_bytes[index]
+                };
+                (bytes, M::shape(tensor).len())
+            })
     }
 
     /// Clears all retained state.
@@ -225,12 +239,9 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
         if let Some(paged) = self.paged.as_deref_mut() {
             return paged.clear();
         }
-        self.latent_storage = None;
-        self.rotary_key_storage = None;
-        self.latent = None;
-        self.rotary_key = None;
+        self.resident = None;
         self.offset = 0;
-        self.length = 0;
+        self.prefix_bytes = [0; 2];
         self.capacity = 0;
         Ok(())
     }
@@ -274,6 +285,7 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
     }
 
     /// Appends compressed states and returns the full states to attend over.
+    /// A failed resident append preserves the committed prefix and its frontier.
     pub fn update_and_fetch(
         &mut self,
         latent: Storage<M>,
@@ -297,9 +309,7 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
                 "compressed latent and rotary-key cache updates must share batch and sequence dimensions",
             ));
         }
-        if let (Some(previous_latent), Some(previous_rotary)) =
-            (&self.latent_storage, &self.rotary_key_storage)
-        {
+        if let Some([previous_latent, previous_rotary]) = &self.resident {
             if M::shape(previous_latent)[0] != M::shape(&latent)[0]
                 || M::shape(previous_latent)[2] != M::shape(&latent)[2]
                 || M::shape(previous_rotary)[0] != M::shape(&rotary_key)[0]
@@ -313,13 +323,9 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
 
         let new_tokens = M::shape(&latent)[1];
         let required = self
-            .length
-            .checked_add(new_tokens)
-            .ok_or_else(|| invalid("compressed cache length exceeds i32"))?;
-        let offset = self
             .offset
             .checked_add(new_tokens)
-            .ok_or_else(|| invalid("compressed cache frontier exceeds i32"))?;
+            .ok_or_else(|| invalid("compressed cache length exceeds i32"))?;
         let capacity = if required > self.capacity {
             required
                 .checked_add(self.step - 1)
@@ -328,29 +334,49 @@ impl<M: CompressedCacheStorage> CompressedLatentCache<M> {
         } else {
             self.capacity
         };
-        let reserve = |current: Option<&Storage<M>>, incoming: &Storage<M>| {
-            let backing = match current {
-                Some(backing) if capacity == self.capacity => backing.clone(),
-                Some(backing) => {
-                    let padding =
-                        M::allocate_tokens(incoming, 1, capacity - self.capacity, stream)?;
-                    M::concatenate_tokens(&[backing, &padding], 1, stream)?
-                }
-                None if capacity == required => return Ok(incoming.clone()),
-                None => M::allocate_tokens(incoming, 1, capacity, stream)?,
-            };
-            M::write_tokens(backing, 1, self.length..required, incoming, stream)
+        // A failed write or view construction may leave data in the unused suffix.
+        // Only the frontier publishes it, and a retry overwrites the entire interval.
+        let write = |[latent_storage, rotary_storage]: &mut [Storage<M>; 2]| {
+            M::write_tokens(latent_storage, 1, self.offset..required, &latent, stream)?;
+            M::write_tokens(
+                rotary_storage,
+                1,
+                self.offset..required,
+                &rotary_key,
+                stream,
+            )
         };
-        let latent_storage = reserve(self.latent_storage.as_ref(), &latent)?;
-        let rotary_storage = reserve(self.rotary_key_storage.as_ref(), &rotary_key)?;
-        let latent = M::slice_tokens(&latent_storage, 1, 0..required, stream)?;
-        let rotary = M::slice_tokens(&rotary_storage, 1, 0..required, stream)?;
-        self.latent_storage = Some(latent_storage);
-        self.rotary_key_storage = Some(rotary_storage);
-        self.latent = Some(latent.clone());
-        self.rotary_key = Some(rotary.clone());
-        self.length = required;
-        self.offset = offset;
+        let [latent, rotary] = match &mut self.resident {
+            Some(storage) if self.capacity == capacity => {
+                write(storage)?;
+                Self::prefix_views(storage, required, stream)?
+            }
+            previous => {
+                let storage = if previous.is_none() && capacity == required {
+                    [latent, rotary_key]
+                } else {
+                    let reserve = |current: Option<&Storage<M>>, incoming: &Storage<M>| {
+                        let padding =
+                            M::allocate_tokens(incoming, 1, capacity - self.capacity, stream)?;
+                        match current {
+                            Some(backing) => M::concatenate_tokens(&[backing, &padding], 1, stream),
+                            None => Ok(padding),
+                        }
+                    };
+                    let mut storage = [
+                        reserve(previous.as_ref().map(|pair| &pair[0]), &latent)?,
+                        reserve(previous.as_ref().map(|pair| &pair[1]), &rotary_key)?,
+                    ];
+                    write(&mut storage)?;
+                    storage
+                };
+                let views = Self::prefix_views(&storage, required, stream)?;
+                *previous = Some(storage);
+                views
+            }
+        };
+        self.offset = required;
+        self.prefix_bytes = [M::bytes(&latent), M::bytes(&rotary)];
         self.capacity = capacity;
         Ok((latent, rotary))
     }

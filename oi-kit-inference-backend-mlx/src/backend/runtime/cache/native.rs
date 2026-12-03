@@ -425,12 +425,12 @@ impl oi_kit_inference_core::cache::mechanisms::CacheTensorStorage for MlxCacheBa
     }
 
     fn write_tokens(
-        mut target: Array,
+        target: &mut Array,
         axis: usize,
         positions: std::ops::Range<i32>,
         source: &Array,
         queue: &Stream,
-    ) -> Result<Array, BackendFailure> {
+    ) -> Result<(), BackendFailure> {
         use safemlx::ops::indexing::TryIndexMutOp;
         match axis {
             1 => target.try_index_mut_device((.., positions, ..), source, queue),
@@ -439,8 +439,7 @@ impl oi_kit_inference_core::cache::mechanisms::CacheTensorStorage for MlxCacheBa
                 "unsupported cache write axis",
             )),
         }
-        .map_err(BackendFailure::from_error)?;
-        Ok(target)
+        .map_err(BackendFailure::from_error)
     }
 
     fn snapshot_tensor_costs(
@@ -463,13 +462,7 @@ impl oi_kit_inference_core::cache::mechanisms::CacheTensorStorage for MlxCacheBa
     }
 }
 
-impl oi_kit_inference_core::cache::mechanisms::CompressedCacheStorage for MlxCacheBackend {
-    fn snapshot_tensor_estimate(
-        tensor: &Array,
-    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
-        crate::composition::mlx::speculative::state_snapshot::estimate_array(tensor)
-    }
-}
+impl oi_kit_inference_core::cache::mechanisms::CompressedCacheStorage for MlxCacheBackend {}
 
 impl oi_kit_inference_core::cache::mechanisms::ResidentKeyValueStorage for MlxCacheBackend {
     type Prefix = safemlx::PrefixAppendBuffer;

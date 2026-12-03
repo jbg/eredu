@@ -520,15 +520,16 @@ pub trait CacheTensorStorage: LiveCacheAppendBackend {
         queue: &Self::Queue,
     ) -> Result<Self::Tensor, BackendFailure>;
 
-    /// Returns new backing with the supplied interval replaced. Original
-    /// storage values remain immutable.
+    /// Replaces the selected interval, preserving the target's geometry and all
+    /// values outside that interval, including on failure. Existing aliases
+    /// retain their original values. A uniquely owned allocation may be reused.
     fn write_tokens(
-        target: Self::Tensor,
+        target: &mut Self::Tensor,
         axis: usize,
         positions: std::ops::Range<i32>,
         source: &Self::Tensor,
         queue: &Self::Queue,
-    ) -> Result<Self::Tensor, BackendFailure>;
+    ) -> Result<(), BackendFailure>;
 
     /// Reports tensor storage costs when complete isolated-copy bounds are available.
     fn snapshot_tensor_costs() -> Option<CacheSnapshotTensorCosts> {
@@ -571,11 +572,16 @@ pub trait CacheCopySubmission: CacheTensorStorage {
 pub trait CompressedCacheStorage:
     CacheTensorStorage + LiveCacheReadSubmissionBackend<Event: 'static>
 {
-    /// Native memory bound for making one independent snapshot tensor.
+    /// Native memory bound for an independent tensor copy of the given logical extent.
     fn snapshot_tensor_estimate(
-        _tensor: &Self::Tensor,
+        payload: u64,
+        rank: usize,
     ) -> Option<crate::execution_control::SnapshotEstimate> {
-        None
+        let bytes = Self::snapshot_tensor_costs()?.bytes(payload, rank)?;
+        Some(crate::execution_control::SnapshotEstimate {
+            retained_bytes: bytes,
+            copy_bytes: bytes,
+        })
     }
 }
 

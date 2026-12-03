@@ -700,18 +700,7 @@ impl CacheAttentionAccumulator<CandleTensor, CandleContext> for CandlePagedAtten
     }
 }
 
-impl oi_kit_inference_core::cache::mechanisms::CompressedCacheStorage for CandleCacheStorage {
-    fn snapshot_tensor_estimate(
-        tensor: &CandleTensor,
-    ) -> Option<oi_kit_inference_core::execution_control::SnapshotEstimate> {
-        let bytes =
-            Self::snapshot_tensor_costs()?.bytes(tensor_size(tensor), tensor.shape().len())?;
-        Some(oi_kit_inference_core::execution_control::SnapshotEstimate {
-            retained_bytes: bytes,
-            copy_bytes: bytes,
-        })
-    }
-}
+impl oi_kit_inference_core::cache::mechanisms::CompressedCacheStorage for CandleCacheStorage {}
 
 /// Single-pass FP32 online attention over already selected key and value blocks.
 pub struct CandleBlockwiseAttention {
