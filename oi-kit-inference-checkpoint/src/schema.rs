@@ -1036,17 +1036,17 @@ fn normalize_plan<T: PhysicalConstraint>(
         }
         Ok(())
     };
-    let physical_keys = |tensor: &T| {
-        std::iter::once(tensor.key().to_string())
-            .chain(tensor.aliases().iter().cloned())
-            .collect::<Vec<_>>()
-    };
+    fn physical_keys<T: PhysicalConstraint>(tensor: &T) -> impl Iterator<Item = &str> {
+        std::iter::once(tensor.key()).chain(tensor.aliases().iter().map(String::as_str))
+    }
     let mut keys = BTreeSet::new();
     for tensor in common.iter_mut() {
         normalize_tensor(tensor)?;
         for physical_key in physical_keys(tensor) {
-            if !keys.insert(physical_key.clone()) {
-                return Err(CheckpointPlanError::DuplicateTensorKey { key: physical_key });
+            if !keys.insert(physical_key.to_owned()) {
+                return Err(CheckpointPlanError::DuplicateTensorKey {
+                    key: physical_key.to_owned(),
+                });
             }
         }
     }
@@ -1089,14 +1089,16 @@ fn normalize_plan<T: PhysicalConstraint>(
                     variant: variant.id.clone(),
                 });
             }
-            let mut variant_keys = keys.clone();
+            let mut variant_keys = BTreeSet::new();
             for tensor in &mut variant.tensors {
                 normalize_tensor(tensor)?;
                 for physical_key in physical_keys(tensor) {
-                    if !variant_keys.insert(physical_key.clone()) {
-                        return Err(CheckpointPlanError::DuplicateTensorKey { key: physical_key });
+                    if keys.contains(physical_key) || !variant_keys.insert(physical_key) {
+                        return Err(CheckpointPlanError::DuplicateTensorKey {
+                            key: physical_key.to_owned(),
+                        });
                     }
-                    group_keys.insert(physical_key);
+                    group_keys.insert(physical_key.to_owned());
                 }
             }
             variant
@@ -1111,16 +1113,12 @@ fn normalize_plan<T: PhysicalConstraint>(
             }
             variant.discriminator_keys.sort();
             variant.discriminator_keys.dedup();
-            let variant_keys = variant
-                .tensors
-                .iter()
-                .map(|tensor| tensor.key())
-                .collect::<BTreeSet<_>>();
-            if let Some(key) = variant
-                .discriminator_keys
-                .iter()
-                .find(|key| !variant_keys.contains(key.as_str()))
-            {
+            if let Some(key) = variant.discriminator_keys.iter().find(|key| {
+                variant
+                    .tensors
+                    .binary_search_by(|tensor| tensor.key().cmp(key.as_str()))
+                    .is_err()
+            }) {
                 return Err(CheckpointPlanError::InvalidDiscriminator {
                     variant: variant.id.clone(),
                     key: key.clone(),
