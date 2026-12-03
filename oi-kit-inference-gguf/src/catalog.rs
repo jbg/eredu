@@ -860,10 +860,7 @@ impl TensorMaterializer {
             .as_ref()
             .is_none_or(|(shard_index, _)| *shard_index != location.shard_index)
         {
-            let reader = validate_reopened_shard(
-                open_reader(&shard.path, self.checkpoint.limits.clone())?,
-                shard,
-            )?;
+            let reader = reopen_shard(shard, self.checkpoint.limits.clone())?;
             self.reader = Some((location.shard_index, reader));
         }
         Ok((
@@ -1018,9 +1015,7 @@ impl Iterator for ConvertedTensorIter<'_> {
                 return Some(Err(error));
             }
             if self.reader.is_none() {
-                match open_reader(&shard.path, self.checkpoint.limits.clone())
-                    .and_then(|reader| validate_reopened_shard(reader, shard))
-                {
+                match reopen_shard(shard, self.checkpoint.limits.clone()) {
                     Ok(reader) => self.reader = Some(reader),
                     Err(error) => {
                         self.finished = true;
@@ -1055,10 +1050,11 @@ impl Iterator for ConvertedTensorIter<'_> {
     }
 }
 
-fn validate_reopened_shard(
-    reader: Reader<BufReader<File>>,
-    shard: &CatalogShard,
-) -> Result<PayloadReader<BufReader<File>>> {
+fn reopen_shard(shard: &CatalogShard, limits: Limits) -> Result<PayloadReader<BufReader<File>>> {
+    let reader = Reader::reopen_layout(&shard.path, limits).map_err(|source| Error::Shard {
+        path: shard.path.clone(),
+        source: Box::new(source),
+    })?;
     let unchanged = reader.version() == shard.version
         && reader.endian() == shard.endian
         && reader.alignment() == shard.alignment
