@@ -120,7 +120,7 @@ impl<'a> HostScoreRow<'a> {
         Ok(Self(scores))
     }
 
-    fn best(&self) -> Result<(u32, f32), BackendFailure> {
+    pub(super) fn best(&self) -> Result<(u32, f32), BackendFailure> {
         let mut best = None;
         for (index, &score) in self.0.iter().enumerate() {
             if score == f32::NEG_INFINITY {
@@ -134,6 +134,14 @@ impl<'a> HostScoreRow<'a> {
             }
         }
         best.ok_or_else(|| invalid("no finite score in the admitted vocabulary"))
+    }
+
+    pub(super) fn top_k_threshold(&self, k: usize) -> Result<f32, BackendFailure> {
+        self.best()?;
+        let mut ordered = self.0.to_vec();
+        let (_, threshold, _) = ordered
+            .select_nth_unstable_by(k - 1, |a, b| b.partial_cmp(a).expect("validated scores"));
+        Ok(*threshold)
     }
 
     /// Returns the maximum and max-shifted probability mass.
@@ -361,13 +369,9 @@ impl SamplingBackend for HostSampling {
         if k <= 0 || k as usize >= logits.0.len() {
             return Ok(logits);
         }
-        logits.best()?;
-        let mut ordered = (*logits.0).clone();
-        let (_, threshold, _) = ordered.select_nth_unstable_by(k as usize - 1, |a, b| {
-            b.partial_cmp(a).expect("validated scores")
-        });
+        let threshold = logits.as_row().top_k_threshold(k as usize)?;
         for score in Arc::make_mut(&mut logits.0) {
-            if *score < *threshold {
+            if *score < threshold {
                 *score = f32::NEG_INFINITY;
             }
         }
