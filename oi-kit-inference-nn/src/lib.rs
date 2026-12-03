@@ -6730,9 +6730,18 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
             "square root is not implemented by this tensor backend",
         ))
     }
-    /// Elementwise reciprocal square root.
+    /// Elementwise reciprocal square root, preserving the input floating type.
+    /// The default uses the reported floating type for the scalar numerator
+    /// so the division has matching operand types.
     fn reciprocal_sqrt(&self, context: &Self::Context) -> Result<Self, Error> {
-        Self::from_f32_slice(&[1.], &[], context)?.divide(&self.sqrt(context)?, context)
+        use TensorElementType::{Bf16, F16, F64};
+
+        let one = Self::from_f32_slice(&[1.], &[], context)?;
+        let one = match self.element_type() {
+            Some(element @ (F16 | Bf16 | F64)) => one.cast_float(element, context)?,
+            _ => one,
+        };
+        one.divide(&self.sqrt(context)?, context)
     }
     /// Elementwise hyperbolic tangent.
     fn tanh(&self, context: &Self::Context) -> Result<Self, Error> {

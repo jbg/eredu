@@ -401,6 +401,10 @@ impl Tensor for CandleTensor {
         Self::wrap(self.value.sqrt())
     }
 
+    fn reciprocal_sqrt(&self, _: &Self::Context) -> Result<Self, Error> {
+        Self::wrap(self.value.sqrt().and_then(|root| root.recip()))
+    }
+
     fn tanh(&self, _: &Self::Context) -> Result<Self, Error> {
         Self::wrap(self.value.tanh())
     }
