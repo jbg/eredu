@@ -12,6 +12,18 @@ extern "C" {
  */
 /**@{*/
 
+typedef enum mlx_error_kind_ {
+  MLX_ERROR_OTHER,
+  MLX_ERROR_INVALID_INPUT,
+  MLX_ERROR_RESOURCE_EXHAUSTED,
+  MLX_ERROR_UNSUPPORTED,
+  MLX_ERROR_BUSY,
+  MLX_ERROR_IO,
+} mlx_error_kind;
+
+/** Classification of the C++ exception being reported to the error handler. */
+mlx_error_kind mlx_current_error_kind(void);
+
 typedef void (*mlx_error_handler_func)(const char* msg, void* data);
 
 /**

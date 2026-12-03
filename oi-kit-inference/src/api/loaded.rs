@@ -86,14 +86,16 @@ pub enum PlannedModelLoadError {
     Loading(#[from] LoadedModelLoadError),
 }
 
-fn map_speculative_batch_error<E: std::error::Error + Send + Sync + 'static>(
+fn map_speculative_batch_error<
+    E: oi_kit_inference_nn::ClassifiedError + std::error::Error + Send + Sync + 'static,
+>(
     error: crate::runtime::speculative::SpeculativeBatchExecutionError<E>,
 ) -> PreparedChatError {
     use crate::runtime::speculative::SpeculativeBatchExecutionError;
     match error {
         SpeculativeBatchExecutionError::Generation(error) => PreparedChatError::Generation(error),
         SpeculativeBatchExecutionError::Backend(error) => {
-            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
+            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::classified(error))
         }
     }
 }
@@ -109,11 +111,11 @@ pub(super) fn map_controlled_generation_error<E>(
     error: oi_kit_inference_core::ControlledTextGenerationError<E, crate::api::ConstraintError>,
 ) -> PreparedChatError
 where
-    E: std::error::Error + Send + Sync + 'static,
+    E: oi_kit_inference_nn::ClassifiedError + std::error::Error + Send + Sync + 'static,
 {
     match error {
         oi_kit_inference_core::ControlledTextGenerationError::Backend(error) => {
-            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::from_error(error))
+            PreparedChatError::Backend(oi_kit_inference_core::BackendFailure::classified(error))
         }
         oi_kit_inference_core::ControlledTextGenerationError::Controller(error) => {
             PreparedChatError::Constraint(error)

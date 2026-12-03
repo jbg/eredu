@@ -99,7 +99,7 @@ impl StaticParameters {
             }
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(projected)
     }
     pub fn new(config: &AssistantConfig) -> Result<Self, Error> {
@@ -190,8 +190,7 @@ impl StaticParameters {
             vocabulary,
         };
         let declared = parameters.logical_parameters()?;
-        oi_kit_inference_nn::validate_logical_parameter_topology(&declared)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&declared).map_err(Error::from)?;
         Ok(parameters)
     }
 }

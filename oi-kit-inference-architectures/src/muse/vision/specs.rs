@@ -322,7 +322,7 @@ impl Declarations {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declarations.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         declarations.validate_formats(c)?;
         Ok(declarations)
     }
@@ -368,7 +368,7 @@ impl Declarations {
             c.linear_format_for(position.weight.id.as_str()),
         )?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         self.validate_formats(c)
     }
 }

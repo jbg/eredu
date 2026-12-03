@@ -648,6 +648,27 @@ pub enum CacheResidencyError {
         reason: String,
     },
 }
+impl CacheResidencyError {
+    pub(crate) fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Payload(error) => error.kind(),
+            Self::BudgetExceeded { .. } | Self::LiveDiskRequired { .. } => {
+                BackendFailureKind::ResourceExhausted
+            }
+            Self::Io { source, .. } => source.kind().into(),
+            Self::Background(error) => error.failure_kind(),
+            Self::Rollback { operation, .. } => operation.failure_kind(),
+            _ => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl From<CacheResidencyError> for oi_kit_inference_nn::Error {
+    fn from(error: CacheResidencyError) -> Self {
+        Self::backend_source(error.failure_kind(), error)
+    }
+}
 
 #[cfg(test)]
 mod tests;

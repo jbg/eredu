@@ -183,19 +183,19 @@ impl Text {
 
     pub(crate) fn tensor_state_layout(&self, partitions: usize) -> Result<StateLayout, Error> {
         let text = self;
-        let schedule = text.schedule().map_err(Error::backend_source)?;
-        let dimension = |size| i32::try_from(size).map_err(Error::backend_source);
+        let schedule = text.schedule().map_err(Error::other_source)?;
+        let dimension = |size| i32::try_from(size).map_err(Error::from);
         let history = StateTensorDimension::fixed(dimension(text.sconv_kernel_size - 1)?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let layers = schedule
             .visits()
             .map(|visit| {
                 let (attention, queries, heads, head_dim) =
                     if text.local_layer_ids.contains(&visit.physical_block) {
-                        let window = u32::try_from(text.sliding_window_size)
-                            .map_err(Error::backend_source)?;
+                        let window =
+                            u32::try_from(text.sliding_window_size).map_err(Error::from)?;
                         (
-                            AttentionPolicy::sliding(window).map_err(Error::backend_source)?,
+                            AttentionPolicy::sliding(window).map_err(Error::other_source)?,
                             text.swa_num_attention_heads,
                             text.swa_num_key_value_heads,
                             text.swa_head_dim,
@@ -222,14 +222,14 @@ impl Text {
                     .enumerate()
                     .map(|(slot, channels)| {
                         let channels = StateTensorDimension::fixed(dimension(channels)?)
-                            .map_err(Error::backend_source)?;
+                            .map_err(Error::invalid_input_source)?;
                         StateTensorPolicy::new(
                             StateTensorRole::Convolution { slot: slot as u32 },
                             vec![StateTensorDimension::Batch, history, channels],
                             StateTensorDtype::Float32,
                             MutableStateResidency::AlwaysDeviceMutable,
                         )
-                        .map_err(Error::backend_source)
+                        .map_err(Error::invalid_input_source)
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 LayerCachePolicy::key_value_with_state(
@@ -239,12 +239,12 @@ impl Text {
                     tensors,
                     vec![],
                 )
-                .map_err(Error::backend_source)
+                .map_err(Error::invalid_input_source)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let layers =
-            LayerSchedule::new(schedule.logical_count(), layers).map_err(Error::backend_source)?;
-        StateLayout::new(layers).map_err(Error::backend_source)
+            LayerSchedule::new(schedule.logical_count(), layers).map_err(Error::other_source)?;
+        StateLayout::new(layers).map_err(Error::invalid_input_source)
     }
 }
 
@@ -476,7 +476,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
             self.arithmetic,
             state
                 .fixed_component(StateTensorRole::Convolution { slot: 2 })
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             context,
         )
     }
@@ -617,7 +617,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
                 self.arithmetic,
                 state
                     .fixed_component(StateTensorRole::Convolution { slot: 0 })
-                    .map_err(Error::backend_source)?,
+                    .map_err(Error::invalid_input_source)?,
                 context,
             )?
             .reshape(&[batch, tokens, h.kv_heads, h.dimensions], context)?;
@@ -642,7 +642,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
                 self.arithmetic,
                 state
                     .fixed_component(StateTensorRole::Convolution { slot: 1 })
-                    .map_err(Error::backend_source)?,
+                    .map_err(Error::invalid_input_source)?,
                 context,
             )?
             .reshape(&[batch, tokens, h.kv_heads, h.dimensions], context)?;
@@ -746,7 +746,7 @@ impl<B: NeuralBackend<Tensor = T>, T: Tensor> DecoderAttention<B> {
             self.arithmetic,
             state
                 .fixed_component(StateTensorRole::Convolution { slot: 3 })
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             context,
         )
     }

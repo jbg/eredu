@@ -1232,6 +1232,35 @@ pub enum GenerationError {
         to: SpeculativeRequestStatus,
     },
 }
+impl oi_kit_inference_nn::ClassifiedError for GenerationError {
+    fn failure_kind(&self) -> crate::BackendFailureKind {
+        use crate::BackendFailureKind;
+        match self {
+            Self::DecodingMode(e) => e.failure_kind(),
+            Self::RefinementCanvas(e) => e.failure_kind(),
+            Self::OutputAllowance(e) => e.failure_kind(),
+            Self::RefinementUnavailable
+            | Self::RequiresCausalConditionalScores
+            | Self::NoBackendDraftCapacity => BackendFailureKind::Unsupported,
+            Self::ProposalCapacityExceeded { .. }
+            | Self::DraftCapacityExceeded { .. }
+            | Self::NoOutputPositions { .. } => BackendFailureKind::ResourceExhausted,
+            Self::VerificationDecisionPending
+            | Self::ActiveSpeculativeRequests
+            | Self::OptimisticBranchAlreadyPresent => BackendFailureKind::Busy,
+            Self::AlreadyFinished
+            | Self::FailedGeneration
+            | Self::VerificationFinished
+            | Self::InvalidSpeculativeTransition
+            | Self::IncompleteSpeculativeRound
+            | Self::OptimisticPrefixDiverged
+            | Self::VerificationCommitmentMismatch
+            | Self::StalledSpeculativeSchedule
+            | Self::InvalidSpeculativeStatusTransition { .. } => BackendFailureKind::InvalidSession,
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

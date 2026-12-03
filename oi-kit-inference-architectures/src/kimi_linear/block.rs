@@ -67,7 +67,7 @@ impl<B: NeuralBackend> KdaReplicatedBlock<B> {
     ) -> Result<Self, Error> {
         use oi_kit_inference_nn::DeclareLogicalParameters;
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let super::declarations::FeedForwardParameters::Dense(feed_forward) =
             parameters.feed_forward
         else {
@@ -130,7 +130,7 @@ impl<B: NeuralBackend + BlockwiseAttentionBackend> ReplicatedBlock<B> {
     ) -> Result<Self, Error> {
         use oi_kit_inference_nn::DeclareLogicalParameters;
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let super::declarations::FeedForwardParameters::Dense(feed_forward) =
             parameters.feed_forward
         else {
@@ -233,7 +233,7 @@ where
     ) -> Result<Self, Error> {
         use oi_kit_inference_nn::DeclareLogicalParameters;
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let mixer = match parameters.mixer {
             super::declarations::MixerParameters::Kda(p) => {
                 TokenMixer::Kda(KimiDeltaAttention::from_spec(p, context)?)

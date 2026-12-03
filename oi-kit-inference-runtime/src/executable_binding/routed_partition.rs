@@ -69,6 +69,23 @@ pub enum RoutedTextExecutionError {
     Source(#[source] oi_kit_inference_nn::Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for RoutedTextExecutionError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            RoutedTextExecutionError::Source(source) => source.kind(),
+            RoutedTextExecutionError::Contract(_) => BackendFailureKind::InvalidInput,
+            RoutedTextExecutionError::Mechanism(_) => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl From<RoutedTextExecutionError> for oi_kit_inference_nn::Error {
+    fn from(error: RoutedTextExecutionError) -> Self {
+        Self::classified(error)
+    }
+}
+
 impl From<String> for RoutedTextExecutionError {
     fn from(message: String) -> Self {
         Self::Contract(message)
@@ -82,8 +99,8 @@ impl From<&str> for RoutedTextExecutionError {
 
 impl RoutedTextExecutionError {
     /// Retains a mechanism failure without erasing its typed cause.
-    pub fn from_error(error: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self::Source(oi_kit_inference_nn::Error::backend_source(error))
+    pub fn from_error(error: impl Into<oi_kit_inference_nn::Error>) -> Self {
+        Self::Source(error.into())
     }
 }
 

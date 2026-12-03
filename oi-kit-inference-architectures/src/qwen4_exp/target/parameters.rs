@@ -49,14 +49,14 @@ impl TargetSpec {
         self.limits.validate_for_config(&self.config)?;
         self.logical_parameters()?;
         let graph = ExecutionGraph::chain([crate::decoder::TARGET_EXECUTION_GROUP])
-            .map_err(Error::backend_source)?;
-        let layout =
-            ExecutionUnitLayout::new(&graph, [self.units.len()]).map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
+        let layout = ExecutionUnitLayout::new(&graph, [self.units.len()])
+            .map_err(Error::invalid_input_source)?;
         let group = |name: &str, role, spec: &dyn DeclareLogicalParameters| {
             oi_kit_inference_runtime::logical_parameter_group(name, role, None, spec, |_| {
                 MemberSharding::Replicated
             })
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
         };
         let mut groups = vec![OwnedParameterGroupSpec::new(
             if self.static_parameters.head.is_none() {
@@ -105,6 +105,6 @@ impl TargetSpec {
             ));
         }
         ArchitectureParameterDescription::from_owned(&graph, &layout, groups)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 }

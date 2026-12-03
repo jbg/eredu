@@ -69,7 +69,7 @@ impl Parameters {
             target_count,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(p)
     }
     pub fn block(&self, root: &str) -> Result<&Block, Error> {
@@ -199,7 +199,7 @@ impl Parameters {
             project(&mut d.confidence_head)?;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(p)
     }
     pub fn with_geometry(&self, heads: i32, groups: i32, routed: i32) -> Result<Self, Error> {
@@ -238,7 +238,7 @@ impl Parameters {
             r.shared.down.input = shared;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&p.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(p)
     }
 }

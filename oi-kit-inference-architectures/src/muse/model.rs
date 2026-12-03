@@ -954,7 +954,7 @@ where
             state.global_layer_offset(),
             topology,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
     fn static_parameter_recipes(
         &self,
@@ -1167,7 +1167,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Mu
         let selection = partition
             .map(|partition| {
                 super::PartitionLocalFoundation::from_partition(&args, partition)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 partition
                     .local_geometry()
                     .validate_complete_geometry(
@@ -1176,7 +1176,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Mu
                             Error::backend("selected Muse has no complete local geometry")
                         })?,
                     )
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 definition.select_partition(partition).map_err(Error::from)
             })
             .transpose()?;

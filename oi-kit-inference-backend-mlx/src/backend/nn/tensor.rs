@@ -44,7 +44,7 @@ impl TokenValidationBatch {
         for validation in &self.validations {
             let invalid = validation.invalid.evaluated()?;
             if invalid.as_slice::<bool>().first().copied() == Some(true) {
-                return Err(Exception::custom(validation.message.clone()));
+                return Err(Exception::invalid_input(validation.message.clone()));
             }
         }
         Ok(())
@@ -62,7 +62,7 @@ impl TokenValidationScope {
         TOKEN_VALIDATION_SCOPE.with(|slot| {
             let mut slot = slot.borrow_mut();
             if slot.is_some() {
-                return Err(Exception::custom(
+                return Err(Exception::invalid_input(
                     "token validation submission scopes cannot be nested",
                 ));
             }
@@ -114,7 +114,7 @@ fn register_token_validation(validation: TokenValidation) -> Result<(), Exceptio
         // explicit scope above and transfer it to their completion object.
         let invalid = validation.invalid.evaluated()?;
         if invalid.as_slice::<bool>().first().copied() == Some(true) {
-            return Err(Exception::custom(validation.message));
+            return Err(Exception::invalid_input(validation.message));
         }
         Ok(())
     })
@@ -145,7 +145,7 @@ pub(crate) fn validate_active_token_validations() -> Result<(), Exception> {
         for validation in validations {
             let invalid = validation.invalid.evaluated()?;
             if invalid.as_slice::<bool>().first().copied() == Some(true) {
-                return Err(Exception::custom(validation.message.clone()));
+                return Err(Exception::invalid_input(validation.message.clone()));
             }
         }
         Ok(())
@@ -161,10 +161,10 @@ pub fn validate_token_domain(
     stream: &Stream,
 ) -> Result<Array, Exception> {
     if cardinality <= 0 {
-        return Err(Exception::custom("token domain must be non-empty"));
+        return Err(Exception::invalid_input("token domain must be non-empty"));
     }
     if !matches!(tokens.dtype(), Dtype::Int32 | Dtype::Uint32 | Dtype::Int64) {
-        return Err(Exception::custom(format!(
+        return Err(Exception::invalid_input(format!(
             "token IDs must use int32, uint32, or architecture-internal int64 storage, got {:?}",
             tokens.dtype()
         )));
@@ -210,7 +210,7 @@ pub(crate) fn validate_take_indices(
         Dtype::Int8 | Dtype::Int16 | Dtype::Int32 | Dtype::Int64 => true,
         Dtype::Uint8 | Dtype::Uint16 | Dtype::Uint32 | Dtype::Uint64 => false,
         dtype => {
-            return Err(Exception::custom(format!(
+            return Err(Exception::invalid_input(format!(
                 "gather indices must use integer storage, got {dtype:?}"
             )))
         }
@@ -219,7 +219,7 @@ pub(crate) fn validate_take_indices(
         return Ok(indexes.clone());
     }
     if extent <= 0 {
-        return Err(Exception::custom("cannot gather from an empty axis"));
+        return Err(Exception::invalid_input("cannot gather from an empty axis"));
     }
     let minimum = if signed { -extent } else { 0 };
     let valid = indexes
@@ -251,7 +251,7 @@ pub fn create_causal_mask(
         offset.unwrap_or(0),
         window_size,
     )
-    .map_err(|error| Exception::custom(error.to_string()))?;
+    .map_err(|e| Exception::with_source(safemlx::error::BackendFailureKind::InvalidInput, e))?;
     let offset = geometry.offset();
 
     let rinds = arange!(stop = geometry.keys(), stream = stream)?;

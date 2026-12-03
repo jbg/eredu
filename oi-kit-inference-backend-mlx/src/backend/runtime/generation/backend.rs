@@ -40,7 +40,7 @@ impl SamplingBackend for MlxSamplingBackend {
     type Error = Exception;
 
     fn error(message: String) -> Self::Error {
-        Exception::custom(message)
+        Exception::invalid_input(message)
     }
 
     fn validate_token(
@@ -49,15 +49,15 @@ impl SamplingBackend for MlxSamplingBackend {
         stream: &Self::Context,
     ) -> Result<Self::Token, Self::Error> {
         if !matches!(token.as_array().dtype(), Dtype::Int32 | Dtype::Uint32) {
-            return Err(Exception::custom(format!(
+            return Err(Exception::invalid_input(format!(
                 "token IDs must use int32 or uint32 storage, got {:?}",
                 token.as_array().dtype()
             )));
         }
         let cardinality = i32::try_from(domain.cardinality())
-            .map_err(|_| Exception::custom("token domain exceeds MLX int32 range"))?;
+            .map_err(|_| Exception::invalid_input("token domain exceeds MLX int32 range"))?;
         if cardinality <= 0 {
-            return Err(Exception::custom("token domain must be non-empty"));
+            return Err(Exception::invalid_input("token domain must be non-empty"));
         }
         validate_token_domain(token.as_array(), cardinality, None, stream)
             .map(MlxTensor::from_array)
@@ -188,9 +188,9 @@ impl SamplingBackend for MlxSamplingBackend {
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
         let vocab_size = logits.as_array().dim(-1) as usize;
-        let Some(allowed) = filter
-            .allowed_mask_for(vocab_size)
-            .map_err(|error| Exception::custom(error.to_string()))?
+        let Some(allowed) = filter.allowed_mask_for(vocab_size).map_err(|e| {
+            Exception::with_source(safemlx::error::BackendFailureKind::InvalidInput, e)
+        })?
         else {
             return Ok(logits.clone());
         };
@@ -217,7 +217,7 @@ impl SamplingBackend for MlxSamplingBackend {
     ) -> Result<MlxTensor, Exception> {
         let vocab_size = logits.as_array().dim(-1) as usize;
         if vocab_size == 0 || logits.as_array().size() / vocab_size != 1 {
-            return Err(Exception::custom(
+            return Err(Exception::invalid_input(
                 "Mirostat V2 currently requires logits for exactly one sequence",
             ));
         }
@@ -283,7 +283,7 @@ impl SamplingBackend for MlxSamplingBackend {
             .map(|token| {
                 let value = token.as_array();
                 if value.size() != 1 || !matches!(value.dtype(), Dtype::Int32 | Dtype::Uint32) {
-                    return Err(Exception::custom(
+                    return Err(Exception::invalid_input(
                         "selected token must be one int32 or uint32 scalar",
                     ));
                 }
@@ -295,10 +295,10 @@ impl SamplingBackend for MlxSamplingBackend {
         let evaluated = packed.evaluated()?;
         let values = evaluated
             .try_to_vec::<u32>()
-            .map_err(|e| Exception::custom(e.to_string()))?;
+            .map_err(Exception::from_source)?;
         values
             .try_into()
-            .map_err(|_| Exception::custom("selected token group size differs"))
+            .map_err(|_| Exception::invalid_input("selected token group size differs"))
     }
 
     fn token_probability(
@@ -309,7 +309,7 @@ impl SamplingBackend for MlxSamplingBackend {
         let logits = logits.as_array();
         let vocab_size = logits.dim(-1) as usize;
         if token as usize >= vocab_size {
-            return Err(Exception::custom(format!(
+            return Err(Exception::invalid_input(format!(
                 "sampled token {token} exceeds vocabulary size {vocab_size}"
             )));
         }
@@ -319,12 +319,12 @@ impl SamplingBackend for MlxSamplingBackend {
             2 => probabilities.try_index_device((0, token as i32), stream)?,
             3 => probabilities.try_index_device((0, 0, token as i32), stream)?,
             rank => {
-                return Err(Exception::custom(format!(
+                return Err(Exception::invalid_input(format!(
                     "Mirostat V2 processed logits must have rank 1, 2, or 3, got rank {rank}"
                 )))
             }
         };
-        Ok(selected.item::<f32>(stream))
+        selected.try_item::<f32>(stream)
     }
 }
 
@@ -333,8 +333,9 @@ fn sample_categorical(
     random: Option<&mut RandomState>,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    let random = random
-        .ok_or_else(|| Exception::custom("random operations require an explicit PRNG key"))?;
+    let random = random.ok_or_else(|| {
+        Exception::invalid_input("random operations require an explicit PRNG key")
+    })?;
     let key = random.next_key(stream)?;
     random::categorical(logits, None, None, &key, stream)
 }

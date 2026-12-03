@@ -157,7 +157,7 @@ impl PreparedDecoder {
         fingerprint: String,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<PreparedInkling2PipelineStage<B::Tensor>, Error> {
-        let schedule = self.text.schedule().map_err(Error::backend_source)?;
+        let schedule = self.text.schedule().map_err(Error::other_source)?;
         let mut end = 0;
         let mut ranks = BTreeSet::new();
         for (rank, visits) in stages {
@@ -185,7 +185,7 @@ impl PreparedDecoder {
             .into_iter()
             .chain(output.then_some("output"));
         let ownership =
-            PartitionOwnership::new(input, output, roles).map_err(Error::backend_source)?;
+            PartitionOwnership::new(input, output, roles).map_err(Error::invalid_input_source)?;
 
         let prepared = self.prepare_non_expert_component()?;
         let definition = prepared.declaration().clone();
@@ -202,7 +202,7 @@ impl PreparedDecoder {
                     .then_some((visit.parameter_owner, visit.parameter_owner))
             }),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
         let expert_owners = expert_invocations.select(visits.clone());
         let cut = if output { visits.start } else { visits.end };
         let boundary = self.text.pipeline_boundary_schema(cut)?;
@@ -215,10 +215,8 @@ impl PreparedDecoder {
             (),
             boundary,
         )
-        .map_err(Error::backend_source)?;
-        let weights = prepared
-            .select_partition(&partition)
-            .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
+        let weights = prepared.select_partition(&partition).map_err(Error::from)?;
         let experts = self.prepare_expert_bank_with(|owner| expert_owners.contains(&owner))?;
         let kernel = TextKernel::from_component::<B>(
             &self.text,
@@ -688,8 +686,8 @@ where
             super::image::ModelInput::Prepared(input) => {
                 let [batch, sequence] = input.admitted().decoder_shape();
                 Ok((
-                    i32::try_from(batch).map_err(Error::backend_source)?,
-                    i32::try_from(sequence).map_err(Error::backend_source)?,
+                    i32::try_from(batch).map_err(Error::from)?,
+                    i32::try_from(sequence).map_err(Error::from)?,
                 ))
             }
         }
@@ -769,7 +767,7 @@ where
         let visit = self
             .text
             .schedule()
-            .map_err(Error::backend_source)?
+            .map_err(Error::other_source)?
             .visit(address.index())
             .ok_or_else(|| Error::backend("Inkling 2 collective has no decoder visit"))?;
         let width = self
@@ -781,7 +779,7 @@ where
         };
         let mut after = Vec::new();
         if routed && self.text.expert_tensor_partitions(self.tensor_size) > 1 {
-            let dim = |size| i32::try_from(size).map_err(Error::backend_source);
+            let dim = |size| i32::try_from(size).map_err(Error::from);
             after.push(Collective::Tensor {
                 shape: vec![
                     Axis::Tokens(1),

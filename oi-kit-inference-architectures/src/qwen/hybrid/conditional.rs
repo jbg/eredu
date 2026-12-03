@@ -788,7 +788,7 @@ impl ConditionalPipelineBoundarySchema {
             deepstack_count: vision.deepstack_layer_count(),
         };
         oi_kit_inference_runtime::ArchitectureBoundary::wire_schema(&schema)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         Ok(schema)
     }
 
@@ -1307,7 +1307,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Co
             super::select_conditional_definition(&parsed, definition, geometry.as_ref())?;
         let ownership = if let Some(partition) = partition {
             super::ConditionalPartitionLocalFoundation::from_partition(&parsed, partition)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             partition
                 .local_geometry()
                 .validate_complete_geometry(
@@ -1316,7 +1316,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Co
                         Error::backend("selected conditional Qwen has no complete geometry")
                     })?,
                 )
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             Some(definition.select_partition(partition)?)
         } else {
             None
@@ -1404,14 +1404,14 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Co
             ),
             None => crate::qwen::vision::VisionStaticSelection::all(vision_declaration.clone()),
         }
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let complete_widths;
         let widths = match &geometry {
             Some(geometry) => geometry.merger_widths(),
             None => {
                 complete_widths = selection
                     .unsharded_merger_intermediates()
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 &complete_widths
             }
         };

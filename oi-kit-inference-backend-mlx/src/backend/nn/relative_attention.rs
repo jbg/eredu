@@ -313,13 +313,13 @@ impl RelativeAttentionKernel {
         }
         if let Some(output) =
             super::ordered_f32::prepared_relative_decode(&self.queries, input, sinks, stream)
-                .map_err(ComputeError::backend_source)?
+                .map_err(ComputeError::classified)?
         {
             return Ok(Some(MlxTensor::from_array(output)));
         }
         if let Some(values) =
             super::ordered_f32::relative_prefill(&self.queries, input, sinks, stream)
-                .map_err(ComputeError::backend_source)?
+                .map_err(ComputeError::classified)?
         {
             return input
                 .apply_output_gate(MlxTensor::from_array(values), stream)
@@ -327,13 +327,13 @@ impl RelativeAttentionKernel {
         }
         let Some(scores) =
             super::ordered_f32::relative_attention_scores(&self.queries, input, sinks, stream)
-                .map_err(ComputeError::backend_source)?
+                .map_err(ComputeError::classified)?
         else {
             return Ok(None);
         };
         let values = self
             .attend_ordered_values(input, &scores, stream)
-            .map_err(ComputeError::backend_source)?;
+            .map_err(ComputeError::classified)?;
         input
             .apply_output_gate(MlxTensor::from_array(values), stream)
             .map(Some)

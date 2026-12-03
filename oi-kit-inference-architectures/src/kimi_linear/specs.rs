@@ -206,7 +206,7 @@ impl DeclareLogicalParameters for KdaSpec {
             LogicalParameterRole::RecurrentTransition,
         )?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -347,7 +347,7 @@ impl DeclareLogicalParameters for MlaSpec {
         parameters.extend(self.kv_b.logical_parameters()?);
         parameters.extend(self.output.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }

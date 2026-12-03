@@ -157,7 +157,7 @@ impl DepthDeclaration {
             return Err(invalid("LFM3 Audio speech output requires twelve LiquidCodec codebooks and the released EOS code"));
         }
         let input = integer(text, "hidden_size", None)?;
-        let args = model_args_for_attention(depth, false).map_err(Error::backend_source)?;
+        let args = model_args_for_attention(depth, false).map_err(Error::invalid_input_source)?;
         if input <= 0
             || args.max_position_embeddings < books
             || args.weight_quantization.is_some()
@@ -171,8 +171,9 @@ impl DepthDeclaration {
             ));
         }
         let schedule = match config.get("maskgit_schedule").filter(|v| !v.is_null()) {
-            Some(value) => serde_json::from_value::<Vec<usize>>(value.clone())
-                .map_err(Error::backend_source)?,
+            Some(value) => {
+                serde_json::from_value::<Vec<usize>>(value.clone()).map_err(Error::other_source)?
+            }
             None => {
                 let passes = integer(config, "maskgit_steps", Some(3))?;
                 if !(1..=books).contains(&passes) {
@@ -247,7 +248,7 @@ impl DepthDeclaration {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declaration.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(declaration)
     }
 
@@ -359,7 +360,7 @@ impl DepthDeclaration {
             (0..self.codebooks.len()).map(|i| format!("depth_embeddings.{i}.to_logits.weight")),
         );
         SafetensorsCheckpointPlan::new(PLAN, tensors, vec![], catalog)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 
     /// Maps admitted aliases to canonical destinations without opening payloads.

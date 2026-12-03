@@ -45,7 +45,9 @@ impl SpeculativeSamplingPrimitives for MlxSpeculativeSamplingPrimitives {
         2 * (4096 + 32)
     }
 
-    fn from_error(error: impl std::error::Error + Send + Sync + 'static) -> Exception {
+    fn from_error(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Exception {
         Exception::from_source(error)
     }
 
@@ -87,15 +89,16 @@ impl SpeculativeSamplingPrimitives for MlxSpeculativeSamplingPrimitives {
 
     fn sample_token(token: MlxTensor, stream: &Stream) -> Result<u32, Exception> {
         eval([token.as_array()])?;
-        Ok(token.into_array().item::<u32>(stream))
+        token.into_array().try_item::<u32>(stream)
     }
     fn seed(seed: u64) -> Result<Array, Exception> {
         safemlx::random::key(seed)
     }
 
     fn randomness_root(seed: Option<Array>) -> Result<RandomState, Exception> {
-        seed.map(RandomState::from_key)
-            .ok_or_else(|| Exception::custom("random operations require an explicit PRNG key"))
+        seed.map(RandomState::from_key).ok_or_else(|| {
+            Exception::invalid_input("random operations require an explicit PRNG key")
+        })
     }
 
     fn target_randomness_from_root(
@@ -160,7 +163,7 @@ impl SpeculativeSamplingPrimitives for MlxSpeculativeSamplingPrimitives {
             Array::from_f32(0.0),
             stream,
         )?;
-        let mass = difference.sum(None, stream)?.item::<f32>(stream);
+        let mass = difference.sum(None, stream)?.try_item::<f32>(stream)?;
         if mass <= f32::EPSILON {
             Ok(None)
         } else {
@@ -196,28 +199,29 @@ pub(super) fn array_probability_at(
 ) -> Result<f32, Exception> {
     let vocabulary = probabilities.dim(-1);
     if vocabulary <= 0 || u64::from(token) >= vocabulary as u64 {
-        return Err(Exception::custom(format!(
+        return Err(Exception::invalid_input(format!(
             "sampled token {token} exceeds vocabulary size {}",
             vocabulary
         )));
     }
     let token = i32::try_from(token)
-        .map_err(|_| Exception::custom("sampled token exceeds the index domain"))?;
+        .map_err(|_| Exception::invalid_input("sampled token exceeds the index domain"))?;
     let value = match probabilities.ndim() {
         2 => probabilities.try_index_device((0, token), stream)?,
         3 => probabilities.try_index_device((0, 0, token), stream)?,
         ndim => {
-            return Err(Exception::custom(format!(
+            return Err(Exception::invalid_input(format!(
                 "speculative distribution must be rank 2 or 3, got rank {ndim}"
             )))
         }
     };
-    Ok(value.item::<f32>(stream))
+    value.try_item::<f32>(stream)
 }
 
 fn uniform(state: Option<&mut RandomState>, stream: &Stream) -> Result<f32, Exception> {
-    let state = state
-        .ok_or_else(|| Exception::custom("stochastic speculative decoding requires a PRNG key"))?;
+    let state = state.ok_or_else(|| {
+        Exception::invalid_input("stochastic speculative decoding requires a PRNG key")
+    })?;
     let key = state.next_key(stream)?;
-    Ok(random::uniform::<_, f32>(0.0, 1.0, &[1], &key, stream)?.item::<f32>(stream))
+    random::uniform::<_, f32>(0.0, 1.0, &[1], &key, stream)?.try_item::<f32>(stream)
 }

@@ -34,7 +34,7 @@ impl WordProjection {
         };
         let geometry = encoding
             .packed_word_geometry(columns as usize)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let width = geometry.group_columns();
         let mut shape = vec![rows as usize, width];
         if let Some(groups) = groups {

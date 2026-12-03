@@ -233,7 +233,7 @@ impl DraftAdapterDeclaration {
             .map(|layer| layer.with_local_heads(heads))
             .collect::<Result<_, _>>()?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(selected)
     }
     pub(crate) fn validate_for(&self, config: &impl Config) -> Result<(), Error> {
@@ -257,7 +257,7 @@ impl DraftAdapterDeclaration {
             ));
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(())
     }
     /// Strict separate-source admission with explicit released aliases and floating dtype rules.

@@ -197,7 +197,7 @@ impl<B: GroupedNeuralBackend> LexicalInjection<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         spec.validate()?;
-        let embedding = NGramEmbedding::new(spec.embedding, hash).map_err(Error::backend_source)?;
+        let embedding = NGramEmbedding::new(spec.embedding, hash).map_err(Error::other_source)?;
         B::require_operator_capabilities(
             "qwen4_exp lexical injection",
             C::SIGMOID

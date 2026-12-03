@@ -48,7 +48,6 @@ impl GroupedNeuralBackend for MlxNeuralBackend {
             context,
             observer,
         )
-        .map_err(ComputeError::backend_source)
     }
 
     fn joint_group_selection(

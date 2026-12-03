@@ -32,7 +32,7 @@ impl oi_kit_inference_nn::DeclareLogicalParameters for SharedRoutedGatedProductP
         declarations.extend(self.shared.logical_parameters()?);
         declarations.extend(self.shared_gate.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(declarations)
     }
 }
@@ -171,7 +171,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
                 },
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let shared =
             self.forward_shared(input, context, &mut ComponentInstrumentation::disabled())?;
         routed.add(&shared, context)
@@ -278,7 +278,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
                 B::parallel_size(parallel),
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let shared =
             self.forward_shared(input, context, &mut ComponentInstrumentation::disabled())?;
         Self::combine_tensor_parallel(routed, shared, parallel, context)

@@ -147,7 +147,7 @@ pub fn component_definition(
     args: &FamilyConfig,
     geometry: Option<&LocalGeometry>,
 ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     definition_with_state(args, component_state(args, geometry)?)
 }
 
@@ -157,10 +157,12 @@ fn component_state(
 ) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
     match geometry {
         Some(geometry) => {
-            geometry.validate_for(args).map_err(Error::backend_source)?;
+            geometry
+                .validate_for(args)
+                .map_err(Error::invalid_input_source)?;
             Ok(geometry.state_layout().clone())
         }
-        None => state_layout(args).map_err(Error::backend_source),
+        None => state_layout(args).map_err(Error::invalid_input_source),
     }
 }
 
@@ -169,15 +171,19 @@ fn partition_state(
     local: &LocalGeometry,
     geometry: &crate::gemma4::PartitionLocalGeometry,
 ) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
-    args.validate().map_err(Error::backend_source)?;
-    local.validate_for(args).map_err(Error::backend_source)?;
-    geometry.validate_for(args).map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
+    local
+        .validate_for(args)
+        .map_err(Error::invalid_input_source)?;
+    geometry
+        .validate_for(args)
+        .map_err(Error::invalid_input_source)?;
     let expected = crate::gemma4::pipeline::partition_state_layout(
         &args.text,
         local.state_layout(),
         geometry.text_units(),
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     if &expected != geometry.complete_state_layout() {
         return Err(Error::backend(
             "Gemma partition receiver state differs from its tensor geometry",
@@ -210,7 +216,7 @@ fn definition_with_state(
 pub fn parameter_description(
     args: &FamilyConfig,
 ) -> Result<ArchitectureParameterDescription, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     component_state(args, None)?;
     declare_parameters(args)
 }
@@ -303,7 +309,7 @@ fn validate_placement(
 ) -> Result<(), Error> {
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained =
-            crate::gemma4::local_geometry(args, layout).map_err(Error::backend_source)?;
+            crate::gemma4::local_geometry(args, layout).map_err(Error::invalid_input_source)?;
         let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.text.vocab_size as usize,
             local: 0..args.text.vocab_size as usize,
@@ -356,7 +362,7 @@ pub(super) fn select_definition(
     definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&LocalGeometry>,
 ) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     let state = component_state(args, geometry)?;
     let global = component_state(args, None)?;
     validate_definition(args, &definition, &[&global, &state])?;

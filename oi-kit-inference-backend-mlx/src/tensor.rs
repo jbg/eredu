@@ -225,7 +225,7 @@ impl Tensor for MlxTensor {
             .iter()
             .map(|value| value.as_array())
             .collect::<Vec<_>>();
-        let native = safemlx::inspect_storage(&arrays).map_err(Error::backend_source)?;
+        let native = safemlx::inspect_storage(&arrays).map_err(Error::classified)?;
         let backings = native
             .backings
             .into_iter()
@@ -236,7 +236,7 @@ impl Tensor for MlxTensor {
                         .allocator_capacity_bytes
                         .map(u64::try_from)
                         .transpose()
-                        .map_err(Error::backend_source)?,
+                        .map_err(Error::from)?,
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;

@@ -3864,6 +3864,28 @@ pub enum PartitionExecutionError {
     CommunicationPolicyMismatch,
 }
 
+impl From<PartitionExecutionError> for oi_kit_inference_nn::Error {
+    fn from(error: PartitionExecutionError) -> Self {
+        use oi_kit_inference_nn::BackendFailureKind;
+        let kind = match &error {
+            PartitionExecutionError::OutputPreparationFailed(source)
+            | PartitionExecutionError::CommunicationSubmissionFailed {
+                source: Some(source),
+                ..
+            }
+            | PartitionExecutionError::CommunicationCompletionFailed {
+                source: Some(source),
+                ..
+            } => source.kind(),
+            PartitionExecutionError::CommunicationPoisoned { .. } => {
+                BackendFailureKind::InvalidSession
+            }
+            _ => BackendFailureKind::Other,
+        };
+        Self::backend_source(kind, error)
+    }
+}
+
 /// Borrows the already-selected communication resources for one static operation.
 /// It creates no group, completion policy or independent submission authority.
 struct PredictionOperationTransport<'a, B, G, R, I, U, V>
@@ -3920,7 +3942,7 @@ where
                 descriptor,
                 self.executor,
             )
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn publish(
@@ -3944,13 +3966,13 @@ where
                 self.phase,
                 self.executor,
             )
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn complete(&mut self, value: &B::Tensor) -> Result<(), oi_kit_inference_nn::Error> {
         self.communication
             .complete_execution_dependencies([value], self.executor)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 }
 

@@ -19,7 +19,7 @@ fn parameter(root: &str, field: &str) -> Result<ParameterSpec, Error> {
 }
 fn validate(s: &impl DeclareLogicalParameters) -> Result<(), Error> {
     oi_kit_inference_nn::validate_logical_parameter_topology(&s.logical_parameters()?)
-        .map_err(ComputeError::backend_source)?;
+        .map_err(ComputeError::from)?;
     Ok(())
 }
 fn linear(root: &str, input: i32, output: i32) -> Result<LinearSpec, Error> {

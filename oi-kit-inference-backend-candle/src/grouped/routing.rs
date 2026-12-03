@@ -20,7 +20,7 @@ impl NativeRouting<'_> {
         let width = value
             .value
             .dim(candle_core::D::Minus1)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let dtype = value.value.dtype();
         for &row in selected {
             edit(&mut scores[row * width..][..width], dtype);
@@ -53,9 +53,9 @@ impl RoutingMechanism for NativeRouting<'_> {
     }
 
     fn rows(&self, range: RoutingRows, tokens: u64) -> Result<Self::Rows, Error> {
-        let first = usize::try_from(range.first).map_err(Error::backend_source)?;
-        let end = usize::try_from(range.end).map_err(Error::backend_source)?;
-        let stride = usize::try_from(range.stride).map_err(Error::backend_source)?;
+        let first = usize::try_from(range.first).map_err(Error::from)?;
+        let end = usize::try_from(range.end).map_err(Error::from)?;
+        let stride = usize::try_from(range.stride).map_err(Error::from)?;
         if tokens > i32::MAX as u64 {
             return Err(Error::backend("routing rows exceed native indexing"));
         }

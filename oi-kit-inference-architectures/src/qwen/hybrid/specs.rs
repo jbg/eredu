@@ -141,7 +141,7 @@ impl BlockParameters {
             feed_forward,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }

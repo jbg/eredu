@@ -332,7 +332,9 @@ pub trait SharedBackboneMechanisms: AutoregressiveMechanisms {
     /// Native queue available to the masked draft on the target device.
     fn draft_refinement_context<'a>(context: Self::Context<'a>) -> Option<&'a Self::Queue>;
     /// Maps validation errors to the execution adapter's error type.
-    fn execution_error(error: impl std::error::Error + Send + Sync + 'static) -> Self::Error;
+    fn execution_error(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Self::Error;
     /// Exact block geometry implemented by the retained executable.
     fn block_geometry(model: &Self::Model) -> Option<BlockRefinementGeometry>;
     /// Native score format of target logits.

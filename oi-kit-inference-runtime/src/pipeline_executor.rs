@@ -965,9 +965,9 @@ fn pipeline_backend_error<E: From<oi_kit_inference_nn::Error>>(error: impl std::
 }
 
 fn pipeline_backend_source<E: From<oi_kit_inference_nn::Error>>(
-    error: impl std::error::Error + Send + Sync + 'static,
+    error: impl Into<oi_kit_inference_nn::Error>,
 ) -> E {
-    oi_kit_inference_nn::Error::backend_source(error).into()
+    error.into().into()
 }
 
 /// Cold rejection of a stage-local failure agreement selection.
@@ -1182,7 +1182,7 @@ where
         }
         let graph = architecture
             .execution_graph()
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::classified)?;
         if graph
             .dependencies(addresses[0].group())
             .is_some_and(|parents| parents.len() > 1)
@@ -1193,10 +1193,10 @@ where
         }
         let canonical_layout = architecture
             .execution_unit_layout()
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         canonical_layout
             .select(addresses.iter().copied())
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         for pair in addresses.windows(2) {
             let [previous, next] = pair else {
                 unreachable!()

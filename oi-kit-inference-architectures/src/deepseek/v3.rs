@@ -1615,9 +1615,9 @@ pub fn component_definition(
     args: &V3Args,
     geometry: Option<&super::parallel::V3LocalGeometry>,
 ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     let state = component_state(args, geometry)?;
-    let parameters = super::parallel::v3_parameters(args).map_err(Error::backend_source)?;
+    let parameters = super::parallel::v3_parameters(args).map_err(Error::invalid_input_source)?;
     super::component::definition(
         "deepseek_v3",
         parameters,
@@ -1633,7 +1633,9 @@ fn component_state(
 ) -> Result<StateLayout, Error> {
     match geometry {
         Some(geometry) => {
-            geometry.validate_for(args).map_err(Error::backend_source)?;
+            geometry
+                .validate_for(args)
+                .map_err(Error::invalid_input_source)?;
             Ok(geometry.state_layout().clone())
         }
         None => state_layout(args),
@@ -1644,10 +1646,10 @@ pub fn project_parameters(
     args: &V3Args,
     definition: &Arc<oi_kit_inference_runtime::ComponentDefinition>,
 ) -> Result<Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     super::component::project_parameters(
         "deepseek_v3",
-        super::parallel::v3_parameters(args).map_err(Error::backend_source)?,
+        super::parallel::v3_parameters(args).map_err(Error::invalid_input_source)?,
         definition,
     )
 }
@@ -1666,7 +1668,7 @@ fn select_definition(
     definition: Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&super::parallel::V3LocalGeometry>,
 ) -> Result<Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     if definition.id() != "deepseek_v3" {
         return Err(invalid_definition(
             &definition,
@@ -1674,7 +1676,7 @@ fn select_definition(
         ));
     }
     definition.validate_parameter_topology(
-        &super::parallel::v3_parameters(args).map_err(Error::backend_source)?,
+        &super::parallel::v3_parameters(args).map_err(Error::invalid_input_source)?,
     )?;
     let state = component_state(args, geometry)?;
     let global = state_layout(args)?;
@@ -1685,8 +1687,8 @@ fn select_definition(
         ));
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
-        let retained =
-            super::parallel::v3_local_geometry(args, layout).map_err(Error::backend_source)?;
+        let retained = super::parallel::v3_local_geometry(args, layout)
+            .map_err(Error::invalid_input_source)?;
         let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.vocab_size as usize,
             local: 0..args.vocab_size as usize,

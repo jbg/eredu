@@ -110,43 +110,8 @@ pub mod tensor_movement;
 /// Side-effect-free, invocation-scoped backing metadata for existing tensors.
 pub mod tensor_storage;
 
-/// Backend operation failure.
-#[derive(Debug, Clone)]
-pub struct Error {
-    message: String,
-    source: Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>,
-}
-
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for Error {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.source.as_deref().map(|error| error as _)
-    }
-}
-
-impl Error {
-    /// Creates a backend operation failure without exposing backend-native
-    /// exception types through architecture code.
-    pub fn backend(error: impl std::fmt::Display) -> Self {
-        Self {
-            message: error.to_string(),
-            source: None,
-        }
-    }
-
-    /// Retains the original failure behind the backend-neutral error boundary.
-    pub fn backend_source(error: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self {
-            message: error.to_string(),
-            source: Some(std::sync::Arc::new(error)),
-        }
-    }
-}
+mod failure;
+pub use failure::{BackendFailureKind, ClassifiedError, Error};
 
 /// One axis of a backend-neutral tensor view.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -3860,7 +3825,7 @@ pub trait GroupedGatedProductOperator<T: Tensor>: Clone + Debug + Parameterized<
         _context: &T::Context,
         _observer: Option<&mut dyn GroupedUnitObserver<T>>,
     ) -> Result<T, Error> {
-        Err(Error::backend_source(UncombinedGroupedOutputUnavailable))
+        Err(Error::from(UncombinedGroupedOutputUnavailable))
     }
 
     /// Applies selection coefficients to per-slot outputs after any
@@ -3895,7 +3860,7 @@ pub trait GroupedGatedProductOperator<T: Tensor>: Clone + Debug + Parameterized<
         observer: Option<&mut dyn GroupedUnitObserver<T>>,
     ) -> Result<T, Error> {
         if observer.is_some() {
-            return Err(Error::backend_source(GroupedUnitError::Unavailable));
+            return Err(Error::from(GroupedUnitError::Unavailable));
         }
         self.forward_grouped(input, selections, context)
     }
@@ -3922,7 +3887,7 @@ pub trait TensorParallelGroupedGatedProductOperator<T: Tensor>:
         _context: &T::Context,
         _observer: Option<&mut dyn GroupedUnitObserver<T>>,
     ) -> Result<TensorParallelGroupedOutput<T>, Error> {
-        Err(Error::backend_source(UncombinedGroupedOutputUnavailable))
+        Err(Error::from(UncombinedGroupedOutputUnavailable))
     }
 
     /// Executes a rank-local partial and separates replicated down bias for one
@@ -3946,7 +3911,7 @@ pub trait TensorParallelGroupedGatedProductOperator<T: Tensor>:
         observer: Option<&mut dyn GroupedUnitObserver<T>>,
     ) -> Result<TensorParallelGroupedOutput<T>, Error> {
         if observer.is_some() {
-            return Err(Error::backend_source(GroupedUnitError::Unavailable));
+            return Err(Error::from(GroupedUnitError::Unavailable));
         }
         self.forward_grouped_tensor_parallel(input, selections, partitions, context)
     }
@@ -4075,7 +4040,7 @@ pub trait GroupedRelu2Operator<T: Tensor>: Clone + Debug + Parameterized<T> {
         observer: Option<&mut dyn GroupedUnitObserver<T>>,
     ) -> Result<T, Error> {
         if observer.is_some() {
-            return Err(Error::backend_source(GroupedUnitError::Unavailable));
+            return Err(Error::from(GroupedUnitError::Unavailable));
         }
         self.forward_grouped(input, selections, context)
     }
@@ -4104,7 +4069,7 @@ pub trait TensorParallelGroupedRelu2Operator<T: Tensor>: GroupedRelu2Operator<T>
         observer: Option<&mut dyn GroupedUnitObserver<T>>,
     ) -> Result<TensorParallelGroupedOutput<T>, Error> {
         if observer.is_some() {
-            return Err(Error::backend_source(GroupedUnitError::Unavailable));
+            return Err(Error::from(GroupedUnitError::Unavailable));
         }
         self.forward_grouped_tensor_parallel(input, selections, partitions, context)
     }
@@ -4204,7 +4169,7 @@ pub trait TensorParallelGroupedNeuralBackend: GroupedNeuralBackend {
         _context: &<Self::Tensor as Tensor>::Context,
         _observer: Option<&mut dyn GroupedUnitObserver<Self::Tensor>>,
     ) -> Result<TensorParallelGroupedOutput<Self::Tensor>, Error> {
-        Err(Error::backend_source(UncombinedGroupedOutputUnavailable))
+        Err(Error::from(UncombinedGroupedOutputUnavailable))
     }
 
     /// Executes one rank-local gated-product grouped partial.
@@ -4234,7 +4199,7 @@ pub trait TensorParallelGroupedNeuralBackend: GroupedNeuralBackend {
         observer: Option<&mut dyn GroupedUnitObserver<Self::Tensor>>,
     ) -> Result<TensorParallelGroupedOutput<Self::Tensor>, Error> {
         if observer.is_some() {
-            return Err(Error::backend_source(GroupedUnitError::Unavailable));
+            return Err(Error::from(GroupedUnitError::Unavailable));
         }
         Self::gated_product_groups_tensor_parallel(groups, input, selections, partitions, context)
     }
@@ -4249,7 +4214,7 @@ pub trait TensorParallelGroupedNeuralBackend: GroupedNeuralBackend {
         observer: Option<&mut dyn GroupedUnitObserver<Self::Tensor>>,
     ) -> Result<TensorParallelGroupedOutput<Self::Tensor>, Error> {
         if observer.is_some() {
-            return Err(Error::backend_source(GroupedUnitError::Unavailable));
+            return Err(Error::from(GroupedUnitError::Unavailable));
         }
         Self::relu2_groups_tensor_parallel(groups, input, selections, partitions, context)
     }

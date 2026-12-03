@@ -261,7 +261,8 @@ fn select_definition(
         ));
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
-        let retained = super::local_geometry(declaration, layout).map_err(Error::backend_source)?;
+        let retained =
+            super::local_geometry(declaration, layout).map_err(Error::invalid_input_source)?;
         let (embedding, output) = geometry.vocabulary_ranges(declaration);
         if retained.state_layout() != state
             || retained.embedding_range() != &embedding

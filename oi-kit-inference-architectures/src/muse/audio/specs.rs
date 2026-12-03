@@ -233,7 +233,7 @@ impl UnitSpec {
             self,
             |_| MemberSharding::Replicated,
         )
-        .map_err(Error::backend_source)?])
+        .map_err(Error::invalid_input_source)?])
     }
 }
 impl DeclareLogicalParameters for UnitSpec {
@@ -261,7 +261,7 @@ impl Declarations {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declarations.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         declarations.validate_format_references(config)?;
         Ok(declarations)
     }
@@ -292,7 +292,7 @@ impl Declarations {
             }
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         self.validate_format_references(policy)
     }
     fn validate_format_references(&self, policy: &AudioPolicy) -> Result<(), Error> {

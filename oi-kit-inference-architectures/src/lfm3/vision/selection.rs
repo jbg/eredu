@@ -69,11 +69,9 @@ impl SelectedVlRankPlacement {
                 "VL rank placement requires tensor or pipeline parallelism",
             ));
         }
-        let decoder = SelectedLanguagePartition::select(language, rank, Some(prefix))
-            .map_err(Error::backend_source)?;
-        let communication = decoder
-            .pipeline_communication()
-            .map_err(Error::backend_source)?;
+        let decoder =
+            SelectedLanguagePartition::select(language, rank, Some(prefix)).map_err(Error::from)?;
+        let communication = decoder.pipeline_communication().map_err(Error::from)?;
         Ok(Self {
             decoder,
             communication,
@@ -274,7 +272,7 @@ impl PreparedVlRankWeights {
             vision: policy,
             decoder: policy,
         })?;
-        let budgets = policy.offload().map_err(Error::backend_source)?;
+        let budgets = policy.offload().map_err(Error::invalid_input_source)?;
         if let Some(budget) = budgets.device_budget_bytes() {
             if window.combined > budget {
                 return Err(Error::backend(format!(
@@ -296,10 +294,10 @@ impl PreparedVlRankWeights {
         self.select(VlWeightPolicies {
             vision: policy
                 .with_component_budgets(window.vision, vision_host)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             decoder: policy
                 .with_component_budgets(window.decoder, decoder_host)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
         })
     }
 
@@ -379,7 +377,7 @@ fn device_bytes(
     )?;
     let decoder = add(
         window(decoder_invocations, decoder_bindings, policies.decoder)?,
-        physical_binding_bytes(pinned).map_err(Error::backend_source)?,
+        physical_binding_bytes(pinned).map_err(Error::invalid_input_source)?,
     )?;
     Ok(VlDeviceWeightBytes {
         vision,
@@ -393,7 +391,7 @@ fn validate_budgets(policies: VlWeightPolicies, bytes: VlDeviceWeightBytes) -> R
         ("vision", policies.vision, bytes.vision),
         ("decoder", policies.decoder, bytes.decoder),
     ] {
-        let limits = policy.offload().map_err(Error::backend_source)?;
+        let limits = policy.offload().map_err(Error::invalid_input_source)?;
         if let Some(budget) = limits.device_budget_bytes() {
             if required > budget {
                 return Err(Error::backend(format!(
@@ -414,9 +412,8 @@ pub(super) fn window(
         .iter()
         .map(|unit| physical_binding_bytes(unit))
         .collect::<Result<Vec<_>, _>>()
-        .map_err(Error::backend_source)?;
-    execution_unit_parameter_window_bytes(invocations, &bytes, policy)
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)?;
+    execution_unit_parameter_window_bytes(invocations, &bytes, policy).map_err(Error::other_source)
 }
 
 fn add(a: u64, b: u64) -> Result<u64, Error> {

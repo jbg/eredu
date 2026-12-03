@@ -52,7 +52,7 @@ impl DsparkBodyParameters {
             edge: DsparkEdgeSpec::from_geometry(
                 geometry.hidden,
                 policy.epsilon,
-                i32::try_from(captures).map_err(Error::backend_source)?,
+                i32::try_from(captures).map_err(Error::from)?,
                 &format,
             )?,
             blocks: (0..layers)
@@ -69,7 +69,7 @@ impl DsparkBodyParameters {
         Self::new(
             args.into(),
             args.intermediate_size,
-            usize::try_from(args.num_hidden_layers).map_err(Error::backend_source)?,
+            usize::try_from(args.num_hidden_layers).map_err(Error::from)?,
             captures,
             |name| args.linear_format_for(name),
             DsparkScalarPolicy::from_args(args)?,
@@ -77,7 +77,7 @@ impl DsparkBodyParameters {
     }
     pub fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
     pub fn validate_binding(&self, args: &DecoderPolicy) -> Result<usize, Error> {
         self.validate()?;

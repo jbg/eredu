@@ -31,7 +31,7 @@ impl PreparedDecoder {
     pub(super) fn prepare_expert_source(&self) -> Result<SharedCheckpointSource, Error> {
         self.experts
             .bind(self.source().clone())
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
 }
 
@@ -146,7 +146,7 @@ impl PreparedDecoder {
                 };
                 let bytes = recipe
                     .infer(self.experts.as_ref())
-                    .map_err(Error::backend_source)?
+                    .map_err(Error::invalid_input_source)?
                     .byte_len();
                 let name = parameter.binding_name();
                 let target = parameter.logical_target();
@@ -156,14 +156,15 @@ impl PreparedDecoder {
                     .insert((key, name.to_owned()), target.to_owned());
                 bindings.push(
                     WeightBinding::new(name, source, selection.clone(), bytes)
-                        .map_err(Error::backend_source)?,
+                        .map_err(Error::invalid_input_source)?,
                 );
             }
             let extent = member.byte_len().expect("inferred expert byte geometry");
-            let unit = OffloadUnit::new(key.unit_id(), bindings).map_err(Error::backend_source)?;
+            let unit =
+                OffloadUnit::new(key.unit_id(), bindings).map_err(Error::invalid_input_source)?;
             catalog
                 .entries
-                .push(AddressableBankEntry::new(key, unit, extent).map_err(Error::backend_source)?);
+                .push(AddressableBankEntry::new(key, unit, extent).map_err(Error::other_source)?);
             catalog.expected_bytes.insert(key, extent);
             let placement = AddressableBankMemberPlacement::new(
                 group.clone(),
@@ -171,7 +172,7 @@ impl PreparedDecoder {
                 member.unit_path(),
                 AddressableBankDistribution::ExpertParallel,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
             catalog.placements.insert(key, placement);
         }
         let source: SharedCheckpointSource = Arc::new(
@@ -180,7 +181,7 @@ impl PreparedDecoder {
                 "rank expert projections",
                 selected_keys,
             )
-            .map_err(Error::backend_source)?,
+            .map_err(Error::from)?,
         );
         Ok(PreparedExpertBank {
             source,
@@ -216,7 +217,7 @@ impl Text {
         let weight = layout.parameter_key(&name)?.into_owned();
         let encoding = match source
             .tensor_metadata(&weight)
-            .map_err(Error::backend_source)?
+            .map_err(Error::from)?
             .stored_dtype
         {
             StoredDtype::U8 => match self.packed_expert_projections.get(&weight) {
@@ -249,7 +250,7 @@ impl Text {
             [self.n_routed_experts, rows, columns],
             layout == DecoderLayout::Safetensors && projection == "w13",
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::from)
     }
 
     pub(super) fn expert_projection_name(&self, physical: usize, projection: &str) -> String {
@@ -287,7 +288,7 @@ impl Text {
         let projection = |part, raw| {
             let name = self.expert_cache_name(physical, part);
             GroupedProjectionSpec::new(
-                ParameterSpec::trainable(&name).map_err(Error::backend_source)?,
+                ParameterSpec::trainable(&name).map_err(Error::invalid_input_source)?,
                 None,
                 crate::linear_format::standard_expert_format(
                     &name,
@@ -304,7 +305,7 @@ impl Text {
                 )?,
             )
         };
-        let dimension = |size| i32::try_from(size).map_err(Error::backend_source);
+        let dimension = |size| i32::try_from(size).map_err(Error::from);
         let mut policy = match self.arithmetic {
             super::DecoderArithmetic::Bfloat16 => GatedProductPolicy::softcapped_silu,
             super::DecoderArithmetic::OrderedFloat32 => {
@@ -341,7 +342,7 @@ impl Text {
                 "Inkling 2 expert channels do not divide across tensor ranks",
             ));
         }
-        let experts = i32::try_from(experts).map_err(Error::backend_source)?;
+        let experts = i32::try_from(experts).map_err(Error::from)?;
         spec.with_group_geometry(experts, (width / partitions) as i32)
     }
 
@@ -354,7 +355,7 @@ impl Text {
         if physical >= self.num_hidden_layers {
             return Err(Error::backend("Inkling 2 router block is out of range"));
         }
-        let dimension = |value| i32::try_from(value).map_err(Error::backend_source);
+        let dimension = |value| i32::try_from(value).map_err(Error::from);
         let root = format!("model.llm.layers.{physical}.mlp.gate");
         let weight = format!("{root}.weight");
         let selection = TopKGroupSelectionSpec::new(
@@ -368,7 +369,8 @@ impl Text {
             super::DecoderArithmetic::Bfloat16 => GroupSelectionOrder::Partition,
             super::DecoderArithmetic::OrderedFloat32 => GroupSelectionOrder::Ranked,
         });
-        let parameter = |name: &str| ParameterSpec::trainable(name).map_err(Error::backend_source);
+        let parameter =
+            |name: &str| ParameterSpec::trainable(name).map_err(Error::invalid_input_source);
         let mut spec = TopKGroupSelectorSpec::new(
             dimension(self.hidden_size)?,
             parameter(&weight)?,
@@ -434,7 +436,7 @@ impl Text {
     > {
         let mut members = Vec::new();
         let mut specs = BTreeMap::new();
-        let schedule = self.schedule().map_err(Error::backend_source)?;
+        let schedule = self.schedule().map_err(Error::other_source)?;
         for visit in schedule.visits().filter(|visit| {
             visit.logical_block == visit.parameter_owner && owns_storage(visit.parameter_owner)
         }) {
@@ -460,7 +462,7 @@ impl Text {
                             DerivedWeightRecipe::source(target, selection),
                             ExpertParameterRole::Preserved,
                         )
-                        .map_err(Error::backend_source)
+                        .map_err(Error::other_source)
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 members.push(
@@ -472,21 +474,21 @@ impl Text {
                         ExpertResidencyDistribution::ExpertParallel,
                         recipes,
                     )
-                    .map_err(Error::backend_source)?,
+                    .map_err(Error::other_source)?,
                 );
             }
         }
         let rank = oi_kit_inference_core::ParallelRankTopology::new(
             oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             0,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let plan = ExpertRealizationPlan::balanced(self.n_routed_experts, rank, specs)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let catalog = ExpertResidencyCatalog::new(members)
             .and_then(|catalog| catalog.with_inferred_byte_geometry(source))
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         Ok((plan, catalog))
     }
 
@@ -533,7 +535,7 @@ impl Text {
                 {
                     let [words, scales, global] = recipe
                         .packed_nvfp4_members(if projection == "w13" { 2 } else { 1 })
-                        .map_err(Error::backend_source)?;
+                        .map_err(Error::from)?;
                     use crate::linear_format::standard_expert_companion_name as companion;
                     use oi_kit_inference_nn::LinearCompanionRole as Role;
                     outputs.insert(companion(&key, Role::Scale), scales);
@@ -546,7 +548,7 @@ impl Text {
         }
         Ok(Arc::new(
             ExpertSourceProjection::new(catalog, outputs, self.arithmetic.expert_dtype())
-                .map_err(Error::backend_source)?,
+                .map_err(Error::from)?,
         ))
     }
 }

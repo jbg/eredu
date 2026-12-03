@@ -17,7 +17,7 @@ pub(crate) fn describe(args: &DecoderConfig) -> Result<ArchitectureParameterDesc
     let text_static =
         crate::muse::parallel::static_resource_parameter_groups(args).map_err(Error::backend)?;
     let vision_static = crate::muse::parallel::vision_static_resource_groups(args)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let mut owned = text_static
         .into_iter()
         .map(|(role, group)| {
@@ -82,14 +82,16 @@ pub fn component_definition(
     args: &DecoderConfig,
     geometry: Option<&LocalGeometry>,
 ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     let parameters = describe(args)?;
     let state = match geometry {
         Some(geometry) => {
-            geometry.validate_for(args).map_err(Error::backend_source)?;
+            geometry
+                .validate_for(args)
+                .map_err(Error::invalid_input_source)?;
             geometry.state_layout().clone()
         }
-        None => state_layout(args).map_err(Error::backend_source)?,
+        None => state_layout(args).map_err(Error::invalid_input_source)?,
     };
     let units = component_units(args, &parameters)?;
     let transport = component_transport(args);
@@ -172,7 +174,7 @@ pub fn project_parameters(
     args: &DecoderConfig,
     definition: &std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
 ) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     validate_identity(args, definition)?;
     let parameters = describe(args)?;
     definition
@@ -205,18 +207,21 @@ pub(crate) fn select_definition(
     definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&LocalGeometry>,
 ) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     validate_identity(args, &definition)?;
     definition.validate_parameter_topology(&describe(args)?)?;
     let state = match geometry {
         Some(geometry) => {
-            geometry.validate_for(args).map_err(Error::backend_source)?;
+            geometry
+                .validate_for(args)
+                .map_err(Error::invalid_input_source)?;
             geometry.state_layout().clone()
         }
-        None => state_layout(args).map_err(Error::backend_source)?,
+        None => state_layout(args).map_err(Error::invalid_input_source)?,
     };
     if let Some((_, layout)) = definition.parameters().partition_layout() {
-        let retained = super::super::local_geometry(args, layout).map_err(Error::backend_source)?;
+        let retained =
+            super::super::local_geometry(args, layout).map_err(Error::invalid_input_source)?;
         let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.vocab_size as usize,
             local: 0..args.vocab_size as usize,
@@ -252,7 +257,7 @@ pub(crate) fn select_definition(
             ));
         }
     }
-    let global = state_layout(args).map_err(Error::backend_source)?;
+    let global = state_layout(args).map_err(Error::invalid_input_source)?;
     let retained = definition.state_layout();
     if retained.len() != global.len() || retained.segments() != global.segments() {
         return Err(invalid(&definition, "Muse complete state geometry"));

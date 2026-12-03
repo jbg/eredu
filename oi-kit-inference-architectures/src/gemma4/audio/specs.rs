@@ -89,7 +89,7 @@ pub(crate) struct StaticSpec {
 }
 impl StaticSpec {
     pub(super) fn new(c: &AudioPolicy, published_gguf: bool) -> Result<Self, Error> {
-        c.validate().map_err(Error::backend_source)?;
+        c.validate().map_err(Error::invalid_input_source)?;
         let [first, second] = c.subsampling_conv_channels.as_slice() else {
             return Err(Error::backend(
                 "audio subsampling requires two channel counts",
@@ -125,7 +125,7 @@ impl StaticSpec {
             output_bias_enabled: c.output_projection_bias,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     pub fn output_construction(&self) -> LinearSpec {
@@ -384,7 +384,7 @@ pub(crate) struct BlockSpec {
 }
 impl BlockSpec {
     pub(super) fn at(c: &AudioPolicy, layer: usize) -> Result<Self, Error> {
-        c.validate().map_err(Error::backend_source)?;
+        c.validate().map_err(Error::invalid_input_source)?;
         if layer >= c.num_hidden_layers as usize {
             return Err(Error::backend("audio block outside its declared stack"));
         }
@@ -400,7 +400,7 @@ impl BlockSpec {
             root,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     fn affines(

@@ -69,6 +69,18 @@ pub enum CommunicationError {
     },
 }
 
+impl From<CommunicationError> for oi_kit_inference_nn::Error {
+    fn from(error: CommunicationError) -> Self {
+        Self::classified(error)
+    }
+}
+
+impl From<CommunicationPoisoned> for oi_kit_inference_nn::Error {
+    fn from(error: CommunicationPoisoned) -> Self {
+        Self::backend_source(crate::BackendFailureKind::InvalidSession, error)
+    }
+}
+
 /// Bounded completion authority shared by native handles and the portable driver.
 ///
 /// The fence retains the first failed operation. It grants no release of native
@@ -191,6 +203,23 @@ impl CommunicationAuthority {
                     cancellation,
                 })
             }
+        }
+    }
+}
+
+impl oi_kit_inference_nn::ClassifiedError for CommunicationPoisoned {
+    fn failure_kind(&self) -> crate::BackendFailureKind {
+        crate::BackendFailureKind::InvalidSession
+    }
+}
+impl oi_kit_inference_nn::ClassifiedError for CommunicationError {
+    fn failure_kind(&self) -> crate::BackendFailureKind {
+        use crate::BackendFailureKind;
+        match self {
+            Self::Poisoned(e) => e.failure_kind(),
+            Self::Submission { source, .. } | Self::Completion { source, .. } => source.kind(),
+            Self::MissingCompletionPolicy => BackendFailureKind::InvalidInput,
+            Self::Deadline { .. } => BackendFailureKind::Other,
         }
     }
 }

@@ -97,7 +97,7 @@ impl IndexedSublayerSpec {
         let mut parameters = self.residual.logical_parameters()?;
         parameters.extend(self.parameters.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
     fn validate_geometry(&self) -> Result<(), QsaError> {
@@ -121,7 +121,7 @@ impl DeclareLogicalParameters for IndexedSublayerSpec {
     fn logical_parameters(
         &self,
     ) -> Result<Vec<oi_kit_inference_nn::LogicalParameterDeclaration<'_>>, Error> {
-        self.validate_geometry().map_err(Error::backend_source)?;
+        self.validate_geometry().map_err(Error::other_source)?;
         self.declarations()
     }
 }

@@ -209,7 +209,7 @@ pub fn bilinear_table<T: crate::Tensor>(
     {
         return Err(invalid());
     }
-    let output_rows = i32::try_from(positions.len()).map_err(crate::Error::backend_source)?;
+    let output_rows = i32::try_from(positions.len()).map_err(crate::Error::from)?;
     let channels = features as usize;
     let count = positions.len().checked_mul(channels).ok_or_else(invalid)?;
     let mut output = Vec::with_capacity(count);

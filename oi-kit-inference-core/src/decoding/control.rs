@@ -56,6 +56,17 @@ pub enum DecodingModeError {
     Unsupported(&'static str),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for DecodingModeError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind as Kind;
+        match self {
+            Self::ModeChangePending | Self::AlreadyBound => Kind::Busy,
+            Self::Unbound | Self::Terminal => Kind::InvalidSession,
+            Self::RequiresCausalConditionalScores | Self::Unsupported(_) => Kind::Unsupported,
+        }
+    }
+}
+
 impl DecodingCapabilities {
     /// Causal execution and a retained draft source with an exact proposal geometry.
     pub fn causal_drafting(capacity: usize) -> Self {

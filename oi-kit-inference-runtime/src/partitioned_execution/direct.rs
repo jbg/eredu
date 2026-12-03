@@ -179,7 +179,7 @@ where
             )
             .map_err(|error| match error {
                 crate::LayerwiseRuntimeError::Architecture(error) => error,
-                other => oi_kit_inference_nn::Error::backend_source(other),
+                other => oi_kit_inference_nn::Error::from(other),
             })?;
         pass.output = Some(output);
         Ok(())

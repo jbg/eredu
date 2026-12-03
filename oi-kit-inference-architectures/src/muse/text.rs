@@ -547,7 +547,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Sp
             |request| match &self.composition {
                 ExpertComposition::Direct => provider
                     .forward_grouped(&mut self.experts, request, context)
-                    .map_err(Error::backend_source),
+                    .map_err(Into::into),
                 ExpertComposition::Compressed { .. } => {
                     provider.forward_grouped_uncombined(&mut self.experts, request, context)
                 }
@@ -608,7 +608,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Sp
                         B::parallel_size(parallel),
                         context,
                     )
-                    .map_err(Error::backend_source),
+                    .map_err(Into::into),
                 ExpertComposition::Compressed { .. } => provider
                     .forward_grouped_uncombined_tensor_parallel(
                         &mut self.experts,
@@ -1169,7 +1169,9 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> St
         geometry: &LocalGeometry,
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
-        geometry.validate_for(args).map_err(Error::backend_source)?;
+        geometry
+            .validate_for(args)
+            .map_err(Error::invalid_input_source)?;
         Self::materialize(args, Some(geometry), |_| true, context)
     }
 

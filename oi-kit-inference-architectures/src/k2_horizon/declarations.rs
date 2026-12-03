@@ -100,7 +100,7 @@ impl Declaration {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declaration.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         let mut identities = declaration
             .logical_parameters()?
             .into_iter()
@@ -178,7 +178,7 @@ impl Declaration {
     pub fn with_formats(&self, args: ModelArgs) -> Result<Self, Error> {
         let mut policy = args.clone();
         policy.formats = self.args.formats.clone();
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         if policy.architecture_fingerprint() != self.args.architecture_fingerprint() {
             return Err(Error::backend(
                 "K2 format projection changes execution policy",
@@ -315,7 +315,7 @@ impl Declaration {
     ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
         crate::decoder::component_definition(
             &self.args,
-            super::parameter_description(self).map_err(Error::backend_source)?,
+            super::parameter_description(self).map_err(Error::invalid_input_source)?,
             self.common.state_layout().clone(),
         )
     }

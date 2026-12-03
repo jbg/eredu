@@ -18,7 +18,7 @@ use oi_kit_inference_runtime::{
 use std::{collections::BTreeMap, ops::Range};
 
 fn boundary_error(error: ArchitectureBoundaryError) -> Error {
-    oi_kit_inference_nn::Error::backend_source(error).into()
+    oi_kit_inference_nn::Error::invalid_input_source(error).into()
 }
 
 /// Request identity and exact completed global cut accompanying an activation.

@@ -506,12 +506,14 @@ where
             for _ in 0..budget {
                 let logits = model.language_logits(&state)?;
                 let context = model.binding.context();
-                let logits =
-                    H::Sampling::apply_token_filter(&logits, filter, context).map_err(failure)?;
-                let token =
-                    H::Sampling::sample_raw(&logits, 0.0, None, context).map_err(failure)?;
-                let token = i32::try_from(H::Sampling::token_id(&token, context).map_err(failure)?)
-                    .map_err(failure)?;
+                let logits = H::Sampling::apply_token_filter(&logits, filter, context)
+                    .map_err(BackendFailure::classified)?;
+                let token = H::Sampling::sample_raw(&logits, 0.0, None, context)
+                    .map_err(BackendFailure::classified)?;
+                let token = i32::try_from(
+                    H::Sampling::token_id(&token, context).map_err(BackendFailure::classified)?,
+                )
+                .map_err(failure)?;
                 if token == self.policy.text_end
                     || final_chunk && self.policy.final_stops.contains(&token)
                 {

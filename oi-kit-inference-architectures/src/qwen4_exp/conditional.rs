@@ -140,7 +140,7 @@ pub(crate) fn validate_ingress(
         ));
     }
     super::media::MediaIngress::new(spec, ingress.vision().clone())
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     Ok(())
 }
 
@@ -323,10 +323,10 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
             AttentionCache<B::Tensor> + RuntimeStateComponents<B> + RuntimeAppendStreams<B>,
     {
         let invalid =
-            |reason| Error::backend_source(super::media::MediaInputError::Geometry(reason));
+            |reason| Error::invalid_input_source(super::media::MediaInputError::Geometry(reason));
         input
             .validate_policy(&self.ingress)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let expected = self
             .partition_state
             .as_ref()
@@ -348,7 +348,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
             .spec
             .limits
             .validate_history(range.start, range.end - range.start)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         for index in 0..expected.len() {
             if state.layer(index).map_err(Error::backend)?.position() != range.start {
                 return Err(invalid("media span differs from committed target prefix"));
@@ -449,7 +449,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
                 },
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let next =
             media.with_target_input(|input| self.modules.target.begin(input, state, context))?;
         Ok(LayeredForwardState {
@@ -751,7 +751,7 @@ where
                         .spec
                         .limits
                         .validate_history(offset, input.tokens)
-                        .map_err(Error::backend_source)?;
+                        .map_err(Error::other_source)?;
                     let geometry = self.modules.target.spec.static_parameters.readout.geometry;
                     return Ok(LayeredForwardState {
                         hidden: B::Tensor::full_f32(
@@ -821,7 +821,7 @@ where
                     },
                     context,
                 )
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             let next = input
                 .with_target_input(|input| self.modules.target.begin(input, state, context))?;
             forward.target = Some(next.context);

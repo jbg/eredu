@@ -102,12 +102,10 @@ where
                 input.is_ok(),
             );
             let input = input?;
-            ready.map_err(Error::backend_source)?;
+            ready.map_err(Error::from)?;
             match input {
                 VlInput::Media(media) => vision.forward(media, context).map(|(_, rows)| rows),
-                VlInput::Projected(prompt) => {
-                    decode(mechanisms, prompt).map_err(Error::backend_source)
-                }
+                VlInput::Projected(prompt) => decode(mechanisms, prompt).map_err(Error::from),
                 VlInput::Text(_) => unreachable!("VL prefill uses a projected prompt"),
             }
         })
@@ -408,8 +406,8 @@ impl<T: Tensor> VlPrefill<T> {
         let full = prompt.prompt();
         let prefix = (|| {
             full.slice(
-                i32::try_from(position).map_err(Error::backend_source)?
-                    ..i32::try_from(end).map_err(Error::backend_source)?,
+                i32::try_from(position).map_err(Error::from)?
+                    ..i32::try_from(end).map_err(Error::from)?,
                 context,
             )
         })();

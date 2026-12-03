@@ -1194,7 +1194,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>
             state.global_layer_offset(),
             topology,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
     fn static_parameter_recipes(
         &self,
@@ -1497,14 +1497,14 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Vl
         )?;
         let ownership = if let Some(partition) = partition {
             super::PartitionLocalFoundation::from_partition(&args, partition)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             let complete = geometry.as_ref().ok_or_else(|| {
                 Error::backend("selected Qwen3-VL has no complete local geometry")
             })?;
             partition
                 .local_geometry()
                 .validate_complete_geometry(&declaration, complete)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             Some(definition.select_partition(partition)?)
         } else {
             None
@@ -1543,7 +1543,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Vl
             Some(partition) => crate::qwen::vision::VisionStaticSelection::from_parameter_bindings(
                 declaration.vision_declaration().clone(),
                 oi_kit_inference_runtime::ExecutionGroupId::new(VISION_EXECUTION_GROUP)
-                    .map_err(Error::backend_source)?,
+                    .map_err(Error::invalid_input_source)?,
                 "vision",
                 partition.parameter_bindings(),
             ),
@@ -1551,14 +1551,14 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Vl
                 declaration.vision_declaration().clone(),
             ),
         }
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let complete_widths;
         let widths = match &geometry {
             Some(geometry) => geometry.merger_widths(),
             None => {
                 complete_widths = selection
                     .unsharded_merger_intermediates()
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 &complete_widths
             }
         };
@@ -1595,11 +1595,11 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Vl
     ) -> Result<Self, Error> {
         geometry
             .validate_for(&self.args)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         if let Some(complete) = self.parallel_geometry.as_deref() {
             geometry
                 .validate_complete_geometry(&self.declaration, complete)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
         }
         if self
             .partition_geometry

@@ -261,13 +261,11 @@ pub(crate) fn resident_relative_attention(
     let mut attention = CandlePagedAttention::relative(input, geometry, queue)?;
     for pass in 0..attention.scan().passes() {
         if pass > 0 {
-            attention
-                .begin_pass(pass, queue)
-                .map_err(Error::backend_source)?;
+            attention.begin_pass(pass, queue).map_err(Error::from)?;
         }
         attention.accumulate_page(start..end, start..end, [input.keys, input.values], queue)?;
     }
-    attention.finish(queue).map_err(Error::backend_source)
+    attention.finish(queue).map_err(Error::from)
 }
 
 struct CandlePagedAttention {
@@ -355,11 +353,7 @@ impl CandlePagedAttention {
         let maximum = CandleTensor::wrap(
             crate::tensor::sink_scores(
                 sinks,
-                partial
-                    .maximum
-                    .value
-                    .dims4()
-                    .map_err(Error::backend_source)?,
+                partial.maximum.value.dims4().map_err(Error::other_source)?,
                 dtype,
             )
             .and_then(|value| value.to_dtype(compute)),
@@ -398,8 +392,7 @@ impl CandlePagedAttention {
         } else {
             crate::matmul::attention_product
         };
-        let (batch, heads, queries, _) =
-            self.queries.value.dims4().map_err(Error::backend_source)?;
+        let (batch, heads, queries, _) = self.queries.value.dims4().map_err(Error::other_source)?;
         if selected.start < page.start || selected.end > page.end || selected.is_empty() {
             return Err(Error::backend("invalid attention page slice"));
         }
@@ -504,7 +497,7 @@ impl CandlePagedAttention {
             let scores = visible.where_cond(&scores.to_dtype(compute)?, &masked)?;
             Ok((scores, visible.to_dtype(compute)?, values))
         })()
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
 
         let scalar_bytes = product_dtype.size_in_bytes();
         let per_score_bytes = scalar_bytes * if self.relative.is_some() { 8 } else { 4 };
@@ -549,7 +542,7 @@ impl CandlePagedAttention {
                     None => Ok(next),
                 }
             })()
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
             self.value = Some(next);
         } else {
             let maximum = CandleTensor::wrap(scores.max_keepdim(D::Minus1))?;
@@ -557,7 +550,7 @@ impl CandlePagedAttention {
                 .broadcast_sub(&maximum.value)
                 .and_then(|x| x.exp())
                 .and_then(|x| x.mul(&visible))
-                .map_err(Error::backend_source)?;
+                .map_err(Error::other_source)?;
             let mass = CandleTensor::wrap(weights.sum_keepdim(D::Minus1))?;
             let weighted_values = CandleTensor::wrap(if self.rounded {
                 NativeTensor::zeros(
@@ -715,7 +708,7 @@ impl oi_kit_inference_nn::BlockwiseAttentionBackend for CandleNeuralBackend {
         spec: oi_kit_inference_nn::BlockwiseAttentionSpec<'_, CandleTensor>,
         queue: &CandleContext,
     ) -> Result<Self::BlockwiseAccumulator, Error> {
-        let (_, heads, queries, _) = spec.queries.value.dims4().map_err(Error::backend_source)?;
+        let (_, heads, queries, _) = spec.queries.value.dims4().map_err(Error::other_source)?;
         if !spec.scale.is_finite()
             || spec.scale <= 0.0
             || spec.query_start < 0
@@ -779,7 +772,7 @@ impl oi_kit_inference_nn::BlockwiseAttentionBackend for CandleNeuralBackend {
                 "blockwise attention blocks must be ordered within the selected context",
             ));
         }
-        let width = i32::try_from(end - start).map_err(Error::backend_source)?;
+        let width = i32::try_from(end - start).map_err(Error::from)?;
         if keys.shape().get(2) != Some(&width) || values.shape().get(2) != Some(&width) {
             return Err(Error::backend(
                 "blockwise attention tensor length differs from its position range",
@@ -799,9 +792,6 @@ impl oi_kit_inference_nn::BlockwiseAttentionBackend for CandleNeuralBackend {
         accumulator: Self::BlockwiseAccumulator,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
-        accumulator
-            .attention
-            .finish(context)
-            .map_err(Error::backend_source)
+        accumulator.attention.finish(context).map_err(Error::from)
     }
 }

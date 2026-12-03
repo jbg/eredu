@@ -58,11 +58,11 @@ pub fn expert_realization_plan(
 ) -> Result<Option<crate::ExpertRealizationPlan<ExpertBankRealization>>, oi_kit_inference_nn::Error>
 {
     args.validate()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(args)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     }
     let Some((_, first)) = args.sparse_layers().next() else {
         return Ok(None);

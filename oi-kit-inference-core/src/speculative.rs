@@ -2472,6 +2472,22 @@ pub enum SpeculativeDriverError<E: std::error::Error + 'static> {
     },
 }
 
+impl<E: std::error::Error + oi_kit_inference_nn::ClassifiedError + 'static>
+    oi_kit_inference_nn::ClassifiedError for SpeculativeDriverError<E>
+{
+    fn failure_kind(&self) -> crate::BackendFailureKind {
+        use crate::BackendFailureKind;
+        match self {
+            Self::Backend(e) => e.failure_kind(),
+            Self::Preparation(e) => e.kind(),
+            Self::Coordination(_) => BackendFailureKind::InvalidInput,
+            Self::UnsupportedCompletionCancellation { .. } => BackendFailureKind::Unsupported,
+            Self::Generation(e) => e.failure_kind(),
+            Self::CompletionDeadline { .. } | Self::Output(_) => BackendFailureKind::Other,
+        }
+    }
+}
+
 /// Resolved speculative transaction ready for backend cache commit.
 pub struct ResolvedSpeculativeRound<S, C, R> {
     /// Tentatively advanced sampler state.

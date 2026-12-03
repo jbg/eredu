@@ -120,7 +120,7 @@ impl MlpSpec {
     /// Rejects incompatible residual geometry, equation policy and parameter references.
     pub fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
 
     /// Binds learned clipping to the declared gate, value and contraction, in allocation order.
@@ -188,7 +188,7 @@ impl BlockSpec {
         tower: &str,
         published_gguf: bool,
     ) -> Result<Self, Error> {
-        config.validate().map_err(Error::backend_source)?;
+        config.validate().map_err(Error::invalid_input_source)?;
         if layer >= config.num_hidden_layers as usize {
             return Err(Error::backend("vision block outside its declared stack"));
         }
@@ -250,7 +250,7 @@ impl BlockSpec {
             ],
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 }
@@ -330,7 +330,7 @@ pub struct StaticSpec {
 impl StaticSpec {
     /// Declares the family's pinned image parameter scope without tensor allocation.
     pub(super) fn at(config: &VisionPolicy, tower: &str) -> Result<Self, Error> {
-        config.validate().map_err(Error::backend_source)?;
+        config.validate().map_err(Error::invalid_input_source)?;
         let input = config
             .patch_size
             .checked_mul(config.patch_size)
@@ -370,7 +370,7 @@ impl StaticSpec {
                 .transpose()?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 }

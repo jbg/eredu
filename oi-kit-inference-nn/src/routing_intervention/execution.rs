@@ -100,6 +100,17 @@ pub enum RoutingExecutionError<E: std::error::Error + 'static> {
     Native(E),
 }
 
+impl From<RoutingExecutionError<Error>> for Error {
+    fn from(error: RoutingExecutionError<Error>) -> Self {
+        let kind = match &error {
+            RoutingExecutionError::Invalid(error) | RoutingExecutionError::Native(error) => {
+                error.kind()
+            }
+        };
+        Self::backend_source(kind, error)
+    }
+}
+
 /// Authoritative action/stage sequence. The caller reserves original-decision
 /// resources before entry and must not dispatch experts until this returns.
 pub fn execute_routing_intervention<M: RoutingMechanism>(

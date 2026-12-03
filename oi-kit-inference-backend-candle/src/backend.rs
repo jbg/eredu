@@ -223,7 +223,7 @@ impl NeuralBackend for CandleNeuralBackend {
             &normalized
                 .value
                 .to_dtype(dtype)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
             &weight.value,
             NativeTensor::broadcast_mul,
         ))
@@ -567,7 +567,7 @@ impl SubmissionBackend for CandleNeuralBackend {
     type Completion = EagerCompletion<Error>;
 
     fn fork_executors(executor: &CandleContext, count: usize) -> Result<Vec<CandleContext>, Error> {
-        executor.check_healthy().map_err(Error::backend_source)?;
+        executor.check_healthy().map_err(Error::from)?;
         Ok(vec![executor.clone(); count])
     }
 
@@ -575,22 +575,22 @@ impl SubmissionBackend for CandleNeuralBackend {
     where
         I: IntoIterator<Item = &'a CandleTensor>,
     {
-        executor.check_healthy().map_err(Error::backend_source)?;
+        executor.check_healthy().map_err(Error::from)?;
         let roots: Vec<_> = values.into_iter().collect();
         for value in &roots {
             executor
                 .validate_tensor_device(value)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::from)?;
         }
         if let Err(error) = executor.synchronize() {
             executor.quarantine(roots.into_iter().cloned().collect::<Vec<_>>());
-            return Err(Error::backend_source(error));
+            return Err(Error::from(error));
         }
         Ok(EagerCompletion::completed())
     }
 
     fn order_after(_: &Self::Completion, executor: &CandleContext) -> Result<(), Error> {
-        executor.check_healthy().map_err(Error::backend_source)
+        executor.check_healthy().map_err(Error::from)
     }
 
     fn retain_until_complete<T: Send + 'static>(
@@ -598,7 +598,7 @@ impl SubmissionBackend for CandleNeuralBackend {
         _: &Self::Completion,
         _: T,
     ) -> Result<(), Error> {
-        executor.check_healthy().map_err(Error::backend_source)
+        executor.check_healthy().map_err(Error::from)
     }
 }
 

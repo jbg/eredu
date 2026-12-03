@@ -1391,6 +1391,30 @@ pub enum CaptureError {
     },
 }
 
+impl oi_kit_inference_nn::ClassifiedError for CaptureError {
+    fn failure_kind(&self) -> crate::BackendFailureKind {
+        self.failure_kind()
+    }
+}
+
+impl CaptureError {
+    /// Portable classification of this capture rejection.
+    pub fn failure_kind(&self) -> crate::BackendFailureKind {
+        use crate::BackendFailureKind;
+        match self {
+            Self::Unsupported(_) => BackendFailureKind::Unsupported,
+            Self::Limit { .. } => BackendFailureKind::ResourceExhausted,
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
+impl From<CaptureError> for oi_kit_inference_nn::Error {
+    fn from(error: CaptureError) -> Self {
+        Self::backend_source(error.failure_kind(), error)
+    }
+}
+
 impl From<crate::routing::RoutedGeometryError> for CaptureError {
     fn from(error: crate::routing::RoutedGeometryError) -> Self {
         match error {
@@ -1450,7 +1474,7 @@ pub trait CaptureBackend {
     /// Backend-native tensor type; never crosses the host-record boundary.
     type Tensor;
     /// Backend transformation error.
-    type Error: std::error::Error + 'static;
+    type Error: std::error::Error + 'static + oi_kit_inference_nn::ClassifiedError;
     /// Cold full-invocation bound for one partitioned sparse fragment, including
     /// worst-case incoming routes from nonexporting source peers.
     fn estimate_partition_routed_units(

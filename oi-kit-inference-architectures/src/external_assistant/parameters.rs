@@ -38,7 +38,7 @@ impl AssistantParameterDeclarations {
                 "duplicate assistant parameter {key:?}"
             )));
         }
-        let spec = ParameterSpec::trainable(key).map_err(Error::backend_source)?;
+        let spec = ParameterSpec::trainable(key).map_err(Error::invalid_input_source)?;
         self.parameters.insert(
             key.to_owned(),
             Parameter {
@@ -91,7 +91,7 @@ impl AssistantParameterDeclarations {
             let expanded = match parameter.linear_format {
                 Some(format) => {
                     oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
-                        .map_err(Error::backend_source)?
+                        .map_err(Error::invalid_input_source)?
                 }
                 None => vec![member],
             };
@@ -142,7 +142,7 @@ impl AssistantParameterDeclarations {
     /// Rejects unresolved sharing, incompatible geometry and conflicting companion references.
     pub fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
 }
 impl DeclareLogicalParameters for AssistantParameterDeclarations {

@@ -165,7 +165,7 @@ pub(crate) fn gated_delta_scan(
             NativeTensor::from_vec(output, v.shape(), q.device())?.to_dtype(q.dtype())?,
         ))
     })();
-    let (state, output) = result.map_err(Error::backend_source)?;
+    let (state, output) = result.map_err(Error::other_source)?;
     Ok(GatedDeltaScanOutput {
         state: CandleTensor::wrap(Ok(state))?,
         output: CandleTensor::wrap(Ok(output))?,
@@ -203,9 +203,7 @@ pub(crate) fn selective_state_space_scan(
     };
     let state_width = input.input_state.dim(3);
     let read = |value: &CandleTensor| {
-        context
-            .validate_tensor_device(value)
-            .map_err(Error::backend_source)?;
+        context.validate_tensor_device(value).map_err(Error::from)?;
         value.to_f32_vec(context)
     };
     let initial = input.initial_state.map(read).transpose()?;

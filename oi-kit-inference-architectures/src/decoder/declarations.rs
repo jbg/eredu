@@ -74,7 +74,7 @@ impl DecoderDeclaration {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declaration.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         config.validate_parameter_formats(&declaration)?;
         Ok(declaration)
     }
@@ -122,7 +122,7 @@ impl DecoderDeclaration {
             block.feed_forward = parameters(layer)?;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(projected)
     }
     /// Combines common slots with family-owned placement groups.
@@ -204,7 +204,7 @@ impl DecoderDeclaration {
         let projection = DecoderLocalProjection { blocks, state };
         // Shared invocations must retain compatible projected parameter geometry.
         oi_kit_inference_nn::validate_logical_parameter_scope(&projection.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(projection)
     }
 
@@ -273,7 +273,7 @@ impl DecoderDeclaration {
         }
         projected.identity = config.architecture_fingerprint();
         oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         config.validate_parameter_formats(&projected)?;
         Ok(projected)
     }
@@ -301,7 +301,7 @@ impl DecoderDeclaration {
         component_definition(
             config,
             self.parameter_description(config, ParameterEncoding::Stored)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             self.state.clone(),
         )
     }
@@ -364,7 +364,7 @@ impl<S: oi_kit_inference_nn::DeclareLogicalParameters> ProjectionDeclarations<S>
             owners,
         };
         oi_kit_inference_nn::validate_logical_parameter_scope(&declarations.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(declarations)
     }
     /// Rejects use under a different normalized architecture or execution policy.

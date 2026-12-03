@@ -423,7 +423,7 @@ impl<M: CompressedCacheStorage> CompressedAttentionCache<M::Value> for Compresse
                 M::into_storage(state.rotary),
                 context,
             )
-            .map_err(ComputeError::backend_source)?;
+            .map_err(ComputeError::from)?;
         if self.is_paged() {
             Ok(CompressedAttentionView::Paged { appended })
         } else {
@@ -446,15 +446,15 @@ impl<M: CompressedCacheStorage> CompressedAttentionCache<M::Value> for Compresse
         context: &Queue<M>,
     ) -> Result<(), ComputeError> {
         self.restore_checkpoint(checkpoint, context)
-            .map_err(ComputeError::backend_source)
+            .map_err(ComputeError::from)
     }
 
     fn finalize(&mut self) -> Result<(), ComputeError> {
-        CompressedLatentCache::finalize(self).map_err(ComputeError::backend_source)
+        CompressedLatentCache::finalize(self).map_err(ComputeError::from)
     }
 
     fn clear(&mut self) -> Result<(), ComputeError> {
-        CompressedLatentCache::clear(self).map_err(ComputeError::backend_source)
+        CompressedLatentCache::clear(self).map_err(ComputeError::from)
     }
 }
 

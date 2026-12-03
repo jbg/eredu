@@ -14,6 +14,7 @@ description = "Backend-neutral neural computation contracts for oi-kit-inference
 workspace = true
 
 [dependencies]
+oi-kit-inference-failure.workspace = true
 oi-kit-inference-checkpoint.workspace = true
 oi-kit-inference-gguf.workspace = true
 oi-kit-inference-nn-macros.workspace = true

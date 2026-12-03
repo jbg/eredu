@@ -54,7 +54,7 @@ fn norm(
 }
 fn validate(parameters: &dyn DeclareLogicalParameters) -> Result<(), Error> {
     oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-        .map_err(Error::backend_source)
+        .map_err(Error::from)
 }
 
 fn projection_parameters(
@@ -268,7 +268,7 @@ impl AttentionSpec {
             spec.validate_for(args, layer)?;
             let owner = args
                 .attention_state_owner(layer)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             let publisher = scopes
                 .get(owner)
                 .ok_or_else(|| Error::backend("missing attention state publisher"))?;
@@ -431,7 +431,7 @@ impl AttentionSpec {
                 Vec::new(),
             )
         }
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 
     /// Owned matrices in attention-equation order; shared state contributes no local K/V slots.
@@ -466,7 +466,7 @@ impl AttentionSpec {
                 }
             },
         )
-        .map_err(Error::backend_source)?];
+        .map_err(Error::invalid_input_source)?];
         if let Some(key) = &self.key {
             let mut slots = vec![key];
             slots.extend(self.value.as_ref());
@@ -479,7 +479,7 @@ impl AttentionSpec {
                     &kv,
                     |_| MemberSharding::Partitioned { axis: 0 },
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             );
         }
         let mut norms = self.query_norm.logical_parameters()?;
@@ -494,7 +494,7 @@ impl AttentionSpec {
                 &norms,
                 |_| MemberSharding::Replicated,
             )
-            .map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
         );
         Ok(groups)
     }
@@ -622,7 +622,7 @@ pub(crate) fn validate_format_references<'a>(
                 ))
             })?;
         if let Some(format) = requested {
-            format.validate().map_err(Error::backend_source)?;
+            format.validate().map_err(Error::other_source)?;
             if declared != format {
                 return Err(Error::backend(format!(
                     "storage extension conflicts with retained encoding: {name}"
@@ -649,7 +649,7 @@ impl ParameterNamespace<'_> {
                 Error::backend("Gemma parameter reference outside its declared owner")
             })?;
         oi_kit_inference_nn::ParameterId::new(format!("{}.{local}", self.target))
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
     pub(super) fn parameter(&self, source: &ParameterSpec) -> Result<ParameterSpec, Error> {
         let mut projected = source.clone();
@@ -903,7 +903,7 @@ impl DenseSpec {
                 }
             },
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 }
 impl DeclareLogicalParameters for DenseSpec {
@@ -991,7 +991,7 @@ impl PerLayerSpec {
                 }
             },
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 }
 

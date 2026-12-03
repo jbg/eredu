@@ -101,7 +101,7 @@ impl DeclareLogicalParameters for StaticParameters {
             parameters.extend(head.logical_parameters()?);
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }

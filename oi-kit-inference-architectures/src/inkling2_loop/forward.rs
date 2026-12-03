@@ -194,9 +194,10 @@ impl PreparedDecoder {
                 selection,
                 policy: ReadPolicy::RequireBounded,
             })
-            .map_err(Error::backend_source)?;
-        let pending = B::materialize(source, context).map_err(Error::backend_source)?;
-        B::finish_materialization(pending).map_err(Error::backend_source)
+            .map_err(Error::from)?;
+        let pending =
+            B::materialize(source, context).map_err(oi_kit_inference_nn::Error::classified)?;
+        B::finish_materialization(pending).map_err(oi_kit_inference_nn::Error::classified)
     }
 
     /// Starts the family decoder from an admitted batch of input embeddings.
@@ -225,7 +226,7 @@ impl Text {
             )));
         }
         Ok(DecoderChunk {
-            schedule: self.schedule().map_err(Error::backend_source)?,
+            schedule: self.schedule().map_err(Error::other_source)?,
             residual_block_depth: self.n_layers_per_attn_res_block,
             norm_epsilon: self.rms_norm_eps,
             activation_dtype,
@@ -251,8 +252,8 @@ impl Text {
             .ok()
             .filter(|&count| count > 0 && !tokens.is_empty() && tokens.len().is_multiple_of(count))
             .ok_or_else(|| Error::backend("Inkling 2 token rows do not form a nonempty batch"))?;
-        let rows = i32::try_from(tokens.len() / batch_count).map_err(Error::backend_source)?;
-        let width = i32::try_from(self.hidden_size).map_err(Error::backend_source)?;
+        let rows = i32::try_from(tokens.len() / batch_count).map_err(Error::from)?;
+        let width = i32::try_from(self.hidden_size).map_err(Error::from)?;
         let indices = tokens
             .iter()
             .map(|&token| {
@@ -283,11 +284,11 @@ impl Text {
     ) -> Result<DecoderReadout<B>, Error> {
         let name = "model.llm.unembed.weight";
         let key = layout.parameter_key(name)?;
-        let vocabulary = i32::try_from(self.unpadded_vocab_size).map_err(Error::backend_source)?;
+        let vocabulary = i32::try_from(self.unpadded_vocab_size).map_err(Error::from)?;
         let packed = self.packed_projection_spec(
             &key,
-            i32::try_from(self.hidden_size).map_err(Error::backend_source)?,
-            i32::try_from(self.vocab_size).map_err(Error::backend_source)?,
+            i32::try_from(self.hidden_size).map_err(Error::from)?,
+            i32::try_from(self.vocab_size).map_err(Error::from)?,
         )?;
         let selection = if packed.is_some() {
             TensorSelection::Full

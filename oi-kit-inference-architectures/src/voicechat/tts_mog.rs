@@ -73,6 +73,20 @@ pub enum TtsError {
     Codec(#[from] oi_kit_inference_codec::Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for TtsError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Backend(e) => e.kind(),
+            Self::Neural(e) => e.kind(),
+            Self::Capacity { .. } => BackendFailureKind::ResourceExhausted,
+            Self::Codec(e) => e.failure_kind(),
+            Self::Transformer(e) => e.failure_kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// Independently sized MoG residual stack and low-rank output bank.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MogDimensions {

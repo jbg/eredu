@@ -33,7 +33,7 @@ impl<T: Tensor> Parameters<T> {
                 .copied()
                 .map(i32::try_from)
                 .collect::<Result<Vec<_>, _>>()
-                .map_err(Error::backend_source)?;
+                .map_err(Error::from)?;
             Ok::<_, Error>(Parameter::new(
                 slot.clone(),
                 T::unloaded_f32(&shape, context)?,

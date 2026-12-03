@@ -1588,6 +1588,16 @@ extern "C" {
     ) -> ::std::os::raw::c_int;
 }
 #[doc = " \\defgroup mlx_error Error management\n/\n/**@{"]
+pub const mlx_error_kind__MLX_ERROR_OTHER: mlx_error_kind = 0;
+pub const mlx_error_kind__MLX_ERROR_INVALID_INPUT: mlx_error_kind = 1;
+pub const mlx_error_kind__MLX_ERROR_RESOURCE_EXHAUSTED: mlx_error_kind = 2;
+pub const mlx_error_kind__MLX_ERROR_UNSUPPORTED: mlx_error_kind = 3;
+pub const mlx_error_kind__MLX_ERROR_BUSY: mlx_error_kind = 4;
+pub const mlx_error_kind__MLX_ERROR_IO: mlx_error_kind = 5;
+pub type mlx_error_kind = ::std::os::raw::c_uint;
+extern "C" {
+    pub fn mlx_current_error_kind() -> mlx_error_kind;
+}
 pub type mlx_error_handler_func = ::std::option::Option<
     unsafe extern "C" fn(msg: *const ::std::os::raw::c_char, data: *mut ::std::os::raw::c_void),
 >;

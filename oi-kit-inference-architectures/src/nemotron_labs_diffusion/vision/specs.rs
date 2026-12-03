@@ -34,7 +34,7 @@ fn norm(root: &str, width: i32, epsilon: f32) -> Result<NormalizationConstructio
 }
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
     oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
     Ok(())
 }
 fn vision(config: &FamilyConfig) -> Result<&PixtralConfig, Error> {

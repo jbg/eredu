@@ -149,10 +149,8 @@ impl HostTransferBuffer {
     #[track_caller]
     pub fn new(shape: &[i32], dtype: Dtype, policy: HostTransferPolicy) -> Result<Self> {
         let _guard = runtime_lock::enter();
-        let dim = i32::try_from(shape.len()).map_err(|_| crate::error::Exception {
-            what: "Host transfer buffer rank exceeds i32::MAX".to_string(),
-            location: std::panic::Location::caller(),
-            source: None,
+        let dim = i32::try_from(shape.len()).map_err(|_| {
+            crate::error::Exception::invalid_input("Host transfer buffer rank exceeds i32::MAX")
         })?;
         Self::try_from_op(|buffer| unsafe {
             safemlx_sys::mlx_host_transfer_buffer_new(

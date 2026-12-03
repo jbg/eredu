@@ -48,7 +48,7 @@ impl PreparedDecoder {
         let source = match experts {
             Some(experts) => Arc::new(
                 CompositeCheckpointSource::new([self.source().clone(), experts])
-                    .map_err(Error::backend_source)?,
+                    .map_err(Error::from)?,
             ),
             None => self.source().clone(),
         };
@@ -71,7 +71,7 @@ fn without_experts(
         parameters.unit_layout(),
         groups,
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     Ok(definition.project_owned_parameters(projected)?)
 }
 
@@ -147,7 +147,7 @@ fn packed_weight_member(
     let primary = ParameterMemberSpec::from_logical_declaration(&declarations[0], sharding);
     Ok(
         oi_kit_inference_runtime::expand_linear_format_parameter(&primary, &spec.format)
-            .map_err(Error::backend_source)?
+            .map_err(Error::invalid_input_source)?
             .into_iter()
             .next()
             .expect("unscaled format has one physical member"),
@@ -419,11 +419,11 @@ fn definition<'a>(
     tensors: impl IntoIterator<Item = (&'a str, &'a [usize])>,
     vision: Vec<ParameterMemberSpec>,
 ) -> Result<ComponentDefinition, Error> {
-    let schedule = text.schedule().map_err(Error::backend_source)?;
+    let schedule = text.schedule().map_err(Error::other_source)?;
     let graph = ExecutionGraph::new(vec![ExecutionGroupSpec::root(GROUP)], GROUP)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let layout = ExecutionUnitLayout::new(&graph, [schedule.logical_count()])
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let id = layout.group_id(0).expect("declared decoder group");
     let mut consumers = vec![Vec::new(); schedule.physical_count()];
     let units = schedule
@@ -463,8 +463,8 @@ fn definition<'a>(
             let spec = text
                 .packed_projection_spec(
                     name,
-                    i32::try_from(*input).map_err(Error::backend_source)?,
-                    i32::try_from(*output).map_err(Error::backend_source)?,
+                    i32::try_from(*input).map_err(Error::from)?,
+                    i32::try_from(*output).map_err(Error::from)?,
                 )?
                 .expect("declared packed projection");
             packed_weight_member(&spec, sharding)?
@@ -488,7 +488,7 @@ fn definition<'a>(
         Ok::<_, Error>(OwnedParameterGroupSpec::new(
             owner,
             ParameterGroupSpec::new(path, ParameterRole::Replicated, members)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
         ))
     };
     let mut groups = vec![
@@ -537,8 +537,8 @@ fn definition<'a>(
             .expect("grouped down projection format");
         let block_values = match down_format.encoding() {
             oi_kit_inference_checkpoint::LinearFormat::GgufIQuant { ggml_type, .. } => {
-                let (values, _) = ggml_type.block_and_bytes().map_err(Error::backend_source)?;
-                usize::try_from(values).map_err(Error::backend_source)?
+                let (values, _) = ggml_type.block_and_bytes().map_err(Error::other_source)?;
+                usize::try_from(values).map_err(Error::from)?
             }
             _ => 1,
         };
@@ -573,7 +573,7 @@ fn definition<'a>(
                 let member = ParameterMemberSpec::from_logical_declaration(declaration, sharding);
                 experts.extend(
                     oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
-                        .map_err(Error::backend_source)?,
+                        .map_err(Error::invalid_input_source)?,
                 );
             }
         }
@@ -594,7 +594,7 @@ fn definition<'a>(
         } else {
             ParameterGroupSpec::new(path, role, experts)
         }
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         groups.push(group(
             owner.clone(),
             format!("decoder.block.{block}"),
@@ -603,7 +603,7 @@ fn definition<'a>(
         groups.push(OwnedParameterGroupSpec::new(owner, expert_group));
     }
     let parameters = ArchitectureParameterDescription::from_owned(&graph, &layout, groups)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let state = text.state_layout()?;
     let partition = crate::transport::pipeline_state(0, &state);
     ComponentDefinition::new(

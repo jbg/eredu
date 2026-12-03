@@ -101,9 +101,19 @@ pub enum ComponentPreparationError {
     },
 }
 
+impl oi_kit_inference_nn::ClassifiedError for ComponentPreparationError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Source(error) => error.failure_kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 impl From<ComponentPreparationError> for oi_kit_inference_nn::Error {
     fn from(error: ComponentPreparationError) -> Self {
-        Self::backend_source(error)
+        Self::classified(error)
     }
 }
 

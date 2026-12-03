@@ -531,9 +531,9 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> MuseAssistantModule<B> 
         let (heads, head_units) = heads.into_head_parts();
         let definition = MuseAssistantDefinition::dspark(body, heads)?;
         let mut units =
-            execution::wrap_dspark_body(body_units.into_units().map_err(Error::backend_source)?);
+            execution::wrap_dspark_body(body_units.into_units().map_err(Error::other_source)?);
         units.extend(execution::wrap_dspark_heads(
-            head_units.into_units().map_err(Error::backend_source)?,
+            head_units.into_units().map_err(Error::other_source)?,
         ));
         Ok(Self::new(definition, ResidentUnitWindow::new(units)))
     }
@@ -546,9 +546,9 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> MuseAssistantModule<B> 
         let (selector, head_units) = selector.into_selector_parts();
         let definition = MuseAssistantDefinition::dflash2(body, selector)?;
         let mut units =
-            execution::wrap_dflash_body(body_units.into_units().map_err(Error::backend_source)?);
+            execution::wrap_dflash_body(body_units.into_units().map_err(Error::other_source)?);
         units.extend(execution::wrap_selector(
-            head_units.into_units().map_err(Error::backend_source)?,
+            head_units.into_units().map_err(Error::other_source)?,
         ));
         Ok(Self::new(definition, ResidentUnitWindow::new(units)))
     }

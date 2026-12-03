@@ -80,7 +80,7 @@ fn media_projector_plan(
         ),
         (
             "clip.vision.block_count",
-            i64::try_from(vision.num_hidden_layers).map_err(Error::backend_source)?,
+            i64::try_from(vision.num_hidden_layers).map_err(Error::from)?,
         ),
         (
             "clip.vision.attention.head_count",
@@ -164,7 +164,7 @@ fn media_projector_plan(
         vec![],
         CatalogPolicy::strict(),
     )
-    .map_err(Error::backend_source)
+    .map_err(Error::invalid_input_source)
 }
 
 pub(super) fn retain_projector(
@@ -179,7 +179,7 @@ pub(super) fn retain_projector(
     ),
     Error,
 > {
-    let checkpoint = Checkpoint::open(path).map_err(Error::backend_source)?;
+    let checkpoint = Checkpoint::open(path).map_err(Error::other_source)?;
     let plan = projector_plan(&checkpoint, declaration)?;
     retain_vision(checkpoint, declaration, plan, max_cached_readers, None)
 }
@@ -194,7 +194,7 @@ pub(in crate::lfm3) fn decision_projector_plan(
     if omni {
         plan.common_tensors.extend(
             crate::lfm3::audio::gguf::input_projector_tensors(checkpoint)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
         );
     }
     Ok(plan)
@@ -219,19 +219,19 @@ pub(super) fn retain_decision_projector(
     Error,
 > {
     let checkpoint = crate::lfm3::checkpoint::packed_gguf_catalog(
-        Checkpoint::open(path).map_err(Error::backend_source)?,
+        Checkpoint::open(path).map_err(Error::other_source)?,
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::other_source)?;
     let audio = audio
         .map(|declaration| {
             crate::lfm3::audio::gguf::select_input_formats(&checkpoint, declaration)
                 .map(|(declaration, _)| declaration)
-                .map_err(Error::backend_source)
+                .map_err(Error::other_source)
         })
         .transpose()?;
     let checkpoint = if let Some(declaration) = &audio {
         crate::lfm3::audio::gguf::input_projector_catalog(checkpoint, declaration)
-            .map_err(Error::backend_source)?
+            .map_err(Error::other_source)?
     } else {
         checkpoint
     };
@@ -394,7 +394,7 @@ pub(super) fn retain_backbone(
     ),
     Error,
 > {
-    let checkpoint = Checkpoint::open(path).map_err(Error::backend_source)?;
+    let checkpoint = Checkpoint::open(path).map_err(Error::other_source)?;
     if !is_released_backbone(&checkpoint) {
         return Err(Error::backend("expected an LFM3 VL GGUF backbone"));
     }
@@ -420,7 +420,7 @@ fn validate_backbone_geometry(
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
     let args = crate::lfm3::model_args_from_gguf_catalog(checkpoint, &metadata)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     if &args != declaration.args() {
         return Err(Error::backend(
             "LFM3 VL GGUF backbone differs from the supplied decoder configuration",
@@ -436,11 +436,11 @@ pub(in crate::lfm3) fn decision_backbone_plan(
 ) -> Result<GgufCheckpointPlan, Error> {
     use crate::lfm3::audio::gguf::{backbone_plan, AudioGgufEncoding};
     validate_backbone_geometry(checkpoint, declaration)?;
-    let encoding = AudioGgufEncoding::from_checkpoint(checkpoint).map_err(Error::backend_source)?;
+    let encoding = AudioGgufEncoding::from_checkpoint(checkpoint).map_err(Error::other_source)?;
     if omni && matches!(encoding, AudioGgufEncoding::Q4_0 | AudioGgufEncoding::Q4KM) {
         return Err(Error::backend("unpublished d1 Omni GGUF backbone encoding"));
     }
-    backbone_plan(declaration, encoding).map_err(Error::backend_source)
+    backbone_plan(declaration, encoding).map_err(Error::other_source)
 }
 
 pub(super) fn retain_decision_backbone(
@@ -492,14 +492,14 @@ fn retain(
 ) -> Result<SharedCheckpointSource, Error> {
     let mapping = checkpoint
         .translated_outputs(translate)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
     Ok(Arc::new(
         GgufWeightStore::builder()
             .require_prepared_decoding(prepared_cache)
             .max_cached_readers(max_cached_readers)
             .and_then(|builder| builder.add_checkpoint(checkpoint, plan, &mapping))
             .and_then(|builder| builder.build())
-            .map_err(Error::backend_source)?,
+            .map_err(Error::from)?,
     ))
 }
 
@@ -509,7 +509,10 @@ fn check_shape(
     id: &str,
     expected: &[usize],
 ) -> Result<(), Error> {
-    let actual = recipe.infer(source).map_err(Error::backend_source)?.shape;
+    let actual = recipe
+        .infer(source)
+        .map_err(Error::invalid_input_source)?
+        .shape;
     if actual != expected {
         return Err(Error::backend(format!(
             "LFM3 VL GGUF binding {id} has shape {actual:?}, expected {expected:?}"

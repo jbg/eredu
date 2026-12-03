@@ -48,18 +48,18 @@ impl MuseAssistantDefinition {
             .ok()
             .and_then(|hidden| usize::try_from(geometry.block).ok()?.checked_mul(hidden))
             .ok_or_else(|| Error::backend("assistant reduction extent overflow"))?;
-        let limits =
-            CommunicationTensorLimits::new(1, 3, elements, None).map_err(Error::backend_source)?;
+        let limits = CommunicationTensorLimits::new(1, 3, elements, None)
+            .map_err(Error::invalid_input_source)?;
         let reduction = CommunicationOperationRequirement::tensors(
             CommunicationOperation::AllReduceSum,
             self.compute_precisions.clone(),
             limits,
             true,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         CommunicationGroupRequirements::new([reduction])
             .map(Some)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 
     pub(in crate::muse::assistant) fn source_for_selected(
@@ -126,10 +126,10 @@ impl MuseAssistantDefinition {
                 .as_str()
                 .to_owned()
         }))
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let description =
             ArchitectureParameterDescription::from_owned(&graph, definition.unit_layout(), groups)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
         let layout = derive_partitioned_local_layout(&description, rank).map_err(Error::backend)?;
         // Body construction and complete binding consume the same exact selections.
         let (_, selected_body) = body_description.partition_layout().unwrap();
@@ -142,7 +142,7 @@ impl MuseAssistantDefinition {
         }
         let description = description
             .with_partition_layout(rank, layout)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         definition.placement = MuseAssistantPlacement::TensorParallel(rank);
         definition.compute_precisions = self.compute_precisions.clone();
         Ok((definition, description))

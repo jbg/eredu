@@ -259,19 +259,19 @@ where
                 .and_then(|tokens| {
                     if let Some(request) = capture {
                         let [batch, sequence] = tokens.shape() else {
-                            return Err(oi_kit_inference_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::from(
                                 oi_kit_inference_core::capture::CaptureError::Invalid(
                                     "prepared text input must have batch and sequence axes".into(),
                                 ),
                             ));
                         };
-                        let batch = u64::try_from(*batch)
-                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
-                        let sequence = u64::try_from(*sequence)
-                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                        let batch =
+                            u64::try_from(*batch).map_err(oi_kit_inference_nn::Error::from)?;
+                        let sequence =
+                            u64::try_from(*sequence).map_err(oi_kit_inference_nn::Error::from)?;
                         request
                             .validate_prefill(batch, sequence)
-                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                            .map_err(oi_kit_inference_nn::Error::from)?;
                     }
                     Ok(A::text_input(tokens, mask.as_ref()))
                 });
@@ -366,12 +366,12 @@ where
                         .resident_composite_prefill_boundaries(&self.ingress.admission, &prompt)?;
                     if !boundaries.is_empty() {
                         if prediction {
-                            return Err(oi_kit_inference_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::invalid_input_source(
                                 ChunkedPrefillContextError::Prediction,
                             ));
                         }
                         if capture.is_some() {
-                            return Err(oi_kit_inference_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::invalid_input_source(
                                 ChunkedPrefillContextError::CaptureGeometry,
                             ));
                         }
@@ -397,20 +397,20 @@ where
                         let [batch, sequence] = admitted.decoder_shape();
                         request
                             .validate_prefill(batch, sequence)
-                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                            .map_err(oi_kit_inference_nn::Error::from)?;
                     }
                     let tokens = usize::try_from(admitted.decoder_positions())
-                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::from)?;
                     let chunk_tokens =
                         A::prefill_chunk_limit(admitted)?.filter(|&limit| limit < tokens);
                     if chunk_tokens.is_some() {
                         if prediction {
-                            return Err(oi_kit_inference_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::invalid_input_source(
                                 ChunkedPrefillContextError::Prediction,
                             ));
                         }
                         if capture.is_some() {
-                            return Err(oi_kit_inference_nn::Error::backend_source(
+                            return Err(oi_kit_inference_nn::Error::invalid_input_source(
                                 ChunkedPrefillContextError::CaptureGeometry,
                             ));
                         }

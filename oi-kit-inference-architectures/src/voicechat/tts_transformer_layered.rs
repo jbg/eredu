@@ -64,6 +64,17 @@ pub enum TransformerError {
     Backend(#[from] BackendFailure),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for TransformerError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Backend(e) => e.kind(),
+            Self::Compute(e) => e.kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// One independently leased transformer block or final hidden normalization.
 #[derive(Parameterized)]
 #[parameterized(tensor = "B::Tensor")]

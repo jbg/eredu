@@ -32,7 +32,7 @@ impl DeclareLogicalParameters for HyperBlockSpec {
         let mut parameters = self.attention.logical_parameters()?;
         parameters.extend(self.feed_forward.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -105,7 +105,7 @@ impl DeclareLogicalParameters for PredictionSpec {
         parameters.extend(self.output_norm.logical_parameters()?);
         parameters.extend(self.hyper_head.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -154,7 +154,7 @@ impl DeclareLogicalParameters for DsparkSpec {
         parameters.extend(self.markov_output.logical_parameters()?);
         parameters.extend(self.confidence_head.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -260,7 +260,7 @@ impl DeclareLogicalParameters for CompressorSpec {
         )?);
         parameters.extend(self.normalization.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -313,7 +313,7 @@ impl DeclareLogicalParameters for IndexerSpec {
         parameters.extend(self.weights.logical_parameters()?);
         parameters.extend(self.compressor.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -411,7 +411,7 @@ impl DeclareLogicalParameters for AttentionSpec {
             parameters.extend(indexer.logical_parameters()?);
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -536,8 +536,7 @@ pub(super) fn declare_block_normalizations(
     ];
     let mut parameters = specs[0].logical_parameters()?;
     parameters.extend(specs[1].logical_parameters()?);
-    oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-        .map_err(Error::backend_source)?;
+    oi_kit_inference_nn::validate_logical_parameter_topology(&parameters).map_err(Error::from)?;
     Ok(specs)
 }
 
@@ -574,7 +573,7 @@ impl DeclareLogicalParameters for MoeSpec {
             parameters.extend(table.logical_parameters()?);
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }

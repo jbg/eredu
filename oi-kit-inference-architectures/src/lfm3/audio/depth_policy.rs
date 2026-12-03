@@ -220,13 +220,13 @@ fn invocations(d: &DepthDeclaration) -> Result<ExecutionUnitAddressMap, Error> {
         ],
         feedback,
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     let trunk = d.blocks.len() + 2;
     let books = d.codebooks.len();
-    let owners =
-        ExecutionUnitLayout::new(&graph, [trunk + books, 1]).map_err(Error::backend_source)?;
-    let calls =
-        ExecutionUnitLayout::new(&graph, [trunk + 2 * books, 1]).map_err(Error::backend_source)?;
+    let owners = ExecutionUnitLayout::new(&graph, [trunk + books, 1])
+        .map_err(Error::invalid_input_source)?;
+    let calls = ExecutionUnitLayout::new(&graph, [trunk + 2 * books, 1])
+        .map_err(Error::invalid_input_source)?;
     let order = (trunk..trunk + books)
         .chain(0..trunk)
         .chain(trunk..trunk + books + 1);
@@ -239,7 +239,7 @@ fn invocations(d: &DepthDeclaration) -> Result<ExecutionUnitAddressMap, Error> {
             )
         }),
     )
-    .map_err(Error::backend_source)
+    .map_err(Error::other_source)
 }
 
 /// Exact sources and shared codebook ownership for the speech output policy.
@@ -366,12 +366,12 @@ where
         .acquire(ordinal, address, |ctx| DepthModule::new(d, unit, ctx))
         .map_err(|error| match error {
             LayerwiseAcquireError::Architecture(error) => error,
-            LayerwiseAcquireError::Policy(error) => Error::backend_source(error),
+            LayerwiseAcquireError::Policy(error) => Into::into(error),
         })?;
     let output = module.apply(d, &operation, context)?;
     execution
         .complete(&output, iter::empty(), operation.roots())
-        .map_err(Error::backend_source)?;
+        .map_err(Into::into)?;
     Ok(output)
 }
 
@@ -396,8 +396,8 @@ where
         let books = d.codebooks.len();
         // Bounded policies consume the retained transfer sequence in order.
         let retain_score_traversal = !self.policy.resident_parameters_available();
-        let mut execution = LayerwisePolicyForward::begin(&mut self.policy, hidden, context)
-            .map_err(Error::backend_source)?;
+        let mut execution =
+            LayerwisePolicyForward::begin(&mut self.policy, hidden, context).map_err(Into::into)?;
         let output = scores::<B>(
             d,
             hidden,
@@ -422,7 +422,7 @@ where
                 )
             },
         )?;
-        execution.finish(&output).map_err(Error::backend_source)?;
+        execution.finish(&output).map_err(Into::into)?;
         Ok(output)
     }
 
@@ -437,8 +437,8 @@ where
             .enumerate()
             .last()
             .expect("declared feedback invocation");
-        let mut execution = LayerwisePolicyForward::begin(&mut self.policy, codes, context)
-            .map_err(Error::backend_source)?;
+        let mut execution =
+            LayerwisePolicyForward::begin(&mut self.policy, codes, context).map_err(Into::into)?;
         let output = invoke(
             &self.declaration,
             &mut execution,
@@ -448,7 +448,7 @@ where
             Operation::Feedback(codes),
             context,
         )?;
-        execution.finish(&output).map_err(Error::backend_source)?;
+        execution.finish(&output).map_err(Into::into)?;
         Ok(output)
     }
 }

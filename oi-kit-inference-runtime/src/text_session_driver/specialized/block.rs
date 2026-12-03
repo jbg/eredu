@@ -194,7 +194,7 @@ where
             if let Some(policy) = shared_policy {
                 state.decoding.refinement_policy = policy
                     .diffusion_policy(state.temperature)
-                    .map_err(NeuralError::backend_source)?;
+                    .map_err(NeuralError::invalid_input_source)?;
             }
         }
 
@@ -358,7 +358,7 @@ where
                         .transpose()?;
                     let progress = block
                         .accept_context(scores.as_ref(), context)
-                        .map_err(NeuralError::backend_source)?;
+                        .map_err(NeuralError::other_source)?;
                     TextOperationOutput::Progress {
                         pending: PendingTextInput::Continue,
                         progress,
@@ -385,7 +385,7 @@ where
                     }
                     let mut progress = block
                         .accept_refinement(&scores, context)
-                        .map_err(NeuralError::backend_source)?;
+                        .map_err(NeuralError::other_source)?;
                     if state.draft_events {
                         let draft = block
                             .refinement()
@@ -406,7 +406,7 @@ where
                     })?;
                     let finalized = block
                         .commit_candidate(decision.filter(), context)
-                        .map_err(NeuralError::backend_source)?;
+                        .map_err(NeuralError::other_source)?;
                     if shared_policy.is_some() {
                         let token = B::BlockSampling::token_id(&finalized.token, context)?;
                         SpeculativeSampler::<B::BlockSampling>::commit_token(

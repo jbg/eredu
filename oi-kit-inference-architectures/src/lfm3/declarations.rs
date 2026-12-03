@@ -45,21 +45,21 @@ impl MixerParameters {
                 spec.projection.geometry.key_value_heads(),
                 spec.projection.geometry.key_dimensions(),
             )
-            .map_err(Error::backend_source),
+            .map_err(Error::invalid_input_source),
             Self::Convolution(spec) => {
                 let history = spec.convolution.history_len()?;
                 if history == 0 {
                     return Ok(LayerCachePolicy::NoState);
                 }
-                let fixed = |n| D::fixed(n).map_err(Error::backend_source);
+                let fixed = |n| D::fixed(n).map_err(Error::invalid_input_source);
                 LayerCachePolicy::fixed_only(vec![StateTensorPolicy::new(
                     StateTensorRole::Convolution { slot: 0 },
                     vec![D::Batch, fixed(history)?, fixed(spec.convolution.channels)?],
                     StateTensorDtype::Floating,
                     MutableStateResidency::AlwaysDeviceMutable,
                 )
-                .map_err(Error::backend_source)?])
-                .map_err(Error::backend_source)
+                .map_err(Error::invalid_input_source)?])
+                .map_err(Error::invalid_input_source)
             }
         }
     }
@@ -197,7 +197,7 @@ impl BlockParameters {
             }
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(self)
     }
     fn with_formats(self, args: &ModelArgs) -> Result<Self, Error> {
@@ -296,7 +296,7 @@ impl Declaration {
         decision: bool,
         eight_lane_rms: bool,
     ) -> Result<Self, Error> {
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         let mut statics = super::static_spec(&args).construction_specs()?;
         if eight_lane_rms {
             let mut norm = statics.normalization_spec().clone();
@@ -347,16 +347,16 @@ impl Declaration {
     ) -> Result<Self, Error> {
         let parameters =
             super::parallel::parameter_description_from_scopes(&args, &statics, &blocks)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
         let policies = blocks
             .iter()
             .map(|block| block.mixer.state_policy())
             .collect::<Result<Vec<_>, _>>()?;
         let state = oi_kit_inference_runtime::StateLayout::new(
             oi_kit_inference_core::LayerSchedule::new(blocks.len(), policies)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let definition = Arc::new(super::partitioned::component_definition(parameters, state)?);
         let scope = Self {
             args,
@@ -365,7 +365,7 @@ impl Declaration {
             definition,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let formats = scope
             .args
             .quantized_weight_configs
@@ -410,9 +410,9 @@ impl Declaration {
             .collect::<Result<Vec<_>, _>>()?;
         oi_kit_inference_runtime::StateLayout::new(
             oi_kit_inference_core::LayerSchedule::new(self.blocks.len(), policies)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 
     /// Dense LFM3 has no routed observation sites.
@@ -439,7 +439,7 @@ impl Declaration {
             a.quantized_weight_configs = None;
             a
         }
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         if logical(args.clone()) != logical(self.args.clone()) {
             return Err(Error::backend(
                 "LFM3 format projection changes retained architecture policy",

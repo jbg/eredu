@@ -48,7 +48,7 @@ impl<'a, T: Tensor> AudioPrompt<'a, T> {
         output: Option<&'a T>,
         context: &T::Context,
     ) -> Result<Self, Error> {
-        let length = i32::try_from(tokens.len()).map_err(Error::backend_source)?;
+        let length = i32::try_from(tokens.len()).map_err(Error::from)?;
         if length <= 0 || width <= 0 || identities.input == identities.output {
             return Err(Error::backend("invalid LFM3 Audio prompt geometry"));
         }

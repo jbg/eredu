@@ -18,7 +18,7 @@ pub fn project_text_parameters(
 ) -> Result<std::sync::Arc<ComponentDefinition>, Error> {
     validate_text_identity(definition)?;
     let parameters =
-        super::parallel::parameter_description(config).map_err(Error::backend_source)?;
+        super::parallel::parameter_description(config).map_err(Error::invalid_input_source)?;
     definition
         .project_parameters(parameters)
         .map_err(Error::from)
@@ -40,7 +40,7 @@ pub(crate) fn text_from_composite(
 ) -> Result<std::sync::Arc<ComponentDefinition>, Error> {
     let graph =
         oi_kit_inference_runtime::ExecutionGraph::chain([decoder::TEXT_DECODER_EXECUTION_GROUP])
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
     definition
         .project_groups(TEXT_COMPONENT_ID, graph, ["embedding", "norm", "output"])
         .map(std::sync::Arc::new)
@@ -112,7 +112,7 @@ fn complete_state(
         Some(geometry) => {
             geometry
                 .validate_with_declaration(config, config.text_declaration().as_ref())
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             Ok(geometry.state_layout().clone())
         }
         None => Ok(config.text_declaration().state_layout().clone()),
@@ -142,7 +142,7 @@ fn build(
     } else {
         super::parallel::parameter_description(config)
     }
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     let parameters = match retained {
         Some(parameters) => {
             if parameters.graph() != canonical.graph()
@@ -268,8 +268,8 @@ pub fn project_composite_parameters(
     definition: &std::sync::Arc<ComponentDefinition>,
 ) -> Result<std::sync::Arc<ComponentDefinition>, Error> {
     validate_composite_identity(definition)?;
-    let parameters =
-        super::parallel::composite_parameter_description(config).map_err(Error::backend_source)?;
+    let parameters = super::parallel::composite_parameter_description(config)
+        .map_err(Error::invalid_input_source)?;
     definition
         .project_parameters(parameters)
         .map_err(Error::from)
@@ -295,7 +295,8 @@ pub(crate) fn select_composite(
     config.validate_config()?;
     validate_composite_identity(&definition)?;
     definition.validate_parameter_topology(
-        &super::parallel::composite_parameter_description(config).map_err(Error::backend_source)?,
+        &super::parallel::composite_parameter_description(config)
+            .map_err(Error::invalid_input_source)?,
     )?;
     if definition
         .parameters()

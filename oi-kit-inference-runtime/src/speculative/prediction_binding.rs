@@ -426,7 +426,7 @@ where
             let roots = invocation.retained_values().cloned().collect();
             (invocation.into_outcome(), roots)
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)?
+        .map_err(oi_kit_inference_nn::Error::classified)?
     }
 
     /// Invokes a unit with a distinct shared parameter owner. Both reservations

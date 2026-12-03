@@ -2697,7 +2697,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Co
             state.global_layer_offset(),
             topology,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
     fn build_unit(
         &self,

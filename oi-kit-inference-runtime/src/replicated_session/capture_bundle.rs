@@ -424,7 +424,7 @@ where
             let input = input?;
             let (bundle, rank) = placements
                 .capture(&paths, input.admitted().decoder_shape())
-                .map_err(Error::backend_source)?;
+                .map_err(Error::from)?;
             validate_target_capture_paths(&paths)?;
             if bundle.as_ref().is_some_and(|plan| {
                 plan.slots().len() != paths.len()

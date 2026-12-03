@@ -43,6 +43,20 @@ pub(super) enum GeneratedFailure<E: std::error::Error + 'static> {
     Admission(CaptureError),
 }
 
+impl<E: std::error::Error + oi_kit_inference_nn::ClassifiedError + 'static>
+    oi_kit_inference_nn::ClassifiedError for GeneratedFailure<E>
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Backend(e) => e.failure_kind(),
+            Self::Admission(e) => e.failure_kind(),
+            Self::Geometry | Self::Precision => BackendFailureKind::InvalidInput,
+            Self::Generation => BackendFailureKind::Other,
+        }
+    }
+}
+
 pub(super) struct GeneratedCapture<'a, B: CaptureBackend + ?Sized> {
     backend: &'a mut B,
     generate: &'a mut dyn FnMut() -> Result<B::Tensor, GeneratedFailure<B::Error>>,

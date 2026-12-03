@@ -164,6 +164,21 @@ pub enum RowLookupError {
     #[error(transparent)]
     Tensor(#[from] oi_kit_inference_nn::Error),
 }
+
+impl From<RowLookupError> for oi_kit_inference_nn::Error {
+    fn from(error: RowLookupError) -> Self {
+        use oi_kit_inference_nn::BackendFailureKind;
+        let kind = match &error {
+            RowLookupError::Tensor(e) => e.kind(),
+            RowLookupError::Backend(e) => e.kind(),
+            RowLookupError::Budget { .. } => BackendFailureKind::ResourceExhausted,
+            RowLookupError::ParallelPeerFailure => BackendFailureKind::Other,
+            _ => BackendFailureKind::InvalidInput,
+        };
+        Self::backend_source(kind, error)
+    }
+}
+
 impl RowLookupError {
     fn bank(error: impl std::error::Error + Send + Sync + 'static) -> Self {
         Self::Backend(

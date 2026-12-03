@@ -129,6 +129,23 @@ pub enum CheckpointMaterializationError {
     },
 }
 
+impl oi_kit_inference_nn::ClassifiedError for CheckpointMaterializationError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Store(e) => e.failure_kind(),
+            Self::UnsupportedStoredDtype { .. } => BackendFailureKind::Unsupported,
+            Self::StatePoisoned => BackendFailureKind::InvalidSession,
+            Self::InvalidEncodedTensor { .. } | Self::ArithmeticOverflow { .. } => {
+                BackendFailureKind::InvalidInput
+            }
+            Self::Mlx { source, .. } => source.failure_kind(),
+            Self::MlxConversion { source, .. } => source.failure_kind(),
+            Self::GgufConversion { .. } => BackendFailureKind::Other,
+        }
+    }
+}
+
 #[derive(Debug)]
 struct CachedGgufGroup {
     arrays: Vec<(String, Array)>,

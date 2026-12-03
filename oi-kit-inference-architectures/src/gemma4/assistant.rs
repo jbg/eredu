@@ -95,8 +95,7 @@ impl AssistantDefinition {
         if let Some(scope) = &source_per_layer {
             declared.extend(scope.logical_parameters()?);
         }
-        oi_kit_inference_nn::validate_logical_parameter_topology(&declared)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&declared).map_err(Error::from)?;
         // Alias normalization is a family source rule; the shared resolver owns
         // matrix eligibility, encoding equality and sharing validation.
         let references = config

@@ -40,7 +40,7 @@ pub fn expert_bank_spec(
     config: &HybridConfig,
     layer: usize,
 ) -> Result<GroupedGatedProductSpec, Error> {
-    config.validate().map_err(Error::backend_source)?;
+    config.validate().map_err(Error::invalid_input_source)?;
     let (schedule, _, layout) = super::parameters::execution_schedule(config)?;
     expert_bank_in_schedule(config, &schedule, &layout, layer)
 }
@@ -104,7 +104,7 @@ fn expert_bank_spec_at(
 pub(crate) fn expert_bank_specs(
     config: &HybridConfig,
 ) -> Result<std::collections::BTreeMap<usize, GroupedGatedProductSpec>, Error> {
-    config.validate().map_err(Error::backend_source)?;
+    config.validate().map_err(Error::invalid_input_source)?;
     if !config.is_moe() {
         return Ok(std::collections::BTreeMap::new());
     }
@@ -733,7 +733,7 @@ impl AttentionParameters {
             heads.key_value_heads(),
             heads.key_dimensions(),
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 }
 
@@ -758,7 +758,7 @@ impl oi_kit_inference_nn::DeclareLogicalParameters for AttentionParameters {
         parameters.extend(self.query_norm.logical_parameters()?);
         parameters.extend(self.key_norm.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }

@@ -17,8 +17,7 @@ pub struct LowRankProjectionSpec {
 impl LowRankProjectionSpec {
     /// Rejects incompatible geometry, identities and sharing before backend allocation.
     pub fn validate(&self) -> Result<(), Error> {
-        crate::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+        crate::validate_logical_parameter_topology(&self.logical_parameters()?).map_err(Error::from)
     }
 }
 impl DeclareLogicalParameters for LowRankProjectionSpec {

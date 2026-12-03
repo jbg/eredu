@@ -13,6 +13,27 @@ pub enum RoutedBankProviderError<E> {
     Provider(#[source] E),
 }
 
+impl<E: oi_kit_inference_nn::ClassifiedError> oi_kit_inference_nn::ClassifiedError
+    for RoutedBankProviderError<E>
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Missing(_) => BackendFailureKind::InvalidInput,
+            Self::Provider(e) => e.failure_kind(),
+        }
+    }
+}
+
+impl<E> From<RoutedBankProviderError<E>> for oi_kit_inference_nn::Error
+where
+    E: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn from(error: RoutedBankProviderError<E>) -> Self {
+        Self::classified(error)
+    }
+}
+
 /// Independently identified providers may share a bounded residency pool.
 #[derive(Debug)]
 pub struct RoutedBankProviders<P> {
@@ -146,7 +167,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>> ParameterProvider<B>
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::from)?
             .forward_compact_grouped_uncombined(resident, request, context)
     }
 
@@ -157,7 +178,7 @@ impl<B: GroupedNeuralBackend, P: ParameterProvider<B>> ParameterProvider<B>
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::from)?
             .forward_grouped_uncombined(resident, request, context)
     }
 
@@ -213,7 +234,7 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B>>
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::from)?
             .forward_compact_grouped_uncombined_tensor_parallel(resident, request, parts, context)
     }
 
@@ -225,7 +246,7 @@ impl<B: GroupedNeuralBackend, P: TensorParallelParameterProvider<B>>
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
         self.selected::<P::Error>(request.bank)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::from)?
             .forward_grouped_uncombined_tensor_parallel(resident, request, parts, context)
     }
 

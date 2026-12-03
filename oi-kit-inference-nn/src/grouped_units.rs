@@ -100,13 +100,13 @@ impl<T: Tensor> GroupedUnitBatch<'_, T> {
         let replacement = observer.intervene(self)?;
         let effective = replacement.as_ref().unwrap_or(self.values);
         if effective.shape() != self.values.shape() {
-            return Err(Error::backend_source(GroupedUnitError::ReplacementShape {
+            return Err(Error::from(GroupedUnitError::ReplacementShape {
                 expected: self.values.shape().to_vec(),
                 actual: effective.shape().to_vec(),
             }));
         }
         if !same_dtype(self.values, effective) {
-            return Err(Error::backend_source(GroupedUnitError::ReplacementDtype));
+            return Err(Error::from(GroupedUnitError::ReplacementDtype));
         }
         observer.observe_effective(&self.with_values(effective))?;
         Ok(replacement.unwrap_or_else(|| self.values.clone()))

@@ -82,7 +82,7 @@ where
     ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
         self.runtime
             .forward_with_observer(input, state, self.executor.borrow(), observer)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn execute_routed_with_capture<F>(
@@ -109,7 +109,7 @@ where
                 observer,
             )
             .map(|(scores, forward)| (scores, A::prediction_target_capture(&forward).cloned()))
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn execute_parallel(
@@ -123,7 +123,7 @@ where
     {
         self.runtime
             .forward_parallel(input, state, parallel, self.executor.borrow())
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn state_layout(&self) -> &StateLayout {

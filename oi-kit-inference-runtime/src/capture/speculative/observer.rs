@@ -156,7 +156,7 @@ pub(super) fn retain_sparse<E: std::error::Error + 'static>(
             None => SpeculativeControlError::backend(std::sync::Arc::clone(&shared)),
         });
     }
-    oi_kit_inference_nn::Error::backend_source(shared)
+    oi_kit_inference_nn::Error::backend_source(shared.kind(), shared)
 }
 
 // Transparent error domains can skip inner variants in Error::source. Follow
@@ -222,9 +222,9 @@ mod tests {
         };
         let signal = retain_sparse::<std::io::Error>(
             &failure,
-            oi_kit_inference_nn::Error::backend_source(
-                CaptureExecutionError::<std::io::Error>::Admission(limit.clone()),
-            ),
+            oi_kit_inference_nn::Error::from(CaptureExecutionError::<std::io::Error>::Admission(
+                limit.clone(),
+            )),
         );
         assert!(
             matches!(failure.borrow_mut().take(), Some(SpeculativeControlError::Capture(actual)) if actual == limit)
@@ -246,10 +246,8 @@ mod tests {
                 },
             ),
         ] {
-            let partition = retain_sparse::<std::io::Error>(
-                &failure,
-                oi_kit_inference_nn::Error::backend_source(error),
-            );
+            let partition =
+                retain_sparse::<std::io::Error>(&failure, oi_kit_inference_nn::Error::from(error));
             assert!(
                 matches!(failure.borrow_mut().take(), Some(SpeculativeControlError::Capture(actual)) if actual == limit)
             );
@@ -258,7 +256,7 @@ mod tests {
         assert!(signal.source().is_some());
         let signal = retain_sparse::<std::io::Error>(
             &failure,
-            oi_kit_inference_nn::Error::backend_source(CaptureExecutionError::Backend(
+            oi_kit_inference_nn::Error::from(CaptureExecutionError::Backend(
                 std::io::Error::other("native sparse failure"),
             )),
         );

@@ -290,13 +290,13 @@ pub fn cap_image(
         image.width(),
         image.height(),
     )
-    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     let resized =
         oi_kit_inference_media::image::resize_rgb8_antialiased_bicubic(view, width, height)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     Ok(
         oi_kit_inference_core::RgbImage::new(resized.pixels().to_vec(), width, height)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?,
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?,
     )
 }
 
@@ -975,9 +975,8 @@ impl<'a, T: oi_kit_inference_nn::Tensor> DecisionPrompt<'a, T> {
             .copied()
             .map(i32::try_from)
             .collect::<Result<Vec<_>, _>>()
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
-        let length =
-            i32::try_from(tokens.len()).map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::from)?;
+        let length = i32::try_from(tokens.len()).map_err(oi_kit_inference_nn::Error::from)?;
         let state_len = packed.state_len as i32;
         let question_ends = packed.question_ends.iter().map(|&end| end as i32).collect();
         Ok(Self {

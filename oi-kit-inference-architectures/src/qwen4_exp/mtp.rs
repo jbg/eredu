@@ -89,7 +89,7 @@ impl PredictionFusionSpec {
             linear.format.validate_for_weight(&linear.weight)?;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
 }
 impl DeclareLogicalParameters for PredictionFusionSpec {

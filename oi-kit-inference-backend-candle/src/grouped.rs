@@ -166,7 +166,7 @@ impl CandleSelector {
         let wide = projected
             .value
             .to_dtype(DType::F32)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let scores = if crate::float_cpu::applies(&wide) {
             crate::float_cpu::softmax(&wide)
         } else {
@@ -369,7 +369,7 @@ impl GroupSelectionOperator<CandleTensor> for CandleSelector {
             input,
             control,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::from)
     }
 
     fn select(
@@ -552,7 +552,7 @@ impl GroupGeometry {
         let shape = input.value.dims();
         let ids = &selections.group_indices().value;
         let coefficients = &selections.coefficients().value;
-        let (tokens, slots) = ids.dims2().map_err(Error::backend_source)?;
+        let (tokens, slots) = ids.dims2().map_err(Error::other_source)?;
         if shape.len() < 2
             || shape.last() != Some(&input_width)
             || tokens != input.value.elem_count() / input_width
@@ -577,13 +577,13 @@ impl GroupGeometry {
         let input_rows = input
             .value
             .reshape((tokens, input_width))
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let activated = |group, routes: &[usize]| {
             let rows = routes
                 .iter()
                 .map(|slot| u32::try_from(slot / slots))
                 .collect::<Result<Vec<_>, _>>()
-                .map_err(Error::backend_source)?;
+                .map_err(Error::from)?;
             let rows = CandleTensor::wrap(
                 NativeTensor::new(rows, &context.device)
                     .and_then(|indices| input_rows.index_select(&indices, 0)),
@@ -611,8 +611,8 @@ impl GroupGeometry {
                     .into_iter()
                     .map(i32::try_from)
                     .collect::<Result<Vec<_>, _>>()
-                    .map_err(Error::backend_source)?;
-                let count = i32::try_from(indices.len()).map_err(Error::backend_source)?;
+                    .map_err(Error::from)?;
+                let count = i32::try_from(indices.len()).map_err(Error::from)?;
                 CandleTensor::from_i32_slice(&indices, &[count], context)
             };
             let token_indices = indices(route_order.iter().map(|slot| slot / slots).collect())?;
@@ -621,7 +621,7 @@ impl GroupGeometry {
                     .iter()
                     .map(|slot| ids[*slot])
                     .collect::<Vec<_>>(),
-                &[i32::try_from(route_order.len()).map_err(Error::backend_source)?],
+                &[i32::try_from(route_order.len()).map_err(Error::from)?],
                 context,
             )?;
             let selection_indices = indices(route_order)?;
@@ -828,7 +828,7 @@ impl GroupedGatedProductOperator<CandleTensor> for CandleGatedProductGroups {
         selections: &GroupSelection<CandleTensor>,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
-        let (tokens, slots, width) = outputs.value.dims3().map_err(Error::backend_source)?;
+        let (tokens, slots, width) = outputs.value.dims3().map_err(Error::other_source)?;
         let ids = selections.group_indices().to_i32_vec(context)?;
         if slots == 0
             || width != self.spec.output_dimensions() as usize
@@ -875,7 +875,7 @@ impl GroupedLinearOperator<CandleTensor> for CandleLinearGroups {
         selections: &GroupSelection<CandleTensor>,
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
-        let (tokens, _) = input.value.dims2().map_err(Error::backend_source)?;
+        let (tokens, _) = input.value.dims2().map_err(Error::other_source)?;
         let geometry = GroupGeometry {
             input: self.spec.input_dimensions() as usize,
             output: self.spec.output_dimensions() as usize,
@@ -1144,7 +1144,7 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
             .hidden()
             .value
             .dim(candle_core::D::Minus1)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let tokens = input.hidden().value.elem_count() / width;
         let hidden = CandleTensor::wrap(input.hidden().value.reshape((tokens, width)))?;
         let logits = CandleTensor::linear(&hidden, input.weight(), None, context)?;
@@ -1220,7 +1220,7 @@ impl GroupedNeuralBackend for CandleNeuralBackend {
                         dtype
                     })
                 })
-                .map_err(Error::backend_source)?;
+                .map_err(Error::other_source)?;
         Ok(JointGroupSelection::new(
             ids,
             CandleTensor::wrap(coefficients.narrow(1, 0, slots))?,

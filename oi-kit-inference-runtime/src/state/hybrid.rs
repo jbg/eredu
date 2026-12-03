@@ -70,6 +70,20 @@ pub enum HybridStateError {
     Backend(#[from] BackendFailure),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for HybridStateError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Attention(e) => e.failure_kind(),
+            Self::Cache(e) => e.failure_kind(),
+            Self::StreamBinding(e) => e.failure_kind(),
+            Self::Streams(e) => e.failure_kind(),
+            Self::Backend(e) => e.kind(),
+            Self::Invalid(_) | Self::Layout(_) => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 fn invalid(detail: impl Into<String>) -> HybridStateError {
     HybridStateError::Invalid(detail.into())
 }

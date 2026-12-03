@@ -77,6 +77,18 @@ pub enum ChannelError {
     Neural(#[from] oi_kit_inference_nn::Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for ChannelError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Backend(e) => e.kind(),
+            Self::Neural(e) => e.kind(),
+            Self::PromptCapacity { .. } => BackendFailureKind::ResourceExhausted,
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// Explicit repetition and allocation limit for an already tokenized system prompt.
 #[derive(Debug, Clone, Copy)]
 pub struct PromptPolicy {

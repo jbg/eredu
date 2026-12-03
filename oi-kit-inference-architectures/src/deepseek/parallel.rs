@@ -1387,9 +1387,9 @@ pub fn v3_parameter_description(
     args: &V3Args,
 ) -> Result<ArchitectureParameterDescription, oi_kit_inference_nn::Error> {
     args.validate()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     super::v3::state_layout(args)?;
-    v3_parameters(args).map_err(oi_kit_inference_nn::Error::backend_source)
+    v3_parameters(args).map_err(oi_kit_inference_nn::Error::invalid_input_source)
 }
 
 pub(super) fn v3_parameters(
@@ -1410,8 +1410,8 @@ pub fn v4_parameter_description(
     args: &V4Args,
 ) -> Result<ArchitectureParameterDescription, oi_kit_inference_nn::Error> {
     args.validate()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
-    v4_parameters(args).map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
+    v4_parameters(args).map_err(oi_kit_inference_nn::Error::invalid_input_source)
 }
 
 pub(super) fn v4_parameters(

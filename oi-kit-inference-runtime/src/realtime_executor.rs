@@ -839,6 +839,11 @@ mod tests {
     #[derive(Debug, Clone, Copy, thiserror::Error)]
     #[error("test mechanism failed")]
     struct MechanismError;
+    impl oi_kit_inference_nn::ClassifiedError for MechanismError {
+        fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+            oi_kit_inference_nn::BackendFailureKind::Other
+        }
+    }
 
     #[derive(Default)]
     struct Mechanisms {

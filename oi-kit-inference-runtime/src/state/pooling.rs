@@ -45,6 +45,22 @@ pub enum PoolingStateError {
     Compute(#[from] ComputeError),
 }
 
+impl From<PoolingStateError> for oi_kit_inference_nn::Error {
+    fn from(error: PoolingStateError) -> Self {
+        use oi_kit_inference_nn::BackendFailureKind;
+        let kind = match &error {
+            PoolingStateError::Backend(e) => e.kind(),
+            PoolingStateError::Compute(e) => e.kind(),
+            PoolingStateError::Cache(e) => e.failure_kind(),
+            PoolingStateError::Invalid(_) => BackendFailureKind::InvalidInput,
+            PoolingStateError::Local(error) => {
+                oi_kit_inference_nn::ClassifiedError::failure_kind(error)
+            }
+        };
+        Self::backend_source(kind, error)
+    }
+}
+
 pub(crate) fn invalid(detail: impl Into<String>) -> PoolingStateError {
     PoolingStateError::Invalid(detail.into())
 }
@@ -907,14 +923,14 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
             1
         };
         let values = M::zeroed_cache_tensor(&[batch, 1, tokens, value_width], &keys, stream)
-            .map_err(ComputeError::backend_source)?;
+            .map_err(ComputeError::from)?;
         let (keys, _) = match self.local_mut() {
             KeyValueLayerState::Device(cache) => cache
                 .update_and_fetch(keys, values, stream)
-                .map_err(ComputeError::backend_source)?,
+                .map_err(ComputeError::from)?,
             KeyValueLayerState::Paged(cache) => cache
                 .update_and_fetch(keys, values, stream)
-                .map_err(ComputeError::backend_source)?,
+                .map_err(ComputeError::from)?,
             KeyValueLayerState::Stateless => {
                 return Err(ComputeError::backend("local pooling cache has no state"))
             }
@@ -938,7 +954,7 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
             offset,
             window,
         )?;
-        M::local_visibility(geometry, stream).map_err(ComputeError::backend_source)
+        M::local_visibility(geometry, stream).map_err(ComputeError::from)
     }
 
     fn accumulate_pooling_windows(
@@ -961,7 +977,7 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
                 gates: M::into_value(windows.gates),
                 base_position: windows.base_position,
             })
-            .map_err(ComputeError::backend_source)
+            .map_err(ComputeError::from)
     }
 
     fn replace_pooling_overlap(
@@ -988,7 +1004,7 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
         self.pool_mut(stream)?
             .update_and_fetch(M::into_storage(values), context)
             .map(M::into_value)
-            .map_err(ComputeError::backend_source)
+            .map_err(ComputeError::from)
     }
 
     fn pooling_mask(
@@ -1001,12 +1017,11 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
         self.pool(stream)?
             .make_mask(query_tokens, offset, context)
             .map(|mask| mask.map(M::into_value))
-            .map_err(ComputeError::backend_source)
+            .map_err(ComputeError::from)
     }
 
     fn checkpoint(&self) -> Result<Self::Checkpoint, ComputeError> {
-        self.checkpoint_clone_state()
-            .map_err(ComputeError::backend_source)
+        self.checkpoint_clone_state().map_err(ComputeError::from)
     }
 
     fn restore(
@@ -1016,8 +1031,7 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
     ) -> Result<(), ComputeError> {
         match (self, checkpoint) {
             (Self::Local(local), Self::Local(previous)) => {
-                restore_local_checkpoint(local, previous, stream)
-                    .map_err(ComputeError::backend_source)
+                restore_local_checkpoint(local, previous, stream).map_err(ComputeError::from)
             }
             (
                 Self::Compressed { local, pool },
@@ -1027,7 +1041,7 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
                 },
             ) => {
                 restore_local_checkpoint(local, previous_local, stream)
-                    .map_err(ComputeError::backend_source)?;
+                    .map_err(ComputeError::from)?;
                 pool.clone_from(previous_pool);
                 Ok(())
             }
@@ -1044,7 +1058,7 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
                 },
             ) => {
                 restore_local_checkpoint(local, previous_local, stream)
-                    .map_err(ComputeError::backend_source)?;
+                    .map_err(ComputeError::from)?;
                 pool.clone_from(previous_pool);
                 index_pool.clone_from(previous_index_pool);
                 Ok(())
@@ -1056,10 +1070,10 @@ impl<M: PoolingCacheStorage> PoolingAttentionCache<M::Value> for PoolingAttentio
     }
 
     fn finalize(&mut self) -> Result<(), ComputeError> {
-        PoolingAttentionLayer::finalize(self).map_err(ComputeError::backend_source)
+        PoolingAttentionLayer::finalize(self).map_err(ComputeError::from)
     }
 
     fn clear(&mut self) -> Result<(), ComputeError> {
-        self.clear().map_err(ComputeError::backend_source)
+        self.clear().map_err(ComputeError::from)
     }
 }

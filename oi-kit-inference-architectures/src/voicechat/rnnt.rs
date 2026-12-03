@@ -143,6 +143,23 @@ pub enum RnntError {
     Neural(#[from] oi_kit_inference_nn::Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for RnntError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Backend(e) => e.kind(),
+            Self::Neural(e) => e.kind(),
+            Self::Capacity { .. } | Self::PipelineCapacity { .. } => {
+                BackendFailureKind::ResourceExhausted
+            }
+            Self::InvalidState(_) | Self::PredictorCommit { .. } => {
+                BackendFailureKind::InvalidSession
+            }
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// Explicit bounds for one frame transition.
 #[derive(Debug, Clone, Copy)]
 pub struct RnntLimits {

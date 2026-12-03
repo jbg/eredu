@@ -2403,7 +2403,7 @@ pub trait NativeBankMechanisms:
         + From<Self::Error>
         + From<crate::parameters::ParameterError>
         + From<crate::BackendFailure>
-        + From<oi_kit_inference_nn::Error>;
+        + From<oi_kit_inference_nn::Error> + oi_kit_inference_nn::ClassifiedError + Into<oi_kit_inference_nn::Error>;
     /// Native scope that retains a loan through completion of its exact use.
     type Loan: ParameterLoan<
         <Self::Backend as oi_kit_inference_nn::NeuralBackend>::Tensor,

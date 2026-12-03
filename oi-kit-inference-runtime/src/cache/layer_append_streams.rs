@@ -41,6 +41,18 @@ pub enum LayerAppendStreamError {
     Copy(#[from] BackendFailure),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for LayerAppendStreamError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Stream(e) => e.failure_kind(),
+            Self::Copy(e) => e.kind(),
+            Self::BatchCapacity => BackendFailureKind::ResourceExhausted,
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// Record stream selected by an exact component placement and finite binding.
 #[derive(Debug, Clone)]
 pub enum LayerAppendStream<M: CacheTensorStorage + LiveCacheSelectedReadBackend<Event: 'static>> {

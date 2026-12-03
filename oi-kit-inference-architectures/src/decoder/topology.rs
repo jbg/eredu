@@ -448,7 +448,7 @@ impl BlockParameters {
             }
         }
         oi_kit_inference_nn::validate_logical_parameter_scope(&local.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(local)
     }
 
@@ -514,7 +514,7 @@ impl EmbeddedParameters {
             normalization: final_normalization_spec(config)?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     /// Projects retained block slots into a selected policy without rebuilding identities.
@@ -539,7 +539,7 @@ impl EmbeddedParameters {
             normalization: self.normalization.clone(),
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&selected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(selected)
     }
     pub fn validate_for(&self, config: &impl Config) -> Result<(), Error> {

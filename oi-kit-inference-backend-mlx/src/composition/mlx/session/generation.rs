@@ -47,10 +47,10 @@ pub(super) fn exchange_sampled_token(
         stream,
     )
     .map_err(|error| authority.submission_failure(error, operation, None))
-    .map_err(BackendFailure::from_error)?;
+    .map_err(BackendFailure::classified)?;
     let value = authority
         .wait(submission, operation, None)
-        .map_err(BackendFailure::from_error)?;
+        .map_err(BackendFailure::classified)?;
     Ok(MlxTensor::from_array(
         value
             .into_array()

@@ -42,7 +42,7 @@ pub(crate) fn checked_gather_indices(
 }
 
 fn size(value: i32) -> Result<usize, Error> {
-    usize::try_from(value).map_err(Error::backend_source)
+    usize::try_from(value).map_err(Error::from)
 }
 
 fn positive_size(value: i32) -> Result<usize, Error> {
@@ -57,7 +57,7 @@ fn dimensions(shape: &[i32]) -> Result<Vec<usize>, Error> {
 }
 
 fn axis(index: i32, rank: usize) -> Result<usize, Error> {
-    let rank = i32::try_from(rank).map_err(Error::backend_source)?;
+    let rank = i32::try_from(rank).map_err(Error::from)?;
     let normalized = if index < 0 { index + rank } else { index };
     if !(0..rank).contains(&normalized) {
         return Err(Error::backend(format!(
@@ -180,14 +180,14 @@ impl CandleTensor {
     }
 
     pub(crate) fn wrap(result: candle_core::Result<NativeTensor>) -> Result<Self, Error> {
-        let value = result.map_err(Error::backend_source)?;
+        let value = result.map_err(Error::other_source)?;
         let shape = value
             .dims()
             .iter()
             .copied()
             .map(i32::try_from)
             .collect::<Result<_, _>>()
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(Self {
             value,
             shape,
@@ -317,14 +317,14 @@ impl Tensor for CandleTensor {
         self.value
             .to_dtype(DType::F32)
             .and_then(|value| value.flatten_all()?.to_vec1())
-            .map_err(Error::backend_source)
+            .map_err(Error::other_source)
     }
 
     fn to_i32_vec(&self, _: &Self::Context) -> Result<Vec<i32>, Error> {
         self.value
             .to_device(&candle_core::Device::Cpu)
             .and_then(|value| value.flatten_all()?.to_vec1())
-            .map_err(Error::backend_source)
+            .map_err(Error::other_source)
     }
 
     fn full_f32(value: f32, shape: &[i32], context: &Self::Context) -> Result<Self, Error> {
@@ -501,8 +501,7 @@ impl Tensor for CandleTensor {
             if !self.value.elem_count().is_multiple_of(known) {
                 return Err(Error::backend("reshape changes the number of elements"));
             }
-            resolved[hole] =
-                i32::try_from(self.value.elem_count() / known).map_err(Error::backend_source)?;
+            resolved[hole] = i32::try_from(self.value.elem_count() / known).map_err(Error::from)?;
             return self.wrap_view(self.value.reshape(dimensions(&resolved)?));
         }
         self.wrap_view(self.value.reshape(dimensions(shape)?))
@@ -574,7 +573,7 @@ impl Tensor for CandleTensor {
                     value.narrow(dim, start, count)
                 }
             }
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         }
         self.wrap_view(Ok(value))
     }
@@ -613,9 +612,7 @@ impl Tensor for CandleTensor {
     }
 
     fn require_finite(&self, context: &CandleContext) -> Result<(), Error> {
-        context
-            .validate_tensor_device(self)
-            .map_err(Error::backend_source)?;
+        context.validate_tensor_device(self).map_err(Error::from)?;
         let finite = match self.value.dtype() {
             DType::F16 | DType::BF16 | DType::F32 => self
                 .to_f32_vec(context)?
@@ -625,7 +622,7 @@ impl Tensor for CandleTensor {
                 .value
                 .flatten_all()
                 .and_then(|value| value.to_vec1::<f64>())
-                .map_err(Error::backend_source)?
+                .map_err(Error::other_source)?
                 .iter()
                 .all(|value| value.is_finite()),
             _ => {
@@ -762,7 +759,7 @@ impl Tensor for CandleTensor {
                 PadMode::Constant => padded.pad_with_zeros(dim, left, right),
                 PadMode::Edge => padded.pad_with_same(dim, left, right),
             }
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         }
         Self::wrap(Ok(padded))
     }
@@ -1231,7 +1228,7 @@ impl Tensor for CandleTensor {
             )
         {
             crate::float_cpu::round_robin_rotary_tables(&ids, spec, width as usize)
-                .map_err(Error::backend_source)?
+                .map_err(Error::other_source)?
         } else if cfg!(target_arch = "aarch64") && spec.layout == oi_kit_inference_nn::multimodal::MultiAxisRotaryLayout::SplitHalves {
             crate::float_cpu::split_rotary_tables(&ids, spec, width as usize)
         } else {
@@ -1739,7 +1736,7 @@ pub(crate) fn softcap_scores(
     };
     let scores = CandleTensor::wrap(scores.to_dtype(compute))?;
     let capped = oi_kit_inference_nn::arithmetic::softcap_attention_scores(&scores, cap, context)?;
-    capped.value.to_dtype(dtype).map_err(Error::backend_source)
+    capped.value.to_dtype(dtype).map_err(Error::other_source)
 }
 
 fn attention_softmax(

@@ -37,7 +37,7 @@ impl PartitionTensorAllocator<MlxNeuralBackend> for MlxPartitionTensorAllocator 
             .as_array()
             .as_dtype(dtype, context)
             .map(MlxTensor::from_array)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::classified)
     }
 
     fn tensor_placeholder(
@@ -50,7 +50,7 @@ impl PartitionTensorAllocator<MlxNeuralBackend> for MlxPartitionTensorAllocator 
         let dtype = mlx_boundary_dtype(logical_dtype, activation_dtype)?;
         safemlx::ops::zeros_dtype(shape, dtype, context)
             .map(MlxTensor::from_array)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::classified)
     }
 }
 

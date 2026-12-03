@@ -9,7 +9,7 @@ The required production dependency direction runs from dependency roots to
 applications:
 
 ```text
-foundations:          oi-kit-inference-gguf / oi-kit-inference-nn-macros
+foundations:          oi-kit-inference-failure / oi-kit-inference-gguf / oi-kit-inference-nn-macros
 storage and text:     oi-kit-inference-checkpoint / oi-kit-inference-text
 portable contracts:  oi-kit-inference-nn / oi-kit-inference-core (core may use neural contracts)
 portable mechanisms: oi-kit-inference-media / oi-kit-inference-runtime

@@ -54,8 +54,8 @@ impl TargetStaticDescription {
             embedding: embedding.into(),
             projection: projection.into(),
             norm: norm.into(),
-            hidden: i32::try_from(text.hidden_size).map_err(Error::backend_source)?,
-            vocabulary: i32::try_from(text.vocab_size).map_err(Error::backend_source)?,
+            hidden: i32::try_from(text.hidden_size).map_err(Error::from)?,
+            vocabulary: i32::try_from(text.vocab_size).map_err(Error::from)?,
         })
     }
     pub(super) fn muse(args: &crate::muse::DecoderConfig) -> Self {
@@ -160,7 +160,7 @@ impl PreparedTargetStaticPlacement {
                 let width = if kind.is_lookup() {
                     self.hidden
                 } else {
-                    i32::try_from(rows.len()).map_err(Error::backend_source)?
+                    i32::try_from(rows.len()).map_err(Error::from)?
                 };
                 let shape = vec![batch, sequence, width];
                 if checked_elements(&shape)? > limits.max_tensor_elements() {
@@ -200,17 +200,17 @@ impl PreparedTargetStaticPlacement {
         let output = checked_elements(plan.shape())?;
         let limits = CommunicationTensorLimits::new(1, 3, input, None)
             .and_then(|limits| limits.with_output_tensor_elements(output))
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let requirement = CommunicationOperationRequirement::tensors(
             CommunicationOperation::Broadcast,
             precisions,
             limits,
             true,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         self.publication
             .validate_requirement(&requirement)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         Ok(plan)
     }
     pub(crate) fn prepare(
@@ -229,7 +229,7 @@ impl PreparedTargetStaticPlacement {
             |parameter, rank, reservation| {
                 discovery
                     .parameter_partition_layout_for_rank(parameter, rank, reservation)
-                    .map_err(Error::backend_source)
+                    .map_err(Error::from)
             },
         )
     }
@@ -257,7 +257,7 @@ impl PreparedTargetStaticPlacement {
                         Some(index),
                         reservation,
                     )
-                    .map_err(Error::backend_source)
+                    .map_err(Error::from)
             },
         )
     }
@@ -306,7 +306,7 @@ impl PreparedTargetStaticPlacement {
             .limits()
             .ok_or_else(|| Error::backend("static publication has no tensor bounds"))?;
         let publication = CommunicationGroupRequirements::new([publication.clone()])
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let budget = (topology.world_size() as u64)
             .checked_mul(1 << 20)
             .ok_or_else(|| Error::backend("static placement metadata bound overflows"))?;
@@ -428,7 +428,7 @@ fn reserve(budget: &mut MetadataReservation, bytes: u64) -> Result<(), Error> {
             host_bytes: bytes,
             ..Default::default()
         })
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
     Ok(())
 }
 

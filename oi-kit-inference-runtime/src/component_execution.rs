@@ -65,7 +65,7 @@ pub enum ComponentDefinitionError {
 
 impl From<ComponentDefinitionError> for oi_kit_inference_nn::Error {
     fn from(error: ComponentDefinitionError) -> Self {
-        Self::backend_source(error)
+        Self::backend_source(oi_kit_inference_nn::BackendFailureKind::InvalidInput, error)
     }
 }
 
@@ -916,7 +916,12 @@ pub trait ComponentKernel<B: NeuralBackend> {
         Self: 'a,
         B::Tensor: 'a;
     /// Family failure, preserving native sources through neutral wrappers.
-    type Error: std::error::Error + Send + Sync + From<ComponentDefinitionError> + 'static;
+    type Error: std::error::Error
+        + Send
+        + Sync
+        + From<ComponentDefinitionError>
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
     /// Family cache identity for the selected realization.
     fn state_identity(
         &self,

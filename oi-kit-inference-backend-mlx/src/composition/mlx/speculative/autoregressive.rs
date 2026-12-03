@@ -23,10 +23,11 @@ impl InstalledSpeculationOperators for MlxAutoregressiveMechanisms {
     type Error = Exception;
 
     fn causal_tokens(tokens: &[u32]) -> Result<Array, Exception> {
-        let width = i32::try_from(tokens.len())
-            .map_err(|_| Exception::custom("causal append exceeds native sequence geometry"))?;
+        let width = i32::try_from(tokens.len()).map_err(|_| {
+            Exception::invalid_input("causal append exceeds native sequence geometry")
+        })?;
         if width == 0 {
-            return Err(Exception::custom(
+            return Err(Exception::invalid_input(
                 "causal append requires a nonempty sequence",
             ));
         }
@@ -68,14 +69,16 @@ impl InstalledSpeculationOperators for MlxAutoregressiveMechanisms {
     fn verification_bytes(scores: &Array) -> Option<u64> {
         (scores.nbytes() as u64).checked_mul(2)?.checked_add(4096)
     }
-    fn execution_error(error: impl std::error::Error + Send + Sync + 'static) -> Exception {
+    fn execution_error(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Exception {
         Exception::from_source(error)
     }
     fn observer_error(error: &Exception) -> Error {
-        Error::Exception(Exception::custom(error.to_string()))
+        Error::Exception(error.clone())
     }
     fn invalid(message: &'static str) -> Exception {
-        Exception::custom(message)
+        Exception::invalid_input(message)
     }
 
     fn score_format(logits: &Array) -> safemlx::Dtype {
@@ -108,7 +111,7 @@ impl InstalledSpeculationOperators for MlxAutoregressiveMechanisms {
         let row = i32::try_from(position).map_err(Exception::from_source)?;
         let end = row
             .checked_add(1)
-            .ok_or_else(|| Exception::custom("score row exceeds native indexing"))?;
+            .ok_or_else(|| Exception::invalid_input("score row exceeds native indexing"))?;
         scores.as_array().try_index_device((row..end, ..), queue)
     }
 

@@ -103,7 +103,7 @@ where
     sample_causal_with::<B, N>(model, backend, submission, |scores, context| {
         sample_text_row::<N::Sampling>(sampler, &scores, filter, temperature, random, context)
             .map_err(|error| {
-                N::preparation_error(oi_kit_inference_core::BackendFailure::from_error(error))
+                N::preparation_error(oi_kit_inference_core::BackendFailure::classified(error))
             })
     })
 }
@@ -136,7 +136,7 @@ where
     let token = match model.as_ref().partition_sampling_context() {
         Some((group, authority, exchange_context, rank)) => (|| {
             authority.ensure_active().map_err(|error| {
-                N::preparation_error(oi_kit_inference_core::BackendFailure::from_error(error))
+                N::preparation_error(oi_kit_inference_core::BackendFailure::classified(error))
             })?;
             let (local, count) = N::sampling_group_coordinates(group);
             if rank >= count {
@@ -263,7 +263,7 @@ where
                 capture
                     .set_prefill_span(span)
                     .map_err(|error| N::preparation_error(
-                                oi_kit_inference_core::BackendFailure::from_error(error).with_model_state_preserved(true),
+                                oi_kit_inference_core::BackendFailure::classified(error).with_model_state_preserved(true),
                             ))
                     .map_err(TextOperationError::Backend)?;
             }
@@ -420,7 +420,7 @@ where
                             })
                             .map_err(|error| {
                                 N::preparation_error(
-                                    oi_kit_inference_core::BackendFailure::from_error(error)
+                                    oi_kit_inference_core::BackendFailure::classified(error)
                                         .with_model_state_preserved(true),
                                 )
                             })?;

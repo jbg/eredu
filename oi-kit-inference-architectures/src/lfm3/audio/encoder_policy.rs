@@ -129,9 +129,8 @@ impl PreparedAudioEncoder {
         >,
         dtype: oi_kit_inference_checkpoint::recipe::RecipeDtype,
     ) -> Result<Self, Error> {
-        let weights =
-            BindingSource::from_recipes(source, scope, recipes).map_err(Error::backend_source)?;
-        Self::new(declaration, &weights, &dtype).map_err(Error::backend_source)
+        let weights = BindingSource::from_recipes(source, scope, recipes).map_err(Error::from)?;
+        Self::new(declaration, &weights, &dtype).map_err(Error::other_source)
     }
 
     /// Connects the retained encoder units to a generic parameter materializer.
@@ -177,9 +176,9 @@ impl PreparedAudioEncoder {
 fn encoder_invocations(declaration: &Declaration) -> Result<ExecutionUnitAddressMap, Error> {
     let id = "lfm3.audio.encoder";
     let graph = ExecutionGraph::new(vec![ExecutionGroupSpec::root(id)], id)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let layout = ExecutionUnitLayout::new(&graph, [declaration.units().count()])
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     Ok(ExecutionUnitAddressMap::identity(&layout))
 }
 
@@ -252,8 +251,8 @@ where
         S: LayerRuntimeState<B>,
         S::LayerState: AttentionCache<B::Tensor> + RuntimeStateComponents<B>,
     {
-        let mut execution = LayerwisePolicyForward::begin(policy, features, context)
-            .map_err(Error::backend_source)?;
+        let mut execution =
+            LayerwisePolicyForward::begin(policy, features, context).map_err(Into::into)?;
         let mut hidden = features.clone();
         for (ordinal, (unit, address)) in declaration
             .units()
@@ -266,10 +265,10 @@ where
                 })
                 .map_err(|error| match error {
                     LayerwiseAcquireError::Architecture(error) => error,
-                    LayerwiseAcquireError::Policy(error) => Error::backend_source(error),
+                    LayerwiseAcquireError::Policy(error) => Into::into(error),
                 })?;
             let layer = if let Unit::Block(index) = unit {
-                Some(state.layer(index).map_err(Error::backend_source)?)
+                Some(state.layer(index).map_err(Error::invalid_input_source)?)
             } else {
                 None
             };
@@ -293,7 +292,7 @@ where
                     let output = module.forward(&hidden, None, layer, context)?;
                     execution
                         .complete(&output, layer.retained_values(), iter::once(&hidden))
-                        .map_err(Error::backend_source)?;
+                        .map_err(Into::into)?;
                     hidden = output;
                     continue;
                 }
@@ -305,10 +304,10 @@ where
             };
             execution
                 .complete(&output, iter::empty(), iter::once(&hidden))
-                .map_err(Error::backend_source)?;
+                .map_err(Into::into)?;
             hidden = output;
         }
-        execution.finish(&hidden).map_err(Error::backend_source)?;
+        execution.finish(&hidden).map_err(Into::into)?;
         Ok(hidden)
     }
 }

@@ -195,7 +195,7 @@ impl AudioPolicy {
         decoder_width: i32,
     ) -> Result<Self, Error> {
         let source: AudioSource =
-            serde_json::from_value(value.clone()).map_err(Error::backend_source)?;
+            serde_json::from_value(value.clone()).map_err(Error::other_source)?;
         if source.model_type != "muse_spark_audio"
             || source.hidden_act != "gelu"
             || source.num_hidden_layers != source.hidden_sizes.len()

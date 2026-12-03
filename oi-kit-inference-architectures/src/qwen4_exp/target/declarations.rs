@@ -63,7 +63,7 @@ impl MixerParameters {
                     &mut format,
                 )?,
                 parameters: IndexedParameters::from_config(config, root, format)
-                    .map_err(Error::backend_source)?,
+                    .map_err(Error::other_source)?,
             },
         })
     }
@@ -91,7 +91,7 @@ impl MixerParameters {
                     element,
                     TensorElementType::F32,
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
             ),
         })
     }
@@ -147,8 +147,7 @@ impl DeclareLogicalParameters for UnitParameters {
         if let Self::Decoder { feed_forward, .. } = self {
             slots.extend(feed_forward.logical_parameters()?);
         }
-        oi_kit_inference_nn::validate_logical_parameter_topology(&slots)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&slots).map_err(Error::from)?;
         Ok(slots)
     }
 }
@@ -252,8 +251,7 @@ impl DeclareLogicalParameters for TargetParameters {
         for unit in &self.units {
             slots.extend(unit.logical_parameters()?);
         }
-        oi_kit_inference_nn::validate_logical_parameter_topology(&slots)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&slots).map_err(Error::from)?;
         Ok(slots)
     }
 }

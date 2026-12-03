@@ -68,7 +68,7 @@ impl SpeechPrecisionDeclaration {
     ) -> Result<Self, oi_kit_inference_nn::Error> {
         let slots = spec.logical_parameters()?;
         oi_kit_inference_nn::validate_logical_parameter_scope(&slots)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::from)?;
         let mut declaration = Self::default();
         for slot in slots {
             declaration.register(

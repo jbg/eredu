@@ -101,6 +101,16 @@ pub enum SubsamplingError {
     Neural(#[from] Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for SubsamplingError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Neural(e) => e.kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Parameterized)]
 #[parameterized(tensor = "T")]
 struct Convolution<T> {

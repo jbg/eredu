@@ -17,6 +17,17 @@ pub enum MlxParameterError {
     Mlx(#[from] safemlx::error::Exception),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for MlxParameterError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::CheckpointMaterialization(e) => e.failure_kind(),
+            Self::Recipe(e) => e.failure_kind(),
+            Self::Mlx(_) => BackendFailureKind::Other,
+        }
+    }
+}
+
 impl CheckpointParameterBackend for MlxNeuralBackend {
     type Parameter = MlxTensor;
     type MaterializedWeight = MlxTensor;
@@ -145,7 +156,7 @@ impl NeuralBackend for MlxNeuralBackend {
         let device = context
             .get_device()
             .and_then(|d| d.get_type())
-            .map_err(ComputeError::backend_source)?;
+            .map_err(ComputeError::classified)?;
         crate::backend::nn::memory::describe_unmasked_segment(invocation, device)
     }
 
@@ -179,7 +190,7 @@ impl NeuralBackend for MlxNeuralBackend {
                 safemlx::Dtype::Float32,
                 context,
             )
-            .map_err(ComputeError::backend_source)?;
+            .map_err(ComputeError::classified)?;
         }
         module.exact_zero_inputs = spec.format.exact_zero_inputs()
             && spec
@@ -202,7 +213,7 @@ impl NeuralBackend for MlxNeuralBackend {
             && context
                 .get_device()
                 .and_then(|d| d.get_type())
-                .map_err(ComputeError::backend_source)?
+                .map_err(ComputeError::classified)?
                 == safemlx::DeviceType::Gpu
         {
             for (local, parameter) in &mut topology {
@@ -1361,18 +1372,16 @@ impl NeuralBackend for MlxNeuralBackend {
         let authority = parallel
             .readiness_authority()
             .ok_or_else(|| ComputeError::backend("parallel context has no readiness authority"))?;
-        authority
-            .ensure_active()
-            .map_err(ComputeError::backend_source)?;
+        authority.ensure_active().map_err(ComputeError::from)?;
         let submitted = Self::agree_success(ready, Some(descriptor), parallel, context)
             .map_err(|error| authority.submission_failure(error, operation, None))
-            .map_err(ComputeError::backend_source)?;
+            .map_err(ComputeError::from)?;
         let output = authority
             .wait(submitted, operation, None)
-            .map_err(ComputeError::backend_source)?;
+            .map_err(ComputeError::from)?;
         Self::resolve_failure_agreement(output)
             .map_err(|error| authority.completion_failure(error, operation, None))
-            .map_err(ComputeError::backend_source)
+            .map_err(ComputeError::from)
     }
 
     fn validate_parallel_sum(value: &MlxTensor, parallel: &Group) -> Result<(), ComputeError> {
@@ -1456,7 +1465,7 @@ impl oi_kit_inference_nn::DistributedNeuralBackend for MlxNeuralBackend {
             && context
                 .get_device()
                 .and_then(|d| d.get_type())
-                .map_err(ComputeError::backend_source)?
+                .map_err(ComputeError::classified)?
                 == safemlx::DeviceType::Gpu
         {
             for (local, parameter) in &mut topology {

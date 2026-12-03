@@ -618,7 +618,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> De
             |experts, request| {
                 provider
                     .forward_grouped(experts, request, context)
-                    .map_err(Error::backend_source)
+                    .map_err(Into::into)
             },
         )
     }
@@ -677,7 +677,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> De
                         B::parallel_size(parallel),
                         context,
                     )
-                    .map_err(Error::backend_source)?;
+                    .map_err(Into::into)?;
                 oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
                     value, parallel, context,
                 )
@@ -755,7 +755,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> De
             |experts, request| {
                 provider
                     .forward_grouped(experts, request, context)
-                    .map_err(Error::backend_source)
+                    .map_err(Into::into)
             },
         )
     }
@@ -792,7 +792,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> De
                         B::parallel_size(parallel),
                         context,
                     )
-                    .map_err(Error::backend_source)?;
+                    .map_err(Into::into)?;
                 oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
                     value, parallel, context,
                 )

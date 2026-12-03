@@ -2,12 +2,59 @@
 
 #include "mlx/c/error.h"
 
+#include <exception>
+#include <ios>
 #include <memory>
+#include <stdexcept>
+#include <system_error>
 #include <vector>
 
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+
+extern "C" mlx_error_kind mlx_current_error_kind(void) {
+  auto exception = std::current_exception();
+  if (!exception) {
+    return MLX_ERROR_OTHER;
+  }
+  try {
+    std::rethrow_exception(exception);
+  } catch (const std::bad_alloc&) {
+    return MLX_ERROR_RESOURCE_EXHAUSTED;
+  } catch (const std::length_error&) {
+    return MLX_ERROR_RESOURCE_EXHAUSTED;
+  } catch (const std::invalid_argument&) {
+    return MLX_ERROR_INVALID_INPUT;
+  } catch (const std::out_of_range&) {
+    return MLX_ERROR_INVALID_INPUT;
+  } catch (const std::domain_error&) {
+    return MLX_ERROR_INVALID_INPUT;
+  } catch (const std::ios_base::failure&) {
+    return MLX_ERROR_IO;
+  } catch (const std::system_error& error) {
+    const auto code = error.code();
+    if (code == std::errc::not_enough_memory || code == std::errc::no_space_on_device) {
+      return MLX_ERROR_RESOURCE_EXHAUSTED;
+    }
+    if (code == std::errc::not_supported ||
+        code == std::errc::operation_not_supported ||
+        code == std::errc::function_not_supported) {
+      return MLX_ERROR_UNSUPPORTED;
+    }
+    if (code == std::errc::device_or_resource_busy) {
+      return MLX_ERROR_BUSY;
+    }
+    if (code == std::errc::invalid_argument) {
+      return MLX_ERROR_INVALID_INPUT;
+    }
+    if (code == std::errc::io_error) {
+      return MLX_ERROR_IO;
+    }
+  } catch (...) {
+  }
+  return MLX_ERROR_OTHER;
+}
 
 static void mlx_error_handler_default_(const char* msg, void* data) {
   printf("MLX error: %s\n", msg);

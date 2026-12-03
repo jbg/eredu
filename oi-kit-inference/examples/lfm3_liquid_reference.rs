@@ -32,13 +32,12 @@ type Backend = MlxNeuralBackend;
 struct StateFactory;
 impl oi_kit_inference_runtime::ArchitectureStateFactory<Backend> for StateFactory {
     type State = HybridState<MlxCacheBackend>;
-    type Error = safemlx::error::Exception;
+    type Error = oi_kit_inference_runtime::state::HybridStateError;
     fn realize(
         &mut self,
         layout: &oi_kit_inference_runtime::StateLayout,
     ) -> Result<Self::State, Self::Error> {
         HybridState::<MlxCacheBackend>::device(layout.clone(), &[])
-            .map_err(safemlx::error::Exception::from_source)
     }
 }
 

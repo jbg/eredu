@@ -26,13 +26,13 @@ where
     let address = layout
         .address(ordinal)
         .ok_or_else(|| Error::backend("invalid assistant head unit ordinal"))?;
-    let mut forward = LayerwisePolicyForward::<B, U, P>::begin(policy, input, context)
-        .map_err(Error::backend_source)?;
+    let mut forward =
+        LayerwisePolicyForward::<B, U, P>::begin(policy, input, context).map_err(Into::into)?;
     let unit = forward
         .acquire(ordinal, address, build)
         .map_err(|error| match error {
             LayerwiseAcquireError::Architecture(error) => error,
-            LayerwiseAcquireError::Policy(error) => Error::backend_source(error),
+            LayerwiseAcquireError::Policy(error) => Into::into(error),
         })?;
     let output = operation(unit)?;
     forward
@@ -41,7 +41,7 @@ where
             std::iter::empty(),
             std::iter::once(input).chain(inputs.iter().copied()),
         )
-        .map_err(Error::backend_source)?;
-    forward.finish(&output).map_err(Error::backend_source)?;
+        .map_err(Into::into)?;
+    forward.finish(&output).map_err(Into::into)?;
     Ok(output)
 }

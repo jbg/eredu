@@ -141,7 +141,7 @@ impl LocalGeometry {
         bindings: &[oi_kit_inference_runtime::OwnedParameterGroupSpec],
     ) -> Result<Self, oi_kit_inference_nn::Error> {
         self.validate_for(config)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         let roles = definition.select_complete_pinned_roles(
             bindings,
             &["embedding", "norm", "output", "conditioning"],

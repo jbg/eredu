@@ -87,7 +87,7 @@ fn f32_lanes(
     }
     context
         .validate_tensor_device(tensor)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
     tensor.swap_axes(axis, last, context)?.to_f32_vec(context)
 }
 

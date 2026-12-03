@@ -82,7 +82,7 @@ pub(super) fn prediction_requirements<
     let mut scope = target.logical_parameters()?;
     scope.extend(prediction.logical_parameters()?);
     oi_kit_inference_nn::validate_logical_parameter_topology(&scope)
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::from)?;
     if unit_recipes.len() != prediction.units.len() {
         return Err(invalid(
             "prediction recipe owners do not match declared depths",

@@ -6485,7 +6485,7 @@ impl RoutedPartitionedConfig<crate::qwen::FeedForwardParameters> for crate::qwen
             declarations.cloned(),
         )?;
         let geometry = crate::qwen::local_geometry(&declaration, layout)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         let plan = crate::qwen::expert_realization_plan(&declaration, Some(&geometry), topology)?
             .ok_or_else(|| {
             oi_kit_inference_nn::Error::backend("partitioned Qwen has no routed bank")
@@ -6571,7 +6571,7 @@ impl RoutedPartitionedConfig<oi_kit_inference_nn::RoutedGatedProductSpec>
                 .clone(),
         )?;
         let geometry = crate::gpt_oss::local_geometry(&declaration, layout)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         crate::gpt_oss::expert_realization_plan(&declaration, Some(&geometry), topology).map(
             |plan| BTreeMap::from([(oi_kit_inference_runtime::RoutedBankId::new(0), plan.into())]),
         )

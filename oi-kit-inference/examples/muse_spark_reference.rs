@@ -94,8 +94,8 @@ fn layer_trace(
             "reference decoder trace path differs",
         ));
     }
-    let expected = std::fs::read(reference_dir.join(&filename))
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    let expected =
+        std::fs::read(reference_dir.join(&filename)).map_err(oi_kit_inference_nn::Error::from)?;
     if reference["sha256"] != sha256(&expected) || expected.len() % 4 != 0 {
         return Err(oi_kit_inference_nn::Error::backend(
             "reference decoder trace digest differs",
@@ -104,11 +104,11 @@ fn layer_trace(
     let actual = value
         .as_array()
         .as_dtype(Dtype::Float32, stream)
-        .map_err(oi_kit_inference_nn::Error::backend_source)?
+        .map_err(oi_kit_inference_nn::Error::other_source)?
         .into_evaluated()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?
+        .map_err(oi_kit_inference_nn::Error::other_source)?
         .try_to_vec::<f32>()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::other_source)?;
     if actual.len() * 4 != expected.len() {
         return Err(oi_kit_inference_nn::Error::backend(
             "reference decoder trace length differs",
@@ -133,8 +133,7 @@ fn layer_trace(
         .iter()
         .flat_map(|value| value.to_le_bytes())
         .collect::<Vec<_>>();
-    std::fs::write(output_dir.join(&filename), &bytes)
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    std::fs::write(output_dir.join(&filename), &bytes).map_err(oi_kit_inference_nn::Error::from)?;
     println!("native trace step {step} layer {layer}: max_abs={maximum:.8} different={different}");
     Ok(
         json!({"step":step,"layer":layer,"shape":value.shape(),"file":filename,"sha256":sha256(&bytes),

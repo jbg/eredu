@@ -239,8 +239,10 @@ impl oi_kit_inference_core::speculative::assistant::ExternalAssistantOperators
     type Completion = EagerCompletion<BackendFailure>;
     type Error = BackendFailure;
 
-    fn failure(error: impl std::error::Error + Send + Sync + 'static) -> BackendFailure {
-        BackendFailure::from_error(error)
+    fn failure(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> BackendFailure {
+        BackendFailure::classified(error)
     }
 
     fn invalid(message: String) -> BackendFailure {

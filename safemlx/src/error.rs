@@ -1,6 +1,7 @@
 //! Custom error types and handler for the c ffi
 
 use crate::Dtype;
+pub use oi_kit_inference_failure::{BackendFailureKind, ClassifiedError};
 use std::convert::Infallible;
 use std::ffi::{CStr, NulError};
 use std::panic::Location;
@@ -64,12 +65,7 @@ impl From<Infallible> for IoError {
 impl From<RawException> for IoError {
     #[track_caller]
     fn from(e: RawException) -> Self {
-        let exception = Exception {
-            what: e.what,
-            location: Location::caller(),
-            source: None,
-        };
-        Self::Exception(exception)
+        Self::Exception(e.into())
     }
 }
 
@@ -143,16 +139,49 @@ cfg_safetensors! {
     }
 }
 
+cfg_safetensors! {
+    impl ClassifiedError for ConversionError {
+        fn failure_kind(&self) -> BackendFailureKind {
+            match self {
+                Self::Exception(e) => e.failure_kind(),
+                Self::ArrayData(e) => e.failure_kind(),
+                Self::SafeTensorDtype(_) | Self::MlxDtype(_) => BackendFailureKind::Unsupported,
+                Self::PodCastError(_) | Self::SafeTensorError(_) => BackendFailureKind::InvalidInput,
+            }
+        }
+    }
+}
+
 pub(crate) struct RawException {
-    pub(crate) what: String,
+    kind: BackendFailureKind,
+    what: String,
 }
 
 /// Exception. Most will come from the C API.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Exception {
-    pub(crate) what: String,
-    pub(crate) location: &'static Location<'static>,
-    pub(crate) source: Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+    kind: BackendFailureKind,
+    what: String,
+    location: &'static Location<'static>,
+    source: Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>,
+}
+
+impl ClassifiedError for Exception {
+    fn failure_kind(&self) -> BackendFailureKind {
+        self.kind
+    }
+}
+
+impl ClassifiedError for AsSliceError {
+    fn failure_kind(&self) -> BackendFailureKind {
+        match self {
+            Self::Exception(e) => e.failure_kind(),
+            Self::TooLarge => BackendFailureKind::ResourceExhausted,
+            Self::DtypeMismatch { .. } | Self::NonContiguous | Self::Misaligned | Self::Null => {
+                BackendFailureKind::InvalidInput
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for Exception {
@@ -169,7 +198,8 @@ impl std::error::Error for Exception {
 
 impl PartialEq for Exception {
     fn eq(&self, other: &Self) -> bool {
-        self.what == other.what
+        self.kind == other.kind
+            && self.what == other.what
             && self.location == other.location
             && match (&self.source, &other.source) {
                 (None, None) => true,
@@ -180,6 +210,12 @@ impl PartialEq for Exception {
 }
 
 impl Exception {
+    /// Creates an exception for a rejected input or configuration.
+    #[track_caller]
+    pub fn invalid_input(what: impl Into<String>) -> Self {
+        Self::new(BackendFailureKind::InvalidInput, what)
+    }
+
     /// The error message.
     pub fn what(&self) -> &str {
         &self.what
@@ -197,7 +233,14 @@ impl Exception {
     /// Creates a new exception with the given message.
     #[track_caller]
     pub fn custom(what: impl Into<String>) -> Self {
+        Self::new(BackendFailureKind::Other, what)
+    }
+
+    /// Creates an exception with its operation owner's classification.
+    #[track_caller]
+    pub fn new(kind: BackendFailureKind, what: impl Into<String>) -> Self {
         Self {
+            kind,
             what: what.into(),
             location: Location::caller(),
             source: None,
@@ -207,8 +250,20 @@ impl Exception {
     /// Preserves a Rust failure while crossing an API that returns MLX exceptions.
     /// The original error remains available through [`std::error::Error::source`].
     #[track_caller]
-    pub fn from_source(error: impl std::error::Error + Send + Sync + 'static) -> Self {
+    pub fn from_source(
+        error: impl ClassifiedError + std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self::with_source(error.failure_kind(), error)
+    }
+
+    /// Retains a diagnostic source with the classification supplied by its caller.
+    #[track_caller]
+    pub fn with_source(
+        kind: BackendFailureKind,
+        error: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
         Self {
+            kind,
             what: error.to_string(),
             location: Location::caller(),
             source: Some(std::sync::Arc::new(error)),
@@ -219,22 +274,14 @@ impl Exception {
 impl From<RawException> for Exception {
     #[track_caller]
     fn from(e: RawException) -> Self {
-        Self {
-            what: e.what,
-            location: Location::caller(),
-            source: None,
-        }
+        Self::new(e.kind, e.what)
     }
 }
 
 impl From<&str> for Exception {
     #[track_caller]
     fn from(what: &str) -> Self {
-        Self {
-            what: what.to_string(),
-            location: Location::caller(),
-            source: None,
-        }
+        Self::custom(what)
     }
 }
 
@@ -252,7 +299,7 @@ impl From<Exception> for String {
 
 thread_local! {
     static CLOSURE_ERROR: Cell<Option<Exception>> = const { Cell::new(None) };
-    static LAST_MLX_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+    static LAST_MLX_ERROR: RefCell<Option<RawException>> = const { RefCell::new(None) };
 }
 
 static INIT_ERR_HANDLER: Once = Once::new();
@@ -262,13 +309,22 @@ extern "C" fn default_mlx_error_handler(msg: *const c_char, _data: *mut std::ffi
     let message = unsafe { CStr::from_ptr(msg) }
         .to_string_lossy()
         .into_owned();
+    let kind = match unsafe { safemlx_sys::mlx_current_error_kind() } {
+        safemlx_sys::mlx_error_kind__MLX_ERROR_INVALID_INPUT => BackendFailureKind::InvalidInput,
+        safemlx_sys::mlx_error_kind__MLX_ERROR_RESOURCE_EXHAUSTED => {
+            BackendFailureKind::ResourceExhausted
+        }
+        safemlx_sys::mlx_error_kind__MLX_ERROR_UNSUPPORTED => BackendFailureKind::Unsupported,
+        safemlx_sys::mlx_error_kind__MLX_ERROR_BUSY => BackendFailureKind::Busy,
+        safemlx_sys::mlx_error_kind__MLX_ERROR_IO => BackendFailureKind::Io,
+        _ => BackendFailureKind::Other,
+    };
     LAST_MLX_ERROR.with(|last_error| {
-        last_error.replace(Some(message));
+        last_error.replace(Some(RawException {
+            what: message,
+            kind,
+        }));
     });
-}
-
-fn take_last_mlx_error() -> Option<String> {
-    LAST_MLX_ERROR.with(|last_error| last_error.borrow_mut().take())
 }
 
 fn setup_mlx_error_handler() {
@@ -304,7 +360,7 @@ pub(crate) fn get_and_clear_closure_error() -> Option<Exception> {
 
 #[track_caller]
 pub(crate) fn get_and_clear_last_mlx_error() -> Option<RawException> {
-    take_last_mlx_error().map(|what| RawException { what })
+    LAST_MLX_ERROR.with(|last_error| last_error.borrow_mut().take())
 }
 
 /// The dtype is not a float-point type
@@ -315,7 +371,7 @@ pub struct InexactDtypeError(pub Dtype);
 impl From<InexactDtypeError> for Exception {
     #[track_caller]
     fn from(value: InexactDtypeError) -> Self {
-        Exception::custom(value.to_string())
+        Exception::with_source(BackendFailureKind::InvalidInput, value)
     }
 }
 
@@ -331,6 +387,10 @@ mod tests {
         assert_eq!(inner.what(), "source sentinel");
         assert_eq!(inner.location().file(), file!());
         let outer = super::Exception::from_source(inner);
+        assert_eq!(
+            super::ClassifiedError::failure_kind(&outer),
+            super::BackendFailureKind::Io
+        );
         let retained = outer
             .source()
             .unwrap()
@@ -358,6 +418,10 @@ mod tests {
         let result = a.add(&b, stream);
         let error = result.expect_err("Expected error");
 
+        assert_eq!(
+            super::ClassifiedError::failure_kind(&error),
+            super::BackendFailureKind::InvalidInput
+        );
         // The full error message would also contain the full path to the original c++ file,
         // so we just check for a substring
         assert!(error

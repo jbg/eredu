@@ -549,6 +549,19 @@ pub enum CapabilityError {
     Observation(String),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for CapabilityError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind as Kind;
+        match self {
+            Self::UnsupportedInput { .. } | Self::MissingCompanion { .. } => Kind::Unsupported,
+            Self::ArithmeticOverflow { .. } | Self::InvalidConfiguration { .. } => {
+                Kind::InvalidInput
+            }
+            Self::Observation(_) => Kind::Other,
+        }
+    }
+}
+
 /// Memory-accounting view of an executable runtime-state layout.
 ///
 /// The ordered layer policies are copied directly from the architecture's

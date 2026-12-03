@@ -105,7 +105,7 @@ impl<B: GroupedNeuralBackend> Projections<B> {
                 },
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         *shape.last_mut().expect("validated value shape") = values.output_width;
         completed::<B>(
             point,
@@ -191,7 +191,7 @@ impl<B: GroupedNeuralBackend> Projections<B> {
             .map_err(oi_kit_inference_runtime::ObservedExpertProviderError::into_neural_error)?,
             None => provider
                 .forward_grouped(experts, request, context)
-                .map_err(Error::backend_source)?,
+                .map_err(Into::into)?,
         };
         let shared = shared
             .as_mut()
@@ -315,7 +315,7 @@ impl<
                     B::parallel_size(parallel),
                     context,
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Into::into)?,
         };
         let routed = oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
             routed, parallel, context,

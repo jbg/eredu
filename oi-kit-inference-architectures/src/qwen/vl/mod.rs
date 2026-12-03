@@ -51,7 +51,7 @@ pub fn expert_realization_plan(
     if let Some(geometry) = geometry {
         geometry
             .validate_for(declaration)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     }
     super::expert_realization_plan(
         declaration.text_declaration(),

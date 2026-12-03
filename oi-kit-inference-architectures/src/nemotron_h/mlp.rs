@@ -44,7 +44,7 @@ impl DenseParameters {
             )?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 
@@ -163,7 +163,7 @@ impl DeclareLogicalParameters for SparseMoeSpec {
         parameters.extend(self.experts.logical_parameters()?);
         parameters.extend(self.shared.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -171,7 +171,7 @@ impl DeclareLogicalParameters for SparseMoeSpec {
 impl SparseMoeSpec {
     /// Canonical target or appended prediction ownership, independent of invocation state.
     pub(crate) fn for_layer(args: &ModelArgs, identity: usize) -> Result<Self, Error> {
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         let target = usize::try_from(args.num_hidden_layers).map_err(Error::backend)?;
         let (policy, prefix) = if identity < target {
             let policy = args
@@ -310,7 +310,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Sp
                 },
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let routed = restore_routed_precision(routed, input, context)?;
         routed.add(&self.shared_experts.forward(input, context)?, context)
     }
@@ -527,7 +527,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Sp
                 B::parallel_size(parallel),
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let routed = oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
             routed, parallel, context,
         )?;

@@ -182,7 +182,7 @@ impl PreparedOmniTurn {
             max_slots,
             seed,
             output_rate: u32::try_from(artifact.speech().codec.config().sampling_rate)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?,
+                .map_err(oi_kit_inference_nn::Error::from)?,
         })
     }
 
@@ -329,9 +329,7 @@ fn prepare_prompt<T: Tensor>(
         match part {
             TokenizedMultimodalSegment::TokenIds(ids) => {
                 for &id in ids {
-                    tokens.push(
-                        i32::try_from(id).map_err(oi_kit_inference_nn::Error::backend_source)?,
-                    );
+                    tokens.push(i32::try_from(id).map_err(oi_kit_inference_nn::Error::from)?);
                 }
             }
             TokenizedMultimodalSegment::Media(Media::Audio(audio)) => {

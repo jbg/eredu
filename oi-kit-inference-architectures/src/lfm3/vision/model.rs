@@ -38,7 +38,7 @@ impl<T: Tensor> VisionState<T> {
     ) -> Result<Self, Error> {
         config.validate()?;
         let patches = validate_patch_grid(input.grid, config.spatial_merge_size, None)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         if input.pixels.shape() != [patches, config.patch_width()?] {
             return Err(Error::backend(
                 "LFM3 vision pixels do not match the declared patch grid",
@@ -48,7 +48,7 @@ impl<T: Tensor> VisionState<T> {
             input.grid,
             PatchTraversal::MergeMajor(config.spatial_merge_size),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let coordinates = positions
             .iter()
             .flat_map(|p| [p[1], p[2]])

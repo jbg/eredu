@@ -177,10 +177,9 @@ impl MetalKernel {
         };
 
         if c_kernel.ctx.is_null() {
-            let what = crate::error::get_and_clear_last_mlx_error()
-                .map(|e| e.what)
-                .unwrap_or_else(|| "failed to create Metal kernel".to_string());
-            return Err(Exception::custom(what));
+            return Err(crate::error::get_and_clear_last_mlx_error()
+                .map(Exception::from)
+                .unwrap_or_else(|| Exception::custom("failed to create Metal kernel")));
         }
 
         Ok(Self {
@@ -321,10 +320,9 @@ impl CudaKernel {
             )
         };
         if c_kernel.ctx.is_null() {
-            let what = crate::error::get_and_clear_last_mlx_error()
-                .map(|error| error.what)
-                .unwrap_or_else(|| "failed to create CUDA kernel".to_string());
-            return Err(Exception::custom(what));
+            return Err(crate::error::get_and_clear_last_mlx_error()
+                .map(Exception::from)
+                .unwrap_or_else(|| Exception::custom("failed to create CUDA kernel")));
         }
         Ok(Self {
             c_kernel,
@@ -598,10 +596,9 @@ impl RawMetalKernelConfig {
 
         let c_config = unsafe { safemlx_sys::mlx_fast_metal_kernel_config_new() };
         if c_config.ctx.is_null() {
-            let what = crate::error::get_and_clear_last_mlx_error()
-                .map(|e| e.what)
-                .unwrap_or_else(|| "failed to create Metal kernel config".to_string());
-            return Err(Exception::custom(what));
+            return Err(crate::error::get_and_clear_last_mlx_error()
+                .map(Exception::from)
+                .unwrap_or_else(|| Exception::custom("failed to create Metal kernel config")));
         }
 
         let raw = Self { c_config };
@@ -705,10 +702,9 @@ impl RawCudaKernelConfig {
         crate::error::ensure_mlx_error_handler();
         let c_config = unsafe { safemlx_sys::mlx_fast_cuda_kernel_config_new() };
         if c_config.ctx.is_null() {
-            let what = crate::error::get_and_clear_last_mlx_error()
-                .map(|error| error.what)
-                .unwrap_or_else(|| "failed to create CUDA kernel config".to_string());
-            return Err(Exception::custom(what));
+            return Err(crate::error::get_and_clear_last_mlx_error()
+                .map(Exception::from)
+                .unwrap_or_else(|| Exception::custom("failed to create CUDA kernel config")));
         }
         let raw = Self { c_config };
         raw.populate(config)?;
@@ -836,12 +832,9 @@ fn cstring(value: &str) -> Result<CString> {
 fn check_status(status: i32) -> Result<()> {
     match status {
         SUCCESS => Ok(()),
-        _ => {
-            let what = crate::error::get_and_clear_last_mlx_error()
-                .map(|e| e.what)
-                .unwrap_or_else(|| "MLX operation failed but no error was set".to_string());
-            Err(Exception::custom(what))
-        }
+        _ => Err(crate::error::get_and_clear_last_mlx_error()
+            .map(Exception::from)
+            .unwrap_or_else(|| Exception::custom("MLX operation failed but no error was set"))),
     }
 }
 

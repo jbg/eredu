@@ -43,8 +43,7 @@ pub struct ClippedLinearSpec {
 impl ClippedLinearSpec {
     /// Rejects invalid identities, sharing, geometry and encoding references before allocation.
     pub fn validate(&self) -> Result<(), Error> {
-        crate::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+        crate::validate_logical_parameter_topology(&self.logical_parameters()?).map_err(Error::from)
     }
 }
 impl DeclareLogicalParameters for ClippedLinearSpec {

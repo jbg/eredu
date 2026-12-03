@@ -63,7 +63,7 @@ impl Declaration {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declaration.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         let args = declaration.args();
         let formats = args
             .quantized_weight_configs
@@ -155,7 +155,7 @@ impl Declaration {
             args.quantized_weight_configs = None;
             args
         }
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         if logical(args.clone()).architecture_fingerprint()
             != logical(self.args.clone()).architecture_fingerprint()
         {
@@ -195,7 +195,7 @@ impl Declaration {
         crate::decoder::component_definition(
             &self.args,
             super::parallel::parameter_description(self, crate::decoder::ParameterEncoding::Stored)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             self.common.state_layout().clone(),
         )
     }

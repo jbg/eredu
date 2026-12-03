@@ -152,7 +152,7 @@ impl<B: NeuralBackend> FixedReplicatedFamily<B> for Lfm3Replicated {
         config
             .args()
             .validate()
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)
     }
     fn definition(
         config: &Self::Config,
@@ -7168,7 +7168,7 @@ pub(crate) fn partitioned_boundary_schema(
             boundary.primary_tensor_spec(),
             [],
         )
-        .map_err(|error| invalid(oi_kit_inference_nn::Error::backend_source(error)));
+        .map_err(|error| invalid(oi_kit_inference_nn::Error::invalid_input_source(error)));
     }
     if let Some(config) = composite_config(inspection.architecture_plan())? {
         return config
@@ -8258,7 +8258,7 @@ where
             .then(|| {
                 let config = args
                     .with_checkpoint_formats(self.source_formats.clone())
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
                 let definition =
                     crate::diffusion_gemma::composite::project_parameters(&config, &retained)?;
                 crate::diffusion_gemma::composite::CompositeKernel::<B>::from_definition(

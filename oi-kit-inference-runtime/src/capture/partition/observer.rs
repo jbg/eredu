@@ -123,6 +123,32 @@ pub enum PartitionCaptureObserverError<E: std::error::Error + 'static> {
     HookRejected,
 }
 
+impl<E> oi_kit_inference_nn::ClassifiedError for PartitionCaptureObserverError<E>
+where
+    E: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Capture(error) => oi_kit_inference_nn::ClassifiedError::failure_kind(error),
+            Self::Exchange(error) => error.neural_failure_kind(),
+            Self::HookRejected => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl<E> From<PartitionCaptureObserverError<E>> for oi_kit_inference_nn::Error
+where
+    E: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn from(error: PartitionCaptureObserverError<E>) -> Self {
+        Self::backend_source(
+            oi_kit_inference_nn::ClassifiedError::failure_kind(&error),
+            error,
+        )
+    }
+}
+
 impl<E: std::error::Error + 'static> From<CaptureError> for PartitionCaptureObserverError<E> {
     fn from(error: CaptureError) -> Self {
         Self::Capture(CaptureExecutionError::Admission(error))

@@ -7,15 +7,15 @@ use oi_kit_inference_nn::Error;
 #[error("a peer rejected provider work before the next model collective")]
 pub struct ProviderAgreementRejected;
 
-fn finish<T, E: std::error::Error + Send + Sync + 'static>(
+fn finish<T, E: Into<Error>>(
     local: Result<T, E>,
     agree: &mut impl FnMut(bool) -> Result<bool, Error>,
 ) -> Result<T, Error> {
     let agreement = agree(local.is_ok());
     match (local, agreement) {
-        (Err(error), _) => Err(Error::backend_source(error)),
+        (Err(error), _) => Err(error.into()),
         (Ok(_), Err(error)) => Err(error),
-        (Ok(_), Ok(false)) => Err(Error::backend_source(ProviderAgreementRejected)),
+        (Ok(_), Ok(false)) => Err(Error::other_source(ProviderAgreementRejected)),
         (Ok(output), Ok(true)) => Ok(output),
     }
 }
@@ -60,7 +60,7 @@ where
     {
         self.provider
             .routing_control(bank, rows)
-            .map_err(Error::backend_source)
+            .map_err(Into::into)
     }
     fn routing_applied(
         &mut self,
@@ -70,7 +70,7 @@ where
     ) -> Result<(), Error> {
         self.provider
             .routing_applied(bank, original, effective)
-            .map_err(Error::backend_source)
+            .map_err(Into::into)
     }
     fn routing_failed(&mut self, bank: RoutedBankId, message: &str) {
         self.provider.routing_failed(bank, message);
@@ -255,6 +255,16 @@ mod tests {
     #[derive(Debug, thiserror::Error)]
     #[error("provider fault on owner {0}")]
     struct ProviderFault(usize);
+
+    impl From<ProviderFault> for Error {
+        fn from(error: ProviderFault) -> Self {
+            Self::backend_source(
+                oi_kit_inference_nn::BackendFailureKind::ResourceExhausted,
+                error,
+            )
+        }
+    }
+
     #[derive(Debug, thiserror::Error)]
     #[error("agreement failed")]
     struct AgreementFault;
@@ -341,7 +351,7 @@ mod tests {
                                         votes.fetch_add(1, Ordering::SeqCst);
                                         ready.wait();
                                         if agreement_fails {
-                                            Err(Error::backend_source(AgreementFault))
+                                            Err(Error::other_source(AgreementFault))
                                         } else {
                                             Ok(!failed.load(Ordering::SeqCst))
                                         }
@@ -377,6 +387,7 @@ mod tests {
                                         .err()
                                         .expect("no result released after a local or peer failure");
                                     if failing_owner == Some(owner) {
+                                        assert_eq!(error.kind(), oi_kit_inference_nn::BackendFailureKind::ResourceExhausted);
                                         assert!(has_source::<ProviderFault>(&error));
                                     } else if agreement_fails {
                                         assert!(has_source::<AgreementFault>(&error));

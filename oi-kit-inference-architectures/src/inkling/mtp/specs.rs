@@ -41,7 +41,7 @@ impl FusionParameters {
             },
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -119,7 +119,7 @@ impl Parameters {
             chain_norm: chain_norm_spec(args)?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
     pub(in crate::inkling) fn empty() -> Self {
@@ -146,7 +146,7 @@ impl Parameters {
             }
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(())
     }
 }

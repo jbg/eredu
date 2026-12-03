@@ -21,7 +21,7 @@ pub fn parameter_description(
         declaration.text_declaration(),
         crate::decoder::ParameterEncoding::Stored,
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     let graph = ExecutionGraph::new(
         vec![
             ExecutionGroupSpec::root(VISION_EXECUTION_GROUP),
@@ -29,17 +29,19 @@ pub fn parameter_description(
         ],
         TEXT_EXECUTION_GROUP,
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     let layout = ExecutionUnitLayout::new(
         &graph,
         [
             args.vision.layer_count(),
-            usize::try_from(args.text.num_hidden_layers).map_err(Error::backend_source)?,
+            usize::try_from(args.text.num_hidden_layers).map_err(Error::invalid_input_source)?,
         ],
     )
-    .map_err(Error::backend_source)?;
-    let vision_id = ExecutionGroupId::new(VISION_EXECUTION_GROUP).map_err(Error::backend_source)?;
-    let text_id = ExecutionGroupId::new(TEXT_EXECUTION_GROUP).map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
+    let vision_id =
+        ExecutionGroupId::new(VISION_EXECUTION_GROUP).map_err(Error::invalid_input_source)?;
+    let text_id =
+        ExecutionGroupId::new(TEXT_EXECUTION_GROUP).map_err(Error::invalid_input_source)?;
     let mut owned = text
         .groups()
         .iter()
@@ -52,7 +54,7 @@ pub fn parameter_description(
             vision_id.clone(),
             "vision",
         )
-        .map_err(Error::backend_source)?,
+        .map_err(Error::invalid_input_source)?,
     );
     for index in 0..args.vision.layer_count() {
         owned.extend(
@@ -60,7 +62,7 @@ pub fn parameter_description(
                 declaration.vision_declaration(),
                 index,
             )
-            .map_err(Error::backend_source)?
+            .map_err(Error::invalid_input_source)?
             .into_iter()
             .map(|group| {
                 OwnedParameterGroupSpec::new(
@@ -84,7 +86,7 @@ pub fn parameter_description(
             }),
     );
     ArchitectureParameterDescription::from_owned(&graph, &layout, owned)
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
 }
 
 /// Validates one semantic definition before native construction or execution selection.
@@ -119,7 +121,7 @@ fn component_state(
         Some(geometry) => {
             geometry
                 .validate_for(declaration)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             Ok(geometry.state_layout().clone())
         }
         None => Ok(declaration.state_layout().clone()),
@@ -210,7 +212,8 @@ pub(crate) fn select_definition(
         ));
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
-        let retained = super::local_geometry(declaration, layout).map_err(Error::backend_source)?;
+        let retained =
+            super::local_geometry(declaration, layout).map_err(Error::invalid_input_source)?;
         let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.text.vocab_size as usize,
             local: 0..args.text.vocab_size as usize,
@@ -228,7 +231,7 @@ pub(crate) fn select_definition(
             declaration.vision_declaration().clone(),
         )
         .and_then(|selection| selection.unsharded_merger_intermediates())
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         if retained.state_layout() != &state
             || retained.text().embedding_range()
                 != geometry.map_or(&full, |geometry| geometry.text().embedding_range())

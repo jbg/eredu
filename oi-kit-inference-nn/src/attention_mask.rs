@@ -29,9 +29,7 @@ pub fn causal_mask_with_bidirectional_spans<T: Tensor>(
         .checked_mul(keys)
         .ok_or_else(|| Error::backend("attention mask size overflows"))?;
     let mut values = Vec::new();
-    values
-        .try_reserve_exact(elements)
-        .map_err(Error::backend_source)?;
+    values.try_reserve_exact(elements).map_err(Error::from)?;
     values.resize(elements, f32::NEG_INFINITY);
 
     let mut spans = spans.iter().peekable();

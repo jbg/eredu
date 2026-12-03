@@ -40,7 +40,7 @@ impl PreparedDecisionAudio {
         dtype: RecipeDtype,
     ) -> Result<Self, Error> {
         let recipes = crate::lfm3::audio::gguf::input_encoder_recipes(&encoder, source.as_ref())
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         Ok(Self {
             encoder: PreparedAudioEncoder::from_recipes(
                 encoder,
@@ -124,15 +124,15 @@ impl DecisionAudioProcessor {
         use oi_kit_inference_media::audio::{resample_hann_sinc, AudioWaveform};
 
         let pcm = AudioWaveform::new(clip.samples(), clip.sample_rate())
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let rate = self.features.sample_rate();
-        let samples = resample_hann_sinc(pcm, rate).map_err(Error::backend_source)?;
-        let waveform = AudioWaveform::new(&samples, rate).map_err(Error::backend_source)?;
+        let samples = resample_hann_sinc(pcm, rate).map_err(Error::invalid_input_source)?;
+        let waveform = AudioWaveform::new(&samples, rate).map_err(Error::invalid_input_source)?;
         let features = self
             .features
             .transform()
             .and_then(|transform| transform.extract(waveform))
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let tokens = self.framed_tokens(features.frames)?;
         Ok((features, tokens))
     }

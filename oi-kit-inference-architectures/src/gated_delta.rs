@@ -119,7 +119,7 @@ impl oi_kit_inference_nn::DeclareLogicalParameters for GatedDeltaMixerSpec {
             )?,
         ]);
         oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(declarations)
     }
 }

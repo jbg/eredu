@@ -195,7 +195,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Bl
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let mixer = match parameters.mixer {
             super::declarations::MixerParameters::Convolution(spec) => {
                 TokenMixer::ShortConvolution(GatedShortConvolution::new(spec, context)?)
@@ -667,7 +667,7 @@ impl DeclareLogicalParameters for AttentionParameters {
         parameters.extend(self.query_norm.logical_parameters()?);
         parameters.extend(self.key_norm.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }

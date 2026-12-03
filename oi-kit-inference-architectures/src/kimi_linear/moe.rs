@@ -113,7 +113,7 @@ impl DeclareLogicalParameters for SparseParameters {
         let mut parameters = self.routed.logical_parameters()?;
         parameters.extend(self.shared.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -213,7 +213,7 @@ fn selector(args: &ModelArgs, layer: usize) -> Result<TopKGroupSelectorSpec, Err
 }
 
 fn grouped_experts(args: &ModelArgs, layer: usize) -> Result<GroupedGatedProductSpec, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     let policy = args
         .layer_policy(layer)
         .ok_or_else(|| Error::backend(format!("Kimi Linear has no layer {layer}")))?;
@@ -346,7 +346,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Fe
             |bank, request, context| {
                 provider
                     .forward_grouped(bank, request, context)
-                    .map_err(Error::backend_source)
+                    .map_err(Into::into)
             },
         )
     }
@@ -381,7 +381,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Fe
                         B::parallel_size(parallel),
                         context,
                     )
-                    .map_err(Error::backend_source)?;
+                    .map_err(Into::into)?;
                 oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
                     output, parallel, context,
                 )

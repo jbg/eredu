@@ -121,7 +121,14 @@ pub trait NativeRowLookupSupport {
 /// Native operations over an already admitted compact row acquisition.
 pub trait RowDecode<B: NeuralBackend, N: DenseResidencyMechanisms> {
     /// Failure at the row mechanism boundary.
-    type Error: std::error::Error + Send + Sync + From<N::Error> + From<BackendFailure> + 'static;
+    type Error: std::error::Error
+        + Send
+        + Sync
+        + From<N::Error>
+        + From<BackendFailure>
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError
+        + Into<oi_kit_inference_nn::Error>;
 
     /// Native protection for the acquired rows.
     type Loan: ParameterLoan<B::Tensor, <B::Tensor as Tensor>::Context, Error = Self::Error>;

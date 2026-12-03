@@ -812,7 +812,7 @@ impl<'a> EvaluatedArray<'a> {
     pub fn try_item<T: ArrayElement>(&self) -> crate::error::Result<T> {
         let array = self.as_array();
         if array.dtype() != T::DTYPE {
-            return Err(crate::error::Exception::custom(format!(
+            return Err(crate::error::Exception::invalid_input(format!(
                 "dtype mismatch: expected {:?}, found {:?}",
                 T::DTYPE,
                 array.dtype()

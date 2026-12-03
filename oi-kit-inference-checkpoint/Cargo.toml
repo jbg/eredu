@@ -15,6 +15,7 @@ readme = "README.md"
 workspace = true
 
 [dependencies]
+oi-kit-inference-failure.workspace = true
 oi-kit-inference-gguf.workspace = true
 half.workspace = true
 serde.workspace = true

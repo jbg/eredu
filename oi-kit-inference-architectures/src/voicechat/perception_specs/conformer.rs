@@ -270,14 +270,14 @@ impl ConformerSpec {
     }
     pub(crate) fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
 }
 impl DeclareLogicalParameters for ConformerSpec {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         self.local
             .validate(self.dimensions)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let heads = self.attention.projection.geometry;
         if self.attention.projection.query.input != self.dimensions.width
             || heads.query_heads() != self.local.heads

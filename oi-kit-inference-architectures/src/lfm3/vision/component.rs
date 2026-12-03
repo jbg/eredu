@@ -25,9 +25,9 @@ pub(super) fn definition(
         ],
         text_group,
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     let layout = ExecutionUnitLayout::new(&graph, [vision.units().count(), decoder.unit_count(0)?])
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let mut groups = decoder.parameters().groups().to_vec();
     let mut units = Vec::with_capacity(layout.len());
     let vision_id = layout.group_id(0).expect("declared vision group");
@@ -39,7 +39,7 @@ pub(super) fn definition(
         };
         let members = vision.unit_members(unit)?;
         let group = ParameterGroupSpec::new(&path, ParameterRole::Replicated, members)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         groups.push(OwnedParameterGroupSpec::new(
             ParameterGroupOwner::execution_unit(vision_id.clone(), ordinal),
             group,
@@ -50,7 +50,7 @@ pub(super) fn definition(
         units.push(decoder.unit(0, index)?.clone());
     }
     let parameters = ArchitectureParameterDescription::from_owned(&graph, &layout, groups)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let state = decoder.state_layout().clone();
     let state_partition = crate::transport::pipeline_state(1, &state);
     ComponentDefinition::new(

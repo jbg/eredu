@@ -60,8 +60,8 @@ impl<T: Tensor> MediaPrefillRequest<T> {
         oi_kit_inference_nn::tensor_storage::TensorStorageSnapshot<MediaPrefillTensorRole>,
         Error,
     > {
-        let original =
-            MediaInputPartPlan::request(self.admitted.parts()).map_err(Error::backend_source)?;
+        let original = MediaInputPartPlan::request(self.admitted.parts())
+            .map_err(Error::invalid_input_source)?;
         oi_kit_inference_nn::tensor_storage::TensorStorageSnapshot::inspect(
             original
                 .input()
@@ -80,7 +80,7 @@ impl<T: Tensor> MediaPrefillRequest<T> {
             || range.end > self.prepared.token_ids().dim(1) as usize
             || range.len() > self.maximum_chunk
         {
-            return Err(Error::backend_source(MediaInputError::Geometry(
+            return Err(Error::invalid_input_source(MediaInputError::Geometry(
                 "prefill span exceeds request bounds",
             )));
         }
@@ -119,7 +119,7 @@ where
             .clone()
             .map_parts(|_, part| part.with_chunk(chunk.clone()));
         let request =
-            MediaInputPartPlan::request(admitted.parts()).map_err(Error::backend_source)?;
+            MediaInputPartPlan::request(admitted.parts()).map_err(Error::invalid_input_source)?;
         let paired =
             PreparedCompositeInput::new(request.input(), &admitted).map_err(Error::backend)?;
         Ok(operation(ConditionalInput::Prepared(paired)))

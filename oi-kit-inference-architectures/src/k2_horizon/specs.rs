@@ -112,7 +112,7 @@ pub struct BlockSpec {
 impl BlockSpec {
     /// Declares the actual sparse schedule, omitting ordinary values when a routed value bank owns them.
     pub fn new(args: &ModelArgs, layer: usize) -> Result<Self, Error> {
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         if layer >= args.num_hidden_layers as usize {
             return Err(Error::backend("K2 block outside declared stack"));
         }
@@ -148,7 +148,7 @@ impl BlockSpec {
             routed,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     /// Projects selected local banks and shared channels from retained global parameters.
@@ -162,7 +162,7 @@ impl BlockSpec {
             .map(|spec| spec.with_local_geometry(local))
             .transpose()?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(self)
     }
 }

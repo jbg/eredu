@@ -72,7 +72,7 @@ impl DeclareLogicalParameters for PredictionSharedSpec {
         let mut parameters = self.fusion.logical_parameters()?;
         parameters.extend(self.readout.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -225,7 +225,7 @@ impl PredictionSpec {
             parameters.extend(unit.logical_parameters()?);
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
     fn state_geometry(&self) -> Result<StateLayout, Error> {
@@ -288,7 +288,7 @@ impl DeclareLogicalParameters for PredictionUnitSpec {
         let mut parameters = self.mixer.logical_parameters()?;
         parameters.extend(self.feed_forward.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -533,7 +533,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> PredictionUnit<B> {
                     context,
                     instrumentation,
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
             Mixer::Recurrent(mixer) => {
                 let padding = input
                     .visible

@@ -11,10 +11,10 @@ impl PredictionSpec {
     /// Target embedding and vocabulary parameters remain with their target owner.
     pub fn parameter_description(&self) -> Result<ArchitectureParameterDescription, Error> {
         self.logical_parameters()?;
-        let graph =
-            ExecutionGraph::chain([PREDICTION_EXECUTION_GROUP]).map_err(Error::backend_source)?;
-        let layout =
-            ExecutionUnitLayout::new(&graph, [self.units.len()]).map_err(Error::backend_source)?;
+        let graph = ExecutionGraph::chain([PREDICTION_EXECUTION_GROUP])
+            .map_err(Error::invalid_input_source)?;
+        let layout = ExecutionUnitLayout::new(&graph, [self.units.len()])
+            .map_err(Error::invalid_input_source)?;
         let group = |name: &str, spec: &dyn DeclareLogicalParameters| {
             oi_kit_inference_runtime::logical_parameter_group(
                 name,
@@ -23,7 +23,7 @@ impl PredictionSpec {
                 spec,
                 |_| MemberSharding::Replicated,
             )
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
         };
         let mut groups = vec![OwnedParameterGroupSpec::new(
             ParameterGroupOwner::static_role("prediction_shared"),
@@ -39,6 +39,6 @@ impl PredictionSpec {
             ));
         }
         ArchitectureParameterDescription::from_owned(&graph, &layout, groups)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 }

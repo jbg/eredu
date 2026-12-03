@@ -95,7 +95,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
             "vision",
             partition.parameter_bindings(),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         self.modules.vision = self.modules.vision.select(vision)?;
         self.modules.target.statics = self
             .modules

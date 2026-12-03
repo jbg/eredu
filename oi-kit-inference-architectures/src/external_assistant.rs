@@ -585,7 +585,7 @@ impl ExternalAssistantConstruction for MuseAssistantArchitecture {
             policy(
                 units
                     .into_units()
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?,
+                    .map_err(oi_kit_inference_nn::Error::other_source)?,
             ),
         ))
     }

@@ -250,6 +250,18 @@ enum FakeParameterError {
     },
 }
 
+impl oi_kit_inference_nn::ClassifiedError for FakeParameterError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::UnsupportedTranspose => BackendFailureKind::Unsupported,
+            Self::RepeatedPreflight | Self::ShapeMismatch { .. } => {
+                BackendFailureKind::InvalidInput
+            }
+        }
+    }
+}
+
 struct FakeModule {
     weight: FakeTensor,
 }
@@ -10364,7 +10376,7 @@ fn asymmetric_input_rejection_precedes_capture_and_preserves_state_for_retry() {
                             };
                             let tokens = FakeTensor(vec![9]);
                             let input = if rank == 0 {
-                                Err(Error::backend_source(std::io::Error::other(
+                                Err(Error::from(std::io::Error::other(
                                     "local input failure",
                                 )))
                             } else {

@@ -58,12 +58,12 @@ impl crate::processor_plan::ArtifactArchitecturePlan {
                 "Inkling 2 loop boundaries require {required:?} activation transport"
             )));
         }
-        let schedule = text.schedule().map_err(Error::backend_source)?;
+        let schedule = text.schedule().map_err(Error::other_source)?;
         let boundaries = (1..schedule.logical_count())
             .map(|cut| {
                 text.pipeline_boundary_schema(cut)?
                     .wire_schema()
-                    .map_err(Error::backend_source)
+                    .map_err(Error::invalid_input_source)
             })
             .collect::<Result<Vec<_>, Error>>()?;
         use oi_kit_inference_runtime::{PipelineBoundary, PipelineSequenceExtent};
@@ -76,7 +76,7 @@ impl crate::processor_plan::ArtifactArchitecturePlan {
             .map_err(Error::backend)?;
         execution
             .with_pipeline_boundaries(boundaries)
-            .map_err(Error::backend_source)
+            .map_err(Error::other_source)
     }
 }
 
@@ -106,7 +106,7 @@ impl Text {
         &self,
         next: usize,
     ) -> Result<Inkling2PipelineBoundarySchema, Error> {
-        let schedule = self.schedule().map_err(Error::backend_source)?;
+        let schedule = self.schedule().map_err(Error::other_source)?;
         let preceding = next
             .checked_sub(1)
             .and_then(|index| schedule.visit(index))
@@ -125,16 +125,16 @@ impl Text {
             .filter(|&pass| pass > 0)
             .map(|_| i32::try_from(repeated.len() / depth))
             .transpose()
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let schema = Inkling2PipelineBoundarySchema {
             next,
             completed: preceding.physical_block / depth + 1,
             prefix_completed,
             previous_rows,
-            width: i32::try_from(self.hidden_size).map_err(Error::backend_source)?,
+            width: i32::try_from(self.hidden_size).map_err(Error::from)?,
             dtype: self.arithmetic.activation(),
         };
-        schema.wire_schema().map_err(Error::backend_source)?;
+        schema.wire_schema().map_err(Error::invalid_input_source)?;
         Ok(schema)
     }
 }

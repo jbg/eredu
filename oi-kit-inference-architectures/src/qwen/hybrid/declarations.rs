@@ -36,7 +36,7 @@ impl DeclareLogicalParameters for Parameters {
 impl HybridConfig {
     /// Declares each source owner once after normalizing external configuration.
     pub fn new(policy: HybridPolicy) -> Result<Self, Error> {
-        policy.validate().map_err(Error::backend_source)?;
+        policy.validate().map_err(Error::invalid_input_source)?;
         let statics = super::static_module_spec(&policy).construction_specs()?;
         let target: Vec<_> = policy
             .layer_schedule
@@ -67,7 +67,7 @@ impl HybridConfig {
             shared,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&scopes.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(Self {
             policy,
             scopes: Arc::new(scopes),
@@ -114,7 +114,7 @@ impl HybridConfig {
                 "hybrid format projection changes invocation policy",
             ));
         }
-        policy.validate().map_err(Error::backend_source)?;
+        policy.validate().map_err(Error::invalid_input_source)?;
         let mut scopes = self.scopes.as_ref().clone();
         let mut embedding = scopes.statics.embedding_spec().clone();
         embedding.format = crate::linear_format::project_matrix_format(
@@ -152,7 +152,7 @@ impl HybridConfig {
             )?;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&scopes.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(Self {
             policy,
             scopes: Arc::new(scopes),
@@ -173,7 +173,7 @@ impl HybridConfig {
                 "hybrid local projection changes non-placement policy",
             ));
         }
-        policy.validate().map_err(Error::backend_source)?;
+        policy.validate().map_err(Error::invalid_input_source)?;
         for (selected, declared) in [
             (policy.num_attention_heads, self.num_attention_heads),
             (policy.num_key_value_heads, self.num_key_value_heads),

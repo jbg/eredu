@@ -189,7 +189,7 @@ impl Declaration {
         let window = positive(encoder, "sliding_window")?;
         let output = positive(text, "hidden_size")?;
         let mut args =
-            lfm2::model_args_from_config_value(backbone).map_err(Error::backend_source)?;
+            lfm2::model_args_from_config_value(backbone).map_err(Error::invalid_input_source)?;
         if mel_bins != MEL_BINS
             || args.model_type != "lfm2"
             || args.hidden_size != width
@@ -201,7 +201,7 @@ impl Declaration {
                 "unsupported LFM3 Audio encoder geometry or encoding",
             ));
         }
-        let attention = AttentionPolicy::sliding(window as u32).map_err(Error::backend_source)?;
+        let attention = AttentionPolicy::sliding(window as u32).map_err(Error::other_source)?;
         let layers = args
             .layer_schedule
             .iter()
@@ -214,7 +214,7 @@ impl Declaration {
             })
             .collect();
         args.layer_schedule =
-            LayerSchedule::new(args.layer_schedule.len(), layers).map_err(Error::backend_source)?;
+            LayerSchedule::new(args.layer_schedule.len(), layers).map_err(Error::other_source)?;
         let blocks = (0..args.layer_schedule.len())
             .map(|i| BlockParameters::at(&args, i, &format!("{ROOT}.lfm.layers.{i}")))
             .collect::<Result<Vec<_>, _>>()?;
@@ -223,9 +223,9 @@ impl Declaration {
             .map(|block| block.mixer.state_policy())
             .collect::<Result<Vec<_>, _>>()?;
         let layout = StateLayout::new(
-            LayerSchedule::new(blocks.len(), policies).map_err(Error::backend_source)?,
+            LayerSchedule::new(blocks.len(), policies).map_err(Error::other_source)?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let flattened = channels
             .checked_mul(mel_bins / STRIDE)
             .ok_or_else(|| invalid("LFM3 Audio downsampler dimensions overflowed"))?;
@@ -263,7 +263,7 @@ impl Declaration {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declaration.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(declaration)
     }
 
@@ -345,7 +345,7 @@ impl Declaration {
             })
             .collect();
         SafetensorsCheckpointPlan::new(PLAN, tensors, vec![], CatalogPolicy::non_strict())
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 
     /// Projects admitted physical aliases onto canonical parameter destinations.
@@ -706,7 +706,7 @@ impl<B: NeuralBackend> Encoder<B> {
             hidden = block.forward(
                 &hidden,
                 None,
-                state.layer(i).map_err(Error::backend_source)?,
+                state.layer(i).map_err(Error::invalid_input_source)?,
                 context,
             )?;
         }
@@ -801,7 +801,12 @@ impl Declaration {
             return Err(invalid("LFM3 audio state layout differs from the encoder"));
         }
         for i in 0..self.blocks.len() {
-            if state.layer(i).map_err(Error::backend_source)?.position() != tokens {
+            if state
+                .layer(i)
+                .map_err(Error::invalid_input_source)?
+                .position()
+                != tokens
+            {
                 return Err(invalid("LFM3 audio state has inconsistent token frontiers"));
             }
         }

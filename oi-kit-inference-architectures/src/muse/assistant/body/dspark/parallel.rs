@@ -29,11 +29,11 @@ impl DsparkBodyDefinition {
                     &parameters,
                     |_| MemberSharding::Replicated,
                 )
-                .map_err(Error::backend_source)
+                .map_err(Error::invalid_input_source)
             };
         let mut owned = Vec::new();
         let mut append = |group_id: &str, unit: usize, groups: Vec<ParameterGroupSpec>| {
-            let id = ExecutionGroupId::new(group_id).map_err(Error::backend_source)?;
+            let id = ExecutionGroupId::new(group_id).map_err(Error::invalid_input_source)?;
             owned.extend(groups.into_iter().map(|group| {
                 OwnedParameterGroupSpec::new(
                     ParameterGroupOwner::execution_unit(id.clone(), unit),
@@ -80,9 +80,9 @@ impl DsparkBodyDefinition {
             "assistant.decoder",
             "assistant.final_norm",
         ])
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         ArchitectureParameterDescription::from_owned(&graph, self.geometry.unit_layout(), owned)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 
     /// Selects exact TP placement and derives local head, K/V and dense widths.
@@ -158,7 +158,7 @@ impl DsparkBodyDefinition {
         local.geometry.key_value_heads = keys;
         let description = description
             .with_partition_layout(rank, layout)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         Ok((local, description))
     }
 }

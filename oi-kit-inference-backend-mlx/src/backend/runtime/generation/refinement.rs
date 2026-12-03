@@ -72,19 +72,19 @@ impl RefinementBackend for MlxSamplingBackend {
     ) -> Result<Vec<f64>, Exception> {
         // MLX has no float64 tensor operations. Draw 53 bits per host value.
         let count = i32::try_from(count)
-            .map_err(|_| Exception::custom("masked noise exceeds addressable geometry"))?;
+            .map_err(|_| Exception::invalid_input("masked noise exceeds addressable geometry"))?;
         let high_key = random.next_key(stream)?;
         let high =
             safemlx::random::randint::<_, i32>(0, 1_i32 << 26, &[count][..], &high_key, stream)?
                 .evaluated()?
                 .try_to_vec::<i32>()
-                .map_err(|e| Exception::custom(e.to_string()))?;
+                .map_err(Exception::from_source)?;
         let low_key = random.next_key(stream)?;
         let low =
             safemlx::random::randint::<_, i32>(0, 1_i32 << 27, &[count][..], &low_key, stream)?
                 .evaluated()?
                 .try_to_vec::<i32>()
-                .map_err(|e| Exception::custom(e.to_string()))?;
+                .map_err(Exception::from_source)?;
         Ok(high
             .into_iter()
             .zip(low)
@@ -158,7 +158,7 @@ impl RefinementBackend for MlxSamplingBackend {
                 Dtype::Float32 | Dtype::Float16 | Dtype::Bfloat16
             )
         {
-            return Err(Exception::custom(
+            return Err(Exception::invalid_input(
                 "refinement requires a floating [canvas, vocabulary] score matrix",
             ));
         }
@@ -184,7 +184,7 @@ impl RefinementBackend for MlxSamplingBackend {
                 stream,
             )?;
         if !valid.try_item::<bool>(stream)? {
-            return Err(Exception::custom(
+            return Err(Exception::invalid_input(
                 "refinement rows require a finite candidate and forbid NaN or positive infinity",
             ));
         }
@@ -284,7 +284,7 @@ impl RefinementBackend for MlxSamplingBackend {
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
         if !matches!(format, Dtype::Float32 | Dtype::Float16 | Dtype::Bfloat16) {
-            return Err(Exception::custom(
+            return Err(Exception::invalid_input(
                 "refinement conditioning requires an embedding floating dtype",
             ));
         }
@@ -405,7 +405,7 @@ impl oi_kit_inference_core::refinement::RefinementFinalizationBackend for MlxSam
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
         if candidates.as_array().shape().len() != 1 || position >= candidates.as_array().size() {
-            return Err(Exception::custom("invalid selected canvas position"));
+            return Err(Exception::invalid_input("invalid selected canvas position"));
         }
         candidates
             .as_array()
@@ -423,7 +423,7 @@ impl oi_kit_inference_core::refinement::RefinementFinalizationBackend for MlxSam
             || scores.as_array().dim(0) != 1
             || token >= scores.as_array().dim(1) as u32
         {
-            return Err(Exception::custom(
+            return Err(Exception::invalid_input(
                 "selected candidate lies outside position scores",
             ));
         }
