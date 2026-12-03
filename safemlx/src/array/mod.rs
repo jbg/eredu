@@ -408,6 +408,57 @@ impl Array {
         unsafe { Self::try_from_owned_host_data(values, shape, T::DTYPE) }
     }
 
+    /// Creates a numeric array from native-endian element bytes. Borrowed bytes
+    /// are copied into MLX storage. Owned bytes use the managed host allocation
+    /// path and are realigned first if their address requires it.
+    pub fn try_from_native_bytes<T: ArrayElement + Copy + 'static>(
+        bytes: Cow<'_, [u8]>,
+        shape: &[i32],
+    ) -> crate::error::Result<Self> {
+        if T::DTYPE == Dtype::Bool {
+            return Err(crate::error::Exception::custom(
+                "expected a numeric element type",
+            ));
+        }
+        if shape.len() > i32::MAX as usize {
+            return Err(crate::error::Exception::custom("shape is too large"));
+        }
+        let count = checked_elements(shape)?;
+        if count.checked_mul(size_of::<T>()) != Some(bytes.len()) {
+            return Err(crate::error::Exception::custom(
+                "array byte count does not match shape and dtype",
+            ));
+        }
+        if bytes.is_empty() {
+            return Self::try_from_data::<T>(&[], shape);
+        }
+        if !(bytes.as_ptr() as usize).is_multiple_of(dtype_byte_width(T::DTYPE)) {
+            let aligned = bytes
+                .chunks_exact(size_of::<T>())
+                .map(|word| {
+                    // SAFETY: the sealed numeric element types accept every bit
+                    // pattern, and each chunk contains exactly one complete value.
+                    unsafe { word.as_ptr().cast::<T>().read_unaligned() }
+                })
+                .collect::<Vec<_>>();
+            return match bytes {
+                Cow::Borrowed(_) => Self::try_from_data(&aligned, shape),
+                Cow::Owned(_) => Self::try_from_owned_data(aligned, shape),
+            };
+        }
+        // SAFETY: the byte count and alignment match the numeric dtype.
+        // The copying constructor reads during this call. The managed one
+        // retains the original Vec<u8> and its matching deallocator.
+        unsafe {
+            match bytes {
+                Cow::Borrowed(data) => {
+                    Ok(Self::from_raw_data(data.as_ptr().cast(), shape, T::DTYPE))
+                }
+                Cow::Owned(data) => Self::try_from_owned_host_data(data, shape, T::DTYPE),
+            }
+        }
+    }
+
     /// Initializes an array directly in its final CPU or shared Metal storage.
     ///
     /// The callback receives exclusive access to zero-initialized bytes. The

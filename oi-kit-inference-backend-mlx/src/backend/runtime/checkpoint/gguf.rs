@@ -453,52 +453,22 @@ fn convert_tensor(
         oi_kit_inference_gguf::ConvertedTensor::Dense(dense) => {
             let [name] = converted_output_names(&descriptor.name, output_names)?;
             let shape = mlx_shape_i32(&descriptor.name, &dense.shape)?;
-            let array = match dense.dtype {
-                oi_kit_inference_gguf::DenseDtype::F32 => array_from_owned_data(
-                    decode_native(dense.data, f32::from_ne_bytes)?,
-                    &shape,
-                    host_owned,
-                )?,
-                oi_kit_inference_gguf::DenseDtype::F16 => array_from_owned_data(
-                    decode_native(dense.data, |bytes| {
-                        half::f16::from_bits(u16::from_ne_bytes(bytes))
-                    })?,
-                    &shape,
-                    host_owned,
-                )?,
-                oi_kit_inference_gguf::DenseDtype::Bf16 => array_from_owned_data(
-                    decode_native(dense.data, |bytes| {
-                        half::bf16::from_bits(u16::from_ne_bytes(bytes))
-                    })?,
-                    &shape,
-                    host_owned,
-                )?,
-                oi_kit_inference_gguf::DenseDtype::I8 => array_from_owned_data(
-                    dense.data.into_iter().map(|value| value as i8).collect(),
-                    &shape,
-                    host_owned,
-                )?,
-                oi_kit_inference_gguf::DenseDtype::I16 => array_from_owned_data(
-                    decode_native(dense.data, i16::from_ne_bytes)?,
-                    &shape,
-                    host_owned,
-                )?,
-                oi_kit_inference_gguf::DenseDtype::I32 => array_from_owned_data(
-                    decode_native(dense.data, i32::from_ne_bytes)?,
-                    &shape,
-                    host_owned,
-                )?,
-                oi_kit_inference_gguf::DenseDtype::I64 => array_from_owned_data(
-                    decode_native(dense.data, i64::from_ne_bytes)?,
-                    &shape,
-                    host_owned,
-                )?,
-                oi_kit_inference_gguf::DenseDtype::F64 => array_from_owned_data(
-                    decode_native(dense.data, f64::from_ne_bytes)?,
-                    &shape,
-                    host_owned,
-                )?,
+            let bytes = if host_owned {
+                std::borrow::Cow::Owned(dense.data)
+            } else {
+                std::borrow::Cow::Borrowed(dense.data.as_slice())
             };
+            use oi_kit_inference_gguf::DenseDtype;
+            let array = match dense.dtype {
+                DenseDtype::F32 => Array::try_from_native_bytes::<f32>(bytes, &shape),
+                DenseDtype::F16 => Array::try_from_native_bytes::<half::f16>(bytes, &shape),
+                DenseDtype::Bf16 => Array::try_from_native_bytes::<half::bf16>(bytes, &shape),
+                DenseDtype::I8 => Array::try_from_native_bytes::<i8>(bytes, &shape),
+                DenseDtype::I16 => Array::try_from_native_bytes::<i16>(bytes, &shape),
+                DenseDtype::I32 => Array::try_from_native_bytes::<i32>(bytes, &shape),
+                DenseDtype::I64 => Array::try_from_native_bytes::<i64>(bytes, &shape),
+                DenseDtype::F64 => Array::try_from_native_bytes::<f64>(bytes, &shape),
+            }?;
             Ok(GgufTensor::Dense(GgufArray { name, array }))
         }
         oi_kit_inference_gguf::ConvertedTensor::IQuant(iquant) => {
@@ -603,24 +573,6 @@ fn array_from_owned_data<T: safemlx::ArrayElement + 'static>(
     } else {
         Array::try_from_data(&values, shape)?
     })
-}
-
-fn decode_native<T, const N: usize>(
-    bytes: Vec<u8>,
-    decode: impl Fn([u8; N]) -> T,
-) -> Result<Vec<T>, IoError> {
-    if !bytes.len().is_multiple_of(N) {
-        return Err(IoError::InvalidFormat(format!(
-            "dense payload length {} is not divisible by element width {N}",
-            bytes.len()
-        )));
-    }
-    Ok(bytes
-        .as_chunks::<N>()
-        .0
-        .iter()
-        .map(|chunk| decode(*chunk))
-        .collect())
 }
 
 fn mlx_shape_i32(name: &str, shape: &[u64]) -> Result<Vec<i32>, IoError> {
