@@ -156,12 +156,15 @@ impl SafetensorsCatalog for SafetensorsHeaderCatalog {
 /// target repository-local blobs or the enclosing model cache's shared `blobs`
 /// directory. Other paths outside the checkpoint repository are rejected.
 #[derive(Debug, Clone)]
-pub struct SafetensorsShards {
+pub struct SafetensorsShards(Arc<ShardCatalog>);
+
+#[derive(Debug)]
+struct ShardCatalog {
     payload_paths: Vec<PathBuf>,
     logical_payload_paths: BTreeMap<String, PathBuf>,
     tensor_locations: Option<BTreeMap<String, PathBuf>>,
     admissions: BTreeMap<PathBuf, Arc<AdmittedShard>>,
-    recipes: Arc<crate::recipe::RecipeInferenceCache>,
+    recipes: crate::recipe::RecipeInferenceCache,
 }
 
 impl SafetensorsShards {
@@ -200,14 +203,15 @@ impl SafetensorsShards {
             return Self::discover_directory(path, None);
         }
         let payload = canonicalize(path)?;
-        Self {
-            payload_paths: vec![payload.clone()],
-            logical_payload_paths: BTreeMap::from([("weights".into(), payload)]),
-            tensor_locations: None,
-            admissions: BTreeMap::new(),
-            recipes: Arc::default(),
-        }
-        .admit()
+        Self::admit_single(payload)
+    }
+
+    fn admit_single(payload: PathBuf) -> Result<Self, SafetensorsShardError> {
+        Self::admit(
+            vec![payload.clone()],
+            BTreeMap::from([("weights".into(), payload)]),
+            None,
+        )
     }
 
     fn discover_directory(
@@ -218,14 +222,7 @@ impl SafetensorsShards {
         let index_path = root.join("model.safetensors.index.json");
         if !index_path.exists() {
             let payload = admit_payload(&root.join("model.safetensors"), &access_roots)?;
-            return Self {
-                payload_paths: vec![payload.clone()],
-                logical_payload_paths: BTreeMap::from([("weights".into(), payload)]),
-                tensor_locations: None,
-                admissions: BTreeMap::new(),
-                recipes: Arc::default(),
-            }
-            .admit();
+            return Self::admit_single(payload);
         }
 
         let raw =
@@ -313,45 +310,53 @@ impl SafetensorsShards {
             };
             tensor_locations.insert(tensor, payload);
         }
-        Self {
-            payload_paths: payload_paths.into_iter().collect(),
+        Self::admit(
+            payload_paths.into_iter().collect(),
             logical_payload_paths,
-            tensor_locations: Some(tensor_locations),
-            admissions: BTreeMap::new(),
-            recipes: Arc::default(),
-        }
-        .admit()
+            Some(tensor_locations),
+        )
     }
 
-    fn admit(mut self) -> Result<Self, SafetensorsShardError> {
-        let mut expected = BTreeMap::<PathBuf, BTreeSet<String>>::new();
-        if let Some(locations) = &self.tensor_locations {
+    fn admit(
+        payload_paths: Vec<PathBuf>,
+        logical_payload_paths: BTreeMap<String, PathBuf>,
+        tensor_locations: Option<BTreeMap<String, PathBuf>>,
+    ) -> Result<Self, SafetensorsShardError> {
+        let mut expected = BTreeMap::<&Path, BTreeSet<String>>::new();
+        if let Some(locations) = &tensor_locations {
             for (key, path) in locations {
                 expected
-                    .entry(path.clone())
+                    .entry(path.as_path())
                     .or_default()
                     .insert(key.clone());
             }
         }
-        for path in &self.payload_paths {
-            let shard = AdmittedShard::new(path, expected.remove(path))
+        let mut admissions = BTreeMap::new();
+        for path in &payload_paths {
+            let shard = AdmittedShard::new(path, expected.remove(path.as_path()))
                 .map_err(|error| malformed_shard(path, error.to_string()))?;
-            self.admissions.insert(path.clone(), Arc::new(shard));
+            admissions.insert(path.clone(), Arc::new(shard));
         }
-        Ok(self)
+        Ok(Self(Arc::new(ShardCatalog {
+            payload_paths,
+            logical_payload_paths,
+            tensor_locations,
+            admissions,
+            recipes: Default::default(),
+        })))
     }
 
     pub(crate) fn recipe_cache(&self) -> &crate::recipe::RecipeInferenceCache {
-        &self.recipes
+        &self.0.recipes
     }
 
     pub(crate) fn admission(&self, path: &Path) -> &Arc<AdmittedShard> {
-        &self.admissions[path]
+        &self.0.admissions[path]
     }
 
     /// Returns the canonical, deterministically ordered payload paths.
     pub fn payload_paths(&self) -> &[PathBuf] {
-        &self.payload_paths
+        &self.0.payload_paths
     }
 
     /// Returns location-independent logical shard roles paired with admitted paths.
@@ -360,28 +365,32 @@ impl SafetensorsShards {
     /// index even when snapshot symlinks resolve outside the submitted
     /// directory. Direct artifacts use the stable semantic role `weights`.
     pub fn logical_payload_paths(&self) -> &BTreeMap<String, PathBuf> {
-        &self.logical_payload_paths
+        &self.0.logical_payload_paths
     }
 
     /// Consumes the discovery result into canonical payload paths.
     pub fn into_payload_paths(self) -> Vec<PathBuf> {
-        self.payload_paths
+        match Arc::try_unwrap(self.0) {
+            Ok(catalog) => catalog.payload_paths,
+            Err(shared) => shared.payload_paths.clone(),
+        }
     }
 
     /// Returns indexed tensor-to-canonical-shard mappings.
     ///
     /// `None` denotes a direct file or an unindexed `model.safetensors` file.
     pub fn tensor_locations(&self) -> Option<&BTreeMap<String, PathBuf>> {
-        self.tensor_locations.as_ref()
+        self.0.tensor_locations.as_ref()
     }
 }
 
 // Memoization is not part of the value's catalog identity.
 impl PartialEq for SafetensorsShards {
     fn eq(&self, other: &Self) -> bool {
-        self.payload_paths == other.payload_paths
-            && self.logical_payload_paths == other.logical_payload_paths
-            && self.tensor_locations == other.tensor_locations
+        Arc::ptr_eq(&self.0, &other.0)
+            || (self.0.payload_paths == other.0.payload_paths
+                && self.0.logical_payload_paths == other.0.logical_payload_paths
+                && self.0.tensor_locations == other.0.tensor_locations)
     }
 }
 impl Eq for SafetensorsShards {}
@@ -503,7 +512,7 @@ impl SafetensorsCatalog for SafetensorsMetadataCatalog {
 
 impl RecipeCatalog for SafetensorsMetadataCatalog {
     fn recipe_cache(&self) -> Option<&crate::recipe::RecipeInferenceCache> {
-        Some(&self.shards.recipes)
+        Some(self.shards.recipe_cache())
     }
 
     fn tensor_metadata(&self, key: &str) -> Result<TensorMetadata, StoreError> {
