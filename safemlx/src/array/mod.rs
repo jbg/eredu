@@ -1278,31 +1278,13 @@ impl<T: FromSliceElement + Copy> FromNested<&[&[T]]> for Array {
         );
 
         let shape = [data.len() as i32, row_len as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter())
-            .copied()
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_slice(&data.concat(), &shape)
     }
 }
 
 impl<T: FromSliceElement + Copy, const N: usize> FromNested<[&[T]; N]> for Array {
     fn from_nested(data: [&[T]; N]) -> Self {
-        // check that all rows have the same length
-        let row_len = data[0].len();
-        assert!(
-            data.iter().all(|row| row.len() == row_len),
-            "Rows must have the same length"
-        );
-
-        let shape = [N as i32, row_len as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter())
-            .copied()
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_nested(data.as_slice())
     }
 }
 
