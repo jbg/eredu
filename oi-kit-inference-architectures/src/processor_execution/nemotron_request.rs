@@ -33,9 +33,9 @@ impl<'a> Request<'a> {
                     let patches = mul(height.into(), width.into())?;
                     let floats = mul(mul(patches, plan.patch_vector_width() as u64)?, 4)?;
                     let columns = mul(width.into(), plan.patch_size().into())?;
-                    // Normalized pixels, packed patches, host constructor copy;
-                    // cubic column weights and at most four interpolated rows.
-                    let temporary = add(mul(floats, 3)?, mul(columns, 160)?)?;
+                    // Packed patches are charged to output. Scratch includes normalized
+                    // pixels, cubic column weights and up to four interpolated rows.
+                    let temporary = add(floats, mul(columns, 160)?)?;
                     let merge = u64::from(plan.merge_size());
                     let positions = add(
                         1,
@@ -99,7 +99,7 @@ impl<'a> Request<'a> {
                     let (height, width) = image.grid;
                     let tensor = mechanisms
                         .tensor_f32(
-                            &image.patches,
+                            image.patches,
                             &[
                                 height as usize * width as usize,
                                 self.plan.patch_vector_width(),
