@@ -423,9 +423,9 @@ where
     P: LayerwisePolicy<B, A::Unit, Error = R::Error>,
 {
     /// Every architecture unit remains resident.
-    Resident(LayerwiseRuntime<A, B, S, R>),
+    Resident(Box<LayerwiseRuntime<A, B, S, R>>),
     /// Units are acquired through a bounded backend policy.
-    Bounded(LayerwiseRuntime<A, B, S, P>),
+    Bounded(Box<LayerwiseRuntime<A, B, S, P>>),
 }
 
 /// Resident or bounded layered runtime paired before session construction.
@@ -2441,19 +2441,19 @@ where
                     ReplicatedTextSessionError::Mechanism(M::parameter_storage_error(error))
                 })?;
             ReplicatedTextRuntime {
-                kind: ReplicatedTextRuntimeKind::Resident(LayerwiseRuntime::new(
+                kind: ReplicatedTextRuntimeKind::Resident(Box::new(LayerwiseRuntime::new(
                     architecture,
                     policy,
-                )),
+                ))),
             }
         }
         LayerWeightResidency::LayerwiseHost(_) | LayerWeightResidency::DenseDiskStream(_) => {
             let policy = install_bounded_policy::<A, B, M>(storage);
             ReplicatedTextRuntime {
-                kind: ReplicatedTextRuntimeKind::Bounded(LayerwiseRuntime::new(
+                kind: ReplicatedTextRuntimeKind::Bounded(Box::new(LayerwiseRuntime::new(
                     architecture,
                     policy,
-                )),
+                ))),
             }
         }
     };
