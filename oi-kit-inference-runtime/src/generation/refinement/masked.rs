@@ -247,31 +247,43 @@ pub(crate) fn step<B: RefinementBackend>(
     if scores.len() != elements || width == 0 || positions == 0 {
         return Err(Geometry);
     }
-    let draw_count = if options.temperature == 0.0 {
+    let draws_per_row = if options.temperature == 0.0 {
         0
     } else {
         match options.sampling {
-            MaskedSampling::GumbelPower => elements,
-            MaskedSampling::Categorical => positions,
+            MaskedSampling::GumbelPower => width,
+            MaskedSampling::Categorical => 1,
         }
     };
-    let mut draws = if draw_count == 0 {
-        Vec::new()
+    // Keep host noise bounded to one vocabulary row or 65,536 draws, whichever
+    // is larger. Keyed native generators retain their full draw shape.
+    let batch_rows = if B::PARTITION_INVARIANT_MASKED_DRAWS && draws_per_row > 0 {
+        (65_536 / draws_per_row).clamp(1, positions)
     } else {
-        B::masked_uniforms(draw_count, random, context).map_err(Backend)?
+        positions
+    };
+    let mut sampled = Vec::with_capacity(positions);
+    for batch in scores.chunks(batch_rows * width) {
+        let rows = batch.chunks_exact(width);
+        let count = rows.len() * draws_per_row;
+        let mut draws = if count == 0 {
+            Vec::new()
+        } else {
+            B::masked_uniforms(count, random, context).map_err(Backend)?
+        }
+        .into_iter();
+        if draws.len() != count {
+            return Err(MaskedNumericalError::Random.into());
+        }
+        for row in rows {
+            sampled.push(sample_position(
+                row,
+                options.sampling,
+                options.temperature,
+                || draws.next().expect("complete noise geometry"),
+            )?);
+        }
     }
-    .into_iter();
-    if draws.len() != draw_count {
-        return Err(MaskedNumericalError::Random.into());
-    }
-    let sampled: Vec<_> = scores
-        .chunks_exact(width)
-        .map(|row| {
-            sample_position(row, options.sampling, options.temperature, || {
-                draws.next().expect("complete noise geometry")
-            })
-        })
-        .collect::<Result<_, _>>()?;
     let eligible: Vec<_> = ids.iter().map(|&id| id == mask_token).collect();
     if options.sampling == MaskedSampling::Categorical && options.temperature > 0.0 {
         for score in &mut scores {

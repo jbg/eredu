@@ -106,6 +106,9 @@ pub trait RefinementBackend {
     /// Reads a score matrix as flat row-major F32.
     fn read_scores(scores: &Self::Logits, context: &Self::Context)
         -> Result<Vec<f32>, Self::Error>;
+    /// Whether splitting a draw into consecutive calls preserves both the
+    /// output sequence and the final random state.
+    const PARTITION_INVARIANT_MASKED_DRAWS: bool = false;
     /// Supplies exact open-interval F64 draws using the native random stream.
     fn masked_uniforms(
         count: usize,

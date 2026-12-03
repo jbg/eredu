@@ -155,6 +155,7 @@ impl RefinementBackend for HostRefinement {
     fn read_scores(scores: &Self::Logits, _: &()) -> Result<Vec<f32>, BackendFailure> {
         Ok(scores.values.to_vec())
     }
+    const PARTITION_INVARIANT_MASKED_DRAWS: bool = true;
     fn masked_uniforms(
         count: usize,
         random: &mut HostRandomState,
