@@ -1135,12 +1135,15 @@ fn describe_selected(
                 for (name, scalar) in [("penalty_mask", 1), ("penalty_additive", 4)] {
                     let mut storage = allocation(
                         name,
-                        bytes(&[rows, vocabulary], scalar)?,
+                        bytes(&[vocabulary], scalar)?,
                         MechanismStorageRole::Scratch,
                         StorageRetention::NativeCompletion,
                     );
+                    storage.payload.lower = 0;
+                    storage.capacity = MechanismBytes::unknown(0);
                     storage.placement = MechanismPlacement::Host;
-                    storage.detail = "actual apply_penalties host vector payload; Vec allocation capacity is unspecified".into();
+                    storage.detail =
+                        "one host vocabulary row when the corresponding penalty is active".into();
                     result.storage.push(storage);
                 }
                 result.missing.push(
