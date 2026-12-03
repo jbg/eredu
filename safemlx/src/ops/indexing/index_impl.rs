@@ -987,11 +987,9 @@ fn get_item_nd(
         }
     }
 
-    let array_count = operations.iter().filter(|op| op.is_array()).count();
-    let have_array = array_count > 0;
-
-    let mut remaining_indices: Vec<ArrayIndexOp> = Vec::new();
-    if have_array {
+    let have_array = operations.iter().any(ArrayIndexOp::is_array);
+    let remaining_indices = if have_array {
+        let mut remaining_indices = Vec::new();
         // apply all the operations (except for .newAxis) up to and including the
         // final .array operation (array operations are implemented via gather)
         let last_array_or_index = operations
@@ -1028,9 +1026,6 @@ fn get_item_nd(
                     | TakeArrayRef { indices: _ } => {}
                 }
             }
-
-            // append the remaining operations
-            remaining_indices.extend(operations[(last_array_or_index + 1)..].iter().cloned());
         } else {
             // !gather_first
             for item in operations.iter() {
@@ -1044,19 +1039,15 @@ fn get_item_nd(
 
             // handle the trailing gathers
             remaining_indices.extend((0..max_dims).map(|_| (..).index_op()));
-
-            // and the remaining operations
-            remaining_indices.extend(operations[(last_array_or_index + 1)..].iter().cloned());
         }
-    }
-
-    if have_array && remaining_indices.is_empty() {
-        return Ok(src.into_owned());
-    }
-
-    if remaining_indices.is_empty() {
-        remaining_indices = operations.to_vec();
-    }
+        remaining_indices.extend_from_slice(&operations[last_array_or_index + 1..]);
+        if remaining_indices.is_empty() {
+            return Ok(src.into_owned());
+        }
+        Cow::Owned(remaining_indices)
+    } else {
+        operations
+    };
 
     // Slice handling
     let ndim = src.ndim();
@@ -1096,7 +1087,7 @@ fn get_item_nd(
     if remaining_indices.len() > ndim || squeeze_needed {
         let mut new_shape = SmallVec::<[i32; DEFAULT_STACK_VEC_LEN]>::new();
         let mut axis_ = 0;
-        for item in remaining_indices {
+        for item in remaining_indices.iter() {
             // using full match syntax to avoid forgetting to add new cases
             match item {
                 ExpandDims => new_shape.push(1),
