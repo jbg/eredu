@@ -276,9 +276,15 @@ struct RelativeEncodedSpan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TensorSelectionPlan {
     selection: TensorSelection,
+    encoded: EncodedSelectionPlan,
+}
+
+/// Physical spans and output geometry used while reading a selection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EncodedSelectionPlan {
     gguf_dimension: usize,
     alignment: SelectionAlignment,
-    selected_descriptor: TensorDescriptor,
+    pub(crate) selected_descriptor: TensorDescriptor,
     source_data_offset: u64,
     repetition_stride: u64,
     repetitions: u64,
@@ -289,6 +295,53 @@ pub struct TensorSelectionPlan {
 impl TensorSelectionPlan {
     /// Build and validate a physical selection plan without reading payloads.
     pub fn new(tensor: &TensorDescriptor, selection: TensorSelection) -> Result<Self> {
+        let encoded = EncodedSelectionPlan::new(tensor, &selection)?;
+        Ok(Self { selection, encoded })
+    }
+
+    /// Original logical selection represented by this plan.
+    pub const fn selection(&self) -> &TensorSelection {
+        &self.selection
+    }
+
+    /// Consumes the plan and returns the original selection, including its indices.
+    pub fn into_selection(self) -> TensorSelection {
+        self.selection
+    }
+
+    /// Selected logical row-major axis.
+    pub fn logical_axis(&self) -> usize {
+        self.selection.axis()
+    }
+
+    /// Corresponding fastest-first GGUF dimension.
+    pub const fn gguf_dimension(&self) -> usize {
+        self.encoded.gguf_dimension
+    }
+
+    /// Native block geometry and selected-axis alignment.
+    pub const fn alignment(&self) -> SelectionAlignment {
+        self.encoded.alignment
+    }
+
+    /// Descriptor used to convert the compacted selected payload.
+    pub const fn selected_descriptor(&self) -> &TensorDescriptor {
+        &self.encoded.selected_descriptor
+    }
+
+    /// Exact number of encoded bytes read by the plan.
+    pub const fn encoded_byte_len(&self) -> u64 {
+        self.encoded.encoded_byte_len
+    }
+
+    /// Exact absolute encoded file spans in output order.
+    pub fn encoded_spans(&self) -> impl Iterator<Item = EncodedSpan> + '_ {
+        self.encoded.encoded_spans()
+    }
+}
+
+impl EncodedSelectionPlan {
+    pub(crate) fn new(tensor: &TensorDescriptor, selection: &TensorSelection) -> Result<Self> {
         let rank = tensor.dimensions.len();
         let logical_axis = selection.axis();
         if logical_axis >= rank {
@@ -336,7 +389,7 @@ impl TensorSelectionPlan {
         let selected_axis_multiple_usize = usize::try_from(selected_axis_multiple)
             .map_err(|_| Error::Overflow("selection alignment"))?;
 
-        let (selected_values, encoded_ranges) = match &selection {
+        let (selected_values, encoded_ranges) = match selection {
             TensorSelection::Range { start, end, .. } => {
                 if start >= end || *end > dimension {
                     return Err(Error::tensor(
@@ -519,7 +572,6 @@ impl TensorSelectionPlan {
         }
 
         Ok(Self {
-            selection,
             gguf_dimension,
             alignment: SelectionAlignment {
                 block_values,
@@ -535,43 +587,7 @@ impl TensorSelectionPlan {
         })
     }
 
-    /// Original logical selection represented by this plan.
-    pub const fn selection(&self) -> &TensorSelection {
-        &self.selection
-    }
-
-    /// Consumes the plan and returns the original selection, including its indices.
-    pub fn into_selection(self) -> TensorSelection {
-        self.selection
-    }
-
-    /// Selected logical row-major axis.
-    pub fn logical_axis(&self) -> usize {
-        self.selection.axis()
-    }
-
-    /// Corresponding fastest-first GGUF dimension.
-    pub const fn gguf_dimension(&self) -> usize {
-        self.gguf_dimension
-    }
-
-    /// Native block geometry and selected-axis alignment.
-    pub const fn alignment(&self) -> SelectionAlignment {
-        self.alignment
-    }
-
-    /// Descriptor used to convert the compacted selected payload.
-    pub const fn selected_descriptor(&self) -> &TensorDescriptor {
-        &self.selected_descriptor
-    }
-
-    /// Exact number of encoded bytes read by the plan.
-    pub const fn encoded_byte_len(&self) -> u64 {
-        self.encoded_byte_len
-    }
-
-    /// Exact absolute encoded file spans in output order.
-    pub fn encoded_spans(&self) -> impl Iterator<Item = EncodedSpan> + '_ {
+    pub(crate) fn encoded_spans(&self) -> impl Iterator<Item = EncodedSpan> + '_ {
         (0..self.repetitions).flat_map(move |repetition| {
             self.relative_spans.iter().map(move |span| EncodedSpan {
                 offset: self.source_data_offset + repetition * self.repetition_stride + span.offset,
@@ -890,13 +906,13 @@ impl<R: Read + Seek> Reader<R> {
 
     /// Execute a validated metadata-only physical selection plan.
     pub fn read_tensor_plan(&mut self, plan: &TensorSelectionPlan) -> Result<ConvertedTensor> {
-        self.payload.read_tensor_plan(plan)
+        self.payload.read_tensor_plan(&plan.encoded)
     }
 
     /// Reads only the spans of a validated selection, preserving its block bytes.
     /// The same allocation limit applies as for converted selected tensors.
     pub fn read_raw_plan(&mut self, plan: &TensorSelectionPlan) -> Result<Vec<u8>> {
-        self.payload.read_raw_plan(plan)
+        self.payload.read_raw_plan(&plan.encoded)
     }
 
     /// Execute a validated block-aligned contiguous-span plan.
@@ -935,7 +951,7 @@ impl<R: Read + Seek> PayloadReader<R> {
     pub(crate) fn read_decoded_f32(
         &mut self,
         descriptor: &TensorDescriptor,
-        plan: Option<&TensorSelectionPlan>,
+        plan: Option<&EncodedSelectionPlan>,
     ) -> Result<ConvertedTensor> {
         let elements = descriptor.element_count()?;
         let decoded_bytes = elements
@@ -1031,21 +1047,21 @@ impl<R: Read + Seek> PayloadReader<R> {
     /// Execute a validated metadata-only physical selection plan.
     pub(crate) fn read_tensor_plan(
         &mut self,
-        plan: &TensorSelectionPlan,
+        plan: &EncodedSelectionPlan,
     ) -> Result<ConvertedTensor> {
         let raw = self.read_raw_plan(plan)?;
-        crate::convert::convert(plan.selected_descriptor(), raw, self.endian)
+        crate::convert::convert(&plan.selected_descriptor, raw, self.endian)
     }
 
     /// Reads only the spans of a validated selection, preserving its block bytes.
     /// The same allocation limit applies as for converted selected tensors.
-    pub(crate) fn read_raw_plan(&mut self, plan: &TensorSelectionPlan) -> Result<Vec<u8>> {
+    pub(crate) fn read_raw_plan(&mut self, plan: &EncodedSelectionPlan) -> Result<Vec<u8>> {
         check_limit(
             "tensor allocation",
-            plan.encoded_byte_len(),
+            plan.encoded_byte_len,
             self.limits.max_allocation_bytes,
         )?;
-        let selected_len = usize::try_from(plan.encoded_byte_len())
+        let selected_len = usize::try_from(plan.encoded_byte_len)
             .map_err(|_| Error::Overflow("selected tensor allocation"))?;
         let mut raw = Vec::with_capacity(selected_len);
         for span in plan.encoded_spans() {
