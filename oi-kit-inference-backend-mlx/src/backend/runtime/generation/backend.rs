@@ -89,9 +89,6 @@ impl SamplingBackend for MlxSamplingBackend {
         if vocab_size == 0 {
             return Ok(MlxTensor::from_array(logits.clone()));
         }
-        let row_count = logits.size() / vocab_size;
-        let mut repeat_mask = vec![false; logits.size()];
-        let mut additive = vec![0.0f32; logits.size()];
         let start = if penalties.repeat_last_n < 0 {
             0
         } else {
@@ -99,26 +96,25 @@ impl SamplingBackend for MlxSamplingBackend {
                 .len()
                 .saturating_sub(penalties.repeat_last_n as usize)
         };
-        let mut counts = HashMap::<u32, usize>::new();
-        for &token in &history[start..] {
-            *counts.entry(token).or_default() += 1;
-        }
-        for (token, count) in counts {
-            let token = token as usize;
-            if token >= vocab_size {
-                continue;
-            }
-            for row in 0..row_count {
-                let index = row * vocab_size + token;
-                repeat_mask[index] = true;
-                additive[index] =
-                    penalties.frequency_penalty * count as f32 + penalties.presence_penalty;
-            }
-        }
+        let width = logits.size().min(vocab_size);
+        let tokens = history[start..]
+            .iter()
+            .map(|&id| id as usize)
+            .filter(|&id| id < width);
+        // Every row uses the same history. Broadcast along the leading dimensions.
+        let shape = if width == 0 {
+            logits.shape()
+        } else {
+            &logits.shape()[logits.ndim() - 1..]
+        };
 
         let mut adjusted = logits.clone();
         if penalties.repeat_penalty != 1.0 {
-            let mask = Array::from_slice(&repeat_mask, logits.shape());
+            let mut repeat_mask = vec![false; width];
+            for token in tokens.clone() {
+                repeat_mask[token] = true;
+            }
+            let mask = Array::from_slice(&repeat_mask, shape);
             let positive = adjusted.divide(array!(penalties.repeat_penalty), stream)?;
             let negative = adjusted.multiply(array!(penalties.repeat_penalty), stream)?;
             let penalized = safemlx::ops::r#where(
@@ -130,7 +126,16 @@ impl SamplingBackend for MlxSamplingBackend {
             adjusted = safemlx::ops::r#where(mask, penalized, adjusted, stream)?;
         }
         if penalties.frequency_penalty != 0.0 || penalties.presence_penalty != 0.0 {
-            adjusted = adjusted.subtract(Array::from_slice(&additive, logits.shape()), stream)?;
+            let mut counts = HashMap::<usize, usize>::new();
+            for token in tokens {
+                *counts.entry(token).or_default() += 1;
+            }
+            let mut additive = vec![0.0f32; width];
+            for (token, count) in counts {
+                additive[token] =
+                    penalties.frequency_penalty * count as f32 + penalties.presence_penalty;
+            }
+            adjusted = adjusted.subtract(Array::from_slice(&additive, shape), stream)?;
         }
         Ok(MlxTensor::from_array(adjusted))
     }
