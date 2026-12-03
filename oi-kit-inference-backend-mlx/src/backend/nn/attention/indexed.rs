@@ -23,23 +23,6 @@ pub(crate) fn positions(
         .as_array()
         .try_index_device((batch, query, ..), stream)?;
     let values = array.evaluated()?;
-    let raw: Vec<i64> = match array.dtype() {
-        Dtype::Int32 => values
-            .as_slice::<i32>()
-            .iter()
-            .map(|v| i64::from(*v))
-            .collect(),
-        Dtype::Uint32 => values
-            .as_slice::<u32>()
-            .iter()
-            .map(|v| i64::from(*v))
-            .collect(),
-        _ => {
-            return Err(Exception::custom(
-                "indexed positions must be 32-bit integers",
-            ));
-        }
-    };
     let valid = input
         .validity
         .map(|value| {
@@ -49,12 +32,26 @@ pub(crate) fn positions(
             let row = value
                 .as_array()
                 .try_index_device((batch, query, ..), stream)?;
-            Ok(row.evaluated()?.as_slice::<bool>().to_vec())
+            row.into_evaluated()
         })
         .transpose()?;
-    oi_kit_inference_nn::decode_indexed_positions(raw, |slot| {
-        valid.as_ref().is_none_or(|row| row[slot])
-    })
+    let valid = valid.as_ref().map(|row| row.as_slice::<bool>());
+    let eligible = |slot: usize| valid.is_none_or(|row| row[slot]);
+    match array.dtype() {
+        Dtype::Int32 => oi_kit_inference_nn::decode_indexed_positions(
+            values.as_slice::<i32>().iter().copied().map(i64::from),
+            eligible,
+        ),
+        Dtype::Uint32 => oi_kit_inference_nn::decode_indexed_positions(
+            values.as_slice::<u32>().iter().copied().map(i64::from),
+            eligible,
+        ),
+        _ => {
+            return Err(Exception::custom(
+                "indexed positions must be 32-bit integers",
+            ))
+        }
+    }
     .map_err(|error| Exception::custom(error.to_string()))
 }
 
@@ -306,6 +303,10 @@ pub(crate) fn attend_indexed_row(
     let values = input.values.as_array();
     let selected = input.selected_positions.as_array().dim(2);
     let gathered_count = 1 + slots.iter().flatten().max().copied().unwrap_or(-1);
+    let valid = Array::from_slice(
+        &slots.iter().map(Option::is_some).collect::<Vec<_>>(),
+        &[1, 1, 1, selected],
+    );
     let (selected_keys, selected_values) = if let Some([gathered_keys, gathered_values]) = gathered
     {
         if gathered_keys.shape() != [1, keys.dim(1), gathered_count, keys.dim(3)]
@@ -322,22 +323,19 @@ pub(crate) fn attend_indexed_row(
                 .collect::<Vec<_>>(),
             &[selected],
         );
-        let valid = Array::from_slice(
-            &slots.iter().map(Option::is_some).collect::<Vec<_>>(),
-            &[1, 1, selected, 1],
-        );
+        let row_valid = valid.reshape(&[1, 1, selected, 1], stream)?;
         // Invalid slots must not read a real row or retain NaNs from the
         // harmless gather index used to fill their physical positions.
         (
             r#where(
-                &valid,
+                &row_valid,
                 take_axis(gathered_keys, &indexes, 2, stream)?,
                 Array::from_f32(0.0),
                 stream,
             )?
             .as_dtype(keys.dtype(), stream)?,
             r#where(
-                &valid,
+                &row_valid,
                 take_axis(gathered_values, &indexes, 2, stream)?,
                 Array::from_f32(0.0),
                 stream,
@@ -358,10 +356,6 @@ pub(crate) fn attend_indexed_row(
             )?,
         )
     };
-    let valid = Array::from_slice(
-        &slots.iter().map(Option::is_some).collect::<Vec<_>>(),
-        &[1, 1, 1, selected],
-    );
     let selected_mask = r#where(
         valid,
         mask_row(input.mask, input, batch, query, selected, stream)?,
