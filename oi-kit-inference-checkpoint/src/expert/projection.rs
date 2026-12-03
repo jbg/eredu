@@ -358,8 +358,7 @@ impl ExpertProjection {
             }
             ExpertProjectionEncoding::Dense => {
                 use oi_kit_inference_gguf::{ConvertedTensor, DenseDtype};
-                let dtype = weight.metadata().stored_dtype.clone();
-                let converted;
+                let stored_dtype = &weight.metadata().stored_dtype;
                 let data = if let CheckpointLease::Gguf(lease) = &weight {
                     let ConvertedTensor::Dense(tensor) =
                         lease.materialize_portable()?.into_converted()
@@ -372,34 +371,36 @@ impl ExpertProjection {
                         DenseDtype::Bf16 => StoredDtype::BF16,
                         _ => return Err(invalid("expert payload must use a floating dtype")),
                     };
-                    if converted_dtype != dtype {
+                    if &converted_dtype != stored_dtype {
                         return Err(invalid(
                             "expert payload dtype differs from the admitted dtype",
                         ));
                     }
-                    converted = tensor.data;
-                    converted.as_slice()
+                    std::borrow::Cow::Owned(tensor.data)
                 } else {
-                    encoded(&weight)?
+                    std::borrow::Cow::Borrowed(encoded(&weight)?)
                 };
-                match dtype {
-                    StoredDtype::F32 if data.len() == required => data
-                        .chunks_exact(4)
-                        .map(|word| f32::from_le_bytes(word.try_into().expect("four bytes")))
-                        .collect(),
-                    StoredDtype::BF16 | StoredDtype::F16 if data.len() == required / 2 => data
-                        .chunks_exact(2)
-                        .map(|word| {
+                let bytes = match stored_dtype {
+                    StoredDtype::F32 if data.len() == required => match dtype {
+                        ExpertProjectionDtype::F32 => data.into_owned(),
+                        ExpertProjectionDtype::Bf16 => {
+                            dtype.encode(data.chunks_exact(4).map(|word| {
+                                f32::from_le_bytes(word.try_into().expect("four bytes"))
+                            }))
+                        }
+                    },
+                    StoredDtype::BF16 | StoredDtype::F16 if data.len() == required / 2 => dtype
+                        .encode(data.chunks_exact(2).map(|word| {
                             let word = word.try_into().expect("two bytes");
-                            if dtype == StoredDtype::BF16 {
+                            if *stored_dtype == StoredDtype::BF16 {
                                 half::bf16::from_le_bytes(word).to_f32()
                             } else {
                                 half::f16::from_le_bytes(word).to_f32()
                             }
-                        })
-                        .collect(),
+                        })),
                     _ => return Err(invalid("dense expert bytes do not match its geometry")),
-                }
+                };
+                return Ok((bytes, proof));
             }
             ExpertProjectionEncoding::Packed { .. } => {
                 return Err(invalid(
@@ -407,14 +408,7 @@ impl ExpertProjection {
                 ));
             }
         };
-        let bytes = match dtype {
-            ExpertProjectionDtype::Bf16 => values
-                .into_iter()
-                .flat_map(|v| half::bf16::from_f32(v).to_le_bytes())
-                .collect(),
-            ExpertProjectionDtype::F32 => values.into_iter().flat_map(f32::to_le_bytes).collect(),
-        };
-        Ok((bytes, proof))
+        Ok((dtype.encode(values.into_iter()), proof))
     }
 }
 
@@ -465,6 +459,17 @@ pub enum ExpertProjectionDtype {
     Bf16,
     /// Preserve the decoded FP32 values.
     F32,
+}
+
+impl ExpertProjectionDtype {
+    fn encode(self, values: impl Iterator<Item = f32>) -> Vec<u8> {
+        match self {
+            Self::Bf16 => values
+                .flat_map(|v| half::bf16::from_f32(v).to_le_bytes())
+                .collect(),
+            Self::F32 => values.flat_map(f32::to_le_bytes).collect(),
+        }
+    }
 }
 
 /// Header-only declaration of decoded banks and every admitted raw input.
