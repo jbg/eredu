@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{num::NonZeroUsize, sync::Arc};
 
 use llguidance::{
-    toktrie::{SimpleVob, TokEnv, TokenId},
+    toktrie::{SimpleVob, TokEnv, TokTrie, TokenId},
     Matcher, ParserFactory,
 };
 use oi_kit_inference_core::{SpeculativeTokenFilterController, TokenFilter, TokenFilterController};
@@ -35,13 +35,13 @@ pub(crate) struct ConstraintController {
 enum ConstraintRuntime {
     Text,
     Forbidden {
-        vocabulary: Arc<Vec<Vec<u8>>>,
+        vocabulary: TriggerVocabulary,
         trigger: Vec<u8>,
         pending: Vec<u8>,
     },
     Auto {
         grammar: GrammarState,
-        vocabulary: Arc<Vec<Vec<u8>>>,
+        vocabulary: TriggerVocabulary,
         trigger: Vec<u8>,
         pending: Vec<u8>,
     },
@@ -57,7 +57,7 @@ impl Clone for ConstraintRuntime {
                 trigger,
                 pending,
             } => Self::Forbidden {
-                vocabulary: Arc::clone(vocabulary),
+                vocabulary: vocabulary.clone(),
                 trigger: trigger.clone(),
                 pending: pending.clone(),
             },
@@ -68,7 +68,7 @@ impl Clone for ConstraintRuntime {
                 pending,
             } => Self::Auto {
                 grammar: grammar.fork(),
-                vocabulary: Arc::clone(vocabulary),
+                vocabulary: vocabulary.clone(),
                 trigger: trigger.clone(),
                 pending: pending.clone(),
             },
@@ -133,7 +133,7 @@ impl ConstraintController {
     pub(crate) fn from_generation_plan(
         plan: &GenerationRuntimePlan,
     ) -> Result<Self, ConstraintError> {
-        let Some(constraint) = plan.generation_constraint().cloned() else {
+        let Some(constraint) = plan.generation_constraint() else {
             return Ok(Self::text(Arc::new(TokenFilter::All)));
         };
         let runtime = if !plan.has_tool_surface() {
@@ -143,12 +143,9 @@ impl ConstraintController {
                 ToolChoice::None => {
                     let trigger =
                         required_tool_call_trigger(plan.tool_call_trigger(), "forbidden")?;
-                    let vocabulary = constraint
-                        .grammar_state()
-                        .token_vocabulary()
-                        .map_err(constraint_error)?;
+                    let vocabulary = constraint.trigger_vocabulary(&trigger)?;
                     ConstraintRuntime::Forbidden {
-                        vocabulary: Arc::new(vocabulary),
+                        vocabulary,
                         trigger,
                         pending: Vec::new(),
                     }
@@ -157,10 +154,10 @@ impl ConstraintController {
                     let trigger =
                         required_tool_call_trigger(plan.auto_activation_trigger(), "automatic")?;
                     let grammar = constraint.grammar_state();
-                    let vocabulary = grammar.token_vocabulary().map_err(constraint_error)?;
+                    let vocabulary = constraint.trigger_vocabulary(&trigger)?;
                     ConstraintRuntime::Auto {
                         grammar,
-                        vocabulary: Arc::new(vocabulary),
+                        vocabulary,
                         trigger,
                         pending: Vec::new(),
                     }
@@ -346,31 +343,24 @@ fn token_filter_at_runtime(
             vocabulary,
             trigger,
             pending,
-        } => vocabulary
-            .iter()
-            .map(|bytes| !completes_trigger(pending, bytes, trigger))
-            .collect(),
+        } => vocabulary.filter(|_, bytes| Ok(!completes_trigger(pending, bytes, trigger)))?,
         ConstraintRuntime::Auto {
             grammar,
             vocabulary,
             trigger,
             pending,
-        } => vocabulary
-            .iter()
-            .enumerate()
-            .map(|(token, bytes)| {
-                let Some(activation) = trigger_activation_bytes(pending, bytes, trigger) else {
-                    return Ok(true);
-                };
-                let mut candidate = grammar.fork();
-                if activation.starts_at_token_boundary {
-                    candidate.try_commit(token as u32)
-                } else {
-                    candidate.try_commit_bytes(&activation.bytes)
-                }
-                .map_err(constraint_error)
-            })
-            .collect::<Result<Vec<_>, ConstraintError>>()?,
+        } => vocabulary.filter(|token, bytes| {
+            let Some(activation) = trigger_activation_bytes(pending, bytes, trigger) else {
+                return Ok(true);
+            };
+            let mut candidate = grammar.fork();
+            if activation.starts_at_token_boundary {
+                candidate.try_commit(token)
+            } else {
+                candidate.try_commit_bytes(&activation.bytes)
+            }
+            .map_err(constraint_error)
+        })?,
     };
     TokenFilter::allowed(allowed).map_err(|error| ConstraintError::new(error.to_string()))
 }
@@ -386,12 +376,7 @@ fn commit_runtime_token(
             trigger,
             pending,
         } => {
-            let bytes = vocabulary.get(token as usize).ok_or_else(|| {
-                ConstraintError::new(format!(
-                    "token {token} is outside constraint vocabulary {}",
-                    vocabulary.len()
-                ))
-            })?;
+            let bytes = vocabulary.get(token)?;
             if completes_trigger(pending, bytes, trigger) {
                 return Err(ConstraintError::new(
                     "token would emit a tool-call activation trigger while tool_choice is None",
@@ -407,12 +392,7 @@ fn commit_runtime_token(
             trigger,
             pending,
         } => {
-            let bytes = vocabulary.get(token as usize).ok_or_else(|| {
-                ConstraintError::new(format!(
-                    "token {token} is outside constraint vocabulary {}",
-                    vocabulary.len()
-                ))
-            })?;
+            let bytes = vocabulary.get(token)?;
             if let Some(activation) = trigger_activation_bytes(pending, bytes, trigger) {
                 let mut active = grammar.fork();
                 let valid = if activation.starts_at_token_boundary {
@@ -896,29 +876,71 @@ impl GrammarState {
             .map_err(|error| format!("failed to inspect grammar tokenizer: {error}"))?;
         Ok(token_env.tok_trie().eos_tokens().contains(&token))
     }
+}
 
-    pub(crate) fn token_vocabulary(&self) -> Result<Vec<Vec<u8>>, String> {
-        let token_env = self
-            .matcher
-            .tok_env()
-            .map_err(|error| format!("failed to inspect grammar tokenizer: {error}"))?;
-        let trie = token_env.tok_trie();
-        Ok((0..trie.vocab_size() as TokenId)
-            .map(|token| {
-                // Match triggers in the same byte domain as decoded output;
-                // otherwise a structural token appears to start one byte late.
-                // Keep absent vocabulary slots empty.
-                let bytes = trie.token(token);
-                bytes
-                    .strip_prefix(&[llguidance::toktrie::TokTrie::SPECIAL_TOKEN_MARKER])
-                    .unwrap_or(bytes)
-                    .to_vec()
-            })
-            .collect())
+/// Tool triggers match decoded token bytes, without the trie's special-token marker.
+#[derive(Clone)]
+struct TriggerVocabulary {
+    env: TokEnv,
+    candidates: Arc<Vec<TokenId>>,
+}
+
+impl TriggerVocabulary {
+    fn decoded_bytes(trie: &TokTrie, token: TokenId) -> &[u8] {
+        let bytes = trie.token(token);
+        bytes
+            .strip_prefix(&[TokTrie::SPECIAL_TOKEN_MARKER])
+            .unwrap_or(bytes)
+    }
+
+    fn new(env: TokEnv, trigger: &[u8]) -> Self {
+        // Even a trigger spanning two tokens must end inside the current token.
+        let last = trigger[trigger.len() - 1];
+        let trie = env.tok_trie();
+        let candidates = (0..trie.vocab_size() as TokenId)
+            .filter(|&token| Self::decoded_bytes(trie, token).contains(&last))
+            .collect();
+        Self {
+            env,
+            candidates: Arc::new(candidates),
+        }
+    }
+
+    fn filter(
+        &self,
+        mut allows: impl FnMut(TokenId, &[u8]) -> Result<bool, ConstraintError>,
+    ) -> Result<Vec<bool>, ConstraintError> {
+        let trie = self.env.tok_trie();
+        let mut allowed = vec![true; trie.vocab_size()];
+        for &token in self.candidates.iter() {
+            allowed[token as usize] = allows(token, Self::decoded_bytes(trie, token))?;
+        }
+        Ok(allowed)
+    }
+
+    fn get(&self, token: TokenId) -> Result<&[u8], ConstraintError> {
+        let trie = self.env.tok_trie();
+        if token as usize >= trie.vocab_size() {
+            return Err(ConstraintError::new(format!(
+                "token {token} is outside constraint vocabulary {}",
+                trie.vocab_size()
+            )));
+        }
+        Ok(Self::decoded_bytes(trie, token))
     }
 }
 
 impl GenerationConstraint {
+    fn trigger_vocabulary(&self, trigger: &[u8]) -> Result<TriggerVocabulary, ConstraintError> {
+        self.inner
+            .matcher
+            .tok_env()
+            .map(|env| TriggerVocabulary::new(env, trigger))
+            .map_err(|error| {
+                constraint_error(format!("failed to inspect grammar tokenizer: {error}"))
+            })
+    }
+
     pub(crate) fn new(fingerprint: [u8; 32], inner: ConstraintBlueprint) -> Self {
         Self {
             fingerprint,
