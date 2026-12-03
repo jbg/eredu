@@ -204,6 +204,43 @@ impl<'a> HostScoreRow<'a> {
     }
 }
 
+pub(super) fn filter_top_p(
+    scores: &mut [f32],
+    p: f32,
+    max: f32,
+    mass: f64,
+    indices: &mut Vec<u32>,
+) {
+    // Excluded tokens already have zero mass and need no threshold decision.
+    indices.clear();
+    let candidates = scores
+        .iter()
+        .filter(|&&score| score != f32::NEG_INFINITY)
+        .count();
+    indices.reserve(candidates);
+    indices.extend(
+        scores
+            .iter()
+            .enumerate()
+            .filter_map(|(id, &score)| (score != f32::NEG_INFINITY).then_some(id as u32)),
+    );
+    indices.sort_unstable_by(|&a, &b| {
+        scores[b as usize]
+            .partial_cmp(&scores[a as usize])
+            .expect("validated scores")
+            .then(a.cmp(&b))
+    });
+    let mut cumulative = 0.0;
+    for &id in indices.iter() {
+        let index = id as usize;
+        if cumulative > f64::from(p.max(0.0)) * mass {
+            scores[index] = f32::NEG_INFINITY;
+        } else {
+            cumulative += weight(scores[index], max);
+        }
+    }
+}
+
 pub(super) fn exclude_below(scores: &mut [f32], threshold: f32) {
     for score in scores {
         if *score < threshold {
@@ -334,7 +371,7 @@ impl SamplingBackend for HostSampling {
             scratch("top_k_threshold", vocabulary, size_of::<f32>(), false)?;
         }
         if top_p {
-            scratch("top_p_order", vocabulary, size_of::<usize>(), false)?;
+            scratch("top_p_order", vocabulary, size_of::<u32>(), true)?;
         }
         Ok(MechanismMemoryContract {
             values,
@@ -432,22 +469,13 @@ impl SamplingBackend for HostSampling {
             return Ok(logits);
         }
         let (max, mass) = logits.normalization()?;
-        let mut indices = (0..logits.0.len()).collect::<Vec<_>>();
-        let scores = Arc::make_mut(&mut logits.0);
-        indices.sort_unstable_by(|&a, &b| {
-            scores[b]
-                .partial_cmp(&scores[a])
-                .expect("validated scores")
-                .then(a.cmp(&b))
-        });
-        let mut cumulative = 0.0;
-        for index in indices {
-            if cumulative > f64::from(p.max(0.0)) * mass {
-                scores[index] = f32::NEG_INFINITY;
-            } else {
-                cumulative += weight(scores[index], max);
-            }
-        }
+        filter_top_p(
+            Arc::make_mut(&mut logits.0).as_mut_slice(),
+            p,
+            max,
+            mass,
+            &mut Vec::new(),
+        );
         Ok(logits)
     }
 
