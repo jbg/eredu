@@ -97,7 +97,7 @@ pub(super) fn repair(
 /// The native Metal path shares the cutoff-repair partition kernel; other
 /// devices use bounded score and index rows through the same host algorithm.
 pub(super) fn unranked(scores: &Array, count: i32, stream: &Stream) -> Result<Array, Exception> {
-    use safemlx::{Device, DeviceType, Dtype};
+    use safemlx::Dtype;
     if scores.ndim() != 2 || count <= 0 || count > scores.dim(1) {
         return Err(Exception::custom("invalid unranked selector geometry"));
     }
@@ -113,7 +113,10 @@ pub(super) fn unranked(scores: &Array, count: i32, stream: &Stream) -> Result<Ar
         .as_dtype(Dtype::Float32, stream)?
         .multiply(Array::from_f32(-1.0), stream)?;
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
-    if stream.get_device()?.get_type()? == DeviceType::Gpu && count <= 16 && scores.dim(1) <= 1024 {
+    if stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu
+        && count <= 16
+        && scores.dim(1) <= 1024
+    {
         use safemlx::fast::{CustomKernelConfig, MetalKernel};
         use std::cell::RefCell;
         thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
@@ -146,7 +149,7 @@ pub(super) fn unranked(scores: &Array, count: i32, stream: &Stream) -> Result<Ar
                 .apply_one_device([&descending], &config, stream)
         });
     }
-    let cpu = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
+    let cpu = crate::backend::nn::matrix::host_compute_stream(stream)?;
     let host = descending
         .copy(&cpu)?
         .contiguous(false, &cpu)?
