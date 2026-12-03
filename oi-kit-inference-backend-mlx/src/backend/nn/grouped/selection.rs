@@ -703,32 +703,23 @@ impl TopKGroupSelector {
             scores_for_choice.reshape(&[tokens, self.n_group, entries_per_partition], stream)?;
         let group_top = 2.min(entries_per_partition);
         let group_scores = sum_axis(
-            &topk_axis(grouped, group_top, -1, stream)?,
+            &topk_axis(&grouped, group_top, -1, stream)?,
             -1,
             false,
             stream,
         )?;
         let group_idx = largest_indices(&group_scores, self.topk_group, stream)?;
 
-        let partition_ids: Vec<i32> = (0..self.group_count)
-            .map(|group| group / entries_per_partition)
-            .collect();
-        let partition_ids = Array::from_slice(&partition_ids, &[1, 1, self.group_count]);
-        let selected_groups = group_idx.try_index_device((.., .., NewAxis), stream)?;
-        let group_mask = selected_groups.eq(partition_ids, stream)?;
-        let group_mask = sum_axis(
-            &group_mask.as_dtype(Dtype::Int32, stream)?,
-            1,
-            false,
-            stream,
-        )?
-        .gt(Array::from_int(0), stream)?;
+        let partition_mask = zeros_dtype(&[tokens, self.n_group], Dtype::Bool, stream)?
+            .put_along_axis(&group_idx, Array::from(true), 1, stream)?
+            .expand_dims(-1, stream)?;
         let masked_scores = r#where(
-            &group_mask,
-            scores_for_choice,
+            &partition_mask,
+            &grouped,
             Array::from_f32(f32::NEG_INFINITY),
             stream,
-        )?;
+        )?
+        .reshape(&[tokens, self.group_count], stream)?;
         self.ordered_topk_indices(&masked_scores, stream)
     }
 }
