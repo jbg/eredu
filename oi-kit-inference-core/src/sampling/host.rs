@@ -91,6 +91,14 @@ impl HostScores {
         nonempty.then(|| Self::from_row(scores)).transpose()
     }
 
+    fn scaled_temperature(mut self, temperature: f32) -> Result<Self, BackendFailure> {
+        validate_temperature(temperature)?;
+        if temperature != 1.0 {
+            scale_scores(Arc::make_mut(&mut self.0).as_mut_slice(), temperature)?;
+        }
+        Ok(self)
+    }
+
     fn as_row(&self) -> HostScoreRow<'_> {
         HostScoreRow(&self.0)
     }
@@ -160,8 +168,11 @@ impl<'a> HostScoreRow<'a> {
     /// Returns the maximum and max-shifted probability mass.
     pub fn normalization(&self) -> Result<(f32, f64), BackendFailure> {
         let (_, maximum) = self.best()?;
-        let mass = self.0.iter().map(|&score| weight(score, maximum)).sum();
-        Ok((maximum, mass))
+        Ok((maximum, self.mass(maximum)))
+    }
+
+    fn mass(&self, maximum: f32) -> f64 {
+        self.0.iter().map(|&score| weight(score, maximum)).sum()
     }
 
     /// Selects from processed logits, drawing from the supplied stream for stochastic sampling.
@@ -349,12 +360,7 @@ impl SamplingBackend for HostSampling {
         temperature: f32,
         _: &(),
     ) -> Result<HostScores, BackendFailure> {
-        validate_temperature(temperature)?;
-        let mut output = logits.clone();
-        if temperature != 1.0 {
-            scale_scores(Arc::make_mut(&mut output.0).as_mut_slice(), temperature)?;
-        }
-        Ok(output)
+        logits.clone().scaled_temperature(temperature)
     }
 
     fn apply_penalties(
@@ -478,9 +484,9 @@ impl SamplingBackend for HostSampling {
             return Err(invalid("Mirostat surprise cutoff must be finite"));
         }
         let logits = Self::apply_penalties(logits, history, penalties, context)?;
-        let mut logits = Self::scale_temperature(&logits, temperature, context)?;
-        let (best, _) = logits.best()?;
-        let (max, mass) = logits.normalization()?;
+        let mut logits = logits.scaled_temperature(temperature)?;
+        let (best, max) = logits.best()?;
+        let mass = logits.as_row().mass(max);
         let cutoff = (-f64::from(mu)).exp2() * mass;
         for (id, score) in Arc::make_mut(&mut logits.0).iter_mut().enumerate() {
             if id != best as usize && weight(*score, max) < cutoff {
