@@ -1039,7 +1039,7 @@ fn expand_ellipsis_operations<'a>(
         count_non_new_axis_operations(prefix)..(ndim - count_non_new_axis_operations(suffix));
     let expand = expand_range.map(|_| (..).index_op());
 
-    let mut expanded = Vec::with_capacity(ndim);
+    let mut expanded = Vec::with_capacity(prefix.len() + expand.len() + suffix.len());
     expanded.extend_from_slice(prefix);
     expanded.extend(expand);
     expanded.extend_from_slice(suffix);
