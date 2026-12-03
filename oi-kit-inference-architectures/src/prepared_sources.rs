@@ -1464,7 +1464,7 @@ pub fn prepare_model_sources(
     } else {
         MediaProjectorSourcePolicy::Forbidden
     };
-    let selected_prediction_extension = selected.prediction_extension().cloned();
+    let selected_prediction_extension = selected.prediction_extension();
     let execution_identity = selected
         .text_realization()
         .requirements()
@@ -1473,13 +1473,15 @@ pub fn prepare_model_sources(
     let complete_architecture = selected
         .retained_architecture()
         .unwrap_or(plan.inspection().architecture_plan());
-    let projection = complete_architecture.prediction_target_projection()?;
+    let projection = complete_architecture.prediction_target_projection_ref()?;
     let (architecture, admitted_extension) = projection.map_or_else(
-        || (complete_architecture.clone(), None),
+        || (complete_architecture, None),
         |(target, extension)| (target, Some(extension)),
     );
     let prediction_extension = match (admitted_extension, selected_prediction_extension) {
-        (Some(admitted), Some(selected)) if admitted.same_admission(&selected) => Some(selected),
+        (Some(admitted), Some(selected)) if admitted.same_admission(selected) => {
+            Some(selected.clone())
+        }
         (Some(_), Some(_)) => {
             return Err(PreparedModelSourcesError::InvalidSelection(
                 "selected prediction extension differs from artifact admission".into(),
@@ -1494,6 +1496,7 @@ pub fn prepare_model_sources(
     };
     // Keep the source graph's construction requirements identical to cold
     // selection when the request disables the artifact's additive predictor.
+    let architecture = architecture.clone();
     let architecture = if prediction_extension.is_some() {
         architecture
     } else {
