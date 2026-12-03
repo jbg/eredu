@@ -11,6 +11,12 @@ use super::{
     submission_recovery::{self, Recovery, Retention, Status},
 };
 
+// MLX retains native streams and their workers for the process lifetime.
+thread_local! {
+    static SNAPSHOT_STREAM: Stream =
+        Stream::new_with_device(&safemlx::Device::new(safemlx::DeviceType::Cpu, 0));
+}
+
 struct CopyResources {
     source: Array,
     copied: Option<Array>,
@@ -49,7 +55,7 @@ pub(crate) fn copy_array(
         source: source.clone(),
         copied: None,
         contiguous: None,
-        stream: Stream::new_with_device(&safemlx::Device::new(safemlx::DeviceType::Cpu, 0)),
+        stream: SNAPSHOT_STREAM.with(Clone::clone),
         _retention: retention.clone(),
     })))
     .map_err(BackendFailure::from_error)?;
