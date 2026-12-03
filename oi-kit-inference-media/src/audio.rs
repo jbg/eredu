@@ -341,11 +341,11 @@ fn extract_log_mel_enabled(
                 }
             })
             .collect::<Vec<_>>();
-        for mel in 0..config.mel_bins {
+        for (mel, filter) in mel_filters.chunks_exact(frequency_bins).enumerate() {
             let weighted = magnitude
                 .iter()
-                .enumerate()
-                .map(|(frequency, value)| value * mel_filters[frequency * config.mel_bins + mel]);
+                .zip(filter)
+                .map(|(value, weight)| value * weight);
             values[frame * config.mel_bins + mel] = if clamped {
                 let mut weighted = weighted;
                 let mut total = 0.0f64;
@@ -557,10 +557,11 @@ fn htk_mel_filters(config: &LogMelConfig, clamped: bool) -> Vec<f32> {
             })
             .collect::<Vec<_>>();
         let step = f64::from(config.sample_rate) / config.fft_length as f64;
-        return (0..=config.fft_length / 2)
-            .flat_map(|bin| {
-                let frequency = bin as f64 * step;
-                centers.windows(3).map(move |edges| {
+        return centers
+            .windows(3)
+            .flat_map(|edges| {
+                (0..=config.fft_length / 2).map(move |bin| {
+                    let frequency = bin as f64 * step;
                     let rise = (frequency - edges[0]) / (edges[1] - edges[0]);
                     let fall = (edges[2] - frequency) / (edges[2] - edges[1]);
                     rise.min(fall).max(0.0) as f32
@@ -580,13 +581,16 @@ fn htk_mel_filters(config: &LogMelConfig, clamped: bool) -> Vec<f32> {
         })
         .collect::<Vec<_>>();
     let mut filters = vec![0.0f32; frequency_bins * config.mel_bins];
-    for frequency in 0..frequency_bins {
-        let hertz =
-            config.sample_rate as f32 * 0.5 * frequency as f32 / (frequency_bins - 1) as f32;
-        for mel in 0..config.mel_bins {
-            let down = (hertz - centers[mel]) / (centers[mel + 1] - centers[mel]);
-            let up = (centers[mel + 2] - hertz) / (centers[mel + 2] - centers[mel + 1]);
-            filters[frequency * config.mel_bins + mel] = down.min(up).max(0.0);
+    for (filter, edges) in filters
+        .chunks_exact_mut(frequency_bins)
+        .zip(centers.windows(3))
+    {
+        for (frequency, weight) in filter.iter_mut().enumerate() {
+            let hertz =
+                config.sample_rate as f32 * 0.5 * frequency as f32 / (frequency_bins - 1) as f32;
+            let down = (hertz - edges[0]) / (edges[1] - edges[0]);
+            let up = (edges[2] - hertz) / (edges[2] - edges[1]);
+            *weight = down.min(up).max(0.0);
         }
     }
     filters
