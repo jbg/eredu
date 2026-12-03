@@ -477,7 +477,7 @@ impl DenseResidencyMechanisms for CandleWeightResidency {
 }
 
 pub struct CandleWeightLease<U> {
-    unit: U,
+    unit: Box<U>,
     transfer: Option<Transfer>,
 }
 
@@ -555,7 +555,7 @@ impl NativeBoundedUnits for CandleUnitOperations {
         _: &CandleContext,
     ) -> Result<Self::Lease<U>, Self::Error> {
         Ok(CandleWeightLease {
-            unit,
+            unit: Box::new(unit),
             transfer: Some(transfer),
         })
     }
