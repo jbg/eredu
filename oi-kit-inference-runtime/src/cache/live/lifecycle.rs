@@ -113,12 +113,12 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             let state = self.lock()?;
             let blocks = state
                 .blocks
-                .keys()
-                .map(|id| {
+                .iter()
+                .map(|(id, record)| {
                     state
                         .lifecycle
                         .is_protected_prefix(id)
-                        .map(|protected| (id.clone(), protected))
+                        .map(|protected| (id.clone(), protected, record.publication))
                         .map_err(CacheResidencyError::from)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -126,7 +126,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             (blocks, tails)
         };
         let fork = Self::new(options)?;
-        for (id, protected) in blocks {
+        for (id, protected, publication) in blocks {
             let lease = self.lease_block(&id, stream)?;
             let arrays = if copy_arrays {
                 let [first, second] = lease.arrays().arrays();
@@ -140,14 +140,11 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             } else {
                 lease.arrays().clone()
             };
-            fork.seal_block(
-                id.global_layer,
-                id.start,
-                id.end,
-                id.rank,
-                arrays,
-                protected,
-            )?;
+            let id = CacheBlockId {
+                session_id: fork.session_id,
+                ..id
+            };
+            fork.publish_block(id, arrays, protected, publication)?;
         }
         for (stream, tail) in tails {
             fork.set_tail_state(
@@ -234,26 +231,39 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         arrays: Page<M>,
         protected_prefix: bool,
     ) -> Result<CacheBlockId, CacheResidencyError> {
-        if start < 0 || end <= start {
-            return Err(CacheResidencyError::InvalidTokenRange { start, end });
-        }
-        let representation = arrays.representation();
-        validate_block_arrays::<M>(&arrays, end - start)?;
-        M::settle_tensors(&arrays.arrays())?;
         let id = CacheBlockId {
             session_id: self.session_id,
             global_layer,
-            representation,
+            representation: arrays.representation(),
             start,
             end,
             rank,
         };
+        self.publish_block(id, arrays, protected_prefix, next_page_publication())
+    }
+
+    fn publish_block(
+        &self,
+        id: CacheBlockId,
+        arrays: Page<M>,
+        protected_prefix: bool,
+        publication: u64,
+    ) -> Result<CacheBlockId, CacheResidencyError> {
+        if id.start < 0 || id.end <= id.start {
+            return Err(CacheResidencyError::InvalidTokenRange {
+                start: id.start,
+                end: id.end,
+            });
+        }
+        validate_block_arrays::<M>(&arrays, id.end - id.start)?;
+        M::settle_tensors(&arrays.arrays())?;
         let mut state = self.lock()?;
         if state.blocks.contains_key(&id) {
             return Err(CacheLifecycleError::DuplicateBlock(id).into());
         }
         let bytes = page_bytes::<M>(&arrays);
         let record = CacheBlockRecord {
+            publication,
             shapes: page_shapes::<M>(&arrays),
             dtypes: page_dtypes::<M>(&arrays)?,
             physical: LiveCacheBlockStorage::device(id.clone(), arrays, None),
@@ -544,6 +554,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             let id = replacement_id.expect("validated replacement id is available");
             debug_assert_eq!(id.start, old_id.start);
             let record = CacheBlockRecord {
+                publication: next_page_publication(),
                 shapes: page_shapes::<M>(&arrays),
                 dtypes: page_dtypes::<M>(&arrays)?,
                 bytes: page_bytes::<M>(&arrays),

@@ -204,6 +204,7 @@ impl<M: LiveCacheBackend> PromptCacheBlockRestore for CacheRestore<M> {
             };
             let mut state = self.manager.lock()?;
             let record = CacheBlockRecord {
+                publication: next_page_publication(),
                 physical: LiveCacheBlockStorage::disk(
                     id.clone(),
                     DiskLocation {

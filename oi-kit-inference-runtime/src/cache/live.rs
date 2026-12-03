@@ -28,6 +28,14 @@ use std::{
     time::Instant,
 };
 
+// A token range can be sealed more than once in the same session. Tier moves
+// preserve the record's publication number; publishing replacement data advances it.
+static PAGE_PUBLICATION: AtomicU64 = AtomicU64::new(0);
+
+fn next_page_publication() -> u64 {
+    PAGE_PUBLICATION.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 static NEXT_HOST_WRITE_RESERVATION_ID: AtomicU64 = AtomicU64::new(1);
 static NEXT_HOST_DEMOTION_ID: AtomicU64 = AtomicU64::new(1);
@@ -545,6 +553,12 @@ pub enum CacheResidencyError {
     /// Paged options were contradictory or unbounded.
     #[error("invalid paged cache options: {0}")]
     InvalidOptions(String),
+    /// The catalog no longer contains the checkpoint's sealed history.
+    #[error("paged checkpoint history has changed for layer {layer}")]
+    StaleCheckpoint {
+        /// Global layer whose history is unavailable.
+        layer: usize,
+    },
     /// A sealed block used an invalid absolute token range.
     #[error("invalid cache block token range {start}..{end}")]
     InvalidTokenRange {

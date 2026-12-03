@@ -60,6 +60,9 @@ pub struct CacheAttentionRead {
 /// Runtime-owned tail and logical positions in one append stream.
 #[derive(Debug, Clone)]
 pub struct CacheStreamState<T> {
+    // Latest publication visible at this cursor's frontier.
+    publication: u64,
+    window: Option<i64>,
     /// Mutable tail tensors, present as a pair.
     pub tail: Option<[T; 2]>,
     /// Absolute start of the current tail.
@@ -79,9 +82,18 @@ pub struct CacheStreamCheckpoint {
 }
 
 impl<T> CacheStreamState<T> {
+    pub(crate) fn reset(&mut self) {
+        *self = Self {
+            window: self.window,
+            ..Self::at_offset(0)
+        };
+    }
+
     /// Starts a stream at a committed frontier with no unsealed tail.
-    pub const fn at_offset(offset: i64) -> Self {
+    pub fn at_offset(offset: i64) -> Self {
         Self {
+            publication: PAGE_PUBLICATION.load(Ordering::Relaxed),
+            window: None,
             tail: None,
             tail_start: offset,
             offset,
@@ -214,6 +226,8 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
                 tail,
                 tail_start,
                 offset: end,
+                publication: PAGE_PUBLICATION.load(Ordering::Relaxed),
+                window: sliding_window.or(previous.window),
             })
         })();
         *previous = result.map_err(|operation| {
@@ -351,7 +365,8 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
     }
 
     /// Reinstalls a saved cursor after discarding pages beyond its sealed
-    /// prefix. The saved mutable tail may have been sealed by a later append.
+    /// prefix. As with append, the caller owns exclusive mutation of this stream.
+    /// Missing or replaced checkpoint history is rejected before mutation.
     pub fn restore_stream(
         &self,
         stream: &LiveCacheStream,
@@ -359,6 +374,7 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
         saved: &CacheStreamState<M::Tensor>,
         queue: &Queue<M>,
     ) -> Result<(), CacheResidencyError> {
+        self.validate_checkpoint_history(stream, saved)?;
         self.truncate_stream(stream, state, saved.tail_start, queue)?;
         self.set_tail_state(
             stream.global_layer,
@@ -367,6 +383,46 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
             saved.offset,
         )?;
         *state = saved.clone();
+        Ok(())
+    }
+
+    fn validate_checkpoint_history(
+        &self,
+        stream: &LiveCacheStream,
+        saved: &CacheStreamState<M::Tensor>,
+    ) -> Result<(), CacheResidencyError> {
+        let catalog = self.lock()?;
+        let visible = saved
+            .window
+            .map_or(0, |w| saved.offset.saturating_sub(w).max(0));
+        let prefix_end = stream.protected_prefix.min(saved.tail_start);
+        let stale = CacheResidencyError::StaleCheckpoint {
+            layer: stream.global_layer,
+        };
+        for range in [0..prefix_end, visible.max(prefix_end)..saved.tail_start] {
+            if range.is_empty() {
+                continue;
+            }
+            let mut frontier = range.start;
+            for (id, record) in catalog.blocks.iter().filter(|(id, _)| {
+                id.global_layer == stream.global_layer
+                    && id.representation == stream.representation
+                    && id.rank == stream.rank
+                    && id.start < range.end
+                    && id.end > range.start
+            }) {
+                if id.start.max(range.start) != frontier
+                    || record.publication > saved.publication
+                    || id.end > saved.tail_start
+                {
+                    return Err(stale);
+                }
+                frontier = id.end.min(range.end);
+            }
+            if frontier != range.end {
+                return Err(stale);
+            }
+        }
         Ok(())
     }
 
@@ -449,7 +505,10 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
             replacement,
             stream.protected_prefix,
         )?;
-        *previous = CacheStreamState::at_offset(end);
+        *previous = CacheStreamState {
+            window: previous.window,
+            ..CacheStreamState::at_offset(end)
+        };
         Ok(())
     }
 }
@@ -475,7 +534,10 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             ));
         }
         self.layer_end(stream.global_layer, stream.representation)
-            .map(CacheStreamState::at_offset)
+            .map(|offset| CacheStreamState {
+                window,
+                ..CacheStreamState::at_offset(offset)
+            })
     }
 
     /// Clears the source pages and resets the cursor only after publication.
@@ -485,7 +547,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         state: &mut CacheStreamState<M::Tensor>,
     ) -> Result<(), CacheResidencyError> {
         self.truncate_layer_transaction(stream.global_layer, stream.representation, 0, None, 0)?;
-        *state = CacheStreamState::at_offset(0);
+        state.reset();
         Ok(())
     }
 
@@ -745,6 +807,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
     ) -> Result<(), CacheResidencyError> {
         if let Some(tail) = &state.tail {
             state.tail_start = self.seal_stream_tail(stream, state.tail_start, tail.clone())?;
+            state.publication = PAGE_PUBLICATION.load(Ordering::Relaxed);
             state.tail = None;
         }
         Ok(())
