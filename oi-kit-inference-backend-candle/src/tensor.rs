@@ -826,6 +826,12 @@ impl Tensor for CandleTensor {
             let (input, weight, dtype) = product_operands(&input.value, &weight.value)?;
             let input = input.transpose(1, 2)?;
             let weight = weight.transpose(1, 2)?;
+            // Candle 0.11.1's CPU conv1d reads kernel storage in contiguous order.
+            let weight = if input.device().is_cpu() {
+                weight.contiguous()?
+            } else {
+                weight
+            };
             input
                 .conv1d(&weight, padding, stride, dilation, groups)?
                 .transpose(1, 2)?
