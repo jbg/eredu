@@ -1867,23 +1867,29 @@ impl AdmittedShard {
                 #[cfg(test)]
                 self.header_reads.fetch_add(1, Ordering::Relaxed);
                 let (payload_offset, metadata) = read_safetensors_metadata(path, &self.file)?;
+                let entries = metadata.tensors();
                 if let Some(expected) = &self.expected {
-                    let actual = metadata.offset_keys().into_iter().collect::<BTreeSet<_>>();
-                    if let Some(key) = expected.difference(&actual).next() {
+                    if let Some(key) = expected.iter().find(|key| !entries.contains_key(*key)) {
                         return Err(StoreError::ContradictoryIndexMapping {
                             key: key.clone(),
                             path: path.into(),
                         });
                     }
-                    if let Some(key) = actual.difference(expected).next() {
+                    if entries.len() != expected.len() {
+                        let key = entries
+                            .keys()
+                            .filter(|key| !expected.contains(*key))
+                            .min()
+                            .expect(
+                                "all indexed keys are present and the header contains extra keys",
+                            );
                         return Err(StoreError::UnindexedShardTensor {
                             key: key.clone(),
                             path: path.into(),
                         });
                     }
                 }
-                let tensors = metadata
-                    .tensors()
+                let tensors = entries
                     .into_iter()
                     .map(|(name, info)| {
                         // Zero dimensions are not model parameters; other geometry was
