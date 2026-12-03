@@ -2460,6 +2460,29 @@ fn selected_axis_runs<'a>(
     Ok((axis, range.into_iter().chain(runs)))
 }
 
+fn selection_block_bytes(key: &str, bits: usize, inner: usize) -> Result<usize, StoreError> {
+    if bits == 4 {
+        if !inner.is_multiple_of(2) {
+            return Err(StoreError::BoundedSelectionUnavailable {
+                key: key.into(),
+                message: "FP4 selection crosses a nibble boundary".into(),
+            });
+        }
+        Ok(inner / 2)
+    } else if bits.is_multiple_of(8) {
+        inner
+            .checked_mul(bits / 8)
+            .ok_or_else(|| StoreError::Overflow {
+                context: format!("selection block bytes for {key:?}"),
+            })
+    } else {
+        Err(StoreError::BoundedSelectionUnavailable {
+            key: key.into(),
+            message: "stored scalar width is not byte aligned".into(),
+        })
+    }
+}
+
 fn plan_safetensors_reads(
     key: &str,
     dtype: Dtype,
@@ -2546,26 +2569,7 @@ fn plan_safetensors_reads(
             message: "selected packed payload is not byte aligned".into(),
         });
     }
-    let block_bytes = if bits == 4 {
-        if !inner.is_multiple_of(2) {
-            return Err(StoreError::BoundedSelectionUnavailable {
-                key: key.into(),
-                message: "FP4 selection crosses a nibble boundary".into(),
-            });
-        }
-        inner / 2
-    } else {
-        inner
-            .checked_mul(
-                scalar_bytes.ok_or_else(|| StoreError::BoundedSelectionUnavailable {
-                    key: key.into(),
-                    message: "stored scalar width is not byte aligned".into(),
-                })?,
-            )
-            .ok_or_else(|| StoreError::Overflow {
-                context: format!("selection block bytes for {key:?}"),
-            })?
-    };
+    let block_bytes = selection_block_bytes(key, bits, inner)?;
     // Coalesce adjacent coordinates once rather than rebuilding the same run
     // for every outer row of a column-partitioned matrix.
     let runs: Vec<_> = runs.collect();
@@ -2857,17 +2861,7 @@ fn select_safetensors_bytes(
     if matches!(policy, ReadPolicy::AllowFullTensorRead) {
         return Ok((0..data.len(), None));
     }
-    let (axis, indices): (usize, Vec<usize>) = match selection {
-        TensorSelection::Range { axis, start, end } => (*axis, (*start..*end).collect()),
-        TensorSelection::Indices { axis, indices } => (*axis, indices.clone()),
-        TensorSelection::Contiguous { .. } => {
-            return Err(StoreError::BoundedSelectionUnavailable {
-                key: key.into(),
-                message: "packed contiguous selection is not byte aligned".into(),
-            });
-        }
-        TensorSelection::Full => unreachable!(),
-    };
+    let (axis, runs) = selected_axis_runs(key, selection)?;
     let axis_len = shape[axis];
     let outer = shape[..axis].iter().product::<usize>();
     let inner = shape[axis + 1..].iter().product::<usize>();
@@ -2882,42 +2876,16 @@ fn select_safetensors_bytes(
             message: "selected packed payload is not byte aligned".into(),
         });
     }
+    let block_bytes = selection_block_bytes(key, bits, inner)?;
     let mut output = Vec::with_capacity(output_bits / 8);
-    if bits == 4 {
-        if !inner.is_multiple_of(2)
-            || indices
-                .iter()
-                .any(|index| !(index * inner).is_multiple_of(2))
-        {
-            return Err(StoreError::BoundedSelectionUnavailable {
-                key: key.into(),
-                message: "FP4 selection crosses a nibble boundary".into(),
-            });
-        }
-        let block_bytes = inner / 2;
-        for outer_index in 0..outer {
-            for index in &indices {
-                let start = (outer_index * axis_len + index) * block_bytes;
-                output.extend_from_slice(
-                    data.get(start..start + block_bytes)
-                        .ok_or_else(|| invalid_selection(key, "selection exceeds payload"))?,
-                );
-            }
-        }
-    } else {
-        let scalar_bytes = scalar_bytes.ok_or_else(|| StoreError::BoundedSelectionUnavailable {
-            key: key.into(),
-            message: "stored scalar width is not byte aligned".into(),
-        })?;
-        let block_bytes = inner * scalar_bytes;
-        for outer_index in 0..outer {
-            for index in &indices {
-                let start = (outer_index * axis_len + index) * block_bytes;
-                output.extend_from_slice(
-                    data.get(start..start + block_bytes)
-                        .ok_or_else(|| invalid_selection(key, "selection exceeds payload"))?,
-                );
-            }
+    for outer_index in 0..outer {
+        let base = outer_index * axis_len;
+        for run in runs.clone() {
+            let bytes = (base + run.start) * block_bytes..(base + run.end) * block_bytes;
+            output.extend_from_slice(
+                data.get(bytes)
+                    .ok_or_else(|| invalid_selection(key, "selection exceeds payload"))?,
+            );
         }
     }
     Ok((0..output.len(), Some(output)))
