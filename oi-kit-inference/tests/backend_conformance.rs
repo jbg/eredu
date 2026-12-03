@@ -2672,6 +2672,24 @@ fn assert_automatic_planning_conformance() {
         Some(&2048)
     );
 
+    let request = AutomaticPlanRequest::new(artifact.path(), report.plan.device().clone());
+    let mut policy = oi_kit_inference_core::AutomaticPlannerPolicy::default();
+    policy.memory_headroom_percent = 70;
+    let planner = AutomaticPlanner::new(policy);
+    let error = planner.plan(&backend, &request).unwrap_err();
+    let AutomaticPlanningError::ResourceExhausted { reason } = error else {
+        panic!("expected memory exhaustion: {error}");
+    };
+    for evidence in [
+        "at least 3072 bytes",
+        "free device memory 8192 bytes",
+        "5735 bytes reserved",
+        "budget 2457 bytes",
+        "device minimum 16384 bytes",
+    ] {
+        assert!(reason.contains(evidence), "{reason}");
+    }
+
     let inspection =
         oi_kit_inference_architectures::configuration::inspect_artifact(artifact.path()).unwrap();
     let requirement = backend

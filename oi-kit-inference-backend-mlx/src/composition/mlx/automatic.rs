@@ -287,10 +287,12 @@ impl ColdPlanPlacement for MlxBackendFactory {
             )
         })?;
         if !safemlx::distributed::is_available(backend) {
-            return Err(AutomaticPlanningError::Invalid(format!(
-                "MLX communication backend {} is not compiled",
-                backend.as_str(),
-            )));
+            return Err(AutomaticPlanningError::Unsupported {
+                reason: format!(
+                    "MLX communication backend {} is not compiled",
+                    backend.as_str(),
+                ),
+            });
         }
         let assignment = crate::backend::DeviceAssignment::new(
             if family.is_some() {
@@ -364,9 +366,9 @@ impl ExecutionPlanNativeFactory for MlxBackendFactory {
                 })?
             }
             _ => {
-                return Err(AutomaticPlanningError::Invalid(
-                    "unsupported draft placement".into(),
-                ))
+                return Err(AutomaticPlanningError::Unsupported {
+                    reason: "unsupported draft placement".into(),
+                })
             }
         };
         MlxDraftBinding::begin(&draft_stream, backend.weights_stream())
@@ -398,10 +400,12 @@ fn parse_mlx_device(
     };
     if let Some(family) = accelerator_family {
         if !family.is_compiled() {
-            return Err(AutomaticPlanningError::Invalid(format!(
-                "MLX {} device family is not compiled for this target",
-                family.as_str()
-            )));
+            return Err(AutomaticPlanningError::Unsupported {
+                reason: format!(
+                    "MLX {} device family is not compiled for this target",
+                    family.as_str()
+                ),
+            });
         }
     }
     Ok((accelerator_family, index))
@@ -414,10 +418,12 @@ fn mlx_device(device: &DevicePlan) -> Result<RealizedMlxDevice, AutomaticPlannin
             planning_backend_error("discover_accelerator_family_availability", error)
         })?;
         if !available {
-            return Err(AutomaticPlanningError::Invalid(format!(
-                "MLX {} device family is not available on the discovered hardware",
-                family.as_str()
-            )));
+            return Err(AutomaticPlanningError::Unsupported {
+                reason: format!(
+                    "MLX {} device family is not available on the discovered hardware",
+                    family.as_str()
+                ),
+            });
         }
     }
     let kind = if accelerator_family.is_some() {

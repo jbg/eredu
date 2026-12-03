@@ -37,9 +37,9 @@ impl CandlePlacement {
             "cuda" if cfg!(feature = "cuda") && i32::try_from(index).is_ok() => {
                 Ok(Self::Cuda(index))
             }
-            _ => Err(AutomaticPlanningError::Invalid(format!(
-                "Candle does not support the requested placement {family}:{index} in this build"
-            ))),
+            _ => Err(AutomaticPlanningError::Unsupported {
+                reason: format!("this Candle build does not support placement {family}:{index}"),
+            }),
         }
     }
 

@@ -41,9 +41,9 @@ impl CandleBackendFactory {
         if !self.placement.supports_local_text_extensions()
             || !draft.supports_local_text_extensions()
         {
-            return Err(AutomaticPlanningError::Invalid(
-                "Candle external drafting requires CPU or Metal devices".into(),
-            ));
+            return Err(AutomaticPlanningError::Unsupported {
+                reason: "Candle external drafting requires CPU or Metal devices".into(),
+            });
         }
         Ok(draft)
     }
@@ -178,9 +178,9 @@ impl ColdPlanPlacement for CandleBackendFactory {
             ));
         }
         if rank.is_some() {
-            return Err(AutomaticPlanningError::Invalid(
-                "Candle distributed placement is unavailable".into(),
-            ));
+            return Err(AutomaticPlanningError::Unsupported {
+                reason: "Candle distributed placement is unavailable".into(),
+            });
         }
         Ok(placement)
     }
@@ -227,9 +227,9 @@ impl oi_kit_inference_core::automatic::ExecutionPlanNativeFactory for CandleBack
             DraftPlacementPlan::Device { .. } => CandleContext::open(&draft.device_plan())
                 .map_err(|error| planning_error("open_candle_draft", error))?,
             _ => {
-                return Err(AutomaticPlanningError::Invalid(
-                    "unsupported draft placement".into(),
-                ))
+                return Err(AutomaticPlanningError::Unsupported {
+                    reason: "unsupported draft placement".into(),
+                })
             }
         };
         Ok(CandleDraftBinding {

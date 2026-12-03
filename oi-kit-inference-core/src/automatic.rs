@@ -825,11 +825,14 @@ impl PlanningMemoryRange {
         }
     }
 
+    fn uncertain_budget(budget: u64) -> u64 {
+        // Reserve a further quarter of the post-reserve budget for unmodeled work.
+        budget - budget.div_ceil(4)
+    }
+
     fn allows_attempt(self, budget: u64, known_bytes: u64) -> bool {
-        self.fits(budget).unwrap_or_else(|| {
-            // Reserve a further quarter of the post-reserve budget for unmodeled work.
-            self.lower_bytes.max(known_bytes) <= budget - budget.div_ceil(4)
-        })
+        self.fits(budget)
+            .unwrap_or_else(|| self.lower_bytes.max(known_bytes) <= Self::uncertain_budget(budget))
     }
 }
 
@@ -1070,12 +1073,7 @@ pub trait AutomaticPlanningBackend<P>: BackendHardware {
                 "fully resident execution has no bounded device window".into(),
             ));
         }
-        let facts =
-            self.model_facts(Some(plan))
-                .map_err(|error| AutomaticPlanningError::Backend {
-                    operation: "bounded_residency_options",
-                    message: error.to_string(),
-                })?;
+        let facts = self.model_facts(Some(plan))?;
         facts.bounded_requirement(inspection, plan)
     }
 }
@@ -1125,7 +1123,13 @@ impl<B: AutomaticPlanningBackend<P>, P> PlanningValidation<'_, B, P> {
         if let Some((_, admission)) = admissions.iter().find(|(candidate, _)| candidate == plan) {
             return admission.clone();
         }
-        let admission = self.backend.admit_candidate(inspection, plan);
+        let admission = match self.backend.admit_candidate(inspection, plan) {
+            Err(AutomaticPlanningError::Unsupported { reason }) => Ok(CandidateAdmission {
+                supported: false,
+                rejection: Some(reason),
+            }),
+            result => result,
+        };
         admissions.push((plan.clone(), admission.clone()));
         admission
     }
@@ -1869,7 +1873,9 @@ pub fn select_execution_plan_target<
     selection
         .policy
         .validate_session_capabilities(&selection.capabilities)
-        .map_err(|error| AutomaticPlanningError::Invalid(error.to_string()))?;
+        .map_err(|error| AutomaticPlanningError::Unsupported {
+            reason: error.to_string(),
+        })?;
     let preparation = plan_model_preparation(inspection, selection.policy, selection.capabilities)
         .map_err(|error| AutomaticPlanningError::Invalid(error.to_string()))?;
     let placement = factory.bind_target_placement(binding)?;
@@ -1936,7 +1942,9 @@ pub fn realize_execution_plan_target<
             ))
         })?;
     plan.validate_device_capabilities(capabilities)
-        .map_err(|error| AutomaticPlanningError::Invalid(error.to_string()))?;
+        .map_err(|error| AutomaticPlanningError::Unsupported {
+            reason: error.to_string(),
+        })?;
     Ok(ExecutionPlanTarget::new(backend, selected))
 }
 
@@ -2035,6 +2043,18 @@ pub enum AutomaticPlanningError {
     /// A portable request or policy invariant is invalid.
     #[error("automatic planning error: {0}")]
     Invalid(String),
+    /// The selected policies cannot be admitted within the planning memory budgets.
+    #[error("automatic planning memory limit: {reason}")]
+    ResourceExhausted {
+        /// Memory evidence and per-policy rejection details.
+        reason: String,
+    },
+    /// The selected backend or hardware lacks a required capability.
+    #[error("automatic planning unsupported: {reason}")]
+    Unsupported {
+        /// Capability or policy rejection details.
+        reason: String,
+    },
     /// A selected backend observation or admission operation failed.
     #[error("automatic planning backend failed during {operation}: {message}")]
     Backend {
@@ -2187,17 +2207,21 @@ impl AutomaticPlanner {
             ),
         });
         let default_weights = observed_u64(&resources.materialized_parameter_bytes);
-        let resident_fits = |peaks: Option<CandidateMemoryPeaks>| {
-            let peaks = peaks.unwrap_or(CandidateMemoryPeaks {
+        let resident_evidence = |peaks: Option<CandidateMemoryPeaks>| {
+            peaks.unwrap_or(CandidateMemoryPeaks {
                 materialized_bytes: default_weights,
                 ..Default::default()
-            });
+            })
+        };
+        let resident_fits = |peaks| {
+            let peaks = resident_evidence(peaks);
             peaks
                 .fits(device_budget, host_budget)
                 .unwrap_or_else(|| peaks.allows_resident_attempt(device_budget, host_budget))
         };
         let mut selected = None;
         let mut provisional_resident = false;
+        let mut rejected_device_minima = Vec::new();
         for candidate in candidates {
             validate_candidate(&candidate, request)?;
             let mut admission = backend.admit_candidate(&inspection, &candidate)?;
@@ -2293,24 +2317,69 @@ impl AutomaticPlanner {
                     }
                 }
             }
-            if !fits {
+            if !fits && admission.supported {
+                let evidence = if resident {
+                    resident_evidence(peaks)
+                } else {
+                    peaks.unwrap_or_default()
+                };
+                let mut device_minimum = evidence
+                    .execution
+                    .loading
+                    .lower_bytes
+                    .max(evidence.execution.generation.lower_bytes);
+                if resident {
+                    if let Some(weights) = evidence.materialized_bytes {
+                        device_minimum = device_minimum
+                            .max(weights.saturating_add(evidence.conversion_bytes.unwrap_or(0)));
+                    }
+                }
+                rejected_device_minima.push(device_minimum);
+                let mut detail = if peaks.is_none()
+                    && (!resident || evidence.materialized_bytes.is_none())
+                {
+                    format!("device minimum unknown, budget {device_budget} bytes")
+                } else {
+                    format!("device minimum {device_minimum} bytes, budget {device_budget} bytes")
+                };
+                if peaks.is_some() {
+                    detail.push_str(&format!(
+                        " (loading {}, generation {})",
+                        evidence.execution.loading, evidence.execution.generation
+                    ));
+                }
+                if let Some(pool) = evidence.separate_host {
+                    detail.push_str(&format!(
+                        ", host loading {}, generation {}, budget {host_budget} bytes",
+                        pool.loading, pool.generation
+                    ));
+                } else if let ResidencyPlan::LayerwiseHost {
+                    host_budget_bytes, ..
+                } = candidate.residency()
+                {
+                    if let Some(bytes) = model_bytes {
+                        detail.push_str(&format!(
+                            ", parameter estimate {bytes} bytes, host budget {} bytes",
+                            host_budget_bytes.unwrap_or(host_budget)
+                        ));
+                    }
+                }
+                if resident && fit.is_none() {
+                    detail.push_str(&format!(", uncertain peak: {} bytes of device budget available for known work after the additional uncertainty reserve", PlanningMemoryRange::uncertain_budget(device_budget)));
+                }
                 admission.supported = false;
-                admission
-                    .rejection
-                    .get_or_insert_with(|| if fit == Some(false) {
-                        "the modeled minimum exceeds the residency memory budget".into()
-                    } else {
-                        "uncertain memory peak with insufficient evidence or headroom for this residency".into()
-                    });
+                admission.rejection = Some(detail);
             }
-            probe_candidate(
+            if let Some(required) = probe_candidate(
                 backend,
                 &inspection,
                 &candidate,
                 device_budget,
                 &mut admission,
                 &mut resources,
-            )?;
+            )? {
+                rejected_device_minima.push(required);
+            }
             if admission.supported {
                 provisional_resident = resident && fit.is_none();
                 selected = Some(candidate);
@@ -2328,15 +2397,30 @@ impl AutomaticPlanner {
             });
         }
         let mut plan = selected.ok_or_else(|| {
-            AutomaticPlanningError::Invalid(format!(
-                "no loadable single-device policy: {}",
-                entries
-                    .iter()
-                    .filter(|entry| entry.level == PlanExplanationLevel::Rejection)
-                    .map(|entry| entry.detail.as_str())
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            ))
+            let details = entries
+                .iter()
+                .filter(|entry| entry.level == PlanExplanationLevel::Rejection)
+                .map(|entry| entry.detail.as_str())
+                .collect::<Vec<_>>()
+                .join("; ");
+            let Some(minimum) = rejected_device_minima.into_iter().min() else {
+                return AutomaticPlanningError::Unsupported { reason: details };
+            };
+            let summary = if minimum > device_budget {
+                format!("needs at least {minimum} bytes of device memory within the planning budget")
+            } else {
+                "no policy fits the planning memory limits with the available evidence".into()
+            };
+            let free = observed_u64(&selected_device.available_memory_bytes)
+                .map_or_else(|| "unknown".into(), |n| format!("{n} bytes"));
+            let capacity = device_capacity.map_or_else(
+                || format!("fallback budget {device_budget} bytes"),
+                |n| format!("planning capacity {n} bytes, {} bytes reserved ({}% headroom), budget {device_budget} bytes",
+                    n.saturating_sub(device_budget), self.policy.memory_headroom_percent),
+            );
+            AutomaticPlanningError::ResourceExhausted {
+                reason: format!("{summary}; free device memory {free}, {capacity}; {details}"),
+            }
         })?;
         let mut summary = match plan.residency() {
             ResidencyPlan::FullyResident if plan.expert_cache().is_some() => {
@@ -2441,38 +2525,27 @@ impl AutomaticPlanner {
 
         let final_admission = backend.admit_candidate(&inspection, &plan)?;
         if !final_admission.supported {
-            return Err(AutomaticPlanningError::Invalid(format!(
-                "selected final plan is not loadable: {}",
-                rejection(&final_admission)
-            )));
+            return Err(AutomaticPlanningError::Unsupported {
+                reason: rejection(&final_admission).into(),
+            });
         }
         if !matches!(plan.residency(), ResidencyPlan::FullyResident) {
-            let final_budget = match plan.residency() {
-                ResidencyPlan::LayerwiseHost {
-                    device_budget_bytes,
-                    ..
-                } => device_budget_bytes.unwrap_or(device_budget),
-                ResidencyPlan::DenseDiskStream {
-                    device_budget_bytes,
-                    ..
-                } => *device_budget_bytes,
-                ResidencyPlan::FullyResident => unreachable!(),
-            };
             let mut final_probe = final_admission;
-            apply_bounded_probe(
+            let shortfall = probe_candidate(
                 backend,
                 &inspection,
                 &plan,
-                final_budget,
+                device_budget,
                 &mut final_probe,
                 &mut resources,
-                matches!(plan.residency(), ResidencyPlan::DenseDiskStream { .. }),
             )?;
             if !final_probe.supported {
-                return Err(AutomaticPlanningError::Invalid(format!(
-                    "selected final plan exceeds its exact bounded residency: {}",
-                    rejection(&final_probe)
-                )));
+                let reason = rejection(&final_probe).into();
+                return Err(if shortfall.is_some() {
+                    AutomaticPlanningError::ResourceExhausted { reason }
+                } else {
+                    AutomaticPlanningError::Unsupported { reason }
+                });
             }
         }
         let report = ExecutionPlanReport {
@@ -2543,11 +2616,11 @@ fn validate_device(
 ) -> Result<(), AutomaticPlanningError> {
     selected_device(hardware, device)
         .map(|_| ())
-        .ok_or_else(|| {
-            AutomaticPlanningError::Invalid(format!(
+        .ok_or_else(|| AutomaticPlanningError::Unsupported {
+            reason: format!(
                 "hardware discovery did not report available {} device {}",
                 device.backend, device.device
-            ))
+            ),
         })
 }
 
@@ -2618,9 +2691,9 @@ fn probe_candidate<B: AutomaticPlanningBackend<P>, P>(
     default_device_budget: u64,
     admission: &mut CandidateAdmission,
     resources: &mut ModelResourceProfile,
-) -> Result<(), AutomaticPlanningError> {
+) -> Result<Option<u64>, AutomaticPlanningError> {
     let budget = match plan.residency() {
-        ResidencyPlan::FullyResident => return Ok(()),
+        ResidencyPlan::FullyResident => return Ok(None),
         ResidencyPlan::LayerwiseHost {
             device_budget_bytes,
             ..
@@ -2630,30 +2703,17 @@ fn probe_candidate<B: AutomaticPlanningBackend<P>, P>(
             ..
         } => *device_budget_bytes,
     };
-    apply_bounded_probe(
-        backend,
-        inspection,
-        plan,
-        budget,
-        admission,
-        resources,
-        matches!(plan.residency(), ResidencyPlan::DenseDiskStream { .. }),
-    )
-}
-
-fn apply_bounded_probe<B: AutomaticPlanningBackend<P>, P>(
-    backend: &PlanningValidation<'_, B, P>,
-    inspection: &B::Inspection,
-    plan: &ExecutionPlan,
-    budget: u64,
-    admission: &mut CandidateAdmission,
-    resources: &mut ModelResourceProfile,
-    adjacent: bool,
-) -> Result<(), AutomaticPlanningError> {
     if !admission.supported {
-        return Ok(());
+        return Ok(None);
     }
-    let requirement = backend.bounded_residency_requirement(inspection, plan)?;
+    let requirement = match backend.bounded_residency_requirement(inspection, plan) {
+        Err(AutomaticPlanningError::Unsupported { reason }) => {
+            admission.supported = false;
+            admission.rejection = Some(reason);
+            return Ok(None);
+        }
+        result => result?,
+    };
     if requirement.required_bytes > budget {
         admission.supported = false;
         admission.rejection = Some(format!(
@@ -2666,14 +2726,14 @@ fn apply_bounded_probe<B: AutomaticPlanningBackend<P>, P>(
     }
     resources.pinned_parameter_bytes =
         Observed::exact(requirement.static_bytes, "validated backend parameter plan");
-    if adjacent {
+    if matches!(plan.residency(), ResidencyPlan::DenseDiskStream { .. }) {
         resources.largest_adjacent_execution_groups_bytes =
             Observed::exact(requirement.window_bytes, "validated backend parameter plan");
     } else {
         resources.largest_execution_group_bytes =
             Observed::exact(requirement.window_bytes, "validated backend parameter plan");
     }
-    Ok(())
+    Ok((requirement.required_bytes > budget).then_some(requirement.required_bytes))
 }
 
 fn rejection(admission: &CandidateAdmission) -> &str {
@@ -3041,7 +3101,9 @@ mod tests {
             })
             .err()
             .unwrap();
-        assert!(error.to_string().contains("draft capacity exceeded"));
+        assert!(
+            matches!(error, AutomaticPlanningError::Unsupported { reason } if reason.contains("draft capacity exceeded"))
+        );
     }
 
     #[test]
