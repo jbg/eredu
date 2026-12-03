@@ -20,11 +20,7 @@ pub struct HostScores(Arc<Vec<f32>>);
 impl HostScores {
     /// Takes ownership of a nonempty, token-addressable score row.
     pub fn from_row(scores: Vec<f32>) -> Result<Self, BackendFailure> {
-        if scores.is_empty() || u32::try_from(scores.len() - 1).is_err() {
-            return Err(invalid(
-                "sampling requires a nonempty token-addressable score row",
-            ));
-        }
+        HostScoreRow::new(&scores)?;
         Ok(Self(Arc::new(scores)))
     }
 
@@ -84,6 +80,35 @@ impl HostScores {
         nonempty.then(|| Self::from_row(scores)).transpose()
     }
 
+    fn as_row(&self) -> HostScoreRow<'_> {
+        HostScoreRow(&self.0)
+    }
+
+    fn best(&self) -> Result<(u32, f32), BackendFailure> {
+        self.as_row().best()
+    }
+
+    /// Returns the maximum and max-shifted probability mass.
+    pub fn normalization(&self) -> Result<(f32, f64), BackendFailure> {
+        self.as_row().normalization()
+    }
+}
+
+/// A borrowed, token-addressable vocabulary row for read-only sampling.
+#[derive(Clone, Copy)]
+pub struct HostScoreRow<'a>(&'a [f32]);
+
+impl<'a> HostScoreRow<'a> {
+    /// Borrows a nonempty row whose token IDs fit in a u32.
+    pub fn new(scores: &'a [f32]) -> Result<Self, BackendFailure> {
+        if scores.is_empty() || u32::try_from(scores.len() - 1).is_err() {
+            return Err(invalid(
+                "sampling requires a nonempty token-addressable score row",
+            ));
+        }
+        Ok(Self(scores))
+    }
+
     fn best(&self) -> Result<(u32, f32), BackendFailure> {
         let mut best = None;
         for (index, &score) in self.0.iter().enumerate() {
@@ -105,6 +130,34 @@ impl HostScores {
         let (_, maximum) = self.best()?;
         let mass = self.0.iter().map(|&score| weight(score, maximum)).sum();
         Ok((maximum, mass))
+    }
+
+    /// Selects from processed logits, drawing from the supplied stream for stochastic sampling.
+    pub fn sample_processed(
+        &self,
+        temperature: f32,
+        random: Option<&mut HostRandomState>,
+    ) -> Result<u32, BackendFailure> {
+        if temperature == 0.0 {
+            return Ok(self.best()?.0);
+        }
+        let (max, mass) = self.normalization()?;
+        let random =
+            random.ok_or_else(|| invalid("stochastic sampling requires a random stream"))?;
+        let draw = random.unit_interval() * mass;
+        let mut cumulative = 0.0;
+        let mut last = None;
+        for (id, &score) in self.0.iter().enumerate() {
+            let mass = weight(score, max);
+            if mass > 0.0 {
+                last = Some(id as u32);
+                cumulative += mass;
+                if draw < cumulative {
+                    return Ok(id as u32);
+                }
+            }
+        }
+        last.ok_or_else(|| invalid("no positive mass in the admitted vocabulary"))
     }
 }
 
@@ -373,26 +426,7 @@ impl SamplingBackend for HostSampling {
         random: Option<&mut HostRandomState>,
         _: &(),
     ) -> Result<u32, BackendFailure> {
-        if temperature == 0.0 {
-            return Ok(logits.best()?.0);
-        }
-        let (max, mass) = logits.normalization()?;
-        let random =
-            random.ok_or_else(|| invalid("stochastic sampling requires a random stream"))?;
-        let draw = random.unit_interval() * mass;
-        let mut cumulative = 0.0;
-        let mut last = None;
-        for (id, &score) in logits.0.iter().enumerate() {
-            let mass = weight(score, max);
-            if mass > 0.0 {
-                last = Some(id as u32);
-                cumulative += mass;
-                if draw < cumulative {
-                    return Ok(id as u32);
-                }
-            }
-        }
-        last.ok_or_else(|| invalid("no positive mass in the admitted vocabulary"))
+        logits.as_row().sample_processed(temperature, random)
     }
 
     fn token_id(token: &u32, _: &()) -> Result<u32, BackendFailure> {

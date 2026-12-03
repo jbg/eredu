@@ -1,7 +1,7 @@
 //! Immutable host storage for the shared refinement policies.
 
 use oi_kit_inference_core::sampling::{
-    host::{HostSampling, HostScores},
+    host::{HostSampling, HostScoreRow, HostScores},
     host_random::HostRandomState,
 };
 use std::{num::NonZeroU32, sync::Arc};
@@ -64,12 +64,16 @@ impl ScoreMatrix {
         (size_of::<Vec<f32>>() + size_of::<f32>() * self.values.capacity()) as u64
     }
 
-    pub(crate) fn row(&self, position: usize) -> Result<HostScores, BackendFailure> {
+    fn row_slice(&self, position: usize) -> Result<&[f32], BackendFailure> {
         let [rows, width] = self.shape;
         if position >= rows {
             return Err(HostSampling::error("invalid refinement position".into()));
         }
-        HostScores::from_row(self.values[position * width..(position + 1) * width].to_vec())
+        Ok(&self.values[position * width..(position + 1) * width])
+    }
+
+    pub(crate) fn row(&self, position: usize) -> Result<HostScores, BackendFailure> {
+        HostScores::from_row(self.row_slice(position)?.to_vec())
     }
 
     pub(crate) fn read_selected(
@@ -79,22 +83,16 @@ impl ScoreMatrix {
         selections
             .into_iter()
             .map(|selection| {
-                let row = self.row(selection.position as usize)?;
-                let (maximum, mass) = row.normalization()?;
+                let row = self.row_slice(selection.position as usize)?;
+                let (maximum, mass) = HostScoreRow::new(row)?.normalization()?;
                 let log_mass = mass.ln();
                 selection
                     .token_ids
                     .into_iter()
                     .map(|token_id| {
-                        let score =
-                            row.values()
-                                .get(token_id as usize)
-                                .copied()
-                                .ok_or_else(|| {
-                                    HostSampling::error(
-                                        "refinement score ID outside vocabulary".into(),
-                                    )
-                                })?;
+                        let score = row.get(token_id as usize).copied().ok_or_else(|| {
+                            HostSampling::error("refinement score ID outside vocabulary".into())
+                        })?;
                         Ok(RefinementSelectedScore {
                             token_id,
                             score,
@@ -110,13 +108,12 @@ impl ScoreMatrix {
     }
 
     fn entropies(&self) -> Result<Vec<f64>, BackendFailure> {
-        (0..self.shape[0])
-            .map(|position| {
-                let row = self.row(position)?;
-                let (maximum, mass) = row.normalization()?;
+        self.values
+            .chunks_exact(self.shape[1])
+            .map(|row| {
+                let (maximum, mass) = HostScoreRow::new(row)?.normalization()?;
                 let log_mass = mass.ln();
                 Ok(row
-                    .values()
                     .iter()
                     .filter(|score| score.is_finite())
                     .map(|&score| {
@@ -278,16 +275,18 @@ impl RefinementBackend for HostRefinement {
         random: &mut HostRandomState,
         _: &(),
     ) -> Result<Self::Token, BackendFailure> {
-        (0..scores.shape[0])
-            .map(|position| {
-                HostSampling::sample_processed(&scores.row(position)?, 1.0, Some(random), &())
-            })
+        scores
+            .values
+            .chunks_exact(scores.shape[1])
+            .map(|row| HostScoreRow::new(row)?.sample_processed(1.0, Some(random)))
             .collect()
     }
 
     fn argmax_tokens(scores: &ScoreMatrix, _: &()) -> Result<Self::Token, BackendFailure> {
-        (0..scores.shape[0])
-            .map(|position| HostSampling::sample_processed(&scores.row(position)?, 0.0, None, &()))
+        scores
+            .values
+            .chunks_exact(scores.shape[1])
+            .map(|row| HostScoreRow::new(row)?.sample_processed(0.0, None))
             .collect()
     }
 
