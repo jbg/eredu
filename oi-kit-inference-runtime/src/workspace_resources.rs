@@ -217,14 +217,27 @@ fn describe_workspace_range(
             events: vec![],
         });
     }
-    if execution.execution_topology.is_none() {
-        return legacy::describe(execution, request, positions, query, persistent);
+    match &execution.execution_topology {
+        Some(topology) => describe_topology_workspace(
+            topology,
+            execution,
+            request,
+            positions,
+            query,
+            *persistent.end(),
+        ),
+        None => legacy::describe(execution, request, positions, query, persistent),
     }
-    let persistent = *persistent.end();
-    let topology = execution
-        .execution_topology
-        .as_ref()
-        .ok_or_else(|| invalid("module topology unavailable"))?;
+}
+
+fn describe_topology_workspace(
+    topology: &TextExecutionTopology,
+    execution: &ExecutionMemoryPlan,
+    request: &GenerationMemoryRequest,
+    positions: u64,
+    query: u64,
+    persistent: u64,
+) -> Result<ResourceLifetimePlan, CapabilityError> {
     // The envelope includes a whole-canvas invocation even when the current
     // commitment horizon ends within its first block.
     let invocation_query = topology
