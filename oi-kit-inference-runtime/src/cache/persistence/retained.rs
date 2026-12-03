@@ -296,10 +296,10 @@ impl RetainedCacheShard {
         &self.metadata
     }
 
-    /// Reads all arrays into caller-owned buffers and checks the payload digest.
+    /// Reads all arrays into caller-owned buffers, verifying SHA-256 when supplied.
     /// Destinations may be in any order but must cover every array exactly once.
-    /// On failure their contents must be discarded. Mutation of an admitted file
-    /// is detected on every read, including reads after a previous successful load.
+    /// On failure their contents must be discarded. Each verified read checks the
+    /// bytes it returns, including reads after a previous successful load.
     pub fn read_into(
         &self,
         destinations: &mut [(&str, &mut [u8])],
@@ -335,7 +335,7 @@ impl RetainedCacheShard {
             .file
             .lock()
             .map_err(|_| malformed(&self.path, "shard reader lock poisoned"))?;
-        let mut digest = Sha256::new();
+        let mut verification = expected_sha256.map(|expected| (expected, Sha256::new()));
         for ((start, _), index) in ranges {
             let bytes = &mut destinations[index].1;
             file.seek(SeekFrom::Start(self.data_start + start as u64))
@@ -345,9 +345,11 @@ impl RetainedCacheShard {
                     path: self.path.clone(),
                     source,
                 })?;
-            digest.update(bytes);
+            if let Some((_, digest)) = &mut verification {
+                digest.update(bytes);
+            }
         }
-        if let Some(expected) = expected_sha256 {
+        if let Some((expected, digest)) = verification {
             let actual = hex(digest.finalize());
             if expected != actual {
                 return Err(malformed(
