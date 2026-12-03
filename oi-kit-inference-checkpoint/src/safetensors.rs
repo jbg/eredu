@@ -604,10 +604,16 @@ impl<'de> Deserialize<'de> for UniqueWeightMap {
             {
                 let mut values = BTreeMap::new();
                 while let Some((key, shard)) = map.next_entry::<String, String>()? {
-                    if values.insert(key.clone(), shard).is_some() {
-                        return Err(serde::de::Error::custom(format!(
-                            "duplicate tensor mapping for {key:?}"
-                        )));
+                    match values.entry(key) {
+                        std::collections::btree_map::Entry::Vacant(entry) => {
+                            entry.insert(shard);
+                        }
+                        std::collections::btree_map::Entry::Occupied(entry) => {
+                            return Err(serde::de::Error::custom(format!(
+                                "duplicate tensor mapping for {:?}",
+                                entry.key()
+                            )));
+                        }
                     }
                 }
                 Ok(UniqueWeightMap(values))
@@ -640,10 +646,13 @@ impl<'de> Deserialize<'de> for UniqueHeader {
             where
                 A: MapAccess<'de>,
             {
+                #[derive(Deserialize)]
+                struct HeaderKey<'a>(#[serde(borrow)] std::borrow::Cow<'a, str>);
+
                 let mut seen = BTreeSet::new();
                 let mut metadata = None;
                 let mut tensors = Vec::new();
-                while let Some(key) = map.next_key::<String>()? {
+                while let Some(HeaderKey(key)) = map.next_key::<HeaderKey<'de>>()? {
                     if !seen.insert(key.clone()) {
                         return Err(serde::de::Error::custom(format!(
                             "duplicate SafeTensors header entry for {key:?}"
@@ -652,7 +661,7 @@ impl<'de> Deserialize<'de> for UniqueHeader {
                     if key == "__metadata__" {
                         metadata = map.next_value()?;
                     } else {
-                        tensors.push((key, map.next_value::<TensorInfo>()?));
+                        tensors.push((key.into_owned(), map.next_value::<TensorInfo>()?));
                     }
                 }
                 Ok(UniqueHeader { metadata, tensors })
