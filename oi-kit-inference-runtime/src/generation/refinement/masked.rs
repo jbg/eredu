@@ -110,6 +110,22 @@ pub fn transfer_positions(
     scheduled: u32,
     threshold: Option<f32>,
 ) -> Result<Vec<bool>, MaskedNumericalError> {
+    transfer_rows(
+        logits.iter().map(Vec::as_slice),
+        sampled,
+        eligible,
+        scheduled,
+        threshold,
+    )
+}
+
+fn transfer_rows<'a>(
+    logits: impl ExactSizeIterator<Item = &'a [f32]>,
+    sampled: &[u32],
+    eligible: &[bool],
+    scheduled: u32,
+    threshold: Option<f32>,
+) -> Result<Vec<bool>, MaskedNumericalError> {
     if logits.len() != sampled.len()
         || logits.len() != eligible.len()
         || threshold.is_some_and(|x| !x.is_finite() || !(0.0..=1.0).contains(&x))
@@ -117,7 +133,7 @@ pub fn transfer_positions(
         return Err(MaskedNumericalError::Geometry);
     }
     let mut positions = Vec::new();
-    for (position, row) in logits.iter().enumerate() {
+    for (position, row) in logits.enumerate() {
         validate_row(row)?;
         let score = *row
             .get(sampled[position] as usize)
@@ -133,7 +149,7 @@ pub fn transfer_positions(
         }
     }
     positions.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-    let mut mask = vec![false; logits.len()];
+    let mut mask = vec![false; sampled.len()];
     for (rank, (position, confidence)) in positions.iter().enumerate() {
         mask[*position] = match threshold {
             Some(threshold) => rank == 0 || *confidence >= f64::from(threshold),
@@ -222,23 +238,10 @@ pub(crate) fn step<B: RefinementBackend>(
     {
         return Err(Geometry);
     }
-    let raw = B::read_scores(logits, context).map_err(Backend)?;
-    if raw.len() != elements || width == 0 || positions == 0 {
+    let mut scores = B::read_scores(logits, context).map_err(Backend)?;
+    if scores.len() != elements || width == 0 || positions == 0 {
         return Err(Geometry);
     }
-    let rows = raw.chunks_exact(width);
-    let confidence_rows: Vec<Vec<f32>> = rows
-        .clone()
-        .map(|row| {
-            if options.sampling == MaskedSampling::Categorical && options.temperature > 0.0 {
-                row.iter()
-                    .map(|score| score / options.temperature)
-                    .collect()
-            } else {
-                row.to_vec()
-            }
-        })
-        .collect();
     let draw_count = if options.temperature == 0.0 {
         0
     } else {
@@ -256,7 +259,8 @@ pub(crate) fn step<B: RefinementBackend>(
     if draws.len() != draw_count {
         return Err(MaskedNumericalError::Random.into());
     }
-    let sampled: Vec<_> = rows
+    let sampled: Vec<_> = scores
+        .chunks_exact(width)
         .map(|row| {
             sample_position(row, options.sampling, options.temperature, || {
                 draws.next().expect("complete noise geometry")
@@ -264,8 +268,13 @@ pub(crate) fn step<B: RefinementBackend>(
         })
         .collect::<Result<_, _>>()?;
     let eligible: Vec<_> = ids.iter().map(|&id| id == mask_token).collect();
-    let transfer = transfer_positions(
-        &confidence_rows,
+    if options.sampling == MaskedSampling::Categorical && options.temperature > 0.0 {
+        for score in &mut scores {
+            *score /= options.temperature;
+        }
+    }
+    let transfer = transfer_rows(
+        scores.chunks_exact(width),
         &sampled,
         &eligible,
         scheduled,
@@ -281,20 +290,16 @@ pub(crate) fn step<B: RefinementBackend>(
     {
         return Err(Geometry);
     }
-    let mut scores = Vec::with_capacity(elements);
     for (position, id) in ids.iter_mut().enumerate() {
         if transfer[position] {
             *id = sampled[position];
         }
-        let row = if eligible[position] {
-            &confidence_rows[position]
-        } else {
-            previous
-                .as_ref()
-                .map(|old| &old[position * width..(position + 1) * width])
-                .unwrap_or(&confidence_rows[position])
-        };
-        scores.extend_from_slice(row);
+        if !eligible[position] {
+            if let Some(old) = &previous {
+                let range = position * width..(position + 1) * width;
+                scores[range.clone()].copy_from_slice(&old[range]);
+            }
+        }
     }
 
     Ok(MaskedRefinementStep {
