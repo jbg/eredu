@@ -24,6 +24,17 @@ impl HostScores {
         Ok(Self(Arc::new(scores)))
     }
 
+    /// Shares a complete vocabulary row already owned by another host score container.
+    pub fn from_shared_row(scores: Arc<Vec<f32>>) -> Result<Self, BackendFailure> {
+        HostScoreRow::new(&scores)?;
+        Ok(Self(scores))
+    }
+
+    /// Shares the row's storage. Mutating a shared row uses copy-on-write.
+    pub fn shared_values(&self) -> Arc<Vec<f32>> {
+        Arc::clone(&self.0)
+    }
+
     /// Borrows the row in vocabulary order.
     pub fn values(&self) -> &[f32] {
         self.0.as_slice()
