@@ -608,29 +608,33 @@ pub fn resize_and_normalize_rgb8_cubic(
         (indices, [c0, c1, c2, c3])
     };
     let columns: Vec<_> = (0..width).map(|x| weights(x, image.width, width)).collect();
-    let mut rows = std::collections::BTreeMap::<usize, Vec<f32>>::new();
+    // Four consecutive source rows occupy distinct slots. Clamped border taps
+    // can reference the same row more than once.
+    let mut rows = [const { (None, Vec::new()) }; 4];
     let mut data = vec![0.0; count];
     for y in 0..height {
         let (indices, vertical) = weights(y, image.height, height);
-        rows.retain(|index, _| indices.contains(index));
         for &row in &indices {
-            rows.entry(row).or_insert_with(|| {
-                let source = &image.pixels[row * image.row_stride..][..image.width as usize * 3];
-                let mut values = vec![0.0; width as usize * 3];
-                for (x, (indices, horizontal)) in columns.iter().enumerate() {
-                    for channel in 0..3 {
-                        values[x * 3 + channel] = (0..4)
-                            .map(|tap| source[indices[tap] * 3 + channel] as f32 * horizontal[tap])
-                            .sum();
-                    }
+            let (cached, values) = &mut rows[row % 4];
+            if *cached == Some(row) {
+                continue;
+            }
+            let source = &image.pixels[row * image.row_stride..][..image.width as usize * 3];
+            values.resize(width as usize * 3, 0.0);
+            for (x, (indices, horizontal)) in columns.iter().enumerate() {
+                for channel in 0..3 {
+                    values[x * 3 + channel] = (0..4)
+                        .map(|tap| source[indices[tap] * 3 + channel] as f32 * horizontal[tap])
+                        .sum();
                 }
-                values
-            });
+            }
+            *cached = Some(row);
         }
+        let taps = indices.map(|row| rows[row % 4].1.as_slice());
         for x in 0..width as usize {
             for channel in 0..3 {
                 let sample: f32 = (0..4)
-                    .map(|tap| rows[&indices[tap]][x * 3 + channel] * vertical[tap])
+                    .map(|tap| taps[tap][x * 3 + channel] * vertical[tap])
                     .sum();
                 let normalized = (sample * rescale_factor - mean[channel]) / std[channel];
                 if !normalized.is_finite() {
