@@ -540,6 +540,11 @@ impl TensorSelectionPlan {
         &self.selection
     }
 
+    /// Consumes the plan and returns the original selection, including its indices.
+    pub fn into_selection(self) -> TensorSelection {
+        self.selection
+    }
+
     /// Selected logical row-major axis.
     pub fn logical_axis(&self) -> usize {
         self.selection.axis()

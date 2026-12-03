@@ -1121,7 +1121,7 @@ fn plan_bounded_selection(
     } else {
         map_innermost_selection(key, entry, selection)?
     };
-    let plan = TensorSelectionPlan::new(&entry.physical_descriptor, physical_selection.clone())
+    let plan = TensorSelectionPlan::new(&entry.physical_descriptor, physical_selection)
         .map_err(|error| bounded_error(key, error))?;
     let physical_offset = plan
         .encoded_spans()
@@ -1133,9 +1133,9 @@ fn plan_bounded_selection(
             context: format!("GGUF relative physical offset for tensor {key:?}"),
         })?;
     Ok(ReadPlan {
-        physical_selection: Some(GgufPhysicalSelection::Axis(physical_selection)),
         physical_offset,
         physical_byte_len: plan.encoded_byte_len(),
+        physical_selection: Some(GgufPhysicalSelection::Axis(plan.into_selection())),
         selection_is_materialized: true,
     })
 }
