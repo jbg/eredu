@@ -310,7 +310,8 @@ pub(crate) fn step<B: RefinementBackend>(
     Ok(MaskedRefinementStep {
         remaining: masked_count(&ids, mask_token),
         canvas: B::materialize_tokens(&ids, context).map_err(Backend)?,
-        scores: B::materialize_scores(&scores, [positions, width], context).map_err(Backend)?,
+        scores: B::materialize_owned_scores(scores, [positions, width], context)
+            .map_err(Backend)?,
         transfer: B::materialize_mask(&transfer, context).map_err(Backend)?,
     })
 }
